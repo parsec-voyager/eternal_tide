@@ -2,6 +2,7 @@
 panels.py), the scene attributes the settings are kept under, and the add-on's own modules' handlers and draw handlers."""
 import bpy
 
+from . import airborne
 from . import bridge
 from . import controls
 from . import design
@@ -13,7 +14,6 @@ from . import hud_render
 from . import mandelbrot
 from . import operators
 from . import panels
-from . import parts
 from . import physics
 from . import solid_sky
 from . import sphere
@@ -43,7 +43,7 @@ CLASSES = (
 
 # The add-on's own modules with draw handlers, load handlers or properties of their own, registered after the settings
 # they read; solid_sky before the floors' draw handlers (mandelbrot, sphere), so they draw over its fog layers.
-MODULES = (solid_sky, mandelbrot, sphere, parts, surface, hud_draw, design, bridge)
+MODULES = (solid_sky, mandelbrot, sphere, surface, hud_draw, design, bridge)
 
 
 def register():
@@ -52,6 +52,7 @@ def register():
     physics.register()
     hud.register()
     hud_render.register()
+    airborne.register()
 
     for name, group in SCENE_GROUPS.items():
         setattr(bpy.types.Scene, name, bpy.props.PointerProperty(type=group))
@@ -68,6 +69,8 @@ def register():
 
 
 def unregister():
+    # (first: a flight in the air lands)
+    airborne.unregister()
     for module in reversed(MODULES):
         module.unregister()
 

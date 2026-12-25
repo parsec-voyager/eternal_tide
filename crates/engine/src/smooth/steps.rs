@@ -216,7 +216,8 @@ impl Smooth {
 
     /// An irregular face's points (U, V) + h (gi, gj) (exact base and step, small float offsets in steps) from its
     /// point at (U, V), over h: three floats each. A leaf's points from its patch's expansion about a point of its
-    /// own among them; a point within h / 8 of an extraordinary vertex exactly, on its own.
+    /// own among them; a point within h / 8 of an extraordinary vertex exactly, on its own. On a chart with the vertex fix
+    /// those by such a vertex are told by its rings instead ([`super::rings`]).
     pub fn offsets(&self, face: usize, u: &RBig, v: &RBig, h: &RBig, gi: &[f64], gj: &[f64]) -> Result<Vec<V3>, Stop> {
         if face >= self.len() || gj.len() != gi.len() {
             return bad("a face the chart hasn't, or offsets that don't pair");
@@ -225,8 +226,17 @@ impl Smooth {
             return bad("a lattice with no step");
         }
         let (kind, n) = (self.kinds[face], self.order);
-        let s0 = self.exact_point(face, u, v)?;
         let mut out = vec![[0.0; 3]; gi.len()];
+        // By an extraordinary corner in floats, those that can be ([`super::rings`])
+        let rows = if self.vertex_fix {
+            self.offsets_by_corner(face, (u, v, h), (gi, gj), &mut out)?
+        } else {
+            (0..gi.len()).collect()
+        };
+        if rows.is_empty() {
+            return Ok(out);
+        }
+        let s0 = self.exact_point(face, u, v)?;
         let (half, two, four) = (half(), whole(2), whole(4));
         // Down the tree: a node's own parameters of the points are A + B (gi, gj), A exact, B its step: which child
         // each is in, from the middle's place in steps, (1/2 - A) / B, exactly, then against the floats
@@ -235,18 +245,18 @@ impl Smooth {
         let (share, many) = (ldexp(1.0, -(low as i64)), RBig::from(IBig::ONE << low));
         let four = four * &many;
         let mut stack: Vec<(Vec<u8>, Vec<usize>, RBig, RBig, RBig, ExactPlace)> =
-            vec![(Vec::new(), (0..gi.len()).collect(), u.clone(), v.clone(), h * &many, ExactPlace::root())];
+            vec![(Vec::new(), rows, u.clone(), v.clone(), h * &many, ExactPlace::root())];
         // The nodes the walk came to and hasn't, on a chart with the vertex fix: it goes on past them, for all the points
         // need at once. A call is made again from its start for each need: right by a corner of three faces a cut of
         // 160,000 tiles asked for 148, one at a time, a sixth of a second each.
-        let mut wanted: BTreeSet<(usize, Vec<u8>)> = BTreeSet::new();
+        let mut wanted = self.wanted();
         while let Some((path, rows, a_s, a_t, b, place)) = stack.pop() {
             if rows.is_empty() {
                 continue;
             }
-            let Some(found) = self.had(self.exact_leaf(face, &path), &mut wanted)? else { continue };
+            let Some(found) = wanted.had(self.exact_leaf(face, &path))? else { continue };
             if let Some(patch) = found {
-                if !wanted.is_empty() {
+                if wanted.any() {
                     continue;
                 }
                 // Expanded about a point of the leaf's own among these (the middle one asked, in whole steps)
@@ -299,7 +309,7 @@ impl Smooth {
                 down.push(c as u8);
                 // (A child under h / 8: |B|, h over the node's size, past 4)
                 let near_vertex = if size > four {
-                    let Some(leaf) = self.had(self.exact_leaf(face, &down), &mut wanted)? else { continue };
+                    let Some(leaf) = wanted.had(self.exact_leaf(face, &down))? else { continue };
                     leaf.is_none()
                 } else {
                     false
@@ -322,7 +332,7 @@ impl Smooth {
                                 }
                             }
                         }
-                        let Some(p) = self.had(self.exact_point(face, &at_u, &at_v), &mut wanted)? else { continue };
+                        let Some(p) = wanted.had(self.exact_point(face, &at_u, &at_v))? else { continue };
                         out[row] = [0, 1, 2].map(|k| to_float(&((&p[k] - &s0[k]) / h)));
                     }
                     continue;
@@ -339,21 +349,54 @@ impl Smooth {
                 ));
             }
         }
-        match wanted.len() {
-            0 => Ok(out),
-            1 => Err(Stop::Need(wanted.pop_first().map(|(face, path)| Need::Node(face, path)).expect("one"))),
-            _ => Err(Stop::Need(Need::Nodes(wanted.into_iter().collect()))),
+        wanted.all()?;
+        Ok(out)
+    }
+
+    /// The nodes a walk of many points comes to and hasn't, to note as it goes on past them: none yet
+    pub(crate) fn wanted(&self) -> Wanted {
+        Wanted { many: self.vertex_fix, nodes: BTreeSet::new() }
+    }
+}
+
+/// The nodes of exact trees that a walk of many points came to and the chart hasn't: noted, the walk goes on past them,
+/// and they're asked for all at once, as each need has the whole call made again from its start
+#[derive(Default)]
+pub(crate) struct Wanted {
+    /// Whether whoever gives the chart its nodes knows such a need ([`Need::Nodes`]): on a chart with the vertex fix. On
+    /// any other the first node wanted stops the walk
+    many: bool,
+    nodes: BTreeSet<(usize, Vec<u8>)>,
+}
+
+impl Wanted {
+    /// What was found; None for a node the chart hasn't, noted
+    pub(crate) fn had<T>(&mut self, found: Result<T, Stop>) -> Result<Option<T>, Stop> {
+        match found {
+            Err(Stop::Need(Need::Node(face, path))) if self.many => {
+                self.nodes.insert((face, path));
+                Ok(None)
+            }
+            Err(Stop::Need(Need::Nodes(nodes))) if self.many => {
+                self.nodes.extend(nodes);
+                Ok(None)
+            }
+            // (another need, with nodes wanted before it: it's come to again once they're given)
+            Err(Stop::Need(_)) if !self.nodes.is_empty() => Ok(None),
+            found => found.map(Some),
         }
     }
 
-    /// What a walk of many points found; None for a node the chart hasn't, on one with the vertex fix, noted in `wanted`
-    fn had<T>(&self, found: Result<T, Stop>, wanted: &mut BTreeSet<(usize, Vec<u8>)>) -> Result<Option<T>, Stop> {
-        match found {
-            Err(Stop::Need(Need::Node(face, path))) if self.vertex_fix => {
-                wanted.insert((face, path));
-                Ok(None)
-            }
-            found => found.map(Some),
+    pub(crate) fn any(&self) -> bool {
+        !self.nodes.is_empty()
+    }
+
+    /// The end of the walk: a stop for all that was wanted, if anything was
+    pub(crate) fn all(mut self) -> Result<(), Stop> {
+        match self.nodes.len() {
+            0 => Ok(()),
+            1 => Err(Stop::Need(self.nodes.pop_first().map(|(face, path)| Need::Node(face, path)).expect("one"))),
+            _ => Err(Stop::Need(Need::Nodes(self.nodes.into_iter().collect()))),
         }
     }
 }

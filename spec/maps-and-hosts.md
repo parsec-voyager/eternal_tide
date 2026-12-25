@@ -17,7 +17,7 @@ One JSON file a map. The host picks its reader by the file name's suffix (`godot
 |---|---|---|---|
 | `.json` (none of the below) | surface map | `ErSurfaceMap`, `crates/godot/src/map.rs:Map::load` | add-on `tools/export_map.py` |
 | `.sphere.json` | sphere map | `ErSphere`, `crates/godot/src/sphere.rs:ErSphere::load` | core `tools/sphere_map.py` (by hand, flight from an exported surface map) |
-| `.fractal.json` | endless fractal | `ErFractal`, `crates/godot/src/fractal.rs:ErFractal::load` | add-on `tools/export_map.py:fractal_of` |
+| `.fractal.json` | the Sierpinski tetrahedron or the Cantor cubes, in an older form | `ErCopies`, read as a `.copies.json` (`crates/engine/src/copies/digits.rs:copies_map`) | add-on `tools/export_map.py:fractal_of` |
 | `.mandelbrot.json` | Mandelbrot floor | `ErMandelbrot`, `crates/godot/src/mandelbrot.rs:ErMandelbrot::load` | core `tools/mandelbrot_map.py` (by hand) |
 | `.march.json` | solid fractal | `ErMarch`, `crates/godot/src/march.rs:ErMarch::load` | core `tools/march_map.py` (by hand) |
 | `.rooms.json` | endless rooms | `ErRooms`, `crates/godot/src/rooms.rs:ErRooms::load` | core `tools/rooms_map.py` (by hand, flight from an exported surface map) |
@@ -154,10 +154,11 @@ A format 2 map's faces must fit its rule (`Faces::fits`) and number one per mesh
 The drone starts at `camera`, sized `DRONE_HEIGHT` (10) of its meters under its height over the sphere
 (`Drone::new(..., over / DRONE_HEIGHT)`), not by `rig.drone_scale`.
 
-### Endless fractal (`<name>.fractal.json`)
+### The digit fractals' older form (`<name>.fractal.json`)
 
-`fractal.rs:ErFractal::load`, `crates/engine/src/fractal.rs:Fractal::from_settings`; written by the add-on's
-`tools/export_map.py:fractal_of`.
+Read by `crates/engine/src/copies/digits.rs:copies_map` (`crates/engine/src/fractal.rs:Fractal::from_settings`) as a map
+made of copies, below; written by the add-on's `tools/export_map.py:fractal_of`. `horizon`, `pool`, `reach`, `accent`
+and how the cells open (`open`, `middle`, `bud`) say nothing any more.
 
 | Field | Type | Meaning | Required |
 |---|---|---|---|
@@ -278,8 +279,8 @@ quaternion (w, x, y, z) within 1e-6 of a length of 1; more than 15 decimals may 
 another. The rules are refused by what's wrong with them (`Rules::from_settings`): a scale of 1 or more round a cycle of
 kinds, an endless map whose limbs would fill the room about it, an unknown kind.
 
-A digit fractal's file (`kind` `fractal`: a `.fractal.json`, copied to a name that ends in `.copies.json`) is read as the
-same fractal made of copies, seen from the same place (`digits.rs:copies_map`): its cells that are kept are the copies,
+A digit fractal's file (`kind` `fractal`: a `.fractal.json`) is read as the same fractal made of copies, seen from the
+same place (`digits.rs:copies_map`): its cells that are kept are the copies,
 its closed shape's tints the faces' colors, its palette the shades, and `endless.fractal.pixels`, if there, the whole
 shape's. What says how its cells open up isn't used, as nothing changes shape here.
 
@@ -476,9 +477,9 @@ Godot's surface map (`crates/godot/src/lib.rs`, `workers.rs`, `frames.rs`), each
    instanced pieces placed exactly from the anchor; giant levels' windows (`mesh_giants`, `sub_giants`) built on a
    thread of their own; a substitution map's frame levels on the level builder's thread.
 
-Blender's add-on calls the same engine through the binding a piece at a time (`surface_below`, `floor_decide`,
-`frames_due`, `cells_floor`, `giant_level`, `surface_floor`, `lay_out_pieces`, `view_shown`, ...: `crates/python/src/
-py_surface.rs`, `py_floor.rs`); the tick as one call into the engine is still to do (`TODO.md`, "Blender on the Rust engine").
+Blender's add-on flies the same map through the binding (`crates/python/src/py_map.rs`, over `crates/surface`): one call
+a tick for the floor (`SurfaceMap.tick`) and one for its frames (`frames_tick`; a sphere's: `SphereFrames.tick`), each
+giving back what to draw.
 
 ## Vectors
 
@@ -503,7 +504,7 @@ readers (they need Godot's file access).
 1. **`kind` is never read.** The fractal, Earth and scene writers write `kind`; the surface, sphere and Mandelbrot
    writers don't. The host picks the reader by suffix (`godot/main.gd`). `format` is read only by the surface reader;
    the other kinds write 1 and no reader checks it.
-2. **`frames.constants.level_batch`** is written (`export_map.py:frames_of`: `parts.LEVEL_BATCH`) but `frames.rs:load`
+2. **`frames.constants.level_batch`** is written (`crates/surface/src/constants.rs`) but `frames.rs:load`
    never reads it.
 3. **Scene objects' `level`** is written (`export_scene.py`) but `scene.rs` never reads it (only the `color` the
    exporter derived from it).

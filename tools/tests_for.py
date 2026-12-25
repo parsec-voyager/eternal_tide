@@ -33,7 +33,7 @@ NONE = ["*.md", "*.uid", "docs/*", "crates/*/tests/*", "crates/python/*", "pytho
 ALWAYS = ["replay_smooth*", "xr_maps_*", "ui_maps"]
 # The panel, the menus and the controls, whatever the map
 INTERFACE = ["ui_*", "menu_*", "pad_*", "bindings_check", "hud_clock", "xr_hud_stub", "pointed_throttle",
-             "easy_controls", "sound_check", "profile_kept", "link_switch"]
+             "easy_controls", "sound_check", "profile_*", "link_switch"]
 # A kind of map's own files: measured on 24 December 2026, by which functions of the Rust code each test runs. The first
 # line that has a file counts, so a file that two kinds share stands above those of one
 KINDS = [
@@ -41,9 +41,9 @@ KINDS = [
     (["crates/engine/src/mandelbrot.rs"], "mandelbrot march copies"),
     (["crates/engine/src/march.rs", "crates/engine/src/place.rs", "crates/godot/src/march_low.rs",
       "crates/godot/src/solid.rs"], "march copies"),
-    (["crates/engine/src/fractal.rs"], "fractal copies"),
     (["crates/engine/src/planet.rs", "crates/godot/src/planet.rs", "godot/air*"], "sphere earth"),
-    (["crates/engine/src/copies*", "crates/godot/src/copies*", "godot/copies*", "tools/copies_map.py"], "copies"),
+    (["crates/engine/src/copies*", "crates/engine/src/fractal.rs", "crates/godot/src/copies*", "godot/copies*",
+      "tools/copies_map.py"], "copies"),
     (["crates/engine/src/march/*", "crates/godot/src/march.rs", "crates/godot/src/march_share.rs",
       "godot/march_*", "tools/march_map.py"], "march"),
     (["crates/engine/src/sphere_*", "crates/godot/src/sphere*", "crates/godot/src/frames/sphere_worlds.rs",
@@ -51,7 +51,6 @@ KINDS = [
     (["crates/engine/src/rooms*", "crates/godot/src/rooms*", "tools/rooms_map.py"], "rooms"),
     (["crates/earth/*", "crates/godot/src/earth.rs", "crates/godot/src/google_key.rs", "godot/earth_sky.gdshader", "tools/made_up_planet.py"], "earth"),
     (["crates/godot/src/mandelbrot.rs", "tools/mandelbrot_map.py"], "mandelbrot"),
-    (["crates/godot/src/fractal.rs"], "fractal"),
     # (the surface maps' frames, which a sphere has too, and their floor. The Earth's tests begin on such a map)
     ([f"crates/engine/src/{name}.rs" for name in (
         "chart", "frames", "hash", "layout", "mesh", "mesh_giants", "mesh_pieces", "motion", "pieces", "settle",
@@ -69,6 +68,8 @@ KINDS = [
          "sub_patches", "warmer")]
      + ["crates/surface/*", "tools/curved_maps.py"], "surface earth"),
 ]
+# A kind's older files, by what ends their names
+OLDER = {"fractal": "copies"}
 # The scripts that few tests do more with than load them
 SCRIPTS = {
     "bindings.gd gamepad.gd pads.gd": INTERFACE,
@@ -83,7 +84,7 @@ SCRIPTS = {
     "ui.gd ui_layout.json": INTERFACE + [
         "attribution_wrap", "camera_scale", "click_what_you_see", "deselect_*", "follow_refused", "mandelbrot_settings",
         "paused_*", "piece_size_live", "spectator_*", "thumbnail"],
-    "xr.gd": INTERFACE,
+    "xr.gd xr_screen.gd": INTERFACE,
 }
 # What the headset's tests go through that not every test does: a change to one of these flies them all, and so does one
 # that flies every other test. (Their pictures are of where things are in each eye, not of how a map is drawn)
@@ -106,7 +107,7 @@ def listed(text=None):
         script = re.search(r"@test=(\S+)", words)
         maps = [pathlib.PurePath(file).name.removesuffix(".json").partition(".")
                 for word in re.findall(r"--maps?=(\S+)", words) for file in word.split(",")]
-        tests[name] = Test(line, script[1] if script else name, {kind or "surface" for _, _, kind in maps},
+        tests[name] = Test(line, script[1] if script else name, {OLDER.get(kind, kind) or "surface" for _, _, kind in maps},
                            "@pc=slow" in words)
     return tests
 
@@ -148,7 +149,8 @@ def of_file(file, tests):
     if one_of(file, NONE):
         return []
     if folder == "vectors/maps" and name.count(".") == 2:
-        return [test for test in tests if name.split(".")[1] in tests[test].kinds]
+        kind = name.split(".")[1]
+        return [test for test in tests if OLDER.get(kind, kind) in tests[test].kinds]
     if folder == "godot/worlds":
         return [test for test in tests if one_of(test, INTERFACE)]
     if folder == "godot":

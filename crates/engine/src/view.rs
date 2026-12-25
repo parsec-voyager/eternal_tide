@@ -1,7 +1,7 @@
-//! Which of a frames level's pieces are shown, the view's reach (the add-on's `parts.aim()` and `View.sees()`): those
-//! within its build of cells round the point below the camera, along the level (so the drone flies on through what's
-//! built), and those the camera's view sees out to a window. Worked out again a few times a second for each of a
-//! level's ten thousand pieces: its numpy was a twentieth of a smooth map's tick.
+//! Which of a frames level's pieces are shown, the view's reach: those within its build of cells round the point below
+//! the camera, along the level (so the drone flies on through what's built), and those the camera's view sees out to a
+//! window. Worked out again a few times a second for each of a level's ten thousand pieces: its numpy was a twentieth
+//! of a smooth map's tick.
 
 use crate::chart::V3;
 
@@ -20,8 +20,8 @@ pub struct Reach {
     pub near: f64,
 }
 
-/// Each piece (its point its distance is measured from) shown (steps, a full fade) or not (0), as parts.aim() shows
-/// them: within near of the point below the camera along the level, or seen by the view within window
+/// Each piece (its point its distance is measured from) shown (steps, a full fade) or not (0): within near of the point
+/// below the camera along the level, or seen by the view within window
 pub fn shown(points: &[V3], reach: &Reach, steps: i16) -> Vec<i16> {
     let (c, up, a) = (reach.camera, reach.center_up, reach.axes);
     let dot = |p: V3, q: V3| p[0] * q[0] + p[1] * q[1] + p[2] * q[2];

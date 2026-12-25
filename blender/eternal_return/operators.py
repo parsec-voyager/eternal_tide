@@ -5,15 +5,15 @@ import traceback
 
 import bpy
 
+from . import airborne
 from . import controls
 from . import flight
 from . import hud_render
 from . import physics
 from . import rig
 from . import sound
+from . import world_origin
 
-# The modal timer's interval, in seconds: one tick of flight each
-TICK_INTERVAL = 0.01
 # What Bake Animation names the camera it bakes the flight into
 BAKED_CAMERA = "Baked Drone Camera"
 
@@ -69,107 +69,52 @@ class ER_OT_Fly(flight.FlightFeatures, bpy.types.Operator):
     bl_idname = "er.fly"
     bl_label = "Fly"
 
-    # What execute() set up, for cancel() to take down: on the instance once set, None until then
-    _controller = None
-    _timer = None
-    _sound = None
-    _sync_mode = None
+    # The flight it flies, which owns all that's set up for it (airborne.Flight)
+    _flight = None
 
     def read_controls(self):
         """The controller's axes, and each control's raw value from them. Through the controls module, so the flight
         harness's virtual controller (tools/flight_sim.py replaces controls.read_axes) takes effect."""
-        axes = controls.read_axes(self._controller)
+        axes = controls.read_axes(self._flight.controller)
         return controls.map_controls(axes, bpy.context.scene), axes
 
     def update_sound(self, context):
         """The drone's sound follows the throttle: its thrust as a fraction of the Maximum Thrust"""
-        if self._sound is None:
-            return
         power = context.scene.control_settings.max_thrust
         throttle = abs(flight.dict_controls.get("throttle", 0.0)) / power if power > 0.0 else 0.0
-        self._sound.update(throttle)
+        self._flight.sound.update(throttle)
 
     def execute(self, context):
-        window_manager = context.window_manager
-        # The panel's button toggles: the running Fly operator sees the flag on its next event and stops itself
-        if window_manager.er_fly_modal_running:
-            window_manager.er_fly_modal_running = False
+        # The panel's button toggles
+        if airborne.current is not None:
+            airborne.current.land()
             return {'CANCELLED'}
-
-        if not self.prepare_flight(context):
-            return {'CANCELLED'}
-
-        controller = controls.get_controller(self.report)
-        if controller is None:
-            controls.quit_sdl()
-            self.abandon_flight(context)
-            return {'CANCELLED'}
-        self._controller = controller
-        self.start_flight(context, controller)
-
-        # Every frame played, and simulated: none skipped to keep up with real time
-        self._sync_mode = context.scene.sync_mode
-        context.scene.sync_mode = 'NONE'
-
-        self._sound = sound.PropellerSound()
-
-        # animation_play() toggles playback, so only while stopped
-        screen = context.screen
-        if screen is not None and not screen.is_animation_playing:
-            bpy.ops.screen.animation_play()
-
-        self._timer = window_manager.event_timer_add(TICK_INTERVAL, window=context.window)
-        window_manager.modal_handler_add(self)
-        window_manager.er_fly_modal_running = True
-        return {'RUNNING_MODAL'}
+        self._flight = airborne.Flight(self, context)
+        return {'RUNNING_MODAL'} if self._flight.take_off(context) else {'CANCELLED'}
 
     def modal(self, context, event):
-        if not context.window_manager.er_fly_modal_running or event.type == 'ESC':
-            self.cancel(context)
+        # Landed by the button, or by an undo (airborne.land_before_undo())
+        if airborne.current is not self._flight:
+            return {'CANCELLED', 'PASS_THROUGH'}
+        if event.type == 'ESC':
+            self._flight.land()
             return {'CANCELLED'}
 
         if event.type == 'TIMER':
             try:
                 self.tick(context)
             except Exception:
-                # An exception escaping modal() would end the operator without cancel(), leaving playback, the frame
-                # handler, SDL and the sound running
+                # An exception escaping modal() would end the operator with the flight still set up
                 traceback.print_exc()
-                self.report({'ERROR'}, "The drone stopped after an error. See the system console for details.")
-                self.cancel(context)
+                self._flight.land("The drone stopped after an error. See the system console for details.")
                 return {'CANCELLED'}
 
         # The pilot can still use Blender while flying
         return {'PASS_THROUGH'}
 
     def cancel(self, context):
-        """Stop flying. Blender calls this too (when a file loads, say), so anything may be only partly set up."""
-        window_manager = context.window_manager
-        window_manager.er_fly_modal_running = False
-        if self._sync_mode is not None:
-            context.scene.sync_mode = self._sync_mode
-            self._sync_mode = None
-        if self._timer is not None:
-            window_manager.event_timer_remove(self._timer)
-            self._timer = None
-        screen = context.screen
-        if screen is not None and screen.is_animation_playing:
-            # Where playback is, not where it started: the flight goes on from there
-            bpy.ops.screen.animation_cancel(restore_frame=False)
-
-        self.end_flight(context)
-
-        controls.close_controller(self._controller)
-        self._controller = None
-        controls.quit_sdl()
-        if self._sound is not None:
-            self._sound.stop()
-            self._sound = None
-
-        if context.scene.flight_options.record:
-            self.report({'INFO'}, "Landed. The flight's inputs are keyed on the Drone: play the timeline to replay it.")
-        else:
-            self.report({'INFO'}, "Landed.")
+        """Blender ends the operator, as a file loads or it quits"""
+        self._flight.land(undo_step=False)
 
 
 def is_drone(obj):
@@ -181,15 +126,27 @@ def is_drone_camera(obj):
     return obj.type == 'CAMERA' and obj.name.startswith("Drone_Camera") and obj.data.name.startswith("Drone_Camera")
 
 
-def remove_drones():
-    """Delete every earlier drone in the file, with its camera and their data"""
+def replace_drones(drone, camera):
+    """Delete every earlier drone in the file, with its camera and their data, the new ones in their place wherever the
+    file has them: in the drivers that keep a map's levels in their order and its sky and fog with the lens clip, in
+    constraints and as parents. (Deleted alone, until 25 December 2026, they left those drivers without a camera, which
+    Blender then doesn't run: the levels no longer followed the drone, and the file was saved so.)"""
     for obj in [obj for obj in bpy.data.objects if is_drone(obj) or is_drone_camera(obj)]:
-        bpy.data.objects.remove(obj, do_unlink=True)
+        new = camera if obj.type == 'CAMERA' else drone
+        if obj != new:
+            obj.data.user_remap(new.data)
+            obj.user_remap(new)
+            bpy.data.objects.remove(obj, do_unlink=True)
     # Their data, and any left over without an object
-    for mesh in [mesh for mesh in bpy.data.meshes if mesh.name.startswith(rig.MESH_NAME)]:
+    for mesh in [mesh for mesh in bpy.data.meshes if mesh.name.startswith(rig.MESH_NAME) and mesh != drone.data]:
         bpy.data.meshes.remove(mesh, do_unlink=True)
-    for camera in [camera for camera in bpy.data.cameras if camera.name.startswith("Drone_Camera")]:
-        bpy.data.cameras.remove(camera, do_unlink=True)
+    for data in [data for data in bpy.data.cameras if data.name.startswith("Drone_Camera") and data != camera.data]:
+        bpy.data.cameras.remove(data, do_unlink=True)
+    # (the names they're found by, taken until now)
+    drone.name, drone.data.name = "Drone", rig.MESH_NAME
+    camera.name = camera.data.name = "Drone_Camera"
+    # The last flight's are gone too
+    flight.drone_obj = flight.drone_camera = None
 
 
 class ER_OT_AddToScene(bpy.types.Operator):
@@ -203,12 +160,11 @@ class ER_OT_AddToScene(bpy.types.Operator):
         # The HUD's render objects, remade below
         hud_render.remove(scene)
 
-        remove_drones()
-
         drone_rig = scene.drone_rig
         drone = rig.build_drone(scene)
-        drone_rig.drone = drone
-        drone_rig.camera = rig.build_camera(scene, drone, scene.control_settings.default_clip_start)
+        camera = rig.build_camera(scene, drone, scene.control_settings.default_clip_start)
+        replace_drones(drone, camera)
+        drone_rig.drone, drone_rig.camera = drone, camera
         if scene.camera is None:
             scene.camera = drone_rig.camera
 
@@ -237,7 +193,7 @@ class ER_OT_BakeAnimation(bpy.types.Operator):
         if take is not None:
             self.start_frame, self.end_frame = take.start_frame, take.end_frame()
         else:
-            self.start_frame, self.end_frame = flight.record_start_frame, flight.record_end_frame
+            self.start_frame, self.end_frame = airborne.last_frames
         return context.window_manager.invoke_props_dialog(self)
 
     def execute(self, context):
@@ -268,6 +224,11 @@ class ER_OT_BakeAnimation(bpy.types.Operator):
         bpy.ops.nla.bake(frame_start=self.start_frame, frame_end=self.end_frame, only_selected=True,
                          visual_keying=True, clear_constraints=True, bake_types={'OBJECT'},
                          channel_types={'LOCATION', 'ROTATION'})
+        # In the world as far moved as the recording had it on each frame (world_origin.py)
+        moved = world_origin.offset_curves(scene.drone_rig.drone)
+        if moved is not None:
+            world_origin.key_offsets(camera, {frame: [curve.evaluate(frame) for curve in moved]
+                                              for frame in range(self.start_frame, self.end_frame + 1)})
         self.report({'INFO'}, f"Baked frames {self.start_frame}-{self.end_frame} into {camera.name}: its location and "
                               f"rotation keys can be edited in the Graph Editor.")
         return {'FINISHED'}

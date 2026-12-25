@@ -3,7 +3,7 @@
 //! piece along a side, with what they stand on worked out by hand as the add-on's piece_stand() does (the corners'
 //! offsets, the mean of three faces' normals, the corner's slope and so the piece's stretch, the edge's ends' scales,
 //! the camera exactly from the piece's first point), must come out as the pieces themselves given that. (On real maps
-//! it's held against the add-on's own on recorded builds: tools/checks/replay_builds.py, surface.levels_pieces.)
+//! it was held against the add-on's own on recorded builds, before that went.)
 
 mod common;
 

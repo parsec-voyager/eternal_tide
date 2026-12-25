@@ -115,10 +115,21 @@ log buffer: `adb logcat -G 16M`.
   counted in Godot's GPU time), StoreDepthStencil. The realtime counters (`ovrgpuprofiler -r=<ids>`) are GPU-wide,
   the compositor's work included: useless for the app's share. Split by part with `tests/xr_loops.gd --light
   --only=floor|frames|nothing`.
+- **A shader's steps without a headset:** Mesa's driver for the Quest's GPU (an Adreno 740) compiles the game's own
+  shaders on a Linux machine that has none, its kernel side made up (`-Dvulkan-drivers=freedreno -Dtools=drm-shim`,
+  `libfreedreno_noop_drm_shim.so` preloaded): nothing's drawn, but each shader's steps, registers and stalls are told.
+  It isn't Qualcomm's compiler, so compare one version with another by it, and time what matters in the headset: the
+  trees' corners took 1,750 steps each, and with 200 to 400 in their place a million triangles of twigs cost the same 4
+  to 6 ms a frame, in the view or not (25 December 2026). How many there are is what counts. Godot keeps compiled
+  shaders in its user folder: empty it first, or a second run tells of none.
 - **The CPU:** `simpleperf record --app org.eternaltide.flight -e cpu-cycles:u --call-graph fp` (SELinux denies
   kernel counting; cpu-clock is unsupported); report on the device (`--tids <Godot's thread> --children --sort
   symbol`); the APK's `.so` has symbols. `tests/xr_loops.gd --probe` splits the main thread's frame by groups of
   `_process` callbacks; `--hud-off` and `--only=nothing` isolate the HUD (1 to 1.5 ms) and drawing the map.
+- **The Engine Stats are in every test's figures:** a test's fresh profile shows them, as a new player's does, where the
+  user's own may not. Till 25 December 2026 they took some 6 ms of the headset's frame ten times a second, and in every
+  frame a stick moved. Before a dive's missed frames are laid to the map, fly one with `--hud-off`, and look at the
+  flight log's `between_ms`. A frame's work that needn't all be done at once is spread (`xr_screen.gd`'s `lay()`).
 - In the flight logs, "the app's work" (TIME_PROCESS) includes the wait for the compositor's next frame (40 to 55 ms
   there means GPU-throttled, not CPU), and Godot's TIME_PROCESS monitor is the last second's maximum, not a frame's.
   The logs have per-second means (`gpu_ms`, `render_ms`, `tick_ms`).
@@ -139,5 +150,16 @@ log buffer: `adb logcat -G 16M`.
   that's a share of the view's size, the two multiplied come out alike whatever the share: 0.64 of the view at a share
   of 0.7 and 0.88 at 0.5, the same scene. A share smaller than needed gives the rest of the view its pixels back and
   costs the picture none. `march_share.rs` goes by that: it holds the system's part over 0.8.
+- **A shader's uniforms over some 7 KB are slow.** Its GPU keeps 8 KB of them where it reads them at once, and Qualcomm's
+  best practices ask for 90% of that at most, all of a shader's blocks together. An array looked up by a number worked
+  out in the shader counts whole or not at all: over that size it's read from the memory the GPU shares with the rest,
+  and waited for, at each look. The Mandelbox's orbit had been (13 KB; 25 December 2026, by the compiler below; not timed
+  by itself).
+- **Its GPU's compiler without a headset:** Mesa's Turnip compiles for the Quest 3's Adreno 740 on any Linux machine
+  (`-Dvulkan-drivers=freedreno -Dfreedreno-kmds=msm -Dtools=drm-shim`, run with its `libfreedreno_noop_drm_shim.so`
+  preloaded and `FD_GPU_ID=740`): a small program that makes a pipeline of the shader's SPIR-V reads its machine code by
+  `VK_KHR_pipeline_executable_properties`: the cycles of a loop's round, its loads from memory, its registers. It isn't
+  Qualcomm's own compiler, so it says which of two is the cheaper and why, not what a frame takes: the Mandelbox close up
+  came to under half the cycles by it, and to 0.7 of the time in the headset.
 - The headset's settings change its frame rates (antialiasing above all): compare fps only between runs with the
   same settings ([testing.md](testing.md)).

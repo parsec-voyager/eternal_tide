@@ -28,7 +28,8 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 def fresh_scene():
     """An empty scene with the drone in it"""
-    bpy.ops.wm.read_factory_settings()
+    # (not read_factory_settings(): it deletes the add-ons' libraries, blender/AGENTS.md)
+    bpy.ops.wm.read_homefile(use_factory_startup=True)
     import eternal_return
     if not hasattr(bpy.types.Scene, "control_settings"):
         eternal_return.register()

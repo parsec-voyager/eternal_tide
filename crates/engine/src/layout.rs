@@ -1,26 +1,26 @@
-//! The 3D frames' pieces laid out on a level's lattice points near a vertex, as the add-on's `parts.LaidOut.lay_out()`
-//! lays them out: a vertex piece (a post) on each point within the reach, its size the mean distance to its
-//! neighbors, upright on its normal and turned toward its first neighbor, stretched down to the floor where the
-//! surface falls away under it; an edge piece (a beam) along each edge between them, its ends stood on their posts'
-//! axes at their posts' own scales. What every lattice's frames are made of, a mesh's ([`crate::mesh`]) and a
-//! substitution map's ([`crate::near`]): a few thousand pieces a build, each a handful of products.
+//! The 3D frames' pieces laid out on a level's lattice points near a vertex: a vertex piece (a post) on each point
+//! within the reach, its size the mean distance to its neighbors, upright on its normal and turned toward its first
+//! neighbor, stretched down to the floor where the surface falls away under it; an edge piece (a beam) along each edge
+//! between them, its ends stood on their posts' axes at their posts' own scales. What every lattice's frames are made
+//! of, a mesh's ([`crate::mesh`]) and a substitution map's ([`crate::near`]): a few thousand pieces a build, each a
+//! handful of products.
 
 use crate::chart::V3;
 use crate::numbers::numpy_sum;
 
 /// An edge piece's ends' normals are folded back when their mean is shorter than this (174 degrees apart): it's
-/// stood rigid on the first one's (the add-on's parts.FOLDED_BACK)
+/// stood rigid on the first one's
 pub const FOLDED_BACK: f64 = 0.05;
-/// A vertex piece's foot reaches this much further down than the floor falls away under its edge (parts.FOOT_ROOM)
+/// A vertex piece's foot reaches this much further down than the floor falls away under its edge
 pub const FOOT_ROOM: f64 = 1.1;
 
 /// What a lay-out can't take: arrays that don't fit, a middle that isn't among the inner points.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BadLayout(pub String);
 
-/// The pieces' solids as a lay-out needs them (the add-on's parts.Shape): a vertex piece's top and lowest point
-/// (heights[0], floor[0]) and how far it reaches in plan (plan[0]), an edge piece's top (heights[1]), and the height
-/// edge pieces meet their posts at (meet)
+/// The pieces' solids as a lay-out needs them: a vertex piece's top and lowest point (heights[0], floor[0]) and how far
+/// it reaches in plan (plan[0]), an edge piece's top (heights[1]), and the height edge pieces meet their posts at
+/// (meet)
 #[derive(Debug, Clone, Copy)]
 pub struct Solids {
     pub vertex_top: f64,
@@ -82,7 +82,6 @@ fn columns(x: V3, y: V3, z: V3) -> [f64; 9] {
 }
 
 /// v made perpendicular to unit axis and unit; where v is along axis, the coordinate axis furthest from it, made so
-/// (the add-on's parts.perpendicular())
 pub fn perpendicular(v: V3, axis: V3) -> V3 {
     let mut out = sub(v, scaled(axis, dot(v, axis)));
     let mut length = norm(out);
@@ -99,17 +98,16 @@ pub fn perpendicular(v: V3, axis: V3) -> V3 {
 }
 
 /// How much a vertex piece is stretched along its up, about its top, for its foot to reach the floor where the
-/// surface falls away under its edge by its plan reach times slope (the add-on's parts.foot_stretch())
+/// surface falls away under its edge by its plan reach times slope
 pub fn foot_stretch(solids: &Solids, slope: f64) -> f64 {
     let (top, low) = (solids.vertex_top, solids.vertex_low);
     let foot = -solids.vertex_plan * slope * FOOT_ROOM;
     if foot < low && top > low { (top - foot) / (top - low).max(1e-300) } else { 1.0 }
 }
 
-/// An edge piece's frame (axes as columns), place and length (the add-on's parts.edge_frames()): the affine map
-/// from its own units (x from its first vertex to its second, y across and z up in its ends' posts' sizes) that, at
-/// the height meet, stands each of its ends on its post's axis at that post's own scale (scales: each end's post's
-/// size over the edge's length)
+/// An edge piece's frame (axes as columns), place and length: the affine map from its own units (x from its first
+/// vertex to its second, y across and z up in its ends' posts' sizes) that, at the height meet, stands each of its ends
+/// on its post's axis at that post's own scale (scales: each end's post's size over the edge's length)
 pub fn edge_frame(start: V3, end: V3, up_start: V3, up_end: V3, meet: f64, scales: [f64; 2]) -> ([f64; 9], V3, f64) {
     let along = sub(end, start);
     let length = norm(along);
@@ -164,7 +162,6 @@ pub fn edge_bend(start: V3, end: V3, up_start: V3, up_end: V3, frame: &[f64; 9],
 /// neighbors' rows in neighbors (width a point, -1 for none: the first is its x axis, and a -1 there stands for the
 /// last point, as numpy indexes), stretched to the floor by slopes (each point's, see foot_stretch(); none on a
 /// sphere); an edge piece along each of edges (pairs of rows, inner ones); middle the row of the vertex they're round
-/// (the add-on's parts.LaidOut.lay_out())
 #[allow(clippy::too_many_arguments)]
 pub fn lay_out(
     points: &[V3],

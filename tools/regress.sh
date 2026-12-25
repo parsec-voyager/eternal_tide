@@ -62,7 +62,7 @@ record_flight() {
   $here/godot_test.sh $out/flight_$1 -- --map=res://maps/$1.json --tiles=synthetic --autopilot=12 --flight-log --profile=user://test_profile_regress_flight.json > /dev/null 2>&1
   mkdir -p ${here:h}/flights/mac
   mv "$user_dir"/flights/*_$1.jsonl(om[1]) ${here:h}/flights/mac/
-  rm -f "$user_dir/test_profile_regress_flight.json"
+  rm -f "$user_dir/test_profile_regress_flight.json"{,.last}
 }
 # A map one of this repo's tools makes, for the tests that ask for it (--map=@made:<name>): into the run's own folder,
 # not godot/maps, which is what the pilot has to pick from
@@ -72,7 +72,6 @@ make_map() {
   mkdir -p $out/made
   case $like in
     menger|mandelbulb|mandelbox|climb|odd|forest|cantor) ;;
-    sierpinski) cp ${here:h}/vectors/maps/sierpinski.fractal.json $to; return ;;   # the old map's file read as copies
     mandelbulb_near) start=(--center 0.319454997 -0.743952795 0.465205755 --unit 5.5e-7 --look -0.421 0.713 -0.560) ;;
     fork_near) start=($close) ;;
     fork_deep) start=($close --down $(repeat 200 print straight leaning mirrored)) ;;   # 240 decades down a branch
@@ -217,13 +216,13 @@ fly() {
     errors_pattern='^(ERROR|SCRIPT ERROR|USER ERROR)'
   elif [[ $where == mac ]]; then
     # (a run that was stopped leaves its test's settings, which the next then starts with)
-    rm -rf "$user_dir/$profile.json" "$user_dir/${profile}_thumbnails"
+    rm -rf "$user_dir/$profile.json"{,.last} "$user_dir/${profile}_thumbnails"
     timeout $seconds $here/godot_test.sh $dir $godot_args -- $flight_args --test=res://tests/$test.gd --profile=user://$profile.json > $dir.run 2>&1 &
     print $! > $out/$name.pid
     wait $!
     rm -f $out/$name.pid
     log=$dir/log.txt
-    rm -rf "$user_dir/$profile.json" "$user_dir/${profile}_thumbnails"
+    rm -rf "$user_dir/$profile.json"{,.last} "$user_dir/${profile}_thumbnails"
     errors_pattern='^(ERROR|SCRIPT ERROR|USER ERROR)'
   elif [[ $where == standin ]]; then
     HANDS=${${(M)flight_args:#--vr}:+1} $here/stand_in_headset.sh $dir $seconds -- $flight_args --test=res://tests/$test.gd > $dir.run 2>&1 &
@@ -237,7 +236,7 @@ fly() {
   else
     $here/quest_test.sh $dir $seconds $flight_args --test=res://tests/$test.gd --profile=user://$profile.json > $dir.run 2>&1
     log=$dir/all.txt
-    $A shell "run-as $P rm -rf files/$profile.json files/${profile}_thumbnails"
+    $A shell "run-as $P rm -rf files/$profile.json files/$profile.json.last files/${profile}_thumbnails"
     errors_pattern='godot *: (ERROR|SCRIPT ERROR|USER ERROR)'
   fi
   took=$(( SECONDS - s ))
@@ -308,7 +307,7 @@ side_by_side() {
 # once, get in each other's way making the folders the shaders are kept in: so one start alone before them)
 if (( $#drawn )); then
   $here/godot_test.sh $out/first_start -- --map=res://maps/plane_2x2_strapwork.json --test=res://tests/quit.gd --window --profile=user://test_profile_regress_first.json > /dev/null
-  rm -f "$user_dir/test_profile_regress_first.json"
+  rm -f "$user_dir/test_profile_regress_first.json"{,.last}
   side_by_side 2 $drawn
 fi
 for line in $again; do

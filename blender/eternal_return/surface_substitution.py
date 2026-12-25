@@ -71,9 +71,17 @@ def pieces_of(obj):
 
 
 def forget():
-    """After loading a file (surface.forget()): another file's levels don't apply"""
+    """Nothing known of what's drawn of any map's design (surface.forget())"""
     _drawn.clear()
     _colors.clear()
+
+
+def drone_camera():
+    """The scene's drone camera, as the file has it now. (Until 25 December 2026 the last flight's was taken first, gone
+    once that flight is undone or another file opened: Tile Selected Object failed halfway.)"""
+    import bpy
+    drone_rig = getattr(bpy.context.scene, "drone_rig", None)
+    return getattr(drone_rig, "camera", None) or bpy.data.objects.get("Drone_Camera")
 
 
 def add_push_drivers(obj):
@@ -82,12 +90,7 @@ def add_push_drivers(obj):
     nor scaled), and its scale (1 + p) times its unpushed one ("sub_bs"). Made once, by the add-on."""
     if obj.animation_data is not None and obj.animation_data.drivers:
         return
-    import sys
-    import bpy
-    # The flight's camera if one is flying (flight.py's), else the rig's (a build script's first settle)
-    flight = sys.modules.get(__package__ + ".flight")
-    camera = getattr(flight, "drone_camera", None) or bpy.data.objects.get("Drone_Camera")
-    empty = obj.parent
+    camera, empty = drone_camera(), obj.parent
     # Where it stands now: a new map's floor is placed before it's first pushed, and isn't placed again until the map's
     # origin moves
     for key, value in zip(("sub_push", "sub_bx", "sub_by", "sub_bz", "sub_bs"), (0.0, *obj.location, obj.scale[0])):
@@ -119,6 +122,23 @@ def add_push_drivers(obj):
         prop(scale, "p", "sub_push")
         prop(scale, "s", "sub_bs")
         scale.expression = "(1 + p) * s"
+
+
+def aim_push_drivers(obj):
+    """The map's floor and levels scaled about the drone camera there is (add_push_drivers()): the one they were made
+    with may be deleted since, and Blender doesn't run a driver that reads an object that's gone. So a file saved after
+    that (Add Drone deleted it, until 25 December 2026) is put right by its next flight."""
+    camera = drone_camera()
+    if camera is None:
+        return
+    for child in obj.children:
+        if "sub_push" not in child or child.animation_data is None:
+            continue
+        for fcurve in child.animation_data.drivers:
+            for axis in "xyz":
+                variable = fcurve.driver.variables.get(axis)
+                if variable is not None and variable.targets[0].id != camera:
+                    variable.targets[0].id = camera
 
 
 def place_pushed(obj, location, scale):
@@ -232,6 +252,8 @@ def settle(obj, camera, clip_end, start):
     drawn = drawn_of(obj)
     levels = surface.draws_levels(obj)
     look = None
+    if levels and start:
+        aim_push_drivers(obj)
     if levels:
         # (only the fade in: older maps hold an [in, in, out, out] band, and nothing fades out now)
         look = (*(float(setting(obj, name)) for name in ("focal", "half_width", "outline", "radius", "min_bar_px")),

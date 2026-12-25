@@ -30,7 +30,7 @@ for t in "$@"; do
     if [[ $mode == built ]]; then extra=(--built-floor ${=BUILT_EXTRA:-}); else extra=(${=FREE_EXTRA:-}); fi
     # (--no-link: the file alone is followed, never a pilot that's flying)
     timeout 150 $here/godot_test.sh $dir --resolution 1280x720 -- --map=res://maps/$map.json --window --spectator --no-link --replay-state=$flight --replay-from=${FROM:-$t} --replay-hold=$t --settle=${SETTLE:-4} --test=res://tests/replay_shots.gd --at=$t --shots=$dir --only=floor $extra --profile=user://test_profile_truth.json > $dir.run 2>&1
-    rm -rf "$user_dir/test_profile_truth.json" "$user_dir/test_profile_truth_thumbnails"
+    rm -rf "$user_dir/test_profile_truth.json"{,.last} "$user_dir/test_profile_truth_thumbnails"
   done
   shot=shot_$(printf '%.1f' $t).png
   state() { grep -m1 -oE 'REPLAY SHOT [0-9.]+ s: n [0-9]+ \([0-9]+ loops, [0-9]+ recenters\), height [0-9.e+-]+' $1/log.txt }

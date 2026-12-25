@@ -8,6 +8,7 @@
 //!   points out on whichever the map has.
 
 use crate::numbers::{ExactPoint, Q5, Small, int_float, integer_ratio, quotient};
+use crate::smooth::steps::Wanted;
 use crate::smooth::{COARSE_DEPTH, Smooth, Stop};
 use dashu::integer::IBig;
 use dashu::rational::RBig;
@@ -631,11 +632,10 @@ impl Chart<'_> {
         }
     }
 
-    /// Face `f`'s size: the geometric mean of its sides' lengths at its corner 0, as chords between the chart's points at
-    /// the face's corners: a flat chart's are the mesh's own ([`Bilinear::edge_size`]), a smooth chart's its limit
-    /// surface's points at them (each worked out exactly and rounded once, as the add-on's
-    /// `SubdivisionChart.edge_sizes()` has them), which are not the mesh's vertices: a smooth Suzanne's faces are some
-    /// 2e-4 smaller. A level's cells are sized by it (`sub_pieces::cell_size`).
+    /// Face `f`'s size: the geometric mean of its sides' lengths at its corner 0, as chords between the chart's points
+    /// at the face's corners: a flat chart's are the mesh's own ([`Bilinear::edge_size`]), a smooth chart's its limit
+    /// surface's points at them (each worked out exactly and rounded once), which are not the mesh's vertices: a smooth
+    /// Suzanne's faces are some 2e-4 smaller. A level's cells are sized by it (`sub_pieces::cell_size`).
     pub fn edge_size(&self, f: usize) -> Result<f64, Stop> {
         match self {
             Chart::Flat(chart) => Ok(chart.edge_size(f)),
@@ -655,10 +655,22 @@ impl Chart<'_> {
         }
     }
 
+    /// The nodes of a smooth chart's trees that a walk of many points comes to and hasn't (a flat one has none)
+    pub(crate) fn wanted(&self) -> Wanted {
+        match self {
+            Chart::Flat(_) => Wanted::default(),
+            Chart::Smooth(chart) => chart.wanted(),
+        }
+    }
+
     /// Face f's point at exact (u, v) in Q(sqrt 5), exactly.
     pub fn point_q5(&self, f: usize, u: &Q5, v: &Q5) -> Result<[Q5; 3], Stop> {
         match self {
             Chart::Flat(chart) => Ok(chart.point_q5(f, u, v)),
+            // (fractions, as they mostly are: a walk down a face's tree with no roots of 5 to carry)
+            Chart::Smooth(chart) if u.b.is_zero() && v.b.is_zero() => {
+                Ok(chart.exact_point(f, &u.a, &v.a)?.map(|x| Q5::new(x, RBig::ZERO)))
+            }
             Chart::Smooth(chart) => chart.exact_point(f, u, v),
         }
     }

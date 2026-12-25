@@ -106,6 +106,14 @@ if [[ $(uname) == Darwin ]]; then
     grep -qE "^t [0-9.]+ s: " "$try/$map.txt" || fail "$map wasn't flown: $try/$map.txt"
     echo "$map: flown in the Mac's app"
   done
+  # Then as a player flies them, each picked in the start menu, by a key and by a radio's sticks, after a look into the
+  # lesson: the autopilot's dives passed while no control would have flown them, or the drone wouldn't stop turning (the
+  # first draft, 25 December 2026). In a home of its own again: a download's first start
+  HOME=$try/hand "$app/Contents/MacOS/Eternal Tide Drone Sim" --headless --log-file "$try/hand.txt" -- --menu \
+    --test="$root/godot/tests/flown_by_hand.gd" --profile=user://by_hand.json > /dev/null 2>&1 || true
+  grep "^BY HAND" "$try/hand.txt" || true
+  grep -q "^BY HAND PASS" "$try/hand.txt" || fail "a world isn't flown by hand as it should be: $try/hand.txt"
+  ! grep -E "^(SCRIPT )?ERROR|panicked" "$try/hand.txt" || fail "errors as it's flown by hand: $try/hand.txt"
   rm -rf "$try"
 fi
 shasum -a 256 "${builds[@]}"

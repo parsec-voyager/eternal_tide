@@ -37,9 +37,8 @@ float showLevel(float F) { return smoothstep(SHOW_FROM, SHOW_FULL, 1.0 / max(F, 
 bool tooFine(float F) { return F * SHOW_FROM >= 1.0; }
 float outlineWidth(float F) { return clamp(OUTLINE, OUTLINE_MIN * F, OUTLINE_MAX * F); }
 
-// A level's rows (sphere_sierpinski.Carpet.level_rows()): the anchor's place in its cell along a and b, the cells (from
-// the reference's) below which the carpet is mirrored across the face's middle line, and from which on across the
-// cube's edge, and the cut-outs' colors
+// A level's rows: the anchor's place in its cell along a and b, the cells (from the reference's) below which the carpet
+// is mirrored across the face's middle line, and from which on across the cube's edge, and the cut-outs' colors
 struct Level {
     vec4 t0;
     vec3 wa, wb;
@@ -113,7 +112,7 @@ float carpetSpans(CarpetAxis A, float toEnd, float F, float invF)
     return own + (A.edge ? 0.0 : spanScaled(A.pastOne, 1.0e30, F, invF));
 }
 
-// One level painted over color (sphere.paint_level's interface): d the pixel's offset from the reference in this
+// One level painted over color (every motif's interface): d the pixel's offset from the reference in this
 // level's cells, ga, gb its steps per pixel; cuts counts the times the pixel has been cut out, coarse to fine
 vec3 paintAt(vec3 color, Level L, vec2 d, vec2 ga, vec2 gb, vec4 info, inout float cuts)
 {
@@ -171,8 +170,7 @@ GASKET_SOURCE = """
 float showLevel(float F) { return smoothstep(SHOW_FROM, SHOW_FULL, 1.0 / max(F, 1.0e-30)); }
 bool tooFine(float F) { return F * SHOW_FROM >= 1.0; }
 
-// A level's rows (sphere_sierpinski.Gasket.level_rows()): the anchor's place in skew coordinates I, J, I + J, how many
-// cells it is from V, the cut-outs' colors
+// A level's rows: the anchor's place in skew coordinates I, J, I + J, how many cells it is from V, the cut-outs' colors
 struct Level {
     vec4 t0;
     vec3 wI, wJ, wS;

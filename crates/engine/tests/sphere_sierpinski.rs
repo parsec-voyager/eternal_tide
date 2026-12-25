@@ -1,7 +1,8 @@
 //! sphere_sierpinski.json: the sphere maps' Sierpinski motifs (the cube's binary carpet, the icosahedron's Sierpinski
-//! globe) against the add-on's own (its sphere_sierpinski.py, recorded by tools/record_engine_sphere_sierpinski.py):
-//! the constants, the counts of cells, the sRGB colors, the float32 words, the zones, the levels' data and rows, the
-//! views that are one color and the counts of cut-outs to the last bit; the linear colors within rounding.
+//! globe) against the add-on's own (its sphere_sierpinski.py, recorded by record_engine_sphere_sierpinski.py, see
+//! spec/vectors.md): the constants, the counts of cells, the sRGB colors, the float32 words, the zones, the levels'
+//! data and rows, the views that are one color and the counts of cut-outs to the last bit; the linear colors within
+//! rounding.
 
 mod common;
 

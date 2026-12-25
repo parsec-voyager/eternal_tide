@@ -1,8 +1,8 @@
-//! Loading (the add-on's tiles3d.Fetcher and Loader): threads that fetch (HTTPS kept alive, mostly waiting on the
-//! network) and threads that decode what was fetched (a tileset's JSON flattened, a model's Content with its texture's
-//! pixels), leaving the results for the frame to take. A tileset comes with its root's tile, fetched as soon as the
-//! tileset is in: the view that needs a tileset needs its root's tile, to draw or to stand in for what's under it
-//! (Google's finest tiles are each a tileset of their own).
+//! Loading: threads that fetch (HTTPS kept alive, mostly waiting on the network) and threads that decode what was
+//! fetched (a tileset's JSON flattened, a model's Content with its texture's pixels), leaving the results for the frame
+//! to take. A tileset comes with its root's tile, fetched as soon as the tileset is in: the view that needs a tileset
+//! needs its root's tile, to draw or to stand in for what's under it (Google's finest tiles are each a tileset of their
+//! own).
 //!
 //! Google: requests carry the key, which is never in a URL that's kept or in an error's text. The root's request
 //! starts a session, the one request Google bills: a web tileset's root is asked for once and kept for the run

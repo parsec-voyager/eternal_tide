@@ -21,7 +21,7 @@ with Apple, which costs money every year. To allow it, once:
   1. Double-click it. macOS says it couldn't be checked. Click Done (not Move to Trash).
   2. Open System Settings, then Privacy & Security, and scroll down to Security. It says "Eternal Tide Drone Sim" was
      blocked: click Open Anyway. (It's there for about an hour after step 1.)
-  3. Click Open Anyway again, and give your password or fingerprint.
+  3. Click Open Anyway again, and give an administrator's password (yours, on a Mac of your own) or a fingerprint.
 From then on it opens like any other app.
 
 Linux: unzip it and run ./eternal_tide.x86_64

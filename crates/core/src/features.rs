@@ -29,6 +29,12 @@ const BOUNDED_BUFFER: f64 = 0.01;
 /// With auto scale, a step's move carries the drone at most this share of the way to what auto scale measures to (as
 /// stop at surface takes a step through it back to halfway): approach_share()
 pub const MOST_APPROACH: f64 = 0.5;
+/// Nearer than this (drone meters) to what auto scale measures to as it's selected, the drone is on it: how near is
+/// only the rounding of a host's nearest point (Blender's is a float32's), or how near its floor lets it
+pub const ON_SURFACE: f64 = 1e-3;
+/// How far off auto scale starts for a drone on what it measures to (drone meters: about what the camera of a drone
+/// standing on the ground is over it): it keeps its size out to there (auto_scale())
+pub const LEAST_START: f64 = 0.1;
 /// The least share of the drone's lengths from a surface a zoom held toward it leaves auto scale to keep, unless the
 /// drone is nearer than that itself
 const LEAST_ZOOMED: f64 = 0.25;
@@ -239,7 +245,7 @@ pub struct Readings {
     pub scale_speed: f64,
 }
 
-/// The path the drone flies, jumps left out (the add-on's odometer.Odometer), read every READ_STEPS steps
+/// The path the drone flies, jumps left out, read every READ_STEPS steps
 #[derive(Debug, Clone, Default)]
 struct Odometer {
     /// Where the path was last added up to
@@ -320,6 +326,9 @@ pub struct Features {
     /// While zoom is held toward a surface: how much further the zoom's moves have taken the reference than the zoom's
     /// own factor would (1: no further), and so the drone's lengths from the surface auto scale keeps
     zoomed_apart: f64,
+    /// Since a reference taken with the drone on what it measures to (ON_SURFACE), until it has first been LEAST_START
+    /// off: how many times the reference the furthest it has been is (1: no further)
+    near_start: Option<f64>,
     /// What the reference was measured by (auto scale's Mesh and Split Axes): by another, it's taken anew
     measured_by: (bool, Option<SplitAxes>),
     remainder: f64,
@@ -505,6 +514,7 @@ impl Features {
             approach_most: f64::INFINITY,
             reference: None,
             zoomed_apart: 1.0,
+            near_start: None,
             measured_by: (false, None),
             remainder: 1.0,
             carry: 1.0,
@@ -560,7 +570,7 @@ impl Features {
     pub fn resume(&mut self, from: &Features, s: f64) {
         (self.selection, self.measured_by) = (from.selection, from.measured_by);
         (self.start, self.carry) = (from.start.map(|d| d * s), from.carry * s);
-        self.remainder = from.remainder;
+        (self.remainder, self.near_start) = (from.remainder, from.near_start);
         self.relabel = from.relabel - s.log2();
         // (0: auto_scale() takes the next distance for it, and nothing else starts over)
         self.reference = from.reference.map(|_| 0.0);
@@ -745,8 +755,8 @@ impl Features {
             // selection falls back to the drone camera); no loop, which needs something to loop about
             if pose.scale < settings.min_scale || pose.scale > settings.max_scale {
                 // Outside the scale's limits (letting go applied a default config that changed them): held at the
-                // nearer at once, in place, as the add-on's fit_scale_range() holds it whatever's selected. A float32
-                // host's limits are what keep its drone drawable, and they'd otherwise wait for the next scaling.
+                // nearer at once, in place, whatever's selected. A float32 host's limits are what keep its drone
+                // drawable, and they'd otherwise wait for the next scaling.
                 self.scale_about(pose, 1.0, None, true, false, None, settings);
             }
             if controls.scale != 1.0 {
@@ -782,8 +792,7 @@ impl Features {
             self.carry = 1.0;
         }
         // Outside the scale's limits (a click's scaling config changed them): within them at once, by looping if the
-        // scene loops (the view the same), else in place (the add-on's fit_scale_range()); a loop isn't flight, so
-        // auto scale's reference goes with it
+        // scene loops (the view the same), else in place; a loop isn't flight, so auto scale's reference goes with it
         if pose.scale < settings.min_scale || pose.scale > settings.max_scale {
             let before = self.distance(pose, &target, settings);
             let looping = Some(target.point(settings.auto_scale_mesh));
@@ -818,8 +827,13 @@ impl Features {
             // measure would have made it, the drone its starting size there, so it still grows no bigger than it started
             // (the code review of 22 December 2026)
             let (mesh, axes) = self.measured_by;
-            let old = length(split(sub(target.point(mesh), pose.position), axes));
-            self.start = self.start.filter(|_| old > 0.0).map(|start| distance * (start / old).max(1.0));
+            let mut old = length(split(sub(target.point(mesh), pose.position), axes));
+            // (a drone still about where it took off from has the size it would have LEAST_START off: auto_scale())
+            if self.near_start.is_some() {
+                old = old.max(LEAST_START * pose.scale);
+            }
+            let from = Self::starts_at(pose, distance);
+            self.start = self.start.filter(|_| old > 0.0).map(|start| from * (start / old).max(1.0));
             self.measured_by = measured_by;
             (self.reference, self.remainder, self.carry) = (None, 1.0, 1.0);
         }
@@ -947,8 +961,25 @@ impl Features {
         let way = split(sub(point, pose.position), settings.auto_scale_axes);
         // (the move's way toward it times the distance, against the share of the distance's square: no root taken)
         let (toward, square) = (dot(moved, way), dot(way, way));
+        // (on it since it took off, the way to it is only rounding: held short of that, half the steps along a floor
+        // went nowhere)
+        if square < self.on_surface(pose).powi(2) {
+            return 1.0;
+        }
         let most = MOST_APPROACH.min(-(-self.approach_most * STEP).exp_m1());
         if toward > most * square { most * square / toward } else { 1.0 }
+    }
+
+    /// The distance auto scale starts from for a drone at distance: there, or LEAST_START off for one on what it
+    /// measures to
+    fn starts_at(pose: &Pose, distance: f64) -> f64 {
+        if distance < ON_SURFACE * pose.scale { LEAST_START * pose.scale } else { distance }
+    }
+
+    /// How near what auto scale measures to the drone is on it (world units): ON_SURFACE, for one that was on it as it
+    /// was selected and hasn't been LEAST_START off yet; else nothing's too near
+    fn on_surface(&self, pose: &Pose) -> f64 {
+        self.near_start.map_or(0.0, |furthest| ON_SURFACE * pose.scale * furthest)
     }
 
     /// The distance auto scale keeps the drone's scale in step with: to what it measures to, along its Split Axes
@@ -1302,7 +1333,9 @@ impl Features {
     }
 
     /// Auto scale: the drone's scale kept in step with its distance from what it measures to, since the selection
-    /// (the reference); nothing while the zoom control is held
+    /// (the reference); nothing while the zoom control is held. A drone on it as it's selected (ON_SURFACE) keeps its size
+    /// out to LEAST_START, as if it had started that far off: in step from the first distance over 0, one taking off
+    /// from exactly on a surface was millions of times its size a third of a second later
     fn auto_scale(
         &mut self,
         pose: &mut Pose,
@@ -1312,11 +1345,13 @@ impl Features {
         looping: Option<Vec3>,
     ) {
         let Some(reference) = self.reference else {
-            // The flight's first distance: Max Distance From the Start's
-            if self.start.is_none() && distance > 0.0 {
-                self.start = Some(distance);
+            // The flight's first distance: Max Distance From the Start's (LEAST_START from on it: capped at next to
+            // nothing, the drone would never shrink again but that near)
+            if self.start.is_none() {
+                self.start = Some(Self::starts_at(pose, distance));
             }
             self.reference = Some(distance);
+            self.near_start = (distance < ON_SURFACE * pose.scale).then_some(1.0);
             self.zoomed_apart = 1.0;
             self.remainder = 1.0;
             self.carry = 1.0;
@@ -1334,9 +1369,22 @@ impl Features {
             self.reference = Some(distance);
             return;
         }
+        let (mut old, mut new) = (reference, distance);
+        // From on it: in step below the furthest it has been, its size kept from there out to LEAST_START (at the size it
+        // had there), in step again past it
+        if let Some(furthest) = self.near_start {
+            let on = self.on_surface(pose);
+            (old, new) = (old.max(on), new.max(on));
+            self.near_start = if new <= old * furthest {
+                Some(old * furthest / new)
+            } else {
+                let least = LEAST_START * pose.scale * furthest;
+                old = old.max(new.min(least) / furthest);
+                (new < least).then_some(1.0)
+            };
+        }
         // Max Distance: past it, the distance the drone is kept in step with is held at it, so its scale holds out there
         // and goes on from it once back within (flown out of an object, its scale and speed grew without end)
-        let (mut old, mut new) = (reference, distance);
         let most = if settings.auto_scale_max_at_start {
             self.start.unwrap_or(0.0)
         } else {

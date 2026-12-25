@@ -1,8 +1,9 @@
 //! A flat-faced surface map's frames levels ([`eternal_return_engine::mesh_pieces`]) against the add-on's own
-//! (vectors/engine/mesh_pieces.json, tools/record_engine_mesh_pieces.py: surface.MeshPieces on four maps, at points over
-//! each): the lattice point below, to the last digit; as many posts and beams; the point's place in the map and the
-//! level's scale; and the pieces' places, sizes, frames, ups, tops and the points their distances are measured from,
-//! sampled and summed, to float64's rounding of the lattice's walk (the Python's by numpy, in its own order).
+//! (vectors/engine/mesh_pieces.json, record_engine_mesh_pieces.py, see spec/vectors.md: surface.MeshPieces on four
+//! maps, at points over each): the lattice point below, to the last digit; as many posts and beams; the point's place
+//! in the map and the level's scale; and the pieces' places, sizes, frames, ups, tops and the points their distances
+//! are measured from, sampled and summed, to float64's rounding of the lattice's walk (the Python's by numpy, in its
+//! own order).
 
 mod common;
 

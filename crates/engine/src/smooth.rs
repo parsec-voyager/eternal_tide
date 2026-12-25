@@ -29,7 +29,8 @@ use std::sync::{Arc, Mutex, RwLock};
 
 mod exact;
 mod nearest;
-mod steps;
+mod rings;
+pub(crate) mod steps;
 use exact::*;
 pub use exact::{ExactLeaf, Number, Orders};
 use steps::*;
@@ -254,6 +255,8 @@ struct Trees {
     /// Deep searches' bases on irregular faces (face, I, J, N): the base's exact point and its patches' expansions
     /// (Smooth::nearest()); the tick asks from the same base, the anchor's, until it moves
     searches: Map<(usize, IBig, IBig, IBig), Base>,
+    /// The rings of regular pieces by extraordinary corners (face, corner, how many splits down: [`rings`])
+    rings: Map<(usize, usize, usize), Option<Arc<rings::Ring>>>,
 }
 
 impl Trees {
@@ -392,9 +395,6 @@ pub enum Need {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Stop {
     Need(Need),
-    /// A case this module leaves to whoever has the rest of the chart (by a border, an expansion fitted to exact
-    /// points round a lattice point where no piece is regular)
-    NotHere,
     /// Arrays that don't fit, a face the chart hasn't, a tree that can't be walked
     Bad(String),
 }
@@ -436,6 +436,9 @@ pub struct OffCorners {
     pub corner: Vec<[[f64; 2]; 4]>,
     pub middle: Vec<[f64; 2]>,
     pub nudge: Vec<[f64; 4]>,
+    /// What a split toward each corner leaves of the surface by it, beside the split before's: its scheme's own share
+    /// there ([`crate::mesh::shrink_by`]); 0 for a regular corner, and by a border
+    pub shrink: Vec<[f64; 4]>,
 }
 
 /// A smooth chart, for points in floats.
@@ -982,12 +985,10 @@ impl Smooth {
         }
     }
 
-    /// Face f's unit normal at (u, v), a point at a time, as the add-on's SubdivisionChart.normal() works it out: off
-    /// the face's nudged corners, from a regular face's patch or an irregular one's float leaf ([`NORMAL_DEPTH`] down
-    /// by a border, with the [`CORNER_NORMAL`] walk), its derivatives summed term by term in its order. The same to
-    /// the bit but just off an irregular face's extraordinary corners, where the derivatives are small and the last
-    /// bits of the leaf's coefficients (numpy's are a BLAS product's) show: there within some 1e-8. (The batch normals, [`crate::chart::Chart::normals`], are the coarse levels' lattices', taken
-    /// COARSE_DEPTH down: a giant piece's are this way.)
+    /// Face f's unit normal at (u, v), a point at a time: off the face's nudged corners, from a regular face's patch or
+    /// an irregular one's float leaf ([`NORMAL_DEPTH`] down by a border, with the [`CORNER_NORMAL`] walk). (The batch
+    /// normals, [`crate::chart::Chart::normals`], are the coarse levels' lattices', taken COARSE_DEPTH down: a giant
+    /// piece's are this way.)
     pub fn normal(&self, f: usize, u: f64, v: f64) -> Result<V3, Stop> {
         if f >= self.len() {
             return bad(format!("face {f} of {}", self.len()));

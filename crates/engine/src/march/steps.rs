@@ -182,6 +182,19 @@ impl Math {
         self.put(Op::Sub(a, b))
     }
 
+    /// Whether an operation's number is never 0
+    pub fn never_0(&self, a: Node) -> bool {
+        matches!(self.ops[a], Op::Clamp(_, low, _) if low > 0.0)
+    }
+
+    /// What's divided, if it's a constant over a number that's never 0: how the share changes then goes by itself alone
+    pub fn constant_over(&self, a: Node, b: Node) -> Option<f64> {
+        match self.ops[a] {
+            Op::Of(x) if self.never_0(b) => Some(x),
+            _ => None,
+        }
+    }
+
     pub fn mul(&mut self, a: Node, b: Node) -> Node {
         match (self.ops[a], self.ops[b]) {
             (_, Op::Of(x)) => self.times(a, x),
@@ -357,6 +370,11 @@ impl Math {
                 Op::Mul(a, b) => at(a) * made[b] + made[a] * (at(b) + made[b]),
                 Op::Times(a, x) => made[a] * T::of(x),
                 Op::Plus(a, _) => made[a],
+                Op::Over(a, b) if self.constant_over(a, b).is_some() => {
+                    // (x / (b + d) - q = -q^2 d / (x + q d))
+                    let q = at(node);
+                    -(q * q * made[b]).over(at(a) + q * made[b])
+                }
                 Op::Over(a, b) => {
                     let under = at(b) + made[b];
                     if under == zero { zero } else { (made[a] - at(node) * made[b]).over(under) }
@@ -652,9 +670,11 @@ pub const STRAIGHT: f64 = 1.0e-4;
 pub const MOST_CUTS: usize = 4;
 const WORTH: usize = 6;
 /// The most cuts a view keeps
-pub const MOST_SPLITS: usize = 64;
-/// The most rounds kept of the camera's orbit past the first ball's start, and the most a point is taken after it
-pub const MOST_KEPT: usize = 64;
+pub const MOST_SPLITS: usize = 16;
+/// The most rounds kept of the camera's orbit past the first ball's start, and the most a point is taken after it. (With
+/// these the numbers of a view the shader looks up take under 7 KB. Past some 7.4 an Adreno GPU, a headset's, reads them
+/// from the memory it shares, each time: Qualcomm's "Adreno GPU on Mobile: Best Practices".)
+pub const MOST_KEPT: usize = 40;
 pub const MOST_AFTER: usize = 24;
 /// The camera's orbit is followed until it has stretched a view unit this far: what's told apart by later rounds is far
 /// under a pixel at the clip start
@@ -678,6 +698,36 @@ pub const HELD: f64 = 0.25;
 pub const AROUND: f64 = 0.22;
 
 const TOLD: f64 = 4.0;
+/// From when on a point's rounds are worked out on their own, not by its offset from the camera's orbit: when the finest
+/// thing told apart has been stretched this far. A float of the point's is good to some 1e-6 then, a hundredth of that
+/// thing, and less with every round, if none shrinks it.
+const PLAIN: f64 = 1.0e-4;
+
+/// Where an orbit that never leaves stays, for steps that fold each number at a box, turn a ball inside out, scale and add
+/// the point: each number within `half` of `share` of the point's own. One further out is so by as many times more each
+/// round as it's stretched, so how far the fractal is can be told at once, and closer than by the ball about all of it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Cube {
+    pub share: f64,
+    pub half: f64,
+}
+
+impl Cube {
+    /// How far out of it an orbit's point is, by the number that's furthest (under 0: in it)
+    fn past<T: Real>(&self, z: [T; 3], c: [T; 3]) -> T {
+        let [x, y, w]: [T; 3] = std::array::from_fn(|k| (z[k] - T::of(self.share) * c[k]).abs());
+        x.most(y).most(w) - T::of(self.half)
+    }
+}
+
+/// How far out of its cube an orbit's distance is told: nearer to it another of its numbers may yet leave by more
+pub const CLEAR: f64 = 0.5;
+/// The share of that distance that's gone. Of 1,188 places' nearest points on rays deep in the Mandelbox (24 December 2026)
+/// the nearest were 0.90 to 0.95 of it away, the middle ones 1.44 times: how much a round stretches is told by where the
+/// point is, and it's more a little nearer the fractal.
+pub const CAREFUL: f64 = 0.9;
+/// How much of a pixel off a ray then stops, over what it does by the ball: as near the fractal itself, by the middle one
+const NEARER: f64 = 1.2;
 
 /// A fractal as its steps, and how a point's distance is told from where its orbit ends
 #[derive(Clone, Debug, PartialEq)]
@@ -694,9 +744,12 @@ pub struct Formula {
     /// An orbit further out than this is on its way to infinity; the fractal is within this of its middle
     pub bailout: f64,
     pub within: f64,
+    pub cube: Option<Cube>,
     /// An orbit still about when it has stretched the finest thing told apart this far is taken as the fractal's own: the
     /// fractal is some TOLD-th of that thing away or nearer
     pub told: f64,
+    /// ... and one stretched it this far goes on on its own (PLAIN; for steps that may shrink it: told)
+    pub plain: f64,
     /// The most rounds a camera's orbit is followed for each bit its place has: by the fractal's surface a round
     /// stretches by more than that on average, and inside it the orbit may settle and never stretch at all
     pub patience: f64,
@@ -722,9 +775,27 @@ impl Formula {
             Some(node) => Tone::Held(node),
             None => Tone::Around,
         };
+        let cube = match *steps {
+            // (a number z over the side goes to by (2 side - z) + c, or further if the ball fold grows it)
+            [Step::Box(side), Step::Ball(..), Step::Scale(by), Step::Add] if by.abs() > 1.0 => {
+                Some(Cube { share: 1.0 / (1.0 + by), half: 2.0 * side * by.abs() / (by.abs() - 1.0) })
+            }
+            _ => None,
+        };
         let steps = steps.to_vec();
         let told = if power > 1.0 { 1.0 } else { TOLD * bailout };
-        Formula { steps, math, out: z, stretch, adds, power, bailout, within, told, patience, tone }
+        let plain = if power == 1.0 && scaled > 1.0 { PLAIN } else { told };
+        Formula { steps, math, out: z, stretch, adds, power, bailout, within, cube, told, plain, patience, tone }
+    }
+
+    /// How much of a pixel a ray of it stops off, over 1 (the shaders' NEARER)
+    pub fn nearer(&self) -> f64 {
+        if self.cube.is_some() { NEARER } else { 1.0 }
+    }
+
+    /// Whether every round stretches: a point gone out then only gets further out, by as many times
+    pub fn grows(&self) -> bool {
+        self.plain < self.told
     }
 
     /// The Mandelbox: a box fold, a ball fold, a scaling, the point added
@@ -840,6 +911,39 @@ impl Way {
     }
 }
 
+/// All the cuts, each with where its ball would start without it, and all the starts
+struct Made {
+    splits: Vec<(Split, Start)>,
+    starts: Vec<Start>,
+}
+
+/// The first and the last round that a ball's points start at, and its cuts
+struct Span {
+    first: usize,
+    last: usize,
+    cuts: usize,
+}
+
+impl Made {
+    /// Of a ball's cuts only those worth making: one whose sides all start fewer than so many rounds after it is a start
+    fn span(&self, next: Next, worth: usize) -> Span {
+        let whole = |start: &Start| Span { first: start.round, last: start.round, cuts: 0 };
+        match next {
+            Next::Start(at) => whole(&self.starts[at]),
+            Next::Split(at) => {
+                let (split, start) = &self.splits[at];
+                let [one, other] = split.sides.map(|side| self.span(side, worth));
+                let last = one.last.max(other.last);
+                if last < start.round + worth {
+                    whole(start)
+                } else {
+                    Span { first: one.first.min(other.first), last, cuts: one.cuts + other.cuts + 1 }
+                }
+            }
+        }
+    }
+}
+
 impl View {
     /// The fractal about the map point eye, a view unit being size map units, as far as reach view units
     pub fn new(formula: &Arc<Formula>, place: &Place, eye: V3, size: f64, reach: f64) -> View {
@@ -943,37 +1047,43 @@ impl View {
             at,
             unit: unit.float(),
         };
-        view.shells = shells.map(|next| view.keep(next, &splits, &starts));
-        let first = view.starts.iter().map(|start| start.round).min().unwrap_or(before);
-        view.orbit.drain(..first - before);
+        // The largest ball's cuts, no more than there's room for and all starting within the rounds kept from its first on;
+        // then each smaller one's, or if they don't fit too it goes by the ball about it
+        let made = Made { splits, starts };
+        let mut worth = WORTH;
+        let mut whole = made.span(shells[0], worth);
+        while whole.cuts > MOST_SPLITS || whole.last >= whole.first + MOST_KEPT {
+            worth *= 2;
+            whole = made.span(shells[0], worth);
+        }
+        view.shells[0] = view.keep(shells[0], &made, worth);
+        for ball in 1..SHELLS {
+            let span = made.span(shells[ball], worth);
+            let fits = span.first >= whole.first && span.last < whole.first + MOST_KEPT;
+            view.shells[ball] = if fits && view.splits.len() + span.cuts <= MOST_SPLITS {
+                view.keep(shells[ball], &made, worth)
+            } else {
+                view.shells[ball - 1]
+            };
+        }
+        view.orbit.drain(..whole.first - before);
         view.orbit.truncate(MOST_KEPT);
-        view.skipped = first;
+        view.skipped = whole.first;
         for start in &mut view.starts {
-            start.round = (start.round - first).min(MOST_KEPT - 1);
+            start.round -= whole.first;
         }
         view
     }
 
-    /// A ball's cuts and starts, those worth making (a cut whose sides start right after it is a start there)
-    fn keep(&mut self, next: Next, splits: &[(Split, Start)], starts: &[Start]) -> Next {
-        fn latest(next: Next, splits: &[(Split, Start)], starts: &[Start]) -> usize {
-            match next {
-                Next::Start(at) => starts[at].round,
-                Next::Split(at) => {
-                    splits[at].0.sides.map(|side| latest(side, splits, starts)).into_iter().max().unwrap()
-                }
-            }
-        }
+    /// A ball's cuts and starts, those worth making
+    fn keep(&mut self, next: Next, made: &Made, worth: usize) -> Next {
         let start = match next {
-            Next::Start(at) => starts[at],
-            Next::Split(at)
-                if latest(next, splits, starts) < splits[at].1.round + WORTH || self.splits.len() >= MOST_SPLITS =>
-            {
-                splits[at].1
-            }
+            Next::Start(at) => made.starts[at],
+            Next::Split(at) if made.span(next, worth).cuts == 0 => made.splits[at].1,
             Next::Split(at) => {
-                let sides = splits[at].0.sides.map(|side| self.keep(side, splits, starts));
-                self.splits.push(Split { cut: splits[at].0.cut, sides });
+                let Split { cut, sides } = made.splits[at].0;
+                let sides = sides.map(|side| self.keep(side, made, worth));
+                self.splits.push(Split { cut, sides });
                 return Next::Split(self.splits.len() - 1);
             }
         };
@@ -1005,35 +1115,40 @@ impl View {
         let grown = if formula.adds { T::of(self.unit) } else { T::of(0.0) };
         let mut stretched = T::of(start.stretch);
         let mut made: Vec<T> = Vec::with_capacity(formula.math.ops.len());
-        let mut z = [T::of(0.0); 3];
-        for (i, round) in self.orbit[start.round..].iter().enumerate() {
-            z = plus(real3([round.at[0], round.at[1], round.at[2]]), d);
-            let r = dot(z, z).sqrt();
-            if r > T::of(formula.bailout) {
-                if self.skipped + start.round + i == 0 {
-                    return (r - T::of(formula.within)).over(T::of(self.unit));
-                }
-                return T::of(formula.left(r.float(), stretched.float()));
-            }
-            if stretched * T::of(finest) > T::of(formula.told) {
-                return T::of(0.0);
-            }
-            if start.round + i + 1 == self.orbit.len() {
-                break;
-            }
+        let (bailout, finest) = (T::of(formula.bailout), T::of(finest));
+        let gone = |z: [T; 3]| dot(z, z) > bailout * bailout;
+        // By its offset from the camera's orbit while that's finer than a float of its own
+        let mut i = start.round;
+        let orbit = |i: usize| real3(std::array::from_fn(|k| self.orbit[i].at[k]));
+        while i + 1 < self.orbit.len()
+            && stretched * finest <= T::of(formula.plain)
+            && (formula.grows() || !gone(plus(orbit(i), d)))
+        {
+            let round = &self.orbit[i];
             formula.math.apart(round, d, own, &mut made);
             stretched = stretched * (T::of(round.at[formula.stretch]) + made[formula.stretch]) + grown;
             d = formula.out.map(|node| made[node]);
+            i += 1;
         }
-        // Past the camera's orbit: the point's own, plainly
+        // Then plainly
+        let mut z = plus(orbit(i), d);
         let c = plus(real3(self.at), own);
-        for _ in 0..MOST_AFTER {
-            let r = dot(z, z).sqrt();
-            if r > T::of(formula.bailout) {
-                return T::of(formula.left(r.float(), stretched.float()));
+        for i in i..self.orbit.len() + MOST_AFTER {
+            if let Some(cube) = &formula.cube {
+                let past = cube.past(z, c);
+                if past > T::of(CLEAR) {
+                    return T::of(CAREFUL) * past.over(stretched);
+                }
+            } else if gone(z) {
+                let r = dot(z, z).sqrt();
+                return if self.skipped + i == 0 {
+                    (r - T::of(formula.within)).over(T::of(self.unit))
+                } else {
+                    T::of(formula.left(r.float(), stretched.float()))
+                };
             }
-            if stretched * T::of(finest) > T::of(formula.told) {
-                return T::of(0.0);
+            if stretched * finest > T::of(formula.told) {
+                break;
             }
             formula.math.plainly(z, c, &mut made);
             stretched = stretched * made[formula.stretch] + grown;

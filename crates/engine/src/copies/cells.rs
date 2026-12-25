@@ -212,6 +212,47 @@ impl Whole {
         }
     }
 
+    /// The kind's own lattice as a shader's source has it, #define a line (copies_cube, copies_tetra: a constant there
+    /// costs a GPU far less than a number it's told)
+    pub fn defines(&self) -> String {
+        let bits = |there: &dyn Fn(usize) -> bool, many: usize| {
+            (0..many).filter(|&bit| there(bit)).fold(0u32, |all, bit| all | 1 << bit)
+        };
+        let (factor, places) = (self.factor, self.shades.len());
+        let kept = bits(&|digit| self.shades[digit].is_some(), places);
+        let mut defines = format!("#define KEPT {kept:#x}\n");
+        if self.shape == Shape::Tetra {
+            return defines;
+        }
+        let along = |digit: usize, axis: usize| digit / factor.pow(2 - axis as u32) % factor;
+        let levels = self.levels();
+        let cells = factor.pow(levels as u32);
+        // (some slab at a place along an axis that has a copy in it)
+        let slab = |axis: usize, place: usize| {
+            (0..places).any(|digit| self.shades[digit].is_some() && along(digit, axis) == place)
+        };
+        let there = |up: bool| {
+            let axes = |level: usize| {
+                [0, 1, 2].map(|axis| {
+                    let seen = |cell: usize| {
+                        let cell = if up { cell } else { cells - 1 - cell };
+                        (0..level).all(|k| slab(axis, cell / factor.pow((levels - 1 - k) as u32) % factor))
+                    };
+                    format!("{:#x}u", bits(&seen, cells) | 1 << cells)
+                })
+            };
+            let each = (0..=levels).map(|level| format!("uvec3({})", axes(level).join(", ")));
+            each.collect::<Vec<String>>().join(", ")
+        };
+        defines += &format!("#define FACTOR {factor}\n#define LEVELS {levels}\n#define CELLS {cells}\n");
+        defines += &format!("#define UP {{ {} }}\n#define DOWN {{ {} }}\n", there(true), there(false));
+        let hole = |digit: usize| self.shades[digit].is_none() && (0..3).all(|axis| slab(axis, along(digit, axis)));
+        if (0..places).any(hole) {
+            defines += "#define HOLES\n";
+        }
+        defines
+    }
+
     /// Whether a piece so far off is seen into by no more levels than that, wherever in it a ray goes
     fn is_seen_into(&self, size: f64, far: f64, thin: f64) -> bool {
         let deepest = size / (self.factor as f64).powi(self.levels() as i32);

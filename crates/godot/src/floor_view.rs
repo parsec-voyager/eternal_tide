@@ -119,8 +119,7 @@ pub struct FloorView {
     /// A test's: no LAG and no BLANKED
     pub at_once: bool,
     pub check: bool,
-    looked_at: Option<([[f32; 3]; 3], Instant)>,
-    turning: f64,
+    turning: view::Turning,
     /// Whether the host gives the view, and the ticks since it last did (tick())
     looking: bool,
     unlooked: u32,
@@ -252,7 +251,7 @@ impl FloorView {
         self.unlooked += 1;
         if self.unlooked > 1 {
             self.looking = false;
-            self.looked_at = None;
+            self.turning = view::Turning::default();
             for level in self.levels.values_mut() {
                 level.restore(&mut self.stats);
             }
@@ -287,20 +286,7 @@ impl FloorView {
         self.pending.retain(|d, _| ready(*d));
         self.levels.retain(|d, _| nodes.contains_key(d));
         let lens = view::lens(eyes);
-        let mut margin = view::MARGIN;
-        if let Some(lens) = &lens {
-            let axes = lens.axes.map(|a| a.map(|x| x as f32));
-            let now = Instant::now();
-            let turning = match self.looked_at {
-                Some((last, at)) => view::turned(&axes, &last) as f64 / now.duration_since(at).as_secs_f64().max(1e-3),
-                None => f64::INFINITY,
-            };
-            margin += (view::LEAD * turning.max(self.turning)).min(view::LEAD_MOST);
-            self.turning = turning;
-            self.looked_at = Some((axes, now));
-        } else {
-            self.looked_at = None;
-        }
+        let margin = self.turning.margin(lens.as_ref());
         let mut checking = 0.0;
         let stats = &mut self.stats;
         let written = stats.bytes;

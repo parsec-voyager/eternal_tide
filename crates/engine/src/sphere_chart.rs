@@ -1,6 +1,6 @@
 //! Conformal charts of the sphere for endless sphere maps, exact at any depth: Rančić, Purser and Mesinger (1996)'s
 //! conformal cube, whose lattice runs straight across the cube's edges and pinches at its 8 corners, and the conformal
-//! icosahedron. The add-on's sphere_chart.py, function for function.
+//! icosahedron.
 //!
 //! The sphere is symmetric under the cube's 48 rotations and reflections, and so is its lattice (and the pattern
 //! drawn on it), so everything is worked out in one fundamental triangle of them, the domain: on face +x, from the

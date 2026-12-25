@@ -57,9 +57,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: windows-x64
-            runner: windows-latest
-            target: x86_64-pc-windows-msvc
           - platform: linux-x64
             runner: ubuntu-latest
             target: x86_64-unknown-linux-gnu
@@ -92,10 +89,8 @@ jobs:
         timeout-minutes: 30
         run: cargo nextest run --cargo-profile quick
 
-      - name: Python reference tests
-        run: |
-          ERC_IMPL=reference python -I python/tests/test_vectors.py
-          python -I python/tests/test_tools.py
+      - name: The tools' tests
+        run: python -I python/tests/test_tools.py
 
       # A pull request's is built as the tests are, by the quick profile and on Linux outside the manylinux image, in a
       # minute less: the code is the same, and nobody is sent it. Those of main and of a release are as they ship
@@ -107,13 +102,13 @@ jobs:
           manylinux: ${{ github.event_name == 'pull_request' && 'off' || matrix.manylinux || 'auto' }}
           args: ${{ github.event_name == 'pull_request' && '--profile quick' || '--release' }} --out target/wheels
 
-      # The test script imports the package from python/, so the wheel is unpacked over it: its __init__ and
-      # reference.py are this commit's own files, and its _native module is what gets tested.
+      # The test scripts import the package from python/, so the wheel is unpacked over it: its __init__ is this commit's
+      # own file, and its _native module is what gets tested.
       - name: Native wheel tests
         run: |
           ls target/wheels
           python -m zipfile -e target/wheels/eternal_return_core-*.whl python/
-          ERC_IMPL=native python -I python/tests/test_vectors.py
+          python -I python/tests/test_vectors.py
           python -I python/tests/test_engine.py
 
       - uses: actions/upload-artifact@v7
@@ -122,18 +117,24 @@ jobs:
           path: target/wheels/*.whl
           if-no-files-found: error
 
-  wheel-arm64:
-    # Windows on ARM: after a merge, for a release and by hand (`gh workflow run wheels.yml --ref <branch>`), not for a
-    # pull request. Of 160 runs on 24 December 2026 none failed there alone, and each took 10 minutes of a machine that
-    # another change was waiting for
-    name: windows-arm64
+  wheel-windows:
+    # Windows, on ARM too: for several finished pull requests together (group.yml), after a merge, for a release and by
+    # hand (`gh workflow run wheels.yml --ref <branch>`), not for each push to a pull request. Of 180 runs on 24 December
+    # 2026 none failed there alone, and it took 9 to 15 minutes, often the longest wait of all. That the code compiles
+    # for Windows is still tried for each (game.yml, "the game's Rust code")
+    name: ${{ matrix.platform }}
     needs: rustfmt
     if: ${{ !cancelled() && !needs.rustfmt.outputs.passed && github.event_name != 'pull_request' }}
-    runs-on: windows-11-arm
+    runs-on: ${{ matrix.runner }}
     strategy:
+      fail-fast: false
       matrix:
         include:
+          - platform: windows-x64
+            runner: windows-latest
+            target: x86_64-pc-windows-msvc
           - platform: windows-arm64
+            runner: windows-11-arm
             target: aarch64-pc-windows-msvc
     steps: *wheel
 
@@ -155,7 +156,8 @@ jobs:
       - id: passed
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
-          if git ls-remote --exit-code origin "refs/passed/$(git rev-parse 'HEAD^{tree}')"; then
+          name=$(tools/group.sh name HEAD)
+          if git ls-remote --exit-code origin "$name"; then
             echo "passed=1" >> "$GITHUB_OUTPUT"
           fi
 

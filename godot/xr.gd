@@ -33,6 +33,7 @@ extends Node
 ## materials leave specular out there (the Rust crate's material_code(): its half floats went NaN on far pieces).
 
 const HUD := preload("res://hud.gd")
+const Screen := preload("res://xr_screen.gd")
 ## The HUD's sizes in radians (the screen HUD's sizes over their depths, hud.gd): the horizon line's and the
 ## circles' half widths, the dots' radius, the velocity marker's radius, half width and ticks
 const HORIZON_HALF := 0.0006 / 0.104
@@ -43,10 +44,8 @@ const TICK_ANGLE := 0.0035 / 0.1032
 ## The HUD is all composition layers at infinity about the eyes, drawn by the headset's compositor (sharp at the
 ## display's own resolution, unblurred by the app's dropped frames, as the panel):
 ## - the screen's HUD (the ring, gimbals and all the text, where the screen HUD has them; the crosshairs in a small
-##   layer of their own, many more pixels a degree): an equirect layer
-##   turned with the drone, SCREEN_PPD pixels a degree, SCREEN_SIDE degrees either side of ahead, SCREEN_UP above and
-##   SCREEN_DOWN below (the screen HUD all lies in there): each line of text along its latitude, curving round the user
-##   as the horizon does, its letters widened by 1 / cos(latitude) to keep their shape;
+##   layer of their own, many more pixels a degree): an equirect layer turned with the drone, its picture and how it's
+##   drawn xr_screen.gd's: each line of text along its latitude, curving round the user as the horizon does;
 ## - the horizon (its line, the circles 45 degrees either side, the dots on down and up): a whole-sphere equirect layer
 ##   turned so its poles are up and down and its azimuth fixed in the world, so its picture never changes: HORIZON_PPD
 ##   rows a degree, HORIZON_COLUMNS round; striped black and white so turning shows (hud.gd's stripes, the screen's
@@ -57,15 +56,12 @@ const TICK_ANGLE := 0.0035 / 0.1032
 ## screen shrinks things toward its edges; the sphere doesn't): the readouts right-aligned at READOUTS_AT (azimuth, the
 ## first line's elevation), READOUTS_DEG tall, a line every READOUTS_PITCH of that; the top left's text from TEXT_AT,
 ## TEXT_DEG tall, wrapped at TEXT_WIDTH (ending clear of the ring); the gimbals' values VALUE_DEG tall, VALUE_GAP (HUD
-## units) from their squares. Its outline and the room about letters and lines (shares of the font size), FONT_PX the
-## font size those are in.
-const SCREEN_PPD := 20.0
-const SCREEN_SIDE := 66.0
-const SCREEN_UP := 30.0
-const SCREEN_DOWN := 42.0
-const TEXT_EVERY := 0.1
-## The words whose widths are kept at one font size, for the text's wrapping (wrapped()): past it they're forgotten
-const WORDS_KEPT := 4096
+## units) from their squares. Where two overlap, the one with the higher of these over the other: the credit's, the
+## gimbals' values', the readouts' and the Engine Stats' (the shapes under them all)
+const CREDIT_ORDER := 100
+const VALUES_ORDER := 200
+const READOUTS_ORDER := 300
+const TEXT_ORDER := 400
 const HORIZON_PPD := 20.0
 const HORIZON_COLUMNS := 720
 ## The layers' vertical angles stay this short of 90 degrees (Godot's setter takes a float32, whose pi / 2 rounds past
@@ -78,10 +74,6 @@ const VELOCITY_LAYER_DISTANCE := 1000.0
 const SPHERE_OUT := 4.0
 const SPHERE_SEGMENTS := 72
 const VELOCITY_PX := 256
-const FONT_PX := 64
-const OUTLINE_PX := 6
-const LETTER_SPACING := 0.05
-const TEXT_LINE_SPACING := 0.35
 const READOUTS_AT := Vector2(58.0, -15.0)
 const READOUTS_DEG := 2.6
 const READOUTS_PITCH := 1.7
@@ -140,13 +132,10 @@ var right: XRController3D
 var binds: RefCounted
 var menu_pressed := false
 var marks := 0
-## The HUD's layers and the viewports drawn into them: the screen's (its canvas drawn each frame), the horizon's, the
-## velocity marker's; the text's font (the default's, its letters spaced)
+## The HUD's layers and the viewports drawn into them: the screen's (its picture: xr_screen.gd), the horizon's, the
+## velocity marker's
 var screen_layer: OpenXRCompositionLayerEquirect
 var screen_canvas: Control
-## What the screen layer's picture was last drawn from (its shapes' and its texts' hashes; null: to draw) and when (s)
-var screen_drawn := [null, null]
-var screen_drawn_at := 0.0
 var horizon_layer: OpenXRCompositionLayerEquirect
 ## The horizon's picture and the parts it was drawn with (main.hud's horizon_parts: redrawn when they change), and its
 ## viewport (drawn once each time: redrawing the unchanging picture every frame cost the GPU 7% of its frame)
@@ -198,15 +187,7 @@ const CROSS_REACH := 1.15
 ## drawn the opposite way then, with an X on it, as the screen's HUD and the add-on mark it)
 var velocity_marker: Control
 var velocity_behind := false
-var font: FontVariation
-## Each word's width in pixels, by the font's size (wrapped())
-var word_widths := {}
-## The screen layer's this frame: shapes (each [points in the HUD's space, color, width in radians (0: filled),
-## closed]) and text (each [words, its anchor's azimuth and elevation, letters' height, alignment, vertical alignment,
-## wrap width], in degrees)
-var shapes := []
-var texts := []
-## Google's logo while it's shown (the screen layer's, before the map's credits)
+## Google's logo while a map of its tiles is flown (the screen layer's, before the tiles' credits)
 var logo: Texture2D
 ## The ring's points, the HUD's space (made once)
 var ring_points := []
@@ -339,19 +320,13 @@ func start(owner_main) -> void:
 	main.camera.drone = true
 	# The screen's HUD and text aren't drawn in the headset (their layer hidden): the HUD's layers are
 	main.hud.get_parent().visible = false
-	font = FontVariation.new()
-	font.base_font = ThemeDB.fallback_font
-	font.spacing_glyph = int(round(LETTER_SPACING * FONT_PX))
-	var screen_view := viewport(Vector2i(roundi(2.0 * SCREEN_SIDE * SCREEN_PPD), roundi((SCREEN_UP + SCREEN_DOWN) * SCREEN_PPD)))
-	screen_canvas = Control.new()
-	screen_canvas.size = Vector2(screen_view.size)
-	screen_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	screen_canvas.draw.connect(draw_screen)
+	screen_canvas = Screen.new()
+	var screen_view := viewport(Vector2i(screen_canvas.size))
 	screen_view.add_child(screen_canvas)
 	screen_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	screen_layer = equirect(screen_view, SCREEN_SIDE, SCREEN_UP, SCREEN_DOWN, 4)
+	screen_layer = equirect(screen_view, Screen.SIDE, Screen.UP, Screen.DOWN, 4)
 	# (a picture drawn once is lost with the session: again when the headset wakes)
-	XRServer.find_interface("OpenXR").session_visible.connect(func() -> void: screen_drawn = [null, null])
+	XRServer.find_interface("OpenXR").session_visible.connect(func() -> void: screen_canvas.again = true)
 	horizon_view = viewport(Vector2i(HORIZON_COLUMNS, roundi(180.0 * HORIZON_PPD)))
 	var horizon := TextureRect.new()
 	horizon_drawn = main.hud.horizon_parts.duplicate()
@@ -430,7 +405,7 @@ func start(owner_main) -> void:
 	origin.add_child(home_layer)
 	XRServer.find_interface("OpenXR").session_visible.connect(func() -> void: draw_once(home_view))
 	# The crosshairs: a layer of their own, CROSS_PX across for the few degrees they span, drawn once (in the screen's
-	# layer, SCREEN_PPD a degree, their thin blades were a few soft pixels wide: the user, 7 December 2026, "the
+	# layer, Screen.PPD pixels a degree, their thin blades were a few soft pixels wide: the user, 7 December 2026, "the
 	# crosshair resolution is a little low")
 	var cross_view := viewport(Vector2i(CROSS_PX, CROSS_PX))
 	cross_view.msaa_2d = Viewport.MSAA_8X
@@ -1325,15 +1300,13 @@ func draw_velocity(canvas: Control) -> void:
 
 
 ## The HUD for the frame: the horizon's layer turned so its poles are the map's up and down, the velocity marker's out
-## the way the drone flies (its ticks right, left and up of the drone's camera), and the screen layer's shapes and text
-## gathered for its canvas (draw_screen()): the crosshairs, the gimbals (squares, deadzones, marks, the sticks' dots),
-## the ring, the gimbals' values, the readouts (the frame rate first), the screen's text. The origin's space is the
-## drone's camera's (the HUD's own frame), so the screen layer stays as it is
+## the way the drone flies (its ticks right, left and up of the drone's camera), the crosshairs, and the screen layer's
+## shapes and text gathered for its picture (xr_screen.gd): the gimbals (squares, deadzones, marks, the sticks' dots),
+## the ring, the gimbals' values, and the rest (screen_texts()). The origin's space is the drone's camera's (the HUD's own
+## frame), so the screen layer stays as it is
 func draw_hud() -> void:
 	var settings: Dictionary = main.map.hud() if main.map.has_method("hud") and not main.camera.plain else {}
-	shapes.clear()
 	deadzone_bands = 0
-	texts.clear()
 	var to_local: Basis = origin.global_transform.basis.orthonormalized().inverse()
 	# Toward the pivot from the eyes (off the drone's camera by however the head leans), in world units (the map is drawn
 	# at render_scale about the camera)
@@ -1407,20 +1380,14 @@ func draw_hud() -> void:
 			draw_once(home_layer.layer_viewport)
 		var turn: float = at[2]
 		mark(home_layer, Vector3(at[1].x, at[1].y, -1.0), atan(HUD.HOME_SIZE / HOME_FILLS), Vector3(cos(turn), -sin(turn), 0.0))
-	# A map of Google's tiles says whose they are always (their terms; and its tiles' trouble, a missing key, is told
-	# there too): with no flight and so no HUD as well
-	var credit: String = main.map.attribution() if main.map.has_method("attribution") else ""
-	if not main.googles():
-		logo = null
-	elif logo == null:
-		logo = main.google_logo(LOGO_DEG * SCREEN_PPD / main.LOGO_HIGH)
-	if credit != "":
-		var after := Vector2(0.0 if logo == null else logo_size().x + LOGO_GAP, 0.0)
-		texts.append([credit, ATTRIBUTION_AT + after, ATTRIBUTION_DEG, HORIZONTAL_ALIGNMENT_LEFT, VERTICAL_ALIGNMENT_BOTTOM, ATTRIBUTION_WIDTH])
+	if screen_canvas.due():
+		screen_canvas.write(screen_texts(not settings.is_empty()))
 	if settings.is_empty():
 		hide_layer(cross_layer)
-		redraw_screen()
+		draw_screen([], [])
 		return
+	var shapes := []
+	var values := []
 	var z: float = HUD.SHAPE_DEPTH
 	# (the crosshairs are a layer of their own: sharp)
 	if show_layer(cross_layer, settings.get("crosshairs", false)):
@@ -1462,40 +1429,51 @@ func draw_hud() -> void:
 		if not settings.get("gimbal_values", false):
 			break
 		var middle := Vector2(g[0] * -HUD.GIMBAL_CENTER.x, HUD.GIMBAL_CENTER.y)
-		texts.append([str(int(round(100.0 * sticks[g[2]]))),
-			angles(Vector3(middle.x, middle.y + HUD.GIMBAL_HALF + VALUE_GAP, z)), VALUE_DEG,
-			HORIZONTAL_ALIGNMENT_CENTER, VERTICAL_ALIGNMENT_BOTTOM, 0.0])
-		texts.append([str(int(round(100.0 * sticks[g[1]]))),
-			angles(Vector3(middle.x + g[0] * (HUD.GIMBAL_HALF + VALUE_GAP), middle.y, z)), VALUE_DEG,
-			HORIZONTAL_ALIGNMENT_LEFT if g[0] > 0.0 else HORIZONTAL_ALIGNMENT_RIGHT, VERTICAL_ALIGNMENT_CENTER, 0.0])
-	if main.hud.readouts_shown:
+		values.append([str(int(round(100.0 * sticks[g[2]]))),
+			Screen.angles(Vector3(middle.x, middle.y + HUD.GIMBAL_HALF + VALUE_GAP, z)), VALUE_DEG,
+			HORIZONTAL_ALIGNMENT_CENTER, VERTICAL_ALIGNMENT_BOTTOM, 0.0, VALUES_ORDER + values.size()])
+		values.append([str(int(round(100.0 * sticks[g[1]]))),
+			Screen.angles(Vector3(middle.x + g[0] * (HUD.GIMBAL_HALF + VALUE_GAP), middle.y, z)), VALUE_DEG,
+			HORIZONTAL_ALIGNMENT_LEFT if g[0] > 0.0 else HORIZONTAL_ALIGNMENT_RIGHT, VERTICAL_ALIGNMENT_CENTER, 0.0,
+			VALUES_ORDER + values.size()])
+	draw_screen(shapes, values)
+
+
+## The screen layer's text but for the gimbals' values, as xr_screen.gd's write() takes it: the map's credit, and in a
+## flight the readouts (the frame rate first) and the Engine Stats
+func screen_texts(flown: bool) -> Array:
+	var texts := []
+	# A map of Google's tiles says whose they are always (their terms; and its tiles' trouble, a missing key, is told
+	# there too): with no flight and so no HUD as well
+	var credit: String = main.map.attribution() if main.map.has_method("attribution") else ""
+	if not main.googles():
+		logo = null
+	elif logo == null:
+		logo = main.google_logo(LOGO_DEG * Screen.PPD / main.LOGO_HIGH)
+	var wide: float = screen_canvas.show_logo(logo, ATTRIBUTION_AT, LOGO_DEG, CREDIT_ORDER)
+	if credit != "":
+		texts.append([credit, ATTRIBUTION_AT + Vector2(0.0 if logo == null else wide + LOGO_GAP, 0.0), ATTRIBUTION_DEG, HORIZONTAL_ALIGNMENT_LEFT, VERTICAL_ALIGNMENT_BOTTOM, ATTRIBUTION_WIDTH, CREDIT_ORDER])
+	if flown and main.hud.readouts_shown:
 		var lines := ["FPS: %d" % Engine.get_frames_per_second()] if main.hud.show_fps else []
 		var readouts: String = main.map.readouts() if main.map.has_method("readouts") else ""
 		if readouts != "":
 			lines.append_array(readouts.split("\n"))
 		for row in range(lines.size()):
 			texts.append([lines[row], READOUTS_AT - Vector2(0.0, row * READOUTS_PITCH * READOUTS_DEG), READOUTS_DEG,
-				HORIZONTAL_ALIGNMENT_RIGHT, VERTICAL_ALIGNMENT_BOTTOM, 0.0])
-	if main.text_shown:
-		texts.append([main.readout.text, TEXT_AT, TEXT_DEG, HORIZONTAL_ALIGNMENT_LEFT, VERTICAL_ALIGNMENT_TOP, TEXT_WIDTH])
-	redraw_screen()
+				HORIZONTAL_ALIGNMENT_RIGHT, VERTICAL_ALIGNMENT_BOTTOM, 0.0, READOUTS_ORDER + row])
+	if flown and main.text_shown:
+		texts.append([main.engine_stats(), TEXT_AT, TEXT_DEG, HORIZONTAL_ALIGNMENT_LEFT, VERTICAL_ALIGNMENT_TOP, TEXT_WIDTH, TEXT_ORDER])
+	return texts
 
 
-## The screen layer's picture drawn again if what's on it has changed: its shapes at once (a gimbal's dot follows its
-## stick), its text alone TEXT_EVERY s after the last drawing at the soonest (the readouts' numbers change every frame
-## of a flight, faster than they're read). The picture is as big as the view, and drawing it every frame was 0.45 ms
-## of a 13 ms frame (tests/xr_bind.gd --hud, 2026-12-05): with the sticks at rest, or the gimbals off, it's now drawn
-## a few times a second. In parts with layers of their own (the ring's never drawn again, the gimbals' a fifth of the
-## pixels) it cost more, not less: the compositor takes some 0.5 ms a layer, whatever its size.
-func redraw_screen() -> void:
-	var now := [hash(shapes), hash(texts)]
-	var clock := Time.get_ticks_msec() / 1000.0
-	if now == screen_drawn or (now[0] == screen_drawn[0] and clock - screen_drawn_at < TEXT_EVERY):
-		return
-	screen_drawn = now
-	screen_drawn_at = clock
-	screen_canvas.queue_redraw()
-	draw_now(screen_canvas.get_viewport() as SubViewport)
+## The screen layer's shapes and sticks' values this frame, and its picture drawn again if anything on it has changed.
+## The picture is as big as the view, and drawing it every frame was 0.45 ms of a 13 ms frame (tests/xr_bind.gd --hud,
+## 2026-12-05): with the sticks at rest, or the gimbals off, it's drawn a few times a second, for its text. In parts with
+## layers of their own (the ring's never drawn again, the gimbals' a fifth of the pixels) it cost more, not less: the
+## compositor takes some 0.5 ms a layer, whatever its size.
+func draw_screen(shapes: Array, values: Array) -> void:
+	if screen_canvas.step(shapes, values):
+		draw_now(screen_canvas.get_viewport() as SubViewport)
 
 
 ## How far from the head every part of the HUD stands (room meters): as far as the view starts (the clip start), so
@@ -1563,7 +1541,7 @@ func set_translucent(on: bool) -> void:
 				child.modulate.a = HUD.OPACITY if on else 1.0
 		if view.render_target_update_mode != SubViewport.UPDATE_ALWAYS:
 			draw_once(view)
-	screen_drawn = [null, null]
+	screen_canvas.again = true
 
 
 ## The horizon's parts without its dots (they're layers of their own: its picture is infinitely far)
@@ -1606,125 +1584,6 @@ func rectangle(middle: Vector2, half_x: float, half_y: float, z: float) -> Array
 	for corner in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
 		out.append(Vector3(middle.x + corner.x * half_x, middle.y + corner.y * half_y, z))
 	return out
-
-
-## A point of the HUD's space (x right, y up, z ahead) as an azimuth and elevation (degrees)
-func angles(p: Vector3) -> Vector2:
-	var direction := p.normalized()
-	return Vector2(rad_to_deg(atan2(direction.x, direction.z)), rad_to_deg(asin(direction.y)))
-
-
-## An azimuth and elevation (degrees) on the screen layer's picture, SCREEN_PPD pixels a degree
-func screen_px(at: Vector2) -> Vector2:
-	return Vector2(at.x + SCREEN_SIDE, SCREEN_UP - at.y) * SCREEN_PPD
-
-
-## The frame's screen layer (screen_canvas's draw): the shapes, each corner at its place on the equirect picture (lines
-## their widths in degrees, fills with an antialiased edge), then the text, each line at its place, its letters
-## SCREEN_PPD a degree tall and widened by 1 / cos(its elevation) (the picture's degrees of azimuth narrow toward the
-## poles), so on the sphere they keep their shape and run along the line's latitude, round the user as the horizon does
-func draw_screen() -> void:
-	for shape in shapes:
-		var points := PackedVector2Array()
-		for p in shape[0]:
-			points.append(screen_px(angles(p)))
-		if shape[3]:
-			points.append(points[0])
-		if shape[2] == 0.0:
-			screen_canvas.draw_colored_polygon(points, shape[1])
-			screen_canvas.draw_polyline(points, shape[1], 1.0, true)
-		else:
-			screen_canvas.draw_polyline(points, shape[1], maxf(1.0, rad_to_deg(shape[2]) * SCREEN_PPD), true)
-	var outline := Color(0.0, 0.0, 0.0, 0.6)
-	for item in texts:
-		var words: String = item[0]
-		var at: Vector2 = item[1]
-		var align: HorizontalAlignment = item[3]
-		var valign: VerticalAlignment = item[4]
-		var px := roundi(float(item[2]) * SCREEN_PPD)
-		if px < 2 or words == "":
-			continue
-		var outline_px := maxi(1, roundi(float(OUTLINE_PX) / FONT_PX * px))
-		var lines := wrapped(words, float(item[5]) * SCREEN_PPD, px)
-		var line_px := font.get_height(px) + (TEXT_LINE_SPACING * px if lines.size() > 1 else 0.0)
-		# The anchor: the point's azimuth and elevation (the HUD's space: x right, y up, z ahead) on the image
-		var anchor := screen_px(at)
-		var ascent := font.get_ascent(px)
-		var descent := font.get_descent(px)
-		var first := anchor.y + ascent
-		if valign == VERTICAL_ALIGNMENT_BOTTOM:
-			first = anchor.y - descent - line_px * (lines.size() - 1)
-		elif valign == VERTICAL_ALIGNMENT_CENTER:
-			first = anchor.y + (ascent - descent) / 2.0 - line_px * (lines.size() - 1) / 2.0
-		for k in range(lines.size()):
-			var baseline := first + k * line_px
-			var elevation := deg_to_rad(SCREEN_UP - (baseline - (ascent - descent) / 2.0) / SCREEN_PPD)
-			var widen := 1.0 / maxf(cos(elevation), 0.2)
-			var width := font.get_string_size(lines[k], HORIZONTAL_ALIGNMENT_LEFT, -1, px).x * widen
-			var x := anchor.x
-			if align == HORIZONTAL_ALIGNMENT_RIGHT:
-				x -= width
-			elif align == HORIZONTAL_ALIGNMENT_CENTER:
-				x -= width / 2.0
-			screen_canvas.draw_set_transform(Vector2(x, baseline), 0.0, Vector2(widen, 1.0))
-			screen_canvas.draw_string_outline(font, Vector2.ZERO, lines[k], HORIZONTAL_ALIGNMENT_LEFT, -1, px, outline_px, outline)
-			screen_canvas.draw_string(font, Vector2.ZERO, lines[k], HORIZONTAL_ALIGNMENT_LEFT, -1, px, HUD.COLOR)
-	screen_canvas.draw_set_transform(Vector2.ZERO)
-	if logo != null:
-		var size := logo_size() * SCREEN_PPD
-		screen_canvas.draw_texture_rect(logo, Rect2(screen_px(ATTRIBUTION_AT) - Vector2(0.0, size.y), size), false)
-
-
-## Google's logo on the screen layer (degrees), wider than it is by itself as the letters are there (draw_screen())
-func logo_size() -> Vector2:
-	return Vector2(logo.get_width() / float(logo.get_height()) / cos(deg_to_rad(ATTRIBUTION_AT.y)), 1.0) * LOGO_DEG
-
-
-## words' lines, each broken at spaces to fit width pixels at font size px (no width: as they are). A line's width is
-## its words' and the spaces between them, each word measured once and kept (word_widths, by the size): till 19
-## December 2026 every word was tried by measuring the whole line up to it again, the Engine Stats' 200 words some 9
-## ms of the headset's frame at each drawing, ten times a second, and a frame slipped each time (the tests fly with
-## the stats shown, as a new profile has them).
-func wrapped(words: String, width: float, px: int) -> PackedStringArray:
-	if width <= 0.0:
-		return words.split("\n")
-	var out := PackedStringArray()
-	var widths: Dictionary = word_widths.get_or_add(px, {})
-	# (the numbers among the words are new ones at every drawing)
-	if widths.size() > WORDS_KEPT:
-		widths.clear()
-	var space := word_width(" ", px, widths)
-	for line in words.split("\n"):
-		var parts := line.split(" ")
-		var whole := space * (parts.size() - 1)
-		for word in parts:
-			whole += word_width(word, px, widths)
-		if whole <= width:
-			out.append(line)
-			continue
-		var current := ""
-		var filled := 0.0
-		for word in parts:
-			var wide := word_width(word, px, widths)
-			if current != "" and filled + space + wide > width:
-				out.append(current)
-				current = word
-				filled = wide
-			elif current == "":
-				current = word
-				filled = wide
-			else:
-				current += " " + word
-				filled += space + wide
-		out.append(current)
-	return out
-
-
-## A word's width in pixels at font size px, from those kept (widths) or measured now
-func word_width(word: String, px: int, widths: Dictionary) -> float:
-	if not widths.has(word):
-		widths[word] = font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
-	return widths[word]
 
 
 ## A node that does work last in the frame's processing (its process_priority set high)

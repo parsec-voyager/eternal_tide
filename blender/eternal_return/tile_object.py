@@ -86,13 +86,6 @@ def viewer_point(context):
     return None
 
 
-def forget_builds():
-    """Every map's builds, levels and meshes kept in memory let go, as after loading a file: a map made again under a
-    name an undone one had (the button's redo) mustn't be drawn from that one's"""
-    surface.forget()
-    parts.forget()
-
-
 def make_map(context, obj, tiles_as="quads", tiles=layout.LAYOUT_FACES, smooth=True, floor="strapwork", frames=True,
              factor=2, merge=False):
     """obj made an endless surface map (see the module's docstring): its shape laid out as about tiles quads
@@ -138,7 +131,8 @@ def make_map(context, obj, tiles_as="quads", tiles=layout.LAYOUT_FACES, smooth=T
         # (laid_out() fit its faces already)
         fitted(mesh, chart)
     designs.face_tones(mesh)
-    forget_builds()
+    # (a map made again under a name another had mustn't be drawn from that one's builds)
+    surface.forget()
 
     collection = obj.users_collection[0] if obj.users_collection else scene.collection
     name = obj.name + " Map"

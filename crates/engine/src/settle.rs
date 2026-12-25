@@ -1,18 +1,17 @@
-//! A floor's tick in flight, its decisions (the add-on's surface_substitution.FloorTick.act(), with the worker threads
-//! building): which finished builds to write, which drawn levels to recolor a fade step, which levels are wanted and
-//! how much each shows, which to ask builds of and at what priority, which to let go and whose waiting builds to
-//! cancel. Over plain data: the tick's scalars, the levels drawn and the finished builds still to write, each as its
-//! record placed in today's map (the host's placed()), and the levels with builds under way. The host carries the
-//! actions out in their order (writing meshes, asking for builds) and does what's its own (placing objects, the giant
-//! levels' tint, pushing the levels apart).
+//! A floor's tick in flight, its decisions, with the worker threads building: which finished builds to write, which
+//! drawn levels to recolor a fade step, which levels are wanted and how much each shows, which to ask builds of and at
+//! what priority, which to let go and whose waiting builds to cancel. Over plain data: the tick's scalars, the levels
+//! drawn and the finished builds still to write, each as its record placed in today's map (the host's placed()), and
+//! the levels with builds under way. The host carries the actions out in their order (writing meshes, asking for
+//! builds) and does what's its own (placing objects, the giant levels' tint, pushing the levels apart).
 //!
 //! Its arithmetic is Python's, term for term (math.dist is CPython's, compensated: [`py_dist`]; min and max keep
 //! Python's way with NaN): the actions come out the same, every tick (the add-on's probe holds them to its own).
 
 use crate::chart::V3;
 
-/// The tunables the host passes in (the add-on's module constants, its source of truth while both decide): the
-/// floor's fade steps, and the fade's own (fade_grain: what substitution.fade() rounds to, finer), and the rest.
+/// The tunables the host passes in: the floor's fade steps, and the fade's own (fade_grain: what fade() rounds to,
+/// finer), and the rest.
 #[derive(Debug, Clone, Copy)]
 pub struct Tunables {
     pub fade_steps: f64,
@@ -217,8 +216,7 @@ fn vector_norm(vec: &mut [f64], max: f64, found_nan: bool) -> f64 {
     h / scale
 }
 
-/// How much of its colors a level shows, its bars px wide under the drone (the add-on's substitution.fade()), rounded
-/// to the fade's own steps (grain)
+/// How much of its colors a level shows, its bars px wide under the drone, rounded to the fade's own steps (grain)
 pub(crate) fn fade(band: &[f64], px: f64, grain: f64) -> f64 {
     if band.is_empty() {
         return 1.0;
@@ -245,14 +243,14 @@ fn py_pow(x: f64, y: f64) -> f64 {
     x.powf(std::hint::black_box(y))
 }
 
-/// The share of the view a disc of radius round the point below fills, the drone h high (schedule.view_share())
+/// The share of the view a disc of radius round the point below fills, the drone h high
 pub(crate) fn view_share(radius: f64, h: f64, view_reach: f64) -> f64 {
     let share = if h > 0.0 { py_pow(radius / (view_reach * h), 2.0) } else { 1.0 };
     if !share.is_nan() { py_min(1.0, share) } else { 1.0 }
 }
 
-/// A build's priority (schedule.priority(): its value's negative, lower first), wanted in needed_in s, a build's wait
-/// being wait s, late by urgency_time s halving its worth
+/// A build's priority (its value's negative, lower first), wanted in needed_in s, a build's wait being wait s, late by
+/// urgency_time s halving its worth
 pub(crate) fn priority(stake: f64, needed_in: f64, wait: f64, cost: f64, urgency_time: f64) -> f64 {
     let late = py_max(0.0, needed_in - wait);
     -(stake / (1.0 + late / urgency_time) / py_max(cost, 1e-4))
@@ -401,7 +399,7 @@ impl Levels<'_> {
         }
     }
 
-    /// What a build of level d asked for now puts right (FloorTick.worth()): (stake, how soon it's wanted)
+    /// What a build of level d asked for now puts right: (stake, how soon it's wanted)
     fn worth(&self, d: i64, shown: f64, quality: bool) -> (f64, f64) {
         let (t, u) = (self.tick, self.tunables);
         let window = self.window(d);
@@ -427,8 +425,7 @@ impl Levels<'_> {
         (stake * missing, if gap_now > 0.0 || t.speed <= 0.0 { 0.0 } else { -gap_now / t.speed })
     }
 
-    /// Level d asked for (FloorTick.ask(), its build on a worker thread), unless a finished build of it still to
-    /// write does for now
+    /// Level d asked for (its build on a worker thread), unless a finished build of it still to write does for now
     fn ask(&self, actions: &mut Vec<Action>, d: i64, shown: f64, coarse: bool, (stake, needed_in): (f64, f64)) {
         let t = self.tick;
         let cost = if coarse { t.cost_coarse } else { t.cost_plain };
@@ -476,8 +473,8 @@ pub fn sinking(descent: f64, floor_wait: f64) -> f64 {
     py_max(0.0, -descent) * floor_wait
 }
 
-/// The tick's decisions in flight (FloorTick.act(), the worker threads building): drawn and ready by level, jobs the
-/// levels with builds under way.
+/// The tick's decisions in flight (the worker threads building): drawn and ready by level, jobs the levels with builds
+/// under way.
 pub fn decide(
     tick: &Tick,
     tunables: &Tunables,

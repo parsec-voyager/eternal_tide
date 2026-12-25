@@ -418,6 +418,9 @@ fn off_triangle(t: [[f64; 3]; 3]) -> f64 {
 /// chart): it is there, and as near the camera as the chart's own. Its cells were left out by their corners, and a
 /// smooth face's corners deep down are far under the cube its middle swells into: at 2^24 cells a face and deeper no
 /// cell was left, on any face (the user's smooth maps had no plain floor from some 23 levels down, 7 December 2026).
+/// So it is however far it reaches (a lens clip pushed out a thousand times): its cells past 2^34 to a face, none split
+/// for the surface's curve, were millions of units wide and up to 210 off it, and seen through the ground that view cuts
+/// (25 December 2026). The camera is over no corner of a cell, which are on the surface anyhow.
 #[test]
 fn a_smooth_maps_own_surface_about_the_camera_however_deep() {
     let map: SubMap = sub_map(NAME);
@@ -427,7 +430,7 @@ fn a_smooth_maps_own_surface_about_the_camera_however_deep() {
     // A face on top of the torus (the highest along its axis, the mesh's z): the tube falls away either side of it,
     // so its corners all lie under its middle, and along z alone, which is what the cube's sides are tested along
     // (a face whose normal is between two axes has its corners either side of the cube on both, and was never left
-    // out: the torus's rim, its inner side). The anchor at its middle, the camera 10 units out along the normal
+    // out: the torus's rim, its inner side). The anchor well inside it, the camera 10 units out along the normal
     let positions: Vec<[f64; 3]> = floats(&map.data["positions"]).chunks_exact(3).map(|p| [p[0], p[1], p[2]]).collect();
     let rim = |f: &Value| {
         let corners: Vec<usize> = f.as_array().unwrap().iter().map(|v| v.as_u64().unwrap() as usize).collect();
@@ -435,18 +438,20 @@ fn a_smooth_maps_own_surface_about_the_camera_however_deep() {
     };
     let faces = map.data["faces"].as_array().unwrap();
     let face = (0..faces.len()).max_by(|&a, &b| rim(&faces[a]).total_cmp(&rim(&faces[b]))).unwrap();
-    let normal = asked(&made, &supplier, &asks, || chart.normal(face, 0.5, 0.5)).unwrap();
+    let normal = asked(&made, &supplier, &asks, || chart.normal(face, 5.0 / 13.0, 5.0 / 13.0)).unwrap();
     let camera = normal.map(|x| 10.0 * x);
-    for levels in [10u32, 20, 24, 28, 33, 36, 45] {
+    let near = [10u32, 20, 24, 28, 33, 36, 45].map(|levels| (levels, 1e5));
+    let far = [28u32, 33, 34, 35, 37, 40, 45, 55].map(|levels| (levels, 1.6e8));
+    for (levels, reach) in near.into_iter().chain(far) {
         let n = IBig::from(2).pow(levels as usize);
-        let half = &n / IBig::from(2);
-        let world = World::new(n, map.rho, face, half.clone(), half);
+        let inside = &n * IBig::from(5) / IBig::from(13);
+        let world = World::new(n, map.rho, face, inside.clone(), inside);
         let started = std::time::Instant::now();
         let mut nearest = f64::INFINITY;
         let mut count = 0;
         for f in 0..map.mesh.len() {
             let cells =
-                asked(&made, &supplier, &asks, || world.face_about(&chart, f, map.mesh.sides(f), camera, 1e5, 2))
+                asked(&made, &supplier, &asks, || world.face_about(&chart, f, map.mesh.sides(f), camera, reach, 2))
                     .unwrap();
             count += cells.len();
             for cell in &cells {
@@ -456,11 +461,13 @@ fn a_smooth_maps_own_surface_about_the_camera_however_deep() {
             }
         }
         let took = started.elapsed().as_secs_f64();
-        println!("{levels} levels down: {count} cells, the nearest {nearest:.4} units from the camera, {took:.2} s");
-        assert!(count > 0, "{levels} levels down: no surface");
+        println!(
+            "{levels} levels down, out to {reach:e}: {count} cells, the nearest {nearest:.4} units from the camera, {took:.2} s"
+        );
+        assert!(count > 0, "{levels} levels down, out to {reach:e}: no surface");
         assert!(
             (nearest - 10.0).abs() < 0.2,
-            "{levels} levels down: the surface {nearest} units from a camera 10 over it"
+            "{levels} levels down, out to {reach:e}: the surface {nearest} units from a camera 10 over it"
         );
     }
 }

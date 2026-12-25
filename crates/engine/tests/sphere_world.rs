@@ -1,7 +1,7 @@
 //! sphere_world.json: a cube sphere map's world and placement against the add-on's own (its sphere.py, recorded by
-//! tools/record_engine_sphere_world.py): the worlds' folds, texts and moves exactly, the surface's offset, height
-//! and down, rays, the chart backward from a guess, the nearest lattice point and the placed points within
-//! rounding.
+//! record_engine_sphere_world.py, see spec/vectors.md): the worlds' folds, texts and moves exactly, the surface's
+//! offset, height and down, rays, the chart backward from a guess, the nearest lattice point and the placed points
+//! within rounding.
 
 mod common;
 

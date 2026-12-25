@@ -5,18 +5,18 @@ extends Node
 ## carpet; sphere_gasket.gdshader, the icosahedron's Sierpinski globe) on a quad in a SubViewport of its own, its
 ## uniforms set to the add-on's own for a few views of a sphere map of that layout and motif
 ## (tests/sphere_shader_fixture.json, sphere_ico_shader_fixture.json, sphere_carpet_shader_fixture.json and
-## sphere_gasket_shader_fixture.json, made by tools/sphere_shader_fixture.py from the add-on's plan: the globe, its
-## corner, a dive low over a face, a dive next to a corner of the cube or where five of the icosahedron's faces meet, a
-## dive 2^200 units deep), each drawn and saved as a PNG (--out=<folder>; the views' names start with their fixture's
-## word, ico_, carpet_ or gasket_, the cube's stars' with none). What's checked:
+## sphere_gasket_shader_fixture.json, recorded from the add-on's own plan before the engine's took its place, see
+## spec/vectors.md: the globe, its corner, a dive low over a face, a dive next to a corner of the cube or where five of
+## the icosahedron's faces meet, a dive 2^200 units deep), each drawn and saved as a PNG (--out=<folder>; the views'
+## names start with their fixture's word, ico_, carpet_ or gasket_, the cube's stars' with none). What's checked:
 ## - no shader error is logged, each shader's tile pass (sphere_tiles.gdshader, sphere_ico_tiles.gdshader,
 ##   sphere_carpet_tiles.gdshader, sphere_gasket_tiles.gdshader) drawn on its dive's view too, as ErSphere draws it:
 ##   its picture whole numbers, its tiles keeping some levels and not others (sphere_tiles_check.gd checks the pass
 ##   against none)
 ## - every view shows the floor, in more than a few colors, where its rays meet the sphere and nowhere else (the
 ##   sphere's edge worked out here, where the sphere has a size a float holds)
-## - with --reference=<folder> (the same views drawn by the add-on's own shader, tools/sphere_shader_reference.py):
-##   each picture is the add-on's, but for a few edge pixels
+## - with --reference=<folder> (the same views drawn by the add-on's own shader, as sphere_shader_reference.py did, see
+##   spec/vectors.md): each picture is the add-on's, but for a few edge pixels
 ## - the depth it writes, each shader's: a box through the globe shows where it's nearer than the sphere and nowhere
 ##   else
 ## - the headset's fog on it, each shader's: the dive's picture fogged is its plain picture times the light the fog

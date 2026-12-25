@@ -1,6 +1,5 @@
 //! The icosahedron sphere map's giant frames levels, those whose cells are past exact_from drone heights: drawn not as
-//! instances but each as the faces of its pieces that reach a window round the camera, worked out and cut to it (the
-//! add-on's parts_sphere.add_levels() and parts.exact_piece(), for the layout parts_ico.py is the chart of). It is
+//! instances but each as the faces of its pieces that reach a window round the camera, worked out and cut to it. It is
 //! [`crate::sphere_giants`]'s cube with the chart changed: where the drone is in a level's triangles from the anchor's
 //! weights ([`sphere_ico_pieces::cell_place`]) against how far each kind of piece reaches and how far the chart is
 //! from a similarity there ([`sphere_ico_pieces::distortion`]) says the level has nothing in the window, is deep
@@ -30,11 +29,10 @@ use crate::sphere_ico::IcoWorld;
 use crate::sphere_ico_pieces::{self as ip, Below, IcoLazyPlacer, Icosahedron, Pieces, Point};
 use crate::sphere_pieces::{DISTORTION_LIMIT, SAG};
 
-/// A giant level's piece (row of its pieces) worked out for the window (map units, a cube round the camera), as the
-/// add-on's parts.exact_piece(): in floats from the pieces' own units (`local`: the camera there) without a placer, or
-/// with its digits, the piece's lattice points placed exactly from the map's anchor in the placer's folded frame and
-/// the camera in its own units worked out in decimals, its faces cut in them and turned back to the map's axes. None if
-/// no face reaches the window.
+/// A giant level's piece (row of its pieces) worked out for the window (map units, a cube round the camera): in floats
+/// from the pieces' own units (`local`: the camera there) without a placer, or with its digits, the piece's lattice
+/// points placed exactly from the map's anchor in the placer's folded frame and the camera in its own units worked out
+/// in decimals, its faces cut in them and turned back to the map's axes. None if no face reaches the window.
 #[allow(clippy::too_many_arguments)]
 pub fn exact_piece(
     ico: &Icosahedron,
@@ -69,9 +67,9 @@ pub fn exact_piece(
 const FINER: i64 = 512;
 
 /// The giant levels' pieces each within its window of the camera (levels: each level with its window, map units, in
-/// order of level: coarsest first), the pieces found finest level first, as the add-on's add_levels(): see the module.
-/// `camera` is the map point, `q` the same lifted for the point below (the camera itself without tiles), `h` the
-/// drone's height over the sphere in map units.
+/// order of level: coarsest first), the pieces found finest level first: see the module. `camera` is the map point, `q`
+/// the same lifted for the point below (the camera itself without tiles), `h` the drone's height over the sphere in map
+/// units.
 #[allow(clippy::too_many_arguments)]
 pub fn add_levels(
     ico: &Icosahedron,
@@ -189,8 +187,7 @@ pub fn add_levels(
 }
 
 /// Giant levels built for the camera, each in its window (`levels`: (level, window, the level's cells' size where the
-/// drone is) in map units, coarsest first: the add-on's parts.level_windows()), as its add_levels() and exact_build()
-/// build them ([`levels_of`] the pieces [`add_levels`] finds)
+/// drone is) in map units, coarsest first): [`levels_of`] the pieces [`add_levels`] finds
 #[allow(clippy::too_many_arguments)]
 pub fn build(
     ico: &Icosahedron,

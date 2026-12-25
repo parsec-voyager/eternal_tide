@@ -1,7 +1,7 @@
 //! A smooth chart's supplier (supply.rs: what the chart's trees ask for, answered from the mesh itself) against
 //! what the add-on's own chart gave the core in the recorded cases (smooth.json: the roots, the shapes' children and
 //! limit masks, the exact patches, nodes and corners): whole numbers and fractions to the last digit, floats within
-//! rounding. The cases' meshes are the add-on's tools/checks/chart_points.py's, made again here.
+//! rounding. The cases' meshes are the recorder's, made again here.
 
 use dashu::integer::{IBig, UBig};
 use dashu::rational::RBig;
@@ -352,7 +352,6 @@ fn exact_questions_of_a_chart_from_the_mesh_alone() {
                     supplier.borrow_mut().give(chart, &need).map_err(|e| format!("giving {need:?}: {e:?}"))?
                 }
                 Err(Stop::Bad(text)) => return Err(text),
-                Err(Stop::NotHere) => return Err("not worked out here".into()),
             }
         }
     }
@@ -469,7 +468,6 @@ fn frames_as_the_add_on() {
                 Ok(found) => return Ok(found),
                 Err(Stop::Need(need)) => supplier.give(chart, &need).map_err(|e| format!("giving {need:?}: {e:?}"))?,
                 Err(Stop::Bad(text)) => return Err(text),
-                Err(Stop::NotHere) => return Err("not worked out here".into()),
             }
         }
     }

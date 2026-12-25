@@ -153,6 +153,8 @@ const UPLOAD_TICKS: usize = 16;
 pub(crate) const PLAIN_BEHIND: f64 = 0.02;
 /// How many ticks a nearer part of the body isn't searched for again, once the search of every face found none
 const NEARER_WAIT: u32 = 30;
+/// A map whose flight starts nearer its surface than this share of a cell of its world's own level starts on it (tick())
+const ON_SURFACE: f64 = 1e-6;
 /// How long (s) a frame goes on giving a smooth chart what a following map's first floor lacks, before the rest is left
 /// to the next (tick()): 40 to 70 numbers near a map's top, each starting the cut it was wanted in over, 40 to 60 ms in
 /// one frame of the cloud's; and the share of a frame's length it may take where frames are longer
@@ -480,6 +482,10 @@ impl INode3D for ErSurfaceMap {
         self.drone.set_host_clip_start(self.host_clip_start);
         self.plain.whole.node = Some(self.surface_node(&map));
         self.plain.near.node = Some(self.surface_node(&map));
+        // (the ones they're drawn with once the lens clip is pushed out: compiled now, not in that flight's frame)
+        for shader in plain::shaders(true) {
+            warmed(&shader);
+        }
         // (named for a test's segments: tests/xr_gpu.gd's "plain surfaces hidden")
         if let (Some(whole), Some(near)) = (self.plain.whole.node.as_mut(), self.plain.near.node.as_mut()) {
             whole.set_name("PlainWhole");
@@ -981,9 +987,7 @@ impl ErSurfaceMap {
         // levels, where none of them is, lit and in the fog. Drawn once, lit and in the fog under every bar: 0.6 ms
         // of the headset's GPU a frame at the user's Penrose monkey's slow moment, 12.3 ms against 11.7, 17 December
         // 2026; the pictures the same)
-        // (each pushed by what its own polygons' floats may be off: plain.rs's floats_pushed())
-        let depth = kept_shader(&plain::floats_pushed(PLAIN_DEPTH));
-        let after = kept_shader(&after_levels(&material_code(&looked_floor(&plain::floats_pushed(SHADER)))));
+        let [depth, after] = plain::shaders(false);
         let mut colored = self.material(0.0, map.colors.floor);
         colored.set_shader(&after);
         // (after every floor level: theirs are 1 to 126, place()'s ranking. The two passes' depths the same to the bit,
@@ -1113,8 +1117,8 @@ impl ErSurfaceMap {
         // point below no normal (the triangle monkey: its height is the distance alone, and the map was never
         // under: from inside its frames stood whole behind the floor): there by the chart's normal asked for at
         // that one point, as the frames stand by it.
-        let under = match found.normal {
-            Some(_) => Some(found.height < 0.0),
+        let normal = match found.normal {
+            Some(normal) => Some(normal),
             None => {
                 let u = (eternal_return_engine::numbers::quotient(&found.base.0, &world.n)
                     + found.d[0] * eternal_return_engine::numbers::quotient(&IBig::ONE, &world.n))
@@ -1122,13 +1126,32 @@ impl ErSurfaceMap {
                 let v = (eternal_return_engine::numbers::quotient(&found.base.1, &world.n)
                     + found.d[1] * eternal_return_engine::numbers::quotient(&IBig::ONE, &world.n))
                 .clamp(0.0, 1.0);
-                map.asked(|| chart.normal(found.face, u, v))
-                    .ok()
-                    .map(|normal| (0..3).map(|a| (camera[a] / map.rho - found.foot[a]) * normal[a]).sum::<f64>() < 0.0)
+                map.asked(|| chart.normal(found.face, u, v)).ok()
             }
         };
-        self.under = under.unwrap_or(self.under);
+        self.under = match (found.normal, normal) {
+            (Some(_), _) => found.height < 0.0,
+            (None, Some(normal)) => {
+                (0..3).map(|a| (camera[a] / map.rho - found.foot[a]) * normal[a]).sum::<f64>() < 0.0
+            }
+            (None, None) => self.under,
+        };
         self.part(0, part);
+        // A start on the surface itself (a map exported with the drone where Add Drone put it, a plane added at the same
+        // place): sized by its height the drone had no size, its place wasn't a number, it couldn't be flown, and the
+        // floor went on building ever finer levels (found by the whole repo's review, 24 December 2026). It starts a
+        // cell of the world's own level over the surface instead, at the next tick.
+        if !self.started && !self.following {
+            let cell = frames::level_cell(&map, &world, found.face, &found.base.0, &found.base.1);
+            if cell.is_finite()
+                && found.height.abs() * map.rho < ON_SURFACE * cell
+                && let Some(normal) = normal
+            {
+                self.drone.moved(normal.map(|x| cell * x));
+                self.stopped = "a start on the surface";
+                return;
+            }
+        }
         self.height = (found.height.abs() * map.rho).max(1e-300);
         // (the nearest the view draws anything: the drone's height over the surface, or the camera's clip start if
         // that's further, lens clip pushed out: the floor's detail goes by it, its parts no finer than there needs.
@@ -1728,7 +1751,7 @@ impl ErSurfaceMap {
         };
         self.plain.tick(&around);
         self.part(3, part);
-        self.plain.place(camera, self.height, PLAIN_BEHIND, tint);
+        self.plain.place(camera, self.height, self.drone.features.clip_start, PLAIN_BEHIND, tint);
         // The 3D frames, standing on the floor's surface (not pushed)
         if let (Some(frames_map), Some(frames)) = (map.frames.as_ref(), self.frames.as_mut()) {
             frames.set_under(self.under);

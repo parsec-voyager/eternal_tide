@@ -1,9 +1,9 @@
 extends Node3D
 ## The prototype's scene: the map (ErSurfaceMap: the Rust engine's floor, ErScene: a Blender scene of objects, or
 ## ErEarth: the Earth's 3D tiles, a map named *.earth.json, ErMandelbrot: a Mandelbrot floor, *.mandelbrot.json, ErSphere:
-## a sphere map, *.sphere.json, ErFractal: an endless fractal, *.fractal.json, ErMarch: a solid fractal drawn by
-## marching rays, *.march.json, ErRooms: endless mirrored rooms, *.rooms.json, or ErCopies: a map made of copies of
-## itself, *.copies.json), a
+## a sphere map, *.sphere.json, ErMarch: a solid fractal drawn by marching rays, *.march.json, ErRooms: endless mirrored
+## rooms, *.rooms.json, or ErCopies: a map made of copies of itself, *.copies.json, or *.fractal.json, an older file of
+## the Sierpinski tetrahedron or the Cantor cubes), a
 ## camera flown about it (fly.gd), a sun, the scene's sky (sky.gdshader: its fog color, the sun's disc and glow) and
 ## fog (fog.gdshaderinc: Blender's Rendered fog, each material's own), a readout (the map, the controller and its axes as Godot reads them, and
 ## the floor's stats), and the drone's HUD (hud.gd: the add-on's ring, gimbals, horizon, velocity marker and readouts,
@@ -199,7 +199,7 @@ var frame_tick := {}
 ## to 57 ms with 1.5 to 3.4 ms of scripts and 2 to 9 ms of the GPU's, and nothing to say whose the rest was). A frame
 ## here runs from its scripts' start to the next frame's (frame_took, ms): its scripts, then
 ##   frame_between  from their end to the drawing's start: Godot's deferred calls, the canvases drawn again (the
-##                  headset's HUD text: xr.gd's wrapped() was 9 ms of it), the nodes freed;
+##                  headset's HUD text was 6 to 9 ms of it, till xr_screen.gd), the nodes freed;
 ##   frame_draw     the renderer's whole turn (RenderingServer's frame_pre_draw to frame_post_draw: the headset's frame
 ##                  begun, the scene's update, the viewports drawn, the frame handed to the GPU and to the headset);
 ##   frame_wait     from the drawing done to the next frame's scripts: Godot's loop round again, the headset's wait
@@ -671,7 +671,7 @@ func load_map(path: String) -> void:
 
 ## The class of the map at path, by its file's name
 func kind_of(path: String) -> String:
-	return "ErScene" if path.ends_with(".scene.json") else "ErEarth" if path.ends_with(".earth.json") else "ErMandelbrot" if path.ends_with(".mandelbrot.json") else "ErSphere" if path.ends_with(".sphere.json") else "ErFractal" if path.ends_with(".fractal.json") else "ErMarch" if path.ends_with(".march.json") else "ErRooms" if path.ends_with(".rooms.json") else "ErCopies" if path.ends_with(".copies.json") else "ErSurfaceMap"
+	return "ErScene" if path.ends_with(".scene.json") else "ErEarth" if path.ends_with(".earth.json") else "ErMandelbrot" if path.ends_with(".mandelbrot.json") else "ErSphere" if path.ends_with(".sphere.json") else "ErMarch" if path.ends_with(".march.json") else "ErRooms" if path.ends_with(".rooms.json") else "ErCopies" if path.ends_with(".copies.json") or path.ends_with(".fractal.json") else "ErSurfaceMap"
 
 
 ## The node of the map at path, its file read (beside: the map flown, where it's that one's file read again: reload.gd's)
@@ -1148,6 +1148,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		leave_lesson()
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and not busy() and camera.flies():
 		menu.open()
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and not busy() and menu.alone():
+		menu.open("following")
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and busy() and xr != null:
 		# (what's open is in a picture of its own for the headset, where the window's keys don't go)
 		menu_button()
@@ -1165,8 +1167,9 @@ func follows() -> bool:
 ## (--send-state, --send-state=<host> for a machine named outright, or the panel's Send to Spectators), a spectator
 ## that follows one (--spectator or the panel's Follow a Pilot; --no-link: a spectator given its states by a test or a
 ## file, tests/follow_check.gd's, which takes none in and keeps its window as it is). Following wins over sending.
-## Leaving the spectator view, the map is loaded again: its node has given its flight up for the pilot's.
-func apply_link() -> void:
+## Leaving the spectator view, the map is loaded again: its node has given its flight up for the pilot's (but not when
+## another's about to be: leaving, stop_following()'s).
+func apply_link(leaving := false) -> void:
 	var host := ""
 	var drop := 0.0
 	var sends: bool = ui.app("send_state")
@@ -1212,9 +1215,21 @@ func apply_link() -> void:
 		if has == 2 and not "--spectator" in Args.user():
 			camera.spectator = false
 			camera.following = ""
-			load_map(map_path)
+			if not leaving:
+				load_map(map_path)
 	elif spectating != null:
 		spectating.settings()
+
+
+## Follow a Pilot off, for a flight of this app's own on a map that's loaded next: a world or the lesson picked in the
+## start menu (menu.gd's leave()). Not when it was asked for as the app was started
+func stop_following() -> void:
+	if not camera.spectator or "--spectator" in Args.user():
+		return
+	ui.profile["app"]["spectator"] = false
+	apply_link(true)
+	ui.save()
+	ui.refresh()
 
 
 ## What the map is drawn at now: 1 / the viewer's size (the drone's times its camera's own, the Camera control's).
@@ -1384,10 +1399,14 @@ func _process(delta: float) -> void:
 	show_readout()
 
 
-## The text lines: the map's name, the controller and what the map says of itself
+## The text lines on the screen. (In the headset they aren't seen: xr.gd draws them, and asks for them as often as it does)
 func show_readout() -> void:
-	if not text_shown:
-		return
+	if text_shown and xr == null:
+		readout.text = engine_stats()
+
+
+## The Engine Stats: the map's name, the controller and what the map says of itself
+func engine_stats() -> String:
 	var pads := Pads.connected()
 	var line := "no controller"
 	if not pads.is_empty():
@@ -1399,7 +1418,7 @@ func show_readout() -> void:
 			line += "\n%s on axis %d" % [stick, map.stick_axis(stick)] if stick == "throttle" else ", %s on %d" % [stick, map.stick_axis(stick)]
 	# (and how much of its resolution the view is drawn at, while that isn't all of it)
 	var drawn := "" if resolution == null or resolution.share == 1.0 else "\nresolution %d%%" % roundi(100.0 * resolution.share)
-	readout.text = "%s   (N: next map, F1: hide these lines)\n%s\n%s%s" % [ui.name_of(map_path), line, map.stats(), drawn]
+	return "%s   (N: next map, F1: hide these lines)\n%s\n%s%s" % [ui.name_of(map_path), line, map.stats(), drawn]
 
 
 ## What goes on for a map just loaded while the flight's paused (held_frame()), after the map's tick as main's own frame is

@@ -15,18 +15,29 @@ enum Told {
     Clamp(Node, usize),
 }
 
-/// How a round of the camera's orbit is handed to the shader: which numbers, in which order
+/// How a round of the camera's orbit is handed to the shader: which numbers, in which order; the point itself is the vec4
+/// at `point`
 #[derive(Clone, Debug)]
 pub struct Layout {
     told: Vec<Told>,
+    point: usize,
+}
+
+/// An operation whose number is a multiple of another's: that one, and how many times it
+fn multiple(math: &Math, mut node: Node) -> (Node, f64) {
+    let mut by = 1.0;
+    while let Op::Times(a, x) = math.ops[node] {
+        (node, by) = (a, by * x);
+    }
+    (node, by)
 }
 
 impl Layout {
     pub fn new(formula: &Formula) -> Layout {
         let math = &formula.math;
-        // (the point itself first: what's added to a point's offset for where it is)
-        let mut told = vec![Told::At(0), Told::At(1), Told::At(2)];
+        let mut told = Vec::new();
         let mut ask = |t: Told| {
+            let t = if let Told::At(node) = t { Told::At(multiple(math, node).0) } else { t };
             // (a constant is written out where it's used)
             if !told.contains(&t) && !matches!(t, Told::At(node) if matches!(math.ops[node], Op::Of(_))) {
                 told.push(t);
@@ -39,9 +50,11 @@ impl Layout {
                     ask(Told::At(a));
                     ask(Told::At(b));
                 }
-                Op::Over(_, b) => {
+                Op::Over(a, b) => {
                     ask(Told::At(node));
-                    ask(Told::At(b));
+                    if math.constant_over(a, b).is_none() {
+                        ask(Told::At(b));
+                    }
                 }
                 Op::Root(_) => ask(Told::At(node)),
                 Op::Abs(_) => ask(Told::Signed(node)),
@@ -49,7 +62,11 @@ impl Layout {
                 _ => {}
             }
         }
-        Layout { told }
+        // (the point itself last, on its own: only a point's last round by its offset asks for it)
+        let point = told.len().div_ceil(4);
+        told.resize(4 * point, Told::At(0));
+        told.extend([0, 1, 2].map(Told::At));
+        Layout { told, point }
     }
 
     /// The vec4s a round takes
@@ -70,6 +87,16 @@ impl Layout {
         let numbers: Vec<f64> = numbers.collect();
         let four = |c: &[f64]| std::array::from_fn(|k| c.get(k).copied().unwrap_or(0.0));
         numbers.chunks(4).map(four).collect()
+    }
+
+    /// An operation's own number at the orbit's round, in the shader
+    fn at(&self, math: &Math, node: Node) -> String {
+        let (of, by) = multiple(math, node);
+        match math.ops[of] {
+            Op::Of(x) => number(by * x),
+            _ if by == 1.0 => self.name(Told::At(of)),
+            _ => format!("{} * {}", number(by), self.name(Told::At(of))),
+        }
     }
 
     /// The name of one in the shader
@@ -96,10 +123,7 @@ impl Lines<'_> {
     /// The offsets from the camera's orbit (Math::apart()), or with plain the numbers themselves (Math::plainly())
     fn write(&mut self, plain: bool) {
         for (node, op) in self.math.ops.iter().enumerate() {
-            let at = |a: Node| match self.math.ops[a] {
-                Op::Of(x) => number(x),
-                _ => self.layout.name(Told::At(a)),
-            };
+            let at = |a: Node| self.layout.at(self.math, a);
             // (a number itself at the point)
             let whole = |a: Node| if plain { format!("n{a}") } else { format!("({} + n{a})", at(a)) };
             let xyz = ["x", "y", "z"];
@@ -116,13 +140,15 @@ impl Lines<'_> {
                 Op::Times(a, x) => format!("{} * n{a}", number(x)),
                 Op::Plus(a, x) if plain => format!("n{a} + {}", number(x)),
                 Op::Plus(a, _) => format!("n{a}"),
+                Op::Over(a, b) if plain && self.math.never_0(b) => format!("n{a} / n{b}"),
                 Op::Over(a, b) if plain => format!("n{b} == 0.0 ? n{a} : n{a} / n{b}"),
                 Op::Over(a, b) => {
-                    let (q, under) = (at(node), whole(b));
-                    if matches!(self.math.ops[a], Op::Of(_)) {
-                        format!("{under} == 0.0 ? 0.0 : -{q} * n{b} / {under}")
+                    let q = at(node);
+                    if let Some(x) = self.math.constant_over(a, b) {
+                        format!("-{q} * {q} * n{b} / ({} + {q} * n{b})", number(x))
                     } else {
-                        format!("{under} == 0.0 ? 0.0 : (n{a} - {q} * n{b}) / {under}")
+                        let own = if matches!(self.math.ops[a], Op::Of(_)) { "" } else { &format!("n{a} ") };
+                        format!("{0} == 0.0 ? 0.0 : ({own}- {q} * n{b}) / {0}", whole(b))
                     }
                 }
                 Op::Root(a) if plain => format!("sqrt(max(n{a}, 0.0))"),
@@ -167,16 +193,12 @@ fn round(formula: &Formula, layout: &Layout, plain: bool) -> String {
             format!("{} <= {low} ? {} : 0.0", if plain { format!("n{a}") } else { format!("s{node}") }, number(HELD))
         }
         Tone::Around => {
-            let at = if plain { "d" } else { "(o0.xyz + d)" };
+            let at = if plain { String::from("d") } else { format!("(o{}.xyz + d)", layout.point) };
             format!("{} * {at}.x / max(length({at}), TINY)", number(AROUND))
         }
     };
     let [x, y, z] = formula.out;
-    let by = match formula.math.ops[formula.stretch] {
-        _ if plain => String::new(),
-        Op::Of(by) => format!("{} + ", number(by)),
-        _ => format!("{} + ", layout.name(Told::At(formula.stretch))),
-    };
+    let by = if plain { String::new() } else { format!("{} + ", layout.at(&formula.math, formula.stretch)) };
     format!(
         "void {name}({first}inout vec3 d, vec3 c, out float by, out float tone) {{\n{text}\tby = {by}n{};\n\ttone = {tone};\n\t\
          d = vec3(n{x}, n{y}, n{z});\n}}\n",
@@ -209,10 +231,17 @@ pub fn write(formula: &Formula, pass: Pass) -> String {
     let layout = Layout::new(formula);
     let stride = layout.stride();
     let left = if formula.power > 1.0 { "0.5 * r * log(r)" } else { "(r - WITHIN)" };
+    let cube = formula.cube.unwrap_or(steps::Cube { share: 0.0, half: 0.0 });
     let numbers = [
         ("BAILOUT", formula.bailout),
         ("WITHIN", formula.within),
         ("TOLD", formula.told),
+        ("PLAIN", formula.plain),
+        ("NEARER", formula.nearer()),
+        ("CLEAR", steps::CLEAR),
+        ("CAREFUL", steps::CAREFUL),
+        ("SHARE", cube.share),
+        ("HALF", cube.half),
         ("GROWN", formula.adds as u8 as f64),
     ];
     let mut text = String::from(if pass != Pass::Main {
@@ -224,15 +253,15 @@ pub fn write(formula: &Formula, pass: Pass) -> String {
     for (name, value) in numbers {
         writeln!(text, "const float {name} = {};", number(value)).unwrap();
     }
-    writeln!(text, "const int MOST_AFTER = {MOST_AFTER};\nconst int MOST_ROUNDS = {};", MOST_KEPT + MOST_AFTER)
-        .unwrap();
+    writeln!(text, "const bool GROWS = {};\nconst bool CUBED = {};", formula.grows(), formula.cube.is_some()).unwrap();
+    writeln!(text, "const int MOST_AFTER = {MOST_AFTER};").unwrap();
     text += "// The camera's place in the fractal and how big the drawn world's unit is there; the rounds of its orbit handed\n\
              // over; and whether its first round is among them (a point far outside is told by the ball the fractal is in)\n\
              uniform vec3 at_camera;\nuniform float unit = 1.0;\nuniform int orbit_length = 1;\n\
              uniform bool from_first = false;\n";
     writeln!(text, "uniform vec4 orbit[{}];", stride * MOST_KEPT).unwrap();
     writeln!(text, "uniform vec4 splits[{}];\nuniform vec4 starts[{}];", 2 * MOST_SPLITS, 4 * MOST_STARTS).unwrap();
-    writeln!(text, "vec3 orbit_at(int i) {{\n\treturn orbit[{stride} * i].xyz;\n}}").unwrap();
+    writeln!(text, "vec3 orbit_at(int i) {{\n\treturn orbit[{stride} * i + {}].xyz;\n}}", layout.point).unwrap();
     writeln!(text, "float left(float r) {{\n\treturn {left};\n}}").unwrap();
     text += &round(formula, &layout, false);
     text += &round(formula, &layout, true);

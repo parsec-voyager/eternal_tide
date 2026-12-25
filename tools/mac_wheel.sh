@@ -3,7 +3,7 @@
 # attached to the tag's GitHub release, in place of CI's macOS job (.github/workflows/wheels.yml, whose header says
 # why: GitHub's macOS runners are a fixed pool of real Macs, and on 10 December 2026 the job waited 15 minutes for one
 # and was cancelled five times, a release skipped with it). What that job did, here:
-#   the Rust tests (cargo test --profile quick --no-fail-fast) and the Python reference's
+#   the Rust tests (cargo test --profile quick --no-fail-fast)
 #   the wheel (maturin build --release, aarch64-apple-darwin, floor macOS 11 as CI's: macosx_11_0_arm64, abi3)
 #   the wheel's own tests (its _native module unpacked over a copy of python/, under Blender's Python 3.13)
 #   the wheel attached to the release, once CI's release job has made it from the other platforms' wheels
@@ -38,11 +38,6 @@ if (( tests )); then
   cargo test --profile quick --no-fail-fast 2>&1 | grep -E "^test result|FAILED|panicked|^error" | sort | uniq -c | tail -5
   (( ${pipestatus[1]} == 0 )) || { print -u2 "mac_wheel.sh: the Rust tests failed"; exit 1; }
 fi
-print "mac_wheel: the Python reference's tests"
-# (each test's own status, not the tail's that shows its last line: a wheel that failed its tests was attached to the
-# release all the same, the review of 18 December 2026)
-ERC_IMPL=reference $python -I python/tests/test_vectors.py | tail -1
-(( ${pipestatus[1]} == 0 )) || { print -u2 "mac_wheel.sh: the Python reference's tests failed"; exit 1; }
 
 print "mac_wheel: the wheel"
 rm -rf target/wheels
@@ -53,14 +48,16 @@ wheel=(target/wheels/eternal_return_core-$version-*-macosx_11_0_arm64.whl(N))
 wheel=${wheel[1]}
 
 # The wheel's own tests: its _native module over a copy of python/ (the test scripts import the package from beside
-# them; CI unpacks over python/ itself, which here would leave the checkout's own build replaced)
+# them; CI unpacks over python/ itself, which here would leave the checkout's own build replaced). Each test's own
+# status, not the tail's that shows its last line: a wheel that failed its tests was attached to the release all the
+# same (the review of 18 December 2026)
 print "mac_wheel: the wheel's tests ($wheel:t)"
 scratch=$(mktemp -d)
 cp -R python $scratch/python
 rm -f $scratch/python/eternal_return_core/_native*.so(N)
 $python -m zipfile -e $wheel $scratch/python/
 cp -R vectors $scratch/vectors
-ERC_IMPL=native $python -I $scratch/python/tests/test_vectors.py | tail -1
+$python -I $scratch/python/tests/test_vectors.py | tail -1
 vectors_status=${pipestatus[1]}
 $python -I $scratch/python/tests/test_engine.py | tail -1
 engine_status=${pipestatus[1]}

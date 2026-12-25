@@ -1,5 +1,5 @@
 //! The frames' pieces outside the view left out of what's drawn. Godot culls a level's pieces a chunk at a time (a
-//! MultiMesh by its box), and the chunks round the drone always touch the view: of the smooth monkey's frames'
+//! MultiMesh by its box), and a chunk round the drone always touches the view: of the smooth monkey's frames'
 //! triangles drawn in the headset, 47 to 77% were of pieces wholly outside both eyes' view, and leaving them out,
 //! with the floor's, took a held view from 51 to 69 frames a second (22 December 2026). Here each chunk sends Godot
 //! only the pieces in the view, with a margin: the picture is the same.
@@ -94,6 +94,34 @@ pub(crate) fn lens(eyes: &[([f64; 3], [[f64; 3]; 3], [f64; 2])]) -> Option<Lens>
 pub(crate) fn turned(a: &[[f32; 3]; 3], b: &[[f32; 3]; 3]) -> f32 {
     let trace: f32 = (0..3).map(|i| a[i][0] * b[i][0] + a[i][1] * b[i][1] + a[i][2] * b[i][2]).sum();
     (0.5 * (trace - 1.0)).clamp(-1.0, 1.0).acos()
+}
+
+/// How fast the view turns, for the margin of what's chosen by it
+#[derive(Default)]
+pub(crate) struct Turning {
+    last: Option<([[f32; 3]; 3], Instant)>,
+    /// rad a second
+    rate: f64,
+}
+
+impl Turning {
+    /// The margin this frame's choosing needs (rad): it grows with how fast the view turns, the faster of the last two
+    /// frames' turns. No view: none's needed, and the next one counts as a sudden turn.
+    pub(crate) fn margin(&mut self, lens: Option<&Lens>) -> f64 {
+        let Some(lens) = lens else {
+            self.last = None;
+            return MARGIN;
+        };
+        let axes = lens.axes.map(|a| a.map(|x| x as f32));
+        let now = Instant::now();
+        let rate = match self.last {
+            Some((last, at)) => turned(&axes, &last) as f64 / now.duration_since(at).as_secs_f64().max(1e-3),
+            None => f64::INFINITY,
+        };
+        let margin = MARGIN + (LEAD * rate.max(self.rate)).min(LEAD_MOST);
+        (self.rate, self.last) = (rate, Some((axes, now)));
+        margin
+    }
 }
 
 /// A view in a level's own units: the eye, the four sides' inward normals, and what a piece is kept by: within

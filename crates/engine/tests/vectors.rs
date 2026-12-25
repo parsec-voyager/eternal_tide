@@ -1246,7 +1246,6 @@ mod smooth_chart {
                     "{name}: the chart asked for {need:?}, which the Python never needed"
                 ),
                 Err(Stop::Bad(text)) => return Err(text),
-                Err(Stop::NotHere) => return Err("not worked out here".into()),
             }
         }
     }
@@ -1481,6 +1480,7 @@ mod smooth_chart {
             corner: vec![[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]; faces],
             middle: vec![[0.5, 0.5]; faces],
             nudge: vec![[0.125, 0.0, 0.0, 0.0]; faces],
+            ..Default::default()
         });
         assert_eq!(chart.off_corner(0, 0.0, 0.0), (0.125, 0.125), "right at the corner: toward the middle");
         assert_eq!(chart.off_corner(0, 0.05, 0.025), (0.125, 0.0625), "near it: along the way it lies");
@@ -1525,7 +1525,6 @@ mod smooth_chart {
                             given += 1;
                         }
                         Err(Stop::Bad(text)) => panic!("{name}, {}: {text}", ask["points"]),
-                        Err(Stop::NotHere) => panic!("{name}, {}: not worked out here", ask["points"]),
                     }
                 };
                 for (k, order) in wanted.iter().enumerate() {

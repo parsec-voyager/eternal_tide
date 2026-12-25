@@ -146,11 +146,12 @@ Surface maps (`ErSurfaceMap`):
   `xr_region.rs`: the part of its pixels a headset draws the view in.
 
 Other map kinds: `sphere.rs` (`ErSphere`; `sphere/globe.rs`, `sphere/passes.rs`), `planet.rs` (a sphere map's planet
-tiles), `fractal.rs` (`ErFractal`), `mandelbrot.rs` (`ErMandelbrot`), `march.rs` (`ErMarch`, the solid
-fractals), `rooms.rs` (`ErRooms`: endless rooms; `rooms/look.rs`, its drawing, to move onto the tree engine's),
-`copies.rs` (`ErCopies`, maps made of copies of themselves; `copies/batch.rs`: what's drawn, picked on a thread of its
-own; `copies/mesh.rs`: a solid's levels of detail; `copies/cells.rs`: the pieces a ray is followed into), `solid.rs`
-(what the solid fractals and those have alike: selection, the height, a follower), `earth.rs` (`ErEarth`), `google_key.rs`
+tiles), `fractal.rs` (`ErFractal`, the digit fractals' older drawing: no map is flown on it any more), `mandelbrot.rs`
+(`ErMandelbrot`), `march.rs` (`ErMarch`, the solid fractals), `rooms.rs` (`ErRooms`: endless rooms; `rooms/look.rs`, its
+drawing, to move onto the tree engine's), `copies.rs` (`ErCopies`, maps made of copies of themselves; `copies/batch.rs`:
+what's drawn, picked on a thread of its own; `copies/view.rs`: what of that is outside the view and isn't drawn;
+`copies/mesh.rs`: a solid's levels of detail; `copies/cells.rs`: the pieces a ray is followed into), `solid.rs` (what
+the solid fractals and those have alike: selection, the height, a follower), `earth.rs` (`ErEarth`), `google_key.rs`
 (`ErGoogleKey`: the player's key for it, found, tried and kept), `scene.rs`
 (`ErScene`: a Blender scene of objects).
 
@@ -166,10 +167,10 @@ Its own README, AGENTS.md and docs say what's where; each module's opening comme
 
 `eternal_return_core._native`: `lib.rs`, with `py_flight.rs` (physics and rates), `py_features.rs`, `py_drone.rs` (the
 shared flight), `py_map.rs` (a surface map flown, `SurfaceMap`, and a sphere map's 3D frames, `SphereFrames`:
-`crates/surface`'s), `py_mandelbrot.rs` (a Mandelbrot floor's place and reference orbit), `py_sphere.rs` (sphere maps'
-worlds, floors and planets), `py_earth.rs` (their 3D tiles) and `py_convert.rs`. The add-on hands over what a map is
-made of and, each tick, where the drone is; what comes back is what changed of what's drawn, as the arrays Blender
-keeps. It has none of the math of its own.
+`crates/surface`'s), `py_copies.rs` (a solid fractal made of copies of itself, `CopiesMap`), `py_mandelbrot.rs` (a
+Mandelbrot floor's place and reference orbit), `py_sphere.rs` (sphere maps' worlds, floors and planets), `py_earth.rs`
+(their 3D tiles) and `py_convert.rs`. The add-on hands over what a map is made of and, each tick, where the drone is;
+what comes back is what changed of what's drawn, as the arrays Blender keeps. It has none of the math of its own.
 
 ## godot/ (the game's scripts)
 
@@ -179,7 +180,8 @@ keeps. It has none of the math of its own.
   sky and fog.
 - `fly.gd`: the camera's flight (the camera stays at the origin and the map is drawn about it), autopilot, replay.
 - `xr.gd`: the headset (OpenXR): the rig, the controllers, the layered HUD and panel, performance levels, the
-  pause under the headset's own menu.
+  pause under the headset's own menu. `xr_screen.gd`: the picture of its HUD's shapes and text, the text laid out a piece
+  a frame.
 - `ui.gd`: the settings panel, from `ui_layout.json`; profiles. `hud.gd`: the screen's HUD.
 - `gamepad.gd`, `bindings.gd`, `pads.gd`: controllers and their bindings. `easy.gd`: the Easy controls, one hand
   pushing and the other looking, on every device (the engine's side: `look.rs` in crates/flight).
@@ -201,8 +203,9 @@ keeps. It has none of the math of its own.
   `air.gdshaderinc`, `earth_sky.gdshader` and `stars.gdshaderinc` (the Earth), `air_shape.gdshaderinc` and
   `shape_sky.gdshader` (the Earth on another shape), `sky.gdshader`, `sphere*.gdshader*` (sphere maps),
   `march_*.gdshader*` (the solid fractals: a ray a pixel), `copies*.gdshader*` (trees: each solid's corners worked out
-  from its 16 numbers; branches, disks, and what the eye may be inside of each have a material; `copies_cube`,
-  `copies_tetra` and `copies_cells`: the Cantor cubes and the Sierpinski tetrahedron, a few triangles to find a piece
-  and each pixel's ray followed on inside).
+  from its 16 numbers; branches, disks, and what the eye may be inside of each have a material, and what's small beside
+  how far off it is, nearly all of a tree, three short ones, `copies_twig`, `copies_line` and `copies_leaf`;
+  `copies_cube`, `copies_tetra` and `copies_cells`: the Cantor cubes and the Sierpinski tetrahedron, a few triangles to
+  find a piece and each pixel's ray followed on inside).
 - `lines.gd`: Blender's outlines and cavity on the screen's picture, a compute shader on the camera's compositor.
 - `tests/`: about 190 test scripts; [testing.md](testing.md) says which to run when.

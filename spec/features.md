@@ -10,7 +10,8 @@ other host.
 
 - **Pose** (the host's to keep): the drone camera's `position` (world or map units, f64), the drone's `orientation`
   (w, x, y, z, in the world's axes), the physics' `frame` (the add-on's Drone object's rotation: the physics flies in
-  its axes; tidal lock and orbit turn it, so the velocity and the way auto leveling levels turn with the drone), and
+  its axes; tidal lock and orbit turn it, so the velocity and the way auto leveling levels turn with the drone; a host
+  with no such object, Godot, starts it as the drone is turned, so level is the view a flight starts with), and
   `scale` (world units a drone meter).
 - **DroneState**: the physics' velocity (world axes, drone meters a second); its position and orientation are unused.
 - **Controls**, each frame: the flight's commands (`spec/rates.md`), the scale, zoom, lens clip and brake controls as
@@ -67,6 +68,11 @@ A jump (a wrap, a loop, the host's own rescale) moves the pose a step ago with i
    instead the distance auto scale first measured in the flight, carried the same way and kept when another object is
    selected: the drone grows no bigger than it started. Mesh or Split Axes switched, it's `D max(1, start / d)`, d and D
    the distance by the old measure and the new: where the new one has the drone at its starting size.
+   **Selected from on it**, nearer than `ON_SURFACE` (0.001 drone meters: a drone standing on what it measures to, or in
+   its origin; how near is only rounding), the drone keeps its size until it's `LEAST_START` off (0.1), and is in step
+   from there. Till then it shrinks in step on its way back in, no further than `ON_SURFACE`. For the cap, too, it
+   started `LEAST_START` off, and `d` is at least that while it's still about there. Selected from any further off, it's
+   in step from where it is, however many times bigger its meter is than that's far.
 10. **Scale control**: about the camera (Bounded holds the clip start alone, no nearer than the lower bound); what
     auto scale still owes scales with it. With `scale_camera` off, the camera's own size takes back what the control did
     (`Frame::camera`), so it stays the size it was in the world; `scale_camera_zoom` off, what zoom did.

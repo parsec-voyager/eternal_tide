@@ -1,4 +1,4 @@
-"""Make the add-on's drone sounds (eternal_return/sound/, listed in operators.SOUNDS), synthesized from nothing but
+"""Make the add-on's drone sounds (eternal_return/sound/, listed in sound.SOUNDS), synthesized from nothing but
 numbers, so they're the add-on's own and can be made again:
 
     /Applications/Blender.app/Contents/Resources/5.2/python/bin/python3.13 tools/make_sounds.py [--out <dir>]
