@@ -84,9 +84,14 @@ case $what in
     join "$@"
     ;;
   passed)
-    # (by the files, not the commit: merged in this order, main has these very files after each of them)
+    # By the files, not the commit: merged in this order, main has these very files after each of them. What the name
+    # points to is only main's newest files under today's date: a joined commit has the workflows as main had them when
+    # the group began, and GitHub refuses a run's push of any that aren't as main has them now.
+    git fetch -q origin main
+    note=$(GIT_AUTHOR_NAME=group GIT_AUTHOR_EMAIL=group@localhost GIT_COMMITTER_NAME=group \
+      GIT_COMMITTER_EMAIL=group@localhost git commit-tree -p FETCH_HEAD -m "passed in a group" "FETCH_HEAD^{tree}")
     for commit in $(git rev-list "${1:?the commit before them}..HEAD"); do
-      git push -q origin "$commit:refs/passed/$(git rev-parse "$commit^{tree}")"
+      git push -q origin "$note:refs/passed/$(git rev-parse "$commit^{tree}")"
     done
     # (what's a month old goes: the names, and with them the commits that nothing else has)
     git fetch -q origin 'refs/passed/*:refs/passed/*' 'refs/groups/*:refs/groups/*'

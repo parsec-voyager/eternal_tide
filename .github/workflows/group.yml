@@ -83,4 +83,6 @@ jobs:
           cp tools/group.sh "$RUNNER_TEMP/"
           git fetch -q origin "$COMMIT"
           git checkout -q "$COMMIT"
-          "$RUNNER_TEMP/group.sh" passed "$(git merge-base "$COMMIT" origin/main)"
+          # (without the note main only runs it all again: that's no fault of the group's)
+          "$RUNNER_TEMP/group.sh" passed "$(git merge-base "$COMMIT" origin/main)" ||
+            echo "::warning::what passed couldn't be written down, so main will run it again"
