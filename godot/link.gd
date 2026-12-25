@@ -51,6 +51,8 @@ var named := ""
 var socket := PacketPeerUDP.new()
 var cable := StreamPeerTCP.new()
 var cable_tried := -CABLE_EVERY
+## What of the last state sent down the cable it had no room for yet (send_down_cable())
+var unsent := PackedByteArray()
 var clock := 0.0
 ## A pilot's packets' time: when it started (s since 1970) and its frames' own time since (clock), not the clock on the
 ## wall as each is sent: the states are the flight at its frames' times, and a spectator places them by these
@@ -115,8 +117,10 @@ func start_pilot(host: String) -> void:
 	beacon.set_broadcast_enabled(true)
 
 
-## A spectator's link: taking states in by datagram and by the cable's stream, and announcing itself
+## A spectator's link: taking states in by datagram and by the cable's stream, and announcing itself. While its view's
+## paused too: the pilot flies on, and is followed where it is once the view goes on
 func start_spectator() -> void:
+	process_mode = PROCESS_MODE_ALWAYS
 	started = Time.get_unix_time_from_system()
 	var error := socket.bind(STATE_PORT, "*", RECV_BUFFER)
 	if error != OK:
@@ -172,13 +176,31 @@ func send(text: String, file: String, own: String) -> void:
 		socket.put_packet(packet)
 	cable.poll()
 	if cable.get_status() == StreamPeerTCP.STATUS_CONNECTED:
-		# (a stream has no packets of its own: each is told by its length first)
-		cable.put_32(packet.size())
-		cable.put_data(packet)
+		send_down_cable(packet)
 	elif cable.get_status() != StreamPeerTCP.STATUS_CONNECTING and clock - cable_tried >= CABLE_EVERY:
 		cable_tried = clock
 		cable = StreamPeerTCP.new()
+		unsent.clear()
 		cable.connect_to_host("127.0.0.1", STATE_PORT)
+
+
+## A packet down the cable, told by its length first (a stream has no packets of its own). Never waited for: once the
+## spectator has stopped reading (its machine asleep, its app held up) and what's between them is full, the rest of the
+## packet under way goes as there's room for it, and those that come meanwhile are left out whole. (Each was waited for
+## till 25 December 2026: a spectator that was paused for longer than a minute stopped the pilot's game with it)
+func send_down_cable(packet: PackedByteArray) -> void:
+	push_unsent()
+	if unsent.is_empty():
+		unsent.resize(4)
+		unsent.encode_u32(0, packet.size())
+		unsent.append_array(packet)
+		push_unsent()
+
+
+func push_unsent() -> void:
+	if not unsent.is_empty():
+		# (the error, and how much of it went; a stream that broke is found so by the next send())
+		unsent = unsent.slice(cable.put_partial_data(unsent)[1])
 
 
 func hear_spectators() -> void:
