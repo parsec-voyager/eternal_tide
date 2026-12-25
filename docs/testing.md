@@ -952,6 +952,10 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   review), and from some 100 the whole ground was drawn in the outline's near black (found on the way) ->
   `a_carpets_edges_keep_their_colors_however_deep` and `an_edge_shows_however_deep`
   (crates/engine/tests/sphere_sierpinski_plan.rs), against the pattern worked out by its digits, to 1,100 halvings.
+- 12-25 `sphere_modes.gd` waits a few frames after it changes the lower resolution, so it never saw a change's first
+  frame, drawn with every pixel: a sharp flash, and the dearest frame there is, at every step Automatic Resolution takes
+  because frames are late (found by a code review) -> `sphere_steps.gd` holds a step's first frame to the same view
+  settled: 15 to 22% of its pixels were another color.
 - 12-25 the largest face any test cut into tiles had 32 sides: past 72 every corner of a round one was taken for one in a
   straight side, a cylinder's end of 128 was cut to a hundred triangles and quads of all sizes, and a smooth one came
   out crumpled (found mending Blender's freeze on such cylinders) -> `round_faces_are_left_whole`
