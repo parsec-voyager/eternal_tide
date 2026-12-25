@@ -1832,9 +1832,14 @@ Last checked: 22 December.
   holds them, and how far the fractal is is told closer and sooner, by the cube its orbits stay in (docs/research.md):
   a ray takes 9 steps for 11 close up. A view's numbers now fit the memory the headset's GPU reads fastest
   (docs/quest.md). In software drawing at 480 by 270, whole frames, some 14 ms of them with nothing drawn: close up 83 ms
-  to 40, deep down 51 to 25, where it's densest 83 to 33. Not timed in the headset yet.
+  to 40, deep down 51 to 25, where it's densest 83 to 33.
+  In the headset (25 December) it gained less: whole frames at a held 0.5, before and with it, close up 31.4 ms to 22.9,
+  deep down 22.9 to 14.2. By automatic resolution, 72 fps in all three views, pixels across an eye: whole 540 to 744,
+  close up 140 to 176, deep down 200 to 268. Close up it still ends at the least share, 0.2, its small holes smeared.
+  The fewer the pixels the more each costs there: 94 ns at 428 across, 108 at 306, 172 at 176 (perhaps as rays side by
+  side then differ more, and the GPU waits for the longest of a group: not looked into).
   Left to try: a ray's own start, the rounds of one of its points kept for its later steps (simulated for the headset's
-  GPU: a third less work close up, an eighth deep down).
+  GPU: a third less work close up, an eighth deep down; the headset has gained less than was simulated so far).
 - A heavy view that follows a light one has a long frame or two there, 101 to 313 ms at 1.0, each once: the headset draws it
   at the light one's size, three times the pixels, till its system has shrunk it a second or two later (its log's
   `SF=0.89` with `App=291ms`, then `SF=0.50`). That's the bulb's long frame; the sponge's 101 to 116 ms look like two such
