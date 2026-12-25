@@ -74,8 +74,8 @@ bug counts as fixed, the test gaps) are in [the game's](../../docs/testing.md); 
   maps, with the add-on and with `--factory-startup` (a driver that errors once is switched off for the session).
 - **How Tile Selected Object lays a shape out (layout.py):** `tools/checks/tile_shapes.py` (about 45 s; in the CI too).
 - **What a scene's export holds (`export_scene.py`):** `tools/checks/scene_export.py` (a few seconds; in the CI too).
-- **What units an exported map is flown in (`export_map.py`):** `tools/checks/map_size.py` (a few seconds; in the CI
-  too).
+- **What units an exported map is flown in, and from where (`export_map.py`):** `tools/checks/map_size.py` (a few
+  seconds; in the CI too).
 - **What an exported Earth map holds:** `tools/checks/earth_key.py` (a few seconds, asks nobody for tiles; in the CI
   too).
 - **How a planet is made (`tools/make_planet.py`):** `tools/checks/planet_again.py` (a few seconds; in the CI too).
@@ -319,6 +319,9 @@ What the Blender harness missed, and the plug (one line each, from October to De
 - 12-25 `export_map.py` was only ever run on maps whose objects aren't scaled: the drone was exported at its size in the
   scene, twice too big for a map made twice as big, and a stretched or mirrored map came out neither (found by a code
   review) -> `tools/checks/map_size.py`.
+- 12-25 trees were only ever exported from files whose scene camera is the drone's, their pieces without modifiers of
+  their own: with another camera the flight started from there, and a piece's Mirror, a curve's taper or its shape keys
+  were left out without a word (found by a code review) -> `tools/checks/map_size.py`, `tools/copies_check.py`.
 - 12-25 Earth maps were only ever exported with Google's tiles, whose key is kept apart: a tileset's address with a key
   in it went into the map's file whole (found by a code review) -> `tools/checks/earth_key.py`.
 - 12-25 `make_planet.py` was only ever run once a folder: run again with an image's name mistyped, it emptied the planet
