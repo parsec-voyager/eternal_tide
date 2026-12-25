@@ -3,8 +3,11 @@
 
     Blender -b eternal_return.blend --python tools/make_tree.py -- <out.blend> [--name nine_branches]
         [--from <a tree's .blend> --root <object> --tips <name>] [--shrink 0.4] [--alike] [--thickness 0.035]
+        [--overwrite]
 
-It adds to the file it's run on (the template, whose sample torus it takes away) and saves it as <out.blend>.
+It adds to the file it's run on (the template, whose sample torus it takes away) and saves it as <out.blend>. The tree
+is meant to be worked on by hand from there, so it won't replace a file that's there without --overwrite (Blender keeps
+the old one as <out>.blend1).
 
 - The limbs' ends are NINE's, a tree's of nine branches, or with --from another file's: its object --root is where the
   limbs start, and its objects whose names start with --tips where each ends. That file is only read.
@@ -98,7 +101,10 @@ def main():
     parser.add_argument("--shrink", type=float, default=0.4)
     parser.add_argument("--alike", action="store_true")
     parser.add_argument("--thickness", type=float, default=0.035)
+    parser.add_argument("--overwrite", action="store_true")
     a = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    if os.path.exists(os.path.abspath(os.path.expanduser(a.out))) and not a.overwrite:
+        raise SystemExit(f"{a.out} is there already: --overwrite replaces it")
     ends = NINE
     if a.path is not None:
         ends = tips_in(os.path.abspath(os.path.expanduser(a.path)), a.root, a.tips)

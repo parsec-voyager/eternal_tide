@@ -1,7 +1,7 @@
 """Build maelstrom.blend, a hub map for the Zero Gravity Drone add-on, from eternal_return.blend.
 
 Usage:
-    Blender -b eternal_return.blend --python build_maelstrom.py -- <output.blend>
+    Blender -b eternal_return.blend --python build_maelstrom.py -- <output.blend> [--overwrite-map-changes]
 
 Three zones, each built so one combination of drone features is seamless:
 
@@ -20,6 +20,9 @@ maelstrom could see them, they'd jump on every loop.
 The scaling configs are written as extensionless JSON files next to the .blend and loaded as Text datablocks whose
 filepath points to them (relative to the .blend), like the configs in vr_drone_simple.blend.
 
+Run again, it keeps the settings the user changed in the file since, and stops if they changed the map itself (unless
+--overwrite-map-changes): see user_settings.py.
+
 Colors are a color attribute ("Col"), shown by the viewport's Solid shading with Color set to Attribute. Colors only
 repeat with the same period as the geometry, so loops and wraps don't change them.
 """
@@ -34,7 +37,9 @@ import sys
 import numpy as np
 from mathutils import Matrix, Vector
 
-OUTPUT_PATH = os.path.abspath(sys.argv[sys.argv.index("--") + 1])
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # user_settings.py
+ARGS = sys.argv[sys.argv.index("--") + 1:]
+OUTPUT_PATH = os.path.abspath(ARGS[0])
 OUTPUT_DIR = os.path.dirname(OUTPUT_PATH)
 
 # Maelstrom
@@ -622,6 +627,8 @@ def set_viewport_shading():
 
 def main():
     scene = bpy.context.scene
+    import user_settings
+    kept = user_settings.user_changes(OUTPUT_PATH, allow_map_changes="--overwrite-map-changes" in ARGS)
 
     # The template's sample torus would sit inside the maelstrom, and its configs aren't used here
     for name in ("TwistedTorus.002",):
@@ -651,6 +658,8 @@ def main():
     set_viewport_shading()
     aim_drone(Vector((95.0, -130.0, 95.0)), Vector((0.0, 0.0, 10.0)))
 
+    for line in user_settings.apply_settings(kept):
+        print("KEPT the user's", line)
     params = scene.control_settings
     print("flight_mode", params.flight_mode, "auto_deselect", params.auto_deselect, "keep_drone_at_origin", params.keep_drone_at_origin)
 
@@ -660,6 +669,7 @@ def main():
     for name, (file_name, _content) in CONFIGS.items():
         texts[name].filepath = "//" + file_name
     bpy.ops.wm.save_mainfile()
+    user_settings.record_build(OUTPUT_PATH)
 
     stats = {obj.name: len(obj.data.polygons) for obj in scene.objects if obj.type == 'MESH'}
     print("SAVED", OUTPUT_PATH)
