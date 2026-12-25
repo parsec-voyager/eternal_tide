@@ -28,8 +28,8 @@ use crate::sphere_chart::{
     self as chart, Complex, ICO_FOLD_STEPS, ICO_WALLS, IcoCharts, IcoReference, M3, ROOT3_HALF, V3,
 };
 use crate::sphere_plan::{
-    self as plan, COARSE, FINE_LEVELS, FINEST_PIXELS, Frame, GPU_NEWTON, GPU_TERMS, MAX_LEVELS, Motif, NEWTON_ERROR,
-    RING, Side, StarDefines, fraction_float, nan_max, py_max, py_min, row32, view_bucket,
+    self as plan, FINE_LEVELS, FINEST_PIXELS, Frame, GPU_NEWTON, GPU_TERMS, Motif, NEWTON_ERROR, RING, Side,
+    StarDefines, fraction_float, nan_max, py_max, py_min, row32, view_bucket,
 };
 use crate::sphere_sierpinski::{Color, Gasket, GasketLevel, Uniform, words};
 use crate::sphere_world::{GUESS_GROWTH, GUESS_SLACK, GUESS_TRIES, round_half_even, view_power};
@@ -878,7 +878,7 @@ impl Motif<IcoWorld> for IcoStars {
         plan::palette().floor
     }
 
-    fn level_data(world: &IcoWorld, level: usize) -> Option<IcoLevel> {
+    fn level_data(world: &IcoWorld, level: usize, _drawn: usize) -> Option<IcoLevel> {
         level_data_exact(world, level)
     }
 
@@ -921,8 +921,11 @@ impl Motif<IcoWorld> for Gasket {
         Gasket::BASE
     }
 
-    fn level_data(world: &IcoWorld, level: usize) -> Option<GasketLevel> {
-        Gasket::level_data(world.n, &world.folded[1], &world.folded[2], i64::try_from(level).ok()?)
+    const RESIZES: bool = true;
+
+    fn level_data(world: &IcoWorld, level: usize, drawn: usize) -> Option<GasketLevel> {
+        let [level, drawn] = [i64::try_from(level).ok()?, i64::try_from(drawn).ok()?];
+        Gasket::level_data(world.n, &world.folded[1], &world.folded[2], level, drawn)
     }
 
     fn corner_level_data(level: usize) -> Option<GasketLevel> {
@@ -1004,6 +1007,10 @@ pub struct IcoPlan<M: Motif<IcoWorld> = IcoStars> {
     pub on_planet: bool,
     /// The levels drawn, coarse to fine.
     pub levels: Vec<usize>,
+    /// The level whose cells are the biggest drawn: a coarser one's edges by the view are drawn as they'd be on cells of
+    /// this size (0: every level on its own). Deeper than some 90 levels below an edge its own level's steps a pixel are
+    /// under the least the shader's float32s tell apart.
+    pub biggest: usize,
     pub data: Vec<M::Level>,
     pub corner_data: Vec<M::Level>,
 }
@@ -1118,34 +1125,11 @@ impl<M: Motif<IcoWorld>> IcoPlan<M> {
         let fine_from = finest - FINE_LEVELS;
         // Over a planet, from the handoff, the cut-outs above it not counted
         let (first, offset) = plan::planet_start::<IcoWorld, M>(world, LEVEL_SHIFT, UNIT_ANGLE, planet)?;
-        // Coarse to fine: walk up from the finest until a level covers the view
-        let (mut base, mut base_cuts, mut per_pixel, mut on_planet) = (M::base(), 0i64, Vec::new(), planet.is_some());
-        let covers = plan::dyadic(COARSE) * float_rational(extent)?;
-        let mut level = finest;
-        while level >= first {
-            let l = level as usize;
-            if world.cell(l) >= covers {
-                match M::uniform(world, l, extent, offset)? {
-                    Uniform::Mixed => per_pixel.push(l),
-                    Uniform::Uncut => {}
-                    Uniform::Color(color) => {
-                        base = color;
-                        base_cuts = (i64::from(M::cuts(world, l)?) - i64::from(offset)).rem_euclid(2);
-                        on_planet = false;
-                        break;
-                    }
-                }
-            } else {
-                per_pixel.push(l);
-            }
-            if per_pixel.len() >= MAX_LEVELS {
-                break;
-            }
-            level -= 1;
-        }
-        per_pixel.reverse();
-        let data = per_pixel.iter().map(|l| M::level_data(world, *l)).collect::<Option<Vec<_>>>()?;
-        let corner_data = per_pixel.iter().map(|l| M::corner_level_data(*l)).collect::<Option<Vec<_>>>()?;
+        let plan::Under { levels, base, base_cuts, covered, biggest } =
+            plan::levels_drawn::<IcoWorld, M>(world, |level| world.cell(level), [first, finest], extent, offset)?;
+        let on_planet = planet.is_some() && !covered;
+        let data = levels.iter().map(|l| M::level_data(world, *l, biggest.max(*l))).collect::<Option<Vec<_>>>()?;
+        let corner_data = levels.iter().map(|l| M::corner_level_data(*l)).collect::<Option<Vec<_>>>()?;
         Some(IcoPlan {
             n: world.n,
             rho: world.rho,
@@ -1163,7 +1147,8 @@ impl<M: Motif<IcoWorld>> IcoPlan<M> {
             base,
             base_cuts,
             on_planet,
-            levels: per_pixel,
+            levels,
+            biggest,
             data,
             corner_data,
         })
@@ -1230,7 +1215,7 @@ pub fn level_buffer<M: Motif<IcoWorld>>(plan: &IcoPlan<M>) -> Option<Vec<[f32; 4
     let mut out = Vec::with_capacity(plan.levels.len() * LEVEL_ROWS);
     for (level, data) in plan.levels.iter().zip(&plan.data) {
         let kappa = |reference: &IcoReference| {
-            let k = ldexp(1.0, reference.e_delta + *level as i64);
+            let k = ldexp(1.0, reference.e_delta + plan.biggest.max(*level) as i64);
             k.is_finite().then_some(CHART_SIGN as f64 * k)
         };
         let rows = M::level_rows(data, kappa(anchor)?, kappa(corner)?, *level as i64 >= plan.fine_from);

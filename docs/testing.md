@@ -875,3 +875,8 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-25 no test's cells were more than a few times longer than wide: on ones over some 9 to 1 (a wall, a plank, a
   building's faces as they are) a level's posts and beams stopped short on two sides (found by a code review) ->
   `the_walk_goes_as_far_across_long_thin_cells` (crates/engine/tests/mesh.rs), from squares to 100 to 1.
+- 12-25 no test put the cube carpet's or the round gasket's plans deep over a cut-out's own edge, and the recorded ones
+  held the engine to the add-on's fault there: from 42 halvings under a corner one side lost its color (found by a code
+  review), and from some 100 the whole ground was drawn in the outline's near black (found on the way) ->
+  `a_carpets_edges_keep_their_colors_however_deep` and `an_edge_shows_however_deep`
+  (crates/engine/tests/sphere_sierpinski_plan.rs), against the pattern worked out by its digits, to 1,100 halvings.

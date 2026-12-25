@@ -42,7 +42,9 @@
 //
 //   er_level_rows[LEVEL_ROWS * MAX_LEVELS], level_buffer(): LEVEL_ROWS (6) rows a level drawn, coarse to fine, the
 //   motif's level_rows() (the motif's include says what they hold), the first row's x and y kappa from the anchor and
-//   from the domain's corner (chart_sign 2^(e_delta + level) of each Reference: the chart's offset to the level's cells)
+//   from the domain's corner (chart_sign 2^(e_delta + level) of each Reference: the chart's offset to the level's
+//   cells; a Sierpinski level far coarser than the finest is drawn on smaller cells, Plan.biggest's, or a pixel's step
+//   would be under TINY, deep down nothing at all)
 //
 //   uFold            mat3, the anchor's fold G (World.G: the cube's a signed permutation, the icosahedron's a rotation or
 //                    reflection in floats; values_buffer()'s fourth matrix)
