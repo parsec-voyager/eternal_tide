@@ -16,6 +16,7 @@ extends Node3D
 const Args := preload("res://args.gd")
 const Lines := preload("res://lines.gd")
 const Pads := preload("res://pads.gd")
+const Helm := preload("res://helm.gd")
 const Menu := preload("res://menu.gd")
 const Lesson := preload("res://lesson.gd")
 const Notice := preload("res://notice.gd")
@@ -78,6 +79,8 @@ var hold_environment: Environment
 var sound: Node
 ## A gamepad's flight by the panel's Gamepad bindings, and what flies (gamepad.gd)
 var gamepad: Node
+## Who has the controls (helm.gd)
+var helm: RefCounted
 ## The Easy controls, and whether they're what flies (easy.gd)
 var easy: Node
 ## The view's resolution on a screen, lowered while the graphics card can't keep up (resolution.gd): none in the headset
@@ -351,7 +354,8 @@ func _ready() -> void:
 		map_path = Menu.first_world(maps)
 	print(Menu.version())
 	for device in Pads.connected():
-		print("controller %d: %s" % [device, Input.get_joy_name(device)])
+		print("controller %d: %s" % [device, Pads.name_of(device)])
+	helm = Helm.new(self)
 	camera = Camera3D.new()
 	camera.set_script(load("res://fly.gd"))
 	add_child(camera)
@@ -359,6 +363,7 @@ func _ready() -> void:
 	ui = CanvasLayer.new()
 	ui.set_script(load("res://ui.gd"))
 	ui.map_paths = maps
+	ui.helm = helm
 	add_child(ui)
 	ui.app_changed.connect(app_changed)
 	ui.map_chosen.connect(load_map)
@@ -1349,13 +1354,13 @@ func show_readout() -> void:
 
 ## The Engine Stats: the map's name, the controller and what the map says of itself
 func engine_stats() -> String:
-	var pads := Pads.connected()
+	var pad: int = helm.joypad()
 	var line := "no controller"
-	if not pads.is_empty():
+	if pad >= 0:
 		var axes := []
 		for a in range(8):
-			axes.append("%d:%+.2f" % [a, Pads.position(pads[0], a)])
-		line = "%s   %s" % [Input.get_joy_name(pads[0]), "  ".join(axes)]
+			axes.append("%d:%+.2f" % [a, Pads.position(pad, a)])
+		line = "%s   %s" % [Pads.name_of(pad), "  ".join(axes)]
 		for stick in ["throttle", "yaw", "pitch", "roll"]:
 			line += "\n%s on axis %d" % [stick, map.stick_axis(stick)] if stick == "throttle" else ", %s on %d" % [stick, map.stick_axis(stick)]
 	# (and how much of its resolution the view is drawn at, while that isn't all of it)

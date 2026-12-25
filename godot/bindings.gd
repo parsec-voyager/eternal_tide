@@ -4,6 +4,8 @@ extends RefCounted
 ## setting, <prefix><action>: "" for none). The Quest controllers' (xr.gd, "quest_") and a gamepad's (gamepad.gd,
 ## "pad_"): each reads its own controls and makes its own throttle; the rest is here.
 
+const Helm := preload("res://helm.gd")
+
 ## The actions a stick's axis flies
 ## The thrust a gamepad's or the Quest controllers' throttle is thirds of (newtons): the most a map's Maximum Thrust
 ## can be set to
@@ -16,10 +18,11 @@ var prefix := ""
 var controls: Array = []
 ## The sticks' deadzone (a share of the throw), this frame's
 var dead := 0.2
-## The click's and orbit's switches (each on and off by its button), and each action's button as it was last frame
+## Its buttons, looked at once a frame (take())
+var buttons: RefCounted
+## The click's and orbit's switches (each on and off by its button)
 var clicked := false
 var orbiting := false
-var button_was := {}
 ## The flight they're for (main.loads): another map, or this one again from its start, is a new flight, the switches off
 var flight := -1
 
@@ -28,6 +31,7 @@ func _init(owner_main, settings_prefix: String, control_names: Array) -> void:
 	main = owner_main
 	prefix = settings_prefix
 	controls = control_names
+	buttons = Helm.Buttons.new(main.helm)
 
 
 ## A stick's axis with its deadzone taken off (0 inside it, full at the end of its throw), then softened round the
@@ -48,21 +52,14 @@ func bound(action: String) -> String:
 	return id if id == "" or controls.has(id) else ""
 
 
-## Whether an action's button went down this frame
-func just_pressed(action: String, inputs: Dictionary) -> bool:
-	var id := bound(action)
-	var now: bool = id != "" and bool(inputs.get(id, false))
-	var was: bool = button_was.get(action, false)
-	button_was[action] = now
-	return now and not was
+## The controls this frame, whatever has them: once a frame, before any is asked about
+func take(inputs: Dictionary) -> void:
+	buttons.take(inputs)
 
 
-## Each action's button taken as it is now, nothing done: while the panel has the controller, so a button held as
-## it shuts isn't a press the frame after
-func rest(inputs: Dictionary) -> void:
-	for key in ["orbit", "click", "next_map", "spectator_view", "throttle_forward", "throttle_back", "panel"]:
-		var id := bound(key)
-		button_was[key] = id != "" and bool(inputs.get(id, false))
+## Whether an action's button is pressed this frame, for whoever has the controls (helm.gd's Buttons)
+func pressed(action: String) -> bool:
+	return buttons.pressed(bound(action))
 
 
 ## The flight's effects from the controls: the throttle as given (each controller's own), the stick axes' actions each
@@ -102,21 +99,18 @@ func effects(inputs: Dictionary, throttle: float, taken: Callable) -> Dictionary
 
 ## The switches by their buttons: orbit, the click, on and off as the radio's switch (pressed once: on, selecting what the view
 ## points at; again: off, letting go as the scene's Auto Deselect has it), and the next map (the switches off)
-func switches(inputs: Dictionary) -> void:
+func switches() -> void:
 	renew()
-	# Orbit on and off by its button, as the click. Here, not in effects(): the Quest controllers' effects are worked
-	# out with the panel open too (kept as they were), and a stick clicked in the panel switched orbit behind it (the
-	# code review of 17 December 2026)
-	if just_pressed("orbit", inputs):
+	if pressed("orbit"):
 		orbiting = not orbiting
-	if just_pressed("click", inputs):
+	if pressed("click"):
 		clicked = not clicked
 		if clicked and main.map.has_method("select_center"):
 			main.map.select_center()
 		elif not clicked and main.map.has_method("click_released"):
 			main.map.click_released()
 	# (the spectators' screen asked for its next view: main.gd's own_line() tells it)
-	if just_pressed("spectator_view", inputs):
+	if pressed("spectator_view"):
 		main.pilot_view = (main.pilot_view + 1) % 4
-	if just_pressed("next_map", inputs) and not main.maps.is_empty():
+	if pressed("next_map") and not main.maps.is_empty():
 		main.load_map(main.maps[(main.maps.find(main.map_path) + 1) % main.maps.size()])

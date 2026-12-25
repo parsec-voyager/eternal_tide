@@ -186,7 +186,9 @@ what comes back is what changed of what's drawn, as the arrays Blender keeps. It
   pause under the headset's own menu. `xr_screen.gd`: the picture of its HUD's shapes and text, the text laid out a piece
   a frame.
 - `ui.gd`: the settings panel, from `ui_layout.json`; profiles. `hud.gd`: the screen's HUD.
-- `gamepad.gd`, `bindings.gd`, `pads.gd`: controllers and their bindings. `easy.gd`: the Easy controls, one hand
+- `gamepad.gd`, `bindings.gd`, `pads.gd`: controllers and their bindings. `helm.gd`: who has the controls: which device
+  flies, what a flight goes on with while the panel or a menu has it, and whose a press is; whatever reads a controller
+  asks it. `easy.gd`: the Easy controls, one hand
   pushing and the other looking, on every device (the engine's side: `look.rs` in crates/flight).
 - `menu.gd`: the start menu and the pause menu, over a live world; `worlds.json` and `worlds/` name and picture the
   worlds it lists. `lesson.gd`: the first lesson, through three of the knot's gates

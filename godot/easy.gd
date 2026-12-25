@@ -197,13 +197,14 @@ func hands() -> Dictionary:
 ## What the headset asks of whatever flies: the view all level (the wearer's head does the looking), turned a step a push
 ## of the right stick (the panel's Turning Step) rather than smoothly, which many can't bear; and the head's own move
 func in_headset(effects: Dictionary) -> void:
-	var over := 0.0
-	if not main.busy():
-		over = float((main.ui.quest_state if main.xr.quest_flies else main.gamepad.easy_inputs).get("right_x", 0.0))
+	var over := float((main.ui.quest_state if main.xr.quest_flies else main.gamepad.easy_inputs).get("right_x", 0.0))
 	effects["look_x"] = 0.0
 	effects["look_y"] = 0.0
 	effects["tip_most"] = 0.0
-	if absf(over) > STEP_AT and not stepped:
+	if main.busy():
+		# (a stick still over as the panel or the menu shuts was moving through it: it's let go first, then it turns)
+		stepped = true
+	elif absf(over) > STEP_AT and not stepped:
 		stepped = true
 		effects["look_x"] = signf(over) * deg_to_rad(float(main.ui.app("turning_step")))
 	elif absf(over) < STEP_AGAIN:

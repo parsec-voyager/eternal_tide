@@ -105,6 +105,8 @@ const PAD_ACTIONS := {
 ## galaxy until 23 December 2026)
 const RENAMED := {"gem_galaxy": "cantor_cubes"}
 
+## What the drone's flown with (main.gd's helm.gd)
+var helm: RefCounted
 var map
 ## The map's name (its file's), which its own saved settings go under, and its file
 var map_name := ""
@@ -122,8 +124,9 @@ var profile := {"settings": {}, "maps": {}, "devices": {}, "app": {}}
 ## Each setting's widget and what it was made from ({entry, item, row, show: shows a value without sending it back,
 ## page}); a setting can have more than one (Gravity: the Drone tab's and the Scaling tab's)
 var widgets: Array[Dictionary] = []
-## The sections shown by what flies: each one's box and its "only" ("joypad", "gamepad" or "quest")
-var by_input: Array = []
+## The sections not always shown: each one's box, its "only" (what flies: "joypad", "gamepad" or "quest"; or a map's own
+## group), and its "on", the kinds of map it does anything on. Each a list with commas, or all but those after a "!"
+var sometimes: Array = []
 ## The settings groups a kind of map has of its own (its node's; a section "only" for one shows on such a map)
 const OWN_GROUPS := ["earth", "mandelbrot"]
 ## Each tab's line saying where its settings are saved, told again as the map changes (scope_note()): {label, back
@@ -186,12 +189,6 @@ var quest_state := {}
 var pad_state := {}
 ## How many of the controller's axes can be mapped (the add-on's NUM_AXES)
 const AXES := 8
-## A test's controller (tests/ui_controller.gd: Godot can't connect a pretend one), its name and axes in place of a real
-## one's while the name is set
-var test_device := ""
-## A test's "no controller connected", whatever is plugged in
-const NO_DEVICE := "-"
-var test_axes: Array[float] = []
 var is_open := false
 ## The mouse's mode before the panel opened (given back when it closes)
 var mouse_before := Input.MOUSE_MODE_VISIBLE
@@ -207,6 +204,8 @@ const SAVE_AFTER := 0.5
 ## Where they couldn't be saved it's tried again this many s on, and the panel says so
 const SAVE_AGAIN := 10.0
 const NOT_SAVED := "Your settings couldn't be saved. Is the disk full?"
+## A radio's settings changed with none connected are kept under no name ("") till one is, then under its (take_up())
+const NO_DEVICE := "No radio connected: kept for the one you plug in"
 var panel: PanelContainer
 var pages: Array[Control] = []
 var tab_buttons: Array[Button] = []
@@ -352,6 +351,7 @@ func attach(new_map, name := "", path := "", dressed := false) -> void:
 	if map == null or not map.has_method("settings_json") or waiting:
 		return
 	device_name = connected()
+	take_up()
 	if not dressed:
 		dress(map)
 	# The app's settings that are kept by map (the HUD's lines and readouts): as this map has them
@@ -459,8 +459,10 @@ func change(group: String, id: String, value: Variant) -> void:
 	elif item.get("scope", "") == "map" and map_name != "":
 		profile["maps"].get_or_add(map_name, {}).get_or_add(group, {})[id] = value
 		save()
-	elif item.get("scope", "") == "device" and device_name != "":
+	elif item.get("scope", "") == "device":
 		profile["devices"].get_or_add(device_name, {}).get_or_add(group, {})[id] = value
+		if device_name == "":
+			message.text = NO_DEVICE
 		save()
 	refresh()
 
@@ -547,6 +549,7 @@ func _process(delta: float) -> void:
 	if now != device_name and map != null and not waiting:
 		device_name = now
 		changes += 1
+		take_up()
 		apply_device()
 		refresh()
 	if learning != "":
@@ -648,14 +651,12 @@ func refresh() -> void:
 		radio_button_label.text = "Panel Button: %s" % ("none yet" if at < 0 else "the radio's button %d" % (at + 1))
 	# The sections for what flies ("easy" while the Easy controls do: whatever they're flown with, a pilot's bindings and
 	# flight modes do nothing then)
-	var flying := String(app("fly_with"))
-	if flying != "joypad" and app("controls") == "easy":
-		flying = "easy"
-	for pair in by_input:
+	var flying: String = helm.with()
+	var kind: String = map.get_class() if map != null else ""
+	for section in sometimes:
 		# (a section of a map's own, the Earth's or the Mandelbrot's, shows only on such a map)
-		# (and one "only" for all but some ways of flying, "!gamepad,quest": hidden while one of those flies)
-		var only: String = pair[1]
-		pair[0].visible = settings.has(only) if OWN_GROUPS.has(only) else (not flying in only.substr(1).split(",") if only.begins_with("!") else only == flying)
+		var only: String = section[1]
+		section[0].visible = (settings.has(only) if OWN_GROUPS.has(only) else among(flying, only)) and among(kind, section[2])
 	for note in notes:
 		scope_note(note, settings)
 	for path in map_cards:
@@ -668,7 +669,13 @@ func refresh() -> void:
 		var value = value_of(settings, item["group"], item["id"])
 		if value != null:
 			w["show"].call(value)
-		w["row"].modulate.a = 1.0 if switched_on(settings, "%s.%s" % [item["group"], item["id"]]) else 0.45
+		# (a setting can be under a switch in one section and not in another: the scale's limits, the loop's on a scene)
+		w["row"].modulate.a = 1.0 if not item.has("under") or switched_on(settings, "%s.%s" % [item["group"], item["id"]]) else 0.45
+
+
+## Whether one is in a section's list ("a,b", or "!a,b" for all but those; "" for all)
+static func among(one: String, list: String) -> bool:
+	return list == "" or (not one in list.substr(1).split(",") if list.begins_with("!") else one in list.split(","))
 
 
 # ----- opening and closing -----
@@ -689,7 +696,7 @@ func _input(event: InputEvent) -> void:
 		toggle()
 	elif key and event.keycode == KEY_ESCAPE and is_open:
 		set_open(false)
-	elif (event is InputEventJoypadButton or event is InputEventJoypadMotion) and (app("fly_with") in ["gamepad", "joypad"] or app("controls") == "easy"):
+	elif (event is InputEventJoypadButton or event is InputEventJoypadMotion) and helm.with() in ["gamepad", "joypad", "easy"]:
 		# A gamepad or radio that flies works the panel by its own controls (gamepad.gd: its Panel binding opens it,
 		# then nav()), not by Godot's own way with a controller: the event stops here
 		pass
@@ -1242,8 +1249,10 @@ func build_page(tab: Dictionary, accent: Color) -> Control:
 		var box := PanelContainer.new()
 		box.add_theme_stylebox_override("panel", glass(Color(1.0, 1.0, 1.0, 0.04), 12.0, Color(accent, 0.35)))
 		page.add_child(box)
-		if only != "" and only != "screen":
-			by_input.append([box, only])
+		if only == "screen":
+			only = ""
+		if only != "" or section.has("on"):
+			sometimes.append([box, only, String(section.get("on", ""))])
 		var rows := VBoxContainer.new()
 		rows.add_theme_constant_override("separation", 6)
 		box.add_child(rows)
@@ -1327,19 +1336,25 @@ func build_row(item: Dictionary, entry: Dictionary, accent: Color, page: Control
 			var factor := shown_factor(entry)
 			for k in range(int(entry.get("size", entry.get("default", [0, 0, 0]).size()))):
 				var spin := SpinBox.new()
-				spin.step = 1.0 if factor != 1.0 else 0.01
+				spin.step = FINE
+				spin.custom_arrow_step = 1.0 if factor != 1.0 else 0.01
 				spin.allow_greater = true
 				spin.allow_lesser = true
 				spin.suffix = "°" if factor != 1.0 else ""
 				spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				spin.custom_minimum_size.x = 0
-				spin.value_changed.connect(func(_v: float) -> void: change(item["group"], item["id"], vector_value(boxes, factor)))
+				spin.value_changed.connect(func(v: float) -> void:
+					# The others as the map has them, not as their boxes show them
+					var now = value_of(current(), item["group"], item["id"])
+					if now is Array and k < now.size():
+						now[k] = snappedf(v, FINE) / factor
+						change(item["group"], item["id"], now))
 				pad_on(spin.get_line_edit(), "%s %d" % [title, k + 1], func(typed: float) -> void: spin.value = typed)
 				boxes.add_child(spin)
 			show = func(v: Variant) -> void:
 				if v is Array:
 					for k in range(mini(boxes.get_child_count(), v.size())):
-						(boxes.get_child(k) as SpinBox).set_value_no_signal(float(v[k]) * factor)
+						(boxes.get_child(k) as SpinBox).set_value_no_signal(tidy(float(v[k]) * factor))
 		_:
 			row.add_child(name_label(title))
 			show = func(_v: Variant) -> void: pass
@@ -1402,7 +1417,10 @@ func number_row(row: HBoxContainer, item: Dictionary, entry: Dictionary, _accent
 		spin.max_value = float(entry.get("max", high)) * factor
 		spin.allow_lesser = not entry.has("min")
 		spin.allow_greater = not entry.has("max")
-		spin.step = 1.0 if entry.get("kind") == "int" else pow(10.0, -float(entry.get("precision", 2)))
+		# (what's typed is kept: only its arrows and the slider go by the setting's own steps)
+		var by: float = 1.0 if entry.get("kind") == "int" else pow(10.0, -float(entry.get("precision", 2)))
+		spin.step = 1.0 if entry.get("kind") == "int" else FINE
+		spin.custom_arrow_step = by
 		spin.suffix = item.get("suffix", "°" if entry.get("subtype", "") == "ANGLE" else ("%" if entry.get("subtype", "") == "PERCENTAGE"
 			else UNITS.get(entry.get("unit", ""), " m" if entry.get("subtype", "") == "DISTANCE" else ""))).strip_edges()
 		if (entry.has("max") and (entry.has("min") or entry.has("soft_min"))) or item.get("slider", false):
@@ -1415,7 +1433,7 @@ func number_row(row: HBoxContainer, item: Dictionary, entry: Dictionary, _accent
 			slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			slider.min_value = float(low) * factor
 			slider.max_value = float(high) * factor
-			slider.step = spin.step
+			slider.step = by
 			# (the panel is worked by its own presses and the pointer: no focus for the arrow keys and a controller's
 			# stick to land on and move a value by accident)
 			slider.focus_mode = Control.FOCUS_NONE
@@ -1424,7 +1442,7 @@ func number_row(row: HBoxContainer, item: Dictionary, entry: Dictionary, _accent
 		spin.value_changed.connect(func(v: float) -> void:
 			if slider != null:
 				slider.set_value_no_signal(v)
-			send.call(v / factor))
+			send.call(snappedf(v, spin.step) / factor))
 		edit = spin.get_line_edit()
 		pad_on(edit, title, func(typed: float) -> void: spin.value = typed)
 		row.add_child(spin)
@@ -1433,12 +1451,16 @@ func number_row(row: HBoxContainer, item: Dictionary, entry: Dictionary, _accent
 			if not edit.has_focus():
 				edit.text = String.num_scientific(float(value)) if float(value) < 1e-3 or float(value) >= 1e5 else String.num(float(value), 6)
 		else:
-			spin.set_value_no_signal(float(value) * factor)
+			spin.set_value_no_signal(tidy(float(value) * factor))
 			if slider != null:
 				slider.set_value_no_signal(float(value) * factor)
 
 
 # ----- the number pad -----
+
+## The step a number typed is kept to, and the most digits its box shows (three share a rotation's line)
+const FINE := 1e-6
+const SHOWN := 7
 
 ## The pad's keys, four a row: the digits, the point, the sign (the exponent's once there's an e), e for a power of ten
 ## (the scale's 1e-6), back a character, give up, and take the number
@@ -1481,6 +1503,12 @@ func build_pad() -> void:
 func pad_on(edit: LineEdit, title: String, take: Callable) -> void:
 	# (a controller's press on it opens the pad too: nav_press())
 	edit.set_meta("pad", [title, edit, take])
+	# (a comma is a point, as much of the world writes it: Godot read a number up to it, 0,25 as 0)
+	edit.text_changed.connect(func(text: String) -> void:
+		if "," in text:
+			var at := edit.caret_column
+			edit.text = text.replace(",", ".")
+			edit.caret_column = at)
 	# (no system keyboard asked for where the pad is: a headset's would cover the view)
 	edit.virtual_keyboard_enabled = not (headset or pad_always)
 	edit.gui_input.connect(func(event: InputEvent) -> void:
@@ -1542,29 +1570,31 @@ func shown_factor(entry: Dictionary) -> float:
 	return rad_to_deg(1.0) if entry.get("subtype", "") in ["ANGLE", "EULER"] else 1.0
 
 
-func vector_value(boxes: HBoxContainer, factor: float) -> Array:
-	var out := []
-	for spin in boxes.get_children():
-		out.append((spin as SpinBox).value / factor)
-	return out
+## A number as its box shows it: the shortest one within a float32's error of it (Blender's settings are float32: an angle
+## of 30 degrees comes as 29.9999987), of SHOWN digits at most
+static func tidy(value: float) -> float:
+	if value == 0.0 or not is_finite(value):
+		return value
+	var size := floori(log(absf(value)) / log(10.0))
+	for digits in range(1, SHOWN):
+		var near := snappedf(value, pow(10.0, size + 1 - digits))
+		if absf(near - value) <= 1.2e-7 * absf(value):
+			return near
+	return snappedf(value, pow(10.0, size + 1 - SHOWN))
 
 
 # ----- the controller -----
 
-## The controller connected's name, as Godot knows it ("" for none): the first one, the one fly.gd flies with
+## The name of the controller flown by its axes, as Godot knows it ("" for none): the one these settings are
 func connected() -> String:
-	if test_device != "":
-		return "" if test_device == NO_DEVICE else test_device
-	var pads := Pads.connected()
-	return Input.get_joy_name(pads[0]) if not pads.is_empty() else ""
+	var pad := Pads.radio()
+	return Pads.name_of(pad) if pad >= 0 else ""
 
 
 ## An axis's raw position on the controller connected (0 with none)
 func raw_axis(a: int) -> float:
-	if test_device != "":
-		return test_axes[a] if a >= 0 and a < test_axes.size() else 0.0
-	var pads := Pads.connected()
-	return Pads.position(pads[0], a) if not pads.is_empty() and a >= 0 else 0.0
+	var pad := Pads.radio()
+	return Pads.position(pad, a) if pad >= 0 and a >= 0 else 0.0
 
 
 ## The controller's own settings applied (scope device): those kept for it, the map's own for the rest (a controller
@@ -1585,6 +1615,20 @@ func apply_device(node = map) -> void:
 			node.set_setting(group, id, JSON.stringify(kept[group][id]))
 		elif own is Dictionary and own.get(group, {}).has(id):
 			node.set_setting(group, id, JSON.stringify(own[group][id]))
+
+
+## What was set up with no radio connected is the radio's that is now, over what was kept for it (a gamepad has its own
+## bindings: that waits on)
+func take_up() -> void:
+	if device_name == "" or Pads.is_gamepad(Pads.radio()) or not profile["devices"].has(""):
+		return
+	var waited: Dictionary = profile["devices"][""]
+	profile["devices"].erase("")
+	for group in waited:
+		profile["devices"].get_or_add(device_name, {}).get_or_add(group, {}).merge(waited[group], true)
+	if message.text == NO_DEVICE:
+		message.text = ""
+	save()
 
 
 ## This controller's settings forgotten: it flies with the map's own again
@@ -1621,9 +1665,9 @@ func learn(delta: float) -> void:
 	learn_time += delta
 	if learning == RADIO_BUTTON:
 		# The radio's button that changes (a switch flipped either way, a button pressed) is the panel's
-		var pads := Pads.connected()
+		var pad := Pads.radio()
 		for b in range(learn_buttons.size()):
-			if not pads.is_empty() and Input.is_joy_button_pressed(pads[0], b) != learn_buttons[b]:
+			if pad >= 0 and Input.is_joy_button_pressed(pad, b) != learn_buttons[b]:
 				stop_learn("Panel: the radio's button %d" % (b + 1))
 				change("app", RADIO_BUTTON, b)
 				change("app", "radio_panel", "button")
@@ -1660,8 +1704,8 @@ func start_learn_button(button: Button) -> void:
 	if learning != "":
 		stop_learn("")
 		return
-	var pads := Pads.connected()
-	if pads.is_empty():
+	var pad := Pads.radio()
+	if pad < 0:
 		message.text = "No controller connected: plug the radio in to give its button"
 		return
 	learning = RADIO_BUTTON
@@ -1669,7 +1713,7 @@ func start_learn_button(button: Button) -> void:
 	learn_time = 0.0
 	learn_buttons = []
 	for b in range(RADIO_BUTTONS):
-		learn_buttons.append(Input.is_joy_button_pressed(pads[0], b))
+		learn_buttons.append(Input.is_joy_button_pressed(pad, b))
 	paused_before = get_tree().paused
 	get_tree().paused = true
 	button.text = "Flip it"
