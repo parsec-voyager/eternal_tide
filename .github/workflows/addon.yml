@@ -129,6 +129,11 @@ jobs:
           export BLENDER_USER_RESOURCES="$RUNNER_TEMP/profile"
           "$BLENDER" -b --python-exit-code 1 --python tools/checks/map_life.py
 
+      - name: A hidden map left alone by flights
+        run: |
+          export BLENDER_USER_RESOURCES="$RUNNER_TEMP/profile"
+          "$BLENDER" -b --python-exit-code 1 --python tools/checks/hidden_map.py
+
       - name: A map after Add Drone again
         run: |
           export BLENDER_USER_RESOURCES="$RUNNER_TEMP/profile"
@@ -151,6 +156,11 @@ jobs:
         run: |
           export BLENDER_USER_RESOURCES="$RUNNER_TEMP/profile"
           "$BLENDER" -b --python-exit-code 1 --python tools/checks/same_start.py
+
+      - name: A scene of any objects exported, each where it is
+        run: |
+          export BLENDER_USER_RESOURCES="$RUNNER_TEMP/profile"
+          "$BLENDER" -b --python-exit-code 1 --python tools/checks/scene_export.py
 
       - name: No key in an exported Earth map
         run: |

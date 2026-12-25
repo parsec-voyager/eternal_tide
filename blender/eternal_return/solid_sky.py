@@ -114,7 +114,7 @@ def fog_look(scene):
     from . import mandelbrot, sphere
     if mandelbrot.floor_object(scene) is not None:
         return None
-    if any(sphere.setting(obj, "planet") or sphere.setting(obj, "tiles") for obj in sphere.sphere_objects(scene)):
+    if any(sphere.setting(obj, "planet") or sphere.setting(obj, "tiles") for obj in sphere.shown_spheres(scene)):
         return None
     # As fog_look.is_earth(): the group says, or, built before it said, by the Invert node only Earth's air has
     earth = group.get("earth", any(node.bl_idname == 'ShaderNodeInvert' for node in group.nodes))

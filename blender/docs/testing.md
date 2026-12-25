@@ -64,12 +64,14 @@ bug counts as fixed, the test gaps) are in [the game's](../../docs/testing.md); 
   too).
 - **What a map is made of (`map_objects.py`), or how the add-on finds, renames, removes or repairs it:**
   `tools/checks/map_life.py` (25 s; in the CI too).
+- **Which maps a flight flies, draws or clicks:** `tools/checks/hidden_map.py` (25 s; in the CI too).
 - **Lens Clip:** `tools/checks/lens_clip_end.py` (a few seconds).
 - **Stop at surface, or what a flight does after Blender has evaluated a frame:** `tools/checks/moved_over.py` (a few
   seconds; in the CI too).
 - **Drivers, or anything a build or edit script writes into maps' drivers:** `tools/checks/drivers_valid.py` on the
   maps, with the add-on and with `--factory-startup` (a driver that errors once is switched off for the session).
 - **How Tile Selected Object lays a shape out (layout.py):** `tools/checks/tile_shapes.py` (about 35 s; in the CI too).
+- **What a scene's export holds (`export_scene.py`):** `tools/checks/scene_export.py` (a few seconds; in the CI too).
 - **What an exported Earth map holds:** `tools/checks/earth_key.py` (a few seconds, asks nobody for tiles; in the CI
   too).
 - **How a planet is made (`tools/make_planet.py`):** `tools/checks/planet_again.py` (a few seconds; in the CI too).
@@ -285,6 +287,8 @@ What the Blender harness missed, and the plug (one line each, from October to De
   a code review) -> `tools/checks/map_life.py`.
 - 12-25 nobody looked at what a file with a map in it weighs: 30 MB after a dive, nearly all of it what's drawn, which
   each flight's start draws again anyway (found by a code review) -> `tools/checks/map_life.py`.
+- 12-25 every map flown past was one in view: a hidden one pulled the drone back to it every few meters (found by a
+  code review) -> `tools/checks/hidden_map.py`.
 - 12-25 only shapes with no scale, or a plain one, were ever tiled: a mirrored object's map was inside out, its frames
   standing into the shape (found by a code review) -> `tools/checks/tile_shapes.py`.
 - 12-25 Merge Parts was only ever tried on straight cubes and text: nearly any curved or turned shape was refused, and
@@ -294,6 +298,9 @@ What the Blender harness missed, and the plug (one line each, from October to De
   review) -> `tools/checks/flight_life.py`.
 - 12-25 `target_moves` measured the drone against where its object had been a frame before, as the core does: the object
   was drawn over the drone in every frame of its move -> `tools/checks/moved_over.py`, against the frame as it's drawn.
+- 12-25 `export_scene.py` was only ever run on scenes of plain, selectable meshes: an unselectable object was solid but
+  not drawn, and curves, text, copies and scattered objects were left out without a word (found by a code review) ->
+  `tools/checks/scene_export.py`.
 - 12-25 Earth maps were only ever exported with Google's tiles, whose key is kept apart: a tileset's address with a key
   in it went into the map's file whole (found by a code review) -> `tools/checks/earth_key.py`.
 - 12-25 `make_planet.py` was only ever run once a folder: run again with an image's name mistyped, it emptied the planet

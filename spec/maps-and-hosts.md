@@ -316,7 +316,8 @@ The `earth` table becomes a settings group `earth` (`tiles_error`, `tiles_motion
 
 ### Scene of objects (`<name>.scene.json`)
 
-`scene.rs` (`ErScene`'s load); written by `tools/export_scene.py` beside `<name>.glb` (the meshes, no materials) and
+`scene.rs` (`ErScene`'s load); written by `tools/export_scene.py` beside `<name>.glb` (the meshes, no materials: what's
+in view that has a surface, an object's copies of others joined in one with it, each a node right under the scene) and
 `<name>.triangles` (every triangle, 9 little-endian f64 each, world units, objects in `order`).
 
 | Field | Type | Meaning | Required |
