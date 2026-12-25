@@ -689,6 +689,7 @@ pub fn below_anywhere(mesh: &Mesh, chart: &Chart, search: &Search, world: &World
 
 /// The point of the surface nearest map point p (from the anchor's point; map units), walked to from the anchor's
 /// point, or from start (face, I, J: a point of the world's level there), as the add-on's Below finds it.
+/// Stop::NotHere where a smooth chart leaves a search to the host (by a border where no piece is regular).
 pub fn below(
     mesh: &Mesh,
     chart: &Chart,

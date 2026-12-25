@@ -714,12 +714,11 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   in since: up to 1 in 40 beams at the window's corners were missing then. A test with two threads met such a level by
   chance, 6 runs of 36, and looked unreliable ->
   `a_level_kept_for_little_more_than_its_window_builds_what_a_wide_one_does` (sub_giants.rs).
-- 12-25 the point below was held to exact points past 32 halvings only on closed maps of one kind of face: with an open
-  edge anywhere, or quads beside triangles, there was none by a border nor by some corners of seven and eight triangles,
-  and a dive onto one stood still from there, `monkey_triangles_smooth`'s too (found by a code review) ->
-  `deep_by_borders.rs` (crates/surface). A check that rounds a place to a 2^-20th of a step sees errors of its own by an
-  open edge's corner, where a step into the face is thousands along the edge: its places are kept in full.
 - 12-25 no map had ever started exactly on its surface, where Blender's Add Drone and a plane added after it put the
   drone: the height was 0, the levels wanted a thousand deep, and Blender ran out of memory; in the game the drone's
   size and place weren't numbers -> `a_drone_on_the_surface_builds_no_more_than_one_a_hair_over_it`
   (crates/surface/tests/flown.rs) and regress `start_on_surface`.
+- 12-25 every test of auto scale started the drone well off what it measures to: from exactly on a plain object, in
+  Blender and the game alike, the drone was 33 million times its size a third of a second after taking off, or as small
+  as it may be, flown along it -> `a_drone_taking_off_from_a_surface_keeps_its_size_till_least_start` and
+  `max_distance_from_the_start_holds_a_drone_that_starts_on_a_surface` (crates/core/tests/features.rs).

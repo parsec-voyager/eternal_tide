@@ -392,6 +392,9 @@ pub enum Need {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Stop {
     Need(Need),
+    /// A case this module leaves to whoever has the rest of the chart (by a border, an expansion fitted to exact
+    /// points round a lattice point where no piece is regular)
+    NotHere,
     /// Arrays that don't fit, a face the chart hasn't, a tree that can't be walked
     Bad(String),
 }
