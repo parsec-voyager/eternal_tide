@@ -1,7 +1,7 @@
 //! The smooth monkey's map as the substitution tests load it (vectors/engine/map_monkey_penrose.json, written by
-//! tools/engine_maps.py from the add-on's tile_monkey_penrose): its chart made from the mesh alone by the supplier, and
-//! what a smooth map's file holds beside the mesh (the faces' bounds, the balls the search ranks faces by, the
-//! search's polynomials) the supplier's own, within what the add-on's chart gave on the small meshes of
+//! engine_maps.py, see spec/vectors.md, from the add-on's tile_monkey_penrose): its chart made from the mesh alone by
+//! the supplier, and what a smooth map's file holds beside the mesh (the faces' bounds, the balls the search ranks
+//! faces by, the search's polynomials) the supplier's own, within what the add-on's chart gave on the small meshes of
 //! supply_bounds.rs: a billionth of a value's own size where the computation is direct (their worst was 1e-11), the
 //! same for an irregular face's fitted polynomial (the fit's two solvers agree to fewer digits than a sum does).
 

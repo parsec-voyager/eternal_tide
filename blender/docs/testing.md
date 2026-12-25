@@ -165,10 +165,8 @@ last commit is `OWN_FLIGHT` in `tools/core_flight_check.py`.
   command line and runs it on the `bpy` module, and `BLENDER=<it> CORE_REPO=<this repo, its binding built into
   python/eternal_return_core> FEATURES_SCENE=<a cube named Target, as the engine's tools/record_reference_features.py
   has it> TEST_MAPS=<a folder tools/make_test_maps.py filled>`. All 46 scenarios fly in about a minute, split in four.
-- The engine's `tools/core_shadow_probe.py` and `core_shadow_all.py` flew the core in the shadow of the
-  add-on's own flight, tick by tick: they need a checkout of `OWN_FLIGHT`. Build `Scene(surface=True)` for anchored
-  and endless maps; apply the host's relabels before the core's step; catch endless recenters at
-  `endless.shift_anchor`; the place tolerance counts relabel lengths.
+- The core was also flown in the shadow of the add-on's own flight, tick by tick, before it took over (the engine's
+  `tools/core_shadow_probe.py` and `core_shadow_all.py`, gone since: `spec/vectors.md` says where such scripts are).
 
 ## Measuring Blender's frame time
 

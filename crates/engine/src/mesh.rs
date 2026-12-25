@@ -1,7 +1,7 @@
-//! A mesh's lattice near a point, what a surface map's 3D frames stand on: a level's points (each quad split into M
-//! x M cells, each triangle into the halves of them) within reach of one of them, found face by face, as the add-on's
-//! `surface.LocalLattice.by_faces()` finds them: each point's key, its place from the point it was found round, its
-//! normal and slope, its neighbors, and the edges between the points within the reach.
+//! A mesh's lattice near a point, what a surface map's 3D frames stand on: a level's points (each quad split into M x M
+//! cells, each triangle into the halves of them) within reach of one of them, found face by face: each point's key, its
+//! place from the point it was found round, its normal and slope, its neighbors, and the edges between the points
+//! within the reach.
 //!
 //! A point is a [`Key`], the same from every face it's on: inside a face, the face and (I, J); on a mesh edge, the
 //! edge and how far along it from its smaller vertex; at a mesh corner, the vertex. I, J and M are whole numbers of
@@ -21,8 +21,8 @@ use dashu::rational::RBig;
 use std::collections::VecDeque;
 
 /// A face's grid is sized by its Jacobian where the walk comes in only if by its least stretch anywhere it would be
-/// more points than this (the add-on's surface.LOCAL_LEAST); and only if the Jacobian changes by no more than
-/// LOCAL_BEND of its least stretch across the grid; its reach is LOCAL_MARGIN wider, and a step more.
+/// more points than this; and only if the Jacobian changes by no more than LOCAL_BEND of its least stretch across the
+/// grid; its reach is LOCAL_MARGIN wider, and a step more.
 const LOCAL_LEAST: u128 = 256;
 const LOCAL_BEND: f64 = 0.1;
 const LOCAL_MARGIN: f64 = 1.25;
@@ -30,11 +30,10 @@ const LOCAL_MARGIN: f64 = 1.25;
 /// of the face and more), exactly past that
 const FLOAT_LEVEL_BITS: usize = 24;
 
-/// Where a point inside a face steps to its neighbors (the add-on's surface.STEPS): a quad's four ways, a triangle's
-/// six
+/// Where a point inside a face steps to its neighbors: a quad's four ways, a triangle's six
 const STEPS_QUAD: [(i64, i64); 4] = [(1, 0), (0, 1), (-1, 0), (0, -1)];
 const STEPS_TRIANGLE: [(i64, i64); 6] = [(1, 0), (0, 1), (-1, 1), (-1, 0), (0, -1), (1, -1)];
-/// How a point inside a face's side s steps into the face (surface.INWARD): a quad's one way, a triangle's two
+/// How a point inside a face's side s steps into the face: a quad's one way, a triangle's two
 const INWARD_QUAD: [&[(i64, i64)]; 4] = [&[(0, 1)], &[(-1, 0)], &[(0, -1)], &[(1, 0)]];
 const INWARD_TRIANGLE: [&[(i64, i64)]; 3] = [&[(0, 1), (-1, 1)], &[(-1, 0), (0, -1)], &[(1, 0), (1, -1)]];
 
@@ -95,10 +94,10 @@ pub enum Key {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BadMesh(pub String);
 
-/// A mesh of quads and triangles as its lattice sees it (the add-on's surface.Topology): each face's corners and
-/// its sides' edges (and whether a side runs from the edge's smaller vertex), each edge's faces, each vertex's faces
-/// and edges; and the bounds a walk sizes a face's grid by: how far a step of a face's parameters moves its point at
-/// least and at most anywhere on it (sigma_lo, sigma_hi), and how fast its derivatives change (bend).
+/// A mesh of quads and triangles as its lattice sees it: each face's corners and its sides' edges (and whether a side
+/// runs from the edge's smaller vertex), each edge's faces, each vertex's faces and edges; and the bounds a walk sizes
+/// a face's grid by: how far a step of a face's parameters moves its point at least and at most anywhere on it
+/// (sigma_lo, sigma_hi), and how fast its derivatives change (bend).
 #[derive(Debug)]
 pub struct Mesh {
     sides: Vec<usize>,
@@ -257,7 +256,7 @@ fn bad<T>(text: impl Into<String>) -> Result<T, Stop> {
 
 impl Mesh {
     /// From each face's corners (vertex numbers, in its loop's order) and the chart's bounds of each face (sigma_lo,
-    /// sigma_hi, bend), as the add-on's surface.Topology makes it: edges numbered as faces first meet them.
+    /// sigma_hi, bend): edges numbered as faces first meet them.
     pub fn new(
         faces: Vec<Vec<usize>>,
         sigma_lo: Vec<f64>,
@@ -609,9 +608,9 @@ impl Mesh {
         Some((g, side, self.corners[g][side] == self.corners[f][s]))
     }
 
-    /// A quad mesh's sides as arrays (the add-on's parts_substitution.topology_arrays()): each face's sides' edges and
-    /// whether each runs from its edge's smaller vertex, each edge's vertices (smaller first), and the lowest numbered
-    /// face on each edge and on each vertex (-1 for a vertex no face has). None where a face isn't a quad.
+    /// A quad mesh's sides as arrays: each face's sides' edges and whether each runs from its edge's smaller vertex,
+    /// each edge's vertices (smaller first), and the lowest numbered face on each edge and on each vertex (-1 for a
+    /// vertex no face has). None where a face isn't a quad.
     #[allow(clippy::type_complexity)]
     pub fn quad_sides(&self) -> Option<(Vec<[i64; 4]>, Vec<[bool; 4]>, Vec<[i64; 2]>, Vec<i64>, Vec<i64>)> {
         if self.sides.iter().any(|&k| k != 4) {
@@ -773,9 +772,9 @@ impl Mesh {
     }
 
     /// How many steps along I and along J a point far away (the level's units) from face f's point (I, J) is at most,
-    /// and a step's length there at most (the add-on's surface.local_steps()): the box round the ball's preimage under
-    /// the face's Jacobian there, LOCAL_MARGIN wider and a step more; None where the Jacobian may change across it by
-    /// more than LOCAL_BEND of its least stretch, or is degenerate there.
+    /// and a step's length there at most: the box round the ball's preimage under the face's Jacobian there,
+    /// LOCAL_MARGIN wider and a step more; None where the Jacobian may change across it by more than LOCAL_BEND of its
+    /// least stretch, or is degenerate there.
     #[allow(clippy::too_many_arguments)]
     fn local_steps(
         &self,
@@ -858,9 +857,9 @@ impl Mesh {
     }
 
     /// The grid of face f's points within reach of the walk's origin, found from its point (I, J) placed at reference
-    /// (the add-on's surface.face_grid(), in scale times the level's own units): as many steps either way as the face's
-    /// Jacobian there takes to reach that far (local_steps()), unless a point where the grid stops short of the face's
-    /// sides is within reach; else as many as its least stretch anywhere takes; no more than cap
+    /// (in scale times the level's own units): as many steps either way as the face's Jacobian there takes to reach
+    /// that far (local_steps()), unless a point where the grid stops short of the face's sides is within reach; else as
+    /// many as its least stretch anywhere takes; no more than cap
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn face_grid(
         &self,
@@ -951,8 +950,8 @@ impl Mesh {
             .collect())
     }
 
-    /// How steeply the surface falls away from each key's tangent plane (the add-on's Topology.key_slopes()): the
-    /// tangent of the most any of its faces is tilted from its normal (the mean of theirs), at most 5; 0 inside a face
+    /// How steeply the surface falls away from each key's tangent plane: the tangent of the most any of its faces is
+    /// tilted from its normal (the mean of theirs), at most 5; 0 inside a face
     fn slopes(&self, chart: &Chart, points: &[Point], m: &IBig) -> Result<Vec<f64>, Stop> {
         let mut out = vec![0.0; points.len()];
         let (mut rows, mut faces, mut us, mut vs) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
@@ -1002,7 +1001,7 @@ impl Mesh {
 
     /// The radius in the level's own units (radius times the mean step from center to its neighbors, or as far as
     /// [`Mesh::past_corner`] has it if that's less) and the reach a point has to be within to be a neighbor of one
-    /// inside it (the add-on's LocalLattice.reach())
+    /// inside it
     fn reach(&self, chart: &Chart, m: &IBig, center: &Key, radius: f64) -> Result<(f64, f64), Stop> {
         let step = self.cell_at(chart, m, center)?;
         let r_in = (radius * step).min(self.past_corner(chart, m, center, radius, step)?);
@@ -1064,10 +1063,9 @@ impl Mesh {
     }
 
     /// A level's points (M cells across a face) near its point center out to radius cells (the mean distance from
-    /// center to its neighbors) and a ring more, found face by face from center's (the add-on's
-    /// LocalLattice.by_faces() and the edges and ranks its constructor works out): in each face reached, the grid of
-    /// its points within reach, from a point of it already placed, then the faces across the sides its points within
-    /// reach are on, from those points.
+    /// center to its neighbors) and a ring more, found face by face from center's, with the edges between them and
+    /// their ranks: in each face reached, the grid of its points within reach, from a point of it already placed, then
+    /// the faces across the sides its points within reach are on, from those points.
     pub fn near(&self, chart: &Chart, m: &IBig, center: &Key, radius: f64) -> Result<Near, Stop> {
         if chart.len() != self.len() {
             return bad(format!("a chart of {} faces for a mesh of {}", chart.len(), self.len()));
@@ -1263,12 +1261,12 @@ impl Mesh {
     }
 }
 
-/// A coarse level's whole lattice (the add-on's surface.LevelLattice, kept whole while it's at most GLOBAL_POINTS
-/// points): every face's grid of points, each key once in the order the faces first have it (face by face, I then J),
-/// its place (the mesh's units), normal (its faces' normals summed, as key_normal() has it where they cancel), slope,
-/// neighbors (rows, -1 for none: inside a face along its steps, a shared point's as [`Mesh::neighbors`] lists them) and
-/// rank among the keys in order. Unlike a walk from a point ([`Mesh::near`]), it has every island of a mesh (Suzanne's
-/// eyes) and every point however far round the surface it is.
+/// A coarse level's whole lattice (kept while it's at most GLOBAL_POINTS points): every face's grid of points, each key
+/// once in the order the faces first have it (face by face, I then J), its place (the mesh's units), normal (its faces'
+/// normals summed, as key_normal() has it where they cancel), slope, neighbors (rows, -1 for none: inside a face along
+/// its steps, a shared point's as [`Mesh::neighbors`] lists them) and rank among the keys in order. Unlike a walk from
+/// a point ([`Mesh::near`]), it has every island of a mesh (Suzanne's eyes) and every point however far round the
+/// surface it is.
 #[derive(Debug, Clone)]
 pub struct Whole {
     keys: Vec<Key>,
@@ -1403,9 +1401,8 @@ impl Mesh {
 }
 
 impl Whole {
-    /// Its points within radius cells of center and a ring more, as [`Mesh::near`] gives a level's (the add-on's
-    /// LocalLattice.from_level()): every point within reach in a straight line, in the whole lattice's order, places
-    /// in the level's own units from center
+    /// Its points within radius cells of center and a ring more, as [`Mesh::near`] gives a level's: every point within
+    /// reach in a straight line, in the whole lattice's order, places in the level's own units from center
     pub fn near(&self, mesh: &Mesh, chart: &Chart, m: &IBig, center: &Key, radius: f64) -> Result<Near, Stop> {
         let (r_in, r_out) = mesh.reach(chart, m, center, radius)?;
         let c = *self.index.get(center).ok_or_else(|| Stop::Bad("the center isn't a point of the level".into()))?;

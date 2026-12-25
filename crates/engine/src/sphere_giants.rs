@@ -1,15 +1,15 @@
-//! The cube sphere map's giant frames levels, those whose cells are past exact_from drone heights: drawn not as instances
-//! but each as the faces of its pieces that reach a window round the camera, worked out and cut to it (the add-on's
-//! parts_sphere.add_levels(), parts.exact_piece() and parts.exact_build()). For each level, finest first: where the drone
-//! is in the level's cells (from the exact anchor and the point below: [`sphere_pieces::cell_place`]), against how far
-//! each kind of piece reaches and how far the chart is from a similarity there ([`sphere_pieces::distortion`]), says
-//! the level has nothing in the window, or is deep inside one of its vertex pieces (and so of that vertex's at every
-//! coarser level: those aren't looked at again), or has to be looked at: its pieces round the vertex nearest the drone
-//! laid out and placed in floats ([`sphere_pieces::build`]), each one's solids against the camera. Those within the
-//! window are worked out again, in floats where float64's rounding of their place is well under the drone's height,
-//! else exactly: from the lattice points placed with as many digits as the depth needs ([`crate::sphere_exact`]),
-//! the piece's frame, the camera in its units and its faces cut to the window all in decimal arithmetic that is
-//! Python's to the last digit, then every corner in floats from the camera in map units.
+//! The cube sphere map's giant frames levels, those whose cells are past exact_from drone heights: drawn not as
+//! instances but each as the faces of its pieces that reach a window round the camera, worked out and cut to it. For
+//! each level, finest first: where the drone is in the level's cells (from the exact anchor and the point below:
+//! [`sphere_pieces::cell_place`]), against how far each kind of piece reaches and how far the chart is from a
+//! similarity there ([`sphere_pieces::distortion`]), says the level has nothing in the window, or is deep inside one of
+//! its vertex pieces (and so of that vertex's at every coarser level: those aren't looked at again), or has to be
+//! looked at: its pieces round the vertex nearest the drone laid out and placed in floats ([`sphere_pieces::build`]),
+//! each one's solids against the camera. Those within the window are worked out again, in floats where float64's
+//! rounding of their place is well under the drone's height, else exactly: from the lattice points placed with as many
+//! digits as the depth needs ([`crate::sphere_exact`]), the piece's frame, the camera in its units and its faces cut to
+//! the window all in decimal arithmetic that is Python's to the last digit, then every corner in floats from the camera
+//! in map units.
 //!
 //! The faces come out as a mesh map's giant levels' do ([`mesh_giants::Level`]: corners from the camera, how many a
 //! face has, the piece of the shape it is of), a level's pieces joined in the order they're found, split at the cubes
@@ -34,9 +34,8 @@ use std::cell::Cell;
 use std::cmp::Ordering;
 
 /// A piece is worked out in floats while float64's rounding of its place is under this share of the drone's height
-/// (the add-on's parts.EXACT_SHARE)
 pub const EXACT_SHARE: f64 = 1e-7;
-/// An edge piece's ends' normals are folded back when their mean is shorter than this (parts.FOLDED_BACK)
+/// An edge piece's ends' normals are folded back when their mean is shorter than this
 const FOLDED_BACK: f64 = crate::layout::FOLDED_BACK;
 
 // ----- decimal numbers as a piece is cut in -----
@@ -65,8 +64,7 @@ pub(crate) fn digits() -> Digits {
     Digits(DIGITS.with(Cell::get))
 }
 
-/// A decimal as the pieces' cut takes numbers (parts.cut_to_window() and window_faces() in Decimals): every operation at
-/// the precision [`Context`] set
+/// A decimal as the pieces' cut takes numbers: every operation at the precision [`Context`] set
 #[derive(Clone)]
 pub(crate) struct Dec(Decimal);
 
@@ -128,8 +126,8 @@ fn unit(k: Digits, u: &D3) -> D3 {
     scale(k, u, &k.div(&Decimal::small(1), &k.sqrt(&dot(k, u, u))))
 }
 
-/// `v` made perpendicular to the unit `axis` and unit, in decimals (parts._perpendicular()); where `v` is along `axis`,
-/// the coordinate axis furthest from it, made so
+/// `v` made perpendicular to the unit `axis` and unit, in decimals; where `v` is along `axis`, the coordinate axis
+/// furthest from it, made so
 fn perpendicular(k: Digits, v: &D3, axis: &D3) -> D3 {
     let mut out = sub(k, v, &scale(k, axis, &dot(k, v, axis)));
     if !greater(&k.sqrt(&dot(k, &out, &out)), &k.mul(&Decimal::of_float(1e-9), &k.sqrt(&dot(k, v, v)))) {
@@ -145,9 +143,9 @@ fn perpendicular(k: Digits, v: &D3, axis: &D3) -> D3 {
     unit(k, &out)
 }
 
-/// A piece's place, size and axes (columns) from the lattice points it stands on and their normals, in decimals
-/// (parts.piece_axes() with Decimals): [`pieces::piece_axes`]'s, at the precision, with no stretch (a sphere has no
-/// folds); a beam's ends at their posts' scales
+/// A piece's place, size and axes (columns) from the lattice points it stands on and their normals, in decimals:
+/// [`pieces::piece_axes`]'s, at the precision, with no stretch (a sphere has no folds); a beam's ends at their posts'
+/// scales
 fn piece_axes(
     kind: usize,
     points: &[D3],
@@ -249,12 +247,12 @@ pub(crate) fn float_faces(
     Ok(built.and_then(|b| faces_of(b.faces)))
 }
 
-/// A piece worked out exactly (parts.exact_piece() with a placer): its lattice points placed with `digits` digits in
-/// the placer's frame (`points`, `normals`), the camera in the piece's own units and its faces cut to the window all
-/// in decimals, every corner then in floats from the camera in map units. A placer that works in a frame of its own
-/// gives its `turn` (from the map's axes, floats, irrational: so only the camera, near the anchor, and the faces, a
-/// window across, are turned, never the far points); a turn that mirrors mirrors the frame's y = z x x too, which is
-/// put right so the faces aren't the piece's mirror image.
+/// A piece worked out exactly: its lattice points placed with `digits` digits in the placer's frame (`points`,
+/// `normals`), the camera in the piece's own units and its faces cut to the window all in decimals, every corner then
+/// in floats from the camera in map units. A placer that works in a frame of its own gives its `turn` (from the map's
+/// axes, floats, irrational: so only the camera, near the anchor, and the faces, a window across, are turned, never the
+/// far points); a turn that mirrors mirrors the frame's y = z x x too, which is put right so the faces aren't the
+/// piece's mirror image.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn exact_faces(
     kind: usize,
@@ -333,10 +331,10 @@ pub(crate) fn exact_faces(
     Ok(faces_of(faces))
 }
 
-/// A giant level's piece (row of its pieces) worked out for the window (map units, a cube round the camera), as the
-/// add-on's parts.exact_piece(): in floats from the pieces' own units (`local`: the camera there) without `exact`, or
-/// with the placer's digits, the piece's lattice points placed exactly from the map's anchor and the camera in its own
-/// units worked out in decimals, its faces cut in them. None if no face reaches the window.
+/// A giant level's piece (row of its pieces) worked out for the window (map units, a cube round the camera): in floats
+/// from the pieces' own units (`local`: the camera there) without `exact`, or with the placer's digits, the piece's
+/// lattice points placed exactly from the map's anchor and the camera in its own units worked out in decimals, its
+/// faces cut in them. None if no face reaches the window.
 #[allow(clippy::too_many_arguments)]
 pub fn exact_piece(
     cube: &Cube,
@@ -368,8 +366,8 @@ pub fn exact_piece(
 // ----- the levels -----
 
 /// Which of a level's laid-out pieces are within the window (map units) of the camera, there `local` in their own
-/// units, float64's rounding of their point's place `rounding` (parts.window_rows()): (rows, each piece's distance
-/// outside it in its own units, negative inside, and how far float64's rounding could take that)
+/// units, float64's rounding of their point's place `rounding`: (rows, each piece's distance outside it in its own
+/// units, negative inside, and how far float64's rounding could take that)
 pub(crate) fn window_rows(
     giant: &GiantShape,
     b: &mesh_pieces::Pieces,
@@ -397,9 +395,9 @@ pub(crate) fn window_rows(
 const FINER: i64 = 512;
 
 /// The giant levels' pieces each within its window of the camera (levels: each level with its window, map units, in
-/// order of level: coarsest first), the pieces found finest level first, as the add-on's add_levels(): see the module.
-/// `camera` is the map point, `q` the same lifted for the point below (the camera itself without tiles), `h` the
-/// drone's height over the sphere in map units.
+/// order of level: coarsest first), the pieces found finest level first: see the module. `camera` is the map point, `q`
+/// the same lifted for the point below (the camera itself without tiles), `h` the drone's height over the sphere in map
+/// units.
 #[allow(clippy::too_many_arguments)]
 pub fn add_levels(
     cube: &Cube,
@@ -517,8 +515,7 @@ pub fn add_levels(
 }
 
 /// Giant levels built for the camera, each in its window (`levels`: (level, window, the level's cells' size where the
-/// drone is) in map units, coarsest first: the add-on's parts.level_windows()), as its add_levels() and exact_build()
-/// build them ([`levels_of`] the pieces [`add_levels`] finds)
+/// drone is) in map units, coarsest first): [`levels_of`] the pieces [`add_levels`] finds
 #[allow(clippy::too_many_arguments)]
 pub fn build(
     cube: &Cube,
@@ -535,9 +532,9 @@ pub fn build(
     levels_of(&add_levels(cube, world, camera, q, h, &windows, giant, placer)?, levels, view)
 }
 
-/// The pieces found ([`add_levels`]) as each level's faces (the add-on's exact_build()): a level's pieces' faces joined
-/// in the order found, those in `view`'s window up split at cubes round the camera so a face's part near it has its
-/// corners near ([`pieces::split_shells`])
+/// The pieces found ([`add_levels`]) as each level's faces: a level's pieces' faces joined in the order found, those in
+/// `view`'s window up split at cubes round the camera so a face's part near it has its corners near
+/// ([`pieces::split_shells`])
 pub fn levels_of(found: &[Piece], levels: &[(i64, f64, f64)], view: f64) -> Result<Vec<Level>, Stop> {
     let mut out = Vec::with_capacity(levels.len());
     for &(level, window, size) in levels {

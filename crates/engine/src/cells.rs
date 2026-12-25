@@ -17,7 +17,7 @@ use crate::smooth::Stop;
 use crate::tiling::split_near_flat;
 
 /// A cell's kind: a quad face's square cell, or a triangle face's cell pointing out (its corner 0 the square cell's)
-/// or back (its corner 0 the square cell's (I + 1, J)); the add-on's SQUARE, UP and DOWN.
+/// or back (its corner 0 the square cell's (I + 1, J))
 pub const SQUARE: i8 = 0;
 pub const UP: i8 = 1;
 pub const DOWN: i8 = 2;
@@ -199,10 +199,10 @@ pub fn cells(mesh: &Mesh, chart: &Chart, world: &World, ask: &Ask) -> Result<Cel
 
 /// What a cells floor build is asked beyond its walk ([`Ask`], whose window is the build's reach, a coarse one's times
 /// its box's corner): whether it's coarse, and how far from their root a coarse build's cells may be before their face
-/// is re-rooted (the add-on's COARSE_COEF); each face's least and most stretch and its bend (the mesh's, a face each:
-/// the cells' faces' sigma, sigma_hi and the chart's bend norms); the rule's tables, the level, the motif's bars, the
-/// view and measures as [`bars::level_bars`] takes them; and where bars too big for their distance are cut near (the
-/// camera, else the point below), the cut's tile (map units) and ratio ([`split_near_flat`]).
+/// is re-rooted; each face's least and most stretch and its bend (the mesh's, a face each: the cells' faces' sigma,
+/// sigma_hi and the chart's bend norms); the rule's tables, the level, the motif's bars, the view and measures as
+/// [`bars::level_bars`] takes them; and where bars too big for their distance are cut near (the camera, else the point
+/// below), the cut's tile (map units) and ratio ([`split_near_flat`]).
 pub struct FloorAsk<'a> {
     pub coarse: bool,
     pub coarse_coef: i64,
@@ -235,11 +235,10 @@ pub struct Floor {
     pub left: Vec<usize>,
 }
 
-/// A cells floor level built, all in one (the add-on's built_from_cells(): surface_cells.tiles(), then built_level()):
-/// its cells walked ([`cells`]), a coarse build's faces whose cells are coarse_coef steps or more from their root
-/// re-rooted at their cell nearest their cells' mean (Level.reroot(): placed exactly again), each cell's face's root's
-/// place and (u, v) gathered, its bars ([`bars::level_bars`]), and those too big for their distance cut near the
-/// camera ([`split_near_flat`]).
+/// A cells floor level built, all in one: its cells walked ([`cells`]), a coarse build's faces whose cells are
+/// coarse_coef steps or more from their root re-rooted at their cell nearest their cells' mean (Level.reroot(): placed
+/// exactly again), each cell's face's root's place and (u, v) gathered, its bars ([`bars::level_bars`]), and those too
+/// big for their distance cut near the camera ([`split_near_flat`]).
 pub fn floor(mesh: &Mesh, chart: &Chart, world: &World, ask: &Ask, floor: &FloorAsk) -> Result<Floor, Stop> {
     let faces = mesh.len();
     if floor.sigma.len() != faces || floor.sigma_hi.len() != faces || floor.twist.len() != faces {
@@ -406,9 +405,8 @@ pub struct BarsAsk<'a> {
     pub split_ratio: f64,
 }
 
-/// A floor build's tiles drawn (the add-on's built_level() from level_bars() on): their bars ([`bars::level_bars`]),
-/// those too big for their distance cut near the camera ([`split_near_flat`]), and the corners as float32 from the
-/// view's center, which is the precision a host draws at.
+/// A floor build's tiles drawn: their bars ([`bars::level_bars`]), those too big for their distance cut near the camera
+/// ([`split_near_flat`]), and the corners as float32 from the view's center, which is the precision a host draws at.
 pub fn bars_floor(chart: &Chart, tiles: &bars::Tiles, ask: &BarsAsk) -> Result<Floor, Stop> {
     let plain = bars::level_bars(chart, tiles, ask.tables, ask.level, ask.outlined, ask.cores, ask.view, ask.measures)?;
     let bends = tiles.twist.iter().any(|&b| b != 0.0);

@@ -376,10 +376,10 @@ pub enum Handover {
     Taken,
 }
 
-/// A floor's reference orbits (the add-on's Floor.update_reference()): the one each pixel is drawn as an offset from,
-/// kept near the point below the drone; the next one, iterated ORBIT_STEPS a frame; and the search for a longer-lived
-/// one near the drone, SEARCH_STEPS a frame, which starts once the drone has moved or zoomed enough since the last or
-/// the reference has to go (too far, too short for the iterations the zoom needs, or running low on bits).
+/// A floor's reference orbits: the one each pixel is drawn as an offset from, kept near the point below the drone; the
+/// next one, iterated ORBIT_STEPS a frame; and the search for a longer-lived one near the drone, SEARCH_STEPS a frame,
+/// which starts once the drone has moved or zoomed enough since the last or the reference has to go (too far, too short
+/// for the iterations the zoom needs, or running low on bits).
 #[derive(Default)]
 pub struct References {
     /// The reference drawn by: a finished orbit
@@ -492,12 +492,12 @@ fn size(a: Complex) -> f64 {
     a[0].hypot(a[1])
 }
 
-/// Skip-ahead tables for a reference orbit (bilinear approximation, after Zhuoran and Claude Heiland-Allen; the
-/// add-on's bla_tables()). From reference index m, an offset d steps to 2 Z_m d + d^2 + dc; leaving out d^2 it's
-/// A d + B dc, A = 2 Z_m and B = 1, close enough while |d| < R = SKIP_EPSILON |A|. Two jumps in a row merge into one,
-/// A = A2 A1, B = A2 B1 + B2, which holds while d holds for the first and its result, at most |A1| |d| + |B1| |dc|,
-/// for the second: R = min(R1, (R2 - |B1| c_max) / |A1|), for every dc up to c_max. Level k's jumps are 2^k
-/// iterations, starting at m = 1 + j 2^k, made from level k - 1's in pairs.
+/// Skip-ahead tables for a reference orbit (bilinear approximation, after Zhuoran and Claude Heiland-Allen). From
+/// reference index m, an offset d steps to 2 Z_m d + d^2 + dc; leaving out d^2 it's A d + B dc, A = 2 Z_m and B = 1,
+/// close enough while |d| < R = SKIP_EPSILON |A|. Two jumps in a row merge into one, A = A2 A1, B = A2 B1 + B2, which
+/// holds while d holds for the first and its result, at most |A1| |d| + |B1| |dc|, for the second: R = min(R1, (R2 -
+/// |B1| c_max) / |A1|), for every dc up to c_max. Level k's jumps are 2^k iterations, starting at m = 1 + j 2^k, made
+/// from level k - 1's in pairs.
 ///
 /// The radii span every depth, so they're kept as log2. Level k is packed at 2N - 2N / 2^k (N the power of 2 at or
 /// above the single steps' count). None if the orbit is too short.

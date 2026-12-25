@@ -1,6 +1,6 @@
 //! subdivide.json: a few faces of a mesh split by their scheme's rules, against the add-on's own (its
-//! subdivision.LocalMesh and LoopMesh, recorded by tools/record_engine_subdivide.py): every face's control points,
-//! every whole vertex's limit point and every split, to the last digit; in floats within rounding.
+//! subdivision.LocalMesh and LoopMesh, recorded by record_engine_subdivide.py, see spec/vectors.md): every face's
+//! control points, every whole vertex's limit point and every split, to the last digit; in floats within rounding.
 
 use dashu::integer::{IBig, UBig};
 use dashu::rational::RBig;

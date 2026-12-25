@@ -632,11 +632,10 @@ impl Chart<'_> {
         }
     }
 
-    /// Face `f`'s size: the geometric mean of its sides' lengths at its corner 0, as chords between the chart's points at
-    /// the face's corners: a flat chart's are the mesh's own ([`Bilinear::edge_size`]), a smooth chart's its limit
-    /// surface's points at them (each worked out exactly and rounded once, as the add-on's
-    /// `SubdivisionChart.edge_sizes()` has them), which are not the mesh's vertices: a smooth Suzanne's faces are some
-    /// 2e-4 smaller. A level's cells are sized by it (`sub_pieces::cell_size`).
+    /// Face `f`'s size: the geometric mean of its sides' lengths at its corner 0, as chords between the chart's points
+    /// at the face's corners: a flat chart's are the mesh's own ([`Bilinear::edge_size`]), a smooth chart's its limit
+    /// surface's points at them (each worked out exactly and rounded once), which are not the mesh's vertices: a smooth
+    /// Suzanne's faces are some 2e-4 smaller. A level's cells are sized by it (`sub_pieces::cell_size`).
     pub fn edge_size(&self, f: usize) -> Result<f64, Stop> {
         match self {
             Chart::Flat(chart) => Ok(chart.edge_size(f)),

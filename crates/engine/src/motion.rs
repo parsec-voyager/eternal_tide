@@ -1,8 +1,8 @@
-//! A map's drone over its surface, for building ahead of it (the add-on's schedule.Motion and Costs): the point below's
-//! velocity, smoothed in the drone's heights a second (a dive with auto scale shrinks the drone several times a second
-//! and a loop makes map units 8 times bigger, while its speed in heights holds); how fast its height changes (the
-//! descent); how long each engine's builds take to land, which says how far ahead to build; and what each kind of
-//! build takes of the workers' time. Its arithmetic is numpy's, term for term: a step to the bit with the add-on's.
+//! A map's drone over its surface, for building ahead of it: the point below's velocity, smoothed in the drone's
+//! heights a second (a dive with auto scale shrinks the drone several times a second and a loop makes map units 8 times
+//! bigger, while its speed in heights holds); how fast its height changes (the descent); how long each engine's builds
+//! take to land, which says how far ahead to build; and what each kind of build takes of the workers' time. Its
+//! arithmetic is numpy's, term for term: a step to the bit with the add-on's.
 
 use std::collections::BTreeMap;
 

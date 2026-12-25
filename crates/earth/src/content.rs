@@ -1,7 +1,7 @@
-//! A tile's content decoded (the add-on's tiles3d.decode_content()): a binary glTF (glb, or 3D Tiles 1.0's b3dm around
-//! one) as its center (on the host's Globe, float64 meters) and, per part (a glTF primitive), its vertices in float32
-//! meters from the center, texture coordinates, triangles and texture's pixels, with their smaller copies (mipmaps) if
-//! the host takes them, ready for its GPU. Made on the loader's threads.
+//! A tile's content decoded: a binary glTF (glb, or 3D Tiles 1.0's b3dm around one) as its center (on the host's Globe,
+//! float64 meters) and, per part (a glTF primitive), its vertices in float32 meters from the center, texture
+//! coordinates, triangles and texture's pixels, with their smaller copies (mipmaps) if the host takes them, ready for
+//! its GPU. Made on the loader's threads.
 //!
 //! Google's tiles (seen 2026-12): one mesh of one primitive, POSITION float32 and TEXCOORD_0 float32, indices uint8
 //! or uint16, a 256 x 256 baseline JPEG, KHR_materials_unlit, the node's matrix the y-up turn and the tile's ECEF

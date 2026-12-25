@@ -11,28 +11,27 @@
 //! fade (every one of the exported maps) every piece stands, as in Blender.
 //!
 //! The giant levels (cells past exact_from drone heights) are each the faces of its pieces that reach a window round
-//! the camera, worked out exactly and cut to it on a thread of their own (mesh_giants, as parts.settle_exact() asks
-//! for them: a level's window built again before the view outgrows it), drawn as one mesh placed by its build's
-//! transform; a level handed over to them stays instanced until its window lands (sinking).
+//! the camera, worked out exactly and cut to it on a thread of their own (mesh_giants: a level's window built again
+//! before the view outgrows it), drawn as one mesh placed by its build's transform; a level handed over to them stays
+//! instanced until its window lands (sinking).
 //!
-//! A substitution rule's map (Penrose, Darb-i Imam: the add-on's parts_substitution.py) the same way, with the
-//! engine's calls for a rule: its frames stand on the corners and edges of a level's tiles (sub_pieces::build, round
-//! the corner nearest the drone's foot), on every level_step-th level only (Penrose's every other one, phi^2 apart:
-//! on every level they were dense), a level's cells its tiles' edge there, as small as a smooth map's corner of few
-//! faces makes them (Surface::rule_cell). Its levels' tiles come from the map's kept levels, which the floor's workers
-//! cut and share, so every build is on the level builder's thread (never on the frame's: a level's tiles may wait for a
-//! cut), and its giant levels' windows are sub_giants::build on theirs. The pieces come out as a cells map's, and are
-//! instanced and placed the same way.
+//! A substitution rule's map (Penrose, Darb-i Imam) the same way, with the engine's calls for a rule: its frames stand
+//! on the corners and edges of a level's tiles (sub_pieces::build, round the corner nearest the drone's foot), on every
+//! level_step-th level only (Penrose's every other one, phi^2 apart: on every level they were dense), a level's cells
+//! its tiles' edge there, as small as a smooth map's corner of few faces makes them (Surface::rule_cell). Its levels'
+//! tiles come from the map's kept levels, which the floor's workers cut and share, so every build is on the level
+//! builder's thread (never on the frame's: a level's tiles may wait for a cut), and its giant levels' windows are
+//! sub_giants::build on theirs. The pieces come out as a cells map's, and are instanced and placed the same way.
 //!
-//! A sphere map's (ErSphere: the add-on's parts_sphere.py on the cube, with parts_ico.py on the icosahedron) the same
-//! way again, with the engine's calls for its layout (the third lattice kind, [`Lattice::Sphere`]; the two layouts'
-//! calls differ only in their chart's, so [`SphereWorld`] matches on the world once for each and the scheduling is the
-//! same): a level's cells measured at the anchor in batches and kept by world text (cell_sizes, [`SphereKept`]), its
-//! pieces built round the lattice point nearest the point below the camera (sphere_pieces::build,
-//! sphere_ico_pieces::build) on the level builder's thread, its giant levels' windows (sphere_giants::build,
-//! sphere_ico_giants::build) on theirs, each thread with a world of its own made from the text and its placers (the
-//! decimal places a coarse level's point is put at), and a build of another world placed by its layout's transform:
-//! exact from the two anchors, so a loop or a recenter doesn't move a piece. The pieces come out as a cells map's too.
+//! A sphere map's (ErSphere: the cube or the icosahedron) the same way again, with the engine's calls for its layout
+//! (the third lattice kind, [`Lattice::Sphere`]; the two layouts' calls differ only in their chart's, so
+//! [`SphereWorld`] matches on the world once for each and the scheduling is the same): a level's cells measured at the
+//! anchor in batches and kept by world text (cell_sizes, [`SphereKept`]), its pieces built round the lattice point
+//! nearest the point below the camera (sphere_pieces::build, sphere_ico_pieces::build) on the level builder's thread,
+//! its giant levels' windows (sphere_giants::build, sphere_ico_giants::build) on theirs, each thread with a world of
+//! its own made from the text and its placers (the decimal places a coarse level's point is put at), and a build of
+//! another world placed by its layout's transform: exact from the two anchors, so a loop or a recenter doesn't move a
+//! piece. The pieces come out as a cells map's too.
 //!
 //! A worker's builds (a substitution map's, a smooth map's: the add-on's too) are led as the add-on's: round where the
 //! drone will be when the build lands (its wait, measured asked to taken) and on along its flight as far as the camera
@@ -185,8 +184,7 @@ fn detail_angle(pixels: f64) -> f64 {
 /// An instance's floats in a MultiMesh's buffer: its 3 x 4 transform, then its custom data (its bend and its number:
 /// instances())
 const INSTANCE_FLOATS: usize = 16;
-/// Diving, the levels wanted within this long are built before they are (parts.EARLY_TIME), this many at most
-/// (parts.EARLY_MOST)
+/// Diving, the levels wanted within this long are built before they are, this many at most
 const EARLY_TIME: f64 = 0.4;
 const EARLY_MOST: usize = 2;
 /// The furthest ahead of a dive a level is built early (s), and how many builds' times a build asked now takes to
@@ -216,7 +214,7 @@ fn builders() -> usize {
     })
 }
 
-/// How far ahead of a dive the levels are built early at least (s): the add-on's EARLY_TIME
+/// How far ahead of a dive the levels are built early at least (s): [`EARLY_TIME`]
 fn early_time() -> f64 {
     // (a test's: --no-early among the run's arguments builds none early, for a flight flown both ways)
     static OFF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -225,8 +223,8 @@ fn early_time() -> f64 {
 
 /// A level's build longer than this (s) is said in the log (the builder's thread: "SLOW BUILD")
 const SLOW_BUILD: f64 = 0.3;
-/// Levels whose cells are measured at a time going finer (parts.LEVEL_BATCH): a level's size is the same to the last
-/// bits only in the same batch, so the batches are the add-on's
+/// Levels whose cells are measured at a time going finer: a level's size is the same to the last bits only in the same
+/// batch, so the batches are the add-on's
 const LEVEL_BATCH: i64 = 8;
 /// A sphere's level whose cells are more than this many powers of 2 of a unit has no size in floats (the add-on's
 /// cell_sizes() raises): never measured, its cells taken as infinite
@@ -473,7 +471,7 @@ pub struct Here<'a> {
 }
 
 /// What a map's frames stand on: a surface map's mesh (its cells' lattice, or a substitution rule's tiles) or a
-/// sphere's polyhedron, the cube or the icosahedron (the add-on's surface.MeshLattice and parts_sphere.SphereLattice)
+/// sphere's polyhedron, the cube or the icosahedron
 pub enum Lattice<'a> {
     Surface(Surface<'a>),
     Sphere(Sphere<'a>),
@@ -1036,13 +1034,12 @@ impl Frames {
             Lattice::Surface(s) => s.map.rule_floor.as_ref().map(|floor| floor.rule),
             Lattice::Sphere(_) => None,
         };
-        // Each level's cells where the drone is (surface.cell_sizes()): at the anchor where the face folds flat there.
-        // A rule's level's, its tiles' edge on the face below (parts_substitution's cell_sizes()), measured from the
-        // level whose tiles are about a map unit at the anchor (its unit_level()), a level the rule's loop factor finer
-        // than the next coarser, and as pinched as the surface is by a smooth map's corner of few faces, as its floor's
-        // are. A sphere's measured at the anchor (parts_sphere's cell_sizes(): the chart changes them smoothly and little
-        // between the anchor and the drone, which the anchor follows), from the level whose cells are about a unit there
-        // (its layout's), measured alone as the add-on's are, 2 times the next finer's.
+        // Each level's cells where the drone is: at the anchor where the face folds flat there. A rule's level's, its
+        // tiles' edge on the face below, measured from the level whose tiles are about a map unit at the anchor, a
+        // level the rule's loop factor finer than the next coarser, and as pinched as the surface is by a smooth map's
+        // corner of few faces, as its floor's are. A sphere's measured at the anchor (the chart changes them smoothly
+        // and little between the anchor and the drone, which the anchor follows), from the level whose cells are about
+        // a unit there (its layout's), measured alone as the add-on's are, 2 times the next finer's.
         let (from, ratio, size): (i64, f64, Box<dyn Fn(i64) -> f64 + '_>) = match (&here.on, rule) {
             (Lattice::Surface(s), Some(rule)) => {
                 let (b, w) = (s.below, s.world);
@@ -1151,17 +1148,16 @@ impl Frames {
         let mut instanced = rising.clone();
         instanced.extend(&sinking);
         instanced.extend(wanted.iter().copied().filter(|&l| l >= boundary && map.drawn(l)));
-        // Diving, the next finer levels built before they're wanted (parts.settle()'s early levels: the host built none,
-        // so in a dive every level was asked for only once the drone was down at it, and stood a build's time late,
-        // 0.3 to 2 s on an M1 on the smooth Darb torus and several times that in the headset: the user's "frames are
-        // not keeping up with the drone", 10 December 2026). Those wanted at the height the dive reaches within the
-        // horizon, EARLY_MOST of them, each with how long until it is, from the dive's rate: a level is wanted once
-        // the one a step coarser has cells of the height over "fine". Built round where the drone will be then
-        // (due()), hidden until wanted.
-        // The horizon is the add-on's EARLY_TIME where a build lands well within it; where it doesn't (the headset's
-        // builds, or a dive of several levels a second), twice the time a build asked now takes to land (landing:
-        // from the builds' own times), and the levels built early are those wanted nearest that moment: the ones the
-        // drone is at as they land. The next two by turn were passed before they stood.
+        // Diving, the next finer levels built before they're wanted (parts.settle()'s early levels: the host built
+        // none, so in a dive every level was asked for only once the drone was down at it, and stood a build's time
+        // late, 0.3 to 2 s on an M1 on the smooth Darb torus and several times that in the headset: the user's "frames
+        // are not keeping up with the drone", 10 December 2026). Those wanted at the height the dive reaches within the
+        // horizon, EARLY_MOST of them, each with how long until it is, from the dive's rate: a level is wanted once the
+        // one a step coarser has cells of the height over "fine". Built round where the drone will be then (due()),
+        // hidden until wanted. The horizon is EARLY_TIME where a build lands well within it; where it doesn't (the
+        // headset's builds, or a dive of several levels a second), twice the time a build asked now takes to land
+        // (landing: from the builds' own times), and the levels built early are those wanted nearest that moment: the
+        // ones the drone is at as they land. The next two by turn were passed before they stood.
         let mut early: BTreeMap<i64, f64> = BTreeMap::new();
         let rate = motion.descent;
         let on_worker = matches!(here.on, Lattice::Surface(_));
@@ -1400,9 +1396,9 @@ impl Frames {
         // not for now, a fast dive's height halving many times over a build's wait and run: the host's review of 16
         // December 2026; a climb's as now)
         let eye_h = h * (motion.descent.min(0.0) * (wait + self.ran_mean)).exp();
-        // How far each level reaches (cells: Piece Size's, the device's cap): "build", "ahead" with the view's reach, the coarsest
-        // its own (lattice.first_radius(): the cells the view needs of it, or whole if it's kept whole; a sphere's
-        // whole if it's kept whole, else out to "build", as the add-on's SphereLattice.first_radius())
+        // How far each level reaches (cells: Piece Size's, the device's cap): "build", "ahead" with the view's reach,
+        // the coarsest its own (lattice.first_radius(): the cells the view needs of it, or whole if it's kept whole; a
+        // sphere's whole if it's kept whole, else out to "build")
         let reach = here.piece_cells.min(here.reach_most);
         let (build, ahead) = (reach, reach * map.ahead / map.build);
         let full_radius = |level: i64| -> f64 {
@@ -1604,8 +1600,8 @@ impl Frames {
                 roam(&tick, worker, asked.level),
                 EYE_SHARE * eye_h / size(asked.level),
             );
-            // A worker's build is round where the drone will be when it lands, two leads on along its flight (the
-            // add-on's LEAD_MOST): the point below there, found here as the add-on finds it (once a build asked)
+            // A worker's build is round where the drone will be when it lands, two leads on along its flight
+            // (LEAD_MOST at most): the point below there, found once a build asked
             let ahead = if wait > 0.0 || facing > 0.0 {
                 let k = if facing > 0.0 {
                     facing * (asked.led * size(asked.level)).min(speed * map.lead_most) / speed
@@ -1695,8 +1691,8 @@ impl Frames {
                     continue;
                 }
                 if builder.asked.insert(asked.level) {
-                    // (a substitution map's need of the level's tiles told the kept levels before the build is queued,
-                    // as the add-on's pieces_job() does: a cut of the level is as wide as the builds lately asking want)
+                    // (a substitution map's need of the level's tiles told the kept levels before the build is queued:
+                    // a cut of the level is as wide as the builds lately asking want)
                     if let (Lattice::Surface(s), On::Surface { round: Round::Foot { foot, cell, kept, clock }, .. }) =
                         (&here.on, &on)
                     {
@@ -1774,8 +1770,8 @@ impl Frames {
     }
 }
 
-/// How far a cells map's coarsest level is built, in its cells (surface.MeshLattice.first_radius()): whole if it's
-/// small, else out to what reaches the window (wanted cells), a power of 2 of them, at most FIRST_REACH
+/// How far a cells map's coarsest level is built, in its cells: whole if it's small, else out to what reaches the
+/// window (wanted cells), a power of 2 of them, at most FIRST_REACH
 fn first_radius(map: &FramesMap, surface: &Surface, level: i64, wanted: f64) -> f64 {
     let m = dashu::integer::IBig::from(surface.k).pow(level.max(0) as usize);
     if mesh_pieces::is_whole(surface.mesh, &m, map.global_points) {
@@ -1788,7 +1784,7 @@ fn first_radius(map: &FramesMap, surface: &Surface, level: i64, wanted: f64) -> 
 }
 
 /// exact_from, or more if the window (drone heights) is so wide next to it that a giant level's pieces in it
-/// wouldn't all be standing (parts.exact_ratio())
+/// wouldn't all be standing
 fn exact_ratio(map: &FramesMap, window: f64) -> f64 {
     let standing = map.fade.map_or(map.build - map.margin, |f| f[0]);
     let room = (standing - map.reach - 0.5).max(0.5);
@@ -1796,9 +1792,9 @@ fn exact_ratio(map: &FramesMap, window: f64) -> f64 {
 }
 
 /// The levels with cells from 1 / fade[1] (or 1 / fine) of the drone's height to high, one more either way (the next
-/// with frames: FramesMap::drawn()), no coarser than the first (parts.wanted_levels()); size(level) its cells where the
-/// drone is, levels the one they're measured from (the world's; a rule's map's level of tiles about a map unit), ratio
-/// how many times a level's cells are the next finer's
+/// with frames: FramesMap::drawn()), no coarser than the first; size(level) its cells where the drone is, levels the
+/// one they're measured from (the world's; a rule's map's level of tiles about a map unit), ratio how many times a
+/// level's cells are the next finer's
 fn wanted_levels(
     map: &FramesMap,
     size: &dyn Fn(i64) -> f64,

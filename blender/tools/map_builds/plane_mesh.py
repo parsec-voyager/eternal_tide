@@ -2,15 +2,14 @@
 levels above the drone, its top tile as a labeled mesh (the add-on's map_data.py: IDEAL corners, TILE faces), and the
 drone's place in it as a surface.py anchor.
 
-The universe is built as substitution.py's start() builds the plane's: from the rule's start tile, which holds O (the
-drone's place), random parents (seeded), each with O inside what it decides; of those, only parents none of whose bars
-comes within SIGHT tiles of O (substitution.shows()), so no made-up level ever puts a bar under the drone. The top tile is
-moved to the ideal plane's origin (its place 0: the labels are whole numbers), O with it (a ring point with Fraction
-coefficients for Darb-i Imam: LAMBDA isn't a unit). The mesh is the top cut into pieces (darb_mesh.py's triangles(); a
-Penrose half is one triangle), its points the ideal plane's at z 0. The anchor is the point of the mesh's binary lattice
-of n levels nearest O, its (u, v) in its face worked out exactly in Q(sqrt 5) (the y's common stretch cancels): 2^n rho
-units of the map a mesh unit, rho in [1, 2), with 2^n rho = LAMBDA^LEVELS (the top's tiles are LAMBDA^LEVELS level-0
-tiles across).
+The universe is built up from the rule's start tile, which holds O (the drone's place): random parents (seeded), each
+with O inside what it decides; of those, only parents none of whose bars comes within SIGHT tiles of O
+(substitution.shows()), so no made-up level ever puts a bar under the drone. The top tile is moved to the ideal plane's
+origin (its place 0: the labels are whole numbers), O with it (a ring point with Fraction coefficients for Darb-i Imam:
+LAMBDA isn't a unit). The mesh is the top cut into pieces (darb_mesh.py's triangles(); a Penrose half is one triangle),
+its points the ideal plane's at z 0. The anchor is the point of the mesh's binary lattice of n levels nearest O, its (u,
+v) in its face worked out exactly in Q(sqrt 5) (the y's common stretch cancels): 2^n rho units of the map a mesh unit,
+rho in [1, 2), with 2^n rho = LAMBDA^LEVELS (the top's tiles are LAMBDA^LEVELS level-0 tiles across).
 
     Blender -b --factory-startup --python tools/map_builds/plane_mesh.py -- penrose|darb_imam [levels] [seed]
     -> ~/blender_tests/substitution_plane/plane_<rule>.json

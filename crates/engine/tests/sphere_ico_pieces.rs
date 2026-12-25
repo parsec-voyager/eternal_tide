@@ -1,10 +1,10 @@
 //! sphere_ico_pieces.json: the icosahedron sphere map's 3D frames level against the add-on's own (parts_ico.py with
-//! parts_sphere.py, recorded by tools/record_engine_sphere_ico_pieces.py): the mesh of 20 triangles; the chart's measures
-//! (cells, the lattice point below and its key, near, where the drone is in its triangle, the distortion, cells' sizes,
-//! lattice points placed in floats and with digits all over the sphere, where a level built for another world is); and
-//! instanced levels round the point below, each: its posts and beams counted, a sample of them and their sums, the
-//! lattice rows they stand on (keys exactly), where the point is in the map (floats, or decimals in the placer's folded
-//! frame to the last digit), and the camera in the pieces' own units.
+//! parts_sphere.py, recorded by record_engine_sphere_ico_pieces.py, see spec/vectors.md): the mesh of 20 triangles; the
+//! chart's measures (cells, the lattice point below and its key, near, where the drone is in its triangle, the
+//! distortion, cells' sizes, lattice points placed in floats and with digits all over the sphere, where a level built
+//! for another world is); and instanced levels round the point below, each: its posts and beams counted, a sample of
+//! them and their sums, the lattice rows they stand on (keys exactly), where the point is in the map (floats, or
+//! decimals in the placer's folded frame to the last digit), and the camera in the pieces' own units.
 
 mod common;
 

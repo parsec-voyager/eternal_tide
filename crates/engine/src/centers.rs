@@ -1,5 +1,5 @@
-//! The point below as each face near it sees it (the add-on's surface_substitution.Centers): what a deep level's
-//! tiles are kept round ([`crate::keep::keep_near`]), and the faces a deep level 0 takes.
+//! The point below as each face near it sees it: what a deep level's tiles are kept round ([`crate::keep::keep_near`]),
+//! and the faces a deep level 0 takes.
 //!
 //! In its own face the point is the one below, exactly (its lattice base and its offset from it, a float's own
 //! fraction). In a face across a side from one already placed it's the side's point nearest the foot, exactly, moved

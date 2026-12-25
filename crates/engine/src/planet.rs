@@ -80,11 +80,11 @@ pub struct Handoff {
     pub handoff: f64,
 }
 
-/// The coarsest motif level drawn over a planet (the add-on's handoff_level()): the first whose cells are at most
-/// handoff of the finest level's texels across. A level's cells are 2^(level_shift - level) of N units, unit_angle
-/// radians N units where a cell is biggest (the middle of the layout's face: the cube's 1 and pi / 4, the
-/// icosahedron's 0 and atan 2); never N itself, which has no float past 2^1023. At least the motif's first level. None
-/// where the add-on raises: a handoff or texel that is no positive number.
+/// The coarsest motif level drawn over a planet: the first whose cells are at most handoff of the finest level's texels
+/// across. A level's cells are 2^(level_shift - level) of N units, unit_angle radians N units where a cell is biggest
+/// (the middle of the layout's face: the cube's 1 and pi / 4, the icosahedron's 0 and atan 2); never N itself, which
+/// has no float past 2^1023. At least the motif's first level. None where the add-on raises: a handoff or texel that is
+/// no positive number.
 pub fn handoff_level(first_level: i64, level_shift: i64, unit_angle: f64, planet: &Handoff) -> Option<i64> {
     let limit = planet.handoff * planet.finest_texel;
     let ratio = unit_angle / limit;
@@ -95,10 +95,10 @@ pub fn handoff_level(first_level: i64, level_shift: i64, unit_angle: f64, planet
     level.is_finite().then(|| first_level.max(level as i64))
 }
 
-/// The shader's two planet rows (the add-on's Planet.uniforms()): uPlanet, 1 where the sphere's surface is the planet
-/// (the plan's on_planet), n, log2 of level 0's texels per radian plus the level bias, and the finest level;
-/// uPlanetGrid, level 0's tile columns and rows, the tile size T, and the atlas's slots (the add-on's slots each way of
-/// its 2D atlas; a host with an atlas of layers, one tile a layer, gives how many layers).
+/// The shader's two planet rows: uPlanet, 1 where the sphere's surface is the planet (the plan's on_planet), n, log2 of
+/// level 0's texels per radian plus the level bias, and the finest level; uPlanetGrid, level 0's tile columns and rows,
+/// the tile size T, and the atlas's slots (the add-on's slots each way of its 2D atlas; a host with an atlas of layers,
+/// one tile a layer, gives how many layers).
 pub fn planet_rows(grid: &Grid, on_planet: bool, n: i64, bias: f64, slots: usize) -> [[f64; 4]; 2] {
     [
         [if on_planet { 1.0 } else { 0.0 }, n as f64, grid.tau().log2() + bias, grid.finest() as f64],
@@ -116,14 +116,14 @@ fn linspace(count: usize) -> Vec<f64> {
     (0..count).map(|i| if i + 1 == count && count > 1 { 1.0 } else { i as f64 * step - 1.0 }).collect()
 }
 
-/// The tiles a view needs (the add-on's view_tiles()), coarse levels first, each level's from the view's middle out:
-/// the shader's rayHit(), surfaceOffset() and planetLevelAt() for a grid of `grid` rays across the view (clip coordinates
-/// -1 to 1, rows from the bottom), each sampling the level whose texels are about a pixel (planetColor()'s) and the
-/// next finer one where it blends them. The view: the camera (map coordinates, from the anchor's point), its rays by
-/// columns (a pixel at clip coordinates (x, y) looks along x rays[0] + y rays[1] + rays[2]) and a pixel's size in clip
-/// coordinates; the sphere: the anchor's normal, kappa = 1 / R (map units), rho (map units a unit) and n (N = 2^n
-/// units), the ray's hit worked out as the world's ray_hit() does it. bias: the levels coarser than a texel a pixel
-/// the planet is drawn at (the add-on's "planet_level_bias").
+/// The tiles a view needs, coarse levels first, each level's from the view's middle out: the shader's rayHit(),
+/// surfaceOffset() and planetLevelAt() for a grid of `grid` rays across the view (clip coordinates -1 to 1, rows from
+/// the bottom), each sampling the level whose texels are about a pixel (planetColor()'s) and the next finer one where
+/// it blends them. The view: the camera (map coordinates, from the anchor's point), its rays by columns (a pixel at
+/// clip coordinates (x, y) looks along x rays[0] + y rays[1] + rays[2]) and a pixel's size in clip coordinates; the
+/// sphere: the anchor's normal, kappa = 1 / R (map units), rho (map units a unit) and n (N = 2^n units), the ray's hit
+/// worked out as the world's ray_hit() does it. bias: the levels coarser than a texel a pixel the planet is drawn at
+/// (the add-on's "planet_level_bias").
 #[allow(clippy::too_many_arguments)]
 pub fn view_tiles(
     pyramid: &Grid,
@@ -276,8 +276,8 @@ impl Slots {
         (r.rem_euclid(PAGE as i64) as usize + PAGE * k as usize) * PAGE + c.rem_euclid(PAGE as i64) as usize
     }
 
-    /// A slot for a new tile (the add-on's free_slot()): an empty one, else the least recently used tile's (the lowest
-    /// slot of those used as long ago) that isn't level 0's or needed, given up. None if every slot is needed.
+    /// A slot for a new tile: an empty one, else the least recently used tile's (the lowest slot of those used as long
+    /// ago) that isn't level 0's or needed, given up. None if every slot is needed.
     fn free_slot(&mut self, needed: &HashSet<Key>) -> Option<usize> {
         if let Some(slot) = self.key_of.iter().position(Option::is_none) {
             return Some(slot);

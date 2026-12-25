@@ -41,29 +41,29 @@
 //! its own tile on a screen; in a headset whose head turned a little since, the one that holds its point, or none
 //! (every level walked). On unless the map's "tile_pass" is false or the run's --tile-pass=0.
 //!
-//! The lower resolution pass (the Mandelbrot floor's; the add-on's COMPOSITE): while the share of the view's pixels to
-//! draw at is under 1, the floor is drawn at that share in a SubViewport with a world of its own ("low"), by the same
-//! shader on a quad of its own, seen by a camera put where the view's is right before the frame is drawn (a headset's:
-//! its head, through a lens wide enough for both eyes: low_pass::lens()). The main pass still meets the sphere at every
-//! pixel, so its depth and its fog are its own, and takes the color from where that camera saw the same point
-//! (sphere_pass.gdshaderinc's lowColor()), so one pass serves both eyes; where the pass's picture has nothing for the
-//! point (outside it, next to the sphere's limb) it draws the pixel itself. The pass's pixels are bigger, but it draws
-//! the view's levels and fades their thin lines as the view's pixels would (er_low_fine: sphere_head.gdshaderinc), so
-//! its picture scaled up has the view's levels and light, only softer. The tile pass is off meanwhile: its tiles would
-//! have to be worked out for the pass's view and drawn before the pass, a chain of two SubViewports whose order Godot
-//! doesn't promise, for a saving the headset didn't show at full resolution, and less with the pass's bigger pixels (a
-//! tile of them spans more of the floor, so fewer levels are clear of it).
-//! The share: the map's "resolution", else 1 on a screen and HEADSET_RESOLUTION in a headset (the OpenXR interface
-//! initialized, as the Mandelbrot floor tells them apart), lowered while frames miss the display's refresh
-//! (low_pass::AutoResolution) if the map's "auto_resolution" says so, else in a headset only, so a screen draws every
-//! pixel unless asked; the run's --resolution=<share> holds it at that share, a test's set_resolution() too.
+//! The lower resolution pass (the Mandelbrot floor's): while the share of the view's pixels to draw at is under 1, the
+//! floor is drawn at that share in a SubViewport with a world of its own ("low"), by the same shader on a quad of its
+//! own, seen by a camera put where the view's is right before the frame is drawn (a headset's: its head, through a lens
+//! wide enough for both eyes: low_pass::lens()). The main pass still meets the sphere at every pixel, so its depth and
+//! its fog are its own, and takes the color from where that camera saw the same point (sphere_pass.gdshaderinc's
+//! lowColor()), so one pass serves both eyes; where the pass's picture has nothing for the point (outside it, next to
+//! the sphere's limb) it draws the pixel itself. The pass's pixels are bigger, but it draws the view's levels and fades
+//! their thin lines as the view's pixels would (er_low_fine: sphere_head.gdshaderinc), so its picture scaled up has the
+//! view's levels and light, only softer. The tile pass is off meanwhile: its tiles would have to be worked out for the
+//! pass's view and drawn before the pass, a chain of two SubViewports whose order Godot doesn't promise, for a saving
+//! the headset didn't show at full resolution, and less with the pass's bigger pixels (a tile of them spans more of the
+//! floor, so fewer levels are clear of it). The share: the map's "resolution", else 1 on a screen and
+//! HEADSET_RESOLUTION in a headset (the OpenXR interface initialized, as the Mandelbrot floor tells them apart),
+//! lowered while frames miss the display's refresh (low_pass::AutoResolution) if the map's "auto_resolution" says so,
+//! else in a headset only, so a screen draws every pixel unless asked; the run's --resolution=<share> holds it at that
+//! share, a test's set_resolution() too.
 //!
-//! The 3D frames of either layout (the add-on's parts_sphere.py, with parts_ico.py on the icosahedron), if the map has
-//! them (its "frames", as a surface map's export writes them: tools/sphere_map.py carries them over): frames.rs's
-//! machinery on its sphere lattice, which tells the layout by the world's text, the level objects and giant levels
-//! under a node of the map's axes (Blender's, as a surface map's node is), ticked once the world is kept (process())
-//! about the drone's camera, and that node moved in the same frame's processing by how far the camera has moved since
-//! (follow_frames()), so the frames stand where the floor's shader draws the floor's lattice.
+//! The 3D frames of either layout, if the map has them (its "frames", as a surface map's export writes them:
+//! tools/sphere_map.py carries them over): frames.rs's machinery on its sphere lattice, which tells the layout by the
+//! world's text, the level objects and giant levels under a node of the map's axes (Blender's, as a surface map's node
+//! is), ticked once the world is kept (process()) about the drone's camera, and that node moved in the same frame's
+//! processing by how far the camera has moved since (follow_frames()), so the frames stand where the floor's shader
+//! draws the floor's lattice.
 //!
 //! A planet under the motif (the add-on's planet.py), if the map names a tile pyramid's folder ("planet": a path, "~/"
 //! for the home folder's, else from the map file's folder): the planet's image drawn as the sphere's surface where it
@@ -1295,8 +1295,7 @@ impl ErSphere {
     /// The planet's loading, for the tests (empty without a planet): whether it's shown and under the levels drawn, the
     /// first level the plan walks, the tiles in view, in, still to load and asked of the workers, how many were loaded
     /// and couldn't be read (and the first one's error), and the last frame's update (ms); and the view it was last
-    /// drawn for (the world's text, the camera's place in map units and the first eye's rays by columns, nine numbers),
-    /// as the add-on would be given it (tools/sphere_planet_reference.py)
+    /// drawn for (the world's text, the camera's place in map units and the first eye's rays by columns, nine numbers)
     #[func]
     fn planet_state(&self) -> VarDictionary {
         let mut state = VarDictionary::new();

@@ -40,7 +40,7 @@ FACE_TONES = ("#1c1747", "#0f3140", "#2a1438")
 
 
 def face_tones(mesh, tones=FACE_TONES):
-    """A face "Col" attribute (the floor's colors, surface.Topology reads it): each face one of tones, none the same as
+    """A face "Col" attribute (the floor's colors): each face one of tones, none the same as
     a face it shares an edge with (greedily, in face order)"""
     colors = [srgb(t) for t in tones]
     by_edge = {}

@@ -1,7 +1,6 @@
-//! A smooth chart's faces' bounds and search patches, from the mesh itself: the last of what a smooth map's file took
-//! from the add-on's subdivision.SubdivisionChart. For each face: a ball round it (balls()), how far a step of 1 in
-//! u or v moves its point at least and at most (sigma_bounds()), how much it bends at most (bend_norms()), and a
-//! polynomial standing in for it in the search for the face below a far point (search_patches()).
+//! A smooth chart's faces' bounds and search patches, from the mesh itself. For each face: a ball round it (balls()),
+//! how far a step of 1 in u or v moves its point at least and at most (sigma_bounds()), how much it bends at most
+//! (bend_norms()), and a polynomial standing in for it in the search for the face below a far point (search_patches()).
 //!
 //! A regular face's are its own patch's: sampled on a grid, give or take what its derivatives' bounds allow between
 //! the grid's points. An irregular face has no polynomial: its points and derivatives are the chart's (its trees

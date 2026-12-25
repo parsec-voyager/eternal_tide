@@ -22,7 +22,7 @@
 //   to 4 of 255 on average at half the pixels, a quarter of its 16 x 16 blocks more than 6 apart: sphere_modes.gd).
 //   The union is near the lines' true share of the pixel; the view's pixels keep the add-on's largest cover.
 //
-// A level's LEVEL_ROWS (6) rows of er_level_rows, sphere_sierpinski.Gasket.level_rows() (the engine's Gasket's):
+// A level's LEVEL_ROWS (6) rows of er_level_rows (the engine's Gasket's):
 //   0  kappa from the anchor and from V (2^(e_delta + level) of each IcoReference: dxi~ to the level's triangles), how
 //      many cells the anchor's is from V, 0
 //   1  the folded anchor's place in its triangle in skew coordinates (level_data_exact()'s words, three float32s a
@@ -39,8 +39,7 @@
 float showLevel(float F) { return smoothstep(SHOW_FROM, SHOW_FULL, 1.0 / max(F * er_low_fine, TINY)); }
 bool tooFine(float F) { return F * er_low_fine * SHOW_FROM >= 1.0; }
 
-// A level's rows (sphere_sierpinski.Gasket.level_rows()): the anchor's place in skew coordinates I, J, I + J, how many
-// cells it is from V, the cut-outs' colors
+// A level's rows: the anchor's place in skew coordinates I, J, I + J, how many cells it is from V, the cut-outs' colors
 struct Level {
 	vec4 t0;
 	vec3 wI;

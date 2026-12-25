@@ -1,7 +1,7 @@
-// What both Sierpinski motifs share (the add-on's sphere_sierpinski.py: defines(), their shader's constants, each the
-// add-on's repr() as its make_shader() puts them in its source; the engine's sphere_sierpinski::defines(), the same
-// numbers): how a level comes in as its cells grow on screen, its outlines' width, and the outlines' color. Included
-// first by each layout's Sierpinski motif (sphere_carpet.gdshaderinc, sphere_gasket.gdshaderinc).
+// What both Sierpinski motifs share (their shader's constants, the engine's sphere_sierpinski::defines(), each the
+// add-on's repr() as its make_shader() puts them in its source): how a level comes in as its cells grow on screen, its
+// outlines' width, and the outlines' color. Included first by each layout's Sierpinski motif
+// (sphere_carpet.gdshaderinc, sphere_gasket.gdshaderinc).
 //
 // The levels are layered as the stars' are: each is drawn over the coarser ones, coming in as its cells grow from
 // SHOW_FROM to SHOW_FULL of the view's pixels across (showLevel()), so zooming in brings smaller shapes in on top of

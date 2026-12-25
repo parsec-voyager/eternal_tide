@@ -1,6 +1,6 @@
 //! sphere_exact.json: the sphere's exact placement against the add-on's own (its sphere_exact.py on Python's decimal
-//! module, recorded by tools/record_engine_sphere_exact.py): the decimal arithmetic, the roots, the chart's
-//! directions and the placers' offsets, points and normals, digit for digit.
+//! module, recorded by record_engine_sphere_exact.py, see spec/vectors.md): the decimal arithmetic, the roots, the
+//! chart's directions and the placers' offsets, points and normals, digit for digit.
 
 mod common;
 

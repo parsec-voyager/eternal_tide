@@ -1,6 +1,6 @@
-//! A few faces of a mesh split by their subdivision scheme's own rules, exactly (the add-on's subdivision.LocalMesh
-//! and LoopMesh): what a smooth chart's faces with an extraordinary corner are made of, split again and again toward
-//! the corner, and what its shapes' matrices are worked out from.
+//! A few faces of a mesh split by their subdivision scheme's own rules, exactly: what a smooth chart's faces with an
+//! extraordinary corner are made of, split again and again toward the corner, and what its shapes' matrices are worked
+//! out from.
 //!
 //! - Quads: one Catmull-Clark split. A face's point is its corners' mean; an edge's the mean of its ends and its two
 //!   faces' points; a vertex of n faces (Q + 2 R + (n - 3) P) / n, Q its faces' points' mean, R its edges' middles'.
@@ -998,9 +998,9 @@ pub fn canonical<N: Coordinate>(mesh: &LocalMesh<N>, t: usize) -> Option<(ShapeK
     Some(((mesh.sides, out, valence, boundary), order))
 }
 
-/// A tree's node as a pattern (the add-on's subdivision.Shape). What a node's points make is linear in them, so a
-/// child's points are the shape's matrix for it times the node's, and its corners' limit points likewise, each worked
-/// out once from a split of unit vectors (the shape as a mesh whose vertex k is the k-th unit vector).
+/// A tree's node as a pattern. What a node's points make is linear in them, so a child's points are the shape's matrix
+/// for it times the node's, and its corners' limit points likewise, each worked out once from a split of unit vectors
+/// (the shape as a mesh whose vertex k is the k-th unit vector).
 #[derive(Clone, Debug)]
 pub struct Shape {
     pub key: ShapeKey,

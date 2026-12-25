@@ -1,5 +1,5 @@
 //! Points of the cube placed on the sphere with as many digits as a depth needs, for what has to be exact far past
-//! a float: the pieces of a giant level next to the drone. The add-on's sphere_exact.py, function for function.
+//! a float: the pieces of a giant level next to the drone.
 //!
 //! A world's float placement puts a point from the anchor without cancellation, so it's exact to about 1e-15 of the
 //! point's distance from the anchor. That's plenty for anything near the anchor, but a giant level's pillar has its
@@ -35,11 +35,10 @@ pub const DIGITS_PER_BIT: f64 = 0.302 * 1.4;
 /// Digits come in steps of this many, so a world's values stay usable over a few loops.
 pub const DIGITS_STEP: f64 = 16.0;
 
-/// The precision of Python's decimal context where nothing sets one: the add-on's offsets() takes the walls' normals
-/// (the square root of 1/2) for its reflections before it enters the placer's own context, and nothing that calls
-/// it sets another, so its reflections' shifts are worked out with normals of 28 digits whatever the placer's
-/// precision. A point across a wall from the anchor is so placed only to 28 digits of the anchor's distance from
-/// that wall; kept the same here ([`Placer::fold_normals`]), so the two hosts place every piece alike.
+/// The digits of the walls' normals (the square root of 1/2) a placer reflects by ([`Placer::fold_normals`]), whatever
+/// its own precision: a point across a wall from the anchor is so placed only to 28 digits of the anchor's distance
+/// from that wall. The precision of Python's decimal context where nothing sets one, which the add-on's own placer had:
+/// the recorded vectors (sphere_exact.json) hold the engine to it.
 pub const AMBIENT_DIGITS: usize = 28;
 
 /// The directions a placer keeps before it starts over.
