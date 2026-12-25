@@ -63,8 +63,10 @@ bug counts as fixed, the test gaps) are in [the game's](../../docs/testing.md); 
 - **Tile Selected Object, or how a floor and its levels are placed:** `tools/checks/new_map_floor.py` (10 s; in the CI
   too).
 - **What a map is made of (`map_objects.py`), or how the add-on finds, renames, removes or repairs it:**
-  `tools/checks/map_life.py` (25 s; in the CI too).
+  `tools/checks/map_life.py` (45 s; in the CI too).
 - **Which maps a flight flies, draws or clicks:** `tools/checks/hidden_map.py` (25 s; in the CI too).
+- **How a sphere map's or a Mandelbrot floor's world is found and kept:** `tools/checks/which_map.py` (a few seconds;
+  in the CI too).
 - **Lens Clip:** `tools/checks/lens_clip_end.py` (a few seconds).
 - **Stop at surface, or what a flight does after Blender has evaluated a frame:** `tools/checks/moved_over.py` (a few
   seconds; in the CI too).
@@ -72,8 +74,8 @@ bug counts as fixed, the test gaps) are in [the game's](../../docs/testing.md); 
   maps, with the add-on and with `--factory-startup` (a driver that errors once is switched off for the session).
 - **How Tile Selected Object lays a shape out (layout.py):** `tools/checks/tile_shapes.py` (about 45 s; in the CI too).
 - **What a scene's export holds (`export_scene.py`):** `tools/checks/scene_export.py` (a few seconds; in the CI too).
-- **What units an exported map is flown in (`export_map.py`):** `tools/checks/map_size.py` (a few seconds; in the CI
-  too).
+- **What units an exported map is flown in, and from where (`export_map.py`):** `tools/checks/map_size.py` (a few
+  seconds; in the CI too).
 - **What an exported Earth map holds:** `tools/checks/earth_key.py` (a few seconds, asks nobody for tiles; in the CI
   too).
 - **How a planet is made (`tools/make_planet.py`):** `tools/checks/planet_again.py` (a few seconds; in the CI too).
@@ -287,10 +289,17 @@ What the Blender harness missed, and the plug (one line each, from October to De
 - 12-25 a tiled map was only ever made and flown: renamed or appended, its old picture stood beside it for good;
   deleted, its frames stayed, unselectable; and a tiling that failed late hid the object and left half a map (found by
   a code review) -> `tools/checks/map_life.py`.
+- 12-25 a map was deleted whole, never in part: with one of its own objects deleted in the Outliner no flight started
+  till an undo (found by a code review) -> `tools/checks/map_life.py`.
 - 12-25 nobody looked at what a file with a map in it weighs: 30 MB after a dive, nearly all of it what's drawn, which
   each flight's start draws again anyway (found by a code review) -> `tools/checks/map_life.py`.
 - 12-25 every map flown past was one in view: a hidden one pulled the drone back to it every few meters (found by a
   code review) -> `tools/checks/hidden_map.py`.
+- 12-25 a click in flight was only ever tried with one 3D view and one map: with two views it could be made in the other
+  one, and of two spheres in a line it took the first in the file (found by a code review) ->
+  `tools/checks/hud_view.py`, `tools/checks/hidden_map.py`.
+- 12-25 each map was opened, flown and left: a sphere made again under its name in the open file went on as the old one,
+  and a Mandelbrot floor was gone once its object was renamed (found by a code review) -> `tools/checks/which_map.py`.
 - 12-25 only shapes with no scale, or a plain one, were ever tiled: a mirrored object's map was inside out, its frames
   standing into the shape (found by a code review) -> `tools/checks/tile_shapes.py`.
 - 12-25 Merge Parts was only ever tried on straight cubes and text: nearly any curved or turned shape was refused, and
@@ -300,6 +309,8 @@ What the Blender harness missed, and the plug (one line each, from October to De
 - 12-25 the harness and the checks flew flights that start well and are landed: an error in a frame froze the drone
   without a word, and a start that failed left half a flight behind, no recording replaying after it (found by a code
   review) -> `tools/checks/flight_life.py`.
+- 12-25 every object ever selected for a flight was in view: with one disabled in viewports (the Outliner's monitor) no
+  flight started, or it stopped (found by a code review) -> `tools/checks/flight_life.py`.
 - 12-25 `target_moves` measured the drone against where its object had been a frame before, as the core does: the object
   was drawn over the drone in every frame of its move -> `tools/checks/moved_over.py`, against the frame as it's drawn.
 - 12-25 `export_scene.py` was only ever run on scenes of plain, selectable meshes: an unselectable object was solid but
@@ -308,6 +319,9 @@ What the Blender harness missed, and the plug (one line each, from October to De
 - 12-25 `export_map.py` was only ever run on maps whose objects aren't scaled: the drone was exported at its size in the
   scene, twice too big for a map made twice as big, and a stretched or mirrored map came out neither (found by a code
   review) -> `tools/checks/map_size.py`.
+- 12-25 trees were only ever exported from files whose scene camera is the drone's, their pieces without modifiers of
+  their own: with another camera the flight started from there, and a piece's Mirror, a curve's taper or its shape keys
+  were left out without a word (found by a code review) -> `tools/checks/map_size.py`, `tools/copies_check.py`.
 - 12-25 Earth maps were only ever exported with Google's tiles, whose key is kept apart: a tileset's address with a key
   in it went into the map's file whole (found by a code review) -> `tools/checks/earth_key.py`.
 - 12-25 `make_planet.py` was only ever run once a folder: run again with an image's name mistyped, it emptied the planet

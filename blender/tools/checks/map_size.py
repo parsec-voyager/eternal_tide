@@ -1,10 +1,12 @@
-"""A map scaled in Blender after it was made, exported by tools/export_map.py: does the game's drone fly it as Blender's
-does? A few seconds, no window:
+"""A map exported by tools/export_map.py, scaled in Blender after it was made or not: does the game's drone fly it as
+Blender's does? A few seconds, no window:
 
     Blender -b --python-exit-code 1 --python tools/checks/map_size.py
 
 (the add-on installed by tools/install_test.sh <profile>, Blender run with BLENDER_USER_RESOURCES=<profile>). A tiled
 torus and a tree, each moved and turned:
+- The scene's camera another than the drone's, as in a new file: the flight starts from the drone's all the same. (Until
+  25 December 2026 a tree's started from the other, turned as the drone's is.)
 - The whole scene made 2.5 times as big, map, drone, camera and distances: it's the same flight, so the same file, but
   for the meters a unit is, and how the scene's places go into the map.
 - The map alone made that big: the drone is that many times smaller for it, and nearer.
@@ -139,6 +141,17 @@ def check(name, make, folder):
     start = plain["rig"]["drone_scale"]
     far = plain["scene"]["control_settings"]["auto_scale_max_distance"]
     assert start == 1.0 and far == (FAR / 2.0 if "scaling_config" in obj else FAR), (start, far)
+
+    scene, camera = bpy.context.scene, bpy.context.scene.camera
+    scene.camera = other = bpy.data.objects.new("Camera", bpy.data.cameras.new("Camera"))
+    scene.collection.objects.link(other)
+    other.matrix_world = placed((7.4, -6.9, 5.0), (1.1, 0.0, 0.8))
+    beside, refusal = exported(folder)
+    assert refusal is None, refusal
+    found = differences(plain, beside)
+    assert not found, f"{name}: with another camera in the scene it's flown otherwise: {found[:8]}"
+    scene.camera = camera
+    bpy.data.objects.remove(other)
 
     all_bigger(obj)
     big, refusal = exported(folder)

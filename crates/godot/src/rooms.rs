@@ -26,14 +26,16 @@
 //! far off it is. The sticks turn the drone as fast as they do in flight, so a far thing takes longer to go round, as
 //! the way round it is longer in curved space.
 //!
-//! The way home (way_home()) is the straight way to the first room's middle, for the HUD's arrow.
+//! The way home (way_home()) is the straight way to the first room's middle, for the HUD's arrow. It's worked out from
+//! all the walls crossed, thousands on a long flight, so what that takes is done once a room.
 //!
 //! A follower (the spectator view) takes a pilot's place, pose and selection each frame (flight_state(), follow()). A
 //! state between two of the pilot's (drone::blend_states()) has the later one's place in the rooms and a flat place
 //! between the two's: the follower goes to it from the later one's, straight back along the drone's way, through a
-//! window if there's one between.
+//! window if there's one between. A flight's log has only what's new of the walls crossed (logged_state(), told.rs).
 
 mod look;
+pub mod told;
 
 use crate::drone::GodotDrone;
 use crate::drone::{self, Drone, godot_axes, map_axes, overrides};
@@ -41,7 +43,7 @@ use crate::map::{Live, Selection, Sky, color, configs, field, floats, number};
 use eternal_return_core::features::{Surroundings, Target};
 use eternal_return_engine::chart::V3;
 use eternal_return_engine::rooms::beams::{Beams, Surface};
-use eternal_return_engine::rooms::marks::Mark;
+use eternal_return_engine::rooms::marks::{Mark, Seen};
 use eternal_return_engine::rooms::sight::Sight;
 use eternal_return_engine::rooms::{Address, Place, Room, Space};
 use godot::classes::{INode3D, Node3D, RenderingServer};
@@ -222,6 +224,10 @@ struct ErRooms {
     /// it's on
     picked: Option<Mark>,
     held: Option<Mark>,
+    /// The first room's middle as seen from a room, and which: the last the way home was asked in
+    home: Option<(Address, Seen)>,
+    /// The walls of the flight's log's last state (logged_state())
+    logged: Address,
     host_clip_start: Option<f64>,
     drone: Drone,
     following: bool,
@@ -251,6 +257,8 @@ impl INode3D for ErRooms {
             live: Live::none(),
             picked: None,
             held: None,
+            home: None,
+            logged: Address::default(),
             host_clip_start: None,
             drone: Drone::default(),
             following: false,
@@ -383,8 +391,28 @@ impl ErRooms {
         Some(([0, 1, 2].map(|k| from[k] - to[k]), 1.0))
     }
 
+    /// The flight as drawn now (flight_state()), of the walls crossed only what's new since those before
+    fn state_since(&self, before: &Address) -> GString {
+        let pose: Vec<Value> = self.shown.place.pose.iter().flatten().map(|&x| drone::exact(x)).collect();
+        let world = serde_json::json!({"middle": self.middle.map(drone::exact)});
+        let selected = self.selected.state(&self.name);
+        let mut state = drone::state_frame("rooms", &self.name, &self.drone, world, selected);
+        let address = &self.shown.place.address;
+        let place = serde_json::json!({"pose": pose, "at": self.shown.at.map(drone::exact)});
+        state["place"] = told::walls(place, address, before);
+        // (the point picked is a few rooms off at the most: told by the drone's own walls, if those are told by others)
+        let about = if before.walls().is_empty() { before } else { address };
+        state["picked"] = self.picked.as_ref().map_or(Value::Null, |mark| {
+            told::walls(serde_json::json!({"at": mark.at.map(drone::exact)}), &mark.address, about)
+        });
+        GString::from(state.to_string().as_str())
+    }
+
     /// A room's address from a flight state's list of the walls crossed
     fn address(room: &Room, of: &Value) -> Result<Address, String> {
+        if of.get("keep").is_some() {
+            return Err("only what's new of the walls crossed, a flight's log's".into());
+        }
         let mut address = Address::default();
         for wall in of.get("walls").and_then(Value::as_array).ok_or("no walls crossed")? {
             let wall = wall.as_u64().filter(|&w| w < room.walls.len() as u64).ok_or("a wall there isn't")?;
@@ -477,18 +505,16 @@ impl ErRooms {
     /// the point picked (its room's walls and its four numbers there; null: none)
     #[func]
     fn flight_state(&self) -> GString {
-        let pose: Vec<Value> = self.shown.place.pose.iter().flatten().map(|&x| drone::exact(x)).collect();
-        let world = serde_json::json!({"middle": self.middle.map(drone::exact)});
-        let selected = self.selected.state(&self.name);
-        let mut state = drone::state_frame("rooms", &self.name, &self.drone, world, selected);
-        state["place"] = serde_json::json!({
-            "walls": self.shown.place.address.walls(), "pose": pose, "at": self.shown.at.map(drone::exact),
-        });
-        state["picked"] = self.picked.as_ref().map_or(
-            Value::Null,
-            |mark| serde_json::json!({"walls": mark.address.walls(), "at": mark.at.map(drone::exact)}),
-        );
-        GString::from(state.to_string().as_str())
+        self.state_since(&Address::default())
+    }
+
+    /// flight_state() for the flight's log, a line after the last (main.gd's log_flight()): of the walls crossed only
+    /// what's new since that one (told.rs), or all of them, whole, as a log's first is
+    #[func]
+    fn logged_state(&mut self, whole: bool) -> GString {
+        let before = if whole { Address::default() } else { std::mem::take(&mut self.logged) };
+        self.logged = self.shown.place.address.clone();
+        self.state_since(&before)
     }
 
     /// The eyes this frame's picture is drawn from (each one's transform in the world and its projection), for the rooms
@@ -563,9 +589,16 @@ impl ErRooms {
     /// The way home: from the drone's camera to where the first room's middle is drawn, along the straight way there
     /// (Godot's axes, map units); zero in the first room
     #[func]
-    fn way_home(&self) -> Vector3 {
-        let away = self.rooms.as_ref().filter(|_| !self.shown.place.address.walls().is_empty());
-        away.map_or(Vector3::ZERO, |rooms| godot_axes(rooms.drawn(&Mark::default(), &self.shown.place, false)))
+    fn way_home(&mut self) -> Vector3 {
+        let from = &self.shown.place;
+        let Some(rooms) = self.rooms.as_ref().filter(|_| !from.address.walls().is_empty()) else {
+            return Vector3::ZERO;
+        };
+        if self.home.as_ref().is_none_or(|(room, _)| *room != from.address) {
+            self.home = Some((from.address.clone(), Mark::default().seen(&rooms.room, &from.address)));
+        }
+        let way = self.home.as_ref().map_or([0.0; 3], |(_, seen)| seen.drawn(&rooms.room, from));
+        godot_axes(way.map(|x| rooms.unit * x))
     }
 
     /// A test's: how far the point picked is (map units; -1: none)

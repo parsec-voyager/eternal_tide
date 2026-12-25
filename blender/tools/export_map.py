@@ -139,7 +139,7 @@ def fractal_of(obj, fractal, endless):
 def copies_of(home):
     """A map made of copies of itself (see the module's docstring): what the host's ErCopies flies and draws, the drone's
     camera where it starts (the home piece's units, in its axes)"""
-    camera_obj = bpy.context.scene.camera or bpy.data.objects.get("Drone_Camera")
+    camera_obj = export_common.start_camera()
     if camera_obj is None:
         raise SystemExit(f"{home.name}: no camera in the scene, so no place to start from")
     rules = copies_design.rules_of(home)
