@@ -1,18 +1,19 @@
 //! What of a copies map is drawn, picked on a thread of its own (the engine's copies::pick()) and laid out as the
 //! levels of detail's MultiMeshes take it: a solid an instance, its transform and custom data the numbers
-//! copies.gdshaderinc works its corners out from. A batch is good for any eye near the one it was picked for, so the
+//! copies.gdshaderinc works its corners out from, or, for one that's small beside how far off it is, the fewer that
+//! copies_small.gdshaderinc does. A batch is good for any eye near the one it was picked for, so the
 //! thread is asked for the next one while the last is still whole, and the frame never waits for it.
 
 use super::cells::{self, whole_kinds};
-use super::mesh::{LEVELS, Seen, disk_level_of, level_of};
+use super::mesh::{LARGE, LEVELS, Look, Seen, disk_level_of, level_of, look_of};
 use crate::panic_message;
 use crate::workers::slowed;
 use eternal_return_engine::chart::V3;
 use eternal_return_engine::copies::cells::Cell;
 use eternal_return_engine::copies::{Ask, Rules, Shown, pick};
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, LazyLock};
 use std::thread::JoinHandle;
 use std::time::Instant;
 
@@ -23,6 +24,10 @@ const ENDLESS: f64 = 1.0e15;
 /// How far off a solid's side is over how far off its axis, both as if they went on for ever: under 1 for what's seen
 /// of a straight one from beside it (half of it), up to 2 for a pointed one from past its point (all of it)
 const ROUND: f64 = 1.1;
+
+/// A solid that goes on past the eye by more than so many times how far off it is isn't told by where its ends are: a
+/// GPU's float32 would lose how far off its side is
+const LONG: f64 = 1000.0;
 
 /// What a batch is asked for by: what the engine picks by, how many map units its own unit is, and how far the view's
 /// near plane reaches (map units: a solid nearer than that is drawn from inside too)
@@ -51,6 +56,53 @@ pub(super) fn axes(v: V3) -> [f32; 3] {
     [v[0] as f32, v[2] as f32, -v[1] as f32]
 }
 
+/// A sum of two vectors, each so many times
+fn sum(a: V3, times: f64, b: V3, more: f64) -> V3 {
+    [0, 1, 2].map(|k| a[k] * times + b[k] * more)
+}
+
+/// How much light each of an sRGB color's 256 steps is, of 65535
+static LIGHT: LazyLock<[u32; 256]> = LazyLock::new(|| {
+    std::array::from_fn(|step| {
+        let c = step as f64 / 255.0;
+        let light = if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) };
+        (65535.0 * light).round() as u32
+    })
+});
+
+/// An sRGB color as light, in two numbers of 24 bits that a float holds (copies_small.gdshaderinc's light_of())
+fn light(color: u32) -> [f32; 2] {
+    let [red, green, blue] = [16, 8, 0].map(|shift| LIGHT[(color >> shift & 255) as usize]);
+    [(red << 8 | blue >> 8) as f32, (green << 8 | blue & 255) as f32]
+}
+
+/// The numbers of a solid that's small beside how far off it is (copies_small.gdshaderinc)
+fn small(shown: &Shown, size: f64) -> [f32; FLOATS] {
+    let place = |v: V3| axes(v.map(|x| x / size));
+    let (out, axis, along, [first, second]) = (shown.out, shown.axis, shown.along, shown.radii);
+    let columns = if shown.flat {
+        let (edge, high) = (first - second, shown.away + second);
+        let middle = sum(out, along[0] - edge, axis, -high);
+        [place(middle), axes(axis), [(edge / size) as f32, (second / size) as f32, 0.0], [0.0; 3]]
+    } else {
+        let sine = shown.sine;
+        let cosine = (1.0 - sine * sine).max(0.0).sqrt();
+        let (normal, down) = (sum(out, cosine, axis, sine), sum(axis, cosine, out, -sine));
+        let [from, to] = [(first, -along[0]), (second, along[1])]
+            .map(|(radius, along)| place(sum(normal, -shown.away - radius, down, along)));
+        [from, to, axes(axis), [(first / size) as f32, (second / size) as f32, sine as f32]]
+    };
+    let mut floats = [0.0; FLOATS];
+    for (column, numbers) in columns.iter().enumerate() {
+        for (row, number) in numbers.iter().enumerate() {
+            floats[4 * row + column] = *number;
+        }
+    }
+    floats[12..14].copy_from_slice(&light(shown.color));
+    floats[15] = shown.mark as f32;
+    floats
+}
+
 fn instance(shown: &Shown, size: f64) -> [f32; FLOATS] {
     let length = |x: f64| (x / size).clamp(-ENDLESS, ENDLESS) as f32;
     let (out, axis) = (axes(shown.out), axes(shown.axis));
@@ -74,8 +126,10 @@ impl Batch {
         let began = Instant::now();
         let mut picked = pick(rules, &order.ask);
         let mut instances: [Vec<f32>; LEVELS] = Default::default();
-        for shown in &picked.solids {
-            let far = shown.distance();
+        // (the nearest of a level first: a GPU works out no pixel that's behind what's there already)
+        let mut nearest: Vec<_> = picked.solids.iter().map(|shown| (shown.distance(), shown)).collect();
+        nearest.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+        for (far, shown) in nearest {
             // (as near as it comes while the next batch is on its way: ErCopies::MARGIN)
             let inside = far - 0.5 * picked.slack < order.near;
             // (under 0 in it: its wall is so far off all the same)
@@ -88,11 +142,19 @@ impl Batch {
             } else {
                 Seen::Half
             };
-            let level =
-                if shown.flat { disk_level_of(pixels, 2.0 * second, inside) } else { level_of(pixels, second, seen) };
-            instances[level].extend_from_slice(&instance(shown, order.size));
+            let level = if shown.flat {
+                disk_level_of(pixels, 2.0 * second, inside)
+            } else if shown.along.iter().any(|along| along.abs() > LONG * far.abs()) && !inside {
+                LARGE
+            } else {
+                level_of(pixels, second, seen)
+            };
+            let told = match look_of(level) {
+                Look::Twig | Look::Leaf => small(shown, order.size),
+                _ => instance(shown, order.size),
+            };
+            instances[level].extend_from_slice(&told);
         }
-        // (a GPU works out no pixel that's behind what's there already)
         let far = |cell: &Cell| cell.center.iter().map(|x| x * x).sum::<f64>();
         picked.cells.sort_unstable_by(|a, b| far(a).total_cmp(&far(b)));
         let cells = whole_kinds(rules).into_iter().map(|kind| {
