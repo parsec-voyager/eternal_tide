@@ -130,7 +130,8 @@ var record: FileAccess
 ## announce themselves on the network, and down the headset's cable) or --send-state=<host> (to that machine too);
 ## a --spectator's, taking the pilot's states in (not a --replay-state's: its states are the file's)
 var link: Node
-var map_asked := ""
+## The pilot's map that isn't among this machine's: said once, not each frame
+var map_missing := ""
 ## The spectator view while this run follows a pilot (spectator.gd), and the view a pilot asks its spectators for
 ## (bindings.gd's Spectators' View button steps it)
 var spectating: Node
@@ -1205,6 +1206,7 @@ func apply_link(leaving := false) -> void:
 			link.start_spectator()
 			link.raw = "--link-raw" in Args.user()
 			link.loaded = map_path.get_file()
+			map_missing = ""
 			camera.link = link
 			camera.spectator = true
 			camera.following = ""
@@ -1337,14 +1339,15 @@ func _process(delta: float) -> void:
 			if recorded - record_flushed >= 1.0:
 				record_flushed = recorded
 				record.flush()
-	# A spectator on another map than its pilot's loads the pilot's, if it has it (asked for once a map)
+	# A spectator on another map than its pilot's loads the pilot's, if it has it: whenever it is, one of its own picked
+	# meanwhile or not. (Asked for once a map, one that had flown its own never came back to the pilot's)
 	if link != null and not link.pilot and link.map_file != "" and link.map_file != map_path.get_file() \
-			and link.map_file != map_asked:
-		map_asked = link.map_file
+			and link.map_file != map_missing:
 		var path: String = "res://maps/".path_join(link.map_file)
 		if FileAccess.file_exists(path):
 			load_map(path)
 			return
+		map_missing = link.map_file
 		push_warning("link: the pilot's map %s isn't among this machine's" % link.map_file)
 	# A map with no picture yet gets one of its view a few seconds in (not a headless run's: it draws nothing; nor one
 	# that can't be opened, which is no world to open the app on next time either)
