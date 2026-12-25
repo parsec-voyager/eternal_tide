@@ -22,7 +22,8 @@ parent, `use super::*` in the child, `pub(super)` on what crosses).
 
 The floor's tick and decisions:
 - `tick.rs`: the floor's tick measured (where the drone is in the floor's levels, up to the giant levels' edge).
-- `settle.rs`: the tick's decisions in flight (which finished builds to write, which drawn levels to keep).
+- `settle.rs`: the tick's decisions in flight (which finished builds to write, which drawn levels to keep, which
+  levels to build ahead of a dive, which builds to hold back for a new level).
 - `records.rs`: each level drawn and each finished build still to write.
 - `frames.rs`: the 3D frames' builds due in a tick (which levels, how many cells, round where, at what priority).
 - `motion.rs`: the drone over its surface, smoothed, for building ahead of it.
@@ -37,7 +38,8 @@ The point below and the map's surface:
 - `smooth.rs`: a smooth chart's points in floats (subdivision limit surfaces); `smooth/exact.rs` (exactly),
   `smooth/steps.rs` (a lattice's steps on it), `smooth/nearest.rs` (a face's nearest point).
 - `subdivide.rs`: a few faces split by their scheme's rules, exactly. `supply.rs`, `supply_bounds.rs`: what a
-  smooth chart's trees ask for, and its faces' bounds, answered from the mesh itself.
+  smooth chart's trees ask for, and its faces' bounds, answered from the mesh itself. `weights.rs`: its points as
+  blends of others.
 - `threads.rs`: the threads started here that nobody waits for, for a host to see them end.
 - `numbers.rs`: exact numbers (for scales no float can hold) and their way back to floats.
 - `closest.rs`: the nearest point of a set of triangles, and the first a ray hits.

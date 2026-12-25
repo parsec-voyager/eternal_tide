@@ -2,11 +2,12 @@
 
 mod common;
 
-use common::{cells, cube, made};
+use common::{Mesh, cells, cube, fan, made, prism, regular, sheet};
 use eternal_return_surface::floor::Look;
 use eternal_return_surface::flown::{Ask, Flown, Tick};
 use std::collections::BTreeSet;
 use std::sync::Arc;
+use std::time::Instant;
 
 const TOP: &str = "0 0 4 0 0";
 
@@ -101,5 +102,26 @@ fn a_drone_on_the_surface_builds_no_more_than_one_a_hair_over_it() {
             let still = tick_at(&mut map, at(height), view, false, 60.0);
             assert!(still.plain.is_none() && still.levels.unwrap().written.is_empty(), "{height} at {aside}");
         }
+    }
+}
+
+/// Smooth maps of tens of thousands of faces and of faces round a point by the hundred are made and drawn from afar, as
+/// Blender's Tile Selected Object does, in a few seconds. (Each took minutes: every question of a chart started over
+/// each time its trees lacked something, and a shape by a corner of n faces had 36 n^2 weights, nearly all of them 0.)
+#[test]
+fn round_and_dense_smooth_maps_take_seconds() {
+    let maps: [(&str, Mesh, &str); 3] = [
+        ("22,500 quads", sheet(150), "catmull_clark"),
+        ("a cylinder of 128 sides", prism(&regular(128), false), "catmull_clark"),
+        ("a corner of 128 triangles", fan(128, false), "loop"),
+    ];
+    for (name, mesh, chart) in maps {
+        let began = Instant::now();
+        let mut map = Flown::new(Arc::new(made(cells(&mesh, chart, "0 0 0 0 0", 2))));
+        let start = tick_at(&mut map, [0.5, 0.5, 6.0], 1e4, true, 600.0);
+        assert!(start.levels.is_some());
+        let took = began.elapsed().as_secs_f64();
+        println!("{name}: {took:.1} s");
+        assert!(took < 40.0, "{name}: {took:.1} s");
     }
 }
