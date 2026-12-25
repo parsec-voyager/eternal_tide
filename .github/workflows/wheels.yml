@@ -20,8 +20,9 @@ name: wheels
 on:
   push:
     branches: [main]
-    paths-ignore: ["**.md", "blender/**", ".github/workflows/addon.yml", ".github/workflows/addon_mac.yml",
-                   "docs/**", "**.gd", "**.gd.uid", "**.tscn", "tools/**.sh", "tools/regress_tests.txt",
+    paths-ignore: ["**.md", "blender/**", "vectors/starts/**", ".github/workflows/addon.yml",
+                   ".github/workflows/addon_mac.yml", "docs/**", "**.gd", "**.gd.uid", "**.tscn", "tools/**.sh",
+                   "tools/regress_tests.txt",
                    ".github/workflows/game.yml", ".github/workflows/mac.yml", ".github/workflows/mac_builds.yml",
                    ".github/workflows/group.yml", ".github/workflows/dives.yml", ".github/ISSUE_TEMPLATE/**",
                    ".github/dependabot.yml"]

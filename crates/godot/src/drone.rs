@@ -9,15 +9,15 @@ use godot::prelude::*;
 
 /// What the Godot host adds to the drone: its camera as a Basis in Godot's axes, and the readouts with Godot's clock
 pub trait GodotDrone {
-    fn camera_basis(&self, flight: Option<&Flight>) -> Basis;
+    fn camera_basis(&self) -> Basis;
     fn readouts(&self, flight: &Flight) -> String;
     fn readouts_over(&self, flight: &Flight, altitude: Option<f64>) -> String;
 }
 
 impl GodotDrone for Drone {
     /// The camera's rotation (shown) in Godot's axes: the drone's, then the camera's own on it
-    fn camera_basis(&self, flight: Option<&Flight>) -> Basis {
-        let r = self.camera_rotation(flight);
+    fn camera_basis(&self) -> Basis {
+        let r = self.camera_rotation();
         let column = |j: usize| godot_axes([r[0][j], r[1][j], r[2][j]]);
         Basis::from_cols(column(0), column(1), column(2))
     }
@@ -365,7 +365,7 @@ macro_rules! flight_funcs {
             /// The camera's rotation (Godot's axes): the drone's, then the camera's own on it
             #[func]
             fn camera_basis(&self) -> Basis {
-                self.drone.camera_basis(self.live.flight.as_ref().ok())
+                self.drone.camera_basis()
             }
 
             /// The drone's size: map units a drone meter (its shown pose's scale), what a VR host's world scale follows

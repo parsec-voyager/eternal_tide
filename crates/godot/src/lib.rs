@@ -668,11 +668,10 @@ impl ErSurfaceMap {
     #[func]
     fn select_center(&mut self) {
         let Some(map) = self.map.clone() else { return };
-        if self.following || !self.charted(false) {
+        if self.following || !self.charted(false) || self.live.flight.is_err() {
             return;
         }
-        let Ok(flight) = self.live.flight.as_ref() else { return };
-        let hit = self.meets(self.drone.view(Some(flight)));
+        let hit = self.meets(self.drone.view());
         (self.selected, self.released) = (hit, false);
         if hit && let Some(config) = map.config.as_ref() {
             self.live.apply_config(config);
@@ -1807,7 +1806,7 @@ impl ErSurfaceMap {
                 text: &text,
                 levels: self.levels,
                 camera,
-                forward: self.drone.view(self.live.flight.as_ref().ok()),
+                forward: self.drone.view(),
                 // (the nearest the view draws anything: the frames' detail goes by it as the floor's does)
                 h: nearest,
                 clip_end,

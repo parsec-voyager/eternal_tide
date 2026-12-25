@@ -168,3 +168,21 @@ One small map file of each kind (a surface map of cells and one of a substitutio
 a Mandelbrot floor, the Earth, a scene's JSON without its `.glb` and `.triangles`), copied from maps the exporters wrote
 into `godot/maps/`. `crates/flight/tests/maps.rs` holds each to the fields [maps-and-hosts.md](maps-and-hosts.md) lists
 as required for its kind and flies its flight block's settings through `scene::Live`.
+
+## Flights' starts: `vectors/starts/flights.json`
+
+The maps above flown 150 frames in each flight mode by the add-on's own Fly, as `blender/tools/checks/same_start.py`
+writes them (`-- --write`) and holds Blender to them; `godot/tests/same_start.gd` holds the game to the same.
+
+```
+{ "fps": 64, "flights": [ {
+  "map": file name, "there": whether the map was there in Blender (else nothing was, and auto scale and tidal lock are off),
+  "mode": flight mode,
+  "axes": [[frame, [the controller's raw axes from then on]]],
+  "tilt": [[frame, Camera Tilt from then on (rad)]],
+  "settings": [[group, setting, value]]: put on the map's own before the first frame,
+  "seen": [ { "frame": frames flown,
+    "right", "ahead": the camera's ways in the map's axes, "velocity": the drone's (map's axes, its own meters a second),
+    "height", "size": the readouts' (log10 of meters, of the drone's scale), only with the map there } ]
+} ] }
+```

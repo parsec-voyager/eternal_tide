@@ -56,6 +56,9 @@ bug counts as fixed, the test gaps) are in [the game's](../../docs/testing.md); 
 - **How a flight starts and ends, Record, Keep Drone at Origin, or anything undo touches while flying:**
   `tools/checks/recorded_flight.py` and `tools/checks/flight_life.py`, which ends one every way there is and compares
   what's left with before (5 s each; in the CI too).
+- **How the drone stands at a flight's start, a flight mode, or Camera Tilt:** `tools/checks/same_start.py` (30 s; in the
+  CI too): the game's maps flown in every flight mode, held to `vectors/starts/flights.json`, as the game's
+  `tests/same_start.gd` is. When the flight is meant to change, `-- --write` writes the file anew.
 - **Auto scale or the zoom control:** `tools/checks/zoom_release.py` (about a minute).
 - **Tile Selected Object, or how a floor and its levels are placed:** `tools/checks/new_map_floor.py` (10 s; in the CI
   too).

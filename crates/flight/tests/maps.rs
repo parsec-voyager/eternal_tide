@@ -204,9 +204,12 @@ fn every_map_kind_has_its_required_fields_and_flies() {
             live.apply_config(&default);
             assert!(live.flight.is_ok(), "{name} with the default config: {:?}", live.flight.as_ref().err());
         }
-        // A surface map's flight never loops at the scene's limits nor holds them (its loops are the host's)
+        // A surface map's flight never loops at the scene's limits nor holds them (its loops are the host's), and it
+        // never wraps: its world doesn't repeat (the drone was thrown through the ground)
+        live.set("control_settings", "wrap", true.into()).unwrap();
+        let features = &live.flight.as_ref().unwrap().features;
+        assert_eq!(features.wrap.get().is_some(), kind == "scene", "{name}: Wrap switched on");
         if kind != "scene" {
-            let features = &live.flight.as_ref().unwrap().features;
             assert!(!features.loop_on && !features.hold_limits, "{name}: the scene's loop on a map that loops itself");
         }
     }

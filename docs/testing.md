@@ -180,6 +180,12 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   autopilot's dive and by the sticks; `--with=<file>` for another shape under the drone). A tree without a top fails its
   CLIMB with "another SIZE": the drone grows past its start there, as it's meant to. One run at a time: they share a
   folder.
+- **How a flight starts, a flight mode, Camera Tilt, or what the drone's flight reads of a map's settings:**
+  `tests/same_start.gd` (20 s, headless): the repo's maps flown in every flight mode by the sticks, the view, the speed
+  and the readouts held to flights of the same maps in Blender (`vectors/starts/flights.json`, which the add-on's
+  `tools/checks/same_start.py -- --write` writes). When the flight is meant to change, it changes in both, and the file
+  is written anew. For maps of your own: the check with `--write <file> <maps>`, the test with
+  `--flights=<file> --maps-in=<folder>`.
 - **A new thread, a map let go, or a function of a script's handed to Godot to call later:** `tools/quit_check.sh <out>`:
   the app closed right after a load, in a dive and in a map's change, with the engine really taken out of memory as the
   headset does (Linux; a thread still at work then falls and is named), and as a map's picture is read and saved (Linux
@@ -828,3 +834,9 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-25 the tests of `crates/surface` ran only where someone ran them by hand: `cargo nextest run`, GitHub's and the
   Mac's, takes the workspace's `default-members`, and that crate wasn't one -> it is, and `test_every_crates_tests_run`
   (python/tests/test_tools.py) holds every crate with tests to it.
+- 12-25 nothing ever changed Camera Tilt in the game, nor flew the same sticks in both programs: the setting turned
+  nothing, or the drone instead of the camera, for as long as the game has had it (found by a code review) ->
+  `crates/flight/tests/tilt.rs`, and `same_start.gd` with the add-on's `tools/checks/same_start.py`.
+- 12-25 the Easy controls were flown and the pilot's were flown, never one after the other round a globe: Angle and
+  Horizon then leveled the view upside down (found by a code review) -> `after_easy_level_is_the_view_its_handed_over_with`
+  (crates/flight/tests/level.rs).

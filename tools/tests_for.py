@@ -27,12 +27,14 @@ ALL = [".github/workflows/game.yml", "tools/what_to_run.py", "tools/tests_for.py
        "crates/earth/src/threads.rs"]
 # What regress_ci.sh tries before the tests, whichever they are (regress_verdicts.sh): the fewest
 VERDICTS = ["tools/regress_verdicts.sh"]
+# The flights of Blender's that same_start is held to: the fewest too, which it's among
+STARTS = ["vectors/starts/*"]
 NONE = ["*.md", "*.uid", "docs/*", "crates/*/tests/*", "crates/python/*", "python/*", "blender/*", "spec/*",
         "flights/*", "tools/*", "vectors/engine/*", "vectors/features/*", "vectors/flight/*", "vectors/physics/*",
         "vectors/rates/*", "LICENSE", "THIRD_PARTY.txt", "pyproject.toml", "*.gitignore", ".config/*", ".github/*",
         "godot/export_presets.cfg"]
 # One short flight on a map of each kind, and every map of the repo's opened: flown with whatever else is chosen
-ALWAYS = ["replay_smooth*", "xr_maps_*", "ui_maps"]
+ALWAYS = ["replay_smooth*", "same_start", "xr_maps_*", "ui_maps"]
 # The panel, the menus and the controls, whatever the map
 INTERFACE = ["ui_*", "menu_*", "pad_*", "bindings_check", "hud_clock", "xr_hud_stub", "pointed_throttle",
              "easy_controls", "sound_check", "profile_*", "link_switch", "cant_fly", "pressed_as_it_loads"]
@@ -155,7 +157,7 @@ def of_file(file, tests):
             kinds = set(kinds.split())
             return [test for test in tests if tests[test].kinds & kinds
                     and not ("surface" in kinds and one_of(test, INTERFACE))]
-    if one_of(file, VERDICTS):
+    if one_of(file, VERDICTS + STARTS):
         return [test for test in tests if one_of(test, ALWAYS)]
     if one_of(file, NONE):
         return []
