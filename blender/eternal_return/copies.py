@@ -379,7 +379,8 @@ class Drawing:
         self.pick(shown, world, state, eye, reach / size, pixel, near / size, wait)
         if shown.order is None:
             return
-        self.show(scene, obj, shown, world, text, state, eye, view, window, reach / size, pixel, shading, fog, distance)
+        self.show(scene, obj, shown, world, text, state, eye, view, window, reach / size, pixel, shading, fog,
+                  distance)
 
     def shown_for(self, obj, text, key):
         now = time.perf_counter()

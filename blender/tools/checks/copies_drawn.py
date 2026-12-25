@@ -178,7 +178,7 @@ def check_shape(name, obj, world, eye):
 def triangles(obj):
     each = {"cube": 6, "tetra": 4}
     world = copies.map_of(obj)
-    shown = [shown for (name, *_), shown in copies.drawing().views.items() if name == obj.name]
+    shown = [shown for (uid, *_), shown in copies.drawing().views.items() if uid == obj.session_uid]
     return sum(each[look[0]] * count for look, (_texture, count) in zip(world.looks(), shown[-1].kinds))
 
 
