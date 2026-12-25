@@ -45,6 +45,13 @@ fn inward(sides: usize, s: usize) -> &'static [(i64, i64)] {
     if sides == 4 { INWARD_QUAD[s] } else { INWARD_TRIANGLE[s] }
 }
 
+/// How many steps either way a face's grid goes at most, and a few more, for each cell of the radius asked
+/// ([`Mesh::near`]): as many of the shortest steps from the walk's center as the mean one is long, between these. On
+/// cells 20 to 1 that's ten and a half: up to there every point within the radius is found, and on longer cells still
+/// those within as many cells of a square's size, the ones a level is chosen by, up to some 110 to 1. (It was the least
+/// until 25 December 2026: from some 9 to 1 a level's posts and beams stopped short on two sides.)
+const LEAST_STEPS: f64 = 4.0;
+const MOST_STEPS: f64 = 10.5;
 /// About how far off a face's corners, of its parameters, its bounds are told ([`Mesh::growth`])
 const TOLD_FROM: f64 = 0.35;
 /// How many times a level's radius off, in cells of its own, a point may be left out by a corner of many faces
@@ -1075,11 +1082,10 @@ impl Mesh {
         Ok(out)
     }
 
-    /// The radius in the level's own units (radius times the mean step from center to its neighbors, or as far as
+    /// The radius in the level's own units (radius times `step`, the mean one from center to its neighbors, or as far as
     /// [`Mesh::past_corner`] has it if that's less) and the reach a point has to be within to be a neighbor of one
     /// inside it
-    fn reach(&self, chart: &Chart, m: &IBig, center: &Key, radius: f64) -> Result<(f64, f64), Stop> {
-        let step = self.cell_at(chart, m, center)?;
+    fn reach(&self, chart: &Chart, m: &IBig, center: &Key, radius: f64, step: f64) -> Result<(f64, f64), Stop> {
         let r_in = (radius * step).min(self.past_corner(chart, m, center, radius, step)?);
         Ok((r_in, r_in + 2.0 * self.sigma_most))
     }
@@ -1129,13 +1135,19 @@ impl Mesh {
     /// A level's cells at its point center (M cells across a face): the mean distance to its neighbors, in the level's
     /// own units, which [`Mesh::near`] counts its radius in
     pub fn cell_at(&self, chart: &Chart, m: &IBig, center: &Key) -> Result<f64, Stop> {
+        Ok(self.steps_at(chart, m, center)?.0)
+    }
+
+    /// The mean distance from a level's point center to its neighbors, in the level's own units, and the least
+    fn steps_at(&self, chart: &Chart, m: &IBig, center: &Key) -> Result<(f64, f64), Stop> {
         let neighbors = self.neighbors(center, m);
-        let mut total = 0.0;
+        let (mut total, mut least) = (0.0, f64::INFINITY);
         for (_key, f, (i0, j0), (i1, j1)) in &neighbors {
             let (si, sj) = (small(&(i1 - i0)).unwrap_or(0) as f64, small(&(j1 - j0)).unwrap_or(0) as f64);
-            total += norm(Self::grid_offsets(chart, *f, i0, j0, m, &[si], &[sj])?[0]);
+            let step = norm(Self::grid_offsets(chart, *f, i0, j0, m, &[si], &[sj])?[0]);
+            (total, least) = (total + step, least.min(step));
         }
-        Ok(total / neighbors.len().max(1) as f64)
+        Ok((total / neighbors.len().max(1) as f64, least))
     }
 
     /// A level's points (M cells across a face) near its point center out to radius cells (the mean distance from
@@ -1149,8 +1161,12 @@ impl Mesh {
         if *m <= IBig::ZERO {
             return bad("a level of no cells");
         }
-        let (r_in, r_out) = self.reach(chart, m, center, radius)?;
-        let cap = 4 * radius.ceil() as i64 + 16;
+        let (mean, least) = self.steps_at(chart, m, center)?;
+        let (r_in, r_out) = self.reach(chart, m, center, radius, mean)?;
+        // (on long thin cells the radius, in mean steps, is many of the short ones; not where cells only get smaller
+        // away from center, by a corner of many faces: there it would be many times the usual points)
+        let long = (mean / least).max(LEAST_STEPS).min(MOST_STEPS);
+        let cap = (radius.ceil() * long).ceil() as i64 + 16;
         let inv_m = quotient(&IBig::ONE, m);
         let mut points: Vec<Point> = Vec::new();
         let mut places: Vec<V3> = Vec::new();
@@ -1480,7 +1496,7 @@ impl Whole {
     /// Its points within radius cells of center and a ring more, as [`Mesh::near`] gives a level's: every point within
     /// reach in a straight line, in the whole lattice's order, places in the level's own units from center
     pub fn near(&self, mesh: &Mesh, chart: &Chart, m: &IBig, center: &Key, radius: f64) -> Result<Near, Stop> {
-        let (r_in, r_out) = mesh.reach(chart, m, center, radius)?;
+        let (r_in, r_out) = mesh.reach(chart, m, center, radius, mesh.cell_at(chart, m, center)?)?;
         let c = *self.index.get(center).ok_or_else(|| Stop::Bad("the center isn't a point of the level".into()))?;
         let mf = crate::numbers::int_float(m);
         let from = self.places[c];
