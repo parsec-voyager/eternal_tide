@@ -17,7 +17,7 @@ Which levels are drawn, how far, and what's built where and when is the engine's
 in the engine's repo, where the rules and their reasons are). The levels are drawn two ways, by their cells' size next
 to the drone's height, and this module holds the objects of both:
 - the drone's own levels and those a little bigger are instanced: each is one of the map's level objects (pool(),
-  children of the map's object), its pieces as points, which a geometry nodes modifier instances the pieces' meshes on
+  map_objects.FRAMES), its pieces as points, which a geometry nodes modifier instances the pieces' meshes on
   (references(), node_group()). Loops and recenters change only the objects' transforms.
 - the bigger ones, every one up to the globe however deep a dive goes, are the giant levels: only their pieces within
   reach of the camera, in one mesh a level, each face cut to the window. Instances can't do this: a piece's place, turn
@@ -59,17 +59,17 @@ import numpy as np
 from eternal_return_core import _native
 
 from . import background
+from . import map_objects
 from . import sphere
 from . import tiling
 
 PROPERTY = "parts"
 LEVEL_KEY = "parts_level"            # on a level object: the level it holds, absent while free
-OWNER_KEY = "parts_of"               # on a level object: its map's object's name
-EXACT_KEY = "parts_exact_of"         # on the giant levels' object: its map's object's name
 NODE_GROUP = "_ER_Parts"
 VERSION_KEY = "er_version"
 VERSION = 2                          # 2: instanced by a "frame" matrix (was "rotation" and "scale")
 MODIFIER = "Parts"
+PIECES = "Pieces"                    # the modifier's input that's the collection of the pieces' meshes
 MATERIAL = "_ER_Parts"
 KINDS = ("vertex", "edge")
 # The pieces' meshes for each level color (references()): the vertex piece, the edge piece, and the edge piece's two
@@ -171,29 +171,30 @@ def references(obj, settings):
         stamp = json.dumps([{k: v for k, v in dict(p).items()} for p in pieces], sort_keys=True, default=_plain)
         # (and whether its edge pieces bend with its floor)
         stamp += BENT if floor_bends(obj) else ""
-        _stamps[obj.name] = (time.perf_counter(), phases, stamp)
+        _stamps[obj.session_uid] = (time.perf_counter(), phases, stamp)
         return pieces, phases, stamp
     pieces = None
-    kept = _stamps.get(obj.name)
+    kept = _stamps.get(obj.session_uid)
     if kept is None or not 0.0 <= time.perf_counter() - kept[0] < STAMP_EVERY:
         pieces, phases, stamp = read()
     else:
         _then, phases, stamp = kept
-    name = obj.name + ".parts"
-    collection = bpy.data.collections.get(name)
-    if collection is not None and collection.get("stamp") == stamp and len(collection.objects) == REFS * phases:
+    level_objects = map_objects.children(obj, map_objects.FRAMES)
+    collection = pieces_instanced(level_objects[0]) if level_objects else None
+    if (collection is not None and collection.get(map_objects.STAMP) == stamp
+            and len(collection.objects) == REFS * phases):
         for ref in collection.objects:
             no_shadow(ref)
         return collection, phases, stamp
     if pieces is None:
         pieces, phases, stamp = read()
-    if collection is None:
-        collection = bpy.data.collections.new(name)
+    if collection is None or collection.users > len(level_objects):
+        # (none yet, or another map has it too, one this was duplicated from)
+        collection = bpy.data.collections.new(obj.name + ".parts")
+        for level_obj in level_objects:
+            instance_pieces(level_obj, collection)
     for child in list(collection.objects):
-        mesh = child.data
-        bpy.data.objects.remove(child, do_unlink=True)
-        if mesh is not None and mesh.users == 0:
-            bpy.data.meshes.remove(mesh)
+        map_objects.remove_object(child)
     material = parts_material()
     for phase in range(phases):
         meshes = []
@@ -219,7 +220,7 @@ def references(obj, settings):
             tiling.write_mesh(ref, corners, sizes, colors)
             ref.data.materials.append(material)
             no_shadow(ref)
-    collection["stamp"] = stamp
+    collection[map_objects.STAMP] = stamp
     return collection, phases, stamp
 
 
@@ -247,7 +248,7 @@ def _plain(value):
     return str(value)
 
 
-_stamps = {}         # map's name -> (when its pieces' settings were last read, their phases, their stamp)
+_stamps = {}         # map object's session_uid -> (when its pieces' settings were last read, their phases, their stamp)
 # How long a map's pieces' settings are taken as read (s): a change to them shows that much later at most
 STAMP_EVERY = 0.5
 
@@ -289,7 +290,7 @@ def node_group():
     interface = group.interface
     interface.new_socket("Geometry", in_out='INPUT', socket_type='NodeSocketGeometry')
     interface.new_socket("Geometry", in_out='OUTPUT', socket_type='NodeSocketGeometry')
-    interface.new_socket("Pieces", in_out='INPUT', socket_type='NodeSocketCollection').description = \
+    interface.new_socket(PIECES, in_out='INPUT', socket_type='NodeSocketCollection').description = \
         "The pieces' meshes, in order: each level color's vertex piece, then its edge piece"
     nodes, links = group.nodes, group.links
     group_input = nodes.new('NodeGroupInput')
@@ -332,66 +333,46 @@ def node_group():
 
 # ----- the level objects -----
 
-def map_child(obj, name, key):
-    """A new mesh object of the map's (a level's, the floor's): a child of the map's object, in its collections,
-    marked as the map's (key), and clicking it selects the map (scaling_target)"""
-    import bpy
-    child = bpy.data.objects.new(name, bpy.data.meshes.new(name))
-    for c in obj.users_collection:
-        c.objects.link(child)
-    child.parent = obj
-    child[key] = obj.name
-    child["scaling_target"] = obj
-    return child
-
-
 def pool(obj):
-    """The map's level objects, made the first time: children of the map's object (map_child()), points instanced by
-    the node group, unselectable. Kept once found (asked every tick, and a map's children are found by going through
-    every object in the file) while they're all still the map's and as many as wanted."""
+    """The map's level objects, made the first time: points instanced by the node group, unselectable"""
     settings = obj[PROPERTY]
+    objects = map_objects.children(obj, map_objects.FRAMES)
     wanted = int(setting(settings, "count"))
-    kept = _pools.get(obj.name)
-    try:
-        if kept is not None and len(kept) >= wanted and all(o.parent == obj for o in kept):
-            return kept
-    except ReferenceError:
-        pass
-    objects = _pools[obj.name] = sorted((o for o in obj.children if o.get(OWNER_KEY) == obj.name),
-                                        key=lambda o: o.name)
-    group = node_group()
-    # A file saved with an older node group (made again in node_group(), which leaves its modifiers without one)
-    for level_obj in objects:
-        modifier = level_obj.modifiers.get(MODIFIER)
-        if modifier is not None and modifier.node_group is not group:
-            collection, _phases, _stamp = references(obj, settings)
-            modifier.node_group = group
-            socket = group.interface.items_tree["Pieces"]
-            getattr(modifier.properties.inputs, socket.identifier).value = collection
-    if len(objects) >= wanted:
-        return objects
-    collection, _phases, _stamp = references(obj, settings)
-    for k in range(len(objects), wanted):
-        level_obj = map_child(obj, f"{obj.name}.parts.{k:02d}", OWNER_KEY)
-        level_obj.hide_select = True
-        modifier = level_obj.modifiers.new(MODIFIER, 'NODES')
-        modifier.node_group = group
-        socket = group.interface.items_tree["Pieces"]
-        getattr(modifier.properties.inputs, socket.identifier).value = collection
-        objects.append(level_obj)
+    if len(objects) < wanted:
+        collection, _phases, _stamp = references(obj, settings)
+        for k in range(len(objects), wanted):
+            level_obj = map_objects.make(obj, f"{obj.name}.parts.{k:02d}", map_objects.FRAMES)
+            level_obj.hide_select = True
+            instance_pieces(level_obj, collection)
     return objects
+
+
+def instance_pieces(level_obj, collection):
+    """level_obj's points drawn as collection's pieces"""
+    group = node_group()
+    modifier = level_obj.modifiers.get(MODIFIER) or level_obj.modifiers.new(MODIFIER, 'NODES')
+    if modifier.node_group is not group:
+        modifier.node_group = group
+    socket = group.interface.items_tree[PIECES]
+    getattr(modifier.properties.inputs, socket.identifier).value = collection
+
+
+def pieces_instanced(level_obj):
+    """The collection whose pieces level_obj's points are drawn as (instance_pieces()), or None"""
+    modifier = level_obj.modifiers.get(MODIFIER)
+    if modifier is None or modifier.type != 'NODES' or modifier.node_group is None:
+        return None
+    socket = modifier.node_group.interface.items_tree.get(PIECES)
+    return getattr(modifier.properties.inputs, socket.identifier).value if socket is not None else None
 
 
 def new_exact_object(obj, name):
     """A giant levels' object of the map's: a plain mesh, a child of its object, unselectable, without shadows"""
-    exact_obj = map_child(obj, name, EXACT_KEY)
+    exact_obj = map_objects.make(obj, name, map_objects.GIANTS)
     exact_obj.hide_select = True
     exact_obj.data.materials.append(parts_material())
     no_shadow(exact_obj)
     return exact_obj
-
-
-_pools = {}          # map object name -> its level objects (pool())
 
 
 # ----- the levels drawn, by the core -----
@@ -406,13 +387,14 @@ class Drawn:
         self.levels, self.giants = {}, {}        # level -> its object
 
 
-_drawn = {}          # map object name -> Drawn
+_drawn = {}          # map object's session_uid -> Drawn
 
 
-def drawn_of(obj, flown, settings, stamp):
+def drawn_of(obj, flown, settings, collection, stamp):
     """The map's Drawn (flown: a surface map as the core flies it, or None for a sphere), started over, nothing drawn,
-    when the map or its pieces have changed (a file's objects hold the levels its last flight had)"""
-    found = _drawn.get(obj.name)
+    when the map or its pieces (references()) have changed: a file's objects hold the levels its last flight had, and
+    may be instanced by an older version's node group, or none"""
+    found = _drawn.get(obj.session_uid)
     if found is None or flown is not None and found.flown is not flown or found.stamp != stamp:
         pieces, bent = json.dumps(pieces_of(settings)), stamp.endswith(BENT)
         if flown is None:
@@ -420,17 +402,14 @@ def drawn_of(obj, flown, settings, stamp):
         else:
             flown.set_frames(pieces, bent)
         for level_obj in pool(obj):
+            instance_pieces(level_obj, collection)
             level_obj.pop(LEVEL_KEY, None)
             level_obj.data.clear_geometry()
             level_obj.data.update()
-        for giant_obj in giant_objects(obj):
+        for giant_obj in map_objects.children(obj, map_objects.GIANTS):
             tiling.write_laid(giant_obj, None, None)
-        found = _drawn[obj.name] = Drawn(flown, stamp)
+        found = _drawn[obj.session_uid] = Drawn(flown, stamp)
     return found
-
-
-def giant_objects(obj):
-    return sorted((o for o in obj.children if o.get(EXACT_KEY) == obj.name), key=lambda o: o.name)
 
 
 def settle(obj, camera_world, budget=BUILD_BUDGET, view=None, flying=False):
@@ -441,9 +420,12 @@ def settle(obj, camera_world, budget=BUILD_BUDGET, view=None, flying=False):
     settings = obj.get(PROPERTY)
     if settings is None:
         return
-    pool(obj)
-    _collection, phases, stamp = references(obj, settings)
     round_ = sphere.is_sphere(obj)
+    if round_ and not flying:
+        # (a surface map's by surface.settle())
+        map_objects.repair(obj)
+    pool(obj)
+    collection, phases, stamp = references(obj, settings)
     kind = sphere if round_ else _surface()
     camera = kind.map_point(obj, camera_world)
     # The drone camera's clip end in map units: nothing past it is drawn
@@ -462,10 +444,10 @@ def settle(obj, camera_world, budget=BUILD_BUDGET, view=None, flying=False):
     asked = (look, sees, axes, tangents, time.perf_counter(), flying, background.enabled, budget)
     if round_:
         world = sphere.world_of(obj)
-        drawn = drawn_of(obj, None, settings, stamp)
+        drawn = drawn_of(obj, None, settings, collection, stamp)
         answer = drawn.flown.tick(world, camera, sphere.lifted(world, camera, sphere.lift_of(obj)), *asked)
     else:
-        drawn = drawn_of(obj, kind.flown_of(obj), settings, stamp)
+        drawn = drawn_of(obj, kind.flown_of(obj), settings, collection, stamp)
         answer = drawn.flown.frames_tick(obj[kind.STATE], camera, *asked)
     draw_levels(obj, drawn, settings, *answer)
 
@@ -529,7 +511,7 @@ def write_points(level_obj, positions, frames, refs):
 def free_giant_object(obj, drawn):
     """An object of the map's for a giant level, one no level holds (made if there's none: one more of its children)"""
     held = {o.name for o in drawn.giants.values()}
-    objects = giant_objects(obj)
+    objects = map_objects.children(obj, map_objects.GIANTS)
     found = next((o for o in objects if o.name not in held), None)
     if found is None:
         found = new_exact_object(obj, f"{obj.name}.parts.exact" + (f".{len(objects):02d}" if objects else ""))
@@ -538,8 +520,7 @@ def free_giant_object(obj, drawn):
 
 
 def forget():
-    """Nothing known of what's drawn of any map's frames (surface.forget()): each level is built again at its first
-    settle"""
-    _pools.clear()
+    """Nothing known of what's drawn of any map's frames (map_objects.forget()): each level is built again at its
+    first settle"""
     _drawn.clear()
     _stamps.clear()

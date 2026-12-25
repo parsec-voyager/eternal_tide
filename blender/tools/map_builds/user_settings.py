@@ -56,7 +56,7 @@ FLIGHT_PROPERTIES = ("endless_", "dissolve", "tiling_strips_", "mandelbrot_", "s
                      "sphere_version", "copies_state", "er_")
 MADE_IN_FLIGHT = {"fractal_pool", "surface_floor_of", "surface_substitution_level_of", "parts_of", "parts_exact_of",
                   "er_hud_render"}
-MADE_IN_FLIGHT_NAME = re.compile(r"_ER_|.*\.parts\.ref\.\d+$")
+MADE_IN_FLIGHT_NAME = re.compile(r"_ER_|.*\.parts\.ref(\.\d+)+$")
 # Blender's own properties that aren't the map: what it works out from others, what's selected or open in its panels,
 # and where a node is in its editor (and an image's pixels, which its packed file has)
 NOT_THE_MAP = re.compile(r"(name|tag|pixels|dimensions|location_absolute|width|height|label|show_options|show_preview)$"

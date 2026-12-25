@@ -13,7 +13,7 @@ level's is the palette's in turn (palette[d mod 4]), the same from every face: r
 a fold, since each face has its own frame.
 
 The map's object holds "surface_substitution": its settings (DEFAULTS); the level objects are its children, made as needed
-(LEVEL_KEY names the map), with "substitution_pool" so the flight harness treats them as substitution levels (rebuilt
+(map_objects.DESIGN), with "substitution_pool" so the flight harness treats them as substitution levels (rebuilt
 around the drone, not moved).
 """
 
@@ -22,11 +22,11 @@ import time
 import numpy as np
 
 from . import background
+from . import map_objects
 from . import surface
 from . import tiling
 
 PROPERTY = "surface_substitution"
-LEVEL_KEY = "surface_substitution_level_of"
 POOL = "substitution_pool"
 
 # Settings ("surface_substitution" on the map's object):
@@ -71,17 +71,9 @@ def pieces_of(obj):
 
 
 def forget():
-    """Nothing known of what's drawn of any map's design (surface.forget())"""
+    """Nothing known of what's drawn of any map's design (map_objects.forget())"""
     _drawn.clear()
     _colors.clear()
-
-
-def drone_camera():
-    """The scene's drone camera, as the file has it now. (Until 25 December 2026 the last flight's was taken first, gone
-    once that flight is undone or another file opened: Tile Selected Object failed halfway.)"""
-    import bpy
-    drone_rig = getattr(bpy.context.scene, "drone_rig", None)
-    return getattr(drone_rig, "camera", None) or bpy.data.objects.get("Drone_Camera")
 
 
 def add_push_drivers(obj):
@@ -90,7 +82,7 @@ def add_push_drivers(obj):
     nor scaled), and its scale (1 + p) times its unpushed one ("sub_bs"). Made once, by the add-on."""
     if obj.animation_data is not None and obj.animation_data.drivers:
         return
-    camera, empty = drone_camera(), obj.parent
+    camera, empty = map_objects.drone_camera(), obj.parent
     # Where it stands now: a new map's floor is placed before it's first pushed, and isn't placed again until the map's
     # origin moves
     for key, value in zip(("sub_push", "sub_bx", "sub_by", "sub_bz", "sub_bs"), (0.0, *obj.location, obj.scale[0])):
@@ -124,23 +116,6 @@ def add_push_drivers(obj):
         scale.expression = "(1 + p) * s"
 
 
-def aim_push_drivers(obj):
-    """The map's floor and levels scaled about the drone camera there is (add_push_drivers()): the one they were made
-    with may be deleted since, and Blender doesn't run a driver that reads an object that's gone. So a file saved after
-    that (Add Drone deleted it, until 25 December 2026) is put right by its next flight."""
-    camera = drone_camera()
-    if camera is None:
-        return
-    for child in obj.children:
-        if "sub_push" not in child or child.animation_data is None:
-            continue
-        for fcurve in child.animation_data.drivers:
-            for axis in "xyz":
-                variable = fcurve.driver.variables.get(axis)
-                if variable is not None and variable.targets[0].id != camera:
-                    variable.targets[0].id = camera
-
-
 def place_pushed(obj, location, scale):
     """Put a pushed object's unpushed place and scale (its drivers do the rest)"""
     changed = False
@@ -157,14 +132,15 @@ def place_pushed(obj, location, scale):
 # faded a step, some fifty times a second, and reading the settings each time (Blender's properties, the palette's
 # colors one by one) was more than the rest of it; a color changed in the panel shows this much later at most
 COLORS_READ = 0.5
-_colors = {}         # map's name -> (when read, floor color, outline color, outline share, palette, paints)
+# map object's session_uid -> (when read, floor color, outline color, outline share, palette, paints)
+_colors = {}
 
 
 def colors_of(obj):
     """The map's color settings as last read (COLORS_READ): (floor color, outline color, outline share, palette (n, 4),
     paints: [each paint's colors, or None for the palette's], one a motif paint)"""
     now = time.perf_counter()
-    found = _colors.get(obj.name)
+    found = _colors.get(obj.session_uid)
     if found is None or now - found[0] > COLORS_READ:
         floor_color = np.array(list(surface.setting(obj, "floor_color")), dtype=float)
         outline = setting(obj, "outline_color")
@@ -176,8 +152,8 @@ def colors_of(obj):
             # (numbered as the engine numbers them, in the order the pieces first have them)
             by_paint = [None if paints.get(name) is None else np.array([list(c) for c in paints.get(name)], dtype=float)
                         for name in dict.fromkeys(piece["paint"] for piece in pieces_of(obj))]
-        found = _colors[obj.name] = (now, floor_color, outline, 2.0 * float(setting(obj, "outline")), palette,
-                                     by_paint)
+        found = _colors[obj.session_uid] = (now, floor_color, outline, 2.0 * float(setting(obj, "outline")), palette,
+                                            by_paint)
     return found[1:]
 
 
@@ -211,15 +187,15 @@ class Drawn:
         self.swept = False           # whether the map's level objects not in use have been emptied (settle())
 
 
-_drawn = {}          # map object name -> Drawn
+_drawn = {}          # map object's session_uid -> Drawn
 
 
 def drawn_of(obj):
     """The map's Drawn, started over when the map is made again"""
     flown = surface.flown_of(obj)
-    found = _drawn.get(obj.name)
+    found = _drawn.get(obj.session_uid)
     if found is None or found.flown is not flown:
-        found = _drawn[obj.name] = Drawn(obj, flown)
+        found = _drawn[obj.session_uid] = Drawn(obj, flown)
     return found
 
 
@@ -252,8 +228,6 @@ def settle(obj, camera, clip_end, start):
     drawn = drawn_of(obj)
     levels = surface.draws_levels(obj)
     look = None
-    if levels and start:
-        aim_push_drivers(obj)
     if levels:
         # (only the fade in: older maps hold an [in, in, out, out] band, and nothing fades out now)
         look = (*(float(setting(obj, name)) for name in ("focal", "half_width", "outline", "radius", "min_bar_px")),
@@ -302,12 +276,11 @@ def draw_levels(obj, drawn, floor, written, recolored, freed, places, tint, push
             tiling.write_colors(level_obj, flown.colors(d, level_table(obj, d, shown)))
         drawn.levels[d] = (level_obj, shown)
     # Any of the map's level objects not in use emptied (after a file loads, the levels it was saved with, which nothing
-    # here knows of). Only once a level's let go, or for a map just read: a level object only stops being used then, and
-    # a map's children are found by going through every object in the file
+    # here knows of). Only once a level's let go, or for a map just read: a level object only stops being used then
     if freed or not drawn.swept:
         used = {level_obj.name for level_obj, _shown in drawn.levels.values() if level_obj is not None}
-        for child in obj.children:
-            if child.get(LEVEL_KEY) == obj.name and child.name not in used and len(child.data.polygons):
+        for child in map_objects.children(obj, map_objects.DESIGN):
+            if child.name not in used and len(child.data.polygons):
                 tiling.write_laid(child, None, None)
         drawn.swept = True
     for d, middle, scale in places:
@@ -353,13 +326,13 @@ def tint_floor(obj, drawn, floor, tint):
 
 
 def level_object(obj, drawn):
-    """An object for a level: one of the map's free ones, or a new one (parts.map_child())"""
+    """An object for a level: one of the map's free ones, or a new one"""
     used = {level_obj.name for level_obj, _shown in drawn.levels.values() if level_obj is not None}
-    for child in obj.children:
-        if child.get(LEVEL_KEY) == obj.name and child.name not in used:
+    for child in map_objects.children(obj, map_objects.DESIGN):
+        if child.name not in used:
             return child
     from . import parts
-    level_obj = parts.map_child(obj, f"{obj.name}.substitution", LEVEL_KEY)
+    level_obj = map_objects.make(obj, f"{obj.name}.substitution", map_objects.DESIGN)
     level_obj[POOL] = True
     level_obj.data.materials.append(parts.parts_material())
     parts.no_shadow(level_obj)
