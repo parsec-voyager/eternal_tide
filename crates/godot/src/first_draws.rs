@@ -1,0 +1,54 @@
+//! Shaders drawn once with their map's first picture, unseen, so nothing waits for them later. A material made with a
+//! shader has it compiled (crate::warmed()), but not its pipeline: the renderer makes that at the shader's first draw,
+//! and the frame waits for it, 0.1 to 0.35 s in the headset the first times a shader is drawn there: the first
+//! supertiles of a dive, then the first at a face's side (the user's flights of 22 December 2026 on two tori, and a
+//! test's right after an install on the 23rd). main.gd holds a new map over black till its first surface is in, so the
+//! first picture's own pipelines are made behind the black, and these with them.
+
+use godot::classes::{MeshInstance3D, Node3D, Shader, ShaderMaterial};
+use godot::prelude::*;
+
+use crate::mesh_data::MeshBuilder;
+
+/// How many frames of the map in view they're drawn in: one makes the pipelines, one to spare
+const FRAMES: u32 = 2;
+
+/// The nodes that draw them: a triangle of one point each, which covers no pixel, laid out as every mesh of the map's
+/// is (a pipeline goes by its mesh's layout too; a MultiMesh's is its mesh's)
+#[derive(Default)]
+pub struct FirstDraws {
+    nodes: Vec<Gd<MeshInstance3D>>,
+    drawn: u32,
+}
+
+impl FirstDraws {
+    /// The shader drawn with the first picture, under `parent` (the map's own node)
+    pub fn add(&mut self, parent: &mut Gd<Node3D>, shader: &Gd<Shader>) {
+        let mut mesh = MeshBuilder::default();
+        mesh.polygon([[0.0; 3]; 3], Vector3::new(0.0, 0.0, 1.0), Color::from_rgba(0.0, 0.0, 0.0, 1.0));
+        let mut material = ShaderMaterial::new_gd();
+        material.set_shader(shader);
+        let mut node = MeshInstance3D::new_alloc();
+        node.set_name("FirstDraw");
+        node.set_mesh(&mesh.finish().mesh());
+        node.set_material_override(&material);
+        // (never culled: out of the view it wouldn't be drawn)
+        node.set_custom_aabb(Aabb::new(Vector3::splat(-1.0e30), Vector3::splat(2.0e30)));
+        parent.add_child(&node);
+        self.nodes.push(node);
+        self.drawn = 0;
+    }
+
+    /// A frame's tick: let go of once they've been drawn (`shown`: the map is in view, so this frame draws them)
+    pub fn tick(&mut self, shown: bool) {
+        if self.nodes.is_empty() || !shown {
+            return;
+        }
+        if self.drawn == FRAMES {
+            for mut node in self.nodes.drain(..) {
+                node.queue_free();
+            }
+        }
+        self.drawn += 1;
+    }
+}
