@@ -1166,8 +1166,7 @@ impl Frames {
         // ones the drone is at as they land. The next two by turn were passed before they stood.
         let mut early: BTreeMap<i64, f64> = BTreeMap::new();
         let rate = motion.descent;
-        let on_worker = matches!(here.on, Lattice::Surface(_));
-        // (a worker's build lands at the first tick after it's done: its time and a tick. A build in the headset's fast
+        // (a build lands at the first tick after it's done: its time and a tick. A build in the headset's fast
         // dive is under a millisecond, its landing the next tick's 12 to 19 ms, and by the build's time alone the
         // levels built early were those wanted the next millisecond. By the asks' whole wait, Motion::wait(), a map
         // whose builds queue aimed its early levels by the queue's wait too: the smooth Darb torus's frames behind 4.7
@@ -1175,7 +1174,7 @@ impl Frames {
         if let Some(dt) = self.behind_at.map(|at| at.elapsed().as_secs_f64()).filter(|&dt| dt > 0.0 && dt < 0.25) {
             self.tick_mean += 0.1 * (dt - self.tick_mean);
         }
-        let landing = LANDING_BUILDS * self.ran_mean + if on_worker { self.tick_mean } else { 0.0 };
+        let landing = LANDING_BUILDS * self.ran_mean + self.tick_mean;
         let fine = map.fade.map_or(here.piece_cells, |f| f[1]);
         // (how long until a level is wanted, s; under 0: it has been that long)
         let until = |k: i64| -> f64 {
@@ -1183,7 +1182,10 @@ impl Frames {
             let t = if cell > 0.0 && rate < 0.0 { (fine * cell / h).ln() / rate } else { 0.0 };
             if t.is_finite() { t } else { 0.0 }
         };
-        let diving = on_worker && rate < 0.0 && early_time() > 0.0;
+        // (a sphere's levels too: the add-on builds those in its tick, the game on the builder's thread like any other, and
+        // left out here each came late, the frames behind through all of a dive of 16 heights a second. The code review of
+        // 25 December 2026)
+        let diving = rate < 0.0 && early_time() > 0.0;
         if let (true, Some(&finest)) = (diving, wanted.last()) {
             let horizon = (2.0 * landing).clamp(early_time(), EARLY_HORIZON);
             let soon_h = h * (rate * horizon).exp();
