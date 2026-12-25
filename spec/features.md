@@ -10,7 +10,8 @@ other host.
 
 - **Pose** (the host's to keep): the drone camera's `position` (world or map units, f64), the drone's `orientation`
   (w, x, y, z, in the world's axes), the physics' `frame` (the add-on's Drone object's rotation: the physics flies in
-  its axes; tidal lock and orbit turn it, so the velocity and the way auto leveling levels turn with the drone), and
+  its axes; tidal lock and orbit turn it, so the velocity and the way auto leveling levels turn with the drone; a host
+  with no such object, Godot, starts it as the drone is turned, so level is the view a flight starts with), and
   `scale` (world units a drone meter).
 - **DroneState**: the physics' velocity (world axes, drone meters a second); its position and orientation are unused.
 - **Controls**, each frame: the flight's commands (`spec/rates.md`), the scale, zoom, lens clip and brake controls as
