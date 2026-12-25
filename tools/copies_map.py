@@ -17,7 +17,7 @@ shape is one of:
   a maple round it. The forest has an edge; every plant in it goes on for ever.
 - "cantor": the Cantor cubes, a cube's eight corners each a third its size and made of its own eight, without a biggest:
   a kind with a whole shape and no solids. (The add-on's digit fractals, this one and the Sierpinski tetrahedron, need
-  no making: a .fractal.json copied to a name that ends in .copies.json is read as one.)
+  no making: a .fractal.json is read as one.)
 
 A map point p is at center + unit p of the home piece: the center three decimal strings, exact to their last digit, so a
 map can start any number of digits down (--center x y z --unit u, a digit of the center for each of the unit's and a few

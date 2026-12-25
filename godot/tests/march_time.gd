@@ -2,7 +2,7 @@ extends Node
 ## What the fractals cost a frame (main.gd --map=<a .march.json or .copies.json> --test=res://tests/march_time.gd, with
 ## --drone and, on a screen, --disable-vsync before the --; in the headset by tools/quest_test.sh): each map of
 ## --maps=<name>,<name>... (godot/maps/'s: "menger" is menger.march.json, "fork.copies" is fork.copies.json,
-## "sierpinski.fractal" a digit fractal's, the old kind; the run's own map alone if none) held still where it starts,
+## "sierpinski.fractal" is sierpinski.fractal.json; the run's own map alone if none) held still where it starts,
 ## drawn, then with the fractal not drawn at all: a line each, "XR MARCH <map> <share>: ...", of the mean and the longest
 ## frame and the renderer's GPU time (0 on a Mac, whose Metal doesn't tell it: there a frame less the one with nothing
 ## drawn is the fractal's). Then "XR MARCH DONE".
@@ -107,10 +107,14 @@ func measure(what: String, seconds := MEASURE) -> void:
 
 
 func trace(what: String, seconds: int, till_still: bool) -> void:
+	# (what's drawn in triangles has no share)
+	var shared: bool = main.map.has_method("resolution")
 	var still := 0
 	for second in seconds:
-		var before: float = main.map.resolution()
+		var before: float = main.map.resolution() if shared else 1.0
 		await measure("%s, %d s" % [what, second + 1], 1.0)
+		if not shared:
+			continue
 		var share: float = main.map.resolution()
 		print("XR MARCH     share %.3f" % share)
 		still = still + 1 if share == before else 0

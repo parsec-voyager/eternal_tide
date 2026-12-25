@@ -77,27 +77,27 @@ nine faces. `tools/curved_maps.py` makes them with the Blender add-on's own "Til
 `sierpinski` (the Sierpinski tetrahedron: factor 2, the even-parity corners kept, the middle octahedron shrinking
 away) and the Cantor cubes (factor 3, 8 corners, a cross of 3 slabs shrinking away until the cube splits into 8),
 drawn as solid faces colored by direction (gems: +x magenta, -x violet, +y gold, -y orange, +z cyan, -z blue), the
-corners shading the value. The engine: `crates/engine/src/fractal.rs` (a cube lattice, kept digits, every level built
-from the anchor exactly) and `ErFractal`, for the `*.fractal.json` files the add-on exported until 24 December 2026.
-Auto scale in mesh mode on all three axes, loop by the factor.
+corners shading the value. In the game they've been maps made of copies of themselves since 25 December 2026 (`ErCopies`,
+`crates/engine/src/copies/cells.rs`); before that an engine of their own drew them (`crates/engine/src/fractal.rs`: a
+cube lattice, kept digits, every level built from the anchor exactly; `ErFractal`). Auto scale in mesh mode on all three
+axes, loop by the factor.
 
-The Blender add-on has had them on the engine that replaces this one (below) since that day, and they look there as they
-do in the game on it: its `copies.py` and `copies_look.py`, by the binding's `CopiesMap`. A `.blend` from before opens
-as one. The add-on's `tools/map_builds/build_fractal.py -- <out> --shape sierpinski|gems` builds one, and its
-`tools/export_map.py` writes it as a `*.copies.json`.
+The Blender add-on has had them on the same engine since 24 December 2026, and they look there as they do in the game: its
+`copies.py` and `copies_look.py`, by the binding's `CopiesMap`. A `.blend` from before opens as one. The add-on's
+`tools/map_builds/build_fractal.py -- <out> --shape sierpinski|gems` builds one, and its `tools/export_map.py` writes it
+as a `*.copies.json` (until that day, a `*.fractal.json`).
 
 The Cantor cubes were the gem galaxy until 23 December 2026. Files made before keep `gem_galaxy` in their names (the
 map, its recording, its flights), and the game shows such a map under its new name, with the settings and the picture
 kept under the old one (`ui.gd`'s `RENAMED`).
 
 Both should feel like zooming into a real object, not one that transforms as you get closer: "just one consistent shape
-frozen in time" (the user, 23 December). Here they still open up. The engine that replaces this one draws them so that
-nothing moves, and the same files fly on it beside the old maps: `cp godot/maps/gem_galaxy.fractal.json
-godot/maps/cantor_cubes.copies.json`, and the same for `sierpinski`. A cube there is whole while it's under 6 pixels
-wide (the file's `endless.fractal.pixels`), and what opens it is only its gaps, coming in where they are.
+frozen in time" (the user, 23 December). On their own engine they opened up; made of copies nothing moves: a cube is
+whole while it's under 6 pixels wide (the file's `endless.fractal.pixels`; the user's pick of the look, "Fine specks", 24
+December), and what opens it is only its gaps, coming in where they are. The same `.fractal.json` files are read. A
+flight recorded on the old engine doesn't replay on the new one: its states tell their place in the old one's digits.
 
-To be replaced by a general fractal engine (copies of copies: [TODO.md](../TODO.md), "A general fractal engine");
-the game's digit fractals stay until both fly the same on it. Lessons that hold for any endless fractal:
+Lessons that hold for any endless fractal:
 
 - Measure auto scale to the closest point on the shapes drawn (a branch and bound over them: continuous, and the
   same across a loop).

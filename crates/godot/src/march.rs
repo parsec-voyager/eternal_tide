@@ -516,6 +516,11 @@ impl ErMarch {
         }
     }
 
+    /// Their surfaces are flown as a solid's, the sponge's too
+    fn has_solids(&self) -> bool {
+        true
+    }
+
     /// The flight measures as fine as the fractal's drawn
     fn finest(&self) -> f64 {
         FINEST * self.seen.as_ref().map_or(1.0, |seen| seen.size)

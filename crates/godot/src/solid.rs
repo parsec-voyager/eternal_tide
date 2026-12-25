@@ -28,8 +28,8 @@ pub(crate) fn nearest(surface: &impl Surface, p: V3, finest: f64) -> Option<(V3,
 pub(crate) struct Around<'a, S> {
     pub surface: &'a S,
     pub finest: f64,
-    /// How near the surface the drone may come (map units)
-    pub keep: f64,
+    /// How near the surface the drone may come (map units), if it's kept off it
+    pub keep: Option<f64>,
     pub selected: bool,
 }
 
@@ -57,10 +57,8 @@ impl<S: Surface> Surroundings for Around<'_, S> {
 
     /// The drone no nearer than keep to the surface while it's selected
     fn floor(&mut self, p: V3) -> Option<(V3, f64)> {
-        if !self.selected {
-            return None;
-        }
-        Some((nearest(self.surface, p, self.finest)?.0, self.keep))
+        let keep = self.keep.filter(|_| self.selected)?;
+        Some((nearest(self.surface, p, self.finest)?.0, keep))
     }
 }
 
@@ -114,7 +112,10 @@ macro_rules! solid_funcs {
                 // (by the lens clip as it is, but never past its rest, as the Earth's floor: held out to most of the
                 // distance, it had the floor push the drone away, auto scale grow it for that and the clip with it)
                 let rest = self.drone.clip_rest() * self.drone.camera_scale * self.drone.pose.scale;
-                let keep = self.drone.features.clip_start.min(rest) * $crate::solid::CLIP_CORNER;
+                // (nor off dust, which is all round it however near: held off one speck it was at the next, auto scale
+                // went by how far that was, and it grew by itself, never at rest)
+                let keep =
+                    self.has_solids().then(|| self.drone.features.clip_start.min(rest) * $crate::solid::CLIP_CORNER);
                 let mut around = $crate::solid::Around { surface, finest, keep, selected: self.selected.on };
                 self.drone.frame(
                     flight,
