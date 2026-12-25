@@ -1350,15 +1350,6 @@ Origin: there since smooth maps with borders are; found by the random dives, 25 
 levels there.
 Last checked: 2026-12-25, main b560d36, in the cloud, in the engine only.
 
-### [ ] The biggest bars end short of their level's edge
-
-A bar longer than the window its level is drawn in is cut into pieces, and a piece whose middle is out of the window is
-left out, though its near half is in it (`bars.rs`, at the end of `level_bars()`): by a big tile, or a stretched one,
-such a bar ends at a third to nine tenths of the way out. Told by the random dives, not looked for in a picture.
-A way: leave out only what's wholly past the window. The recorded builds hold the engine to the present rule.
-Origin: the Python add-on's rule, from the first floors on; found by the random dives, 25 December 2026.
-Last checked: 2026-12-25, main b560d36, in the cloud, in the engine only.
-
 ### [ ] The point below too far, high over a map
 
 On smooth maps, within some six levels of the top, where the drone is about as high as the surface curves, once in a
