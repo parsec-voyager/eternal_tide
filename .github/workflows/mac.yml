@@ -73,14 +73,16 @@ jobs:
         with:
           python-version: "3.13"
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
 
-      - uses: taiki-e/install-action@v2
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         with:
           tool: nextest@0.9.154
 
       # Saved from main only, as wheels.yml's
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
@@ -131,7 +133,7 @@ jobs:
       - name: The Python tests, on the Mac's wheel
         if: ${{ !cancelled() && (env.WHAT == 'all' || env.WHAT == 'engine') }}
         run: |
-          pip install maturin
+          pip install maturin==1.17.0
           mkdir -p ~/.cargo/bin   # (where the script looks for it: the runner's Rust is Homebrew's)
           ln -sf $(command -v maturin) ~/.cargo/bin/maturin
           tools/python_tests.sh
