@@ -201,6 +201,50 @@ fn cell_place(coordinate: &IBig, cell: &RBig) -> (IBig, RBig) {
     (k, place)
 }
 
+/// How far a place is from the nearest middle or end of its cell, in cells `finer` halvings smaller: the place of that
+/// line, the distance (signed), and whether it's near the line (within an eighth of such a cell).
+fn nearest_line(place: &RBig, finer: usize) -> (RBig, RBig, bool) {
+    let line = (place * RBig::from(2u8) + half()).floor();
+    let line = RBig::from(line) * half();
+    let off = (place - &line) * RBig::from(IBig::ONE << finer);
+    let near = off.clone().abs() < eighth();
+    (line, off, near)
+}
+
+/// The middle of the half of its cell a place is in.
+fn mid_half(place: &RBig) -> RBig {
+    (RBig::from((place * RBig::from(2u8)).floor()) + half()) * half()
+}
+
+/// A place along one axis of a level, as it is on cells `finer` halvings smaller: as far from its nearest line (its
+/// cell's middle or an end) in units as it is, or in the middle of its half of the cell where that's far off.
+fn resized(place: &RBig, finer: usize) -> RBig {
+    let (line, off, near) = nearest_line(place, finer);
+    if near { line + off } else { mid_half(place) }
+}
+
+/// [`resized`] for a place in a gasket's triangle, along I and J: as far from the nearest of the lines of all three axes
+/// (I + J's too), and from where they cross.
+fn resized_pair(i: &RBig, j: &RBig, finer: usize) -> (RBig, RBig) {
+    let ((li, di, ni), (lj, dj, nj)) = (nearest_line(i, finer), nearest_line(j, finer));
+    let (ls, ds, ns) = nearest_line(&(i + j), finer);
+    let (at_i, at_j, at_sum) = (li + di, lj + dj, ls + ds);
+    match (ni, nj, ns) {
+        (true, true, _) => (at_i, at_j),
+        (true, false, true) => (at_i.clone(), at_sum - at_i),
+        (false, true, true) => (&at_sum - &at_j, at_j),
+        (true, false, false) => (at_i, mid_half(j)),
+        (false, true, false) => (mid_half(i), at_j),
+        (false, false, true) => (mid_half(i), at_sum - mid_half(i)),
+        (false, false, false) => {
+            // (the middle of its small triangle, near enough: its corner is at the halves below i and j, or at the ones over)
+            let (mi, mj) = (mid_half(i), mid_half(j));
+            let to = if i + j < &mi + &mj { -eighth() } else { eighth() };
+            (mi + &to, mj + to)
+        }
+    }
+}
+
 fn half() -> RBig {
     RBig::from_parts(IBig::ONE, UBig::from(2u8))
 }
@@ -300,15 +344,21 @@ impl Carpet {
 
     /// The folded anchor's place in its cell of a level along a and b (three float32 words each), the cells from
     /// its own below which the carpet is mirrored (the face's middle line) and from which on (the cube's edge),
-    /// along each, and the level's colors. None for a level below the first.
-    pub fn level_data(n: i64, a: &IBig, b: &IBig, level: i64) -> Option<CarpetLevel> {
-        if level < Self::FIRST_LEVEL {
+    /// along each, and the level's colors. `drawn`: the level whose cells it's drawn on, itself or a finer one with cells
+    /// far bigger than the view: its edges by the anchor are as far off there, and it has no others that show. None for a
+    /// level below the first.
+    pub fn level_data(n: i64, a: &IBig, b: &IBig, level: i64, drawn: i64) -> Option<CarpetLevel> {
+        if level < Self::FIRST_LEVEL || drawn < level {
             return None;
         }
         let cell = Self::cell(n, level)?;
         let across = IBig::ONE << (level - 1) as usize;
         let (ka, ra) = cell_place(a, &cell);
         let (kb, rb) = cell_place(b, &cell);
+        let (ra, rb) = match (drawn - level) as usize {
+            0 => (ra, rb),
+            finer => (resized(&ra, finer), resized(&rb, finer)),
+        };
         let (wa, wb) = (words(&ra), words(&rb));
         Some(CarpetLevel {
             words: [wa[0], wa[1], wa[2], wb[0], wb[1], wb[2]],
@@ -399,6 +449,53 @@ impl Carpet {
         let count = above as u64 - bits.count_ones() as u64 + (level - n).max(0) as u64;
         Some((count % 2) as u8)
     }
+
+    /// Of the levels from `first` to `last`, those a view needs drawn, finest first, and the finest whose cut-out covers
+    /// it, if one does (none above that shows). Their cells are all 16 times the view's reach (2^`reach` units along a
+    /// and b from the folded anchor) or more: a line along each axis at most goes through the view, the same at every
+    /// level that has one there, and the parts of the view between them are cut out together, each with its corner of
+    /// the view. By an edge that's every level finer than the edge's own, on the same one side, however deep the view
+    /// is: of the levels that cut out the same parts the finest gives them their color, and with the next of them, where
+    /// they're an even number, their count. None for a coordinate below 0, which a folded anchor's never is.
+    pub fn needed(n: i64, a: &IBig, b: &IBig, [first, last]: [i64; 2], reach: i64) -> Option<(Vec<i64>, Option<i64>)> {
+        // (in units of 2^-fine, half the view's reach or less, where a level's cut-out half is the other's bit unset)
+        let fine = (1 - reach).max(0);
+        let (side, reach) = (IBig::ONE << (n + fine) as usize, IBig::ONE << (reach + fine) as usize);
+        let ends = |c: &IBig| {
+            let c = c << fine as usize;
+            [&c - &reach, c + &reach].map(|x| {
+                // (mirrored across the face's middle line and the cube's edge)
+                let x = x.abs();
+                let x = if x > side { &side + &side - x } else { x };
+                UBig::try_from(x.min(&side - IBig::ONE)).ok()
+            })
+        };
+        let ([a0, a1], [b0, b1]) = (ends(a), ends(b));
+        let corners = [(&a0, &b0), (&a0, &b1), (&a1, &b0), (&a1, &b1)];
+        // For each part, the levels that cut it out: bit i for level last - i
+        let all = (UBig::ONE << (last - first + 1) as usize) - UBig::ONE;
+        let mut cut = Vec::with_capacity(4);
+        for (a, b) in corners {
+            let bits = (a.as_ref()? | b.as_ref()?) >> (n - last + fine) as usize;
+            cut.push(&all ^ (bits & &all));
+        }
+        let covering = cut.iter().fold(all.clone(), |both, cut| both & cut).trailing_zeros();
+        let shown = covering.map_or(all.clone(), |i| (UBig::ONE << i) - UBig::ONE);
+        let mut kept = Vec::new();
+        for parts in 1..15 {
+            let alike = cut.iter().enumerate().fold(shown.clone(), |alike, (k, cut)| {
+                alike & if parts >> k & 1 == 1 { cut.clone() } else { &all ^ cut }
+            });
+            let Some(finest) = alike.trailing_zeros() else { continue };
+            kept.push(finest);
+            if alike.count_ones() % 2 == 0 {
+                kept.extend((&alike ^ (UBig::ONE << finest)).trailing_zeros());
+            }
+        }
+        kept.sort_unstable();
+        let level = |i: usize| last - i as i64;
+        Some((kept.into_iter().map(level).collect(), covering.map(level)))
+    }
 }
 
 // ----- the icosahedron's Sierpinski globe -----
@@ -445,9 +542,14 @@ impl Gasket {
     }
 
     /// The folded anchor's place in its triangle of a level, I, J and I + J (three float32 words each), how many
-    /// cells it is from V and the level's colors. None for a level below 0.
-    pub fn level_data(n: i64, i: &IBig, j: &IBig, level: i64) -> Option<GasketLevel> {
+    /// cells it is from V and the level's colors. `drawn`: the level whose triangles it's drawn on, as the carpet's
+    /// ([`Carpet::level_data`]). None for a level below 0.
+    pub fn level_data(n: i64, i: &IBig, j: &IBig, level: i64, drawn: i64) -> Option<GasketLevel> {
         let (cell, [(ki, ri), (kj, rj)]) = Self::level_cell(n, i, j, level)?;
+        let (ri, rj) = match usize::try_from(drawn - level).ok()? {
+            0 => (ri, rj),
+            finer => resized_pair(&ri, &rj, finer),
+        };
         let (wi, wj, ws) = (words(&ri), words(&rj), words(&(&ri + &rj)));
         Some(GasketLevel {
             words: [wi[0], wi[1], wi[2], wj[0], wj[1], wj[2], ws[0], ws[1], ws[2]],

@@ -162,7 +162,7 @@ fn plans_over_a_planet() {
     let all = vectors();
     let pyramids = &all["constants"]["pyramids"];
     let across = all["constants"]["ACROSS"].as_u64().unwrap() as usize;
-    let (mut plans, mut nones, mut on, mut covered, mut odd, mut handed) = (0, 0, 0, 0, 0, 0);
+    let (mut plans, mut nones, mut on, mut covered, mut odd, mut handed, mut full) = (0, 0, 0, 0, 0, 0, 0);
     for layout in ["cube", "ico"] {
         for case in all[layout].as_array().unwrap() {
             let at = format!("the {layout} world {}, rho {}", case["text"], float(&case["rho"]));
@@ -188,11 +188,15 @@ fn plans_over_a_planet() {
                 assert_eq!(got.first, want["first"].as_i64().unwrap(), "{at}: the first level");
                 assert_eq!(got.finest, want["finest"].as_i64().unwrap(), "{at}: the finest level");
                 assert_eq!(got.fine_from, want["fine_from"].as_i64().unwrap(), "{at}: the first fine level");
-                assert_eq!(
-                    got.levels.iter().map(|l| *l as i64).collect::<Vec<_>>(),
-                    ints(&want["levels"]),
-                    "{at}: the levels"
-                );
+                // (where more levels than a pixel walks had an edge in the view, the add-on left out the coarsest, and an
+                // edge's one side was the planet's: tests/sphere_sierpinski_plan.rs has what's drawn there)
+                let levels = ints(&want["levels"]);
+                if levels.len() < plan::MAX_LEVELS {
+                    assert_eq!(got.levels.iter().map(|l| *l as i64).collect::<Vec<_>>(), levels, "{at}: the levels");
+                } else {
+                    assert!(got.levels.iter().all(|l| *l as i64 >= got.first), "{at}: {:?}", got.levels);
+                    full += 1;
+                }
                 assert_eq!(got.base_cuts, want["base_cuts"].as_i64().unwrap(), "{at}: the base's cuts");
                 assert_eq!(got.on_planet, want["on_planet"].as_bool().unwrap(), "{at}: on the planet");
                 assert_eq!(
@@ -206,8 +210,9 @@ fn plans_over_a_planet() {
                 assert_eq!(got.buffer.len(), got.levels.len() * LEVEL_ROWS, "{at}: the level buffer's rows");
                 let heads = hex32(&want["level_heads"]);
                 for (i, level) in got.levels.iter().enumerate() {
+                    let Some(recorded) = levels.iter().position(|l| *l == *level as i64) else { continue };
                     let rows = bits32(&got.buffer[i * LEVEL_ROWS..(i + 1) * LEVEL_ROWS]);
-                    assert_eq!(rows[0..4], heads[4 * i..4 * i + 4], "{at}: level {level}'s first row");
+                    assert_eq!(rows[0..4], heads[4 * recorded..4 * recorded + 4], "{at}: level {level}'s first row");
                     let key = format!("{level} {}", i64::from(*level as i64 >= got.fine_from));
                     assert_eq!(rows[4..], hex32(&case["level_rows"][motif][&key])[..], "{at}: level {level}'s rows");
                 }
@@ -223,9 +228,9 @@ fn plans_over_a_planet() {
         }
     }
     println!(
-        "{plans} plans ({on} on the planet, {covered} covered, {odd} counted odd, {handed} drawing levels from a handoff), {nones} the add-on raises for"
+        "{plans} plans ({on} on the planet, {covered} covered, {odd} counted odd, {handed} drawing levels from a handoff, {full} as many as a pixel walks), {nones} the add-on raises for"
     );
-    assert!(plans > 400 && on > 400 && covered > 10 && odd >= 4 && handed > 200 && nones >= 90);
+    assert!(plans > 400 && on > 400 && covered > 10 && odd >= 4 && handed > 200 && nones >= 90 && full < plans / 20);
 }
 
 #[test]

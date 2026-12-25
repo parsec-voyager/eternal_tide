@@ -7,11 +7,13 @@
 
 mod common;
 
+use dashu::base::BitTest;
 use dashu::integer::IBig;
+use dashu::rational::RBig;
 use eternal_return_engine::sphere_chart::V3;
 use eternal_return_engine::sphere_ico::{self as ico, IcoPlan, IcoWorld};
 use eternal_return_engine::sphere_plan::{self as plan, Frame, Motif, Plan};
-use eternal_return_engine::sphere_sierpinski::{Carpet, Color, Gasket, LEVEL_ROWS, MOTIF};
+use eternal_return_engine::sphere_sierpinski::{Carpet, Color, Gasket, LEVEL_ROWS, MOTIF, hole_srgb};
 use eternal_return_engine::sphere_world::World;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -141,6 +143,7 @@ struct Got {
     fine_from: i64,
     first: i64,
     levels: Vec<usize>,
+    biggest: usize,
     base: Color,
     base_cuts: i64,
     on_planet: bool,
@@ -160,7 +163,11 @@ struct Got {
 /// The carpet's plan on a cube world, its levels' data checked to be the motif's own at its levels.
 fn carpet_plan(world: &mut World, camera: V3, pixel_angle: f64, clip_end: f64) -> Option<Got> {
     let got = Plan::<Carpet>::with_motif(world, camera, pixel_angle, clip_end)?;
-    let data: Vec<_> = got.levels.iter().map(|l| <Carpet as Motif<World>>::level_data(world, *l).unwrap()).collect();
+    let data: Vec<_> = got
+        .levels
+        .iter()
+        .map(|l| <Carpet as Motif<World>>::level_data(world, *l, got.biggest.max(*l)).unwrap())
+        .collect();
     assert_eq!(got.data, data, "the levels' data");
     let corner: Vec<_> = got.levels.iter().map(|l| <Carpet as Motif<World>>::corner_level_data(*l).unwrap()).collect();
     assert_eq!(got.corner_data, corner, "the levels' data from the corner");
@@ -170,6 +177,7 @@ fn carpet_plan(world: &mut World, camera: V3, pixel_angle: f64, clip_end: f64) -
         fine_from: got.fine_from,
         first: got.first,
         levels: got.levels.clone(),
+        biggest: got.biggest,
         base: got.base,
         base_cuts: got.base_cuts,
         on_planet: got.on_planet,
@@ -192,7 +200,11 @@ fn carpet_plan(world: &mut World, camera: V3, pixel_angle: f64, clip_end: f64) -
 /// The gasket's plan on an icosahedron world (as carpet_plan()).
 fn gasket_plan(world: &mut IcoWorld, camera: V3, pixel_angle: f64, clip_end: f64) -> Option<Got> {
     let got = IcoPlan::<Gasket>::with_motif(world, camera, pixel_angle, clip_end)?;
-    let data: Vec<_> = got.levels.iter().map(|l| <Gasket as Motif<IcoWorld>>::level_data(world, *l).unwrap()).collect();
+    let data: Vec<_> = got
+        .levels
+        .iter()
+        .map(|l| <Gasket as Motif<IcoWorld>>::level_data(world, *l, got.biggest.max(*l)).unwrap())
+        .collect();
     assert_eq!(got.data, data, "the levels' data");
     let corner: Vec<_> =
         got.levels.iter().map(|l| <Gasket as Motif<IcoWorld>>::corner_level_data(*l).unwrap()).collect();
@@ -203,6 +215,7 @@ fn gasket_plan(world: &mut IcoWorld, camera: V3, pixel_angle: f64, clip_end: f64
         fine_from: got.fine_from,
         first: got.first,
         levels: got.levels.clone(),
+        biggest: got.biggest,
         base: got.base,
         base_cuts: got.base_cuts,
         on_planet: got.on_planet,
@@ -260,7 +273,7 @@ fn plans_and_buffers() {
     let all = vectors();
     let colors = &all["colors"];
     let mut tally = Tally::default();
-    let (mut plans, mut nones, mut frames, mut covered, mut counted) = (0, 0, 0, 0, 0);
+    let (mut plans, mut nones, mut frames, mut covered, mut counted, mut full) = (0, 0, 0, 0, 0, 0);
     for layout in ["cube", "ico"] {
         for case in all[layout].as_array().unwrap() {
             let at = format!("the {layout} world 2^{} at {}, rho {}", case["n"], case["text"], float(&case["rho"]));
@@ -286,12 +299,16 @@ fn plans_and_buffers() {
                 assert_eq!(got.finest, want["finest"].as_i64().unwrap(), "{at}: the finest level");
                 assert_eq!(got.fine_from, want["fine_from"].as_i64().unwrap(), "{at}: the first fine level");
                 assert_eq!(got.first, want["first"].as_i64().unwrap(), "{at}: the first level");
-                assert_eq!(
-                    got.levels.iter().map(|l| *l as i64).collect::<Vec<_>>(),
-                    ints(&want["levels"]),
-                    "{at}: the levels"
-                );
-                assert_eq!(got.base_cuts, want["base_cuts"].as_i64().unwrap(), "{at}: the base's cuts");
+                // (where more levels than a pixel walks had an edge in the view, the add-on left out the coarsest and the
+                // color of an edge's one side: a_carpets_edges_keep_their_colors_however_deep() has those)
+                let levels = ints(&want["levels"]);
+                let whole = levels.len() < plan::MAX_LEVELS;
+                if whole {
+                    assert_eq!(got.levels.iter().map(|l| *l as i64).collect::<Vec<_>>(), levels, "{at}: the levels");
+                    assert_eq!(got.base_cuts, want["base_cuts"].as_i64().unwrap(), "{at}: the base's cuts");
+                } else {
+                    full += 1;
+                }
                 assert_eq!(got.on_planet, want["on_planet"].as_bool().unwrap(), "{at}: on the planet");
                 assert_eq!(
                     vec![got.newton.0 as i64, got.newton.1 as i64],
@@ -301,7 +318,7 @@ fn plans_and_buffers() {
                 assert_eq!(got.e_delta.to_vec(), ints(&want["e_delta"]), "{at}: the references' views");
                 // (the base is the motif's or a cut-out's color, to the last bit)
                 let base: Vec<u64> = want["base"].as_array().unwrap().iter().map(|x| x.as_u64().unwrap()).collect();
-                assert_eq!(got.base.map(f64::to_bits).to_vec(), base, "{at}: the base color");
+                assert!(!whole || got.base.map(f64::to_bits).to_vec() == base, "{at}: the base color");
                 covered += usize::from(got.base != Carpet::BASE);
                 counted += usize::from(got.base_cuts != 0);
                 // Floats, from the chart's and the sphere's arithmetic
@@ -321,15 +338,24 @@ fn plans_and_buffers() {
                 assert_eq!(got.buffer.len(), got.levels.len() * LEVEL_ROWS, "{at}: the level buffer's rows");
                 let heads = hex32(&want["level_heads"]);
                 for (i, level) in got.levels.iter().enumerate() {
+                    let Some(recorded) = levels.iter().position(|l| *l == *level as i64) else { continue };
                     let rows: Vec<f32> =
                         got.buffer[i * LEVEL_ROWS..(i + 1) * LEVEL_ROWS].iter().flatten().copied().collect();
                     let bits = |values: &[f32]| values.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
-                    assert_eq!(bits(&rows[0..4]), bits(&heads[4 * i..4 * i + 4]), "{at}: level {level}'s first row");
-                    assert_eq!(
-                        bits(&rows[4..16]),
-                        bits(&hex32(&case["level_rows"][level.to_string()])),
-                        "{at}: level {level}'s place"
-                    );
+                    // (a level far coarser than the finest has its steps a pixel in the add-on's rows, nothing in float32: it's
+                    // drawn on smaller cells, and an_edge_shows_however_deep() has those)
+                    if *level >= got.biggest {
+                        assert_eq!(
+                            bits(&rows[0..4]),
+                            bits(&heads[4 * recorded..4 * recorded + 4]),
+                            "{at}: level {level}'s first row"
+                        );
+                        assert_eq!(
+                            bits(&rows[4..16]),
+                            bits(&hex32(&case["level_rows"][level.to_string()])),
+                            "{at}: level {level}'s place"
+                        );
+                    }
                     let index = if layout == "cube" { *level as i64 - 1 } else { *level as i64 };
                     assert_eq!(
                         bits(&rows[16..24]),
@@ -352,15 +378,20 @@ fn plans_and_buffers() {
                     };
                     let rows = (got.rows)(&input);
                     assert_eq!(rows.len(), plan::SPHERE_ROWS.len());
-                    let flat: Vec<f32> = rows.iter().flatten().copied().collect();
-                    tally.close32("sphere rows", &at, &flat, &hex32(&frame["rows"]));
+                    let mut flat: Vec<f32> = rows.iter().flatten().copied().collect();
+                    let wanted = hex32(&frame["rows"]);
+                    for name in ["uBase", "uMotif"].iter().filter(|_| !whole) {
+                        let row = 4 * plan::SPHERE_ROWS.iter().position(|x| x == name).unwrap();
+                        flat[row..row + 4].copy_from_slice(&wanted[row..row + 4]);
+                    }
+                    tally.close32("sphere rows", &at, &flat, &wanted);
                     frames += 1;
                 }
             }
         }
     }
     println!(
-        "{plans} plans ({covered} under a coarser level's cut-out, {counted} of them counted odd), {nones} the add-on raises for, {frames} frames' rows"
+        "{plans} plans ({covered} under a coarser level's cut-out, {counted} of them counted odd), {nones} the add-on raises for, {full} with levels left out, {frames} frames' rows"
     );
     tally.report();
     // (the vectors have views under cut-outs of both counts, and plans that the add-on raises for)
@@ -446,4 +477,150 @@ fn the_carpet_fixtures_views() {
 #[test]
 fn the_gasket_fixtures_views() {
     fixture_views("sphere_gasket_shader_fixture.json");
+}
+
+/// Dives over the carpet's edges and corners, from 20 to 1,100 halvings down, at each of the edge's own levels: points
+/// all over the view have the color and the count of the finest cut-out they're in, of all the levels there are down to
+/// the finest drawn, as the shader works them out from the plan's. By an edge every finer level has an edge too, more than
+/// a pixel walks: the coarsest were left out, and from some 42 halvings below the corner's own level the ground on one
+/// side of it was the color of what's never cut out (found by the review of 25 December 2026, bug 35).
+#[test]
+fn a_carpets_edges_keep_their_colors_however_deep() {
+    // (which of the levels a level's cut-out is over a point at, a coordinate in 2^-FINE of a unit: the cut-out half of
+    // its cell has that bit unset)
+    const FINE: i64 = 40;
+    let cut = |n: i64, [x, y]: &[IBig; 2], level: i64| {
+        let bit = (n - level + FINE) as usize;
+        !x.bit(bit) && !y.bit(bit)
+    };
+    let mut full = 0;
+    for n in [20i64, 40, 42, 43, 48, 60, 100, 300, 1100] {
+        let side = IBig::ONE << n as usize;
+        // A coordinate on an edge of level s's own, the ones above it by turns; a third of the way over; the middle line;
+        // the cube's edge
+        let on = |s: i64| {
+            let half = (n - s) as usize;
+            ((&side / IBig::from(3)) >> (half + 1) << (half + 1)) + (IBig::ONE << half)
+        };
+        let places = [on(1), on(2), on(7), on(n / 2), on(n - 3), &side / IBig::from(3), IBig::ZERO, side.clone()];
+        for (a, b) in places.iter().flat_map(|a| places.iter().map(move |b| (a, b))) {
+            if *a == side && *b == side || a > b {
+                continue;
+            }
+            let mut world = World::new(n, [a.clone(), b.clone(), side.clone()], 1.0).unwrap();
+            // (a world's anchor is folded: its own a and b)
+            let [a, b] = [1, 2].map(|k| world.folded[k].clone());
+            let normal = world.normal();
+            let height = 3.0;
+            let plan = Plan::<Carpet>::with_motif(&mut world, normal.map(|x| height * x), 1.0 / 900.0, 1e5).unwrap();
+            let said = format!("{n} halvings, a {a:x} b {b:x}");
+            assert!(plan.levels.len() <= plan::MAX_LEVELS, "{said}: {} levels", plan.levels.len());
+            full += usize::from(plan.levels.len() > 40);
+            let units = (plan.extent * 2f64.powi(FINE as i32)) as i64;
+            for (i, j) in (-3..=3).flat_map(|i| (-3..=3).map(move |j| (i, j))) {
+                let last = (&side << FINE as usize) - IBig::ONE;
+                // (sevenths, none of them on an edge; mirrored across the middle line and the cube's edge)
+                let point = [(&a, 2 * i + 1), (&b, 2 * j + 1)].map(|(c, i)| {
+                    let x = (c << FINE as usize) + IBig::from(units / 7 * i + 1);
+                    let x = if x < IBig::ZERO { -x } else { x };
+                    if x > last { &last + &last - x } else { x }
+                });
+                let count = |levels: &mut dyn Iterator<Item = i64>, from: (Color, i64)| {
+                    levels
+                        .filter(|&level| cut(n, &point, level))
+                        .fold(from, |(_, cuts), level| (hole_srgb(level - 1, (cuts + 1) % 2 == 1), cuts + 1))
+                };
+                let want = count(&mut (1..=plan.finest), (Carpet::BASE, 0));
+                let got = count(&mut plan.levels.iter().map(|&level| level as i64), (plan.base, plan.base_cuts));
+                assert_eq!((got.0, got.1 % 2), (want.0, want.1 % 2), "{said}: at {i} {j} (levels {:?})", plan.levels);
+            }
+        }
+    }
+    eprintln!("{full} plans of more than 40 levels");
+}
+
+/// Dives over a cut-out's edge and its corners on both layouts, 90 to 1,100 halvings below it: its level is drawn on cells
+/// the shader's float32s can tell a pixel's steps in, and each point of the view is cut out there or not as it is on the
+/// level's own, however near the edge. (Some 100 halvings below it the steps were nothing: the whole view was on the
+/// edge, and drawn in its outline's near black; found on the way to bug 35's mend, 25 December 2026.)
+#[test]
+fn an_edge_shows_however_deep() {
+    let exact = |x: f64| RBig::try_from(x).unwrap();
+    let frac = |x: &RBig| x - RBig::from(x.floor());
+    let half = RBig::from(IBig::ONE) / RBig::from(IBig::from(2));
+    let units = |k: i64| RBig::from(IBig::ONE << k as usize);
+    let sum = |words: &[f32]| words.iter().fold(RBig::ZERO, |s, w| s + exact(f64::from(*w)));
+    let mut far = [0; 2];
+    for n in [90i64, 130, 300, 1100] {
+        let side = IBig::ONE << n as usize;
+        let on = |shift: usize, off: i64| (&side >> shift) + IBig::from(off);
+        let places = [on(1, 0), on(1, 3), on(2, 0), on(2, -3), on(4, 0), &side / IBig::from(6), &side / IBig::from(5)];
+        for (a, b) in places.iter().flat_map(|a| places.iter().map(move |b| (a, b))) {
+            // (two of a triangle's weights, its third none below 0)
+            let layouts = if a + b > side { 1 } else { 2 };
+            for (layout, count) in far.iter_mut().enumerate().take(layouts) {
+                let camera = |normal: [f64; 3]| normal.map(|x| 3.0 * x);
+                let folded;
+                let got = if layout == 0 {
+                    let mut world = World::new(n, [a.clone(), b.clone(), side.clone()], 1.0).unwrap();
+                    folded = [1, 2].map(|k| world.folded[k].clone());
+                    let camera = camera(world.normal());
+                    carpet_plan(&mut world, camera, 1.0 / 900.0, 1e5)
+                } else {
+                    let rest = &side - a - b;
+                    let mut world = IcoWorld::new(n, &([0, 1, 2], [rest, a.clone(), b.clone()]), 1.0).unwrap();
+                    folded = [1, 2].map(|k| world.folded[k].clone());
+                    let camera = camera(world.normal());
+                    gasket_plan(&mut world, camera, 1.0 / 900.0, 1e5)
+                }
+                .unwrap();
+                // A cut-out's own test, as the shader has it, of a point's place in cells along both axes
+                let cut = |[x, y]: [RBig; 2]| {
+                    if layout == 0 {
+                        return frac(&x) < half && frac(&y) < half;
+                    }
+                    let z = &x + &y;
+                    let up = z.floor() == x.floor() + y.floor();
+                    let [x, y, z] = [x, y, z].map(|x| frac(&x) < half);
+                    if up { x && y && !z } else { !x && !y && z }
+                };
+                // (and some of the levels with no edge in the view, which aren't drawn: they're what the rest is)
+                let first = got.first as usize;
+                for level in (first..got.biggest).filter(|l| got.levels.contains(l) || l % 41 == 3) {
+                    let said =
+                        format!("{n} halvings, a {a:x} b {b:x}, layout {layout}, level {level} on {}", got.biggest);
+                    let [x, y] = [&folded[0], &folded[1]];
+                    let (own, on) = (level as i64, got.biggest as i64);
+                    let words = if layout == 0 {
+                        Carpet::level_data(n, x, y, own, on).unwrap().words.to_vec()
+                    } else {
+                        Gasket::level_data(n, x, y, own, on).unwrap().words[..6].to_vec()
+                    };
+                    if let Some(i) = got.levels.iter().position(|l| *l == level) {
+                        *count += 1;
+                        let rows = &got.buffer[i * LEVEL_ROWS..(i + 1) * LEVEL_ROWS];
+                        assert!(rows[0][0].abs() > 1e-20, "{said}: a step of {:e}", rows[0][0]);
+                        assert_eq!([&rows[1][..], &rows[2][..2]].concat(), words, "{said}: its place in the buffer");
+                    }
+                    // (a unit in cells: the cube's level 1 has cells of N units, the icosahedron's level 0)
+                    let cell = |level: usize| units(n - level as i64 + i64::from(layout == 0));
+                    let (own, drawn) = (cell(level), cell(got.biggest));
+                    assert!(drawn > exact(16.0 * got.extent), "{said}: cells no bigger than the view");
+                    let place = [&words[..3], &words[3..]].map(sum);
+                    let e = got.extent * 0.7;
+                    let near = 2f64.powi(-20);
+                    for (x, y) in [-e, -3.0 - near, -3.0 + near, -near, near, 3.0 - near, 3.0 + near, e]
+                        .iter()
+                        .flat_map(|x| [-e, -3.1, -near, near, 3.1, e].map(|y| (*x, y)))
+                    {
+                        let off = [exact(x), exact(y)];
+                        let want = cut([0, 1].map(|k| (RBig::from(folded[k].clone()) + &off[k]) / &own));
+                        let shown = cut([0, 1].map(|k| &place[k] + &off[k] / &drawn));
+                        assert_eq!(shown, want, "{said}: {x} {y} off");
+                    }
+                }
+            }
+        }
+    }
+    assert!(far[0] > 40 && far[1] > 40, "{far:?} levels drawn on smaller cells");
 }
