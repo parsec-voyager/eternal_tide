@@ -378,7 +378,9 @@ void main()
                 break;
             }
             uvec3 cell = uvec3(at * ALONG);
-            uvec3 gaps = uvec3(findLSB(there >> cell));
+            // (one at a time: Blender's Metal has findLSB of a number alone)
+            uvec3 ahead = there >> cell;
+            uvec3 gaps = uvec3(findLSB(ahead.x), findLSB(ahead.y), findLSB(ahead.z));
             bool through = (gaps.x | gaps.y | gaps.z) != 0u;
             vec3 outBy = axis;
             float next = along;
