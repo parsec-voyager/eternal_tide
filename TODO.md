@@ -4,7 +4,7 @@ One list for the engine, the Godot game and the Blender add-on (`blender/`), in 
 the top is worked on first. Nothing is parked, only lower down. The order follows what would be noticed most when
 flying, and changes as interests do. Kept current as items move.
 
-Last updated: 2026-12-24.
+Last updated: 2026-12-25.
 
 Every bug says where it came from, in its item's `Origin:` line: a regression from a commit (bisected), found by a
 test or flight (there before anything saw it), or unknown, to bisect before it's worked (the user's rule, 20 December).
@@ -1286,6 +1286,22 @@ noticed. A way: past some 100 halvings by a corner the surface repeats itself, s
 out times a fixed factor, in plain floats.
 Origin: the hunt in very deep dives, 24 December 2026; there before.
 Last checked: 2026-12-24, 9cccd26.
+
+### [ ] A smooth map's floor and point below are slow by an open edge, and by a side between quads and triangles
+
+No piece there is ever regular, so each place is walked to down its own tree. Told by a test, 30 and 40 halvings down
+(a cloud machine, one thread): a first floor over an open edge of quads takes 15 s, over their corner 23 s, over a side
+between a quad and a triangle 39 s; the triangles monkey's rims 0.05 s. The point below, a dive straight onto an open
+edge's corner of five triangles or more (that monkey's vertices 47 and 302): 8 to 30 ms a tick on average, up to 350 ms;
+1 to 3 ms by its other rims, under 0.5 ms everywhere else.
+A way, for open edges: a piece on one whose corners are regular there is a polynomial like any other, with the row of
+points beyond the edge it hasn't (2b - a for quads, b + b' - a for triangles). Given to the trees as leaves
+(`supply.rs`), only the edge's uneven corners would be left without one.
+Two rarer slips of the point below, seen only in jumps no flight makes: 33 halvings down by such a corner of five, 1
+place in 30 has it 6% too far; by a corner of three triangles (that monkey's vertex 409), asked with no last one to
+start from, the search of every face can start it on a face far off, ten million times too far.
+Origin: the first is there since smooth maps with borders are; found mending the stop past 32 halvings, 25 December 2026.
+Last checked: 2026-12-25, this change on main f3504a7, in the cloud.
 
 ### [ ] The code reviews of 17 and 18 December: their findings (read-only reviewers; each to check before fixing)
 
