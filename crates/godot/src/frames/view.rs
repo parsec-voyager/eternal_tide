@@ -27,6 +27,9 @@ pub(super) const TURN_SENT: f64 = 6.0 * std::f64::consts::PI / 180.0;
 /// The same for the eye's moving, in a level's pieces' mean radius
 pub(super) const MOVE: f32 = 0.5;
 pub(super) const MOVE_SENT: f32 = 1.0;
+/// The same for the far edge of a level built out ahead (Rim), in its steps
+pub(super) const EDGE: f32 = 0.25;
+pub(super) const EDGE_SENT: f32 = 1.0;
 /// The most chunks sent again in one frame only to drop pieces that have left the view (those sent for a piece come
 /// into it are never put off)
 pub(super) const TRIMS: usize = 6;
@@ -311,6 +314,45 @@ impl Balls {
     }
 }
 
+/// How far out a level is drawn whose far edge goes with the drone (ahead::rim()): the pieces whose middles are within
+/// `far` of the point below the drone, and how far out more are sent at a time (all the level's units)
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Rim {
+    pub(crate) about: [f32; 3],
+    pub(crate) far: f32,
+    pub(crate) step: f32,
+}
+
+impl Rim {
+    /// So many steps further out
+    fn wider(self, steps: f32) -> Rim {
+        Rim { far: self.far + steps * self.step, ..self }
+    }
+
+    fn off(&self, at: &[f32]) -> f32 {
+        (0..3).map(|i| (at[i] - self.about[i]).powi(2)).sum::<f32>()
+    }
+
+    fn holds(&self, ball: &[f32; 4]) -> bool {
+        self.off(ball) <= self.far * self.far
+    }
+
+    /// Whether some of the pieces, and whether all, may be within it, whose balls this one holds
+    fn some(&self, all: &[f32; 4]) -> bool {
+        self.off(all).sqrt() - all[3] <= self.far
+    }
+
+    fn whole(&self, all: &[f32; 4]) -> bool {
+        self.off(all).sqrt() + all[3] <= self.far
+    }
+
+    /// Whether what was chosen by `last` still does for this one: nothing in this one is out of it, and it's not so much
+    /// further out that a sending would leave some
+    fn within(&self, last: &Rim) -> bool {
+        self.off(&last.about).sqrt() + self.far <= last.far && last.far <= self.wider(EDGE_SENT).far
+    }
+}
+
 /// What a choosing allowed for: the view it was made for (the level's units) and its margins. It holds while the view
 /// has turned and moved, and its own margin grown, by no more than that.
 #[derive(Clone, Copy)]
@@ -321,10 +363,12 @@ pub(super) struct Tested {
     /// The margin tested with (rad) and the widening (the level's units)
     margin: f32,
     widen: f32,
+    rim: Option<Rim>,
 }
 
 /// The view a level is seen by this frame, in its own units: the eye, the axes, the half angles, the margin the
-/// frame needs (rad) and the widening it needs (the eyes' distance from the lens's point, and the host's slack)
+/// frame needs (rad) and the widening it needs (the eyes' distance from the lens's point, and the host's slack), and how
+/// far out it's drawn (None: whole)
 #[derive(Clone, Copy)]
 pub(crate) struct Local {
     pub(crate) eye: [f32; 3],
@@ -332,6 +376,15 @@ pub(crate) struct Local {
     pub(crate) half: [f32; 2],
     pub(crate) margin: f32,
     pub(crate) widen: f32,
+    pub(crate) rim: Option<Rim>,
+}
+
+impl Local {
+    /// Every way at once: of a level drawn out to `rim`, all of it
+    pub(crate) fn everywhere(rim: Rim) -> Local {
+        let axes = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+        Local { eye: rim.about, axes, half: [1.0; 2], margin: 0.0, widen: f32::INFINITY, rim: Some(rim) }
+    }
 }
 
 /// A lens's view in the units of an object placed in the world (a level's node: its place and one scale, with its
@@ -362,6 +415,7 @@ pub(crate) fn local(lens: &Lens, placed: Transform3D, margin: f64, slack: f64) -
         half: lens.half.map(|h| h as f32),
         margin: margin as f32,
         widen: ((lens.apart + slack) / scale) as f32,
+        rim: None,
     };
     (local.eye.iter().all(|x| x.is_finite()) && local.widen.is_finite()).then_some(local)
 }
@@ -410,6 +464,14 @@ impl Chosen {
         for ((ball, must_be), may_be) in rest.iter().zip(must_rest).zip(may_rest) {
             let measured = must.measure(ball);
             (*must_be, *may_be) = (must.keeps(ball, measured), may.keeps(ball, measured));
+        }
+    }
+
+    /// Of those chosen (choose()), the ones `rim` holds: with the margins, those further than each allows let go
+    fn trim(&mut self, balls: &[[f32; 4]], rim: &Rim) {
+        let (must, may) = (rim.wider(EDGE), rim.wider(EDGE_SENT));
+        for ((ball, must_be), may_be) in balls.iter().zip(&mut self.must).zip(&mut self.may) {
+            (*must_be, *may_be) = (*must_be & must.holds(ball), *may_be & may.holds(ball));
         }
     }
 
@@ -638,6 +700,10 @@ pub(super) fn look(slot: &mut Slot, by: Look, trims: &mut usize, looked: &mut Lo
                 && 2.0 * moved + view.widen <= last.widen
                 && view.half[0] <= last.half[0]
                 && view.half[1] <= last.half[1]
+                && match (&view.rim, &last.rim) {
+                    (Some(rim), Some(last)) => rim.within(last),
+                    (rim, last) => rim.is_none() && last.is_none(),
+                }
         });
     if holds {
         return;
@@ -656,14 +722,15 @@ pub(super) fn look(slot: &mut Slot, by: Look, trims: &mut usize, looked: &mut Lo
         let waiting = slot.seen.waiting[b];
         let was_out = slot.seen.out[b];
         let all = slot.seen.balls[b].all;
-        if !must.holds(&all) {
+        let rim = view.rim.map(|rim| rim.wider(EDGE));
+        if !must.holds(&all) || rim.is_some_and(|rim| !rim.some(&all)) {
             // Nothing of it in the view: none of it drawn, and nothing sent till something is
             if waiting {
                 slot.seen.waiting[b] = false;
                 slot.seen.kept[b] = Some(Kept::none(count));
             }
             slot.seen.out[b] = true;
-        } else if must.within(&all) {
+        } else if must.within(&all) && rim.is_none_or(|rim| rim.whole(&all)) {
             if waiting || slot.seen.kept[b].is_some() {
                 send(slot, b, None, looked);
             }
@@ -672,6 +739,9 @@ pub(super) fn look(slot: &mut Slot, by: Look, trims: &mut usize, looked: &mut Lo
             // A piece at a time: whether one in the view isn't among those sent, how many are in it, and how many of
             // those sent are past even what a sending keeps (`left`)
             chosen.choose(&slot.seen.balls[b].each, &must, &may);
+            if let Some(rim) = &view.rim {
+                chosen.trim(&slot.seen.balls[b].each, rim);
+            }
             let (inside, need, left) = chosen.against(slot.seen.kept[b].as_ref());
             let sent = slot.seen.sent(b);
             if inside == 0 {
@@ -703,6 +773,7 @@ pub(super) fn look(slot: &mut Slot, by: Look, trims: &mut usize, looked: &mut Lo
         half: view.half,
         margin,
         widen: view.widen + MOVE * slot.seen.radius,
+        rim: view.rim.map(|rim| rim.wider(EDGE)),
     });
 }
 
@@ -715,7 +786,8 @@ pub(super) fn missed(slot: &Slot, view: &Local) -> usize {
         if slot.counts[b] == 0 || !slot.seen.shown[b] {
             continue;
         }
-        let held = slot.seen.balls[b].each.iter().enumerate().filter(|(_, ball)| needed.holds(ball));
+        let drawn = |ball: &[f32; 4]| view.rim.is_none_or(|rim| rim.holds(ball));
+        let held = slot.seen.balls[b].each.iter().enumerate().filter(|(_, ball)| needed.holds(ball) && drawn(ball));
         missed += match &slot.seen.kept[b] {
             _ if slot.seen.out[b] || slot.seen.waiting[b] => held.count(),
             None => 0,
@@ -816,7 +888,7 @@ pub(super) fn eye_missed(slot: &Slot, planes: &[[f64; 4]; 4]) -> (usize, usize) 
             continue;
         }
         for (i, ball) in slot.seen.balls[b].each.iter().enumerate() {
-            if !eye_reaches(planes, ball) {
+            if !eye_reaches(planes, ball) || slot.rim.is_some_and(|rim| !rim.holds(ball)) {
                 continue;
             }
             held += 1;
@@ -1142,5 +1214,31 @@ mod tests {
         let aside = Bound::new([2.0, 2.0, 2.0], [3.0, 3.0, 3.0]);
         assert_eq!(aside.middle, [1.5, 1.5, 1.5]);
         assert!(aside.bend >= 24.0);
+    }
+
+    /// A level drawn out to an edge that goes with the drone: the pieces within it, whichever way they are, none past
+    /// what a sending has over; and what was chosen holds while the drone has gone no further than that
+    #[test]
+    fn a_level_is_drawn_out_to_its_rim() {
+        let balls: Vec<[f32; 4]> = (0..200).map(|i| [0.1 * i as f32 - 10.0, 0.0, 0.0, 0.3]).collect();
+        let rim = Rim { about: [1.0, 0.0, 0.0], far: 4.0, step: 1.0 };
+        let view = Local::everywhere(rim);
+        let sides = Sides::new(view.eye, &view.axes, view.half, view.margin, view.widen);
+        let mut chosen = Chosen::default();
+        chosen.choose(&balls, &sides, &sides);
+        assert!(chosen.must.iter().chain(&chosen.may).all(|&kept| kept));
+        chosen.trim(&balls, &rim);
+        for ((ball, must), may) in balls.iter().zip(&chosen.must).zip(&chosen.may) {
+            let off = (ball[0] - 1.0).abs();
+            assert!((*must || off > 4.0 - 1e-4) && (!*must || off <= 4.25 + 1e-4), "{off}");
+            assert!((*may || off > 5.0 - 1e-4) && (!*may || off <= 5.0 + 1e-4), "{off}");
+        }
+        let last = rim.wider(EDGE);
+        let gone = |x: f32, far: f32| Rim { about: [1.0 + x, 0.0, 0.0], far, step: 1.0 };
+        assert!(gone(0.2, 4.0).within(&last) && !gone(0.3, 4.0).within(&last));
+        assert!(!gone(0.0, 4.3).within(&last) && !gone(0.0, 3.0).within(&last));
+        let all = around(&balls);
+        assert!(rim.some(&all) && !rim.whole(&all));
+        assert!(!Rim { about: [40.0, 0.0, 0.0], ..rim }.some(&all) && Rim { far: 25.0, ..rim }.whole(&all));
     }
 }

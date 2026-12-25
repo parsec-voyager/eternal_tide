@@ -38,7 +38,7 @@
 //! looks that way. With the host's View Reach on, each is then built out ahead, as far as its pieces are Piece Size
 //! (the add-on's view reach, there always on: its aim() shows of them what the camera sees, here view.rs sends that
 //! alone), under a ceiling of its own (Here::ahead_most, budget()): the frames round the drone are those without it,
-//! and in a dive too fast for the builder to do both, they alone are built (BUSY).
+//! and in a flight too fast for the builder to do both, they alone are built. Its far edge goes with the drone (ahead.rs).
 //!
 //! A level's build still waiting for the builder's thread is asked again round the newer point once the drone has gone a
 //! share of its reach (map::FRESH) from where it was asked, in place in the queue (the add-on's replace).
@@ -79,6 +79,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
 use std::time::Instant;
 
+mod ahead;
 mod builder;
 mod frames_map;
 mod gates;
@@ -267,6 +268,8 @@ struct Built {
     key: Option<Vec<String>>,
     /// The cells a cells map's level's reach was counted in (frames::eased())
     eased: Option<f64>,
+    /// Whether it was built out ahead (View Reach: ahead.rs), and so is drawn no further than its edge
+    far: bool,
 }
 
 /// The map's frames as drawn: the level objects, the boundary between the giant levels and the instanced ones, and the
@@ -350,6 +353,9 @@ pub struct Frames {
     ahead_cut: i32,
     pub unbudgeted: f64,
     pub cuts: u64,
+    /// The last tick's point below the camera and the way it looks (map units), for the stats (stands()), and when it was
+    looks: Option<(V3, V3)>,
+    ticked: Instant,
 }
 
 /// What the looks have done (Frames::look()): how many, their time (ms: all, the most, the last), the chunks sent
@@ -436,11 +442,6 @@ const CUT_MOST: i32 = 32;
 /// giant, 12 loops down (the code review of 25 December 2026). So there more is drawn than the ceiling, by half of it at the
 /// most: the far frames stay, as the user wants them, "always visible"
 const WHOLE_MOST: f64 = 0.5;
-/// Diving, levels are built out ahead only while that and the levels coming take the builder this share of its time or
-/// less: past it the levels coming would wait in line, a build's time varying some threefold
-const BUSY: f64 = 0.6;
-/// View Reach builds a level out ahead only to this many times its reach round the drone or more
-const VIEWED: f64 = 1.25;
 /// Where the budget starts a map's levels (cells, under a ceiling): what Detail 70% gave them in the headset before
 /// Piece Size (14 x 0.7), grown back from as the budget finds room
 const START_REACH: f64 = 9.8;
@@ -674,6 +675,39 @@ impl Frames {
         out
     }
 
+    /// How far from the point below the drone a level's pieces go on, along the way it looks and `turned` (rad) to its
+    /// right: what a pilot sees of its edge (cells; None: a level kept whole). 0 past the edge.
+    fn stands(&self, slot: &Slot, turned: f64) -> Option<f64> {
+        let (ground, forward) = self.looks?;
+        let built = slot.built.as_ref()?;
+        let (_, offset, scale) = built.placed.as_ref()?;
+        let p = &built.pieces;
+        let (up, cell) = (p.center.1, scale * p.scale * p.center.2);
+        let dot = |a: V3, b: V3| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        let flat = |v: V3| -> V3 {
+            let along = dot(v, up);
+            [0, 1, 2].map(|i| v[i] - along * up[i])
+        };
+        let ahead = flat(forward);
+        let length = dot(ahead, ahead).sqrt();
+        if !p.radius.is_finite() || !(length > 1e-6) {
+            return None;
+        }
+        let ahead = ahead.map(|x| x / length);
+        let right = [
+            ahead[1] * up[2] - ahead[2] * up[1],
+            ahead[2] * up[0] - ahead[0] * up[2],
+            ahead[0] * up[1] - ahead[1] * up[0],
+        ];
+        let way = [0, 1, 2].map(|i| turned.cos() * ahead[i] + turned.sin() * right[i]);
+        let to =
+            flat([0, 1, 2].map(|i| (offset[i] + scale * (p.origin[i] + p.scale * p.center.0[i]) - ground[i]) / cell));
+        let (along, away) = (dot(to, way), dot(to, to));
+        let inside = p.radius * p.radius - away + along * along;
+        let whole = if inside > 0.0 { (along + inside.sqrt()).max(0.0) } else { 0.0 };
+        Some(if slot.rim.is_some() { whole.min(slot.edge) } else { whole })
+    }
+
     /// What's drawn now (ErSurfaceMap.frames_drawn()): each instanced level shown with its posts and beams (and each
     /// kind's at each of its levels of detail, the full one first), each giant level drawn with its faces, the boundary
     /// between them, the builds' numbers, and the budget's share of the reach with the pieces there'd be without it
@@ -689,6 +723,7 @@ impl Frames {
                 let radius = if p.radius.is_finite() { p.radius.into() } else { serde_json::Value::Null };
                 // (floats as their 64 bits: the add-on's Python builds the same level again from them)
                 let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<u64>>();
+                let stands = [0.0f64, -45.0, 45.0].map(|turned| self.stands(s, turned.to_radians()));
                 let mut details: [Vec<usize>; 2] = self.bins.details.map(|d| vec![0; d]);
                 for (bin, count) in s.counts.iter().enumerate() {
                     let (kind, detail) = self.bins.of(bin);
@@ -697,6 +732,7 @@ impl Frames {
                 Some(serde_json::json!({
                     "level": level, "posts": posts, "beams": p.kinds.len() - posts, "radius": radius, "details": details,
                     "laid_off": s.laid_off,
+                    "stands": stands,
                     "world": built.text, "levels": built.levels, "foot": built.foot.map(|f| bits(&f)),
                     "corner": built.corner, "camera": built.camera.map(|c| bits(&c)), "key": built.key,
                     "origin": bits(&p.origin), "scale": p.scale.to_bits(),
@@ -838,6 +874,8 @@ impl Frames {
             ahead_cut: 0,
             unbudgeted: 0.0,
             cuts: 0,
+            looks: None,
+            ticked: Instant::now(),
         }
     }
 
@@ -934,11 +972,13 @@ impl Frames {
             }
             // The view in the level's own units (its node's: a place and one scale, with its parent's turn if any)
             let local = (lens.as_ref().filter(|_| slot.node.is_visible()))
-                .and_then(|lens| view::local(lens, slot.node.get_global_transform(), margin, slack));
+                .and_then(|lens| view::local(lens, slot.node.get_global_transform(), margin, slack))
+                .map(|local| view::Local { rim: slot.rim, ..local });
+            let everywhere = slot.rim.map(view::Local::everywhere);
             let by = match (&local, &lens) {
                 (Some(local), _) => view::Look::View(local),
                 (None, Some(_)) if !slot.node.is_visible() => view::Look::Hidden,
-                _ => view::Look::Whole,
+                _ => everywhere.as_ref().map_or(view::Look::Whole, view::Look::View),
             };
             view::look(slot, by, &mut trims, &mut looked);
             // (with every face drawn from both sides anyway, a test's, no level is given the other material for an eye
@@ -1381,6 +1421,7 @@ impl Frames {
                             camera: done.camera,
                             key: made.key,
                             eased: made.eased,
+                            far: done.far,
                         });
                         slot.failed = None;
                     }
@@ -1420,6 +1461,7 @@ impl Frames {
                 s.below
             }
         };
+        self.looks = Some((ground, here.forward));
         let velocity = motion
             .last
             .as_ref()
@@ -1492,13 +1534,30 @@ impl Frames {
         let share = self.reach_share();
         let build = build * share;
         let ahead = if viewed { build.max(ahead * CUT_STEP.powi(-self.ahead_cut)) } else { build };
-        // (a reach hardly past what stands round the drone anyway: built as without it. And diving, a level is built out
-        // ahead only while the builder has the time for it beside the levels coming (BUSY): a build that's begun is
-        // finished, and the next level waited for it)
+        // (as many levels, from the coarsest on, as the builder has the time for: ahead.rs)
         let cost = |cells: f64| motion.costs.guess("parts", cells * cells, map.cost_first);
-        let between = if rate < 0.0 { ratio.ln() * map.step as f64 / -rate } else { f64::INFINITY };
-        let in_view = ahead >= VIEWED * build && cost(build) + cost(ahead) <= BUSY * between;
-        let ahead = if in_view { ahead } else { build };
+        let room = ahead::Room {
+            ahead,
+            build,
+            margin: map.margin,
+            takes_ahead: cost(ahead),
+            takes: cost(build),
+            coming: if rate < 0.0 { -rate / (ratio.ln() * map.step as f64) } else { 0.0 },
+        };
+        let mut finite: Vec<(i64, f64, bool)> = Vec::new();
+        if viewed {
+            let far =
+                |level| self.slots.iter().any(|s| s.level == Some(level) && s.built.as_ref().is_some_and(|b| b.far));
+            let others =
+                instanced.iter().filter(|&&l| l != first && !sinking.contains(&l) && full_radius(l).is_finite());
+            finite.extend(others.map(|&level| (level, speed / size(level), far(level))));
+            finite.sort_by_key(|&(level, ..)| level);
+        }
+        let rolls = room.levels(&finite);
+        let passed = std::mem::replace(&mut self.ticked, start).elapsed().as_secs_f64().min(0.1);
+        for slot in &mut self.slots {
+            ahead::rim(slot, slot.level.and_then(|level| rolls.get(&level)), ground, speed, passed);
+        }
         let tick = due::Tick {
             h,
             q: here.camera,
@@ -1512,7 +1571,7 @@ impl Frames {
             build,
             ahead,
             first,
-            in_view,
+            in_view: false,
             wait,
             cost_cells: motion.costs.guess("parts", 1.0, map.cost_first),
             cost_whole: motion.costs.guess("parts whole", 1.0, map.cost_first),
@@ -1525,7 +1584,7 @@ impl Frames {
         let mut again = false;
         for slot in &mut self.slots {
             let (Some(level), Some(built)) = (slot.level, slot.built.as_ref()) else { continue };
-            let roams = roam(&tick, worker, level);
+            let roams = roam(map.margin, worker, rolls.get(&level));
             // (the eye's height now in the level's cells: laid out again lower than it was laid out for, or past four
             // times that, one level a tick; only where the eye's height chose anything, a cell or more up: under that a
             // piece's own reach takes it all, and a coarse level would be laid out again each halving of a dive)
@@ -1589,14 +1648,16 @@ impl Frames {
                     let (_, offset, scale) = b.placed.as_ref()?;
                     let p = &b.pieces;
                     let center = [0, 1, 2].map(|i| p.origin[i] + p.scale * p.center.0[i]);
-                    // (one built out ahead stands for one built round the drone while none are: not built again only to
-                    // be smaller)
-                    let radius =
-                        if p.radius.is_finite() && viewed && !in_view { p.radius.min(build) } else { p.radius };
+                    // (one built out ahead stands for one built round the drone where it needn't be: not built again only
+                    // to be smaller, nor while it has that round the drone)
+                    let near = p.radius.is_finite() && viewed && !rolls.contains_key(&level);
+                    let radius = if near { p.radius.min(build) } else { p.radius };
+                    let spare = if near { p.radius - radius } else { 0.0 };
                     Some(due::Built {
                         level: p.level,
                         n: b.levels,
                         radius,
+                        spare,
                         center,
                         up: p.center.1,
                         cell: p.scale * p.center.2,
@@ -1607,7 +1668,14 @@ impl Frames {
                 // (the first level's reach, the budget's share of it: none of whole)
                 let full = full_radius(level);
                 let first_radius = if level == first || full.is_infinite() { full * share } else { 0.0 };
-                Some(due::Level { level, size: size(level), early: early.get(&level).copied(), first_radius, built })
+                Some(due::Level {
+                    level,
+                    size: size(level),
+                    early: early.get(&level).copied(),
+                    first_radius,
+                    rolled: rolls.get(&level).map(|ahead| ahead.rolled),
+                    built,
+                })
             })
             .collect();
         // The builds due, the most worth first (the engine's rule, the add-on's). In a dive, the levels with nothing
@@ -1662,7 +1730,8 @@ impl Frames {
             // a map's levels asked for all at once were a line of 20, and the levels a dive came to next were built for
             // where the drone would be by the end of it)
             let line = |b: &LevelBuilder| b.asked.values().map(|&cells| cost(cells)).sum::<f64>();
-            let far = in_view && asked.level != first && asked.radius.is_finite() && asked.radius > build;
+            let roll = rolls.get(&asked.level).filter(|_| asked.radius.is_finite() && asked.radius > build);
+            let far = roll.is_some();
             if far && !replace && self.builder.as_ref().is_some_and(|b| line(b) > self.tick_mean) {
                 continue;
             }
@@ -1673,12 +1742,15 @@ impl Frames {
                 map,
                 asked.level,
                 limit,
-                roam(&tick, worker, asked.level),
+                roam(map.margin, worker, rolls.get(&asked.level)),
                 EYE_SHARE * eye_h / size(asked.level),
             );
             // A worker's build is round where the drone will be when it lands, two leads on along its flight
             // (LEAD_MOST at most): the point below there, found once a build asked
-            let ahead = if wait > 0.0 || facing > 0.0 {
+            let ahead = if let Some(roll) = roll {
+                let k = if speed > 0.0 { roll.rolled.lead * size(asked.level) / speed } else { 0.0 };
+                [0, 1, 2].map(|i| gone[i] + velocity[i] * k)
+            } else if wait > 0.0 || facing > 0.0 {
                 let k = if facing > 0.0 {
                     facing * (asked.led * size(asked.level)).min(speed * map.lead_most) / speed
                 } else {
@@ -1757,6 +1829,7 @@ impl Frames {
                         text: here.text.to_string(),
                         level: asked.level,
                         radius: asked.radius,
+                        far,
                         last,
                         wanted,
                         choice,
@@ -1781,6 +1854,7 @@ impl Frames {
                         text: here.text.to_string(),
                         level: asked.level,
                         radius: asked.radius,
+                        far,
                         last,
                         wanted,
                         choice,

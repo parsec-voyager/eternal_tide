@@ -1600,6 +1600,18 @@ frames a second in the headset with it.
 - Dives (16 heights a second, the builders 4.5 times slower): a level is built out ahead only while the builder has
   the time for it beside the levels coming, one at a time, and the frames are behind no longer than with it off (the
   smooth monkey 0.7 and 0.9 s of 15 for 1.0 to 1.3, the Penrose monkey 3.2 and 3.3 for 3.9 to 4.8).
+- A level's far edge goes with the drone (25 December, `frames/ahead.rs`). The user flew it before the two points above:
+  "the frames extended about one frame longer, but loaded in larger batches, so there was a larger percentage of the time
+  where the frames were not loaded as far visually as when it was turned off". So it was, measured frame by frame on the
+  3x3 torus: 11 cells for off's 10 along the surface and 8 for 10 diving, 10 cells at a time for 3, and nearer than off
+  35% and 68% of the time. With the two points above, 20 and 14 cells, but 12 and 8 at a time, and still nearer than off
+  1% and 6% of the time there, 11% and 26% on the flat Penrose map: a level was drawn as it was built, and built again
+  only after some nine cells of flight. Now each is built again sooner and further along the flight, and drawn out to a
+  distance that goes with the drone: in level flight what comes is a cell or so at a time, and it's nearer than off 0 to
+  3% of the time on five maps (the Penrose monkey 5%, where two flights with it off are nearer than each other 25% of the
+  time). In dives of 16 heights a second it's as without it or further, and no fewer levels stand round the drone. As
+  many pieces are in the view as before; flying level, half as much again is sent to the graphics card
+  (230 to 290 kB a frame for 150 to 190; off, 60 to 70).
 - The icosahedron Sierpinski sphere (62 to 67 frames a second in the user's flight of 18 December): at the same moment
   of that flight 115,000 triangles in 43 draw calls for the 1.1 million in 374 it had then (the arches gone, what's
   outside the view left out, a level's pieces in one chunk, the beams above), some 4 ms of the headset's GPU of the 13

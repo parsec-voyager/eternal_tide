@@ -947,10 +947,20 @@ impl Levels {
         let built = self.slots.get(&level).and_then(|s| s.as_ref()).zip(places.get(&level)).map(
             |(standing, &(offset, scale))| {
                 let (center, up, cell) = standing.center;
-                Built { level, n: standing.stand.levels, radius: standing.radius, center, up, cell, offset, scale }
+                Built {
+                    level,
+                    n: standing.stand.levels,
+                    radius: standing.radius,
+                    spare: 0.0,
+                    center,
+                    up,
+                    cell,
+                    offset,
+                    scale,
+                }
             },
         );
-        Level { level, size, early: early.get(&level).copied(), first_radius, built }
+        Level { level, size, early: early.get(&level).copied(), first_radius, rolled: None, built }
     }
 
     /// The giant levels' builds finished on the workers, taken in
