@@ -16,21 +16,16 @@ name: wheels
 
 # A change to nothing but notes, issue forms, the add-on, the game's scripts or the shell scripts builds nothing and
 # runs nothing: no test here reads those (the add-on's are addon.yml; the game's scripts are flown by game.yml; its
-# shaders are read, by crates/godot/src/util.rs' tests).
+# shaders are read, by crates/godot/src/util.rs' tests). For a pull request checks.yml calls it by the same rule.
 on:
   push:
     branches: [main]
-    paths-ignore: &unread ["**.md", "blender/**", ".github/workflows/addon.yml", ".github/workflows/addon_mac.yml",
-                           "docs/**", "**.gd", "**.gd.uid", "**.tscn", "tools/**.sh", "tools/regress_tests.txt",
-                           ".github/workflows/game.yml", ".github/workflows/mac.yml",
-                           ".github/workflows/mac_builds.yml", ".github/workflows/group.yml",
-                           ".github/ISSUE_TEMPLATE/**"]
-  # (a draft runs nothing: AGENTS.md, "Git")
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths-ignore: *unread
+    paths-ignore: ["**.md", "blender/**", ".github/workflows/addon.yml", ".github/workflows/addon_mac.yml",
+                   "docs/**", "**.gd", "**.gd.uid", "**.tscn", "tools/**.sh", "tools/regress_tests.txt",
+                   ".github/workflows/game.yml", ".github/workflows/mac.yml", ".github/workflows/mac_builds.yml",
+                   ".github/workflows/group.yml", ".github/ISSUE_TEMPLATE/**"]
   workflow_dispatch:
-  # (by release.yml for a tag, and by group.yml for several pull requests joined)
+  # (by checks.yml for a pull request, by group.yml for several joined, and by release.yml for a tag)
   workflow_call:
     inputs:
       commit:
@@ -56,7 +51,7 @@ jobs:
   wheel:
     name: ${{ matrix.platform }}
     needs: rustfmt
-    if: ${{ !cancelled() && !needs.rustfmt.outputs.passed && !github.event.pull_request.draft }}
+    if: ${{ !cancelled() && !needs.rustfmt.outputs.passed }}
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -145,7 +140,6 @@ jobs:
     # reformatting (the whole of them formatted once, 21 December 2026: the layout had drifted from it, 1,850 lines past
     # its width). The wheels are built and tested whatever it finds.
     name: rustfmt
-    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:

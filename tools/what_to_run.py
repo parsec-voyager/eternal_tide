@@ -15,11 +15,15 @@ Everything is done for a group of pull requests (tools/group.sh), by hand, and o
 files have passed in a group. By hand with tests named, those alone, on Linux and Windows.
 
 By hand, for the newest commit of a checkout: `python3 tools/what_to_run.py pull_request`.
+
+`what_to_run.py workflows` says instead which workflows a pull request's change applies to (checks.yml): those that would
+start by themselves for it on main, by the paths they name there.
 """
 import hashlib
 import json
 import math
 import os
+import re
 import subprocess
 import sys
 
@@ -39,6 +43,18 @@ def git(*command):
     return subprocess.run(["git", *command], capture_output=True, text=True, check=True).stdout
 
 
+def applies(workflow, changed):
+    """Whether a push of these files to main would start the workflow: its `paths`, of which the last that has a file
+    counts, or its `paths-ignore`."""
+    text = (tests_for.LIST.parent.parent / ".github/workflows" / workflow).read_text(encoding="utf-8")
+    ignore, patterns = re.search(r"^    paths(-ignore)?: (\[.*?\])", text, re.M | re.S).groups()
+    if ignore:
+        return any(not one_of(file, json.loads(patterns)) for file in changed)
+    last = [[pattern for pattern in json.loads(patterns) if one_of(file, [pattern.removeprefix("!")])][-1:]
+            for file in changed]
+    return any(found and not found[0].startswith("!") for found in last)
+
+
 def machines(system, parts, slow=False):
     """The machines that share a system's tests (regress.sh's PART), each as the workflow's matrix has it."""
     name = f"{system}, the slow ones" if slow else system
@@ -53,6 +69,11 @@ def parts(tests):
 
 def main():
     event, named = sys.argv[1], os.environ.get("TESTS", "").split()
+    if event == "workflows":
+        changed = git("diff", "--name-only", "--no-renames", "HEAD^1", "HEAD").splitlines()
+        for name in ("game", "wheels", "addon"):
+            print(f"{name}={'1' if applies(f'{name}.yml', changed) else ''}")
+        return
     systems, release, rust, tests, shared = ["windows-x64", "linux-x64"], "1", "1", [], []
     if named:
         release, rust, tests = "", "", named
@@ -79,4 +100,5 @@ def main():
     print("code=" + hashlib.sha256("\n".join(files).encode()).hexdigest()[:16])
 
 
-main()
+if __name__ == "__main__":
+    main()

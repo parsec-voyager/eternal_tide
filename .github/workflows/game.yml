@@ -21,16 +21,10 @@
 
 name: game
 
+# (for a pull request checks.yml calls it, when it changes one of these files)
 on:
   push:
     branches: [main]
-    paths: ["godot/**", "crates/**", "Cargo.*", "tools/*_build.sh", "tools/game_copy.sh", "tools/fetch_godot_addons.sh",
-            "tools/quest_store_check.py", "tools/regress*", "tools/godot_test.sh", "tools/*_map.py", "vectors/maps/**",
-            "docs/playing.txt", "THIRD_PARTY.txt", "tools/what_to_run.py", "tools/tests_for.py",
-            "tools/check_systems.sh", "tools/progress.sh", ".github/workflows/game.yml"]
-  pull_request:
-    # (a draft runs nothing)
-    types: [opened, synchronize, reopened, ready_for_review]
     paths: ["godot/**", "crates/**", "Cargo.*", "tools/*_build.sh", "tools/game_copy.sh", "tools/fetch_godot_addons.sh",
             "tools/quest_store_check.py", "tools/regress*", "tools/godot_test.sh", "tools/*_map.py", "vectors/maps/**",
             "docs/playing.txt", "THIRD_PARTY.txt", "tools/what_to_run.py", "tools/tests_for.py",
@@ -41,13 +35,13 @@ on:
         description: Only these of the game's tests, by name (on Linux and Windows). Empty, everything
         type: string
         default: ""
-  # (a group of pull requests, joined: group.yml)
+  # (by checks.yml for a pull request, and by group.yml for several joined)
   workflow_call:
     inputs:
       commit:
-        description: The commit to test
+        description: The commit to test, where it isn't the run's own
         type: string
-        required: true
+        default: ""
       tests: *tests
 
 # (as wheels.yml's: a pull request's new push takes the place of its run, main's runs are let finish)
@@ -68,7 +62,6 @@ env:
 jobs:
   what:
     name: what to run
-    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
