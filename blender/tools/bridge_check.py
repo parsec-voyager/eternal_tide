@@ -180,10 +180,35 @@ def checks(s):
         code, output = s.change(turn, "not allowed", "D.objects['Cube'].location.x = 60\n" + call)
         check(f"refused, nothing done: {call.splitlines()[-1]}",
               code == 3 and "left to the user" in output and s.x() == 2.0, output)
+    code, output = s.change(turn, "own step", "bpy.ops.mesh.primitive_plane_add('EXEC_DEFAULT', True)")
+    check("so is an operator's own undo step", code == 3 and "one undo step" in output, output)
     code, output = s.change(turn, "x" * 80, "pass")
     check("a name too long for an undo step is refused", code == 3 and "shorter" in output, output)
     code, output = s.change(turn, "leaves early", "import sys\nD.objects['Cube'].location.x = 3\nsys.exit()")
     check("sys.exit() ends the script, not Blender", code == 0 and s.x() == 3.0, output)
+
+    # Failures that are harder to take back: with steps of the script's own, and one that's no Exception
+    own = "getattr(bpy.ops.mesh, 'primitive_plane_add')('EXEC_DEFAULT', True)\nD.objects['Cube'].location.x += 1\n"
+    code, output = s.change(turn, "steps of its own", "D.objects['Cube'].location.x = 60\n" + own * 2 + "1 / 0")
+    after = s.user("result = [D.objects['Cube'].location.x, 'Plane' in D.objects]")
+    check("a failed change's own undo steps are taken back too",
+          code == 1 and "all of it was taken back" in output and after == [3.0, False], (output, after))
+    code, output = s.change(turn, "stopped", "D.objects['Cube'].location.x = 60\nraise KeyboardInterrupt")
+    check("a change stopped by Ctrl+C is answered, and taken back",
+          code == 1 and "KeyboardInterrupt" in output and s.x() == 3.0, output)
+
+    # Two Blenders with a file of the same name: another's folder made up here, under a process that's running
+    beside = os.path.join(s.out, "bridge", str(os.getpid()))
+    os.mkdir(beside)
+    with open(os.path.join(beside, "state.json"), "w") as file:
+        json.dump({"file": f"/copies/{FILE}", "name": FILE, "pid": os.getpid()}, file)
+    code, output = s.agent("read", "--file", FILE, "D.filepath")
+    mine = s.user("result = D.filepath")
+    check("a name two Blenders have open is refused, with both paths",
+          code == 3 and mine in output and f"/copies/{FILE}" in output, output)
+    code, output = s.agent("read", "--file", mine, "D.filepath")
+    check("and by its path it's found", code == 0 and output.strip() == mine, output)
+    shutil.rmtree(beside)
 
     # Another agent
     check("another agent waits for the turn", s.begin("Codex", "--wait", "1") is None)
@@ -251,6 +276,11 @@ result = [bpy.context.scene.frame_current, D.objects['Light'].location.x]""")
     s.user("bpy.ops.ed.undo(); bpy.ops.ed.undo()")
     code, output = s.agent("status")
     check("status shows which variation the user went back to", "> Claude: low cube" in output, output)
+    code, output = s.change(turn, "a slip", "D.objects['Cube'].location.z = 50\n1 / 0")
+    check("a failure there says which steps went with it",
+          code == 1 and "Claude: middle cube, Claude: high cube" in output, output)
+    code, output = s.agent("status")
+    check("and they've left the list", "> Claude: low cube" in output and "middle cube" not in output, output)
     s.change(turn, "wider", "D.objects['Cube'].scale.x = 2")
     after = s.user("result = [D.objects['Cube'].location.z, D.objects['Cube'].scale.x]")
     steps = s.steps()
