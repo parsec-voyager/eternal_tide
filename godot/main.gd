@@ -1,9 +1,9 @@
 extends Node3D
 ## The prototype's scene: the map (ErSurfaceMap: the Rust engine's floor, ErScene: a Blender scene of objects, or
 ## ErEarth: the Earth's 3D tiles, a map named *.earth.json, ErMandelbrot: a Mandelbrot floor, *.mandelbrot.json, ErSphere:
-## a sphere map, *.sphere.json, ErFractal: an endless fractal, *.fractal.json, ErMarch: a solid fractal drawn by
-## marching rays, *.march.json, ErRooms: endless mirrored rooms, *.rooms.json, or ErCopies: a map made of copies of
-## itself, *.copies.json), a
+## a sphere map, *.sphere.json, ErMarch: a solid fractal drawn by marching rays, *.march.json, ErRooms: endless mirrored
+## rooms, *.rooms.json, or ErCopies: a map made of copies of itself, *.copies.json, or *.fractal.json, an older file of
+## the Sierpinski tetrahedron or the Cantor cubes), a
 ## camera flown about it (fly.gd), a sun, the scene's sky (sky.gdshader: its fog color, the sun's disc and glow) and
 ## fog (fog.gdshaderinc: Blender's Rendered fog, each material's own), a readout (the map, the controller and its axes as Godot reads them, and
 ## the floor's stats), and the drone's HUD (hud.gd: the add-on's ring, gimbals, horizon, velocity marker and readouts,
@@ -635,7 +635,7 @@ func load_map(path: String) -> void:
 
 ## The class of the map at path, by its file's name
 func kind_of(path: String) -> String:
-	return "ErScene" if path.ends_with(".scene.json") else "ErEarth" if path.ends_with(".earth.json") else "ErMandelbrot" if path.ends_with(".mandelbrot.json") else "ErSphere" if path.ends_with(".sphere.json") else "ErFractal" if path.ends_with(".fractal.json") else "ErMarch" if path.ends_with(".march.json") else "ErRooms" if path.ends_with(".rooms.json") else "ErCopies" if path.ends_with(".copies.json") else "ErSurfaceMap"
+	return "ErScene" if path.ends_with(".scene.json") else "ErEarth" if path.ends_with(".earth.json") else "ErMandelbrot" if path.ends_with(".mandelbrot.json") else "ErSphere" if path.ends_with(".sphere.json") else "ErMarch" if path.ends_with(".march.json") else "ErRooms" if path.ends_with(".rooms.json") else "ErCopies" if path.ends_with(".copies.json") or path.ends_with(".fractal.json") else "ErSurfaceMap"
 
 
 ## The node of the map at path, its file read (beside: the map flown, where it's that one's file read again: reload.gd's)
