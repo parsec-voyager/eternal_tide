@@ -2,15 +2,23 @@
 # The push check, for every agent and the user alike (AGENTS.md, "Git" and "The to-do list"). Git runs it before a
 # push of a checkout whose core.hooksPath is this folder: this repo's.
 #
-#   - Private details: no line the pushed commits add (in any of them, not only the end result: history is public; a
-#     merge's own lines too), and none of their messages or a pushed tag's, may hold a cloud folder's full name, a
-#     Google API key, or a pattern of the checkout's own `.git/info/private_patterns` (one extended regex a line, case
-#     ignored; git doesn't track it, so the user's address is never written into a repo). Commits that can't be read
-#     are refused too. Override, only once the user has said the line may go public: `PRIVATE_CHECKED=1 git push ...`.
+#   - Private details: nothing the pushed commits add (in any of them, not only the end result: history is public; a
+#     merge's own lines too) may hold one: no line of a text file, no byte of a picture, sound, .blend or other binary
+#     (one that's packed is unpacked first), no file's name, no commit's message or a pushed tag's, and none of their
+#     authors' and committers' names and addresses. What's looked for: a cloud folder's full name, a home folder on a
+#     Mac, the usual forms of keys and tokens (KEYS below), a key's own file, and the patterns of the checkout's own
+#     `.git/info/private_patterns` (one extended regex a line, case ignored; git doesn't track it, so the user's address
+#     is never written into a repo). An author's or committer's address has to be one that gets no mail (GitHub's and
+#     Anthropic's noreply ones). What can't be read or looked for, a commit, a packed file or a pattern that is no regex,
+#     is refused too, never taken for clean. Override, only once the user has said the line may go public:
+#     `PRIVATE_CHECKED=1 git push ...`.
 #   - The to-do list, for a push of main where TODO.md is: the pushed commits change TODO.md, and every item above the
 #     code-review item (the first `###` heading naming a code review, else the end of section 1) has a
 #     `Last checked: YYYY-MM-DD, <commit>: <result>` line from the last two days. Override, only once every item was
 #     rechecked and really needed no change: `TODO_CHECKED=1 git push ...`.
+#
+# What's public already is looked through for private details the same way by `tools/git-hooks/pre-push --history`: every
+# commit and tag this checkout has (fetch them all first), every find shown; it pushes nothing.
 #
 # Never `git push --no-verify`: it skips this. Install in a checkout: `git config core.hooksPath <this folder>`.
 # Tests: tools/git-hooks/test.sh.
@@ -20,7 +28,11 @@ problems=()
 ranges=()
 tags=()
 main_tip=""
-while read -r local_ref local_sha remote_ref remote_sha; do
+integer most=5  # how many finds are shown
+if [[ $1 == --history ]]; then
+  most=1000 ranges=(--all)
+  tags=(${(f)"$(git for-each-ref --format='%(objecttype) %(objectname)' refs/tags | sed -n 's/^tag //p')"})
+else while read -r local_ref local_sha remote_ref remote_sha; do
   [[ $local_sha == $zero ]] && continue  # a deletion
   if [[ $remote_sha != $zero ]] && git cat-file -e $remote_sha 2>/dev/null; then
     ranges+=("$remote_sha..$local_sha")
@@ -29,13 +41,22 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   fi
   [[ $(git cat-file -t $local_sha) == tag ]] && tags+=($local_sha)
   [[ $remote_ref == refs/heads/main ]] && main_tip=$local_sha main_range=$ranges[-1]
-done
+done; fi
 (( $#ranges )) || exit 0
 
-# Every line the pushed commits add, as `<commit> <file>: <line>`, and every line of their messages and the pushed
-# tags', as `<commit> message: <line>`; fails if git does. In a merge (-c), a line counts if no parent has it: one plus
-# for each parent (its hunks' headers have one @ more than it has parents). A line that came from a parent is that
-# parent's, in the push itself or on the remote already.
+# Keys and tokens by their usual forms: Google's, GitHub's, Anthropic's and OpenAI's, Amazon's, Slack's, Meta's, a web
+# token of anyone's (Cesium's and Mapbox's are), and a private key's first line
+KEYS='AIza[0-9A-Za-z_-]{35}|gh[pousr]_[0-9A-Za-z]{36}|github_pat_[0-9A-Za-z_]{36}|sk-(ant|proj)-[0-9A-Za-z_-]{20}'
+KEYS+='|sk-[0-9A-Za-z]{40}|AKIA[0-9A-Z]{16}|xox[abeoprs]-[0-9A-Za-z-]{20}|OC\|[0-9]{10,}\|[0-9a-f]{20}'
+KEYS+='|eyJ[0-9A-Za-z_-]{16,}\.eyJ[0-9A-Za-z_-]{16}|-----BEGIN [A-Z ]*PRIVATE KEY'
+# A key's own file, by its name (the start of a line is the `<commit> name: `)
+KEYS+='|^[0-9a-f]+ name: .*\.(keystore|jks|p12|pfx|p8|pem|mobileprovision)$'
+
+# Every line the pushed commits add, as `<commit> <file>: <line>`, the names of the files they change, as `<commit> name:
+# <file>`, who made them, as `<commit> by: <name> <address>`, and every line of their messages and the pushed tags', as
+# `<commit> message: <line>`; fails if git does. In a merge (-c), a line counts if no parent has it: one plus for each
+# parent (its hunks' headers have one @ more than it has parents). A line that came from a parent is that parent's, in
+# the push itself or on the remote already.
 added() {
   setopt local_options pipe_fail
   local range tag
@@ -47,23 +68,95 @@ added() {
       /^@@/{header = 0; parents = length($1) - 1; pluses = substr("++++++++++++++++", 1, parents); next}
       header {if (/^\+\+\+ /) f = substr($0, 7); next}
       substr($0, 1, parents) == pluses {print c " " f ": " substr($0, parents + 1)}' || return 1
+    git -c core.quotePath=false log -c --name-only --format='commit %h' ${=range} |
+      awk '/^commit [0-9a-f]+$/{c = $2; next} NF {print c " name: " $0}' || return 1
+    git log --format='%h by: %an <%ae>%n%h by: %cn <%ce>' ${=range} | sort -u || return 1
     git log --format='commit %h%n%w(0,1,1)%B' ${=range} |
       awk '/^commit /{c = $2; next} {print c " message: " substr($0, 2)}' || return 1
   done
   for tag in $tags; do
-    git cat-file tag $tag | awk -v c=${tag[1,7]} 'body {print c " message: " $0} /^$/{body = 1}' || return 1
+    git cat-file tag $tag | awk -v c=${tag[1,7]} '
+      body {print c " message: " $0} /^tagger /{print c " by: " substr($0, 8)} /^$/{body = 1}' || return 1
   done
 }
 
+# The binary files the pushed commits add or change, as `<commit> <file's name> <its blob>` (tabs between)
+binaries() {
+  setopt local_options pipe_fail
+  local range commit file blob
+  for range in $ranges; do
+    git -c core.quotePath=false log -c --no-renames --diff-filter=d --numstat --format='commit %h' ${=range} |
+      awk -F '\t' '/^commit [0-9a-f]+$/{c = substr($0, 8); next} $1 == "-" && $2 == "-" {print c "\t" $3}' |
+      while IFS=$'\t' read -r commit file; do
+        blob=$(git rev-parse --verify -q "$commit:$file") || return 1
+        print -r -- "$commit"$'\t'"$file"$'\t'"$blob"
+      done || return 1
+  done
+}
+
+# A binary file's bytes, unpacked if it's a packed one (a .blend is saved packed by zstd): fails if it can't be
+unpacked() {
+  case $(git cat-file blob $1 | head -c 4 | od -An -tx1 | tr -d ' \n') in
+    1f8b*) git cat-file blob $1 | gzip -dc ;;
+    28b52ffd) git cat-file blob $1 | zstd -dcq ;;
+    504b0304)  # (unzip reads no pipe)
+      local archive=$(mktemp) && git cat-file blob $1 > $archive && unzip -p $archive
+      local rc=$?; rm -f $archive; return $rc ;;
+    *) git cat-file blob $1 ;;
+  esac
+}
+
 if [[ -z $PRIVATE_CHECKED ]]; then
-  pattern='ProtonDrive-[^*/"[ ]*@|AIza[0-9A-Za-z_-]{35}'  # a folder named by its account's address, not by a pattern
+  asked="Take it out of those commits (a cloud folder is found by pattern, ProtonDrive-*-folder, as the add-on's tools/make_template.py does), then push. Only if the user has said it may go public: PRIVATE_CHECKED=1 git push ..."
+  # (a folder named by its account's address, not by a pattern; a home folder of anyone's but GitHub's own Macs' and a
+  # made-up one's: only the text before the name is taken, so what's shown says whose it is)
+  pattern="ProtonDrive-[^*/\"[ ]*@"
+  homes='/Users/[0-9A-Za-z._-]+/'
+  homes_known='/Users/(runner|Shared|you|me|name|someone|user|username)/'
   local_patterns=$(git rev-parse --git-common-dir)/info/private_patterns
   if [[ -r $local_patterns ]]; then
-    for line in ${(f)"$(<$local_patterns)"}; do [[ -n $line ]] && pattern+="|$line"; done
+    integer at=0
+    for line in "${(@f)$(<$local_patterns)}"; do
+      at+=1
+      [[ -n $line ]] || continue
+      print | grep -q -i -E -- $line 2>/dev/null
+      if (( $? > 1 )); then
+        problems+=("line $at of .git/info/private_patterns is no regular expression, so nothing would be found by it: mend it (a bracket left open?)")
+      else
+        pattern+="|$line"
+      fi
+    done
+  else
+    print -u2 -r -- "(pre-push: no .git/info/private_patterns here, so the user's own details aren't looked for: AGENTS.md, \"Git\")"
   fi
-  hits=$(added) || problems+=("the commits being pushed couldn't all be read (the error is above), so they aren't known to hold no private details")
-  hits=$(print -r -- $hits | grep -i -E -- $pattern | cut -c1-160 | sort -u | head -5)
-  [[ -n $hits ]] && problems+=("the pushed commits hold private details, in lines they add or in their messages (a cloud folder's full name, an API key, or a pattern of .git/info/private_patterns):"$'\n'"$hits"$'\n'"Take them out of those commits (a cloud folder is found by pattern, ProtonDrive-*-folder, as the add-on's tools/make_template.py does), then push. Only if the user has said such a line may go public: PRIVATE_CHECKED=1 git push ...")
+  found() {  # what of the lines given holds a private detail; fails if they can't be searched
+    local lines=$(cat) hits
+    print -r -- $lines | LC_ALL=C grep -a -i -E -- $pattern; (( pipestatus[2] > 1 )) && return 1
+    print -r -- $lines | LC_ALL=C grep -a -E -- $KEYS; (( pipestatus[2] > 1 )) && return 1  # (as written: packed numbers hold AkIa...)
+    print -r -- $lines | LC_ALL=C sed -E "s#$homes_known##g" | LC_ALL=C grep -a -E -- $homes; (( pipestatus[3] > 1 )) && return 1
+    return 0
+  }
+  lines=$(added) || problems+=("the commits being pushed couldn't all be read (the error is above), so they aren't known to hold no private details")
+  hits=$(print -r -- $lines | found) || problems+=("the commits' lines couldn't be searched for private details (the error is above)")
+  hits=$(print -r -- $hits | LC_ALL=C cut -c1-160 | sort -u | head -$most)
+  [[ -n $hits ]] && problems+=("the pushed commits hold private details, in lines they add, their files' names, their messages or their authors (a cloud folder's full name, a home folder, a key or a pattern of .git/info/private_patterns):"$'\n'"$hits"$'\n'"$asked")
+  strangers=$(print -r -- $lines | LC_ALL=C grep -a -E '^[0-9a-f]+ by: ' |
+    LC_ALL=C grep -a -v -E '<([^<>@]+@users\.noreply\.github\.com|noreply@(github|anthropic)\.com)>' | cut -c1-160 | head -$most)
+  [[ -n $strangers ]] && problems+=("commits (or a tag) are signed with an address that gets mail, and a push makes it public for good:"$'\n'"$strangers"$'\n'"The repo's own identity has a noreply one (git config user.email). Make them again with it: git rebase <the commit before them> --exec 'git commit --amend --no-edit --reset-author'. Only if that address may be public: PRIVATE_CHECKED=1 git push ...")
+  listed=$(binaries) || problems+=("the binary files being pushed couldn't all be listed (the error is above), so they aren't known to hold no private details")
+  shown=()
+  for line in ${(f)listed}; do
+    parts=("${(@s:	:)line}")
+    # (each find with a little of what's round it, the bytes no terminal can show left out)
+    bytes=$(unpacked $parts[3] | LC_ALL=C tr -c '[:print:]' '\n' | LC_ALL=C grep -a -E '.{4}'; exit $pipestatus[1])
+    if (( $? )); then
+      problems+=("$parts[2] (in $parts[1]) is packed and couldn't be unpacked here (zstd, gzip or unzip missing?), so it isn't known to hold no private details")
+      continue
+    fi
+    hits=$(print -r -- $bytes | found) || problems+=("$parts[2] (in $parts[1]) couldn't be searched for private details")
+    for hit in ${(f)hits}; do shown+=("$parts[1] $parts[2]: ${hit[1,120]}"); done
+  done
+  (( $#shown )) && problems+=("binary files being pushed hold private details (a path, a name or a key saved in them):"$'\n'"${(F)shown[1,most]}"$'\n'"$asked")
 fi
 
 top=$(git rev-parse --show-toplevel)
@@ -89,7 +182,12 @@ if [[ -z $TODO_CHECKED && -n $main_tip && -f $top/TODO.md ]]; then
   [[ -n $stale ]] && problems+=("items above the code-review item not rechecked since $cutoff:"$'\n'"$stale"$'\n'"Recheck every item above the code-review item against the newest suite results: update it (its last line \`Last checked: YYYY-MM-DD, <commit>: <result>\`), or delete it if it's fixed. Commit, then push. If every item was rechecked and really needed no change: TODO_CHECKED=1 git push ...")
 fi
 
-(( $#problems )) || exit 0
-print -u2 -r -- "Push refused (tools/git-hooks/pre-push, AGENTS.md's rules):"
+if (( ! $#problems )); then
+  [[ $1 == --history ]] && print "nothing private found in $(git rev-list --all --count) commits"
+  exit 0
+fi
+refused="Push refused"
+[[ $1 == --history ]] && refused="Found in the history"
+print -u2 -r -- "$refused (tools/git-hooks/pre-push, AGENTS.md's rules):"
 for p in $problems; do print -u2 -r -- "- $p"; done
 exit 1

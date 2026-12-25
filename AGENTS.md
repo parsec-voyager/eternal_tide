@@ -107,17 +107,20 @@ engine useful for other kinds of flight too.
 - Don't bring up TODO's "Blender on the Rust engine" until the user does.
 - Don't send the user's personal details (name, email, their projects) to outside services. The repo is public:
   nothing private goes into it, in any commit or its message (history is public too). The pre-push hook refuses a
-  push whose added lines or messages hold a cloud folder's full name (it has the user's address in it: find it by
-  pattern, `ProtonDrive-*-folder`), an API key, or a pattern of the checkout's own `.git/info/private_patterns`, which
-  git doesn't track.
+  push that holds a cloud folder's full name (it has the user's address in it: find it by pattern,
+  `ProtonDrive-*-folder`), a home folder on a Mac, a key or token of the usual forms, or a pattern of the checkout's own
+  `.git/info/private_patterns`, which git doesn't track: in the lines it adds, its files' names, its messages, the
+  bytes of its binary files (a .blend, a picture), or who made its commits, whose address must be a noreply one.
+  `tools/git-hooks/pre-push --history` looks through everything the checkout has the same way, once a branch, tag or
+  repo is about to become public.
 
 ## Git
 
 - In a cloud session the checkout is fresh: no hook runs, and nothing says so. Before the first commit there: `apt-get
-  install -y -o Dpkg::Options::=--force-confold zsh < /dev/null` (the hooks are zsh scripts, and without it every commit
-  and push is refused; `apt-get update` first if it isn't found), then `git config core.hooksPath
-  "$PWD/tools/git-hooks"`. There's no `.git/info/private_patterns` there either: write one, a pattern for each personal
-  detail of the user's you've been given (their address, say). `tools/git-hooks/test.sh` tries the hooks.
+  install -y -o Dpkg::Options::=--force-confold zsh zstd < /dev/null` (the hooks are zsh scripts, and without it every
+  commit and push is refused; zstd unpacks a .blend; `apt-get update` first if they aren't found), then `git config
+  core.hooksPath "$PWD/tools/git-hooks"`. There's no `.git/info/private_patterns` there either: write one, a pattern for
+  each personal detail of the user's you've been given (their address, say). `tools/git-hooks/test.sh` tries the hooks.
 - Every change reaches `main` by a pull request, on the Mac too. Since 24 December 2026 GitHub refuses a push to
   `main`, forced or not, and its deletion, whoever asks. No approval is needed: merge once the checks have passed.
 - One fix to a pull request, its numbers in the message, so any fix can be reverted alone. A fix's message says where
