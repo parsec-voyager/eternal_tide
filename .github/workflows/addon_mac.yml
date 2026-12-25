@@ -33,13 +33,13 @@ jobs:
     env:
       BLENDER_VERSION: 5.2.2
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Blender (kept between runs)
         id: blender
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/blender.dmg
           key: blender-${{ env.BLENDER_VERSION }}-macos-arm64
