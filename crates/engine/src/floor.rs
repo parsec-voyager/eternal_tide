@@ -385,8 +385,10 @@ pub fn floor(mesh: &Mesh, chart: &Chart, world: &World, ask: &FloorAsk) -> Resul
             vec![(Some(1), -jr.clone()), (None, m - &ir - &jr), (Some(0), -ir.clone())]
         };
         for (s, (axis, at)) in sides.into_iter().enumerate() {
+            // (I + J goes up by as many as both ways' steps together)
+            let ways = if axis.is_none() { 2 } else { 1 };
             let beyond = if at < IBig::ZERO { -at.clone() } else { at.clone() };
-            if beyond > IBig::from(grid.steps) + IBig::ONE {
+            if beyond > IBig::from(ways * grid.steps) + IBig::ONE {
                 continue;
             }
             let Some(g) = mesh.across(f, s) else { continue };
