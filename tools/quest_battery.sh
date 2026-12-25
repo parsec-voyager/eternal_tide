@@ -138,5 +138,5 @@ for map in $maps; do
   done
 done
 $A shell am force-stop $P
-$A shell "run-as $P rm -rf files/test_profile_battery.json files/test_profile_battery_thumbnails"
+$A shell "run-as $P rm -rf files/test_profile_battery.json files/test_profile_battery.json.last files/test_profile_battery_thumbnails"
 say "battery done"

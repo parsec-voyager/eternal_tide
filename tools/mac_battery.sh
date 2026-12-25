@@ -162,5 +162,5 @@ PY
     errors $out/$map/pilot2_$n/log.txt "$map pilot ${flight:t:r} at twice the speed"
   done
 done
-rm -f "$HOME/Library/Application Support/Godot/app_userdata/Eternal Tide Drone Sim/test_profile_macbattery.json"
+rm -f "$HOME/Library/Application Support/Godot/app_userdata/Eternal Tide Drone Sim/test_profile_macbattery.json"{,.last}
 say "battery done"
