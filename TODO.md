@@ -1372,16 +1372,6 @@ looked at again.
 Origin: there since the point below is walked to; found by the random dives, 25 December 2026.
 Last checked: 2026-12-25, main b560d36 with the mends of that day, in the cloud, in the engine only.
 
-### [ ] A round face of more than 72 sides is cut lopsidedly
-
-A face with a corner wider than 175 degrees is cut there before it's tiled (`WIDEST`, crates/surface/src/polygons.rs),
-for corners in the middle of a straight side. A regular face of over 72 sides has only such corners: a cylinder's cap of
-128 comes out as parts of 94, 15, 10 and 7 corners, so its tiles aren't alike round its middle, and it takes longer to
-make (256 sides in Blender: 10 s in place of 8). Left whole where each corner turns by half a regular one's share or
-more, both were mended in a try; it changes how such a cap looks, so it waits for a yes.
-Origin: there since faces of five and more sides are flown; found mending Blender's freeze on them, 25 December 2026.
-Last checked: 2026-12-25, main 95f84fe, in the cloud.
-
 ### [ ] The code reviews of 17 and 18 December: their findings (read-only reviewers; each to check before fixing)
 
 Reviewed through d8b1ae8 (24 December). The next review comes due after 100 code commits since then, once these
