@@ -5,6 +5,7 @@
 
 use dashu::integer::{IBig, UBig};
 use dashu::rational::RBig;
+use eternal_return_engine::subdivide::Control;
 use eternal_return_engine::supply::Supplier;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -197,8 +198,9 @@ fn the_supplier_gives_what_the_add_on_gave() {
             let told = &case["shapes"][*theirs as usize];
             let own = &supplier.shapes()[*shape];
             assert_eq!(own.n as u64, told["n"].as_u64().unwrap(), "{name}: shape {theirs}'s vertices");
-            let control: Option<Vec<usize>> =
-                told["control"].as_array().map(|c| c.iter().map(|x| x.as_u64().unwrap() as usize).collect());
+            let control: Option<Vec<Control>> = told["control"]
+                .as_array()
+                .map(|c| c.iter().map(|x| Control::At(x.as_u64().unwrap() as usize)).collect());
             assert_eq!(own.control, control, "{name}: shape {theirs}'s control points");
             if let Some(limits) = case["limits"].get(theirs.to_string()) {
                 close(
@@ -224,9 +226,14 @@ fn the_supplier_gives_what_the_add_on_gave() {
             let leaf = if node[2].is_null() { None } else { Some((whole(&node[2]), wholes(&node[3]))) };
             let corner =
                 if node[4].is_null() { None } else { Some((node[4].as_u64().unwrap() as usize, point(&node[5]))) };
+            // (a patch as fractions: over what whole number is the supplier's own to choose)
+            let fractions = |(d, c): (IBig, Vec<IBig>)| -> Vec<RBig> {
+                c.into_iter().map(|c| RBig::from(c) / RBig::from(d.clone())).collect()
+            };
+            let (own_leaf, own_corner) = supplier.at_node(face, &down).unwrap();
             assert_eq!(
-                supplier.at_node(face, &down).unwrap(),
-                (leaf, corner),
+                (own_leaf.map(fractions), own_corner),
+                (leaf.map(fractions), corner),
                 "{name}: face {face}'s node down {down:?}"
             );
             nodes += 1;

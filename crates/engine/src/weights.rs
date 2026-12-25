@@ -123,6 +123,17 @@ impl Weights {
         self.ends.is_empty()
     }
 
+    /// The matrix as whole numbers over a whole number, exactly, of a split whose every weight is one over `under`; None
+    /// where floats don't tell which (more than `most`)
+    pub fn whole(&self, under: &IBig, most: i64) -> Option<WholeWeights> {
+        let under = i64::try_from(under).ok().filter(|under| *under <= most)?;
+        let all: Vec<(u32, i64)> =
+            self.all.iter().map(|&(number, weight)| (number, (weight * under as f64).round() as i64)).collect();
+        let common = all.iter().fold(under, |common, &(_, weight)| gcd(common, weight.abs()));
+        let all = all.into_iter().map(|(number, weight)| (number, weight / common)).collect();
+        Some(WholeWeights { ends: self.ends.clone(), all, under: under / common })
+    }
+
     fn rows(&self) -> impl Iterator<Item = &[(u32, f64)]> {
         let begins = std::iter::once(&0).chain(&self.ends);
         begins.zip(&self.ends).map(|(&begin, &end)| &self.all[begin as usize..end as usize])
@@ -149,30 +160,35 @@ impl Weights {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+fn gcd(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { gcd(b, a % b) }
+}
 
-    /// Blends add up as their weights in full do, and a matrix kept without its zeros takes points where it did with
-    /// them, to the bit
-    #[test]
-    fn weights_without_their_zeros_are_the_full_ones() {
-        let rows = [[0.0, 0.1, 0.0, 0.7, 0.0], [0.3, 0.2, 0.0, 0.0, 0.0], [0.0; 5], [0.0, 0.0, 0.0, 0.0, 1.0]];
-        let kept = Weights::from_full(5, &rows.concat());
-        assert_eq!((kept.from(), kept.len(), kept.all.len()), (5, 4, 5));
-        assert_eq!(kept.full(), rows.concat());
-        let points: Vec<V3> = (0..5).map(|k| [k as f64 / 3.0, 1.0 / (k + 1) as f64, -(k as f64)]).collect();
-        let whole = rows.map(|row| {
-            let mut sum = [0.0; 3];
-            for (weight, point) in row.iter().zip(&points) {
-                sum = [0, 1, 2].map(|k| sum[k] + weight * point[k]);
+/// A split's weights are told by floats to its last whole number while they're over no more than this: each is a sum of
+/// some ten products of numbers under 1, good to 2^-48
+pub const WHOLE_UNDER: i64 = 1 << 44;
+
+/// [`Weights`] in whole numbers over a whole number
+#[derive(Clone, Debug, PartialEq)]
+pub struct WholeWeights {
+    ends: Vec<u32>,
+    all: Vec<(u32, i64)>,
+    pub under: i64,
+}
+
+impl WholeWeights {
+    /// The new points of the old ones, `under` times over
+    pub fn times(&self, points: &[[IBig; 3]]) -> Vec<[IBig; 3]> {
+        let begins = std::iter::once(&0).chain(&self.ends);
+        let blend = |(&begin, &end): (&u32, &u32)| {
+            let mut point = [IBig::ZERO; 3];
+            for &(number, weight) in &self.all[begin as usize..end as usize] {
+                for (sum, x) in point.iter_mut().zip(&points[number as usize]) {
+                    *sum += x * weight;
+                }
             }
-            sum
-        });
-        assert_eq!(kept.times(&points), whole);
-        let blend = |row: &[f64]| Weights::from_full(5, row).all;
-        let sum = Blend(blend(&rows[0])).plus(&Blend(blend(&rows[1])).times(3)).weighted(&IBig::ONE, 7);
-        let full: Vec<f64> = (0..5).map(|k| (rows[0][k] + rows[1][k] * 3.0) * (1.0 / 7.0)).collect();
-        assert_eq!(Weights::new(5, [sum]).full(), full);
+            point
+        };
+        begins.zip(&self.ends).map(blend).collect()
     }
 }

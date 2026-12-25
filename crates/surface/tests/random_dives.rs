@@ -670,9 +670,8 @@ fn off_triangle(p: V3, a: V3, b: V3, c: V3) -> f64 {
 }
 
 /// A place to begin: a text, the point's face and place in it, and what it is. On a smooth map no more than 5 levels down
-/// by a corner with an open edge, or by a side or a corner where quads meet triangles: floors there take seconds each,
-/// and deep down such a corner's levels are chosen far too fine (TODO.md, "A smooth map's floor and point below are slow
-/// by an open edge" and "Levels far too fine by a smooth map's corner on an open edge")
+/// by a corner with an open edge, or where quads meet triangles: deep down there levels are chosen far too fine (TODO.md,
+/// "Levels far too fine by a smooth map's corner on an open edge")
 fn start(map: &Surface, dice: &mut Dice) -> (String, usize, [f64; 2], String) {
     let depth = [0, 1, 2, 5, 10, 20, 27, 33, 40, 60, 130][dice.below(11)];
     let n = IBig::from(map.k).pow(depth);
@@ -694,7 +693,7 @@ fn start(map: &Surface, dice: &mut Dice) -> (String, usize, [f64; 2], String) {
     for _ in 0..dice.below(sides) {
         (i, j) = if sides == 4 { (&n - j, i) } else { (&n - &i - &j, i) };
     }
-    if depth > 5 && matches!(map.chart(), Chart::Smooth(_)) && by_border(&map.mesh, f, [&i, &j], &n) {
+    if depth > 5 && matches!(map.chart(), Chart::Smooth(_)) && by_borders_corner(&map.mesh, f, [&i, &j], &n) {
         return start(map, dice);
     }
     let float = |x: &IBig| (x * whole(1e9) / &n).to_string().parse::<f64>().unwrap() / 1e9;
@@ -702,9 +701,8 @@ fn start(map: &Surface, dice: &mut Dice) -> (String, usize, [f64; 2], String) {
     (world_text(depth as i64, &map.mesh.key(f, &i, &j, &n)), f, uv, format!("{what}, {depth} down"))
 }
 
-/// Whether a point is within a few cells of a corner with an open edge or where quads meet triangles, or of a side
-/// between those
-fn by_border(mesh: &eternal_return_engine::mesh::Mesh, f: usize, [i, j]: [&IBig; 2], n: &IBig) -> bool {
+/// Whether a point is within a few cells of a corner with an open edge or where quads meet triangles
+fn by_borders_corner(mesh: &eternal_return_engine::mesh::Mesh, f: usize, [i, j]: [&IBig; 2], n: &IBig) -> bool {
     let few = IBig::from(8);
     let snapped = |x: &IBig| {
         if *x < few {
@@ -719,13 +717,12 @@ fn by_border(mesh: &eternal_return_engine::mesh::Mesh, f: usize, [i, j]: [&IBig;
     if mesh.sides(f) == 3 && n - &i - &j < few {
         j = n - &i;
     }
-    let corner = [&i, &j].iter().all(|x| **x == IBig::ZERO || *x == n);
-    mesh.params(&mesh.key(f, &i, &j, n), n).iter().any(|(g, a, b)| {
-        sides_at(mesh.sides(*g), a, b, n).into_iter().any(|s| match mesh.across(*g, s) {
-            None => corner,
-            Some(h) => mesh.sides(h) != mesh.sides(*g),
-        })
-    })
+    if ![&i, &j].iter().all(|x| **x == IBig::ZERO || *x == n) {
+        return false;
+    }
+    let border = |g: usize, s: usize| mesh.across(g, s).is_none_or(|h| mesh.sides(h) != mesh.sides(g));
+    let faces = mesh.params(&mesh.key(f, &i, &j, n), n);
+    faces.iter().any(|(g, a, b)| sides_at(mesh.sides(*g), a, b, n).into_iter().any(|s| border(*g, s)))
 }
 
 /// One dive, all a seed's own: why it failed, if it did
