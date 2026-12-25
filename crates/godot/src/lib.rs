@@ -13,6 +13,7 @@ mod built_levels;
 mod copies;
 mod drone;
 mod earth;
+mod first_draws;
 mod floor_view;
 mod fractal;
 mod frames;
@@ -318,6 +319,8 @@ pub struct ErSurfaceMap {
     patches: patches::Patches,
     /// A substitution map's (sub_patches.rs)
     sub_patches: sub_patches::SubPatches,
+    /// Its shaders drawn once with the first picture, so no later frame waits for their pipelines (first_draws.rs)
+    first_draws: first_draws::FirstDraws,
     patched: std::collections::BTreeSet<i64>,
     /// Finished builds in the order they finished, their meshes being uploaded, till they're handed to the floor
     uploads: std::collections::VecDeque<Pending>,
@@ -423,6 +426,7 @@ impl INode3D for ErSurfaceMap {
             built_from: BTreeMap::new(),
             patches: Default::default(),
             sub_patches: Default::default(),
+            first_draws: Default::default(),
             patched: Default::default(),
             uploads: Default::default(),
             nodes: BTreeMap::new(),
@@ -482,20 +486,20 @@ impl INode3D for ErSurfaceMap {
         self.patches = patches::Patches::new(stenciled(&material_code(&looked_floor(patches::SHADER))));
         self.sub_patches = sub_patches::SubPatches::new(stenciled(&material_code(&looked_floor(sub_patches::SHADER))));
         self.sub_patches.ahead_off = user_args().iter().any(|a| a == "--rungs-ahead=0");
-        // (the floor's own shaders compiled now, the ones its map draws with)
+        // The shaders its map draws with, compiled now and drawn once with the first picture: the built levels', and the
+        // floor's own where it has any
+        let mut shaders: Vec<Gd<Shader>> = self.shader.iter().cloned().collect();
         if patches_on() && map.rule_floor.is_some() {
-            self.sub_patches.warm();
+            shaders.extend(self.sub_patches.shaders());
         } else if patches_on() && !map.outlined.is_empty() {
-            self.patches.warm();
+            shaders.extend(self.patches.shaders());
         }
         self.drone = Drone::new(self.live.flight.as_ref().ok(), map.camera.unwrap_or([0.0, -3.0, 2.0]), 1.0);
         self.drone.set_host_clip_start(self.host_clip_start);
         self.plain.whole.node = Some(self.surface_node(&map));
         self.plain.near.node = Some(self.surface_node(&map));
-        // (the ones they're drawn with once the lens clip is pushed out: compiled now, not in that flight's frame)
-        for shader in plain::shaders(true) {
-            warmed(&shader);
-        }
+        // (the ones they're drawn with once the lens clip is pushed out)
+        shaders.extend(plain::shaders(true));
         // (named for a test's segments: tests/xr_gpu.gd's "plain surfaces hidden")
         if let (Some(whole), Some(near)) = (self.plain.whole.node.as_mut(), self.plain.near.node.as_mut()) {
             whole.set_name("PlainWhole");
@@ -503,8 +507,14 @@ impl INode3D for ErSurfaceMap {
         }
         if let Some(frames) = map.frames.as_ref() {
             let made = frames::Frames::new(frames, &mut self.base_mut(), "ErSurfaceMap");
+            shaders.extend(made.shaders().iter().cloned());
             self.frames = Some(made);
         }
+        let mut first_draws = first_draws::FirstDraws::default();
+        for shader in &shaders {
+            first_draws.add(&mut self.base_mut(), shader);
+        }
+        self.first_draws = first_draws;
         self.kept = Arc::new(Levels::default());
         workers::slow_from(&user_args());
         workers::held_from(&user_args());
@@ -531,6 +541,8 @@ impl INode3D for ErSurfaceMap {
         self.cost.asked = map::asked_tally();
         self.spent += took;
         self.ticks += 1;
+        let shown = self.base().is_visible_in_tree();
+        self.first_draws.tick(shown);
         let last = self.ticked.replace(began);
         if let (Some(last), Some(found), Some(map)) = (last, self.below.as_ref(), self.map.as_ref()) {
             let k = map.k as f64;

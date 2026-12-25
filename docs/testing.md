@@ -786,6 +786,11 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   closed it in its first frame (the node that looks at the computer first, `start.gd`, was still there, and any key
   closes its message), in the headset 2 starts of 2 -> `pressed_as_it_loads.gd`, and a key at the start of
   `flown_by_hand.gd`, so in the exported app too.
+- 12-25 the frames held for a shader's first pipeline (0.1 to 0.35 s in the user's flights of 22 December) passed in every
+  test: the headset keeps the pipelines from one run to the next, and a flight's first round isn't judged. The mend
+  passed the headset on 23 December and was then forgotten, and two new shaders (#201) put a frame of 60 ms into the
+  knot's dives on the Mac, 25 to 31 before -> `late_pipelines.gd` counts every pipeline made after a surface map's first
+  picture, however short its frame.
 - 12-25 the app was only closed with a map loaded: closed while The Forest loaded, it stayed for good with no window, 5 of
   30 times on Linux. Godot 4.7.2 never ends if work of low priority (its shaders') is still queued as it begins to close
   -> `tools/quit_check.sh`'s `busy`, which hung every time.
