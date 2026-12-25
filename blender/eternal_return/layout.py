@@ -353,6 +353,10 @@ def world_mesh(obj, depsgraph):
     import bpy
     mesh = bpy.data.meshes.new_from_object(obj.evaluated_get(depsgraph), depsgraph=depsgraph)
     mesh.transform(obj.matrix_world)
+    if obj.matrix_world.determinant() < 0.0:
+        # (Mirrored, its faces come out turned round. Blender draws such an object the right way out: a map's floor and
+        # frames stand on the side its faces look to.)
+        mesh.flip_normals()
     return mesh
 
 
