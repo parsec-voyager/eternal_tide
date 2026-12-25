@@ -1290,7 +1290,8 @@ December), the floor on or off, skipped where the step can't reach the ground (`
 level into the Matterhorn's face stops at it, at some 2.5 ms a second in the headset's busiest second. The Earth's
 lens clip made longer no longer lifts the drone (the floor by the lens at most at its rest). `fast_approach.gd`'s
 `--tilt`, `--tilt-after` and `--dive-for` fly along the ground, and a drone the ground rose over (a finer tile come in,
-meters higher in the mountains) is counted through only if kept under it.
+meters higher in the mountains) is lifted before the frame is drawn (25 December: until then it was counted through
+only if kept under it).
 The drone is a point on every map that kept it off its surface by its size (the user's, 25 December: grown big in the
 Menger sponge, it bounced from wall to wall): the solid fractals, the trees, the rooms, the sphere maps and the
 Mandelbrot floor. Nearer than a near plane its own size would cut (0.23 of its meters, 2.3 in the headset), it keeps its
@@ -1482,6 +1483,14 @@ place seen to divide by 0: a pixel right on a corner of the cube or the icosahed
 the same in the cloud's renderer. Left: the GPU's time in the headset, as after any shader change (no more work a pixel
 is expected: each guard was a `max` already).
 Origin: found mending the fog's, 22 December; there since each shader was written.
+
+### [ ] The Earth from a meter up, in the headset
+
+The Earth's drone goes on shrinking to a meter over the ground, and the view reaches the horizon whatever its size
+(docs/earth.md; 25 December). Made and tried in the cloud, over made-up ground, both eyes in a made-up headset. Left, in
+the joined session before a release: Google's Earth in the real one near the ground, that it holds 72 fps (by the count
+of tiles it should: up to a third more than before there, never more than there were from 100 m up) and that far ranges
+don't shimmer against each other.
 
 ### [ ] The Earth's scaling beyond the nearest surface
 

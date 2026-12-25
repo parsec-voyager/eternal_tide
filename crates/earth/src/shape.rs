@@ -14,7 +14,7 @@
 //! and the scale of the ground nearest it.
 
 use crate::content::BEND_SHARE;
-use crate::geo::{LOWEST, V3, across, add, cross, dot, length, sub, times, unit};
+use crate::geo::{HIGHEST, LOWEST, V3, across, add, cross, dot, length, sub, times, unit};
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Mutex, OnceLock};
@@ -581,6 +581,12 @@ impl Shape {
         let ways = self.triangles[best.1].map(|i| self.ways[i as usize]);
         let way = unit([0, 1, 2].map(|k| best.2[0] * ways[0][k] + best.2[1] * ways[1][k] + best.2[2] * ways[2][k]));
         Near { place: spot.place, way, up, height: side * far, scale: spot.scale }
+    }
+
+    /// How far from its center any of its ground is at most (the highest mountain on the most stretched ground: some 32
+    /// times its size on the shapes there are)
+    pub fn reach(&self) -> f64 {
+        self.radius + 40.0 * HIGHEST
     }
 
     /// A box around what's between heights low and high (the Earth's meters) at these ways from its center, `apart` how

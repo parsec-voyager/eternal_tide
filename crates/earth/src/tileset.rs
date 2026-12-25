@@ -102,6 +102,41 @@ const COVERED: u8 = 2;
 /// be of the view as it was: on a slow line they'd wait there for minutes)
 const NEXT: usize = 8;
 
+/// What the globe hides from a camera, in space scaled so what's under all its ground is a ball of radius 1
+/// (Globe::inside()). By a sphere under the ellipsoid at its poles instead, everything near the equator stood 21 km over
+/// it, and tiles were chosen hundreds of kilometers past the horizon.
+struct Horizon {
+    scale: V3,
+    /// The way to the camera, and how far round the ball what's on it can be seen (radians)
+    toward: V3,
+    reach: f64,
+}
+
+impl Horizon {
+    /// None for a camera inside the ball, which it hides nothing from
+    fn from(scale: V3, camera: V3) -> Option<Horizon> {
+        let c = [0, 1, 2].map(|k| camera[k] * scale[k]);
+        let far = length(c);
+        (far > 1.0).then(|| Horizon { scale, toward: times(c, 1.0 / far), reach: (1.0 / far).acos() })
+    }
+
+    /// Whether all of a volume (its center, its sphere's radius, its box's axes and half lengths) is past the horizon:
+    /// further round the ball than the camera sees to its edge and its highest point sees over it
+    fn hides(&self, center: V3, radius: f64, axes: &[V3; 3], halves: V3) -> bool {
+        let scaled = |v: V3| [0, 1, 2].map(|k| v[k] * self.scale[k]);
+        let c = scaled(center);
+        let (q, r) = (length(c).max(1e-9), radius * self.scale[0].max(self.scale[2]));
+        let up = times(c, 1.0 / q);
+        // Its highest point's distance from the ball's middle: no more than its box reaches up over its center and its
+        // sphere across (a flat tile's sphere alone is as high as the tile is wide)
+        let rise: f64 = (0..3).map(|a| dot(scaled(axes[a]), up).abs() * halves[a]).sum();
+        let top = (q + r).min((q + rise).hypot(r));
+        let angle = length(sub(up, self.toward));
+        let angle = 2.0 * (0.5 * angle).min(1.0).asin();
+        angle - (r / q).min(1.0).asin() > self.reach + (1.0 / top.max(1.0)).acos()
+    }
+}
+
 /// How a tileset loads and how much it keeps: the loader's threads, the most requests queued or in flight at once,
 /// and the bytes of tiles kept before ones not needed lately are dropped
 #[derive(Debug, Clone, Copy)]
@@ -960,10 +995,9 @@ impl Tileset {
         let moving = motion.is_some() && (speed2 > 0.0 || turning > 0.0);
         self.eye = Some(camera);
         let now = self.selections;
-        let occluder = self.globe.inside();
         let d_camera = length(camera);
         let down = times(self.globe.up_and_height(camera).0, -1.0);
-        let camera_reach = (d_camera > occluder).then(|| (occluder / d_camera).acos());
+        let horizon = self.globe.inside().and_then(|inside| Horizon::from(inside, camera));
         let (ball, margin) = (AROUND * around, (AROUND - 1.0) * around);
         // On a shape, what its inside hides instead of a horizon, from wherever the camera gets to before the next
         // selection (and each eye)
@@ -994,14 +1028,8 @@ impl Tileset {
                     let reach: f64 = (0..3).map(|a| dot(node.axes[a], n).abs() * node.halves[a]).sum();
                     dot(c, n) + p[3] >= -r.min(reach)
                 });
-                if let (true, Some(camera_reach)) = (seen, camera_reach) {
-                    // The horizon: a sphere is hidden if it's further round the planet than both its horizon and the
-                    // camera's
-                    let q = length(node.center).max(1.0);
-                    let angle = (dot(node.center, camera) / (q * d_camera)).clamp(-1.0, 1.0).acos();
-                    let spread = (r / q).min(1.0).asin();
-                    let reach = camera_reach + (occluder / (q + r).max(occluder)).min(1.0).acos();
-                    seen = angle - spread <= reach;
+                if let (true, Some(horizon)) = (seen, &horizon) {
+                    seen = !horizon.hides(node.center, r, &node.axes, node.halves);
                 }
                 // (under one that is, so is everything)
                 let mut behind = hidden[at];
@@ -1756,7 +1784,57 @@ impl Tileset {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::geo::{HIGHEST, LOWEST, RADIUS, cross};
     use std::time::Duration;
+
+    /// The horizon hides nothing that shows: of a tile it hides, no ground, down to the lowest and up to the highest the
+    /// tile has, is in line of sight. And near it, it does hide: by a ball as big as the Earth is through its poles, a
+    /// camera near the equator had tiles hundreds of kilometers past the horizon
+    #[test]
+    fn the_horizon_hides_only_what_it_hides() {
+        let mut most = 0.0f64;
+        for globe in [Globe::Ellipsoid, Globe::Sphere] {
+            for k in 0..3000 {
+                let share = |by: f64| (k as f64 * by).fract();
+                let (lat, lon) = (1.5 * (2.0 * share(0.618034) - 1.0), 6.0 * share(0.754878));
+                let camera = globe.at(lat, lon, 10f64.powf(7.0 * share(0.569840)));
+                let horizon = Horizon::from(globe.inside().unwrap(), camera).unwrap();
+                let (size, tall) = (10f64.powf(2.0 + 3.5 * share(0.819173)), HIGHEST * share(0.671044));
+                let way = std::f64::consts::TAU * share(0.549700);
+                // From nearly under the camera to twice as far as there's anything to see
+                let far = 2.0 * globe.sight(camera) * share(0.438579) / RADIUS;
+                let there = |out: f64, across: f64| {
+                    let lat_there = lat + (out * way.cos() - across * way.sin());
+                    let lon_there = lon + (out * way.sin() + across * way.cos()) / lat.cos().max(0.05);
+                    (lat_there.clamp(-1.55, 1.55), lon_there)
+                };
+                let (lat_there, lon_there) = there(far, 0.0);
+                let (up, north) = globe.up_and_north(lat_there, lon_there);
+                let halves = [size, size, 0.5 * (tall - LOWEST)];
+                let center = globe.at(lat_there, lon_there, 0.5 * (tall + LOWEST));
+                let axes = [cross(north, up), north, up];
+                if !horizon.hides(center, length(halves), &axes, halves) {
+                    let off = length(sub(center, camera));
+                    if off > length(halves) + globe.sight(camera) {
+                        most = most.max((off - length(halves)) / globe.sight(camera));
+                    }
+                    continue;
+                }
+                for corner in 0..27 {
+                    let part = |by: usize| (corner / by % 3) as f64 - 1.0;
+                    let p = (0..3).fold(center, |p, a| add(p, times(axes[a], part([1, 3, 9][a]) * halves[a])));
+                    if globe.up_and_height(p).1 < LOWEST {
+                        continue;
+                    }
+                    let line = sub(p, camera);
+                    let blocked =
+                        (1..2000).any(|s| globe.up_and_height(add(camera, times(line, s as f64 / 2000.0))).1 < LOWEST);
+                    assert!(blocked, "{globe:?} {k}: hidden, but its point {corner} shows");
+                }
+            }
+        }
+        assert!(most < 1.2, "a tile {most} times as far as anything shows isn't hidden");
+    }
 
     /// A view that turned and stopped gets a last selection with no motion left in it, though all its tiles are in: the
     /// one before was made while its motion still smeared a little, which leaves tiles too coarse

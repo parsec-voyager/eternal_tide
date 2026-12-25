@@ -6,18 +6,21 @@
 //! them fast, slow down only into the valleys, and launch off the slopes like ramps. It doesn't jump, either, as a
 //! finer tile's ground comes in or a cliff's edge goes by.
 //!
-//! The floor (floor_move()) is the lens clip's reach over the ground, which grows with the drone: over the mountains,
-//! where it's big for how near the ground is, it skims their tops further up, and on the valley's floor it comes down
-//! close. Flown into the floor at a slant, what's left of the flight is its part along it, so the drone glides along
-//! the ground, up and down slopes and along cliffs.
+//! The floor (floor_move()) is a height over the ground, the same for a drone of any size: the drone is a point, kept that
+//! far off the nearest ground whichever way it lies. It's also the least auto scale measures (least()), so the drone goes
+//! on shrinking in step all the way down, till the floor stops it. (The user's, 25 December 2026. Until then the drone
+//! stopped shrinking 10 m over the ground and fell the rest at one size, to a floor of its lens clip's reach, which
+//! grew with it: a big one beside a wall was pushed off, grew for that, and was pushed further.) Flown into the floor at a
+//! slant, what's left of the flight is its part along it, so the drone glides along the ground, up and down slopes and
+//! along cliffs.
 
 use crate::geo::{Globe, V3, across, add, dot, length, sub, times};
 use crate::tileset::Tileset;
 use std::time::Instant;
 
-/// base_height()'s least, meters (on a shape, times the ground's scale): where dives end, the drone held a floor over the
-/// valley's floor as for this height
-pub const BASE_LEAST: f64 = 10.0;
+/// How near the ground the drone may come, meters (on a shape, times the ground's scale): Settings::floor's default, and
+/// what least() is with no floor
+pub const LEAST: f64 = 1.0;
 /// follow_base(): the rings looked down from (shares of the reach), the rays on each and how many a tick, how long the
 /// level takes to ease most of the way (seconds, the time constant), and a gap after which a flight starts over
 const VALLEY_RINGS: [f64; 3] = [0.25, 0.5, 1.0];
@@ -25,9 +28,6 @@ const VALLEY_RAYS: usize = 8;
 const VALLEY_PER_TICK: usize = 1;
 const BASE_EASE: f64 = 1.0;
 const BASE_STALE: f64 = 1.0;
-/// The floor's most, a share of the drone's height over the valley level: held there, the drone is at most as far
-/// over the ground as the ground is over the valley level
-const FLOOR_MOST: f64 = 0.5;
 /// floor_move()'s passes at most, and how far within the floor counts as on it (a share of it: float64's rounding)
 const FLOOR_PASSES: usize = 4;
 const FLOOR_TOLERANCE: f64 = 1e-6;
@@ -48,7 +48,8 @@ const GROUND_SAME: f64 = 1.0e-6;
 
 /// The Earth's settings a map carries (the add-on's sphere settings): the lowest valley level, meters over the
 /// ellipsoid (the Dead Sea's shore); how far around the drone the valley level is looked for, as a share of its height
-/// over the lowest (0: the lowest everywhere); and the floor, a share of the lens clip's reach (0: none)
+/// over the lowest (0: the lowest everywhere); and the floor, how near the ground the drone may come, meters (on a shape,
+/// times the ground's scale; 0: none)
 #[derive(Debug, Clone, Copy)]
 pub struct Settings {
     pub base: f64,
@@ -58,7 +59,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { base: -430.0, valley: 2.0, floor: 1.1 }
+        Settings { base: -430.0, valley: 2.0, floor: LEAST }
     }
 }
 
@@ -274,12 +275,15 @@ impl Ground {
         self.settings.base * self.globe.scale(point)
     }
 
-    /// BASE_LEAST where a point is: a dive ends as near the buildings wherever it's made
+    /// The least height auto scale measures where a point is, meters: the floor, so the drone's size is in step with its
+    /// distance till it's there, and a dive ends as near the buildings wherever it's made. With no floor, LEAST's (the
+    /// ground is reached there, and the drone would shrink to nothing).
     pub fn least(&self, point: V3) -> f64 {
-        BASE_LEAST * self.globe.scale(point)
+        let floor = self.settings.floor;
+        (if floor > 0.0 { floor } else { LEAST }) * self.globe.scale(point)
     }
 
-    /// How far a point is over the valley level, at least BASE_LEAST meters: the height auto scale measures
+    /// How far a point is over the valley level, at least least(): the height auto scale measures
     pub fn base_height(&self, point: V3) -> f64 {
         let base = self.base.map_or_else(|| self.lowest(point), |b| b.base);
         (self.globe.up_and_height(point).1 - base).max(self.least(point))
@@ -320,7 +324,7 @@ impl Ground {
     /// ridge, and over a city it's the streets' level. Looked for at a point a tick, a round of them giving the level
     /// to ease toward over BASE_EASE seconds, so a lower valley come into reach grows the drone smoothly; dropped to
     /// the ground straight below at once, though, so flown off an edge whose lower ground wasn't in reach yet, the
-    /// drone isn't measured as under the valley level and shrunk to BASE_LEAST.
+    /// drone isn't measured as under the valley level and shrunk to least().
     pub fn follow_base(&mut self, tiles: &mut Tileset, point: V3) {
         let lowest = self.lowest(point);
         let share = self.settings.valley;
@@ -362,12 +366,9 @@ impl Ground {
         self.base = Some(Base { base, target, round_low, index, at: now });
     }
 
-    /// The floor over the tiles' ground for a drone at point, meters: the floor setting's share of how far the
-    /// drone camera's lens clip reaches (clip_reach, meters), no more than FLOOR_MOST of its height over the valley
-    /// level: auto scale grows the drone as the floor lifts it, and the floor with it, so a drone whose floor reached
-    /// its height would be lifted ever higher, never coming to rest
-    pub fn floor_of(&self, point: V3, clip_reach: f64) -> f64 {
-        (self.settings.floor.max(0.0) * clip_reach).min(FLOOR_MOST * self.base_height(point))
+    /// The floor over the tiles' ground for a drone at point, whatever its size (meters; 0: none)
+    pub fn floor_of(&self, point: V3) -> f64 {
+        if self.settings.floor > 0.0 { self.least(point) } else { 0.0 }
     }
 
     /// The move (meters) that takes a drone camera at point out of the floor over the tiles' ground, or None if it
@@ -375,8 +376,8 @@ impl Ground {
     /// plane through it, square to the way out (from under the ground, the way out through that point; straight up
     /// where none is drawn near), and the move is to the nearest place off all the passes' planes at once
     /// (next_move()). In a crease, out of one slope is into the other: pushed out of one at a time, the drone shook.
-    pub fn floor_move(&mut self, tiles: &mut Tileset, end: V3, clip_reach: f64) -> Option<V3> {
-        let floor = self.floor_of(end, clip_reach);
+    pub fn floor_move(&mut self, tiles: &mut Tileset, end: V3) -> Option<V3> {
+        let floor = self.floor_of(end);
         if floor <= 0.0 || tiles.latest().is_none() {
             return None;
         }
@@ -473,7 +474,26 @@ impl Ground {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::geo::unit;
+    use crate::geo::{ecef, unit};
+
+    /// Auto scale measures down to the floor and no lower: a drone went on at one size from 10 m over the ground down, with
+    /// its floor nearer than that (the user, 25 December 2026: "i stop scaling for half a second before bumping into the
+    /// ground as i approach"). Without a floor, down to a meter.
+    #[test]
+    fn in_step_down_to_the_floor() {
+        for (floor, least) in [(LEAST, 1.0), (3.0, 3.0), (0.0, 1.0)] {
+            let ground = Ground::new(Settings { floor, ..Settings::default() }, Globe::Ellipsoid);
+            let over = |h: f64| ground.base_height(ecef(0.7, 0.2, -430.0 + h));
+            for h in [500.0, 9.0, 4.0, 3.0, 2.0, 1.0, 0.4, -3.0f64] {
+                assert!(
+                    (over(h) - h.max(least)).abs() < 1e-6,
+                    "{h} m over the lowest, a floor of {floor}: {}",
+                    over(h)
+                );
+            }
+            assert_eq!(ground.floor_of(ecef(0.7, 0.2, 9000.0)), floor);
+        }
+    }
 
     #[test]
     fn planes() {

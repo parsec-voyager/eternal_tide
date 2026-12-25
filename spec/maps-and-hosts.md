@@ -306,7 +306,7 @@ copies' `id`s tell which piece that is. Without one of them, the flight starts o
 | `name` | text | | yes |
 | `camera` | [x, y, z] | the start, ECEF meters | yes |
 | `tiles` | text | `google`, or a tileset's URL or path (`res://`, `user://` made global) | yes |
-| `earth` | {`error`, `motion`, `scale_by`, `valley`, `floor`, `base`} | the tiles' screen-space error, whether motion counts, auto scale by `surface` or `valley`, the valley's reach, the floor, the lowest valley level (m) | no (16, true, `surface`, 2, 1.1, -430) |
+| `earth` | {`error`, `motion`, `scale_by`, `valley`, `least`, `base`} | the tiles' screen-space error, whether motion counts, auto scale by `surface` or `valley`, the valley's reach, how near the ground the drone may come (m; 0: no floor), the lowest valley level (m) | no (16, true, `surface`, 2, 1, -430) |
 | `air` | {`color`, `distance`, `extinction`, `haze_height`, `clear`, `clear_height`} | the Earth's air | no (the node's own) |
 | `kind`, `format`, flight block | | `rig.drone_scale` is in meters | |
 
@@ -316,7 +316,8 @@ tilesets for tests (`crates/earth/src/synthetic.rs`: a patch of terrain 2 degree
 Google's tiles asks for them only with `--tiles=google`: without a `--tiles=` it has none.
 
 The `earth` table becomes a settings group `earth` (`tiles_error`, `tiles_motion`, `tiles_scale_by`, `tiles_valley`,
-`tiles_floor`, `tiles_base`: `ErEarth::apply_earth`).
+`tiles_least`, `tiles_base`: `ErEarth::apply_earth`). Files written before 25 December 2026 have a `floor`, a share of
+the lens clip's reach, which isn't read any more.
 
 ### Scene of objects (`<name>.scene.json`)
 

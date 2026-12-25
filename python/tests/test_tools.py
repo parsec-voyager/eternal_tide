@@ -1,9 +1,9 @@
 """The tools' own checks tried on what they're to refuse (tools/earth_rim.py, stereo_pairs.py, png_diff.py,
 gpu_segments.py, battery_compare.py, record_reference_features.py, game_copy.sh): made-up pictures, a made-up Blender
 and a made-up library, so neither ffmpeg, Blender nor a headset is needed. The game's tests as tests_for.py chooses them
-for a change, and the workflows as what_to_run.py does. And THIRD_PARTY.txt
-(tools/third_party.py) held to Cargo.lock, the game's shaders to what a Mac takes, and every crate with tests to being
-one whose tests are run. Run: python -I python/tests/test_tools.py"""
+for a change, and the workflows as what_to_run.py does. And THIRD_PARTY.txt (tools/third_party.py) held to Cargo.lock,
+the game's shaders to what a Mac takes and to names of their own, and every crate with tests to being one whose tests
+are run. Run: python -I python/tests/test_tools.py"""
 import contextlib
 import io
 import json
@@ -240,6 +240,27 @@ def test_varyings():
     assert not over, f"more than the 13 varyings the headset has room for: {over}"
 
 
+def test_shader_names():
+    # A name of the game's global uniforms (project.godot) given to anything else in a shader that has both: Godot takes
+    # it, and puts the uniform there too in what it makes of it, which then doesn't compile. The Earth on a shape had its
+    # ground black or not there at all, its air's er_far being a length (25 December 2026)
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+    with open(os.path.join(root, "godot", "project.godot"), encoding="utf-8") as f:
+        names = re.findall(r"^(\w+)=\{", f.read().split("[shader_globals]")[1].split("\n[")[0], re.M)
+    assert len(names) > 15, names
+    own = re.compile(r"^(?!\s*(?://|global\b)).*\b(?:bool|int|uint|float|[biu]?vec[234]|mat[234])\s+(%s)\b" % "|".join(names),
+                     re.M)
+    folders = ["godot", os.path.join("crates", "godot", "src")]
+    files = [os.path.join(root, folder, name) for folder in folders for name in os.listdir(os.path.join(root, folder))
+             if name.endswith((".gdshader", ".gdshaderinc", ".rs"))]
+    taken = {}
+    for path in files:
+        with open(path, encoding="utf-8") as f:
+            if found := own.findall(f.read()):
+                taken[os.path.basename(path)] = found
+    assert not taken, f"a global uniform's name (project.godot) used for something else: {taken}"
+
+
 def test_tests_for():
     def chosen(*files):
         return set(tests_for.chosen(files, tests_for.LIST.read_text(encoding="utf-8")))
@@ -357,6 +378,7 @@ def test_every_crates_tests_run():
 
 if __name__ == "__main__":
     test_varyings()
+    test_shader_names()
     test_tests_for()
     test_named()
     test_what_applies()

@@ -714,7 +714,7 @@ def test_earth():
             assert all(abs(c - w / 255) < 0.02 for c, w in zip(color, (198, 101, 50, 255) * 64)), list(color[:4])
         # (the flat tile over the round Earth: 5 cm off its height a kilometer out, none in its middle)
         ground = _native.EarthGround()
-        ground.set(-430.0, 0.0, 1.1)
+        ground.set(-430.0, 0.0, 5.5)
         point = views["near"][0]
         assert abs(ground.height(tiles, point) - 500.0) < 0.01 and ground.height(tiles, (EARTH, 9e4, 0.0)) is None
         assert ground.measured() is None and abs(ground.distance(tiles, point) - 500.0) < 0.01
@@ -723,16 +723,16 @@ def test_earth():
         assert abs(ground.base_height(point) - 1050.0) < 0.01
         # With a valley to look for, the level is the lowest ground round it
         valley = _native.EarthGround()
-        valley.set(-430.0, 0.5, 1.1)
+        valley.set(-430.0, 0.5, 5.5)
         valley.follow_base(tiles, point)
         assert abs(valley.base_height(point) - 500.0) < 0.1
         hit = tiles.step_meets_ground(point, (EARTH - 380.0, 7.0, 3.0))
         assert abs(hit - 500.0) < 0.01 and tiles.step_meets_ground(point, (EARTH + 130.0, 7.0, 3.0)) is None
         low = (EARTH + 121.0, 7.0, 3.0)
-        assert abs(ground.floor_of(low, 5.0) - 5.5) < 1e-9
-        move = ground.floor_move(tiles, low, 5.0)
+        assert abs(ground.floor_of(low) - 5.5) < 1e-9 and abs(ground.least(low) - 5.5) < 1e-9
+        move = ground.floor_move(tiles, low)
         assert abs(move[0] - 4.5) < 0.01 and max(abs(move[1]), abs(move[2])) < 0.01, move
-        assert ground.floor_move(tiles, point, 5.0) is None
+        assert ground.floor_move(tiles, point) is None
         # The far view the drone's: the ground is the coarse tile's
         for name, (camera, drone, around) in views.items():
             tiles.select(name, camera, down, planes, 500.0, 16.0, not drone, around, False)

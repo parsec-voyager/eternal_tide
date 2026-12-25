@@ -130,3 +130,9 @@ er_air_color={
 "type": "vec3",
 "value": Vector3(0.114, 0.352, 0.913)
 }
+
+; The depth of the Earth's tiles past the far plane (far.gdshaderinc), set by ErEarth every frame
+er_far_depth={
+"type": "vec3",
+"value": Vector3(1e+30, 0, 0)
+}
