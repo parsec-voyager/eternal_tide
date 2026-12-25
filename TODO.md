@@ -1363,22 +1363,6 @@ only a dive onto that very corner comes there. The random dives begin no deeper 
 Origin: there since smooth maps with borders are; found by the random dives, 25 December 2026.
 Last checked: 2026-12-25, main 1cdb96c, in the cloud, in the engine only.
 
-### [ ] The point below too far, high over a map
-
-On smooth maps, within some six levels of the top, where the drone is about as high as the surface curves, once in a
-thousand random dives it's too far: mostly 1.02 to 1.6 times as far as the nearest, once 4.5 (over an icosahedron
-squashed flat, 0.69 for 0.15), so the drone flies too big and too fast there. The walk from face to face goes across one
-side at a time and not back, and a face that only shares a corner is looked at only from right on it. On flat maps every
-face round is looked at (`below.rs` `round_about()`). The same on smooth ones, in the top levels only, where a place is
-worked out in floats, would do; what it adds to a frame there is to be measured first.
-On flat maps, in the top two levels, it's rarer (twice in 24,000): another of the map's folds may be nearer than the one
-the walk from the anchor's point comes to, 0.83 for the 1.26 told, till a loop puts the anchor nearer or the drone has
-been over that fold. The search of every face finds it, and is made only when the anchor is far off (`WALK_REACH`): made
-each time in those levels it would take some 0.05 ms, and the answers recorded from the old add-on would have to be
-looked at again.
-Origin: there since the point below is walked to; found by the random dives, 25 December 2026.
-Last checked: 2026-12-25, main b560d36 with the mends of that day, in the cloud, in the engine only.
-
 ### [ ] The Knot's fast dives end with some 8% more memory than in 0.34.1
 
 On the user's Mac, four flights each by turns, at the dive's end: 1,177, 1,086, 1,320 and 1,273 MB with core 0.35.0

@@ -256,6 +256,9 @@ const BACK_STEPS: usize = 3;
 /// A point of the surface has the target straight over it, for a search by a face's corner to end there, if the way to
 /// the target goes along the surface by less than this share of itself (its height then right to one part in 2 million)
 const STRAIGHT_OVER: f64 = 1e-3;
+/// A face's two ways at a point are one line where the square of the sine between them is no more than this (some 6
+/// degrees)
+const LINED: f64 = 1e-2;
 /// A target no further to the side of a point's normal than this share of its distance is straight over it (its
 /// distance is then the surface's to 5e-5 of itself)
 const STRAIGHT: f64 = 1e-2;
@@ -602,8 +605,8 @@ impl Smooth {
         Ok(Some((halvings, away < cell)))
     }
 
-    /// The ways along the face's open sides (no face beyond) a point is on and a step from it goes out past
-    fn open_sides(&self, face: usize, (u, v): (f64, f64), (du, dv): (f64, f64)) -> Vec<(f64, f64)> {
+    /// The ways along the face's open sides (no face beyond) a point is on, those a step from it goes out past or `all`
+    fn open_sides(&self, face: usize, (u, v): (f64, f64), (du, dv): (f64, f64), all: bool) -> Vec<(f64, f64)> {
         if !self.border {
             return Vec::new();
         }
@@ -615,7 +618,8 @@ impl Smooth {
             Kind::Triangle => vec![(v, -dv, (1.0, 0.0)), (1.0 - u - v, du + dv, (-1.0, 1.0)), (u, -du, (0.0, 1.0))],
         };
         let open = self.sides.beyond[face].iter().map(|&beyond| beyond < 0);
-        let held = sides.into_iter().zip(open).filter(|&((off, out, _), open)| open && off <= 1e-15 && out > 0.0);
+        let on = |(off, out): (f64, f64)| off <= 1e-15 && (all || out > 0.0);
+        let held = sides.into_iter().zip(open).filter(|&((off, out, _), open)| open && on((off, out)));
         held.map(|((_, _, way), _)| way).collect()
     }
 
@@ -771,10 +775,12 @@ impl Smooth {
                     let (g11, g12, g22) = (dot3(ju, ju), dot3(ju, jv), dot3(jv, jv));
                     let (c1, c2) = (dot3(ju, e), dot3(jv, e));
                     let det = g11 * g22 - g12 * g12;
-                    if !(det > 1e-300) {
+                    let none = !(det > 1e-300);
+                    if none && !(self.vertex_fix && self.border) {
                         break;
                     }
-                    let (du, dv) = (-(g22 * c1 - g12 * c2) / det, -(g11 * c2 - g12 * c1) / det);
+                    let newton = (-(g22 * c1 - g12 * c2) / det, -(g11 * c2 - g12 * c1) / det);
+                    let (du, dv) = if none { (0.0, 0.0) } else { newton };
                     // A step is taken only if it brings the surface no further from the target, halved till it does (where
                     // the derivatives are a stand-in, by an extraordinary vertex, a whole step went far off the surface and
                     // was kept: the smooth Darb torus's point below 5e5 units for 3, 9 December 2026; checked only from the
@@ -786,9 +792,12 @@ impl Smooth {
                         // (held at an open edge the step goes out past, it goes along the edge: brought back to the
                         // nearest parameters on it, as below, it ended far short of the nearest point there, where the
                         // face's two ways aren't square to each other: heights up to 4 times too much off the rim of an
-                        // open mesh, 25 December 2026)
+                        // open mesh, 25 December 2026. Where its two ways are one line, by a corner the open edge runs
+                        // straight on through, no step tells which way along it to go: both are tried, and taken if
+                        // that brings it nearer. It ended on the corner, up to a tenth too far, 26 December 2026)
+                        let lined = none || det <= LINED * g11 * g22;
                         let mut least = here * (1.0 + 1e-12);
-                        for way in self.open_sides(face, (s, t), (du, dv)) {
+                        for way in self.open_sides(face, (s, t), (du, dv), lined) {
                             let along = [0, 1, 2].map(|k| way.0 * ju[k] + way.1 * jv[k]);
                             let mut by = -dot3(along, e) / dot3(along, along);
                             while (by * way.0).abs().max((by * way.1).abs()) > 1e-15 {
@@ -801,6 +810,9 @@ impl Smooth {
                                 }
                                 by *= 0.5;
                             }
+                        }
+                        if lined && least > here * (1.0 - 1e-6) {
+                            moved = None;
                         }
                         let mut share = if moved.is_some() { 0.0 } else { 1.0 };
                         while (share * du).abs().max((share * dv).abs()) > 1e-15 {

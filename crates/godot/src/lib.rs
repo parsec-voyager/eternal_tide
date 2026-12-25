@@ -31,7 +31,7 @@ mod patches;
 mod plain;
 mod process;
 pub(crate) use patches::{PATCH_FLAT, PatchLevel};
-use plain::{SURFACE_OFF, nearer_part};
+use plain::SURFACE_OFF;
 mod planet;
 mod rays;
 mod readouts;
@@ -57,7 +57,7 @@ use crate::drone::GodotDrone;
 use dashu::integer::IBig;
 use drone::{DRONE_HEIGHT, Drone, godot_axes, map_axes, overrides};
 use eternal_return_core::features::{Surroundings, Target};
-use eternal_return_engine::below::{Below, World, below, below_anywhere, cell_place, nearest_point_exact};
+use eternal_return_engine::below::{Below, World, below, below_from, cell_place, nearest_point_exact};
 use eternal_return_engine::cell_floor::{self, BuildAsk, Finished, Ticked};
 use eternal_return_engine::chart::{Chart, V3};
 use eternal_return_engine::levels::{Here, Levels};
@@ -160,8 +160,6 @@ const UPLOAD_TICKS: usize = 16;
 /// with the old pushes (tests/surface_under_design.gd, 7 December 2026). What's sunk under the floor shows through
 /// it by this much (it was 0.006 a level: 0.06 ten levels down).
 pub(crate) const PLAIN_BEHIND: f64 = 0.02;
-/// How many ticks a nearer part of the body isn't searched for again, once the search of every face found none
-const NEARER_WAIT: u32 = 30;
 /// A map whose flight starts nearer its surface than this share of a cell of its world's own level starts on it (tick())
 const ON_SURFACE: f64 = 1e-6;
 /// How long (s) a frame goes on giving a smooth chart what a following map's first floor lacks, before the rest is left
@@ -356,8 +354,6 @@ pub struct ErSurfaceMap {
     tint_shown: Option<(i64, (bool, i64))>,
     /// How many of the frames' coarsest levels are kept whole (set_frames_whole())
     frames_whole: i64,
-    /// How many ticks until a nearer part of the body is searched for again (tick())
-    nearer_wait: u32,
     /// The chart asked ahead of the drone, off the frame (Warmer), and where the camera was the tick before and
     /// when (the drone's flight over the tick: where it will be)
     warmer: Option<Warmer>,
@@ -460,7 +456,6 @@ impl INode3D for ErSurfaceMap {
             frames: None,
             tint_shown: None,
             frames_whole: 1,
-            nearer_wait: 0,
             warmer: None,
             warm_from: None,
             warmed: false,
@@ -1160,20 +1155,6 @@ impl ErSurfaceMap {
                 }
             }
             self.warm_from = Some((camera, now));
-        }
-        // The nearest part of the body, if it's another than the one the walk stays on (a knot's next strand, a
-        // monkey's ear): the surface as it's drawn says when one is nearer, and a search of every face then finds it.
-        // Looked for again only after a while where the search finds nothing nearer (the drawn one a little off)
-        let mut found = found;
-        self.nearer_wait = self.nearer_wait.saturating_sub(1);
-        if self.nearer_wait == 0
-            && let Some(drawn) = self.plain.rays.as_ref().filter(|shown| shown.scale > 0.0)
-            && nearer_part(&drawn.rays, drawn.base, drawn.scale, camera, found.height.abs() * map.rho).is_some()
-        {
-            match map.asked(|| below_anywhere(&map.mesh, &chart, &map.search, &world, camera)) {
-                Ok(other) if other.height.abs() < found.height.abs() => found = other,
-                _ => self.nearer_wait = NEARER_WAIT,
-            }
         }
         // Whether the camera is under the surface (inside the body): the side of it the point below is seen from, its
         // height's sign along the chart's normal there. A smooth chart with pieces no split makes regular gives the
@@ -1935,6 +1916,13 @@ impl MapAround<'_> {
         FLY_CALLS.with(|c| c.set(c.get() + 1));
         self.map.asked(|| below(&self.map.mesh, &self.chart, &self.map.search, self.world, p, self.start.clone())).ok()
     }
+
+    /// The point below p on the fold of the surface another is on
+    fn under(&self, p: V3, over: Below) -> Option<Below> {
+        FLY_CALLS.with(|c| c.set(c.get() + 1));
+        let start = (over.face, over.base.0, over.base.1);
+        self.map.asked(|| below_from(&self.map.mesh, &self.chart, &self.map.search, self.world, p, start.clone())).ok()
+    }
 }
 thread_local! {
     /// How many times the flight's step asked for the point below (MapAround::below()): counted through a step, and
@@ -1953,14 +1941,7 @@ impl Surroundings for MapAround<'_> {
         }
         let found = self.below(p)?;
         let rho = self.map.rho;
-        let mut point = [rho * found.foot[0], rho * found.foot[1], rho * found.foot[2]];
-        // (the nearest part of the body, where it's another than the one the point below is on: the drawn surface's
-        // own nearest point, until the tick's search has moved the point below there)
-        if let Some((rays, base, scale)) = &self.drawn
-            && let Some(nearer) = nearer_part(rays, *base, *scale, p, found.height.abs() * rho)
-        {
-            point = nearer;
-        }
+        let point = [rho * found.foot[0], rho * found.foot[1], rho * found.foot[2]];
         Some(Target {
             origin: self.center.unwrap_or(point),
             nearest: Some(point),
@@ -2001,11 +1982,13 @@ impl Surroundings for MapAround<'_> {
         // drone's whole height (the last one drawn until the next is built), and a drone stopped at that one only
         // was through the chart's
         let below = (|| {
-            let s = self.below(a)?.height * self.map.rho;
+            let over = self.below(a)?;
+            let s = over.height * self.map.rho;
             if s <= 0.0 || s > step {
                 return None;
             }
-            let e = self.below(b)?.height * self.map.rho;
+            // (through the fold it starts over, though another may be nearer the step's end: a wall's far side)
+            let e = self.under(b, over)?.height * self.map.rho;
             (e <= 0.0).then_some((s, e))
         })();
         match (met, below) {

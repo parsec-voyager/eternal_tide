@@ -43,7 +43,7 @@ fn the_point_below_on_a_cube() {
             m
         })
         .collect();
-    let search = Search { middle, radius: vec![0.5f64.sqrt(); 6], order: 0, patches: None };
+    let search = Search { middle, radius: vec![0.5f64.sqrt(); 6], order: 0, patches: None, far: Default::default() };
     let n = IBig::from(1024);
     // The anchor: face 0's middle (the bottom, z = 0), 1024 cells across a face: a unit of map is a cell
     let world = World::new(n.clone(), 1.0, 0, IBig::from(512), IBig::from(512));

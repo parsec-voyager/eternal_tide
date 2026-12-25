@@ -93,7 +93,7 @@ fn found_again(map: &Map, point: V3, size: f64) -> Result<(String, i64, World, V
     let (_, whole) = World::from_text(&text, map.rho, map.k, &map.mesh).ok_or_else(|| bad("the mesh's own world"))?;
     let origin = map.asked(|| whole.origin(&chart))?;
     let p = [0, 1, 2].map(|a| origin[a] + map.rho * point[a]);
-    let found = map.asked(|| below_anywhere(&map.mesh, &chart, &map.search, &whole, p))?;
+    let found = map.asked(|| below(&map.mesh, &chart, &map.search, &whole, p, None))?;
     let levels = ((size - map.rho.ln()) / (map.k as f64).ln()).round().max(0.0) as i64;
     let m = IBig::from(map.k).pow(levels as usize);
     let (u, v) = cell_place(0, map.k, (&found.base.0, &found.base.1), found.d, levels).ok_or_else(|| bad("a foot"))?;
