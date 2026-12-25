@@ -91,8 +91,8 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   --region=0.7 --bend=0.67`. What they cost a frame (the trees too: `--maps=fork.copies`): `tests/march_time.gd`, which
   tells the pixels each time was for. Automatic resolution in a headset (`march_share.rs`): its rule on a made-up
   headset (`cargo test -p eternal_return_godot march_share`), the picture there in both eyes all along while the
-  share changes (`tests/xr_march_auto.gd` on the stand-in), and the real one's rate by `march_time.gd --auto`. The lens clip held out near them (the drone stays where it is):
-  `tests/fractal_lens_clip.gd`.
+  share changes (`tests/xr_march_auto.gd` on the stand-in), and the real one's rate by `march_time.gd --auto`. The lens
+  clip held out near them (the drone stays where it is): `tests/fractal_lens_clip.gd`. That a click at the wall ahead selects it, and at the sky lets go: `tests/march_click.gd`.
   A test that dives at random has to pass with other random numbers too: another system's last digits make it another
   dive.
 - **The maps made of copies (`copies.rs`), and what's shared by every fractal (`place.rs`, `surface.rs`):** the

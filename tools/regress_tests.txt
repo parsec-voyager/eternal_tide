@@ -86,6 +86,9 @@ march_bulb            | mac   | 200 | @pc @test=march_check --map=@made:mandelbu
 march_box             | mac   | 200 | @pc @test=march_check --map=@made:mandelbox.march.json --drone
 march_lines           | mac   | 200 | @pc @test=blender_lines --map=@made:mandelbulb_near.march.json --rounds=1
 march_lens_clip       | mac   | 200 | @pc=headless @test=fractal_lens_clip --map=@made:menger.march.json
+march_click           | mac   | 200 | @pc=headless --map=@made:menger.march.json
+march_click_bulb      | mac   | 200 | @pc=headless @test=march_click --map=@made:mandelbulb.march.json
+march_click_box       | mac   | 200 | @pc=headless @test=march_click --map=@made:mandelbox.march.json
 copies_fork           | mac   | 200 | @pc @test=march_check --map=@made:fork_near.copies.json --drone
 copies_fork_deep      | mac   | 200 | @pc @test=march_check --map=@made:fork_deep.copies.json --drone
 copies_fork_inside    | mac   | 200 | @pc @test=march_check --map=@made:fork_inside.copies.json --drone

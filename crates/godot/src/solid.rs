@@ -5,17 +5,32 @@
 //! The surface is the engine's (eternal_return_engine::surface::Surface): what the drone's kept off, what auto scale
 //! and tidal lock go by, is what's drawn.
 
+use crate::low_pass;
 use crate::map::{Live, Selection, Sky, configs};
+use crate::sphere::passes::headset;
 use eternal_return_core::features::{Surroundings, Target};
 use eternal_return_engine::chart::V3;
 use eternal_return_engine::surface::Surface;
+use godot::prelude::*;
 use serde_json::Value;
+
+/// The flight measures the surface down to this share of the drone's meter: under a pixel at the clip start
+pub(crate) const FINEST: f64 = 1.0e-4;
 
 /// How far the lens clip reaches over its clip start (its corners' distance, about): the drone is kept that far from
 /// the surface, so the near plane never cuts it
 pub(crate) const CLIP_CORNER: f64 = 2.3;
-/// The flight measures the surface down to this share of the drone's meter: under a pixel at the clip start
-pub(crate) const FINEST: f64 = 1.0e-4;
+/// A pixel's angle (radians) with no view to ask
+const PIXEL: f64 = 1.0e-3;
+
+/// A pixel's angle (radians) in the view a node's drawn in, or the headset's
+pub(crate) fn pixel(node: &Gd<Node3D>) -> f64 {
+    let lens = || {
+        let view = node.get_viewport()?;
+        low_pass::lens(&view, &view.get_camera_3d()?, headset().map(|xr| xr.get_render_target_size()))
+    };
+    lens().map_or(PIXEL, |lens| 1.0 / lens.pixels)
+}
 
 /// The surface's nearest point to the map point p and how far it is (map units), told down to finest; None on it, or in a
 /// solid fractal
