@@ -925,6 +925,12 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   out, and where the surface goes round a bend within a coarse level's box a wide bar was missing whole (found by the
   random dives) -> they look for random points of every level's bars that come into the window, coarse levels' too
   (`bar_at()` in crates/surface/tests/random_dives.rs: 70 dives of 800 failed), and three tests in bars.rs.
+- 12-25 no test looked at the 3D frames where two parts of a mesh cross: on the triangles monkey and the smooth one they
+  stood on the part under the drone alone, the other's floor bare of them (found by the pictures of the floor's own mend
+  there) -> `both_parts_have_their_frames_at_the_crease` (crates/surface/tests/frames_on_parts.rs): two boxes through
+  each other, flat and smooth, 12 to 1,060 halvings down: posts on both, and the same pieces whichever part's point is
+  taken for the one below. The real monkey said what the boxes couldn't: an eye's cells are a third as big as the
+  head's, and out to the head's reach it had up to 20 times the bars.
 - 12-25 no test's cells were more than a few times longer than wide: on ones over some 9 to 1 (a wall, a plank, a
   building's faces as they are) a level's posts and beams stopped short on two sides (found by a code review) ->
   `the_walk_goes_as_far_across_long_thin_cells` (crates/engine/tests/mesh.rs), from squares to 100 to 1.

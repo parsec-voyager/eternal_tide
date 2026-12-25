@@ -2,11 +2,12 @@
 //! each as the faces of its pieces that reach a window round the camera, worked out exactly and cut to it. For each
 //! level: which pieces might reach the window ([`level_keys`]: with the window under a share of a cell, those on the
 //! corners and sides of the cell the drone is over; else the level laid out in float64 round the vertex nearest the
-//! drone, each piece against the camera); then the level's pieces worked out together exactly and cut to its window
-//! ([`giant_level`]), their faces split at cubes round the camera from the view's window up so that a face's part near
-//! the camera has its corners near it ([`split_shells`]). Every face comes out in map units from the camera.
+//! drone, each piece against the camera; and the same about the nearest point of each of the mesh's other parts); then
+//! the level's pieces worked out together exactly and cut to its window ([`giant_level`]), their faces split at cubes
+//! round the camera from the view's window up so that a face's part near the camera has its corners near it
+//! ([`split_shells`]). Every face comes out in map units from the camera.
 
-use crate::below::{Below, World, cell_place, nearest_point_exact};
+use crate::below::{Below, Search, World, cell_place, elsewhere, nearest_point_exact};
 use crate::chart::{Chart, V3};
 use crate::giant::{Asked, FLOAT_ERROR, giant_level};
 use crate::layout::Solids;
@@ -17,9 +18,18 @@ use crate::pieces::{Prism, Shape, split_shells};
 use crate::smooth::{Stop, of_float};
 use dashu::integer::IBig;
 use dashu::rational::RBig;
+use std::ops::RangeInclusive;
 
 /// A level's window under this many of its cells: the pieces on the drone's cell's corners and sides (surface.py's)
 pub const QUICK_LIMIT: f64 = 0.45;
+/// The mesh's other parts are looked for in the world itself for the levels of over so many bits across a face, and in
+/// one of COARSE_BITS for the rest, which tells their places to 2^-16 of a cell and finer (other_feet())
+const FINE_BITS: f64 = 44.0;
+const COARSE_BITS: f64 = 60.0;
+/// How far off a window (its half side) and a piece (as far as any corner of it is from its point on the surface) reach
+/// each other, over both: the window's a cube, and an edge's middle isn't quite on a curved surface
+const WINDOW_CORNER: f64 = 1.75;
+const PIECE_ROOM: f64 = 1.25;
 /// How much a face's Jacobian is taken to bend from where the drone is across the cells laid out (surface.py's)
 pub const LOCAL_BEND: f64 = 0.1;
 
@@ -69,12 +79,14 @@ pub struct Level {
     pub size: f64,
 }
 
-/// What a window build takes of the map: its mesh and chart, the world (its levels, k x k a level), the point below
-/// the drone, the camera (map units), the drone's height over the surface (map units) and the view's window (map
-/// units: the innermost cube faces are split at)
+/// What a window build takes of the map: its mesh and chart (with a search, its other parts' pieces are built too, not
+/// those alone of the part the drone is over), the world (its levels, k x k a level), the point below the drone, the
+/// camera (map units), the drone's height over the surface (map units) and the view's window (map units: the innermost
+/// cube faces are split at)
 pub struct Here<'a> {
     pub mesh: &'a Mesh,
     pub chart: &'a Chart<'a>,
+    pub search: Option<&'a Search>,
     pub world: &'a World,
     pub levels: i64,
     pub k: i64,
@@ -82,6 +94,68 @@ pub struct Here<'a> {
     pub camera: V3,
     pub h: f64,
     pub view: f64,
+}
+
+/// A point of the surface a level's pieces near the camera are looked for round: its face, its place there (as Below's,
+/// in a world of so many levels), how far the camera is from it (map units), the Jacobian's least and most stretch
+/// there (None where it's degenerate)
+struct Foot {
+    face: usize,
+    base: (IBig, IBig),
+    d: [f64; 2],
+    levels: i64,
+    h: f64,
+    stretch: Option<(f64, f64)>,
+}
+
+/// A foot on another part of the mesh than the drone's, and the levels it's for
+struct Other {
+    foot: Foot,
+    of: RangeInclusive<i64>,
+}
+
+/// How far from the camera a piece of a level can stand and still come to its window (map units): as far as the
+/// mesh's biggest cells' reach
+fn furthest(here: &Here, giant: &GiantShape, level: i64, window: f64) -> f64 {
+    let cell = here.world.rho * here.mesh.sigma_most() * (here.k as f64).powf((here.levels - level) as f64);
+    WINDOW_CORNER * window + PIECE_ROOM * giant.reach[0].max(giant.reach[1]) * cell
+}
+
+/// The points of the mesh's other parts nearest the camera, as far off as the windows' levels' pieces reach: a post of a
+/// coarse level on one of the monkey's eyes stands over the head beside it
+fn other_feet(here: &Here, giant: &GiantShape, windows: &[(i64, f64, f64)]) -> Result<Vec<Other>, Stop> {
+    let mut feet = Vec::new();
+    let Some(search) = here.search.filter(|_| here.mesh.part_count() > 1) else { return Ok(feet) };
+    let mut look = |world: &World, levels: i64, camera: V3, share: f64, of: RangeInclusive<i64>| -> Result<(), Stop> {
+        let wanted = windows.iter().filter(|(level, ..)| of.contains(level));
+        let reach = wanted.map(|&(level, window, _)| furthest(here, giant, level, window)).fold(0.0, f64::max);
+        if reach > 0.0 {
+            for there in elsewhere(here.mesh, here.chart, search, world, camera, share * reach, here.below.face)? {
+                let stretch = stretch_at(here, &there.at, levels, &world.n)?;
+                let Below { face, base, d, .. } = there.at;
+                feet.push(Other {
+                    foot: Foot { face, base, d, levels, h: there.off / share, stretch },
+                    of: of.clone(),
+                });
+            }
+        }
+        Ok(())
+    };
+    let bits = (here.k as f64).log2();
+    let coarse = (COARSE_BITS / bits).ceil() as i64;
+    if here.levels <= coarse {
+        look(here.world, here.levels, here.camera, 1.0, i64::MIN..=i64::MAX)?;
+        return Ok(feet);
+    }
+    // Deep down the coarse levels' pieces come from as far off as the mesh is wide, where a foot in the world itself is a
+    // long walk of long numbers: a world of few levels tells them. A finer level's come from next to the camera or not at
+    // all, which the search says before it walks.
+    let last = (FINE_BITS / bits).floor() as i64;
+    let (world, share, origin) = here.world.coarser(here.chart, IBig::from(here.k).pow(coarse as usize))?;
+    let camera = [0, 1, 2].map(|k| origin[k] + share * here.camera[k]);
+    look(&world, coarse, camera, share, i64::MIN..=last)?;
+    look(here.world, here.levels, here.camera, 1.0, last + 1..=i64::MAX)?;
+    Ok(feet)
 }
 
 /// A Jacobian's least and most stretch, or None where it's degenerate
@@ -219,7 +293,7 @@ pub(crate) fn window_rows(shape: &Shape, pieces: &Pieces, local: V3, window: f64
 /// The pieces of a giant level that might reach its window (map units) round the camera, each its kind and the keys it
 /// stands on (a post's vertex then its neighbors, a beam's two ends, the smaller first), in the order the add-on finds
 /// them; stretch is the drone's face's Jacobian's least and most stretch under it, whole the level's whole lattice if
-/// it's kept whole
+/// it's kept whole. The part's alone that the drone is over.
 pub fn level_keys(
     here: &Here,
     giant: &GiantShape,
@@ -228,19 +302,40 @@ pub fn level_keys(
     stretch: Option<(f64, f64)>,
     whole: Option<&Whole>,
 ) -> Result<Vec<(i64, Vec<Key>)>, Stop> {
-    let (mesh, world, below) = (here.mesh, here.world, here.below);
-    let f = below.face;
+    let Below { face, base, d, .. } = here.below;
+    let foot = Foot { face: *face, base: base.clone(), d: *d, levels: here.levels, h: here.h, stretch };
+    let mut found = Vec::new();
+    keys_round(here, giant, &foot, false, level, window, whole, &mut found)?;
+    Ok(found)
+}
+
+/// [`level_keys`] round a foot, added to those found: the drone's own, or one on another part (other), which the camera
+/// needn't be straight over (at the part's rim, or with the drone a cell off, over the crease), so what's looked for
+/// there reaches as much further as the camera is off
+#[allow(clippy::too_many_arguments)]
+fn keys_round(
+    here: &Here,
+    giant: &GiantShape,
+    foot: &Foot,
+    other: bool,
+    level: i64,
+    window: f64,
+    whole: Option<&Whole>,
+    found: &mut Vec<(i64, Vec<Key>)>,
+) -> Result<(), Stop> {
+    let (mesh, world) = (here.mesh, here.world);
+    let f = foot.face;
     let (lo, hi) = (mesh.sigma_lo(f), mesh.sigma_hi(f));
     let spread = if lo > 0.0 { hi / lo } else { f64::INFINITY };
     let m = IBig::from(here.k).pow(level.max(0) as usize);
     let per_cell =
         if lo > 0.0 { (here.k as f64).powf((level - here.levels) as f64) / (world.rho * lo) } else { f64::INFINITY };
-    let (w, hh) = (window * per_cell, here.h * per_cell);
+    let (w, hh) = (window * per_cell, foot.h * per_cell);
+    let aside = if other { hh } else { 0.0 };
     let furthest = giant.plan[0].max(giant.plan[1]).max(giant.past);
-    let reach = w + furthest * spread;
-    let (u, v) = cell_place(here.levels, here.k, (&below.base.0, &below.base.1), below.d, level)
+    let reach = w + aside + furthest * spread;
+    let (u, v) = cell_place(foot.levels, here.k, (&foot.base.0, &foot.base.1), foot.d, level)
         .ok_or_else(|| Stop::Bad("the point below's place isn't finite".into()))?;
-    let mut found: Vec<(i64, Vec<Key>)> = Vec::new();
     let mut add = |kind: i64, keys: Vec<Key>| {
         if !found.iter().any(|(k, x)| *k == kind && *x == keys) {
             found.push((kind, keys));
@@ -258,9 +353,9 @@ pub fn level_keys(
                 continue;
             }
             let key = mesh.key(f, &i, &j, &m);
-            let deep = giant
-                .core
-                .is_some_and(|(radius, bottom, top)| d * spread + w < radius && bottom + w < 0.0 && hh + w < top);
+            let deep = giant.core.is_some_and(|(radius, bottom, top)| {
+                (d + aside) * spread + w < radius && bottom + w < 0.0 && hh + w < top
+            });
             let around: Vec<Key> = mesh.neighbors(&key, &m).into_iter().map(|(nb, ..)| nb).collect();
             if giant.posts && !deep {
                 add(0, std::iter::once(key.clone()).chain(around.iter().cloned()).collect());
@@ -273,12 +368,12 @@ pub fn level_keys(
         }
         if edges {
             for ((i0, j0), (i1, j1), d) in sides {
-                if d <= w + giant.plan[1] * spread {
+                if d <= w + aside + giant.plan[1] * spread {
                     add(1, sorted(mesh.key(f, &i0, &j0, &m), mesh.key(f, &i1, &j1, &m)));
                 }
             }
         }
-        return Ok(found);
+        return Ok(());
     }
     // The window a fair share of a cell (or the point below off its face's cells): every piece near the vertex nearest
     // it, laid out in float64 (first as far as the Jacobian where the drone is says the window reaches, and as far as
@@ -286,12 +381,11 @@ pub fn level_keys(
     let (i, j) = nearest_point_exact(mesh.sides(f), &u, &v, &m);
     let center = (f, i, j, m);
     let radius = laid_out(reach);
-    let nearer = match stretch {
+    let nearer = match foot.stretch {
         Some((least, most)) => {
             let (lo, hi) = (least * (1.0 - LOCAL_BEND), most * (1.0 + LOCAL_BEND));
-            laid_out(
-                window * (here.k as f64).powf((level - here.levels) as f64) / (world.rho * lo) + furthest * hi / lo,
-            )
+            let out = window + if other { foot.h } else { 0.0 };
+            laid_out(out * (here.k as f64).powf((level - here.levels) as f64) / (world.rho * lo) + furthest * hi / lo)
         }
         None => radius,
     };
@@ -310,6 +404,8 @@ pub fn level_keys(
             giant.posts,
             giant.beams,
             whole,
+            other,
+            &[],
         )
     };
     let mut chosen = None;
@@ -336,7 +432,7 @@ pub fn level_keys(
         }
         add(kind, keys);
     }
-    Ok(found)
+    Ok(())
 }
 
 /// Whether any of rows, pieces laid out round a vertex out to radius cells, is within a cell and a half of the edge of
@@ -357,10 +453,14 @@ fn reaches_edge(pieces: &Pieces, laid: &mesh_pieces::Laid, rows: &[usize], radiu
 /// The least and most stretch of the drone's face's Jacobian under it (at its place in the mesh's own parameters), None
 /// where it's degenerate
 pub fn stretch_under(here: &Here) -> Result<Option<(f64, f64)>, Stop> {
-    let below = here.below;
-    let place = cell_place(here.levels, here.k, (&below.base.0, &below.base.1), below.d, 0);
+    stretch_at(here, here.below, here.levels, &here.world.n)
+}
+
+/// The same at a point below in a world of so many levels, n cells across
+fn stretch_at(here: &Here, below: &Below, levels: i64, n: &IBig) -> Result<Option<(f64, f64)>, Stop> {
+    let place = cell_place(levels, here.k, (&below.base.0, &below.base.1), below.d, 0);
     let Some((u, v)) = place else { return Ok(None) };
-    let step = RBig::ONE / RBig::from(here.world.n.clone());
+    let step = RBig::ONE / RBig::from(n.clone());
     let found = here.chart.derivatives_at(below.face, (&u, &v), &step)?;
     let column = |k: usize| [found[k][0], found[k][1], found[k][2]];
     Ok(stretches(column(0), column(1)))
@@ -375,11 +475,17 @@ pub fn build(
     wholes: &dyn Fn(i64) -> Option<std::sync::Arc<Whole>>,
 ) -> Result<Vec<Level>, Stop> {
     let stretch = stretch_under(here)?;
+    let others = other_feet(here, giant, windows)?;
     let foot = Solids { edge_top: 0.0, meet: 0.0, ..giant.solids };
     let mut out = Vec::with_capacity(windows.len());
     for &(level, window, size) in windows.iter().rev() {
         let whole = wholes(level);
-        let pieces = level_keys(here, giant, level, window, stretch, whole.as_deref())?;
+        let mut pieces = level_keys(here, giant, level, window, stretch, whole.as_deref())?;
+        for Other { foot, of } in &others {
+            if of.contains(&level) && foot.h <= furthest(here, giant, level, window) {
+                keys_round(here, giant, foot, true, level, window, whole.as_deref(), &mut pieces)?;
+            }
+        }
         let mut faces = None;
         if !pieces.is_empty() {
             let m = IBig::from(here.k).pow(level.max(0) as usize);

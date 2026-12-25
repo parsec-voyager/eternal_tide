@@ -408,15 +408,18 @@ Last checked: 2026-12-24, this change on main 9776e87 in the cloud: `level_off` 
 with a bar missing (0.1 and 0.6% of the picture off). Without the rule the knot's is missing in 2 of 2 (4.0 to 4.1%); the
 monkey's was in 4 of 4 on f0184d6 and in 0 of 2 there, so the knot's flight is the one that tells.
 
-### [ ] A cells map's 3D frames only on the part of the mesh the drone is over
+### [ ] A level's 3D frames short on one side by some corners of a smooth map
 
-A monkey is three parts with no side in common: the head and the two eyes. Its floor's pattern is on all three at any
-depth (25 December), and so are the Penrose monkey's 3D frames. The triangles monkey's and the smooth monkey's stand on
-the part under the drone alone: their cells are found by a walk from face to face (`frames_ground.rs`), and that doesn't
-go on from the other parts' nearest points (`below.rs` `elsewhere()`), as the floor's does. Seen where an eye meets the
-head: frames on one side of the crease, the floor alone on the other.
-Origin: there since the frames were first built, found by the pictures of the floor's mend, 25 December 2026.
-Last checked: 2026-12-25, the triangles monkey 16 and 36 halvings down in the crease, in the cloud: still so.
+How many steps a walk goes on a face at most is told from the cells under the drone (`mesh.rs` `near_from()`,
+`most_steps()`). Where cells get shorter toward a corner, or are on the next face, it stops before the level's edge. Of
+150 random places by corners on each smooth monkey, a level or more lacked posts and beams at 3 on one and 12 on the
+other, mostly under a tenth of them, at four a fifth to a quarter; with four times as many steps they're there. (At a
+13th, on cells far longer than wide, it was four fifths: those are held back on purpose, `MOST_STEPS`.)
+A way: each face's steps told from its own cells where the walk comes to it, as another part's are; or the walk goes on
+while a grid's edge is within reach. The cost is to be measured by such corners.
+Origin: there since the frames were first built; found while the frames were put on a mesh's other parts, 25 December
+2026.
+Last checked: 2026-12-25, in the cloud, in the engine only.
 
 ### [~] Build-free floor: cells maps
 
