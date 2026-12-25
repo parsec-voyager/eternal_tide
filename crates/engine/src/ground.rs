@@ -24,7 +24,7 @@
 //! either. What limits a level then is a side with a face across it that isn't among them (`open`).
 
 use crate::below::{Below, World};
-use crate::chart::{Chart, V3};
+use crate::chart::{Chart, HIGH, V3};
 use crate::mesh::Mesh;
 use crate::numbers::quotient;
 use crate::smooth::{Stop, of_float};
@@ -52,6 +52,15 @@ pub struct Ground {
     /// cubed: the most of the chart's third derivatives, from its second a little way off)
     pub curve: [V3; 3],
     pub third: f64,
+    /// The rest of the surface's polynomial there, in the face's own parameters (the mesh's units:
+    /// [`Chart::polynomial`]), and how far round there it's the surface (the face's parameters, [`away`]). None so close
+    /// by an extraordinary corner that floats blur: the second order alone, by the exact derivatives there, and its
+    /// stray by their third
+    pub high: [V3; HIGH.len()],
+    pub piece: Option<f64>,
+    /// That place in the face's parameters, and the world's rho (a step's map units are rho times a derivative)
+    pub at: [f64; 2],
+    pub rho: f64,
     /// Where they were taken, in steps from `place`: the foot itself on the drone's face, the frame's point on its
     /// rim on a face beside it (its derivatives are that point's)
     pub curve_from: [f64; 2],
@@ -87,18 +96,46 @@ pub struct Lattice {
     pub bend: f64,
     pub curve: [V3; 3],
     pub third: f64,
+    /// The rest of the surface's polynomial, a cell to each order (map units: x^a y^b times each, [`HIGH`]'s a and b;
+    /// None where it has no more, or the cells are too small in the face for it to show: nearly every level of a deep
+    /// dive), and how many cells round where the curve was taken it's the surface exactly ([`Ground::piece`])
+    pub high: Option<[V3; HIGH.len()]>,
+    pub piece: Option<f64>,
     /// Where the curve was taken, in cells from the point (a patch is bent about it: [`Ground::curve_from`])
     pub curve_at: [f64; 2],
 }
 
 impl Lattice {
+    /// The surface `x`, `y` cells from where the curve was taken, off the frame's plane there (map units), and a cell's
+    /// sides there: all of its polynomial, so on the surface itself as far as the piece it's of goes
+    pub fn bent(&self, x: f64, y: f64) -> (V3, [V3; 2]) {
+        let [xx, xy, yy] = &self.curve;
+        let mut off = [0, 1, 2].map(|c| 0.5 * (x * x * xx[c] + 2.0 * x * y * xy[c] + y * y * yy[c]));
+        let mut along_x = [0, 1, 2].map(|c| self.eu[c] + x * xx[c] + y * xy[c]);
+        let mut along_y = [0, 1, 2].map(|c| self.ev[c] + x * xy[c] + y * yy[c]);
+        if let Some(high) = &self.high {
+            let powers = |x: f64| [1.0, x, x * x, x * x * x, x * x * x * x];
+            let (px, py) = (powers(x), powers(y));
+            for ((a, b), h) in HIGH.into_iter().zip(high) {
+                let by_x = if a > 0 { a as f64 * px[a - 1] * py[b] } else { 0.0 };
+                let by_y = if b > 0 { b as f64 * px[a] * py[b - 1] } else { 0.0 };
+                for c in 0..3 {
+                    off[c] += px[a] * py[b] * h[c];
+                    along_x[c] += by_x * h[c];
+                    along_y[c] += by_y * h[c];
+                }
+            }
+        }
+        (off, [along_x, along_y])
+    }
+
     /// The most what's drawn `r` cells round `middle` (cells from the point: a patch's [0, 0], round the lattice
-    /// point; a near cut's `foot`, cut round the foot) strays from the surface bent by its curve: the third order's
-    /// remainder about where the curve was taken, a sixth of it times (|x| + |y|) cubed, x and y up to r and that
+    /// point; a near cut's `foot`, cut round the foot) could stray from the surface bent by its curve alone: the third
+    /// order's remainder about where the curve was taken, a sixth of it times (|x| + |y|) cubed, x and y up to r and that
     /// place's own distance from the middle. (A near cut measured round the lattice point, as a patch, counted the
     /// foot's place in its cell: up to a cell, where its box was a few hundredths of one, so a coarse level was left
     /// to its build or not by where in its cell the drone was, and flew back and forth between the two, 17 December
-    /// 2026.)
+    /// 2026.) Quick, and some 6 times what's measured on the smooth monkeys: what [`Ground::strays`] asks first.
     pub fn stray(&self, r: f64, middle: [f64; 2]) -> f64 {
         let off = (self.curve_at[0] - middle[0]).abs() + (self.curve_at[1] - middle[1]).abs();
         self.third * (2.0 * r + off).powi(3) / 6.0
@@ -112,7 +149,7 @@ fn norm(a: V3) -> f64 {
 /// The ground under the drone: the point below (of `world`, whose level is `levels`: k to it cells across a face)
 /// and the chart's derivatives at its base.
 pub fn ground(mesh: &Mesh, chart: &Chart, world: &World, levels: i64, k: i64, below: &Below) -> Result<Ground, Stop> {
-    let Orders { eu, ev, curve, third } = orders(chart, world, below.face, &below.base, below.d)?;
+    let Orders { eu, ev, curve, third, high, piece, at } = orders(chart, world, below.face, &below.base, below.d)?;
     Ok(Ground {
         face: below.face,
         sides: mesh.sides(below.face),
@@ -124,6 +161,10 @@ pub fn ground(mesh: &Mesh, chart: &Chart, world: &World, levels: i64, k: i64, be
         bend: bent(&curve),
         curve,
         third,
+        high,
+        piece,
+        at,
+        rho: world.rho,
         curve_from: [0.0, 0.0],
         levels,
         n: world.n.clone(),
@@ -220,7 +261,7 @@ fn beside(
     base: (IBig, IBig),
     foot_place: V3,
 ) -> Result<Ground, Stop> {
-    let Orders { eu, ev, curve, third } = orders(chart, world, g, &base, [0.0; 2])?;
+    let Orders { eu, ev, curve, third, high, piece, at: on_face } = orders(chart, world, g, &base, [0.0; 2])?;
     let at = world.offset(chart, g, &base.0, &base.1)?.map(|x| world.rho * x);
     // The foot in steps along the frame (least squares: what's off the plane dropped)
     let dot = |p: V3, q: V3| p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
@@ -239,6 +280,10 @@ fn beside(
         bend: bent(&curve),
         curve,
         third,
+        high,
+        piece,
+        at: on_face,
+        rho: world.rho,
         // (the frame's point, its derivatives': the foot dropped on the frame is `foot` steps from it)
         curve_from: [-foot[0], -foot[1]],
         levels,
@@ -249,12 +294,17 @@ fn beside(
 }
 
 /// The surface about a point of a face in the world's steps along its parameters (map units): a step along each, its
-/// second order a step squared (along u twice, u and v, v twice) and the most of its third a step cubed
+/// second order a step squared (along u twice, u and v, v twice) and the most of its third a step cubed; the rest of
+/// its polynomial there and how far it's the surface's, in the face's own parameters ([`Ground::high`], `piece`), and
+/// that place in them
 struct Orders {
     eu: V3,
     ev: V3,
     curve: [V3; 3],
     third: f64,
+    high: [V3; HIGH.len()],
+    piece: Option<f64>,
+    at: [f64; 2],
 }
 
 /// The most the second order strays from a frame a step out each way: the three second derivatives' most, twice over,
@@ -286,17 +336,22 @@ fn orders(chart: &Chart, world: &World, g: usize, base: &(IBig, IBig), d: [f64; 
             ev: scaled(found.first[1]),
             curve: found.second.map(scaled),
             third: rho * found.third.into_iter().map(norm).fold(0.0, f64::max),
+            high: [[0.0; 3]; HIGH.len()],
+            piece: None,
+            at: [u, v],
         });
     }
-    let found = chart.derivatives(&[g as i64], &[u], &[v])?;
-    let vector = |which: usize| [found[which][0], found[which][1], found[which][2]];
-    let third = chart.third_derivatives(&[g as i64], &[u], &[v])?;
-    let most = third.iter().map(|d| norm([d[0], d[1], d[2]])).fold(0.0, f64::max);
+    let found = chart.polynomial(g, u, v)?;
+    // (HIGH's first four, over their factorials: the third order's)
+    let most = found.high.iter().zip([6.0, 2.0, 2.0, 6.0]).map(|(d, over)| over * norm(*d)).fold(0.0, f64::max);
     Ok(Orders {
-        eu: vector(0).map(|x| rho * x),
-        ev: vector(1).map(|x| rho * x),
-        curve: [2, 3, 4].map(|which| vector(which).map(|x| rho * x * inv_n)),
+        eu: found.first[0].map(|x| rho * x),
+        ev: found.first[1].map(|x| rho * x),
+        curve: found.second.map(|d| d.map(|x| rho * x * inv_n)),
         third: rho * most * inv_n * inv_n,
+        high: found.high,
+        piece: Some(found.piece),
+        at: [u, v],
     })
 }
 
@@ -313,6 +368,65 @@ impl Ground {
         } else {
             [steps(j) + dv, steps(&(&self.n - i)) - du, steps(&(&self.n - j)) - dv, steps(i) + du]
         }
+    }
+
+    /// A cell of level d across, in the face's parameters
+    fn across(&self, d: i64) -> f64 {
+        (self.k as f64).powi((self.levels - d).clamp(-1000, 1000) as i32) * quotient(&IBig::ONE, &self.n)
+    }
+
+    /// Whether what's drawn of a level `r` cells round `middle` (cells from its point, as [`Lattice::stray`]'s) strays
+    /// from the surface by more than `allowed` (map units), bent by all of the surface's polynomial ([`Lattice::bent`]):
+    /// not at all while it's within the piece that's of; by the quick bound, if that's little enough; else measured,
+    /// against the surface's own points round the rim and half way out (each piece meets the next to the second order,
+    /// so the furthest out strays most). Where it can't be measured, it strays.
+    pub fn strays(&self, chart: &Chart, d: i64, lattice: &Lattice, r: f64, middle: [f64; 2], allowed: f64) -> bool {
+        let from = [middle[0] - lattice.curve_at[0], middle[1] - lattice.curve_at[1]];
+        let triangle = self.sides == 3;
+        if lattice.stray(r, middle) <= allowed
+            || lattice.piece.is_some_and(|piece| r + away(from[0], from[1], triangle) <= piece)
+        {
+            return false;
+        }
+        if lattice.piece.is_none() {
+            return true;
+        }
+        let across = self.across(d);
+        // (a cell so small in the face's parameters: the points' own digits are what would be measured)
+        if !(across >= HIGH_LEAST) {
+            return true;
+        }
+        let (mut us, mut vs, mut offs) = (vec![self.at[0]], vec![self.at[1]], vec![[0.0; 2]]);
+        for ring in [1.0, 0.5] {
+            for i in 0..STRAY_ROUND {
+                let (sin, cos) = (i as f64 / STRAY_ROUND as f64 * std::f64::consts::TAU).sin_cos();
+                let (x, y) = if triangle { (cos - sin / 3f64.sqrt(), 2.0 * sin / 3f64.sqrt()) } else { (cos, sin) };
+                let (x, y) = (from[0] + ring * r * x, from[1] + ring * r * y);
+                // (off the face it isn't drawn: the face's own point by it, so that a sliver of the face the round's
+                // places all miss is measured too)
+                let (u, v) = (self.at[0] + x * across, self.at[1] + y * across);
+                let (mut pu, mut pv) = (u.clamp(0.0, 1.0), v.clamp(0.0, 1.0));
+                if triangle && pu + pv > 1.0 {
+                    let over = 0.5 * (pu + pv - 1.0);
+                    pu = (pu - over).clamp(0.0, 1.0);
+                    pv = (1.0 - pu).min(pv);
+                }
+                let (x, y) =
+                    if (pu, pv) == (u, v) { (x, y) } else { ((pu - self.at[0]) / across, (pv - self.at[1]) / across) };
+                us.push(pu);
+                vs.push(pv);
+                offs.push([x, y]);
+            }
+        }
+        let Ok(points) = chart.points_deep(&vec![self.face as i64; us.len()], &us, &vs) else { return true };
+        // (the mesh's units to the map's: rho a step's share of the face's parameter)
+        let scale = self.rho / quotient(&IBig::ONE, &self.n);
+        points.iter().zip(&offs).skip(1).any(|(p, &[x, y])| {
+            let (off, _) = lattice.bent(x, y);
+            let apart =
+                [0, 1, 2].map(|c| x * lattice.eu[c] + y * lattice.ev[c] + off[c] - scale * (p[c] - points[0][c]));
+            !(norm(apart) <= allowed)
+        })
     }
 
     /// Level d's lattice under the drone (k to the d cells across a face).
@@ -341,6 +455,7 @@ impl Ground {
             self.steps_to_sides(du, dv).map(|x| x / cell),
             self.steps_to_sides(self.foot[0], self.foot[1]).map(|x| x / cell),
         );
+        let across = self.across(d);
         let closed = |from: &[f64; 4]| (0..4).filter(|&s| !self.open[s]).map(|s| from[s]).fold(f64::INFINITY, f64::min);
         Lattice {
             origin,
@@ -354,10 +469,26 @@ impl Ground {
             bend: self.bend * cell * cell,
             curve: self.curve.map(|c| c.map(|x| x * cell * cell)),
             third: self.third * cell * cell * cell,
+            // (a cell in the face's parameters to each order but the last, that one with the map's units: no power of a
+            // deep world's own numbers past a float's range on the way)
+            high: (across >= HIGH_LEAST && self.high.iter().flatten().any(|h| *h != 0.0)).then(|| {
+                let powers = [across * across, across.powi(3), across.powi(4), across.powi(5)];
+                std::array::from_fn(|i| {
+                    let by = self.rho * powers[HIGH[i].0 + HIGH[i].1 - 3] * cell;
+                    self.high[i].map(|h| h * by)
+                })
+            }),
+            piece: self.piece.map(|piece| piece / across.max(1e-300)),
             curve_at: [fu + self.curve_from[0] / cell, fv + self.curve_from[1] / cell],
         }
     }
 }
+
+/// A level whose cells are smaller than this in the face's parameter is bent by the surface's second order alone
+const HIGH_LEAST: f64 = 1e-9;
+
+/// How many places round a rim a level's stray is measured at ([`Ground::strays`])
+const STRAY_ROUND: usize = 16;
 
 /// A coarse level's bars near the drone ([`near`]): polygons in a row, each corner from the foot in cells (two
 /// numbers), how many corners each has and each one's code; and whether one of them holds the whole box
@@ -649,6 +780,10 @@ mod tests {
             bend: 0.0,
             curve: [[0.0; 3]; 3],
             third: 0.0,
+            high: [[0.0; 3]; HIGH.len()],
+            piece: Some(f64::INFINITY),
+            at: [0.5; 2],
+            rho: 1.0,
             curve_from: [0.0; 2],
             levels,
             n: IBig::from(2).pow(levels as usize),
