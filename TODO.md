@@ -1325,9 +1325,8 @@ other rims, under 0.5 ms everywhere else.
 A way, for open edges: a piece on one whose corners are regular there is a polynomial like any other, with the row of
 points beyond the edge it hasn't (2b - a for quads, b + b' - a for triangles). Given to the trees as leaves
 (`supply.rs`), only the edge's uneven corners would be left without one.
-Two rarer slips of the point below, seen only in jumps no flight makes: 33 halvings down by such a corner of five, 1
-place in 30 has it 6% too far; by a corner of three triangles (that monkey's vertex 409), asked with no last one to
-start from, the search of every face can start it on a face far off, ten million times too far.
+A rarer slip of the point below, seen only in jumps no flight makes: 33 halvings down by such a corner of five, 1 place
+in 30 has it 6% too far.
 Origin: the first is there since smooth maps with borders are; found mending the stop past 32 halvings, 25 December 2026.
 Last checked: 2026-12-25, in the cloud: the point below on main f3504a7, the floors on main 95f84fe with that change.
 
