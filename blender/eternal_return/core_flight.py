@@ -81,7 +81,7 @@ SETTINGS_EVERY = 6
 
 # The least core whose flight the add-on flies by: the camera's turn in the drone's state, its tilt in the rig, and the
 # limits held on a map
-NEEDED = (0, 36)
+NEEDED = (0, 35)
 
 
 def native():
