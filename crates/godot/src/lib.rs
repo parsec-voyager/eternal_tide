@@ -348,6 +348,10 @@ pub struct ErSurfaceMap {
     placed: usize,
     /// Whether every floor level the last tick wanted was drawn, or hidden whole under a finer one's bar (caught_up())
     floor_in: bool,
+    /// Those that were last tick (and whether with no build), and how many times one still wanted wasn't the tick
+    /// after, all flight: the stats' count (tests/floor_in_dives.gd)
+    levels_in: Vec<(i64, bool)>,
+    levels_gone: usize,
     /// What the floor's last tick wanted drawn, for the stats line
     wanted_note: String,
     stopped: &'static str,
@@ -442,6 +446,8 @@ impl INode3D for ErSurfaceMap {
             clock: Instant::now(),
             placed: 0,
             floor_in: false,
+            levels_in: Vec::new(),
+            levels_gone: 0,
             wanted_note: String::new(),
             stopped: "",
             spent: 0.0,
@@ -1288,6 +1294,9 @@ impl ErSurfaceMap {
         let mut unbuilt = std::collections::BTreeSet::new();
         let mut faces_near = 1;
         let part = std::time::Instant::now();
+        // (a level whose build was drawn last tick)
+        let nodes = &self.nodes;
+        let built = |d: i64| nodes.get(&d).is_some_and(|node| node.is_visible());
         if map.rule_floor.is_none() && !map.outlined.is_empty() && patches_on() {
             let sight = s.window * self.drone.features.clip_end;
             let full = (s.radius * self.detail).ceil().max(2.0);
@@ -1311,6 +1320,7 @@ impl ErSurfaceMap {
                 nearest,
                 &decided.wanted,
                 &ahead,
+                &built,
             );
             (patch_levels, near_levels, left_why, unbuilt, faces_near) = (
                 decided_here.patch_levels,
@@ -1338,9 +1348,6 @@ impl ErSurfaceMap {
             let measured = self.floor.measured().cloned();
             let outlines = |d: i64| measured.as_ref().map(|m| m.outline_within(d)).filter(|&within| height < within);
             let cut_before = [subs.rung_cuts.1, subs.near_cuts.1];
-            // (a level whose build was drawn last tick)
-            let nodes = &self.nodes;
-            let built = |d: i64| nodes.get(&d).is_some_and(|node| node.is_visible());
             // (a map that follows another's flight, hidden till it's whole (a reload): its first cuts over as many
             // frames as they take, a while of each (FIRST_CUTS). Nothing's lost with a tick left off here: with no
             // build asked for yet, all it had decided was to ask for some, which the next one decides again)
@@ -1508,7 +1515,7 @@ impl ErSurfaceMap {
                 .filter(|w| !self_drawn(&patch_levels, &near_levels, &unbuilt, w.0) && !sub_level(w.0))
                 .count();
             self.wanted_note = format!(
-                "wants fine {} coarse {}{}, {} as patches (split {}) {} cut near on {} faces ({} triangles; {} cuts so far, {:.2} ms and {:.0} polygons each{}) {} built{}",
+                "wants fine {} coarse {}{}, {} as patches (split {}) {} cut near on {} faces ({} triangles; {} cuts so far of {} polygons, {:.2} ms each{}) {} built{}",
                 range(false),
                 range(true),
                 if decided.covered { " covered" } else { "" },
@@ -1528,8 +1535,8 @@ impl ErSurfaceMap {
                 faces_near,
                 self.patches.triangles + self.sub_patches.triangles,
                 self.patches.cut.0,
+                self.patches.cut.2,
                 1000.0 * self.patches.cut.1 / self.patches.cut.0.max(1) as f64,
-                self.patches.cut.2 as f64 / self.patches.cut.0.max(1) as f64,
                 if map.rule_floor.is_some() {
                     let (rungs, near) = (self.sub_patches.rung_cuts, self.sub_patches.near_cuts);
                     format!(
@@ -1607,8 +1614,24 @@ impl ErSurfaceMap {
             .chain(unbuilt.iter().copied())
             .collect();
         // (one of these is drawn this tick, or under a bar that holds the view: nothing of it is still to come)
-        self.floor_in =
-            decided.wanted.iter().all(|(d, ..)| self.patched.contains(d) || self.floor.floor.records.is_drawn(*d));
+        let records = &self.floor.floor.records;
+        self.floor_in = decided.wanted.iter().all(|(d, ..)| self.patched.contains(d) || records.is_drawn(*d));
+        // (and one that was last tick, is wanted still and isn't now is a flash of what's under it. One drawn with no
+        // build isn't by one that came out empty: a level's from before it was drawn so, round where the drone was then)
+        let lost = |&(d, unbuilt): &(i64, bool)| {
+            decided.wanted.iter().any(|level| level.0 == d)
+                && !self.patched.contains(&d)
+                && !(done.pushed.contains(&d) || !unbuilt && records.is_drawn(d))
+        };
+        self.levels_gone += self.levels_in.iter().filter(|&level| lost(level)).count();
+        self.levels_in.clear();
+        self.levels_in.extend(
+            decided
+                .wanted
+                .iter()
+                .map(|level| (level.0, self.patched.contains(&level.0)))
+                .filter(|&(d, unbuilt)| unbuilt || records.is_drawn(d)),
+        );
         let mut order: Vec<i64> = done
             .pushed
             .iter()

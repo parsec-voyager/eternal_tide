@@ -158,6 +158,8 @@ struct Near {
     cover: bool,
     node: Option<Gd<MeshInstance3D>>,
     fresh: bool,
+    /// Not drawn yet: the rest of its level's cuts are still to come (decide())
+    waiting: bool,
     /// Where its foot is in today's map, and how much bigger its world's units are there (this frame's)
     placed: ([f64; 3], f64),
 }
@@ -366,7 +368,7 @@ impl Patches {
                     used > 1.0 && apart < scale * kept.reach && self.spent > crate::sub_patches::NEAR_RECUT_BUDGET;
                 self.put_off += put_off as usize;
                 if put_off || used <= 1.0 && (used <= NEAR_SOON || cuts > 0) {
-                    kept.placed = (at, scale);
+                    (kept.placed, kept.waiting) = ((at, scale), false);
                     return Some(kept.cover);
                 }
             }
@@ -455,6 +457,7 @@ impl Patches {
                 cover: found.cover,
                 node,
                 fresh: true,
+                waiting: false,
                 placed: (foot, 1.0),
             },
         );
@@ -473,7 +476,7 @@ impl Patches {
         let wanted: std::collections::BTreeSet<(i64, usize)> =
             placed.iter().map(|level| (level.d, level.face)).collect();
         self.near.retain(|key, kept| {
-            if wanted.contains(key) {
+            if wanted.contains(key) || kept.waiting {
                 return true;
             }
             if let Some(mut node) = kept.node.take() {
@@ -481,11 +484,10 @@ impl Patches {
             }
             false
         });
-        for level in placed {
-            let Some(kept) = self.near.get_mut(&(level.d, level.face)) else { continue };
+        for (&(d, _), kept) in &mut self.near {
             let node = kept.node.get_or_insert_with(|| {
                 let mut node = MeshInstance3D::new_alloc();
-                node.set_material_override(&material(level.d));
+                node.set_material_override(&material(d));
                 parent.add_child(&node);
                 node
             });
@@ -493,6 +495,14 @@ impl Patches {
                 node.set_mesh(&kept.mesh);
                 kept.fresh = false;
             }
+            // (one waiting for the rest of its level's: its node made, not shown)
+            if kept.waiting {
+                node.set_visible(false);
+            }
+        }
+        for level in placed {
+            let Some(kept) = self.near.get_mut(&(level.d, level.face)) else { continue };
+            let Some(node) = kept.node.as_mut() else { continue };
             if let Some(material) = node.get_material_override() {
                 let mut material = material.cast::<ShaderMaterial>();
                 ordered(&mut material, self.rank.get(&level.d).copied().unwrap_or(0));
@@ -531,9 +541,10 @@ impl Patches {
         out
     }
 
-    /// Whether every mesh asked is made: no level is drawn by another's meanwhile
+    /// Whether every mesh asked is made, and every cut: no level is drawn by another's meanwhile, nor by its build or
+    /// patch till its cuts are there
     pub fn settled(&self) -> bool {
-        self.meshes.settled()
+        self.meshes.settled() && !self.near.values().any(|cut| cut.waiting)
     }
 
     /// The levels drawn as patches this frame, each in a slot (a node of the map's, made when first wanted); the
@@ -751,7 +762,7 @@ impl Patches {
     /// aren't drawn at all. A level with little room to spare (to a side of its face, or of its bend) is built as
     /// well, so the build is there by the time it can't be drawn this way. Out of lib.rs's tick (A1 step 0).
     /// `ahead`: the levels asked for that don't show yet; those that will be patches with room to spare are among the
-    /// `unbuilt` too.
+    /// `unbuilt` too. `built`: whether a level's build was drawn last tick.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn decide(
         &mut self,
@@ -766,12 +777,17 @@ impl Patches {
         nearest: f64,
         wanted: &[(i64, f64, bool)],
         ahead: &[i64],
+        built: &dyn Fn(i64) -> bool,
     ) -> Decided {
         // (this tick's cuts counted from none: reset in place() till 18 December 2026, which a tick that returned
         // early never reached, so the next began with the last one's count and budget spent, its early re-cuts off.
         // The code review of 17 December)
         self.cuts = 0;
         self.spent = 0.0;
+        // (the cuts of a level still short of some are kept only while it's drawn some other way: marked again below)
+        for cut in self.near.values_mut() {
+            cut.waiting = false;
+        }
         let mut patch_levels: Vec<PatchLevel> = Vec::new();
         let mut near_levels: Vec<(i64, usize)> = Vec::new();
         let mut left_why = String::new();
@@ -805,7 +821,9 @@ impl Patches {
                     let mut left = None;
                     for (which, foot) in feet.iter().enumerate().filter(|&(which, _)| !covered[which]) {
                         let known = if which == 0 { known.remove(&d) } else { None };
-                        match known.unwrap_or_else(|| self.way(map, chart, foot, d, sight, full, height, nearest)) {
+                        match known
+                            .unwrap_or_else(|| self.way(map, chart, foot, d, sight, full, height, nearest, false))
+                        {
                             Ok(way) => ways.push(way),
                             Err(why) => {
                                 left = Some(why);
@@ -826,10 +844,72 @@ impl Patches {
                         }
                         continue;
                     }
+                    let open: Vec<usize> = (0..feet.len()).filter(|&which| !covered[which]).collect();
+                    // A level newly cut near that something else drew till now, its build or a patch, has its first cuts
+                    // made within NEAR_RECUT_BUDGET a tick, drawn as it was till every face's is there (the substitution
+                    // floor's rule, sub_patches.rs). In a dive the coarse levels come to it together, each on every face
+                    // about the foot: the smooth knot's four coarsest on nine faces each, 36 cuts in one tick, 43 to 53
+                    // ms of a frame on the user's Mac and in their headset, 25 December 2026 (its levels too bent for a
+                    // patch were built till that day, way()'s `sunk`)
+                    let mut owed = false;
+                    for (&which, way) in open.iter().zip(&mut ways) {
+                        let foot = &feet[which];
+                        let part = map.mesh.part_of(foot.grounds[0].face);
+                        let cut = |near: &BTreeMap<(i64, usize), Near>, g: usize| {
+                            near.get(&(d, foot.grounds[g].face)).is_some()
+                        };
+                        if !matches!(way.draw, Draw::Near) || way.on.iter().all(|&g| cut(&self.near, g)) {
+                            continue;
+                        }
+                        // (what it's drawn by meanwhile; with nothing, it's all cut now)
+                        let patch = if built(d) {
+                            None
+                        } else if self.patched.contains_key(&(part, d)) {
+                            match self.way(map, chart, foot, d, sight, full, height, nearest, true) {
+                                Ok(way) if matches!(way.draw, Draw::Patch { .. }) => Some(way),
+                                _ => continue,
+                            }
+                        } else {
+                            continue;
+                        };
+                        for &g in &way.on {
+                            if !cut(&self.near, g) && self.spent <= crate::sub_patches::NEAR_RECUT_BUDGET {
+                                let (ground, lattice) = (&foot.grounds[g], &way.lattices[g]);
+                                let half = near_half(lattice, sight);
+                                let (face, sides, place) = (ground.face, ground.sides, ground.place);
+                                self.near(map, &today, d, face, sides, lattice, place, half, sight, nearest);
+                            }
+                        }
+                        // (one none of whose face is in the box is cut in no time, and never there)
+                        if way.on.iter().all(|&g| cut(&self.near, g))
+                            || self.spent <= crate::sub_patches::NEAR_RECUT_BUDGET
+                        {
+                            continue;
+                        }
+                        match patch {
+                            Some(patch) => {
+                                for g in &way.on {
+                                    if let Some(cut) = self.near.get_mut(&(d, foot.grounds[*g].face)) {
+                                        cut.waiting = true;
+                                    }
+                                }
+                                *way = patch;
+                            }
+                            None => owed = true,
+                        }
+                    }
+                    if owed {
+                        for (_, cut) in self.near.iter_mut().filter(|(key, _)| key.0 == d) {
+                            cut.waiting = true;
+                        }
+                        if left_why.is_empty() {
+                            left_why = format!(" ({d}: cuts to come)");
+                        }
+                        continue;
+                    }
                     if ways.iter().all(|way| way.spare) {
                         unbuilt.insert(d);
                     }
-                    let open: Vec<usize> = (0..feet.len()).filter(|&which| !covered[which]).collect();
                     for (which, Way { lattices, on, draw, .. }) in open.into_iter().zip(ways) {
                         let grounds = &feet[which].grounds;
                         match draw {
@@ -912,7 +992,7 @@ impl Patches {
         }
         let known: BTreeMap<i64, Result<Way, String>> = wanted
             .iter()
-            .map(|&(d, ..)| (d, self.way(map, chart, &feet[0], d, sight, full, height, nearest)))
+            .map(|&(d, ..)| (d, self.way(map, chart, &feet[0], d, sight, full, height, nearest, false)))
             .collect();
         let reach = known
             .values()
@@ -935,7 +1015,8 @@ impl Patches {
     }
 
     /// How level d is drawn on one of the mesh's parts with no build, or why it can't be (empty where its lattice has no
-    /// place): a patch, or its bars near the foot there
+    /// place): a patch, or its bars near the foot there. `waits`: a patch last tick, and so till its cuts are there, sunk
+    /// up to HOLD times as deep as one is left at
     #[allow(clippy::too_many_arguments)]
     fn way(
         &self,
@@ -947,6 +1028,7 @@ impl Patches {
         full: f64,
         height: f64,
         nearest: f64,
+        waits: bool,
     ) -> Result<Way, String> {
         let grounds = &foot.grounds;
         let part = map.mesh.part_of(grounds[0].face);
@@ -982,7 +1064,12 @@ impl Patches {
             .map(|g| lattices[g].bend)
             .fold(0.0, f64::max);
         let sag = bend / 4.0 * 0.25f64.powf(PATCH_SPLIT_MOST);
-        let sunk = sag > PATCH_SAG * crate::PLAIN_BEHIND * nearest / if was_near { PATCH_BACK } else { 1.0 };
+        let deep = match (waits, was_near) {
+            (true, _) => crate::sub_patches::HOLD,
+            (_, true) => 1.0 / PATCH_BACK,
+            _ => 1.0,
+        };
+        let sunk = sag > deep * PATCH_SAG * crate::PLAIN_BEHIND * nearest;
         // (the faces its cut is on, if it may be cut near)
         let half_on = |g: usize| near_half(&lattices[g], sight);
         let cut_on: Vec<usize> = if whole && !sunk {
