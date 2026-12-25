@@ -34,13 +34,15 @@ if [[ $1 == --history ]]; then
   tags=(${(f)"$(git for-each-ref --format='%(objecttype) %(objectname)' refs/tags | sed -n 's/^tag //p')"})
 else while read -r local_ref local_sha remote_ref remote_sha; do
   [[ $local_sha == $zero ]] && continue  # a deletion
-  if [[ $remote_sha != $zero ]] && git cat-file -e $remote_sha 2>/dev/null; then
-    ranges+=("$remote_sha..$local_sha")
-  else  # a new ref, or one forced over a commit this checkout hasn't fetched: what no remote branch it knows has
-    ranges+=("$local_sha --not --remotes")
-  fi
+  # What this push makes public: what no remote branch this checkout knows has (main merged into a branch brings main's
+  # commits, which are out already), nor what the ref pushed to has, if that's fetched (a new one has nothing, one moved
+  # on since holds what isn't here)
+  since=""
+  [[ $remote_sha != $zero ]] && git cat-file -e $remote_sha 2>/dev/null && since="^$remote_sha"
+  ranges+=("$local_sha $since --not --remotes")
   [[ $(git cat-file -t $local_sha) == tag ]] && tags+=($local_sha)
-  [[ $remote_ref == refs/heads/main ]] && main_tip=$local_sha main_range=$ranges[-1]
+  # (the to-do list's rule is about main: every commit new to it, out on a branch before or not)
+  [[ $remote_ref == refs/heads/main ]] && main_tip=$local_sha main_range="$local_sha ${since:---not --remotes}"
 done; fi
 (( $#ranges )) || exit 0
 
