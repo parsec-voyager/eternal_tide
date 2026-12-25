@@ -4,7 +4,7 @@
 
 mod common;
 
-use eternal_return_engine::frames::{Built, EASE, Level, Tick, Tunables, due, eased};
+use eternal_return_engine::frames::{Built, EASE, Level, Rolled, Tick, Tunables, due, eased};
 
 fn tunables() -> Tunables {
     Tunables { ink: 1.0, refresh: 0.001, view_reach: 8.0, urgency_time: 1.0, lead_most: 1.0, loops_stale: 9 }
@@ -39,6 +39,7 @@ fn built(level: i64, x: f64) -> Built {
         level,
         n: 10,
         radius: 4.0,
+        spare: 0.0,
         center: [x, 0.0, 0.0],
         up: [0.0, 0.0, 1.0],
         cell: 0.5f64.powi(level as i32),
@@ -48,7 +49,7 @@ fn built(level: i64, x: f64) -> Built {
 }
 
 fn level(level: i64, built: Option<Built>, early: Option<f64>) -> Level {
-    Level { level, size: 0.5f64.powi(level as i32), early, first_radius: 0.0, built }
+    Level { level, size: 0.5f64.powi(level as i32), early, first_radius: 0.0, rolled: None, built }
 }
 
 #[test]
@@ -99,6 +100,33 @@ fn a_build_from_too_many_loops_ago_or_of_another_level_is_built_again() {
 /// A float written as its 64 bits, a point as three; None for null
 fn float(value: &serde_json::Value) -> f64 {
     f64::from_bits(value.as_u64().unwrap())
+}
+
+/// A level built out ahead on its own terms (Rolled): out to "build" first, then to "ahead" round a point its lead on;
+/// built again once that point is its step on, whichever way the drone looks, and sooner where the flight turns sharply;
+/// and one that needn't reach so far any more stays till the drone has flown what it reaches past that too
+#[test]
+fn a_level_rolled_along_is_built_again_by_its_step() {
+    let (lead, step) = (5.0, 4.0);
+    let ask = |x: f64, velocity: [f64; 3], rolled: bool, built: Option<Built>| {
+        let tick = Tick { q: [x, 0.0, 0.0], soon: [x, 0.0, 0.0], velocity, ..tick() };
+        let level = Level { rolled: rolled.then_some(Rolled { lead, step }), ..level(3, built, None) };
+        due(&tick, &tunables(), &[level]).first().map(|due| (due.radius, due.led))
+    };
+    let along = [2.0, 0.0, 0.0];
+    let cell = 0.125;
+    assert_eq!(ask(0.0, along, true, None), Some((4.0, 1.0)));
+    assert_eq!(ask(0.0, along, true, Some(built(3, 0.0))), Some((8.0, lead)));
+    let far = |x: f64| Some(Built { radius: 8.0, ..built(3, x) });
+    assert_eq!(ask(0.0, along, true, far(lead * cell)), None);
+    assert_eq!(ask((step - 0.1) * cell, along, true, far(lead * cell)), None);
+    assert_eq!(ask((step + 0.1) * cell, along, true, far(lead * cell)), Some((8.0, lead)));
+    assert_eq!(ask(0.0, [1.9, 0.6, 0.0], true, far(lead * cell)), None);
+    assert_eq!(ask(0.0, [0.0, 2.0, 0.0], true, far(lead * cell)), Some((8.0, lead)));
+    let spare = |x: f64| Some(Built { radius: 4.0, spare: 4.0, ..built(3, x) });
+    assert_eq!(ask(0.0, along, false, spare(lead * cell)), None);
+    assert_eq!(ask(0.0, along, false, spare(-lead * cell)), None);
+    assert_eq!(ask(0.0, along, false, spare(-5.1 * cell)), Some((4.0, 1.0)));
 }
 
 fn point(value: &serde_json::Value) -> [f64; 3] {
@@ -152,6 +180,7 @@ fn asks_recorded_in_flight_come_out_as_the_add_on_rated_them() {
                 size: float(&l[1]),
                 early: if l[2].is_null() { None } else { Some(float(&l[2])) },
                 first_radius: float(&l[3]),
+                rolled: None,
                 built: if l[4].is_null() {
                     None
                 } else {
@@ -160,6 +189,7 @@ fn asks_recorded_in_flight_come_out_as_the_add_on_rated_them() {
                         level: int(&b[0]),
                         n: int(&b[1]),
                         radius: float(&b[2]),
+                        spare: 0.0,
                         center: point(&b[3]),
                         up: point(&b[4]),
                         cell: float(&b[5]),
