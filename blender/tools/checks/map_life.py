@@ -1,5 +1,5 @@
 """The life of a map made by Tile Selected Object: made, renamed, appended, duplicated, saved, undone, deleted, removed.
-Is it one whole map at each step, and is nothing of it left after? 25 s, no window:
+Is it one whole map at each step, and is nothing of it left after? 45 s, no window:
 
     Blender -b --python-exit-code 1 --python tools/checks/map_life.py [-- <a case's function>]
 
@@ -8,13 +8,14 @@ starts from Blender's startup scene with a drone.
 - One whole map (whole()): one floor, frames and levels drawn, all named for it, their drivers running.
 - Nothing left (file()): the objects, meshes, collections and texts, what's hidden, and the selection as before.
 Until 25 December 2026 a renamed or appended map had its old picture beside it for good, a deleted one left its frames
-standing, unselectable, and a tiling that failed late left the object hidden and half a map; and a file with a map in it
-weighed some 30 MB.
+standing, unselectable, and a tiling that failed late left the object hidden and half a map; a file with a map in it
+weighed some 30 MB; and with one of a map's own objects deleted in the Outliner no flight started till an undo.
 Prints a MAP LIFE line a case, then MAP LIFE PASS; an assertion fails otherwise."""
 import contextlib
 import os
 import sys
 import tempfile
+import time
 
 import bpy
 import numpy as np
@@ -23,8 +24,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hand_flown  # noqa: E402
 from hand_flown import module  # noqa: E402
 
-map_objects, parts, surface, tile_object = (module(name) for name in
-                                            ("map_objects", "parts", "surface", "tile_object"))
+map_objects, parts, sphere, surface, tile_object = (module(name) for name in
+                                                    ("map_objects", "parts", "sphere", "surface", "tile_object"))
 FOLDER = tempfile.TemporaryDirectory()
 # (all that's to be drawn is, however slow the machine)
 parts.settle.__defaults__ = (60.0, None, False)
@@ -588,6 +589,67 @@ def saved():
     said(f"saved in {small:.1f} MB, not {whole_file:.1f}, and opened")
 
 
+def one_deleted():
+    """One of the map's own objects deleted in the Outliner: the map is drawn whole again by the next flight, or by the
+    one that's on"""
+    def shown(obj):
+        """picture(), whichever object holds what"""
+        return sorted(found[1:] for found in picture(obj))
+
+    def delete(obj, kind):
+        bpy.data.objects.remove(next(child for child in obj.children if kind in child and len(child.data.vertices)))
+        bpy.context.view_layer.update()
+
+    def there(obj):
+        """The kinds of which something is drawn"""
+        return [kind for kind in map_objects.KINDS
+                if any(kind in child and len(child.data.vertices) for child in obj.children)]
+
+    def round_one():
+        """A sphere map with a tiled map's frames"""
+        obj = tile()
+        frames = obj[parts.PROPERTY].to_dict()
+        map_objects.remove(obj)
+        obj = bpy.data.objects.new("Sphere", None)
+        bpy.context.scene.collection.objects.link(obj)
+        obj[sphere.PROPERTY] = {"rho": 1.0, "motif": "sierpinski", "auto_resolution": False}
+        obj[sphere.STATE] = "0 1 0 0"
+        obj[parts.PROPERTY] = {**frames, "first_level": parts.DEFAULTS["first_level"]}
+        return obj
+
+    for make, anchored, at, count in ((tile, surface, (0.0, -1.02, 0.0), 4), (round_one, sphere, (0.02, 0.0, 0.0), 2)):
+        new_file()
+        bpy.data.objects["Drone"].location = at
+        bpy.context.scene.drone_physics.gravity = 0.0
+        bpy.context.view_layer.update()
+        obj = make()
+        # (so deep that its coarsest frames are giant)
+        anchored.loop(obj, 8.0 ** 8, bpy.data.objects["Drone_Camera"].matrix_world.translation)
+        bpy.context.view_layer.update()
+        map_objects.forget()
+        settle(obj)
+        before = shown(obj)
+        kinds = there(obj)
+        assert len(kinds) == count, f"{obj.name}: drawn are {kinds}"
+        for kind in kinds:
+            delete(obj, kind)
+            settle(obj)
+            assert shown(obj) == before, f"{obj.name}, one with {kind} deleted: it isn't drawn as it was"
+        hand_flown.fly(5)
+        for kind in kinds:
+            delete(obj, kind)
+            # (built on the engine's threads, a few frames on)
+            hand_flown.play(10)
+            for _ in range(200):
+                if there(obj) == kinds:
+                    break
+                time.sleep(0.01)
+                hand_flown.play(1)
+            assert there(obj) == kinds, f"{obj.name}, one with {kind} deleted in flight: drawn are {there(obj)}"
+        hand_flown.land()
+    said("one of its own objects deleted, on the ground and in flight, a sphere's too")
+
+
 def in_flight():
     new_file()
     obj = tile()
@@ -623,7 +685,7 @@ def in_flight():
 
 
 CASES = (made_and_removed, fails_halfway, open_edges, collections, renamed, two_pictures, appended, duplicated, deleted,
-         deleted_before, made_before, saved, in_flight)
+         deleted_before, made_before, saved, one_deleted, in_flight)
 with FOLDER:
     for case in [case for case in CASES if case.__name__ == sys.argv[-1]] or CASES:
         case()

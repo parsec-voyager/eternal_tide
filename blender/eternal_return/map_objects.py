@@ -53,16 +53,27 @@ def is_drawn(obj):
 
 def children(obj, kind):
     """The map's objects of a kind, by name. Kept once found (asked several times a tick, and Blender finds an object's
-    children by going through every object in the file) while they're all there and the map's."""
+    children by going through every object in the file) while they're all there and the map's. Once one isn't, nothing
+    is known of any map: something of it was drawn there, and is drawn again elsewhere at its next settle."""
     key = (obj.session_uid, kind)
     kept = _children.get(key)
-    try:
-        if kept is not None and all(child.parent == obj for child in kept):
-            return kept
-    except ReferenceError:
-        pass
+    if kept is not None:
+        try:
+            if all(child.parent == obj for child in kept):
+                return kept
+        except ReferenceError:
+            pass
+        forget()
     kept = _children[key] = sorted((child for child in obj.children if kind in child), key=lambda child: child.name)
     return kept
+
+
+def find_missing(obj):
+    """At the start of a map's settle: whatever is drawn of it is drawn whole again if the user has deleted one of its
+    own objects (in the Outliner; they can't be clicked). Until 25 December 2026 no flight started after that till an
+    undo, and one in the air stopped with an error."""
+    for kind in KINDS:
+        children(obj, kind)
 
 
 def in_view(obj):
