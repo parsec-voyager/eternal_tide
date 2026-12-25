@@ -687,6 +687,8 @@ impl Patches {
     /// its bars near the drone cut to a box round the foot, and the levels coarser than one whose bar holds that box
     /// aren't drawn at all. A level with little room to spare (to a side of its face, or of its bend) is built as
     /// well, so the build is there by the time it can't be drawn this way. Out of lib.rs's tick (A1 step 0).
+    /// `ahead`: the levels asked for that don't show yet; those that will be patches with room to spare are among the
+    /// `unbuilt` too.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn decide(
         &mut self,
@@ -700,6 +702,7 @@ impl Patches {
         height: f64,
         nearest: f64,
         wanted: &[(i64, f64, bool)],
+        ahead: &[i64],
     ) -> Decided {
         // (this tick's cuts counted from none: reset in place() till 18 December 2026, which a tick that returned
         // early never reached, so the next began with the last one's count and budget spent, its early re-cuts off.
@@ -724,8 +727,12 @@ impl Patches {
                     levels,
                     place: &|other, other_levels| map.place(world, levels, other, other_levels).ok(),
                 };
-                // (finest first: wanted's order)
-                for &(d, shown, _coarse) in wanted {
+                // (finest first: wanted's order. A level that doesn't show yet is only looked at: a build for one that
+                // will be a patch is made for nothing. On the triangles monkey's slow dive four or five were, a tenth
+                // of the builders' time in its first two seconds)
+                let ahead = ahead.iter().map(|&d| (d, 0.0));
+                for (d, shown) in ahead.chain(wanted.iter().map(|&(d, shown, _coarse)| (d, shown))) {
+                    let early = shown <= 0.0;
                     if covered {
                         // (under a bar that holds the view: neither drawn nor built)
                         unbuilt.insert(d);
@@ -761,7 +768,11 @@ impl Patches {
                                         <= held * allowed((radius + spare) * cell)
                             })
                         };
-                        if fits(1.0, held) {
+                        if early {
+                            if fits(PATCH_ROOM, 1.0) {
+                                unbuilt.insert(d);
+                            }
+                        } else if fits(1.0, held) {
                             // (its bars in parts by the drone's height, PATCH_PIECE, and by the surface's bend: the
                             // shader bends a part's corners onto the surface and the part is flat between them, off
                             // the surface by the bend (a cell out: times the square of the cells out) across its half
@@ -810,7 +821,7 @@ impl Patches {
                                 allowed((radius + 1.0) * cell)
                             );
                         }
-                    } else {
+                    } else if !early {
                         // (the box the sight and a quarter each way, by the face's shorter side, STRETCH_MOST times
                         // the longer's at most: it's cut again once the drone has flown that quarter, or sooner for
                         // its depth, Patches::near(). By the longer side, as it was till 17 December 2026, on the
