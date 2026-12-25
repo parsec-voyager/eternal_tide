@@ -26,7 +26,7 @@ if [[ $where == mac ]]; then
   for flight in "$user_dir"/flights/*; do
     (( ${before[(Ie)$flight]} )) || mv "$flight" $out/
   done
-  rm -rf "$user_dir/test_profile_soak.json" "$user_dir/test_profile_soak_thumbnails"
+  rm -rf "$user_dir/test_profile_soak.json"{,.last} "$user_dir/test_profile_soak_thumbnails"
   log=$out/log.txt
 else
   before=$($A shell "run-as $P ls files/flights" | tr -d '\r' | sort | tail -1)
@@ -37,7 +37,7 @@ else
     $A exec-out run-as $P cat files/flights/$after > $out/$after
     $A shell "run-as $P rm -f files/flights/$after"
   fi
-  $A shell "run-as $P rm -rf files/test_profile_soak.json files/test_profile_soak_thumbnails"
+  $A shell "run-as $P rm -rf files/test_profile_soak.json files/test_profile_soak.json.last files/test_profile_soak_thumbnails"
   $A shell am force-stop $P
   log=$out/all.txt
 fi

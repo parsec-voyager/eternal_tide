@@ -180,7 +180,8 @@ headset. The mechanics are in `godot/link.gd` and `godot/spectator.gd`.
 Godot gets what Blender's side panel offers, not a copy of it.
 - **Saved in layers:** the user's own settings for every map (controller profiles per device, rates, the view) and
   per-map overrides of the map's exported defaults (physics, scaling tools, feature factors, the HUD), with "reset to
-  map defaults". Each device keeps its own `user://profile.json`.
+  map defaults". Each device keeps its own `user://profile.json`, saved whole or not at all, with the one a session
+  began with beside it (`profile.json.last`), which is read where the file turns out cut.
 - Flying goes on with the panel open, edits applying live, as in Blender, with a pause toggle in it.
 - The headset's own menu pauses the flight, as taking the headset off does, and shutting it leaves the flight paused
   with the panel open (with the Easy controls the game's own menu): any of the Quest controllers' A, B, X and Y shuts
