@@ -906,6 +906,9 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   with both guards taken out of the core) -> `fast_at_what_you_see.gd` begins a quarter of a meter off, and
   `fast_approach_surface` flies a surface map. Before a test of a guard is called done, take the guard out and see it
   fail.
+- 12-25 no picture was taken straight over a corner of an open edge: right there pieces of bars were drawn dark, or lit
+  from below, their normal told by their first three corners, which on a bar cut where it bends lie in a line (found in
+  pictures for another mend) -> `a_corner_along_a_bars_side_leaves_its_normal` (crates/godot/src/util.rs).
 - 12-25 what a floor and the point below cost along a smooth map's borders was held by nothing: no piece there was ever
   regular, and each place was walked to down a tree of its own, up to a quarter of a second a floor along an open edge,
   and seconds deep down by a side between quads and triangles -> `a_piece_on_an_open_edge_is_its_polynomial`
