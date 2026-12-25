@@ -16,7 +16,6 @@ mod earth;
 mod edges;
 mod first_draws;
 mod floor_view;
-mod fractal;
 mod frames;
 mod low_pass;
 mod mandelbrot;
