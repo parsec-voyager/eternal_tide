@@ -1462,28 +1462,34 @@ is some 4 ms of the headset's GPU and a draw call 3 to 4 microseconds.
   fewer on `ico_triangles` (all drawn: 1.31 to 1.09 million) and 18% fewer on the plane, and the corners the GPU
   works out are 57, 47 (the monkey) and 53% fewer. The picture is the same: at a held moment on five maps, 12 views
   each drawn with the old meshes and the new in one process, the edge pixels that differ are a fifth or less of those
-  that turning the view a thousandth of a degree changes (on the Mac a thirtieth). **To do:** the headset's GPU time at
-  the held moments.
+  that turning the view a thousandth of a degree changes (on the Mac a thirtieth).
 - Built: the beams' faces turned away from the eye left out by the GPU (`frames/inside.rs`), 0.5 ms of 15.4 in the
   headset on 4 December. Both sides are still drawn where one sees the inside: from under the surface (pieces cut at
   the ground), of a level with an eye inside one of its beams (0 levels at the held moments, 2 a frame in a 16x dive
   on `plane_penrose_frames`), of posts (open at the bottom, seen past a body's edge) and of the giant levels. The
   picture is the same (`tests/frames_inside.gd`): along four of the user's flights, ahead, behind and to both sides,
-  a third of the pictures from inside a beam, what differs is edge pixels; the Mac's run is clean. **To do:** the
-  headset's GPU time (`--frames-both` for the before).
-- Next, fewer chunks: since only the pieces in the view are sent (`frames/view.rs`), a level's 3 x 3 chunks no longer
-  save triangles, and one chunk (`--frames-grid=1`) takes the draw calls above to 20, 35 and 28 and the nodes moved
-  each frame to a ninth. It sends more: 84 kB a frame for 34 with the view turning 100 degrees a second, 332 for 275
-  in a dive at 16x on `plane_penrose_frames`. The picture is the same (`monkey_smooth` at 36 s, 6 runs: one chunk and
-  nine differ by no more than two runs with nine). To measure in the headset with that switch, no build needed; if it's
-  faster there, `GRID` in `frames.rs` becomes 1.
+  a third of the pictures from inside a beam, what differs is edge pixels; the Mac's run is clean. `--frames-both` for
+  the before.
+- Both in the headset (24 December, 3935470, held still at 72 frames a second): 10.9 ms of GPU for 11.8 on
+  `ico_triangles` and 10.0 for 10.8 on `monkey_smooth`, while drawing 0.59 to 0.62 of full resolution for 0.50 and 0.53
+  to 0.54 for 0.50.
+- Built: a level's pieces of a kind and detail in one chunk, not 3 x 3 (`GRID` in `frames.rs`): since only the pieces
+  in the view are sent (`frames/view.rs`), the nine no longer saved triangles. In the headset (25 December, b8289ac,
+  held still at 72 frames a second, three measures each, `ico_triangles` then `monkey_smooth`): 55 draw calls for 215
+  and 52 for 290, the drawing's processor time 0.39 ms for 0.67 and 0.42 for 0.63, drawn at 1.00 of full resolution
+  for 0.93 and 0.87 for 0.79. The picture is the same to the pixel (four maps held, 24 views each). It sends more, in
+  the cloud: 290 kB a frame for 241 in a dive at 16x on `plane_penrose_frames`, some 100 for 35 with the view turning
+  100 degrees a second (one frame in twenty 350 to 430 for 90 to 150), by the headset's figures for the floor's
+  indices 0.1 ms on the mean and half a ms in those few, for the 0.6 to 0.8 ms of its GPU (the draw calls') and 0.2 to
+  0.3 of its processor saved in every frame. **To do:** a dive and a turn timed in the headset, with `--frames-grid=3`
+  for the before; then the grid itself can go (`instances()`, `Bins`, the switch).
 - Designed, not built: far beams from a mesh without the sides that can't face the eye, the instance mirrored so the
-  eye is always on the drawn side. Some 0.4 to 0.6 ms more, only with one chunk a level (else the draw calls it adds
-  take it back) and only 50 to 60% of the beams qualify; less once the GPU drops the faces turned away.
+  eye is always on the drawn side. Some 0.4 to 0.6 ms more, and only 50 to 60% of the beams qualify; less once the GPU
+  drops the faces turned away.
 - Settled, don't retry: leaving out pieces hidden by the body (0 to 9% of them), smaller chunks.
 
 Origin: the cut in two since c6b5832 (8 December, the beams' bend), on every map; found by the count above.
-Last checked: 2026-12-24, on 6672e11, in the cloud (software drawing: counts and pictures, no frame rates).
+Last checked: 2026-12-25, on b07295b, in the cloud (software drawing: counts and pictures, no frame rates).
 
 ### [ ] View Reach on by default; the icosahedron Sierpinski sphere at 72
 
