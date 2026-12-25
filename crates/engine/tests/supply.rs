@@ -1,7 +1,7 @@
 //! A smooth chart's supplier (supply.rs: what the chart's trees ask for, answered from the mesh itself) against
 //! what the add-on's own chart gave the core in the recorded cases (smooth.json: the roots, the shapes' children and
 //! limit masks, the exact patches, nodes and corners): whole numbers and fractions to the last digit, floats within
-//! rounding. The cases' meshes are the add-on's tools/checks/chart_points.py's, made again here.
+//! rounding. The cases' meshes are the recorder's, made again here.
 
 use dashu::integer::{IBig, UBig};
 use dashu::rational::RBig;
@@ -177,7 +177,7 @@ fn the_supplier_gives_what_the_add_on_gave() {
                         "{name}: shape {theirs}'s child {child}'s shape"
                     );
                     let columns = supplier.shapes()[shape].n;
-                    let mut want = vec![0.0; matrix.len()];
+                    let mut want = vec![0.0; matrix.len() * columns];
                     for entry in told[1].as_array().unwrap().chunks(3) {
                         let (row, column, weight) = (
                             entry[0].as_u64().unwrap() as usize,
@@ -186,7 +186,7 @@ fn the_supplier_gives_what_the_add_on_gave() {
                         );
                         want[row * columns + column] = weights[weight];
                     }
-                    close(&format!("{name}: shape {theirs}'s child {child}'s matrix"), &matrix, &want);
+                    close(&format!("{name}: shape {theirs}'s child {child}'s matrix"), &matrix.full(), &want);
                     matrices += 1;
                 }
                 false
@@ -203,7 +203,7 @@ fn the_supplier_gives_what_the_add_on_gave() {
             if let Some(limits) = case["limits"].get(theirs.to_string()) {
                 close(
                     &format!("{name}: shape {theirs}'s limit masks"),
-                    &supplier.limits(*shape).unwrap(),
+                    &supplier.limits(*shape).unwrap().full(),
                     &floats(limits),
                 );
             }
@@ -352,7 +352,6 @@ fn exact_questions_of_a_chart_from_the_mesh_alone() {
                     supplier.borrow_mut().give(chart, &need).map_err(|e| format!("giving {need:?}: {e:?}"))?
                 }
                 Err(Stop::Bad(text)) => return Err(text),
-                Err(Stop::NotHere) => return Err("not worked out here".into()),
             }
         }
     }
@@ -469,7 +468,6 @@ fn frames_as_the_add_on() {
                 Ok(found) => return Ok(found),
                 Err(Stop::Need(need)) => supplier.give(chart, &need).map_err(|e| format!("giving {need:?}: {e:?}"))?,
                 Err(Stop::Bad(text)) => return Err(text),
-                Err(Stop::NotHere) => return Err("not worked out here".into()),
             }
         }
     }

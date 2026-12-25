@@ -8,7 +8,8 @@
 //! its 16 numbers told from an eye, and the shader (copies.gdshaderinc) works its corners out from those for wherever
 //! the camera is by the frame drawn. Which solids those are is picked on a thread of its own (copies/batch.rs), again
 //! whenever the camera has gone a part of the way it may before something would be missing; a batch says nothing of
-//! when it was picked, so a late one shows only as twigs a pixel or two thick not there yet.
+//! when it was picked, so a late one shows only as twigs a pixel or two thick not there yet. Of a batch only what the
+//! view may see is drawn, and one's picked again when that has turned far (copies/view.rs).
 //!
 //! The drone's pose is float64 and the map's own unit follows its size, as the solid fractals' does (the engine's place
 //! module): the world is scaled about the drone now and then, by a power of two, and no number grows however far it
@@ -25,9 +26,12 @@
 mod batch;
 mod cells;
 mod mesh;
+mod view;
 
 use crate::drone::GodotDrone;
 use crate::drone::{self, DRONE_HEIGHT, Drone, godot_axes, map_axes};
+use crate::frames::given;
+use crate::frames::view::{Lens, Turning, lens};
 use crate::low_pass;
 use crate::map::{Live, Selection, Sky, field, floats};
 use crate::march_low::shader;
@@ -46,6 +50,7 @@ use mesh::{LEVELS, Level, SHADERS, look_of, triangles};
 use serde_json::Value;
 use std::cell::OnceCell;
 use std::sync::Arc;
+use view::{Aim, BANDS, TURN, band_of};
 
 /// The next batch is asked for once the camera has gone this share of how far the last one is good for: the rest is for
 /// the time it takes
@@ -78,6 +83,15 @@ struct ErCopies {
     cells: Vec<(Level, usize)>,
     /// The levels' materials (mesh::Look): the cones', the disks', and that of what the eye may be inside of
     materials: Vec<Gd<ShaderMaterial>>,
+    /// The view the host gave last (none: another camera draws the map too), the margin it needs (rad), how far an eye
+    /// may be from where it was said to be (the world's units), and whether that was for the frame about to be drawn
+    seen: Option<Lens>,
+    turning: Turning,
+    margin: f64,
+    eyes_slack: f64,
+    told: bool,
+    /// A test's: the batch kept, whatever the drone and the view do
+    kept: bool,
     /// The nearest point of the surface to the drone's camera (shown), and its distance: the height the scripts read
     /// (None right on it)
     closest: Option<(V3, f64)>,
@@ -113,6 +127,12 @@ impl INode3D for ErCopies {
             levels: Vec::new(),
             cells: Vec::new(),
             materials: Vec::new(),
+            seen: None,
+            turning: Turning::default(),
+            margin: 0.0,
+            eyes_slack: 0.0,
+            told: false,
+            kept: false,
             closest: None,
             sky: None,
             selected: Selection::new(&Value::Null),
@@ -131,7 +151,7 @@ impl INode3D for ErCopies {
 
     fn ready(&mut self) {
         if let Err(error) = self.load() {
-            godot_error!("ErCopies: {error}");
+            drone::refused(&mut self.base_mut(), "ErCopies", &error);
         }
     }
 
@@ -304,6 +324,9 @@ impl ErCopies {
 
     /// The batch that's done taken to be drawn, and the next asked for when it's due
     fn pick(&mut self) {
+        if self.kept {
+            return;
+        }
         match self.picker.as_mut().and_then(Picker::finished) {
             Some(Ok(batch)) => self.take(batch),
             Some(Err(error)) => godot_error!("ErCopies: {error}"),
@@ -315,6 +338,8 @@ impl ErCopies {
         if !(size > 0.0 && size.is_finite() && reach > 0.0 && reach.is_finite()) {
             return;
         }
+        // (one for a view that this isn't has more drawn than there's to see)
+        let aside = self.seen.is_some() && self.turned().is_none_or(|turned| turned > TURN);
         // (how far the camera has gone, of what the batch is good for: past all of it for another view)
         let gone = self.batch_at().zip(self.batch.as_ref()).map_or(f64::INFINITY, |((from, unit), batch)| {
             let by = unit / batch.order.size;
@@ -322,19 +347,21 @@ impl ErCopies {
             let ask = &batch.order.ask;
             // (one picked for a much finer view has more than it needs: as a flight begins, the lens isn't set yet)
             let (nearer, other) = (ask.reach * by < reach, ask.thin > 1.01 * pixel || ask.thin < 0.9 * pixel);
-            (far / (by * batch.slack)).max(if nearer || other { 1.0 } else { 0.0 })
+            (far / (by * batch.slack)).max(if nearer || other || aside { 1.0 } else { 0.0 })
         });
         let elsewhere = !(gone < ELSEWHERE);
         if gone < MARGIN || (!elsewhere && self.picker.as_ref().is_none_or(|picker| picker.busy)) {
             return;
         }
+        // (the eyes as far again from the camera as they are, for a head that goes on moving)
+        let aim = self.seen.as_ref().map(|seen| Aim::new(seen, 2.0 * size * self.eyes_off(seen)));
         let Some(flown) = self.flown.as_mut() else { return };
         // (the piece the drone's in by now holds the place: bookkeeping)
         if flown.hold(eye) {
             self.found = None;
         }
         let ask = Ask { place: flown.place().clone(), eye, reach: FARTHER * reach, thin: pixel, least: start };
-        let order = Order { ask, size, near: CLIP_CORNER * start };
+        let order = Order { ask, size, near: CLIP_CORNER * start, aim };
         if elsewhere {
             let batch = Batch::new(&flown.rules, order);
             self.waited += 1;
@@ -357,10 +384,30 @@ impl ErCopies {
         self.found = None;
     }
 
-    /// How many triangles the batch is drawn with
+    /// How many triangles were drawn last
     fn triangles(&self) -> usize {
-        let solids = self.levels.iter().enumerate().map(|(level, held)| triangles(level) * held.count);
-        solids.chain(self.cells.iter().map(|(held, each)| each * held.count)).sum()
+        let solids = self.levels.iter().enumerate().map(|(level, held)| triangles(level) * held.drawn);
+        solids.chain(self.cells.iter().map(|(held, each)| each * held.drawn)).sum()
+    }
+
+    /// How far the view's eyes may be from the drone's camera (the world's units)
+    fn eyes_off(&self, seen: &Lens) -> f64 {
+        let camera = self.base().get_global_transform().origin;
+        let camera = [camera.x, camera.y, camera.z].map(f64::from);
+        let off = (0..3).map(|k| (seen.eye[k] - camera[k]).powi(2)).sum::<f64>().sqrt();
+        off + seen.apart + self.eyes_slack
+    }
+
+    /// How far the view has turned from the one the batch was picked for (rad); None: there's no view, or was none, or
+    /// the eyes have gone too far from that one's to tell by it
+    fn turned(&mut self) -> Option<f64> {
+        let (seen, (from, unit)) = (self.seen?, self.batch_at()?);
+        let (order, eye) = (&self.batch.as_ref()?.order, self.drone.shown().position);
+        let aim = order.aim.as_ref()?;
+        let gone = [0, 1, 2].map(|k| (eye[k] - from[k]).powi(2)).iter().sum::<f64>().sqrt();
+        let drawn = self.base().get_global_transform().basis.col_a().length() as f64;
+        let near = gone + self.eyes_off(&seen) / drawn <= aim.off * unit / order.size;
+        near.then(|| aim.turned(&seen))
     }
 
     /// The frame about to be drawn: the shaders told where the camera is by now
@@ -379,6 +426,13 @@ impl ErCopies {
             set("reach", (reach as f32).to_variant());
             set("thin", (thin as f32).to_variant());
         }
+        // (a frame whose view the host hasn't said is drawn whole)
+        let told = std::mem::take(&mut self.told);
+        let turned = self.turned().filter(|_| told);
+        let band = turned.map_or(BANDS - 1, |turned| band_of(turned + self.margin));
+        for level in self.levels.iter_mut().chain(self.cells.iter_mut().map(|(level, _)| level)) {
+            level.show(band);
+        }
     }
 }
 
@@ -394,6 +448,17 @@ impl ErCopies {
     #[func]
     fn sync_view(&mut self) {
         self.draw();
+    }
+
+    /// The eyes this frame's picture is drawn from (each one's transform in the world and its projection), for the
+    /// solids outside their view to be left out of what's drawn (copies/view.rs); `slack`, how far an eye may be from
+    /// where it's said to be (the world's units). Called last in a frame's processing, for a frame it isn't everything's
+    /// drawn. No eyes: everything is too (another camera draws this world too).
+    #[func]
+    fn frames_look(&mut self, eyes: Array<Transform3D>, lenses: Array<Projection>, slack: f64) {
+        self.seen = lens(&given(&eyes, &lenses));
+        self.margin = self.turning.margin(self.seen.as_ref());
+        (self.eyes_slack, self.told) = (slack, true);
     }
 
     /// A test's: whether what's drawn is all there is for where the camera is, no batch under way or due
@@ -415,6 +480,12 @@ impl ErCopies {
         self.batch = None;
     }
 
+    /// A test's: the batch drawn now kept till it's told otherwise, wherever the camera goes
+    #[func]
+    fn keep_picked(&mut self, keep: bool) {
+        self.kept = keep;
+    }
+
     /// Whether anything of the map can have the panel's Outlines and Cavity: what's solid, not the kinds drawn whole
     /// (NO_LINES in copies_cells.gdshaderinc)
     #[func]
@@ -428,14 +499,14 @@ impl ErCopies {
         self.loops
     }
 
-    /// A test's: the solids drawn and their triangles; how many batches were picked and how many of them the frame
-    /// waited for (a flight's first alone); the time picking took (ms), on average and at the most; and which piece
-    /// holds the place, so many up from the home piece and so many down from there
+    /// A test's: the solids there are to draw, and the triangles of those that were; how many batches were picked and
+    /// how many of them the frame waited for (a flight's first alone); the time picking took (ms), on average and at
+    /// the most; and which piece holds the place, so many up from the home piece and so many down from there
     #[func]
     fn drawn(&self) -> VarDictionary {
         let mut out = VarDictionary::new();
         out.set("solids", self.batch.as_ref().map_or(0, |batch| batch.solids as i64));
-        out.set("cells", self.cells.iter().map(|(held, _)| held.count as i64).sum::<i64>());
+        out.set("cells", self.cells.iter().map(|(held, _)| held.count() as i64).sum::<i64>());
         out.set("triangles", self.triangles() as i64);
         out.set("batches", self.batches as i64);
         out.set("waited", self.waited as i64);
@@ -510,7 +581,7 @@ impl ErCopies {
     #[func]
     fn stats(&self) -> GString {
         let mean = if self.batches > 0 { self.pick_time[2] / self.batches as f64 } else { 0.0 };
-        let cells = self.cells.iter().map(|(held, _)| held.count).sum::<usize>();
+        let cells = self.cells.iter().map(|(held, _)| held.count()).sum::<usize>();
         let (solids, pieces) = self.batch.as_ref().map_or((0, 0), |batch| (batch.solids, batch.pieces));
         let drawn = self.triangles();
         let (up, down) = self.flown.as_ref().map_or((0, 0), |flown| flown.place().piece().steps());

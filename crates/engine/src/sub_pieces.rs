@@ -1,10 +1,9 @@
 //! A substitution map's (Penrose's, Darb-i Imam's) 3D frames level built round the lattice point below the drone, in
-//! one call (the add-on's parts_substitution `SubstitutionPieces`, `built_pieces`, `tiles_pieces` and what
-//! `SubstitutionLattice` says of the levels): the level's tiles as the kept levels have them ([`Levels::tiles`], or a
-//! whole level cut from the faces), re-rooted so every corner is a few tiles from its root, the level's corners and
-//! edges near the point ([`crate::near::lattice_near`]), the pieces laid out on them ([`crate::layout::lay_out`]: a post
-//! on each inner corner, a beam on each edge between them), each in the level's own units from the corner nearest the
-//! point, which is where the level stands in the map.
+//! one call: the level's tiles as the kept levels have them ([`Levels::tiles`], or a whole level cut from the faces),
+//! re-rooted so every corner is a few tiles from its root, the level's corners and edges near the point
+//! ([`crate::near::lattice_near`]), the pieces laid out on them ([`crate::layout::lay_out`]: a post on each inner
+//! corner, a beam on each edge between them), each in the level's own units from the corner nearest the point, which is
+//! where the level stands in the map.
 //!
 //! Which corners are one corner, and which edges they share, is decided in whole numbers from the tiles
 //! ([`crate::near`]); what that needs of the mesh beyond its faces' tiles is [`lattice`]: a rhomb mesh's sides, or a
@@ -34,7 +33,7 @@ use std::collections::HashMap;
 pub const REROOT: i64 = 64;
 /// Frames are on levels at least this many times finer than the next coarser with them
 pub const FRAME_SPACING: f64 = 2.5;
-/// A level 0 a frames map shows whole has at most this many corners (the add-on's WHOLE_POINTS)
+/// A level 0 a frames map shows whole has at most this many corners
 pub const WHOLE_POINTS: f64 = 20000.0;
 
 /// What a build's error begins with where the level has no corner near the point (the add-on raises: its giant levels
@@ -54,11 +53,10 @@ pub struct Labels {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BadLattice(pub String);
 
-/// The tables [`near::lattice_near`] needs of a map's mesh (the add-on's core_lattice()): a rhomb mesh's (its tiles are
-/// half rhombs: Penrose's, on faces that are quads) or, where the rule's tiles are cut to the faces (`frames.clip`), a
-/// girih mesh's, with `labels`. The rule's prototiles, turned and mirrored every way, are corners of ring points; each
-/// edge's direction is the power of zeta it runs along, or -1 where it isn't one of the tiling's edges (a Penrose half's
-/// base).
+/// The tables [`near::lattice_near`] needs of a map's mesh: a rhomb mesh's (its tiles are half rhombs: Penrose's, on
+/// faces that are quads) or, where the rule's tiles are cut to the faces (`frames.clip`), a girih mesh's, with
+/// `labels`. The rule's prototiles, turned and mirrored every way, are corners of ring points; each edge's direction is
+/// the power of zeta it runs along, or -1 where it isn't one of the tiling's edges (a Penrose half's base).
 pub fn lattice(
     rule: &Rule,
     mesh: &Mesh,
@@ -74,9 +72,9 @@ pub fn lattice(
         mirror: index % 2 == 1,
         tau: [IBig::ZERO, IBig::ZERO, IBig::ZERO, IBig::ZERO],
     };
-    // A tile's corners as the rule places them; a girih mesh's of a rule with mirrored tiles go counterclockwise (the
-    // add-on's penrose.polygon(): a mirrored tile's the other way round; a rule without mirrors places them as they
-    // are), a rhomb mesh's are the kind's A, B, C
+    // A tile's corners as the rule places them; a girih mesh's of a rule with mirrored tiles go counterclockwise (a
+    // mirrored tile's the other way round; a rule without mirrors places them as they are), a rhomb mesh's are the
+    // kind's A, B, C
     let corners_of = |index: usize| -> Vec<Element> {
         let tile = pose(index);
         let mut corners: Vec<Element> = rule.prototile[tile.kind].iter().map(|v| rule.place(&tile, v)).collect();
@@ -228,28 +226,28 @@ pub fn lattice(
     }))
 }
 
-/// Which levels have frames: every `level_step`-th (the add-on's SubstitutionLattice.level_step), at least
-/// FRAME_SPACING times finer than the next coarser with them (Penrose's every other level, Darb-i Imam's every one)
+/// Which levels have frames: every `level_step`-th, at least FRAME_SPACING times finer than the next coarser with them
+/// (Penrose's every other level, Darb-i Imam's every one)
 pub fn level_step(rule: &Rule) -> i64 {
     ((FRAME_SPACING.ln() / rule.log_loop - 1e-9).ceil() as i64).max(1)
 }
 
 /// A level's cells' size on the face under the drone (map units): rho times that face's tile edge (`edge`: the chart's
-/// size of the world's face, its eu and ev's geometric mean) times the level's shrink (the add-on's cell_sizes())
+/// size of the world's face, its eu and ev's geometric mean) times the level's shrink
 pub fn cell_size(rule: &Rule, rho: f64, edge: f64, levels: i64, d: i64) -> f64 {
     rho * edge * rule.shrink_float(d, levels)
 }
 
 /// How far round its center (map units) a build out to `radius` cells needs a level's tiles: with room for faces
-/// stretched more than the anchor's (the add-on's tiles_window(), `cell` the level's cells' size)
+/// stretched more than the anchor's (`cell` the level's cells' size)
 pub fn tiles_window(radius: f64, cell: f64) -> f64 {
     (radius + 4.0) * cell * 1.2
 }
 
 /// How far out level d's first build goes: the whole level (infinite) while its corners are few and the map shallow
 /// (it's then never built again as the drone moves), else the next power of 2 of the cells wanted, at most
-/// `first_reach` (the add-on's first_radius(); `faces` the map's face count, `build` the usual radius, `wanted` the
-/// cells the view needs, `first_reach` surface.FIRST_REACH)
+/// `first_reach` (`faces` the map's face count, `build` the usual radius, `wanted` the cells the view needs,
+/// `first_reach` its FIRST_REACH)
 pub fn first_radius(
     rule: &Rule,
     levels: i64,
@@ -284,8 +282,7 @@ pub struct Laid {
 }
 
 impl Laid {
-    /// The lattice rows piece `row` stands on (the add-on's piece_rows()): a post's corner then its neighbors, a beam's
-    /// two ends
+    /// The lattice rows piece `row` stands on: a post's corner then its neighbors, a beam's two ends
     pub fn piece_rows(&self, row: usize) -> Vec<usize> {
         if row < self.posts {
             let r = self.inner[row];
@@ -314,9 +311,9 @@ fn norm3(a: V3) -> f64 {
 
 /// The pieces of `level` round the corner nearest `center` (map units), out to `radius` of its cells (the mean length
 /// of the level's edges found round it; infinite: every corner and edge the level has), laid out for `solids`; posts if
-/// `posts`, beams if `beams` (the add-on's SubstitutionPieces). A finite radius first re-roots the level's faces
-/// ([`REROOT`]), so the level's roots are placed and moved: give it a copy of its own. Corners are looked for out to
-/// `radius + 2` cells. A level with no corner near is an error (the add-on raises: the build is made again).
+/// `posts`, beams if `beams`. A finite radius first re-roots the level's faces ([`REROOT`]), so the level's roots are
+/// placed and moved: give it a copy of its own. Corners are looked for out to `radius + 2` cells. A level with no
+/// corner near is an error (the build is made again).
 #[allow(clippy::too_many_arguments)]
 pub fn lay(
     map: &Map,
@@ -453,8 +450,7 @@ pub fn lay(
     })
 }
 
-/// Level `d` whole: every face's tiles at level 0, each level down from the one above (the add-on's level_zero() and
-/// level_below(), asked for the whole level: never kept by the store)
+/// Level `d` whole: every face's tiles at level 0, each level down from the one above (never kept by the store)
 pub fn whole_level(map: &Map, here: &Here, world: &keep::World, d: i64, center: V3) -> Result<Kept, Stop> {
     let rule = map.rule;
     let within = In { text: here.text, levels: here.levels, rho: here.world.rho };
@@ -477,11 +473,11 @@ pub fn want(levels: &Levels, here: &Here, d: i64, center: V3, radius: f64, cell:
     }
 }
 
-/// Level `d`'s pieces out to `radius` cells round the corner nearest `center` (map units: the drone's foot), in `here`'s
-/// world, in one call (the add-on's tiles_pieces() and built_pieces(), or for a whole level SubstitutionLattice.pieces()):
-/// the level's tiles from the kept levels covering [`tiles_window`] (`cell`: the level's cells' size where the drone
-/// is), their copy re-rooted and given back to the store if it still holds all the kept level did, the pieces laid out
-/// ([`lay`]). A level none of whose corners is near is an error; so is a smooth chart's need: the call is made again.
+/// Level `d`'s pieces out to `radius` cells round the corner nearest `center` (map units: the drone's foot), in
+/// `here`'s world, in one call: the level's tiles from the kept levels covering [`tiles_window`] (`cell`: the level's
+/// cells' size where the drone is), their copy re-rooted and given back to the store if it still holds all the kept
+/// level did, the pieces laid out ([`lay`]). A level none of whose corners is near is an error; so is a smooth chart's
+/// need: the call is made again.
 #[allow(clippy::too_many_arguments)]
 pub fn build(
     map: &Map,

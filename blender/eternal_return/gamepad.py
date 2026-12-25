@@ -28,6 +28,11 @@ def read_gimbal_inputs(controller_axes, gamepad):
     # Padded, so a controller with fewer than 4 axes leaves the missing gimbal axes centered
     return (controller_axes + [0.0] * 4)[:4]
 
+def close_gamepad(gamepad):
+    if gamepad:
+        sdl2.SDL_GameControllerClose(gamepad)
+
+
 def gimbal_axes(gamepad):
     """The joystick axis each of read_gimbal_inputs()' four values comes from, and its sign there, as
     (axis or None, sign): a radio's are its axes 0-3 themselves, a gamepad's wherever SDL's mapping binds its sticks"""

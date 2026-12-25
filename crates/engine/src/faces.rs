@@ -1,7 +1,7 @@
-//! A labeled mesh's faces as a substitution map's levels see them (the add-on's surface_substitution.Faces, as
-//! data): the rule's frame on each face ([`crate::keep::Frames`]: its second side, its stretch, and for a rule whose
-//! tiles are cut to their faces its polygon and sides), each face's level 0 tiles in that frame, and a ball round
-//! each face (the mesh's units) for which faces a window reaches.
+//! A labeled mesh's faces as a substitution map's levels see them, as data: the rule's frame on each face
+//! ([`crate::keep::Frames`]: its second side, its stretch, and for a rule whose tiles are cut to their faces its
+//! polygon and sides), each face's level 0 tiles in that frame, and a ball round each face (the mesh's units) for which
+//! faces a window reaches.
 //!
 //! Nothing here reads a mesh: the labels (a rhomb mesh's kinds, a girih mesh's ideal corners) and the stretch (an
 //! SVD of the chart's Jacobian over each face) are worked out where the map is made and written to its file, as a
@@ -28,8 +28,8 @@ impl Faces {
     /// Whether these faces are a rule's data on `mesh`: one each of its faces, and a face the rule can be drawn on. A
     /// rule whose tiles are cut to its faces (a girih mesh) is drawn on a triangle or a parallelogram quad, its polygon
     /// the face's corners; a rule whose tiles are the faces (Penrose's rhombs, two halves each) on quads only: the
-    /// add-on refuses a rhomb mesh with a triangle (`surface_substitution.Faces.rhombs()`), so no data of one comes from
-    /// it, and drawing the rhomb's two halves on a triangle would be wrong, not just unfamiliar
+    /// add-on refuses a rhomb mesh with a triangle, so no data of one comes from it, and drawing the rhomb's two halves
+    /// on a triangle would be wrong, not just unfamiliar
     pub fn fits(&self, mesh: &crate::mesh::Mesh) -> Result<(), String> {
         if mesh.len() != self.len() {
             return Err(format!("a mesh of {} faces, a rule's faces for {}", mesh.len(), self.len()));
@@ -59,9 +59,9 @@ impl Faces {
         self.tiles.is_empty()
     }
 
-    /// The faces whose corners' ball comes within `window` of `center` (map units from the world's anchor), in
-    /// order: the faces a shallow level 0 takes (the add-on's near_faces(): float64 places the mesh's points to far
-    /// under a unit there; deep down the faces are those the point below is seen from, [`crate::centers`])
+    /// The faces whose corners' ball comes within `window` of `center` (map units from the world's anchor), in order:
+    /// the faces a shallow level 0 takes (float64 places the mesh's points to far under a unit there; deep down the
+    /// faces are those the point below is seen from, [`crate::centers`])
     pub fn near(&self, world: &World, center: V3, window: f64) -> Vec<i64> {
         let unit = world.rho * ldexp(1.0, world.n);
         let anchor = world.anchor.float(&IBig::ONE);

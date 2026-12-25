@@ -1,9 +1,8 @@
-//! A surface map's 3D frames level, built round one of its lattice points, for a host that has no Python (the add-on's
-//! surface.MeshPieces, MeshLocalPieces and parts.LaidOut.lay_out() in one call): the lattice point nearest the point
-//! below the drone ([`lattice_point`]), the level's lattice near it ([`Mesh::near`]), the pieces laid out on it
-//! ([`lay_out`]: a post on each inner point, a beam or arch on each edge between them), and the point's place in the map,
-//! exactly from the world's anchor. Each piece comes out in the level's own units (the mesh's times M) from the point
-//! built round, so a host draws a level as instances placed by one transform, whatever the map's depth.
+//! A surface map's 3D frames level, built round one of its lattice points, in one call: the lattice point nearest the
+//! point below the drone ([`lattice_point`]), the level's lattice near it ([`Mesh::near`]), the pieces laid out on it
+//! ([`lay_out`]: a post on each inner point, a beam or arch on each edge between them), and the point's place in the
+//! map, exactly from the world's anchor. Each piece comes out in the level's own units (the mesh's times M) from the
+//! point built round, so a host draws a level as instances placed by one transform, whatever the map's depth.
 
 use crate::below::{Below, World, cell_place, nearest_point_exact};
 use crate::chart::{Bilinear, Chart, V3};
@@ -14,7 +13,7 @@ use crate::smooth::Stop;
 use dashu::integer::IBig;
 
 /// A whole level's radius (cells) for [`Mesh::near`]: past any mesh's own extent, so every point of the level is in
-/// (a whole level is a few thousand points at most: the add-on's LevelLattice); its face grids stop at the faces' sides
+/// (a whole level is a few thousand points at most); its face grids stop at the faces' sides
 pub(crate) const WHOLE_RADIUS: f64 = 1e9;
 
 /// A level's pieces: posts first (kind 0), then beams (kind 1), each a place, up, size, frame (axes as columns, times
@@ -65,8 +64,8 @@ impl Pieces {
     }
 }
 
-/// The point of a level's lattice nearest the point below (the add-on's Below.lattice_point()): its face, (I, J) and
-/// M (the level's cells across a face, k^level), in a world of so many levels, k x k a level
+/// The point of a level's lattice nearest the point below: its face, (I, J) and M (the level's cells across a face,
+/// k^level), in a world of so many levels, k x k a level
 pub fn lattice_point(mesh: &Mesh, below: &Below, levels: i64, k: i64, level: i64) -> Option<(usize, IBig, IBig, IBig)> {
     if level < 0 {
         return None;
@@ -78,16 +77,14 @@ pub fn lattice_point(mesh: &Mesh, below: &Below, levels: i64, k: i64, level: i64
 }
 
 /// A level-n cell's size at face f's point (I, J) of the world's level (the point below's base, or the anchor), in map
-/// units (the add-on's surface.level_cell()): the geometric mean of the face's Jacobian's columns there; zero or not
-/// finite where a face folds flat
+/// units: the geometric mean of the face's Jacobian's columns there; zero or not finite where a face folds flat
 pub fn level_cell(chart: &Bilinear, world: &World, f: usize, i: &IBig, j: &IBig) -> f64 {
     let (a, b, _w) = chart.frame(f, i, j, &world.n);
     let norm = |v: V3| (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
     world.rho * (norm(a) * norm(b)).sqrt()
 }
 
-/// Whether a level of M cells across is kept whole (the add-on's surface.is_whole()): built whole once, it stays as
-/// the drone moves
+/// Whether a level of M cells across is kept whole: built whole once, it stays as the drone moves
 pub fn is_whole(mesh: &Mesh, m: &IBig, global_points: f64) -> bool {
     let m = crate::numbers::int_float(m);
     mesh.len() as f64 * m * m <= global_points
@@ -126,8 +123,7 @@ pub struct Laid {
 }
 
 impl Laid {
-    /// The lattice rows piece row stands on (parts.LaidOut.piece_rows()): a post's point then its neighbors, a beam's
-    /// two ends
+    /// The lattice rows piece row stands on: a post's point then its neighbors, a beam's two ends
     pub fn piece_rows(&self, row: usize) -> Vec<usize> {
         if row < self.posts {
             let r = self.inner[row];

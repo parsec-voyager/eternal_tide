@@ -37,8 +37,8 @@ godot --path godot -- --map=res://maps/plane_penrose_frames.json
   with, and has you fly by the Easy controls, where the drone goes the way you push it.
 - **A radio** flies the drone as soon as it's plugged in. **For a gamepad,** press Tab, open Controller and set Fly With
   to a gamepad.
-- **With neither,** and a map named, you have a free camera: W, A, S and D move it, E goes up and Q down, and Esc lets
-  the mouse turn it. Add `--drone` at the end of the command to fly the drone from the keys instead: W and S are the
+- **With neither,** and a map named, you have a free camera: W, A, S and D move it, E goes up and Q down, and a click
+  lets the mouse turn it. Add `--drone` at the end of the command to fly the drone from the keys instead: W and S are the
   throttle, A and D yaw, the arrows pitch and roll.
 - **Tab** opens the settings, and **N** goes to the next map. The rest of the controls are in
   [docs/playing.txt](docs/playing.txt).

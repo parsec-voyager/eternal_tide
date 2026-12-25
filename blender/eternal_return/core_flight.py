@@ -330,6 +330,8 @@ class CoreDrone:
         # The selected object and its world matrix at the last frame (follow_selection())
         self.selection = None
         self.error_said = None
+        # The error a frame ended in, for the next tick to raise (flight.ends_the_flight())
+        self.failed = None
         # How far off the core's pose the drone is shown (world units), beside the selected object that moved over it
         # since the core's last step (stay_beside()), and whether the world is being moved under it (world_moved())
         self.aside = (0.0, 0.0, 0.0)

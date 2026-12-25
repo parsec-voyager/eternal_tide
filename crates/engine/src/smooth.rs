@@ -21,6 +21,7 @@ use crate::chart::{Nearest, V3};
 use crate::hash::Map;
 use crate::numbers::{Q5, Small, bits_of, int_float, integer_ratio, ldexp, quotient};
 use crate::patch;
+use crate::weights::Weights;
 use dashu::base::{BitTest, UnsignedAbs};
 use dashu::integer::IBig;
 use dashu::rational::{RBig, Relaxed};
@@ -29,7 +30,8 @@ use std::sync::{Arc, Mutex, RwLock};
 
 mod exact;
 mod nearest;
-mod steps;
+mod rings;
+pub(crate) mod steps;
 use exact::*;
 pub use exact::{ExactLeaf, Number, Orders};
 use steps::*;
@@ -191,12 +193,12 @@ pub struct Leaf {
 }
 
 /// A child of a shape: not asked for yet, one that can't be worked out from the node's rings, or its shape and the
-/// matrix (its points' count by the node's) taking the node's points to its.
+/// matrix taking the node's points to its.
 #[derive(Debug, Clone)]
 enum Child {
     Unknown,
     None,
-    Is { shape: usize, matrix: Arc<Vec<f64>> },
+    Is { shape: usize, matrix: Arc<Weights> },
 }
 
 #[derive(Debug, Clone)]
@@ -206,8 +208,8 @@ struct Shape {
     /// Its regular patch's control points (their numbers), or None if it isn't regular
     control: Option<Vec<usize>>,
     children: [Child; 4],
-    /// Its corners' limit masks (corners by n), once given
-    limits: Option<Arc<Vec<f64>>>,
+    /// Its corners' limit masks, once given
+    limits: Option<Arc<Weights>>,
 }
 
 #[derive(Debug, Clone)]
@@ -254,6 +256,8 @@ struct Trees {
     /// Deep searches' bases on irregular faces (face, I, J, N): the base's exact point and its patches' expansions
     /// (Smooth::nearest()); the tick asks from the same base, the anchor's, until it moves
     searches: Map<(usize, IBig, IBig, IBig), Base>,
+    /// The rings of regular pieces by extraordinary corners (face, corner, how many splits down: [`rings`])
+    rings: Map<(usize, usize, usize), Option<Arc<rings::Ring>>>,
 }
 
 impl Trees {
@@ -367,8 +371,16 @@ pub(crate) const WALK_BITS: usize = 1000;
 /// How many deep searches' bases are kept (Trees::searches) before they're all let go
 const SEARCHES_KEPT: usize = 256;
 
-/// What an evaluation needs that hasn't been given yet: asked for, given ([`Smooth::set_root`],
-/// [`Smooth::set_child`], [`Smooth::set_limits`]), and the evaluation made again.
+/// Who gives a chart's trees what a question lacks ([`Need`]) when it comes to it, by [`Smooth::set_root`] and the like:
+/// the question goes on from there. (It used to stop at each, and be asked again whole once it was given: a build of a
+/// mesh of 25,000 faces went over all of them again for every one, for minutes.) May say no with the need itself
+/// ([`Stop::Need`]): the question stops there.
+pub trait Giver: std::fmt::Debug + Send + Sync {
+    fn give(&self, chart: &Smooth, need: Need) -> Result<(), Stop>;
+}
+
+/// What an evaluation needs that hasn't been given yet. With no [`Giver`] the evaluation stops there, and is made again
+/// once it's given.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Need {
     /// An irregular face's root
@@ -381,9 +393,6 @@ pub enum Need {
     Patch(usize),
     /// What's at a node of an irregular face's exact tree (the face, the path)
     Node(usize, Vec<u8>),
-    /// On a chart with the vertex fix (the game's): all the nodes of exact trees a walk of many points came to, at once
-    /// (each its face, the path)
-    Nodes(Vec<(usize, Vec<u8>)>),
     /// By a border: the limit point of a corner of a node of a face's exact tree (the face, the path, the corner)
     Corner(usize, Vec<u8>, usize),
 }
@@ -392,9 +401,6 @@ pub enum Need {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Stop {
     Need(Need),
-    /// A case this module leaves to whoever has the rest of the chart (by a border, an expansion fitted to exact
-    /// points round a lattice point where no piece is regular)
-    NotHere,
     /// Arrays that don't fit, a face the chart hasn't, a tree that can't be walked
     Bad(String),
 }
@@ -436,6 +442,9 @@ pub struct OffCorners {
     pub corner: Vec<[[f64; 2]; 4]>,
     pub middle: Vec<[f64; 2]>,
     pub nudge: Vec<[f64; 4]>,
+    /// What a split toward each corner leaves of the surface by it, beside the split before's: its scheme's own share
+    /// there ([`crate::mesh::shrink_by`]); 0 for a regular corner, and by a border
+    pub shrink: Vec<[f64; 4]>,
 }
 
 /// A smooth chart, for points in floats.
@@ -461,6 +470,8 @@ pub struct Smooth {
     /// differ from it only by a rounding (the reference's own point near such a corner is only good to some 1e-9) or
     /// where the reference is wrong (the smooth Darb torus's dive onto a vertex, tests/darb_surface_deep.rs)
     pub vertex_fix: bool,
+    /// Who gives the trees what they lack (none: a question that comes to it stops)
+    pub giver: Option<Arc<dyn Giver>>,
     trees: RwLock<Trees>,
     /// Exact points asked so far (Smooth::exact_point_kept(): face, and the point's place on it in lowest terms)
     points: Mutex<Map<(usize, IBig, IBig, IBig), [Relaxed; 3]>>,
@@ -530,6 +541,7 @@ impl Smooth {
             triangle,
             off_corners: None,
             vertex_fix: false,
+            giver: None,
             trees: RwLock::new(Trees::default()),
             points: Mutex::default(),
             id: CHARTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
@@ -590,9 +602,8 @@ impl Smooth {
     }
 
     /// A shape's child: None if it can't be worked out from the node's rings, else its shape and the matrix taking
-    /// the node's points to its (the child's points' count by the node's, row by row), kept as it's given: the
-    /// supplier's own, shared (Supplier::child()).
-    pub fn set_child(&self, shape: usize, child: usize, found: Option<(usize, Arc<Vec<f64>>)>) -> Result<(), Stop> {
+    /// the node's points to its, kept as it's given: the supplier's own, shared (Supplier::child()).
+    pub fn set_child(&self, shape: usize, child: usize, found: Option<(usize, Arc<Weights>)>) -> Result<(), Stop> {
         let mut trees = self.trees.write().unwrap();
         if shape >= trees.shapes.len() || child >= 4 {
             return bad("no such shape or child");
@@ -600,7 +611,8 @@ impl Smooth {
         let entry = match found {
             None => Child::None,
             Some((to, matrix)) => {
-                if to >= trees.shapes.len() || matrix.len() != trees.shapes[to].n * trees.shapes[shape].n {
+                let fits = |to: &Shape| (matrix.len(), matrix.from()) == (to.n, trees.shapes[shape].n);
+                if !trees.shapes.get(to).is_some_and(fits) {
                     return bad("a child's matrix doesn't fit the two shapes");
                 }
                 Child::Is { shape: to, matrix }
@@ -610,11 +622,11 @@ impl Smooth {
         Ok(())
     }
 
-    /// A shape's corners' limit masks: a corner's limit point is its row times the node's points.
-    pub fn set_limits(&self, shape: usize, limits: Vec<f64>) -> Result<(), Stop> {
+    /// A shape's corners' limit masks: the matrix taking a node's points to its corners' limit points.
+    pub fn set_limits(&self, shape: usize, limits: Weights) -> Result<(), Stop> {
         let mut trees = self.trees.write().unwrap();
         let Some(entry) = trees.shapes.get_mut(shape) else { return bad("no such shape") };
-        if entry.n == 0 || limits.len() % entry.n != 0 || limits.len() / entry.n < 3 {
+        if limits.from() != entry.n || limits.len() < 3 {
             return bad("a shape's limit masks don't fit its points");
         }
         entry.limits = Some(Arc::new(limits));
@@ -670,8 +682,20 @@ impl Smooth {
         found.as_ref().ok_or_else(|| Stop::Bad(format!("face {face}'s kind has no patch")))
     }
 
+    /// What the trees have, as it's found in them; what they lack given first
+    fn had<T>(&self, find: impl Fn(&Trees) -> Option<T>, need: impl Fn() -> Need) -> Result<T, Stop> {
+        loop {
+            let found = find(&self.trees.read().unwrap());
+            match (found, &self.giver) {
+                (Some(found), _) => return Ok(found),
+                (None, Some(giver)) => giver.give(self, need())?,
+                (None, None) => return Err(Stop::Need(need())),
+            }
+        }
+    }
+
     fn root(&self, face: usize) -> Result<(Arc<Node>, Vec<bool>), Stop> {
-        self.trees.read().unwrap().roots.get(&face).cloned().ok_or(Stop::Need(Need::Root(face)))
+        self.had(|trees| trees.roots.get(&face).cloned(), || Need::Root(face))
     }
 
     /// The node down a face's path.
@@ -694,29 +718,15 @@ impl Smooth {
         }
         let (up, child) = path.parent();
         let parent = self.node(face, up)?;
-        let (shape, matrix, n) = {
-            let trees = self.trees.read().unwrap();
-            match &trees.shapes[parent.shape].children[child] {
-                Child::Unknown => return Err(Stop::Need(Need::Child(parent.shape, child))),
-                Child::None => {
-                    return bad(format!("face {face}: a child down its tree can't be worked out from its rings"));
-                }
-                Child::Is { shape, matrix } => (*shape, matrix.clone(), trees.shapes[*shape].n),
-            }
+        let given = |trees: &Trees| match &trees.shapes[parent.shape].children[child] {
+            Child::Unknown => None,
+            Child::None => Some(None),
+            Child::Is { shape, matrix } => Some(Some((*shape, matrix.clone()))),
         };
-        let width = parent.points.len();
-        let points = (0..n)
-            .map(|row| {
-                let mut point = [0.0; 3];
-                for (weight, from) in matrix[row * width..(row + 1) * width].iter().zip(&parent.points) {
-                    for k in 0..3 {
-                        point[k] += weight * from[k];
-                    }
-                }
-                point
-            })
-            .collect();
-        let found = Arc::new(Node { shape, points });
+        let Some((shape, matrix)) = self.had(given, || Need::Child(parent.shape, child))? else {
+            return bad(format!("face {face}: a child down its tree can't be worked out from its rings"));
+        };
+        let found = Arc::new(Node { shape, points: matrix.times(&parent.points) });
         let mut trees = self.trees.write().unwrap();
         trees.turn();
         trees.nodes.insert((face, path), found.clone());
@@ -788,23 +798,11 @@ impl Smooth {
 
     /// A node's corners' limit points.
     fn limits(&self, node: &Node, corners: usize) -> Result<Vec<V3>, Stop> {
-        let masks =
-            self.trees.read().unwrap().shapes[node.shape].limits.clone().ok_or(Stop::Need(Need::Limits(node.shape)))?;
-        let n = node.points.len();
-        if masks.len() < corners * n {
+        let masks = self.had(|trees| trees.shapes[node.shape].limits.clone(), || Need::Limits(node.shape))?;
+        if masks.len() < corners {
             return bad("a shape's limit masks are fewer than its face's corners");
         }
-        Ok((0..corners)
-            .map(|corner| {
-                let mut point = [0.0; 3];
-                for (weight, from) in masks[corner * n..(corner + 1) * n].iter().zip(&node.points) {
-                    for k in 0..3 {
-                        point[k] += weight * from[k];
-                    }
-                }
-                point
-            })
-            .collect())
+        Ok(masks.times(&node.points))
     }
 
     /// The node down a path as its corners' limit points' blend (bilinear, or a triangle's linear).
@@ -982,12 +980,10 @@ impl Smooth {
         }
     }
 
-    /// Face f's unit normal at (u, v), a point at a time, as the add-on's SubdivisionChart.normal() works it out: off
-    /// the face's nudged corners, from a regular face's patch or an irregular one's float leaf ([`NORMAL_DEPTH`] down
-    /// by a border, with the [`CORNER_NORMAL`] walk), its derivatives summed term by term in its order. The same to
-    /// the bit but just off an irregular face's extraordinary corners, where the derivatives are small and the last
-    /// bits of the leaf's coefficients (numpy's are a BLAS product's) show: there within some 1e-8. (The batch normals, [`crate::chart::Chart::normals`], are the coarse levels' lattices', taken
-    /// COARSE_DEPTH down: a giant piece's are this way.)
+    /// Face f's unit normal at (u, v), a point at a time: off the face's nudged corners, from a regular face's patch or
+    /// an irregular one's float leaf ([`NORMAL_DEPTH`] down by a border, with the [`CORNER_NORMAL`] walk). (The batch
+    /// normals, [`crate::chart::Chart::normals`], are the coarse levels' lattices', taken COARSE_DEPTH down: a giant
+    /// piece's are this way.)
     pub fn normal(&self, f: usize, u: f64, v: f64) -> Result<V3, Stop> {
         if f >= self.len() {
             return bad(format!("face {f} of {}", self.len()));

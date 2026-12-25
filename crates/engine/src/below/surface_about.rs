@@ -55,6 +55,33 @@ const TOLD_LEAST: f64 = 1e-14;
 /// ... where one is left out only if it's past the cube by ten times that
 const TOLD_SLACK: f64 = 10.0 * TOLD_OFF;
 
+/// How far a cell with these corners is from the base, at least: off its box, and off its plane (the base over its
+/// middle); with the base on it, a small share of how far its middle is
+fn away(corners: &[V3]) -> f64 {
+    let middle = [0, 1, 2].map(|a| corners.iter().map(|c| c[a]).sum::<f64>() / corners.len() as f64);
+    let far = (middle[0] * middle[0] + middle[1] * middle[1] + middle[2] * middle[2]).sqrt();
+    let boxed = (0..3)
+        .map(|a| {
+            let (low, high) =
+                corners.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), c| (l.min(c[a]), h.max(c[a])));
+            low.max(-high).max(0.0).powi(2)
+        })
+        .sum::<f64>()
+        .sqrt();
+    let (p, q) = (
+        [0, 1, 2].map(|a| corners[1][a] - corners[0][a]),
+        [0, 1, 2].map(|a| corners[corners.len() - 1][a] - corners[0][a]),
+    );
+    let normal = [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
+    let length = (normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]).sqrt();
+    let plane = if length > 0.0 {
+        ((normal[0] * middle[0] + normal[1] * middle[1] + normal[2] * middle[2]) / length).abs()
+    } else {
+        0.0
+    };
+    plane.max(boxed.min(far)).max(ON_IT * far)
+}
+
 /// The size of a cell with these corners, along the axis it's longest
 fn size(corners: &[V3]) -> f64 {
     let along = |a: usize| {
@@ -163,7 +190,7 @@ impl World {
     /// in one plane, and on a smooth chart the curve between its corners (measured at the next lattice's points: its
     /// middle, its sides' middles). A smooth chart's cells that way are thousands, and its exact points too dear for
     /// them (0.4 to 0.6 s a build on the smooth monkey): they're its float points down to FLOAT_BITS, where floats
-    /// hold them, and its exact ones, unsplit for their curve, below. A cell wholly past one side of the
+    /// hold them, and its exact ones below, asked for the curve only where it may come to that. A cell wholly past one side of the
     /// cube is left out (a bilinear cell lies within its corners' hull; a smooth chart's within its own size of it),
     /// so the split follows the camera down a few cells a level. Corners are World::offset_at()'s floats, each rounded once (infinite past a float's range: such a
     /// cell is split till its corners are near).
@@ -325,8 +352,10 @@ impl World {
                 Ok([0, 1, 2].map(|a| self.rho * u[a] - base[a] * share))
             };
             let endless = !(across.is_finite() && corners.iter().flatten().all(|x| x.is_finite()));
+            let far_corners;
             let (seen, edge) = if endless {
-                (&cell.iter().map(|at| endless_at(at, &m)).collect::<Result<Vec<_>, _>>()?, reach * share)
+                far_corners = cell.iter().map(|at| endless_at(at, &m)).collect::<Result<Vec<_>, _>>()?;
+                (&far_corners, reach * share)
             } else {
                 (&corners, reach)
             };
@@ -353,7 +382,7 @@ impl World {
                     let at = step(&kb, place_on);
                     let point = if endless { endless_at(&at, &finer)? } else { place(&[(&at.0, &at.1)], &finer)?[0] };
                     let flat = flat_at(seen, place_on, k);
-                    bend = (0..3).fold(bend, |bend, x| bend.max((point[x] - flat[x]).abs()));
+                    bend = (0..3).fold(bend, |b, x| b.max((point[x] - flat[x]).abs()));
                 }
                 let levels = (TOLD_OFF * wide / bend).min(4.0 * wide / (TOLD_FROM * edge)).ln() / (k as f64).ln();
                 if levels >= 1.0 {
@@ -379,14 +408,18 @@ impl World {
             let k = k as i64;
             let may = floats.is_none() || finer.bit_len() <= CELL_BITS;
             let mut splits = may && across > CELL_SHARE * reach;
-            if may && !splits && (floats.is_some() || (sides != 3 && chart.flat())) && looked < CELLS_MOST {
+            let away = away(&corners);
+            // (past FLOAT_BITS a smooth chart's exact points, dear, are asked only where its curve may come to that:
+            // off a cell that's 1 / m of its face by its size over m at most, a face that turns by a few radians)
+            let curved = smooth && (floats.is_some() || across / int_float(&m) > FLAT * away);
+            if may && !splits && (curved || (!smooth && sides != 3)) && looked < CELLS_MOST {
                 // How far the face is off the cell's flat polygon. A flat chart's quad: its corners' own bend (its two
                 // triangles' fold is off the bilinear cell's middle by a quarter of the gap between its diagonals'
                 // middles). A smooth chart's cell: how far the next lattice's points are off it, at its middle (a
                 // quad's, against its fold: the polygon is drawn as a fan from its first corner) and its sides'
                 // middles (a side's counts for more, SIDE_SHARE).
                 let mut bend = 0.0f64;
-                if floats.is_some() {
+                if smooth {
                     let h = (k / 2).max(1);
                     let places: &[(i64, i64, f64)] = if sides == 3 {
                         &[(h, 0, SIDE_SHARE), (0, h, SIDE_SHARE), (k - h, h, SIDE_SHARE)]
@@ -421,31 +454,6 @@ impl World {
                     let gap = [0, 1, 2].map(|a| corners[0][a] + corners[2][a] - corners[1][a] - corners[3][a]);
                     bend = (gap[0] * gap[0] + gap[1] * gap[1] + gap[2] * gap[2]).sqrt() / 4.0;
                 }
-                // How far the cell is from the base, at least: off its box, and off its plane (the base over its
-                // middle); seen edge on, a share of how far its middle is
-                let middle = [0, 1, 2].map(|a| corners.iter().map(|c| c[a]).sum::<f64>() / corners.len() as f64);
-                let far = (middle[0] * middle[0] + middle[1] * middle[1] + middle[2] * middle[2]).sqrt();
-                let boxed = (0..3)
-                    .map(|a| {
-                        let (low, high) = corners
-                            .iter()
-                            .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), c| (l.min(c[a]), h.max(c[a])));
-                        low.max(-high).max(0.0).powi(2)
-                    })
-                    .sum::<f64>()
-                    .sqrt();
-                let (p, q) = (
-                    [0, 1, 2].map(|a| corners[1][a] - corners[0][a]),
-                    [0, 1, 2].map(|a| corners[last][a] - corners[0][a]),
-                );
-                let normal = [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
-                let length = (normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]).sqrt();
-                let plane = if length > 0.0 {
-                    ((normal[0] * middle[0] + normal[1] * middle[1] + normal[2] * middle[2]) / length).abs()
-                } else {
-                    0.0
-                };
-                let away = plane.max(boxed.min(far)).max(EDGE_ON * far);
                 splits = bend > FLAT * away && bend > BEND_LEAST * across && across > CELL_LEAST * away;
             }
             if splits && looked < CELLS_MOST {

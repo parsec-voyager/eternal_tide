@@ -343,7 +343,7 @@ bool tooFine(float F)
 
 """
 
-# The cube's star motif, levels and fold colors (sphere_ico.IcoStars's is the icosahedron's)
+# The cube's star motif, levels and fold colors (sphere_ico.py's is the icosahedron's)
 CUBE_PAINT_SOURCE = """
 float starDistance(float u, float w)
 {
@@ -413,8 +413,8 @@ bool clearOfSun(float u, float w, float F, float off)
     return rho < SUN_INNER - margin || rho > SUN_OUTER + margin;
 }
 
-// One level (sphere.paint_level in the tests): d the pixel's offset from the reference in this level's cells, ga, gb its
-// gradients along the in-face axes per pixel step
+// One level: d the pixel's offset from the reference in this level's cells, ga, gb its gradients along the in-face axes
+// per pixel step
 vec3 paintLevel(vec3 color, vec3 wa, vec3 wb, vec3 ws, vec3 wd, vec3 parity, vec2 cornerCell, vec2 d, vec2 ga,
                 vec2 gb, int parity0)
 {

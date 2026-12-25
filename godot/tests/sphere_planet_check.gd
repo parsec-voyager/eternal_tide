@@ -17,13 +17,13 @@ extends Node
 ## - at each, the tiles the view needs all in within LOAD_SECONDS of holding still (ErSphere.planet_state()), none
 ##   that couldn't be read, and (TIMED) the frame time with the planet and without it (set_planet(), the same view
 ##   back to back: the medians of PAIRS times of FRAMES frames each way, the display's sync off)
-## - the map's attribution the pyramid's credit; no errors logged
-## Saves the pictures with --out=<folder> (<map>_<view>.png), and each map's views as the add-on would draw them
-## (<map>_views.json: tools/sphere_planet_reference.py draws them with the add-on's own shader and planet); with
-## --reference=<that tool's folder>, each picture is the add-on's but for a few pixels (the sphere's limb, lines'
-## edges). With ErSphere's --resolution=<share> under 1, all of it through the lower resolution pass (the pictures
-## softer: not to be compared with the add-on's, nor with the tile pass, which is off under it). Prints each of those,
-## then PLANET PASS or FAIL, and quits.
+## - the map's attribution the pyramid's credit; no errors logged Saves the pictures with --out=<folder>
+##   (<map>_<view>.png), and each map's views as the add-on would draw them (<map>_views.json, for a script like
+##   sphere_planet_reference.py, see spec/vectors.md, which drew them with the add-on's own shader and planet); with
+##   --reference=<that script's folder>, each picture is the add-on's but for a few pixels (the sphere's limb, lines'
+##   edges). With ErSphere's --resolution=<share> under 1, all of it through the lower resolution pass (the pictures
+##   softer: not to be compared with the add-on's, nor with the tile pass, which is off under it). Prints each of those,
+##   then PLANET PASS or FAIL, and quits.
 
 const Args := preload("res://args.gd")
 
@@ -173,7 +173,7 @@ func start(path: String) -> bool:
 	main.show_text(false)
 	main.hud.visible = false
 	# The fog is the map's sky's, not the planet's: off, so the pictures are the planet's and the motif's alone, as
-	# the add-on's are drawn (tools/sphere_planet_reference.py)
+	# the add-on's are drawn
 	main.set_fog("er_fog_in_materials", false)
 	var credit: String = map.attribution()
 	check(credit.contains("NASA"), "%s: its attribution is the pyramid's credit (\"%s\")" % [map.selected_name(), credit])

@@ -9,12 +9,17 @@ the drone's size on the map times the meters a map unit is.
 Writes <name>.earth.json in the folder (the name: the file's, by default). --look: the drone starts over that latitude
 and longitude (degrees) at that height over the ellipsoid (meters), looking north and a little down, in place of where
 the scene's camera is.
+
+A map's file gets passed on, and a tile provider's key at its owner's cost with it, so only the tiles' place goes into
+the file (public_address()); a run of the game takes the whole address from --tiles=<address>. A key that's part of the
+address's path can't be told from the path, and stays.
 """
 
 import json
 import math
 import os
 import sys
+import urllib.parse
 
 import bpy
 import mathutils
@@ -30,6 +35,15 @@ def ecef(lat, lon, height):
     n = 6378137.0 / math.sqrt(1.0 - e2 * math.sin(lat) ** 2)
     out = (n + height) * math.cos(lat)
     return [out * math.cos(lon), out * math.sin(lon), (n * (1.0 - e2) + height) * math.sin(lat)]
+
+
+def public_address(source):
+    """A tileset's address without what can hold a key to it, whatever a provider calls it: its query and fragment, and
+    a name and password before its host. "google" or a path is as it was"""
+    if "://" not in source:
+        return source
+    parts = urllib.parse.urlsplit(source)
+    return urllib.parse.urlunsplit((parts.scheme, parts.netloc.rpartition("@")[2], parts.path, "", ""))
 
 
 def main():
@@ -75,12 +89,13 @@ def main():
     settings = export_common.scene_settings()
     # The host's units are meters
     settings["unit_scale"] = 1.0
-    source = str(sphere.setting(obj, "tiles"))
+    whole = str(sphere.setting(obj, "tiles"))
+    source = public_address(whole)
     data = {
         "kind": "earth",
         "format": 1,
         "name": name,
-        # "google", or a tileset's URL (a path only loads where it's there)
+        # "google", or a tileset's URL without its key (a path only loads where it's there)
         "tiles": source,
         "camera": start,
         "earth": {"error": float(sphere.setting(obj, "tiles_error")), "base": float(sphere.setting(obj, "tiles_base")),
@@ -101,6 +116,10 @@ def main():
         json.dump(data, f)
     print(f"EXPORT {name}: tiles {source}, over {math.degrees(lat):.4f}, {math.degrees(lon):.4f} at {height:.0f} m, "
           f"drone {rig['drone_scale']:.3g} m, {os.path.getsize(out)} bytes")
+    if source != whole:
+        print(f"EXPORT {name}: LEFT OUT of the file: what the tiles' address has after its \"?\" or before its \"@\", "
+              "which can be a key others would use at your cost. If the tiles don't load without it, start the game "
+              "with --tiles=<the whole address>")
 
 
 main()

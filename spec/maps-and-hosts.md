@@ -478,9 +478,9 @@ Godot's surface map (`crates/godot/src/lib.rs`, `workers.rs`, `frames.rs`), each
    instanced pieces placed exactly from the anchor; giant levels' windows (`mesh_giants`, `sub_giants`) built on a
    thread of their own; a substitution map's frame levels on the level builder's thread.
 
-Blender's add-on calls the same engine through the binding a piece at a time (`surface_below`, `floor_decide`,
-`frames_due`, `cells_floor`, `giant_level`, `surface_floor`, `lay_out_pieces`, `view_shown`, ...: `crates/python/src/
-py_surface.rs`, `py_floor.rs`); the tick as one call into the engine is still to do (`TODO.md`, "Blender on the Rust engine").
+Blender's add-on flies the same map through the binding (`crates/python/src/py_map.rs`, over `crates/surface`): one call
+a tick for the floor (`SurfaceMap.tick`) and one for its frames (`frames_tick`; a sphere's: `SphereFrames.tick`), each
+giving back what to draw.
 
 ## Vectors
 
@@ -505,7 +505,7 @@ readers (they need Godot's file access).
 1. **`kind` is never read.** The fractal, Earth and scene writers write `kind`; the surface, sphere and Mandelbrot
    writers don't. The host picks the reader by suffix (`godot/main.gd`). `format` is read only by the surface reader;
    the other kinds write 1 and no reader checks it.
-2. **`frames.constants.level_batch`** is written (`export_map.py:frames_of`: `parts.LEVEL_BATCH`) but `frames.rs:load`
+2. **`frames.constants.level_batch`** is written (`crates/surface/src/constants.rs`) but `frames.rs:load`
    never reads it.
 3. **Scene objects' `level`** is written (`export_scene.py`) but `scene.rs` never reads it (only the `color` the
    exporter derived from it).

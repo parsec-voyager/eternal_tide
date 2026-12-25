@@ -505,7 +505,7 @@ def make_operator(m, events, clock, snap, click_select=None, moved=None, out=Non
 
 
 def start_flight(m, op, clock, keep_state=False):
-    """What ER_OT_Fly.execute() does (with flight.FlightFeatures.prepare_flight() and start_flight()), minus SDL,
+    """What a flight sets up (airborne.Flight.take_off(), with flight.FlightFeatures.prepare_flight()), minus SDL, the
     sound, playback and the timer. The drone starts at rest, upright at the Drone object's origin, unless keep_state
     (the plan's "continue"): then it goes on from where the file left it, as real flights do."""
     context = bpy.context
@@ -525,11 +525,12 @@ def start_flight(m, op, clock, keep_state=False):
             m.surface.settle(obj, m.drone_camera.matrix_world.translation)
             if m.parts.is_parts(obj):
                 m.parts.settle(obj, m.drone_camera.matrix_world.translation)
-    op._controller = object()
-    op._gamepad = None
+    op._controller, op._gamepad = object(), None
     op._sound = types.SimpleNamespace(update=lambda *a: None, stop=lambda: None)
+    # (as airborne.Flight has them; the three above for an add-on from before it)
+    op._flight = types.SimpleNamespace(controller=op._controller, gamepad=None, sound=op._sound)
     context.scene.sync_mode = 'NONE'
-    # As FlightFeatures.start_flight() does: the garbage collector leaves what's long-lived alone while flying
+    # As airborne.Flight does: the garbage collector leaves what's long-lived alone while flying
     background = importlib.import_module(m.__package__ + ".background")
     if hasattr(background, "hold_heap"):
         background.hold_heap(True)

@@ -537,6 +537,16 @@ def test_copies_map():
             assert says in str(error), error
         else:
             raise AssertionError(f"taken: {refused}")
+    # What the exporters ask before they write one (copies_problem()): with solids too, the game's rules in its words
+    assert _native.copies_problem(text) is None and _native.copies_problem(json.dumps(trees)) is None
+    kind = trees["rules"]["kinds"]["tree"]
+    copy = {"id": "t 1", "kind": "tree", "position": [0, 0, 1], "turn": [1, 0, 0, 0], "scale": 0.5}
+    for copies, says in (([copy], None), ([{**copy, "scale": 1.44}], "copy \"t 1\": comes back to tree at"),
+                         ([copy, copy], 'two copies with the id "t 1"'),
+                         ([{**copy, "id": str(i)} for i in range(1025)], "1025 copies, more than 1024")):
+        kind["copies"] = copies
+        said = _native.copies_problem(json.dumps(trees))
+        assert said is None if says is None else says in str(said), said
     for wrong in (lambda: world.scaled(start, 3.0, eye), lambda: world.measure("{}", eye, 1.0e-6),
                   lambda: world.measure(start, (math.nan, 0.0, 0.0), 1.0e-6),
                   lambda: world.pick(start, eye, 0.0, 1.0e-3, 0.5, 1.0)):

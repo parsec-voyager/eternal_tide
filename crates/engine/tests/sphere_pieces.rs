@@ -1,9 +1,9 @@
 //! sphere_pieces.json: the cube sphere map's 3D frames level against the add-on's own (parts_sphere.py, recorded by
-//! tools/record_engine_sphere_pieces.py): the cube's mesh; the chart's measures (cells, the lattice point below and its
-//! key, near, where the drone is in its cell, the distortion, cells' sizes, where a level built for another world is);
-//! and instanced levels round the point below, each: its posts and beams counted, a sample of them and their sums, the
-//! lattice rows they stand on (keys exactly), where the point is in the map (floats, or decimals to the last digit),
-//! and the camera in the pieces' own units.
+//! record_engine_sphere_pieces.py, see spec/vectors.md): the cube's mesh; the chart's measures (cells, the lattice
+//! point below and its key, near, where the drone is in its cell, the distortion, cells' sizes, where a level built for
+//! another world is); and instanced levels round the point below, each: its posts and beams counted, a sample of them
+//! and their sums, the lattice rows they stand on (keys exactly), where the point is in the map (floats, or decimals to
+//! the last digit), and the camera in the pieces' own units.
 
 mod common;
 

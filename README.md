@@ -87,11 +87,11 @@ The Blender add-on flies its maps by it too ([TODO.md](TODO.md), "Blender on the
 
 ## Layout
 
-- `spec/`: what the core does, as math. The implementations are written from this.
+- `spec/`: what the core does, as math. The code is written from this.
 - `docs/`: how the project is built, tested and measured (where things live, the tests, the headset, Godot's
   pitfalls, the Earth).
-- `vectors/`: golden test vectors recorded from the add-on's current behavior ([spec/vectors.md](spec/vectors.md));
-  `vectors/engine/` holds the engine's, which must match to the bit.
+- `vectors/`: golden test vectors recorded from the add-on while its flight and maps were Python of its own
+  ([spec/vectors.md](spec/vectors.md)); `vectors/engine/` holds the engine's, which must match to the bit.
 - `crates/core`: physics, rates and flight features. `crates/engine`: the endless-map engine. `crates/surface`:
   a surface map flown by it, for any host. `crates/flight`: the flight's front end the hosts share. `crates/earth`: the
   Earth map's tiles. None knows of any host.
@@ -100,10 +100,10 @@ The Blender add-on flies its maps by it too ([TODO.md](TODO.md), "Blender on the
 - `godot/`: the Godot project (main scene, fly script, HUD, fog, settings panel, its tests; maps exported into
   `godot/maps/` by the add-on's tools).
 - `blender/`: the Blender add-on, where the maps are built and exported ([its README](blender/README.md)).
-- `python/`: the pure-Python reference implementation and the vector tests. It's the readable spec in code, and the
-  fallback when no compiled wheel is available.
-- `tools/`: scripts that record the vectors by driving the add-on in headless Blender, and the Godot game's test
-  runners (`regress.sh`, the batteries, the headset's).
+- `python/`: the package Blender imports the binding as (`eternal_return_core`), and the tests of it against the
+  vectors.
+- `tools/`: the Godot game's test runners (`regress.sh`, the batteries, the headset's), the scripts that write its made-up
+  maps, and the builds' and releases'.
 
 ## The Godot game
 
@@ -182,8 +182,7 @@ the drone's by the add-on's `tools/make_sounds.py`.
 ## How it was written
 
 The physics and rates are a clean-room rewrite. The behavior was measured from the outside (`tools/`) and written up
-in `spec/`; the implementations were written from `spec/` and `vectors/` alone, without access to the original
-add-on's code.
+in `spec/`; the code was written from `spec/` and `vectors/` alone, without access to the original add-on's code.
 
 The flight features and the engine are ports of the Eternal Tide add-on's own Python (its author's code, none of
 it from the DroneCam add-on it was forked from), MIT licensed here: the features held to flights recorded through the

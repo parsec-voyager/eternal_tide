@@ -149,12 +149,14 @@ fn the_horizon_is_kept_round_a_ball() {
 #[test]
 fn a_meshs_edge_and_a_pilots_roll_are_eased_over() {
     let live = live();
-    let flight = live.flight.as_ref().unwrap();
     let mut world = ball(10.0);
-    let mut drone = Drone::new(Some(flight), [0.0, 0.0, 20.0], 1.0);
-    // A pilot's frames first, rolling (ANGLE levels it a little; some roll is left)
-    for _ in 0..40 {
-        fly(&live, &mut drone, &[("roll", 1.0), ("pitch", 0.4)], &mut world);
+    let mut drone = Drone::new(live.flight.as_ref().ok(), [0.0, 0.0, 20.0], 1.0);
+    // A pilot's frames first, rolling the view (the camera looks along the thrust: that's the yaw stick) in a mode that
+    // levels nothing: ANGLE brings it back to the view it started with, level
+    let mut pilot = self::live();
+    pilot.set("control_settings", "flight_mode", "ACRO".into()).unwrap();
+    for _ in 0..15 {
+        fly(&pilot, &mut drone, &[("yaw", 1.0), ("pitch", 0.4)], &mut world);
     }
     let up = [0.0, 0.0, 1.0];
     let (rolled, _) = roll_and_tip(&live, &drone, up);

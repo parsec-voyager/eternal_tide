@@ -44,6 +44,7 @@ fog_match             | mac   | 400 | @beside @pc=slow --map=res://maps/torus_st
 frames_bend           | mac   | 240 | @beside @pc=beside --map=res://maps/sphere_cube_sierpinski.sphere.json
 frames_far            | mac   | 120 | @beside @pc=beside --map=res://maps/torus_strapwork.json
 frames_glide          | mac   | 200 | --map=res://maps/darb_torus_smooth_frames.json --speed=4 @public=no
+ground_near_edge      | mac   | 120 | @beside @pc --map=res://maps/plane_penrose_frames.json
 grown_view            | mac   | 180 | @beside @pc=beside --map=res://maps/torus_strapwork.json
 level_off             | mac   | 300 | @pc=slow @res=1280x720 --window --map=res://maps/monkey_triangles_smooth.json
 level_off_knot        | mac   | 300 | @pc=slow @test=level_off @res=1280x720 --window --map=res://maps/knot_smooth.json
@@ -93,6 +94,7 @@ copies_forest_lace    | mac   | 200 | @pc @test=march_check --map=@made:forest_l
 copies_forest_puzzle  | mac   | 200 | @pc @test=march_check --map=@made:forest_puzzle.copies.json --drone --past=0.004
 copies_forest_dragon  | mac   | 200 | @pc @test=march_check --map=@made:forest_dragon.copies.json --drone
 copies_lines          | mac   | 200 | @pc @test=blender_lines --map=@made:forest_in.copies.json --rounds=1
+copies_view           | mac   | 300 | @pc @res=640x480 --map=@made:forest_in.copies.json --drone
 copies_flight         | mac   | 300 | @pc --map=res://maps/fork.copies.json --loops=3
 copies_flight_forest  | mac   | 300 | @pc @test=copies_flight --map=@made:forest.copies.json --loops=2
 copies_climb          | mac   | 300 | @pc=beside --map=@made:climb.copies.json
@@ -102,6 +104,7 @@ copies_reload         | mac   | 200 | @pc=beside @test=reload_map --map=@made:fo
 # (the kinds drawn whole, a ray a pixel; the Sierpinski tetrahedron by a file in the older form, .fractal.json)
 cells_cantor          | mac   | 200 | @pc @test=march_check --map=@made:cantor.copies.json --drone
 cells_sierpinski      | mac   | 200 | @pc @test=march_check --map=res://maps/sierpinski.fractal.json --drone
+cells_view            | mac   | 300 | @pc @res=480x270 @test=copies_view --map=@made:cantor.copies.json --drone
 cells_flight          | mac   | 300 | @pc @res=480x270 @test=copies_flight --map=@made:cantor.copies.json --loops=3
 cells_flight_tetra    | mac   | 300 | @pc @res=480x270 @test=copies_flight --map=res://maps/sierpinski.fractal.json --loops=3
 cells_climb           | mac   | 300 | @pc=beside @res=480x270 @test=copies_climb --map=@made:cantor.copies.json
@@ -134,6 +137,7 @@ spectator_switch      | mac!  | 60  | @pc=headless @res=1280x720 --window --map=
 link_switch           | mac!  | 60  | @pc=headless @script
 profile_kept          | mac   | 60  | @pc=headless @script
 profile_whole         | mac   | 60  | @pc=headless @script
+profile_two           | mac   | 60  | @pc=headless --map=res://maps/torus_strapwork.json
 follow_refused        | mac   | 200 | @beside @pc=beside @res=1280x720 --window --map=res://maps/torus_strapwork.json --maps=sphere_cube_sierpinski.sphere,sierpinski.fractal,mandelbrot.mandelbrot,res://tests/maps/r6c_configs.scene.json @public=--maps=sphere_cube_sierpinski.sphere,sierpinski.fractal,mandelbrot.mandelbrot
 syphon_out            | syphon | 120 | --map=res://maps/torus_strapwork.json --seconds=12 --shot=6
 ui_controller         | mac   | 90  | @beside @pc=beside --map=res://maps/torus_strapwork.json
@@ -151,6 +155,10 @@ easy_controls         | mac   | 120 | @pc=headless --map=res://maps/torus_strapw
 menu_check            | mac   | 120 | @beside @pc=beside --map=res://maps/torus_strapwork.json --menu
 menu_watching         | mac!  | 60  | @pc=headless --map=res://maps/torus_strapwork.json --menu --spectator
 lesson_check          | mac   | 200 | --map=res://maps/knot_smooth.json @public=no
+lesson_lets_go        | mac   | 120 | --map=res://maps/knot_smooth.json @public=no
+follow_nobody         | mac!  | 120 | --map=res://maps/torus_strapwork.json
+cant_fly              | mac   | 120 | --map=res://maps/torus_strapwork.json
+flown_by_hand         | mac   | 200 | --map=res://maps/torus_strapwork.json @public=--maps=torus_strapwork,plane_2x2_strapwork,sphere_cube_sierpinski,sierpinski,mandelbrot
 # (the flight's sound: mixed and measured, played to no one, godot_test.sh)
 sound_check           | mac   | 90  | @pc=headless --map=res://maps/torus_strapwork.json --sound
 

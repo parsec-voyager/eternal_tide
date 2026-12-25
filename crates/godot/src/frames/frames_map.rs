@@ -17,8 +17,7 @@ pub struct FramesMap {
     pub fade: Option<[f64; 2]>,
     pub phases: usize,
     pub solids: Solids,
-    /// How far any piece's corner reaches from where its distance is measured (parts.Shape.reach's most), and each
-    /// kind's (its sizes)
+    /// How far any piece's corner reaches from where its distance is measured, and each kind's (its sizes)
     pub reach: f64,
     pub reaches: [f64; 2],
     pub posts: bool,
@@ -40,8 +39,8 @@ pub struct FramesMap {
     pub rising_late: f64,
     pub global_points: f64,
     pub first_reach: f64,
-    /// The giant levels' windows (parts.py's LEVEL_CELLS, CLIMB_LEAD, VIEWS_LEAST, VIEWS_MOST, SHELL_STEP;
-    /// schedule.OVERBUILT)
+    /// The giant levels' windows (the map's tunables LEVEL_CELLS, CLIMB_LEAD, VIEWS_LEAST, VIEWS_MOST, SHELL_STEP and
+    /// OVERBUILT)
     pub level_cells: f64,
     pub climb_lead: f64,
     pub views_least: f64,
@@ -66,8 +65,8 @@ impl FramesMap {
         (level - self.first).rem_euclid(self.step) == 0
     }
 
-    /// A level's colors (parts.level_phase()): each level with frames takes the next of its pieces' colors, so all of
-    /// them still come round in turn
+    /// A level's colors: each level with frames takes the next of its pieces' colors, so all of them still come round
+    /// in turn
     pub fn phase(&self, level: i64) -> usize {
         level.div_euclid(self.step).rem_euclid(self.phases as i64) as usize
     }

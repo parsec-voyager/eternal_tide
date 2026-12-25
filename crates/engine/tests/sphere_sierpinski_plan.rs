@@ -1,8 +1,8 @@
 //! sphere_sierpinski_plan.json: the plans of the sphere maps' Sierpinski motifs (the cube's binary carpet, the
 //! icosahedron's Sierpinski globe) against the add-on's own (its sphere.py's Plan with sphere_sierpinski.py's CARPET
-//! and GASKET, recorded by tools/record_engine_sphere_sierpinski_plan.py): for cameras over worlds of each layout, the
-//! plan (the levels drawn, the finest, the base color and its count of cut-outs, the Newton steps, the extent, the
-//! walls) and the rows of the two buffers; and the add-on's views of the shader's fixtures for these motifs
+//! and GASKET, recorded by record_engine_sphere_sierpinski_plan.py, see spec/vectors.md): for cameras over worlds of
+//! each layout, the plan (the levels drawn, the finest, the base color and its count of cut-outs, the Newton steps, the
+//! extent, the walls) and the rows of the two buffers; and the add-on's views of the shader's fixtures for these motifs
 //! (godot/tests), whose rows the plans must come to.
 
 mod common;
@@ -367,8 +367,8 @@ fn plans_and_buffers() {
     assert!(plans > 150 && frames > 60 && covered > 40 && counted > 10 && nones >= 8);
 }
 
-/// A fixture's views (tools/sphere_shader_fixture.py's, for a motif) against the plans: the levels, the finest and
-/// the Newton steps, and every row of both buffers.
+/// A fixture's views (the ones godot/tests/sphere_shader_check.gd draws, for a motif) against the plans: the levels,
+/// the finest and the Newton steps, and every row of both buffers.
 fn fixture_views(file: &str) {
     let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../godot/tests").join(file);
     let fixture: Value =

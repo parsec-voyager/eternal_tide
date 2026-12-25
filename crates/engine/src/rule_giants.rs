@@ -1,7 +1,6 @@
-//! A substitution map's giant levels' answers (the add-on's surface_substitution.inside_bar() and the substitution
-//! branch of giant_answer()): which of a giant level's bars the point below is in, and how far it is from their edges.
-//! The walk that keeps the answers, the edge and the tint is [`crate::giants::Giants`]'s, the same as a cells map's;
-//! [`RuleSource`] is where it gets an answer from when the one kept no longer holds.
+//! A substitution map's giant levels' answers: which of a giant level's bars the point below is in, and how far it is
+//! from their edges. The walk that keeps the answers, the edge and the tint is [`crate::giants::Giants`]'s, the same as
+//! a cells map's; [`RuleSource`] is where it gets an answer from when the one kept no longer holds.
 //!
 //! A giant level is too big to draw, so its tiles are kept only where the drone is, and the question is asked in the
 //! level's own units, exactly: the point below as the face below sees it ([`crate::centers::Centers`]: exact), times
@@ -129,7 +128,7 @@ impl<'a> RuleSource<'a> {
 }
 
 impl Source for RuleSource<'_> {
-    /// A level not kept is kept: the finest asked (the add-on's `kept_levels(.., lowest=d)`), cut from the one above
+    /// A level not kept is kept: the finest asked, cut from the one above
     fn ensure(&mut self, d: i64) -> Result<(), Stop> {
         if self.levels.get(d).is_none() {
             self.levels.kept_levels(self.map, &self.here, self.below, d, self.foot_soon, self.reach, Some(d))?;
@@ -137,8 +136,7 @@ impl Source for RuleSource<'_> {
         Ok(())
     }
 
-    /// The add-on's giant_answer() where it works the answer out: the colors are the host's (a Hankin motif has one
-    /// paint, 0)
+    /// The answer worked out: the colors are the host's (a Hankin motif has one paint, 0)
     fn answer(&mut self, d: i64) -> Result<(Found, f64), Stop> {
         if self.centers.is_none() {
             let world = keep::World::of(self.here.world, self.map.chart, self.here.levels)?;

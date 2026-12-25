@@ -16,8 +16,8 @@ files have passed in a group. By hand with tests named, those alone, on Linux an
 
 By hand, for the newest commit of a checkout: `python3 tools/what_to_run.py pull_request`.
 
-`what_to_run.py workflows` says instead which workflows a pull request's change applies to (checks.yml): those that would
-start by themselves for it on main, by the paths they name there.
+`what_to_run.py workflows` says instead of each workflow whether a pull request's change applies to it (checks.yml), 1 or
+0: it does when a push of it to main would start the workflow, by the paths that one names.
 """
 import hashlib
 import json
@@ -55,6 +55,12 @@ def applies(workflow, changed):
     return any(found and not found[0].startswith("!") for found in last)
 
 
+def passed_name():
+    """What a group that passed with the newest commit's files is remembered by."""
+    said = subprocess.run(["tools/group.sh", "name", "HEAD"], capture_output=True, text=True, check=True)
+    return said.stdout.strip()
+
+
 HEADSETS = tests_for.headset()
 HEADSET = {"name": "linux-x64, the headset's", "system": "linux-x64", "slow": "", "part": "", "headset": "1"}
 
@@ -83,10 +89,13 @@ def main():
     if event == "workflows":
         changed = git("diff", "--name-only", "--no-renames", "HEAD^1", "HEAD").splitlines()
         for name in ("game", "wheels", "addon"):
-            print(f"{name}={'1' if applies(f'{name}.yml', changed) else ''}")
+            print(f"{name}={int(applies(f'{name}.yml', changed))}")
         return
     systems, release, rust, tests, shared = ["windows-x64", "linux-x64"], "1", "1", [], []
     if named:
+        # (one spelt wrong was left out without a word, and the run passed by the others)
+        if tests_for.unknown(named):
+            sys.exit(f"no such test on GitHub: {', '.join(tests_for.unknown(named))}. They're named in tools/regress_tests.txt")
         release, rust, tests = "", "", named
         shared = shared_by("windows-x64", named) + shared_by("linux-x64", named)
     elif event == "pull_request":
@@ -96,7 +105,7 @@ def main():
         tests = tests_for.since("HEAD^1", "HEAD")
         shared = shared_by("linux-x64", tests)
         systems = systems if release else ["linux-x64"] if tests else []
-    elif event == "push" and git("ls-remote", "origin", "refs/passed/" + git("rev-parse", "HEAD^{tree}").strip()):
+    elif event == "push" and git("ls-remote", "origin", passed_name()):
         systems, release, rust = [], "", ""
     else:
         shared = machines("windows-x64", 3) + machines("linux-x64", 3) + machines("linux-x64", 2, slow=True) + [HEADSET]

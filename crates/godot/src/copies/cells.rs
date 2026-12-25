@@ -15,6 +15,9 @@ const FACES_A_FLOAT: usize = 3;
 /// The shades a shader has room for: a digit each, and the last none's
 const SHADES: usize = 32;
 
+/// A cell's corners are no farther from its middle than this many of its sides (the cube's: half its diagonal)
+pub(super) const ROUND: f64 = 0.8661;
+
 /// The kinds of the map that have a whole shape
 pub(super) fn whole_kinds(rules: &Rules) -> Vec<usize> {
     (0..rules.kinds.len()).filter(|&kind| rules.kinds[kind].whole.is_some()).collect()

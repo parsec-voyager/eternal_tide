@@ -57,17 +57,25 @@ bug counts as fixed, the test gaps) are in [the game's](../../docs/testing.md); 
 - **Draw handlers, timers or draw order:** the real operator in a UI Blender (below): frame stepping hides them.
 - **Which views the HUD is in, or Add Drone:** `tools/checks/hud_view.py`, and for Add Drone on a map that has a drone
   `tools/checks/drone_again.py` (a few seconds each; in the CI too).
-- **How a flight starts and ends, Record, or anything undo touches while flying:** `tools/checks/recorded_flight.py`
-  (4 s; in the CI too).
+- **How a flight starts and ends, Record, Keep Drone at Origin, or anything undo touches while flying:**
+  `tools/checks/recorded_flight.py` and `tools/checks/flight_life.py`, which ends one every way there is and compares
+  what's left with before (5 s each; in the CI too).
 - **Auto scale or the zoom control:** `tools/checks/zoom_release.py` (about a minute).
 - **Tile Selected Object, or how a floor and its levels are placed:** `tools/checks/new_map_floor.py` (10 s; in the CI
   too).
+- **What a map is made of (`map_objects.py`), or how the add-on finds, renames, removes or repairs it:**
+  `tools/checks/map_life.py` (20 s; in the CI too).
 - **Lens Clip:** `tools/checks/lens_clip_end.py` (a few seconds).
 - **Stop at surface, or what a flight does after Blender has evaluated a frame:** `tools/checks/moved_over.py` (a few
   seconds; in the CI too).
 - **Drivers, or anything a build or edit script writes into maps' drivers:** `tools/checks/drivers_valid.py` on the
   maps, with the add-on and with `--factory-startup` (a driver that errors once is switched off for the session).
 - **How Tile Selected Object lays a shape out (layout.py):** `tools/checks/tile_shapes.py` (about 20 s).
+- **What an exported Earth map holds:** `tools/checks/earth_key.py` (a few seconds, asks nobody for tiles; in the CI
+  too).
+- **How a planet is made (`tools/make_planet.py`):** `tools/checks/planet_again.py` (a few seconds; in the CI too).
+- **What a rebuild keeps of the user's (`tools/map_builds/user_settings.py`):** `tools/checks/rebuilt_map.py` (20 s; in
+  the CI too).
 - A Blender-only look or feel issue may wait until the user flies Blender; when one turns up, it's a test gap like
   any other.
 
@@ -163,10 +171,8 @@ last commit is `OWN_FLIGHT` in `tools/core_flight_check.py`.
   command line and runs it on the `bpy` module, and `BLENDER=<it> CORE_REPO=<this repo, its binding built into
   python/eternal_return_core> FEATURES_SCENE=<a cube named Target, as the engine's tools/record_reference_features.py
   has it> TEST_MAPS=<a folder tools/make_test_maps.py filled>`. All 46 scenarios fly in about a minute, split in four.
-- The engine's `tools/core_shadow_probe.py` and `core_shadow_all.py` flew the core in the shadow of the
-  add-on's own flight, tick by tick: they need a checkout of `OWN_FLIGHT`. Build `Scene(surface=True)` for anchored
-  and endless maps; apply the host's relabels before the core's step; catch endless recenters at
-  `endless.shift_anchor`; the place tolerance counts relabel lengths.
+- The core was also flown in the shadow of the add-on's own flight, tick by tick, before it took over (the engine's
+  `tools/core_shadow_probe.py` and `core_shadow_all.py`, gone since: `spec/vectors.md` says where such scripts are).
 
 ## Measuring Blender's frame time
 
@@ -267,5 +273,26 @@ What the Blender harness missed, and the plug (one line each, from October to De
 - 12-25 Add Drone was only ever pressed before a map was made: pressed again it deleted the camera the map's level
   drivers read, which Blender then didn't run, and the file was saved so (found by a code review) ->
   `tools/checks/drone_again.py`.
+- 12-25 Tile Selected Object was only ever pressed with no flight before it, or right after one: with the flight undone,
+  or another file opened, it took a camera that was gone and left half a map (found by a code review) ->
+  `tools/checks/recorded_flight.py`.
+- 12-25 no map was ever flown after an undo: with a flight by it taken back, Fly went on to draw in objects that were
+  gone, and no flight started till a file was loaded (found by a code review) -> `tools/checks/recorded_flight.py`.
+- 12-25 a recorded flight with Keep Drone at Origin on was only played back, never followed by another flight or by
+  Reset Locations: it left keys on every object of the scene, which played on (found by a code review) ->
+  `tools/checks/recorded_flight.py`.
+- 12-25 a tiled map was only ever made and flown: renamed or appended, its old picture stood beside it for good;
+  deleted, its frames stayed, unselectable; and a tiling that failed late hid the object and left half a map (found by
+  a code review) -> `tools/checks/map_life.py`.
+- 12-25 the harness and the checks flew flights that start well and are landed: an error in a frame froze the drone
+  without a word, and a start that failed left half a flight behind, no recording replaying after it (found by a code
+  review) -> `tools/checks/flight_life.py`.
 - 12-25 `target_moves` measured the drone against where its object had been a frame before, as the core does: the object
   was drawn over the drone in every frame of its move -> `tools/checks/moved_over.py`, against the frame as it's drawn.
+- 12-25 Earth maps were only ever exported with Google's tiles, whose key is kept apart: a tileset's address with a key
+  in it went into the map's file whole (found by a code review) -> `tools/checks/earth_key.py`.
+- 12-25 `make_planet.py` was only ever run once a folder: run again with an image's name mistyped, it emptied the planet
+  that was there (found by a code review) -> `tools/checks/planet_again.py`.
+- 12-25 a rebuild was only ever tried after a setting was changed or an object moved: a sculpted mesh, a recolored
+  material, a modifier or a config the user had changed was lost without a word (found by a code review) ->
+  `tools/checks/rebuilt_map.py`.

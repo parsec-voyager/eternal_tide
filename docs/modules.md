@@ -22,7 +22,8 @@ parent, `use super::*` in the child, `pub(super)` on what crosses).
 
 The floor's tick and decisions:
 - `tick.rs`: the floor's tick measured (where the drone is in the floor's levels, up to the giant levels' edge).
-- `settle.rs`: the tick's decisions in flight (which finished builds to write, which drawn levels to keep).
+- `settle.rs`: the tick's decisions in flight (which finished builds to write, which drawn levels to keep, which
+  levels to build ahead of a dive, which builds to hold back for a new level).
 - `records.rs`: each level drawn and each finished build still to write.
 - `frames.rs`: the 3D frames' builds due in a tick (which levels, how many cells, round where, at what priority).
 - `motion.rs`: the drone over its surface, smoothed, for building ahead of it.
@@ -37,7 +38,8 @@ The point below and the map's surface:
 - `smooth.rs`: a smooth chart's points in floats (subdivision limit surfaces); `smooth/exact.rs` (exactly),
   `smooth/steps.rs` (a lattice's steps on it), `smooth/nearest.rs` (a face's nearest point).
 - `subdivide.rs`: a few faces split by their scheme's rules, exactly. `supply.rs`, `supply_bounds.rs`: what a
-  smooth chart's trees ask for, and its faces' bounds, answered from the mesh itself.
+  smooth chart's trees ask for, and its faces' bounds, answered from the mesh itself. `weights.rs`: its points as
+  blends of others.
 - `threads.rs`: the threads started here that nobody waits for, for a host to see them end.
 - `numbers.rs`: exact numbers (for scales no float can hold) and their way back to floats.
 - `closest.rs`: the nearest point of a set of triangles, and the first a ray hits.
@@ -149,9 +151,10 @@ Other map kinds: `sphere.rs` (`ErSphere`; `sphere/globe.rs`, `sphere/passes.rs`)
 tiles), `fractal.rs` (`ErFractal`, the digit fractals' older drawing: no map is flown on it any more), `mandelbrot.rs`
 (`ErMandelbrot`), `march.rs` (`ErMarch`, the solid fractals), `rooms.rs` (`ErRooms`: endless rooms; `rooms/look.rs`, its
 drawing, to move onto the tree engine's), `copies.rs` (`ErCopies`, maps made of copies of themselves; `copies/batch.rs`:
-what's drawn, picked on a thread of its own; `copies/mesh.rs`: a solid's levels of detail; `copies/cells.rs`: the pieces
-a ray is followed into), `solid.rs` (what the solid fractals and those have alike: selection, the height, a follower),
-`earth.rs` (`ErEarth`), `scene.rs` (`ErScene`: a Blender scene of objects).
+what's drawn, picked on a thread of its own; `copies/view.rs`: what of that is outside the view and isn't drawn;
+`copies/mesh.rs`: a solid's levels of detail; `copies/cells.rs`: the pieces a ray is followed into), `solid.rs` (what
+the solid fractals and those have alike: selection, the height, a follower), `earth.rs` (`ErEarth`), `scene.rs`
+(`ErScene`: a Blender scene of objects).
 
 The rest: `drone.rs` (the drone's Godot side; the flight functions every map class has), `syphon.rs` (Syphon out on
 the Mac), `window.rs` (test windows kept behind), `process.rs` (the process's memory for the flight log),
@@ -165,9 +168,9 @@ Its own README, AGENTS.md and docs say what's where; each module's opening comme
 
 `eternal_return_core._native`: `lib.rs`, with `py_flight.rs` (physics and rates), `py_features.rs`, `py_drone.rs` (the
 shared flight), `py_map.rs` (a surface map flown, `SurfaceMap`, and a sphere map's 3D frames, `SphereFrames`:
-`crates/surface`'s), `py_copies.rs` (a solid fractal made of copies of itself, `CopiesMap`), `py_mandelbrot.rs` (a
-Mandelbrot floor's place and reference orbit), `py_sphere.rs` (sphere maps' worlds, floors and planets), `py_earth.rs`
-(their 3D tiles) and `py_convert.rs`. The add-on hands over what a map is made of and, each tick, where the drone is;
+`crates/surface`'s), `py_copies.rs` (a solid fractal made of copies of itself, `CopiesMap`, and why the game wouldn't
+open such a map, `copies_problem`), `py_mandelbrot.rs` (a Mandelbrot floor's place and reference orbit), `py_sphere.rs`
+(sphere maps' worlds, floors and planets), `py_earth.rs` (their 3D tiles) and `py_convert.rs`. The add-on hands over what a map is made of and, each tick, where the drone is;
 what comes back is what changed of what's drawn, as the arrays Blender keeps. It has none of the math of its own.
 
 ## godot/ (the game's scripts)
@@ -186,6 +189,8 @@ what comes back is what changed of what's drawn, as the arrays Blender keeps. It
 - `menu.gd`: the start menu and the pause menu, over a live world; `worlds.json` and `worlds/` name and picture the
   worlds it lists. `lesson.gd`: the first lesson, through three of the knot's gates
   (`ErSurfaceMap.gates()`, `frames/gates.rs`).
+- `notice.gd`: what keeps the game from flying, said over the view: a map that can't be opened, a radio or gamepad that
+  isn't connected.
 - `sound.gd`: the wind and the Drone Sound (the panel's Sound tab), there only while one is on; `sounds/`: their loops,
   the wind made by `tools/make_wind.py`, the drone's by the add-on's `tools/make_sounds.py`.
 - `resolution.gd`: the view's resolution on a screen, lowered while the graphics card can't keep up (the panel's Auto
@@ -200,8 +205,8 @@ what comes back is what changed of what's drawn, as the arrays Blender keeps. It
   `shape_sky.gdshader` (the Earth on another shape), `sky.gdshader`, `sphere*.gdshader*` (sphere maps),
   `march_*.gdshader*` (the solid fractals: a ray a pixel), `copies*.gdshader*` (trees: each solid's corners worked out
   from its 16 numbers; branches, disks, and what the eye may be inside of each have a material, and what's small beside
-  how far off it is, nearly all of a tree, two short ones, `copies_twig` and `copies_leaf`; `copies_cube`,
-  `copies_tetra` and `copies_cells`: the Cantor cubes and the Sierpinski tetrahedron, a few triangles to find a piece
-  and each pixel's ray followed on inside).
+  how far off it is, nearly all of a tree, three short ones, `copies_twig`, `copies_line` and `copies_leaf`;
+  `copies_cube`, `copies_tetra` and `copies_cells`: the Cantor cubes and the Sierpinski tetrahedron, a few triangles to
+  find a piece and each pixel's ray followed on inside).
 - `lines.gd`: Blender's outlines and cavity on the screen's picture, a compute shader on the camera's compositor.
 - `tests/`: about 190 test scripts; [testing.md](testing.md) says which to run when.

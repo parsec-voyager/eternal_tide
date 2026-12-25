@@ -1,6 +1,6 @@
-//! A cells map's floor kept by the engine ([`eternal_return_engine::cell_floor`]): a start left to the host, the
-//! builds under way in the order they were asked for, and a finished build taken in. (The whole tick is held to the
-//! bit against the add-on's FloorTick in flight by its tools/probes/cell_floor_check.py.)
+//! A cells map's floor kept by the engine ([`eternal_return_engine::cell_floor`]): a start left to the host, the builds
+//! under way in the order they were asked for, and a finished build taken in. (The whole tick was held to the bit
+//! against the add-on's own Python in flight, before that went.)
 
 use dashu::integer::IBig;
 use eternal_return_engine::below::World;
@@ -99,6 +99,7 @@ fn over_a_cube(test: impl FnOnce(Map, Settings, Tunables)) {
         write_faces: 20000,
         dive_lead: 0.0,
         aside_follow: 0.0,
+        ahead: 0.0,
     };
     test(map, settings, tunables);
 }
@@ -186,5 +187,30 @@ fn only_a_level_built_already_is_built_to_hold() {
         assert!(!holds(&floor, 1), "level 1 still has none");
         // (asked to hold for no lower a drone: as it is, built or not)
         assert!(floor.build_ask_held(&ask(2), 1.0).unwrap().held.is_none());
+    });
+}
+
+#[test]
+fn as_many_levels_are_renewed_at_a_time_as_the_new_ones_leave_builders() {
+    over_a_cube(|mut map, settings, tunables| {
+        let (mut floor, mut motion) = (CellFloor::default(), Motion::default());
+        assert_eq!(floor.renewals_at_a_time(&motion, 4), 4, "before a tick");
+        let mut tick = |motion: &mut Motion, height: f64, now: f64| {
+            map.height = -height;
+            map.foot = [0.5 - 0.1 * height, 0.5, 0.0];
+            let camera = [map.foot[0], 0.5, -height];
+            floor.tick(motion, &map, camera, settings.clone(), &tunables, now, now, true, true, vec![]).unwrap();
+            [0.05, 0.1, 0.5, 9.0].map(|cost| {
+                motion.costs.per.insert("floor plain".into(), cost);
+                floor.renewals_at_a_time(motion, 4)
+            })
+        };
+        assert_eq!(tick(&mut motion, 0.25, 0.0), [4; 4], "hovering");
+        // Half as high in a tenth of a second, so a new level (its tiles half the last one's) every tenth: told from
+        // the first tick of it
+        assert_eq!(tick(&mut motion, 0.125, 0.1), [3, 3, 1, 1]);
+        assert!(motion.descent > 0.9 * motion.rate, "not smoothed yet: {} of {}", motion.descent, motion.rate);
+        // And up again
+        assert_eq!(tick(&mut motion, 0.25, 0.2), [3, 3, 1, 1]);
     });
 }

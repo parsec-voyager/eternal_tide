@@ -52,12 +52,14 @@ def flown_from(obj, camera):
 def fractal_of(obj, copies):
     """A solid fractal's map (see the module's docstring): what the host's ErCopies flies and draws"""
     camera_obj = export_common.start_camera()
-    camera = copies.map_point(obj, camera_obj.matrix_world.translation) if camera_obj is not None else None
+    if camera_obj is None:
+        raise SystemExit(f"{obj.name}: no camera in the scene, so no place to start from")
     data = json.loads(copies.map_of(obj).file(obj[copies.STATE]))
-    data.update(name=obj.name, **flown_from(obj, camera))
+    data.update(name=obj.name, **flown_from(obj, copies.map_point(obj, camera_obj.matrix_world.translation)))
     # (it has no biggest piece, so the game's drone may grow past its start: as the engine reads the maps' older files,
     # crates/engine/src/copies/digits.rs)
     data["scene"]["control_settings"]["auto_scale_max_at_start"] = False
+    copies_design.check(obj.name, data)
     return data
 
 
@@ -78,6 +80,7 @@ def copies_of(home):
         "unit": 1.0,
         **flown_from(home, home.matrix_world.inverted() @ camera_obj.matrix_world.translation),
     }
+    copies_design.check(home.name, data)
     control = data["scene"].get("control_settings", {})
     if rules["endless"] and control.get("auto_scale_max_at_start"):
         print(f"EXPORT {home.name}: endless, and Max Distance From the Start is on: the drone grows no bigger than it "

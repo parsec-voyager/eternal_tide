@@ -18,7 +18,8 @@ made from, again whenever they change (core_flight.CoreDrone.flight()), so the p
 
 Recording inputs keys everything a step of the physics is given each frame onto the Drone object (DroneRecording,
 obj.drone_recording: the commands and the physics settings), along with the Drone object's own transform, which
-scaling, orbit, recenters and Keep Drone at Origin move, in an action of its own (RECORDING_KEY holds where it started).
+scaling, orbit, recenters and Keep Drone at Origin move, and how far that one had moved the world (world_origin.py), in
+an action of its own (RECORDING_KEY holds where it started).
 Playing the timeline replays it (replay()): the same steps from the same start, so a replay is the flight, exactly: the
 recorded flight itself is drawn from the float32 values the keyframes hold (core_flight.CoreDrone.record()). The keyed
 sticks can be edited in the Graph Editor, and the replay flies them. Bake Animation bakes the replay into an editable
@@ -38,6 +39,7 @@ except ImportError:
     core = None
 
 from . import velocity
+from . import world_origin
 
 # How far (in the drone's own units) the drone can drift from the Drone object's origin before the object is moved onto
 # it (advance()). Far from the origin, float32 vertices make the camera shake.
@@ -122,6 +124,9 @@ class DroneRecording(bpy.types.PropertyGroup):
     approach: bpy.props.FloatProperty(name="Approach", default=1.0,
                                       description="The share of the step's move that was made (1: all of it; less: "
                                                   "auto scale held it short of what it measures to)")
+    world_offset: bpy.props.FloatVectorProperty(
+        name="World Offset", size=3, description="How far Keep Drone at Origin had moved the scene's objects. A replay "
+                                                 "moves them there (keyed on a recorded camera too)")
     # What the HUD showed (hud.py: recorded()), so a replay shows it too
     hud_axes: bpy.props.FloatVectorProperty(name="HUD Sticks", size=4, description="The sticks' positions (-1 to 1)")
     hud_altitude: bpy.props.FloatVectorProperty(name="HUD Altitude", size=2, description="log10 meters, sign")
@@ -227,9 +232,9 @@ def reset(drone_obj):
 def stop():
     """End a flight. The mesh stays as the flight left it, for the next one."""
     global state, frame, recording
-    if recording is not None:
-        recording.finish()
-    state = frame = recording = None
+    ended, state, frame, recording = recording, None, None, None
+    if ended is not None:
+        ended.finish()
 
 
 def stick_settings(scene):
@@ -489,7 +494,7 @@ class Recording:
         return values
 
     def key_transform(self, at):
-        """Key the Drone object's transform at frame at"""
+        """Key the Drone object's transform at frame at, and how far the world it's in is moved"""
         obj = self.drone_obj
         rotation_path = transform_path(obj)
         rotation = getattr(obj, rotation_path)
@@ -501,6 +506,8 @@ class Recording:
         for data_path, values in (("location", obj.location), (rotation_path, rotation), ("scale", obj.scale)):
             for index, value in enumerate(values):
                 self.key(data_path, index, at, value, "Object Transforms", 'LINEAR')
+        for index, value in enumerate(bpy.context.scene.drone_rig.world_offset):
+            self.key(world_origin.OFFSET_PATH, index, at, value, "World Offset", 'LINEAR')
 
     def finish(self):
         """Recalculate the keyframes' handles, which inserting FAST skipped"""
@@ -530,12 +537,14 @@ def replay(scene):
     """Show the Drone where its recording has it at the scene's current frame, while not flying: from the recording's
     start, every recorded frame stepped as the flight stepped it (advance()), held before its start and after its end.
     Playing forward, one step a frame; any jump replays from the start (a minute's recording in about 50 ms), so the
-    Drone shows edits to the keyframes from the next jump on. The Drone object's transform plays from its keyframes."""
+    Drone shows edits to the keyframes from the next jump on. The Drone object's transform plays from its keyframes, in
+    the world moved as it was then (world_origin.replay())."""
     global _replayed
-    if core is None or state is not None:
-        return
     drone_rig = getattr(scene, "drone_rig", None)
-    drone_obj = drone_rig.drone if drone_rig else None
+    if state is not None or drone_rig is None:
+        return
+    world_origin.replay(scene)
+    drone_obj = drone_rig.drone if core is not None else None
     take = Recording.of(drone_obj) if drone_obj else None
     if take is None:
         return

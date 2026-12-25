@@ -2,8 +2,11 @@
 //! cone they go, which copies.gdshaderinc's placed() then works out for each solid and each eye. A corner is, across
 //! the side (-1 to 1, outline to outline) and along it (0 to 1), and 0; or of a ball at an end, which way from the
 //! middle of what's seen of it, and 2 (the first end's) or 4 (the second's) more than how far out to its outline. A
-//! disk's corners are of its two faces and its round edge (disk_placed()).
+//! small cone's (nearly all of a tree in view) are copies_twig.gdshader's. A disk's corners are of its two faces and its
+//! round edge (disk_placed()).
 
+use super::batch::{FLOATS, Instances};
+use super::view::{BANDS, Ends};
 use godot::classes::mesh::{ArrayType, PrimitiveType};
 use godot::classes::multi_mesh::TransformFormat;
 use godot::classes::{
@@ -31,7 +34,8 @@ struct Cut {
 }
 
 const CUTS: [Cut; LEVELS_OF_CONES] = [
-    Cut { pixels: 1.5, strips: 2, rows: 1, wedges: 0, rings: 0, point: None },
+    // (copies_line.gdshader knows of a line along its middle too)
+    Cut { pixels: 1.5, strips: 1, rows: 1, wedges: 0, rings: 0, point: None },
     Cut { pixels: 3.0, strips: 2, rows: 1, wedges: 6, rings: 1, point: None },
     Cut { pixels: 6.0, strips: 4, rows: 1, wedges: 8, rings: 2, point: None },
     Cut { pixels: 15.0, strips: 6, rows: 1, wedges: 12, rings: 3, point: None },
@@ -88,24 +92,27 @@ pub(super) const LEVELS: usize = LEVELS_OF_CONES + DISK_CUTS.len();
 
 /// What a level's drawn as, a material each, in the order they're drawn: what's likely nearest first, as a GPU works
 /// out no pixel that's behind what's there already. What the eye may be inside of; the big cones; the small ones; the
-/// disks; those thinner than a pixel; and the biggest disks, which are the ground, behind all that stands on it
+/// thinnest; the disks; those thinner than a pixel; and the biggest disks, which are the ground, behind all that stands
+/// on it
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Look {
     Inside,
     Cone,
     Twig,
+    Line,
     Disk,
     Leaf,
     Ground,
 }
 /// Their shaders
-pub(super) const SHADERS: [&str; 6] =
-    ["copies_inside", "copies", "copies_twig", "copies_disk", "copies_leaf", "copies_disk"];
+pub(super) const SHADERS: [&str; 7] =
+    ["copies_inside", "copies", "copies_twig", "copies_line", "copies_disk", "copies_leaf", "copies_disk"];
 /// A disk's level is the ground's from this one on
 const GROUND: usize = 7;
 
 pub(super) fn look_of(level: usize) -> Look {
     match level.checked_sub(LEVELS_OF_CONES) {
+        None if level == 0 => Look::Line,
         None if level == LARGE => Look::Cone,
         None if level < INSIDE => Look::Twig,
         Some(disk) if matches!(DISK_CUTS[disk], DiskCut::Thin { .. }) => Look::Leaf,
@@ -163,6 +170,10 @@ pub(super) fn triangles(level: usize) -> usize {
     }
     let ball = |cut: &Cut| if cut.rings > 0 { cut.wedges * (2 * cut.rings - 1) } else { 0 };
     let cut = &CUTS[level];
+    if matches!(look_of(level), Look::Twig | Look::Line) {
+        let (ways, rows) = cut.shown();
+        return 2 * ways + 2 * (ways - 1) * rows;
+    }
     2 * cut.strips * cut.rows + ball(cut) + ball(cut.second())
 }
 
@@ -170,6 +181,44 @@ impl Cut {
     /// What its second end's ball is cut as
     fn second(&self) -> &Cut {
         self.point.map_or(self, |level| &CUTS[level])
+    }
+
+    /// A small one's: in how many ways across what shows of it is cut, its side and its balls alike, and in how many
+    /// rows what shows of both balls (half of one, between them)
+    fn shown(&self) -> (usize, usize) {
+        (self.strips.max(self.wedges / 2), self.rings + self.second().rings)
+    }
+
+    /// A small one's corners as copies_twig.gdshader has them
+    fn shown_mesh(&self) -> Gd<ArrayMesh> {
+        let (ways, rows) = self.shown();
+        let (mut corners, mut indices) = (Vec::<Vector3>::new(), Vec::<i32>::new());
+        let across = |way: usize| 2.0 * way as f32 / ways as f32 - 1.0;
+        for end in [0.0, 1.0] {
+            corners.extend((0..=ways).map(|way| Vector3::new(across(way), end, 0.0)));
+        }
+        for way in 0..ways as i32 {
+            let [a, b] = [way, way + ways as i32 + 1];
+            indices.extend([a, a + 1, b, a + 1, b + 1, b]);
+        }
+        // (a row's two edges meet at the outline: a corner there, and a triangle)
+        for row in 0..rows {
+            let base = corners.len() as i32;
+            let corner = |way: usize, edge: f32| Vector3::new(across(way), row as f32 + edge, rows as f32);
+            corners.extend((0..=ways).map(|way| corner(way, 0.25)));
+            corners.extend((1..ways).map(|way| corner(way, 0.75)));
+            let ends = |way: usize| base + if way.is_multiple_of(ways) { way } else { ways + way } as i32;
+            for way in 0..ways {
+                let [a, b] = [way, way + 1].map(|way| base + way as i32);
+                if way + 1 < ways {
+                    indices.extend([a, b, ends(way + 1)]);
+                }
+                if way > 0 {
+                    indices.extend([a, ends(way + 1), ends(way)]);
+                }
+            }
+        }
+        made(corners, indices)
     }
 
     fn mesh(&self) -> Gd<ArrayMesh> {
@@ -260,15 +309,18 @@ pub(super) fn made(corners: Vec<Vector3>, indices: Vec<i32>) -> Gd<ArrayMesh> {
 fn mesh(level: usize) -> Gd<ArrayMesh> {
     match level.checked_sub(LEVELS_OF_CONES) {
         Some(disk) => DISK_CUTS[disk].mesh(disk == DISK_INSIDE),
+        None if matches!(look_of(level), Look::Twig | Look::Line) => CUTS[level].shown_mesh(),
         None => CUTS[level].mesh(),
     }
 }
 
-/// A level's solids: its node, their MultiMesh, how many instances that has and how many it has room for
+/// A level's solids: its node, their MultiMesh, how many instances that has by their bands (view.rs), how many of them
+/// are drawn, and how many it has room for
 pub(super) struct Level {
     pub node: Gd<MultiMeshInstance3D>,
     solids: Gd<MultiMesh>,
-    pub count: usize,
+    ends: Ends,
+    pub drawn: usize,
     room: usize,
 }
 
@@ -295,12 +347,20 @@ impl Level {
         // by)
         node.set_as_top_level(true);
         node.set_visible(false);
-        Level { node, solids, count: 0, room: 0 }
+        Level { node, solids, ends: [0; BANDS], drawn: 0, room: 0 }
     }
 
-    pub fn set(&mut self, mut instances: Vec<f32>) {
-        let count = instances.len() / super::batch::FLOATS;
-        self.count = count;
+    /// How many it has, drawn or not
+    pub fn count(&self) -> usize {
+        self.ends[BANDS - 1]
+    }
+
+    /// Other instances, all of them drawn till show() says otherwise
+    pub fn set(&mut self, instances: Instances) {
+        let Instances { mut floats, ends } = instances;
+        self.ends = ends;
+        let count = self.count();
+        self.drawn = count;
         self.node.set_visible(count > 0);
         if count == 0 {
             return;
@@ -310,8 +370,17 @@ impl Level {
             self.room = (count + count / 2).next_multiple_of(64);
             self.solids.set_instance_count(self.room as i32);
         }
-        instances.resize(self.room * super::batch::FLOATS, 0.0);
-        self.solids.set_buffer(&PackedFloat32Array::from(instances));
+        floats.resize(self.room * FLOATS, 0.0);
+        self.solids.set_buffer(&PackedFloat32Array::from(floats));
         self.solids.set_visible_instance_count(count as i32);
+    }
+
+    /// The bands up to this one drawn, and none after it
+    pub fn show(&mut self, band: usize) {
+        let drawn = self.ends[band];
+        if drawn != self.drawn {
+            self.drawn = drawn;
+            self.solids.set_visible_instance_count(drawn as i32);
+        }
     }
 }

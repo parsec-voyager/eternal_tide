@@ -1,8 +1,6 @@
-//! A floor's records, kept by the engine: each level drawn (and whether it has an object) and each finished build
-//! still to write, in the map units of the world it was built in, placed in today's map when the tick asks (where each
-//! world is in this one's: World::place_of(), worked out once a world while today's stays). The add-on keeps them in
-//! its floor's state and placed each record itself (surface_substitution.placed(), given_record()); a host without
-//! Python has the engine keep them.
+//! A floor's records, kept by the engine: each level drawn (and whether it has an object) and each finished build still
+//! to write, in the map units of the world it was built in, placed in today's map when the tick asks (where each world
+//! is in this one's: World::place_of(), worked out once a world while today's stays).
 
 use crate::below::{Places, World};
 use crate::chart::{Chart, V3};
@@ -83,8 +81,8 @@ impl Records {
         self.drawn.iter().rev().filter(|(_, (has_object, _, _))| *has_object).map(|(&d, _)| d).collect()
     }
 
-    /// Level d's finished build written, showing shown of its colors (the add-on's write_level()): drawn from now on,
-    /// with an object unless it came out empty. False if there's none.
+    /// Level d's finished build written, showing shown of its colors: drawn from now on, with an object unless it came
+    /// out empty. False if there's none.
     pub fn write(&mut self, d: i64, shown: f64) -> bool {
         let Some((world, mut built)) = self.ready.remove(&d) else { return false };
         built.shown = shown;

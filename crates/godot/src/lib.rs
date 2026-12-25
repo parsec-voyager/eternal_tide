@@ -61,7 +61,7 @@ use eternal_return_engine::cell_floor::{self, BuildAsk, Finished, Ticked};
 use eternal_return_engine::chart::{Chart, V3};
 use eternal_return_engine::levels::{Here, Levels};
 use eternal_return_engine::motion::Motion;
-use eternal_return_engine::settle::Action;
+use eternal_return_engine::settle::{self, Action};
 use eternal_return_engine::sub_tick::{SubFloor, SubMap};
 use eternal_return_engine::tick;
 use godot::classes::mesh::{ArrayType, PrimitiveType};
@@ -93,6 +93,10 @@ unsafe impl ExtensionLibrary for EternalReturn {
             let_go_shaders();
             frames::let_go_solids();
             threads::wait_for_all();
+        }
+        // A test flight's last word (tools/godot_test.sh): a Mac's `open` doesn't say how the app it opened ended
+        if stage == InitStage::Core && std::env::args().any(|a| a.starts_with("--out=")) {
+            println!("ErTest: closed");
         }
     }
 
@@ -449,7 +453,7 @@ impl INode3D for ErSurfaceMap {
         let map = match reloaded::taken_ahead(&path).unwrap_or_else(|| Map::load(&path)) {
             Ok(map) => Arc::new(map),
             Err(error) => {
-                godot_error!("ErSurfaceMap: {error}");
+                drone::refused(&mut self.base_mut(), "ErSurfaceMap", &error);
                 return;
             }
         };
@@ -481,6 +485,10 @@ impl INode3D for ErSurfaceMap {
         self.drone.set_host_clip_start(self.host_clip_start);
         self.plain.whole.node = Some(self.surface_node(&map));
         self.plain.near.node = Some(self.surface_node(&map));
+        // (the ones they're drawn with once the lens clip is pushed out: compiled now, not in that flight's frame)
+        for shader in plain::shaders(true) {
+            warmed(&shader);
+        }
         // (named for a test's segments: tests/xr_gpu.gd's "plain surfaces hidden")
         if let (Some(whole), Some(near)) = (self.plain.whole.node.as_mut(), self.plain.near.node.as_mut()) {
             whole.set_name("PlainWhole");
@@ -982,9 +990,7 @@ impl ErSurfaceMap {
         // levels, where none of them is, lit and in the fog. Drawn once, lit and in the fog under every bar: 0.6 ms
         // of the headset's GPU a frame at the user's Penrose monkey's slow moment, 12.3 ms against 11.7, 17 December
         // 2026; the pictures the same)
-        // (each pushed by what its own polygons' floats may be off: plain.rs's floats_pushed())
-        let depth = kept_shader(&plain::floats_pushed(PLAIN_DEPTH));
-        let after = kept_shader(&after_levels(&material_code(&looked_floor(&plain::floats_pushed(SHADER)))));
+        let [depth, after] = plain::shaders(false);
         let mut colored = self.material(0.0, map.colors.floor);
         colored.set_shader(&after);
         // (after every floor level: theirs are 1 to 126, place()'s ranking. The two passes' depths the same to the bit,
@@ -1010,7 +1016,7 @@ impl ErSurfaceMap {
                     godot_print!("ErSurfaceMap: the smooth chart ready in {:.2} s", began.elapsed().as_secs_f64())
                 }
                 Err(error) => {
-                    godot_error!("ErSurfaceMap: {error}");
+                    drone::refused(&mut self.base_mut(), "ErSurfaceMap", &error);
                     self.map = None;
                 }
             }
@@ -1267,6 +1273,14 @@ impl ErSurfaceMap {
         if map.rule_floor.is_none() && !map.outlined.is_empty() && patches_on() {
             let sight = s.window * self.drone.features.clip_end;
             let full = (s.radius * self.detail).ceil().max(2.0);
+            let ahead: Vec<i64> = decided
+                .actions
+                .iter()
+                .filter_map(|action| match action {
+                    Action::Ask { d, shown, .. } if *shown <= 0.0 => Some(*d),
+                    _ => None,
+                })
+                .collect();
             let decided_here = self.patches.decide(
                 &map,
                 &chart,
@@ -1278,6 +1292,7 @@ impl ErSurfaceMap {
                 self.height,
                 nearest,
                 &decided.wanted,
+                &ahead,
             );
             (patch_levels, near_levels, left_why, unbuilt, faces_near) = (
                 decided_here.patch_levels,
@@ -1362,6 +1377,28 @@ impl ErSurfaceMap {
         }
         self.part(7, part);
         let acting = std::time::Instant::now();
+        // (a level drawn as a patch, with room to spare, is not built; nor one finer than any wanted yet, asked ahead
+        // of a dive, while the finest wanted is such a patch: finer, it has the room too. It was built at every loop of
+        // a dive, 400,000 corners the smooth triangles monkey's, never drawn, and uploaded ahead of the coarse levels'
+        // builds, which landed 2 to 5 loops late behind it: the jumps early in its slow dive, 18 December 2026)
+        let finest = decided.wanted.iter().map(|w| w.0).max();
+        let patched = finest.is_some_and(|finest| unbuilt.contains(&finest));
+        let needless = |d: i64| unbuilt.contains(&d) || patched && finest.is_some_and(|finest| d > finest);
+        // (and what has a build already waits its turn while a level has none)
+        let waits = {
+            let asked: Vec<(i64, f64)> = decided
+                .actions
+                .iter()
+                .filter_map(|action| match action {
+                    Action::Ask { d, priority, .. } if !needless(*d) => Some((*d, *priority)),
+                    _ => None,
+                })
+                .collect();
+            let under_way: Vec<i64> = self.floor.floor.jobs.iter().map(|(d, _)| *d).collect();
+            let floor = &self.floor.floor;
+            let most = floor.renewals_at_a_time(&self.motion, WORKERS);
+            settle::renewals_held_back(&asked, &under_way, |d| floor.records.is_built(d), most)
+        };
         for action in &decided.actions {
             match action {
                 Action::Write { d, shown } => {
@@ -1375,13 +1412,7 @@ impl ErSurfaceMap {
                 }
                 Action::Recolor { d, shown } => self.set_shown(*d, *shown),
                 Action::Ask { d, priority, urgent, coarse, center, reach, .. } => {
-                    // (a level drawn as a patch, with room to spare, is not built; nor one finer than any wanted yet,
-                    // asked ahead of a dive, while the finest wanted is such a patch: finer, it has the room too. It
-                    // was built at every loop of a dive, 400,000 corners the smooth triangles monkey's, never drawn,
-                    // and uploaded ahead of the coarse levels' builds, which landed 2 to 5 loops late behind it: the
-                    // jumps early in its slow dive, 18 December 2026)
-                    let finest = decided.wanted.iter().map(|w| w.0).max();
-                    if unbuilt.contains(d) || finest.is_some_and(|finest| *d > finest && unbuilt.contains(&finest)) {
+                    if needless(*d) || waits.contains(d) {
                         continue;
                     }
                     let (Some(ask), Some(workers)) =
@@ -1748,7 +1779,7 @@ impl ErSurfaceMap {
         };
         self.plain.tick(&around);
         self.part(3, part);
-        self.plain.place(camera, self.height, PLAIN_BEHIND, tint);
+        self.plain.place(camera, self.height, self.drone.features.clip_start, PLAIN_BEHIND, tint);
         // The 3D frames, standing on the floor's surface (not pushed)
         if let (Some(frames_map), Some(frames)) = (map.frames.as_ref(), self.frames.as_mut()) {
             frames.set_under(self.under);

@@ -1,11 +1,11 @@
-//! sphere_ico_giants.json: the icosahedron sphere map's giant frames levels ([`eternal_return_engine::sphere_ico_giants`])
-//! against the add-on's own (tools/record_engine_sphere_ico_giants.py: parts_sphere.add_levels() on parts_ico's chart,
-//! parts.exact_piece() and parts.exact_build() on worlds from the globe down past 2^1024, the drone at its height and far
-//! below it, and by the wall of a coarse level's post, so that pieces are worked out exactly (in the placer's folded
-//! frame, turned back) as well as in floats): the pieces' measures
-//! (parts.Shape), the pieces picked for each level's window (how many, their kinds, which were worked out exactly, and
-//! their keys, in order, by a hash) and the faces cut to it (as many, as many corners, their sum and a sample), and a
-//! post and a beam worked out in both ways at the same camera.
+//! sphere_ico_giants.json: the icosahedron sphere map's giant frames levels
+//! ([`eternal_return_engine::sphere_ico_giants`]) against the add-on's own (record_engine_sphere_ico_giants.py, see
+//! spec/vectors.md: parts_sphere.add_levels() on parts_ico's chart, parts.exact_piece() and parts.exact_build() on
+//! worlds from the globe down past 2^1024, the drone at its height and far below it, and by the wall of a coarse
+//! level's post, so that pieces are worked out exactly (in the placer's folded frame, turned back) as well as in
+//! floats): the pieces' measures (parts.Shape), the pieces picked for each level's window (how many, their kinds, which
+//! were worked out exactly, and their keys, in order, by a hash) and the faces cut to it (as many, as many corners,
+//! their sum and a sample), and a post and a beam worked out in both ways at the same camera.
 
 mod common;
 

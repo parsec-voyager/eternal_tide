@@ -1,11 +1,10 @@
-//! A cells map's floor kept by the engine from tick to tick: the add-on's surface_substitution FloorTick (of(), act()
-//! and finish()) for maps whose levels are cells. It keeps the drone's motion, the levels drawn and the finished
-//! builds still to write (Records), the giant levels' answers and tint (Giants), and the builds asked of the host's
-//! workers (Job). A tick (tick()): the point below's velocity, the builds finished since (collected), the tick
-//! measured (tick::measure()), the giant levels' edge, and in flight the decisions (settle::decide()), which it
-//! carries out on its own records and hands the host to carry out on its objects and workers. At a start, or with no
-//! workers, the host builds here and now and tells the records what it wrote. Then finish(): where each level wanted
-//! is placed, the tint, and the order the levels are pushed apart in.
+//! A cells map's floor kept by the engine from tick to tick, for maps whose levels are cells. It keeps the drone's
+//! motion, the levels drawn and the finished builds still to write (Records), the giant levels' answers and tint
+//! (Giants), and the builds asked of the host's workers (Job). A tick (tick()): the point below's velocity, the builds
+//! finished since (collected), the tick measured (tick::measure()), the giant levels' edge, and in flight the decisions
+//! (settle::decide()), which it carries out on its own records and hands the host to carry out on its objects and
+//! workers. At a start, or with no workers, the host builds here and now and tells the records what it wrote. Then
+//! finish(): where each level wanted is placed, the tint, and the order the levels are pushed apart in.
 
 use crate::below::{Places, World};
 use crate::chart::{Chart, V3};
@@ -137,7 +136,7 @@ pub(crate) fn settle_tick(
     floor_wait: f64,
     drawable: i64,
 ) -> settle::Tick {
-    let levels = drawable..=m.finest;
+    let levels = drawable..=m.finest + settle::AHEAD_LEVELS;
     let cost = |kind: &str| motion.costs.guess(kind, 1.0, COST_FIRST);
     settle::Tick {
         height: m.height,
@@ -204,7 +203,8 @@ impl CellFloor {
             }
             _ => None,
         };
-        let velocity = motion.velocity(map.text, foot, height, now, workers, |_last| last_place.expect("placed above"));
+        let velocity = motion
+            .velocity(map.text, foot, Some(camera), height, now, workers, |_last| last_place.expect("placed above"));
         let wait = if workers && !first { motion.wait("floor") } else { 0.0 };
         let flown = motion.travel(wait);
         let m = measure(
@@ -266,9 +266,9 @@ impl CellFloor {
         }
     }
 
-    /// The builds finished since the last tick taken in (the add-on's collect()): each build's job done; a built
-    /// one's record kept to write, what it cost (the workers' time, by kind) and, if it was wanted by when it could
-    /// land, how long it took to (collected_at less when it was asked: the floor's latency)
+    /// The builds finished since the last tick taken in: each build's job done; a built one's record kept to write,
+    /// what it cost (the workers' time, by kind) and, if it was wanted by when it could land, how long it took to
+    /// (collected_at less when it was asked: the floor's latency)
     pub(crate) fn collect(&mut self, motion: &mut Motion, finished: Vec<Finished>, collected_at: f64) {
         for done in finished {
             match done {
@@ -286,9 +286,9 @@ impl CellFloor {
         }
     }
 
-    /// The build an Ask stands for, as the last tick measured the drone (the add-on's FloorTick.build()): its level,
-    /// coarse or not, its middle and reach, the drone's height and foot, the camera when it's drawn, and the level's
-    /// outline reach. None for another action, or before a tick.
+    /// The build an Ask stands for, as the last tick measured the drone: its level, coarse or not, its middle and
+    /// reach, the drone's height and foot, the camera when it's drawn, and the level's outline reach. None for another
+    /// action, or before a tick.
     pub fn build_ask(&self, action: &Action) -> Option<BuildAsk> {
         let (Action::Ask { d, coarse, center, reach, .. }, Some(m)) = (action, self.measured.as_ref()) else {
             return None;
@@ -322,6 +322,17 @@ impl CellFloor {
             Some((foot_soon, landing)) => ask.held(foot_soon, landing, times),
             None => ask,
         })
+    }
+
+    /// How many levels can be renewed at a time while another has no build (settle::renewals_held_back()), of the
+    /// host's `builders`: as many as the new levels leave free, one at least. A dive, or a climb, comes to a new level
+    /// every time its height goes by the levels' ratio, and each is built once.
+    pub fn renewals_at_a_time(&self, motion: &Motion, builders: usize) -> usize {
+        let new = self.measured.as_ref().map_or(0.0, |m| {
+            let ratio = (m.shrink(m.finest - 1) / m.shrink(m.finest)).ln();
+            motion.descent.abs().max(motion.rate.abs()) / ratio * motion.costs.guess("floor plain", 1.0, COST_FIRST)
+        });
+        (builders as f64 - new.ceil()).max(1.0) as usize
     }
 
     /// A build asked of the host's workers (what an Ask became when the host handed it in): in its place if one of
@@ -472,11 +483,11 @@ impl BuildAsk {
     }
 }
 
-/// A floor level built (the add-on's core_cells_floor(), built_from_cells()): its bars (crate::cells::floor()) and
-/// its record, in a world (its levels, k x k a level). Its cells walked from the lattice point of the level
-/// nearest the build's middle; a coarse build's box its reach times BOX_CORNER, a bar holding COVER_SHARE of it looked
-/// for; outlines cut for the camera if the drone is within their reach; bars cut for a drone SPLIT_AHEAD of its height
-/// high. Cells the bars left (none on a cells map, as it is) are an error.
+/// A floor level built: its bars (crate::cells::floor()) and its record, in a world (its levels, k x k a level). Its
+/// cells walked from the lattice point of the level nearest the build's middle; a coarse build's box its reach times
+/// BOX_CORNER, a bar holding COVER_SHARE of it looked for; outlines cut for the camera if the drone is within their
+/// reach; bars cut for a drone SPLIT_AHEAD of its height high. Cells the bars left (none on a cells map, as it is) are
+/// an error.
 pub fn build(
     map: &BuildMap,
     world: &World,

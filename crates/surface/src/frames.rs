@@ -635,7 +635,7 @@ impl Levels {
         }
         // Where the drone is over the surface, and where it will be when a build asked for now is written (soon)
         let foot = ground.foot();
-        let velocity = motion.velocity(&stand.text, foot, h, ask.now, ask.workers, |last| {
+        let velocity = motion.velocity(&stand.text, foot, Some(ground.camera()), h, ask.now, ask.workers, |last| {
             let then = Stand { text: last.world.clone(), levels: 0, world: None };
             ground.place(&then).unwrap_or(([f64::NAN; 3], f64::NAN))
         });

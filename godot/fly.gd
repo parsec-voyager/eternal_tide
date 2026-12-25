@@ -8,7 +8,7 @@ extends Camera3D
 ## - The click (the scene's click axis on the controller, or Space) selects what the view points at, its scaling config
 ##   applied, as the add-on's click does; with the scene's Auto Deselect, letting go lets go of it.
 ## - Free flight otherwise: WASD move along the view, Q/E down and up, the mouse turns it while it's locked to the
-##   window (Esc locks it, and frees it again: free at the start); its speed is its height over the surface a second
+##   window (a click there locks it, the menu and the panel free it); its speed is its height over the surface a second
 ##   (times speed), so it flies the same at every scale.
 ## --autopilot=<s>: a test flight of that long, the floor's stats printed every second, then quit: a dive toward the
 ## surface (--look=<degrees under the horizon>, --dive=<heights a second>), or with --sticks=<throttle>,<yaw>,<pitch>,<roll> (effects: forward thrust is positive) and
@@ -48,6 +48,8 @@ var drone := false
 ## controls (easy.gd sets it: extra is then all there is to fly by, the mouse and the keys among it)
 var keyed := false
 var easy := false
+## Whether the free camera has the mouse (a click in the window gave it), to be given back once the drone's flown
+var mouse_taken := false
 ## Whether the world drifts by behind the start menu, nobody flying (menu.gd)
 var adrift := false
 ## Whether it's shown plain, without the pilot's HUD and lines of numbers: behind the start menu, and in the first lesson
@@ -57,7 +59,9 @@ var plain := false
 ## app left idle logs no flight; the controller's axes as they first read
 var handled := false
 var rest_axes := PackedFloat64Array()
-## Controls' effects from elsewhere (xr.gd: the headset's controllers), on top of the keyboard's
+## Controls' effects from elsewhere (xr.gd: the headset's controllers), on top of the keyboard's. A view turned outright
+## ("look_x": the Easy controls', easy.gd, and the first lesson's own turns, lesson.gd) is one frame's, gone once it's
+## flown (_process()): whoever turns it so says it anew each frame, and nothing of it is left on whoever flies next
 var extra := {}
 ## Whether a radio connected flies the drone by its axes (and clicks): while the panel's Fly With says a radio
 ## (gamepad.gd sets it); and the sticks for the HUD's gimbals while a gamepad flies (the radio's axes 0 to 3; empty:
@@ -250,9 +254,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			map.select_center()
 		elif map.has_method("click_released"):
 			map.click_released()
-	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE and not flies():
-		# (the drone flying, it opens the menu: main.gd's)
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else Input.MOUSE_MODE_CAPTURED
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and not flies() and get_parent().xr == null:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		mouse_taken = true
 
 
 ## Whether these controls say the pilot has touched one: a controller's axis moved from where it first read (a radio's
@@ -391,6 +395,11 @@ func _process(delta: float) -> void:
 			map.click_released()
 		clicked = pressed
 	if flies():
+		if mouse_taken:
+			mouse_taken = false
+			# (the Easy controls hold it themselves)
+			if not easy:
+				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		var axes := PackedFloat64Array()
 		if joypad_flies and not pads.is_empty() and sticks.is_empty() and held.is_empty():
 			if radio_rests:
@@ -404,6 +413,13 @@ func _process(delta: float) -> void:
 				if not commanding:
 					kept_axes = axes
 		var effects := keys()
+		if effects.has("look_x"):
+			# (that frame's alone: kept, the first lesson's first turn was made again every frame, in every map, till the
+			# game was quit, by a radio or the pilot's keys, which write nothing here; and a pilot's drone stayed level
+			# after the Easy controls. The user, 25 December 2026: "now the drone wont stop spinning")
+			extra = {}
+			# (and the radio's sticks rest while the lesson has the drone: its own moves are in their place)
+			axes = PackedFloat64Array()
 		if not handled:
 			handled = touched(axes, effects)
 		# (held while the panel has the radio, a map chosen in it meanwhile too; given back as it does)

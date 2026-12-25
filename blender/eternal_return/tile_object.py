@@ -6,12 +6,15 @@ map's top level, every face splitting factor x factor forever below it (surface.
 the top level is a quad at each corner of every face), with a floor motif on every level's cells and open frames
 standing on the lattice (designs.py's looks), and a scaling config that loops and scales the drone with it. A Penrose
 floor cuts the tiles in rhombs, one at each corner, each splitting by Penrose's rule (surface_substitution.py). The
-object itself is hidden, not changed; Ctrl+Z takes it all back.
+object itself is hidden, not changed; Ctrl+Z takes it all back, and so does Remove Map (map_objects.remove()), any time
+later.
 
 make_map() is the whole setup, without the button: what a build script calls for the same map.
 """
 
+import contextlib
 import math
+import os
 
 import bpy
 import numpy as np
@@ -19,6 +22,7 @@ from mathutils import Vector
 
 from . import designs
 from . import layout
+from . import map_objects
 from . import parts
 from . import surface
 from . import surface_substitution
@@ -86,13 +90,6 @@ def viewer_point(context):
     return None
 
 
-def forget_builds():
-    """Every map's builds, levels and meshes kept in memory let go, as after loading a file: a map made again under a
-    name an undone one had (the button's redo) mustn't be drawn from that one's"""
-    surface.forget()
-    parts.forget()
-
-
 def make_map(context, obj, tiles_as="quads", tiles=layout.LAYOUT_FACES, smooth=True, floor="strapwork", frames=True,
              factor=2, merge=False):
     """obj made an endless surface map (see the module's docstring): its shape laid out as about tiles quads
@@ -100,101 +97,41 @@ def make_map(context, obj, tiles_as="quads", tiles=layout.LAYOUT_FACES, smooth=T
     faces' flat ones; with the floor motif (designs.FLOORS) and the open frames (frames), each level's cells factor x
     factor of the one above's. A substitution rule's floor (designs.RULES: Penrose) cuts the tiles in its own,
     one rhomb at each tile's corner (layout.corner_rhombs()), about tiles of them, each splitting by its rule.
-    Returns (the map's object, what was done: faces, corners of other than 4 faces (6 for triangles), chart)."""
-    scene = context.scene
-    depsgraph = context.evaluated_depsgraph_get()
+    Returns (the map's object, what was done: faces, corners of other than 4 faces (6 for triangles), chart). An error
+    leaves the file as it was."""
     rule = floor if floor in designs.RULES else None
-    notes = []
-    if rule and tiles_as == "triangles":
-        # A triangle's corner rhombs have corners of 3 and 6 rhombs (its middle, its corners): every one is an
-        # irregular face of the smooth surface, a point at a time to work out (an icosphere's took 13 s to draw where
-        # a quad layout's take 1), and its stars of rhombs are three times as many
-        tiles_as = "quads"
-        notes.append(f"{floor.capitalize()} laid out as quads")
-    laid = tiles_as in ("quads", "triangles")
-    if laid:
-        triangles = tiles_as == "triangles"
-        smooth_kind = "loop" if triangles else "catmull_clark"
-        # (A rule's rhombs: one at each corner of a quad, 4 of them)
-        count = int(tiles) // 4 if rule else int(tiles)
-        # (... and on a smooth surface its holes filled: the monkey's eye sockets are open)
-        mesh, done = layout.laid_out(obj, max(count, 1), chart=smooth_kind if smooth else "bilinear", merge=merge,
-                                     triangles=triangles, fill=bool(rule) and smooth)
-        if done.get("ring"):
-            notes.append("one hole: laid out conformally, every corner regular")
-    else:
-        mesh, done = own_faces(obj, depsgraph, rhombs=bool(rule)), {}
-    flat = None
-    if rule:
-        # Laid out as smooth quads, the rhombs take Catmull-Clark's first split's points: their surface is the
-        # layout's (fit to the shape already); from its own faces, their own corners and middles, fit below
-        exact = laid and smooth
-        rhombs, flat = layout.corner_rhombs(mesh, smooth=exact)
-        bpy.data.meshes.remove(mesh)
-        mesh, laid = rhombs, exact
+    factor = 2 if rule else int(factor)
+    # First the map worked out, which may fail: its mesh, and the map as the engine flies it. Then the scene changed.
+    mesh, flat, notes, done = laid_mesh(context, obj, tiles_as, tiles, smooth, rule, merge)
     sides = [len(p.vertices) for p in mesh.polygons]
     chart = smooth_chart(sides) if smooth else "bilinear"
-    if chart != "bilinear" and not laid:
-        # (laid_out() fit its faces already)
-        fitted(mesh, chart)
-    designs.face_tones(mesh)
-    forget_builds()
-
-    collection = obj.users_collection[0] if obj.users_collection else scene.collection
-    name = obj.name + " Map"
-    mesh.name = name + " Source"
-    source = bpy.data.objects.new(mesh.name, mesh)
-    collection.objects.link(source)
-    source.hide_viewport = source.hide_render = source.hide_select = True
-
-    # The anchor, where the map is exact from: the vertex nearest where it's seen from (on a rule's rhombs, one that
-    # isn't a special point if there are any: diving at one is diving at a star of 4 or 6 rhombs)
-    points = layout.points_of(mesh)
-    eye = viewer_point(context)
-    choices = np.array(flat if flat else range(len(points)), dtype=np.int64)
-    vertex = int(choices[np.argmin(np.linalg.norm(points[choices] - np.array(eye), axis=1))]) if eye is not None \
-        else int(choices[0])
-    if rule:
-        factor = 2
-    empty = bpy.data.objects.new(name, None)
-    empty.empty_display_type = 'PLAIN_AXES'
-    # Drawn as nothing: the drone's clicks select the map, and its cross showed in the selection's orange
-    empty.empty_display_size = 0.0
-    collection.objects.link(empty)
-    empty[surface.PROPERTY] = {**MAP_SETTINGS, "factor": int(factor), "chart": chart,
-                               **({"rule": rule} if rule else {})}
-    empty[surface.SOURCE] = source
-    # The map's origin is its anchor's point (on a smooth chart the vertex's limit position)
-    empty.location = Vector(layout.surface_points(mesh, chart)[vertex])
-    empty[surface.STATE] = surface.top_state(vertex)
-    if frames:
-        empty[parts.PROPERTY] = designs.frames_settings(rule=rule or "square")
-    motif = designs.floor_settings(floor, triangles=all(n == 3 for n in sides))
-    if motif is not None:
-        empty[surface_substitution.PROPERTY] = motif
-
-    config = bpy.data.texts.new(name + " config")
-    config.write(designs.scaling_config(int(factor)))
-    empty["scaling_config"] = config
-    if "default_config" not in bpy.data.texts:
-        # What the drone goes back to when it lets go of the map (flight.py applies it on deselecting)
-        import os
-        with open(os.path.join(os.path.dirname(__file__), "default_config.json")) as f:
-            bpy.data.texts.new("default_config").write(f.read())
-
-    # The original hidden, as it's drawn and as it renders: the map draws its shape now
-    obj.hide_set(True)
-    obj.hide_render = True
-    for other in context.selected_objects:
-        other.select_set(False)
-    empty.select_set(True)
-    context.view_layer.objects.active = empty
-    context.view_layer.update()
-    if eye is not None and surface.drone_clip_end() > 0.0:
-        # Drawn as the drone sees it now (else at the next flight's start)
-        surface.settle(empty, eye)
-        if frames:
-            parts.settle(empty, eye, budget=SETTLE_BUDGET)
+    with contextlib.ExitStack() as undo:
+        empty, eye = map_object(context, obj, mesh, flat, chart, floor, frames, factor)
+        undo.callback(map_objects.remove, empty, show=False)
+        try:
+            surface.flown_of(empty)
+            refused = None
+        except ValueError as error:
+            refused = error
+        if refused is None:
+            show_map(context, obj, empty, undo)
+            if eye is not None and surface.drone_clip_end() > 0.0:
+                # Drawn as the drone sees it now (else at the next flight's start)
+                surface.settle(empty, eye)
+                if frames:
+                    parts.settle(empty, eye, budget=SETTLE_BUDGET)
+            undo.pop_all()
+    if refused is not None:
+        # The engine has a smooth surface's points only at halves, quarters and so on along its open edges, and where
+        # quads meet triangles: not where a rule's tiles split, nor those split in 3 or 5
+        if chart == "bilinear" or not (rule or factor & (factor - 1)):
+            raise refused
+        empty, done = make_map(context, obj, tiles_as, tiles, False, floor, frames, factor, merge)
+        what = f"a {rule.capitalize()} floor" if rule else f"Split {factor}"
+        done["notes"].append(f"not smooth: {what} can't be, on a shape with open edges, or of quads and triangles")
+        return empty, done
+    if not obj.is_editable:
+        notes.append(f"{obj.name} still renders, as it's a linked library's")
     tiles, valences = len(sides), layout.valences([tuple(p.vertices) for p in mesh.polygons])
     if max(sides) > 4:
         # (flown in a tile at each corner of every face, a face's middle a corner of as many)
@@ -207,11 +144,119 @@ def make_map(context, obj, tiles_as="quads", tiles=layout.LAYOUT_FACES, smooth=T
     return empty, done
 
 
+def laid_mesh(context, obj, tiles_as, tiles, smooth, rule, merge):
+    """The mesh of a map of obj (make_map()'s settings, rule: the floor's substitution rule or None), its corners where
+    the map's surface passes through the shape: (the mesh, the vertices that are no special point of a rule's, notes for
+    the user, what layout.laid_out() did)"""
+    notes = []
+    if rule and tiles_as == "triangles":
+        # A triangle's corner rhombs have corners of 3 and 6 rhombs (its middle, its corners): every one is an
+        # irregular face of the smooth surface, a point at a time to work out (an icosphere's took 13 s to draw where
+        # a quad layout's take 1), and its stars of rhombs are three times as many
+        tiles_as = "quads"
+        notes.append(f"{rule.capitalize()} laid out as quads")
+    laid = tiles_as in ("quads", "triangles")
+    if laid:
+        triangles = tiles_as == "triangles"
+        smooth_kind = "loop" if triangles else "catmull_clark"
+        # (A rule's rhombs: one at each corner of a quad, 4 of them)
+        count = int(tiles) // 4 if rule else int(tiles)
+        # (... and on a smooth surface its holes filled: the monkey's eye sockets are open)
+        mesh, done = layout.laid_out(obj, max(count, 1), chart=smooth_kind if smooth else "bilinear", merge=merge,
+                                     triangles=triangles, fill=bool(rule) and smooth)
+        if done.get("ring"):
+            notes.append("one hole: laid out conformally, every corner regular")
+    else:
+        mesh, done = own_faces(obj, context.evaluated_depsgraph_get(), rhombs=bool(rule)), {}
+    flat = None
+    if rule:
+        # Laid out as smooth quads, the rhombs take Catmull-Clark's first split's points: their surface is the
+        # layout's (fit to the shape already); from its own faces, their own corners and middles, fit below
+        exact = laid and smooth
+        rhombs, flat = layout.corner_rhombs(mesh, smooth=exact)
+        bpy.data.meshes.remove(mesh)
+        mesh, laid = rhombs, exact
+    chart = smooth_chart([len(p.vertices) for p in mesh.polygons]) if smooth else "bilinear"
+    if chart != "bilinear" and not laid:
+        # (laid_out() fit its faces already)
+        fitted(mesh, chart)
+    designs.face_tones(mesh)
+    return mesh, flat, notes, done
+
+
+def map_object(context, obj, mesh, flat, chart, floor, frames, factor):
+    """The object of a map of obj with this mesh (laid_mesh()), its settings and its config, in no collection yet:
+    (the object, where it's seen from)"""
+    rule = floor if floor in designs.RULES else None
+    name = obj.name + " Map"
+    mesh.name = name + " Source"
+    source = bpy.data.objects.new(mesh.name, mesh)
+    # (nothing asks for it but the map; its marks are the add-on's to delete it by, map_objects.remove())
+    source.hide_viewport = source.hide_render = source.hide_select = True
+
+    # The anchor, where the map is exact from: the vertex nearest where it's seen from (on a rule's rhombs, one that
+    # isn't a special point if there are any: diving at one is diving at a star of 4 or 6 rhombs)
+    points = layout.points_of(mesh)
+    eye = viewer_point(context)
+    choices = np.array(flat if flat else range(len(points)), dtype=np.int64)
+    vertex = int(choices[np.argmin(np.linalg.norm(points[choices] - np.array(eye), axis=1))]) if eye is not None \
+        else int(choices[0])
+    empty = bpy.data.objects.new(name, None)
+    empty.empty_display_type = 'PLAIN_AXES'
+    # Drawn as nothing: the drone's clicks select the map, and its cross showed in the selection's orange
+    empty.empty_display_size = 0.0
+    empty[surface.PROPERTY] = {**MAP_SETTINGS, "factor": factor, "chart": chart, **({"rule": rule} if rule else {})}
+    empty[map_objects.SOURCE] = source
+    empty[map_objects.ORIGINAL] = obj
+    # The map's origin is its anchor's point (on a smooth chart the vertex's limit position)
+    empty.location = Vector(layout.surface_points(mesh, chart)[vertex])
+    empty[surface.STATE] = surface.top_state(vertex)
+    if frames:
+        empty[parts.PROPERTY] = designs.frames_settings(rule=rule or "square")
+    motif = designs.floor_settings(floor, triangles=all(len(p.vertices) == 3 for p in mesh.polygons))
+    if motif is not None:
+        empty[surface_substitution.PROPERTY] = motif
+
+    config = bpy.data.texts.new(name + " config")
+    config.write(designs.scaling_config(factor))
+    empty[map_objects.CONFIG] = config
+    return empty, eye
+
+
+def show_map(context, obj, empty, undo):
+    """obj's map (map_object()) put in the scene in its place, and selected; undo: what takes that back"""
+    collection = map_objects.home(context, obj)
+    collection.objects.link(empty[map_objects.SOURCE])
+    collection.objects.link(empty)
+    if "default_config" not in bpy.data.texts:
+        # What the drone goes back to when it lets go of the map (flight.py applies it on deselecting)
+        with open(os.path.join(os.path.dirname(__file__), "default_config.json")) as f:
+            default = bpy.data.texts.new("default_config")
+            default.write(f.read())
+        undo.callback(bpy.data.texts.remove, default)
+
+    layer = context.view_layer
+    undo.callback(setattr, layer.objects, "active", layer.objects.active)
+    for other in context.selected_objects:
+        undo.callback(other.select_set, True)
+        other.select_set(False)
+    # The original hidden, as it's drawn and as it renders: the map draws its shape now. (One of a linked library can be
+    # hidden only in this view layer, and still renders.)
+    undo.callback(obj.hide_set, obj.hide_get())
+    obj.hide_set(True)
+    if obj.is_editable:
+        undo.callback(setattr, obj, "hide_render", obj.hide_render)
+        obj.hide_render = True
+    empty.select_set(True)
+    layer.objects.active = empty
+    layer.update()
+
+
 def tileable(obj):
     """Whether obj has a shape to tile, and isn't a map already or a part of one"""
     return (obj is not None and obj.type in {'MESH', 'CURVE', 'SURFACE', 'META', 'FONT'}
-            and not surface.is_surface(obj) and obj.get(surface.FLOOR_KEY) is None
-            and obj.get(parts.OWNER_KEY) is None and obj.name not in {"Drone", "Drone_Camera"})
+            and not surface.is_surface(obj) and not map_objects.is_drawn(obj)
+            and obj.name not in {"Drone", "Drone_Camera"})
 
 
 class ER_OT_TileObject(bpy.types.Operator):
@@ -292,4 +337,29 @@ class ER_OT_TileObject(bpy.types.Operator):
         return {'FINISHED'}
 
 
-OPERATORS = (ER_OT_TileObject,)
+class ER_OT_RemoveMap(bpy.types.Operator):
+    """Remove the selected map, with everything made for it, and show the object it was made of again"""
+    bl_idname = "er.remove_map"
+    bl_label = "Remove Map"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    @classmethod
+    def poll(cls, context):
+        return (context.mode == 'OBJECT' and map_objects.map_of(context.active_object) is not None
+                and not getattr(context.window_manager, "er_fly_modal_running", False))
+
+    def execute(self, context):
+        empty = map_objects.map_of(context.active_object)
+        name = empty.name
+        original = map_objects.remove(empty)
+        message = f"{name} removed"
+        if original is not None:
+            message += f"; {original.name} shown again"
+            if original.name in context.view_layer.objects:
+                original.select_set(True)
+                context.view_layer.objects.active = original
+        self.report({'INFO'}, message)
+        return {'FINISHED'}
+
+
+OPERATORS = (ER_OT_TileObject, ER_OT_RemoveMap)

@@ -1,8 +1,7 @@
-//! The icosahedron sphere map's 3D frames, built round one of its lattice points, for a host that has no Python (the
-//! add-on's parts_ico.py: `IcoChart`, `IcoPlacer`, and with parts_sphere.py's `LocalPieces` and `Pieces` what
-//! parts.py asks of `SphereLattice`): the lattice point nearest the point below the drone ([`Icosahedron::center`]), a
-//! level's lattice near it (the mesh machinery's walk over the icosahedron's 20 flat triangles: [`crate::mesh`]),
-//! those points placed on the sphere ([`placed`]), the pieces laid out on them, and the point's place in the map.
+//! The icosahedron sphere map's 3D frames, built round one of its lattice points: the lattice point nearest the point
+//! below the drone ([`Icosahedron::center`]), a level's lattice near it (the mesh machinery's walk over the
+//! icosahedron's 20 flat triangles: [`crate::mesh`]), those points placed on the sphere ([`placed`]), the pieces laid
+//! out on them, and the point's place in the map.
 //!
 //! It is [`crate::sphere_pieces`]'s cube with the chart changed, and the mesh machinery, the lay-out and the pieces
 //! are the same ones. What the icosahedron changes:
@@ -46,7 +45,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 /// units (any whole multiples of a level's cells: ints, or fractions of a unit past the world's own depth).
 pub type Point = ([usize; 3], [RBig; 3]);
 
-/// How many reflections a point's fold may take before it's called a failure (the add-on's FOLD_LIMIT)
+/// How many reflections a point's fold may take before it's called a failure
 const FOLD_LIMIT: usize = 4 * ICO_FOLD_STEPS;
 /// Whole offsets under this (in units) are exact as floats, x + y / 2 too
 const SMALL: i64 = 1 << 51;
@@ -172,9 +171,9 @@ fn relabelled(perm: &[usize; 12], point: &Point) -> Vec<(usize, RBig)> {
 
 // ----- the icosahedron as a mesh: keys, and lattice points as keys -----
 
-/// The icosahedron's 20 faces as a mesh (the add-on's `parts_ico.topology()` and `IcoChart`'s key functions), its flat
-/// chart and the whole lattices of its coarse levels kept ([`Icosahedron::whole`]): its keys name a lattice point the
-/// same from every face it's on, and its flat places only pick which points are near which.
+/// The icosahedron's 20 faces as a mesh, its flat chart and the whole lattices of its coarse levels kept
+/// ([`Icosahedron::whole`]): its keys name a lattice point the same from every face it's on, and its flat places only
+/// pick which points are near which.
 pub struct Icosahedron {
     mesh: Mesh,
     flat: Bilinear,
@@ -193,7 +192,7 @@ impl Icosahedron {
         let geometry = chart::ico_geometry();
         let faces: Vec<Vec<usize>> = geometry.faces.iter().map(|f| f.to_vec()).collect();
         let flat = Bilinear::new(&geometry.vertices, &faces).expect("the icosahedron's 20 triangles");
-        // The bounds a walk sizes a face's grid by are the flat chart's, as the add-on's Topology takes them
+        // The bounds a walk sizes a face's grid by are the flat chart's
         let mesh = Mesh::new(faces.clone(), flat.sigma_lo.clone(), flat.sigma_hi.clone(), vec![0.0; faces.len()])
             .expect("the icosahedron's 20 triangles");
         Icosahedron { mesh, flat, faces, wholes: Mutex::new(HashMap::new()) }
@@ -212,7 +211,7 @@ impl Icosahedron {
         Chart::Flat(&self.flat)
     }
 
-    /// Whether a level is kept whole (the add-on's surface.is_whole()): its first radius is every point
+    /// Whether a level is kept whole: its first radius is every point
     pub fn is_whole(&self, level: i64) -> bool {
         mesh_pieces::is_whole(&self.mesh, &(IBig::ONE << level.max(0) as usize), GLOBAL_POINTS)
     }
@@ -235,7 +234,7 @@ impl Icosahedron {
     }
 
     /// A key of a level of M = 2^level cells across as a point in the level's cells: its face's corners and the
-    /// weights (M - I - J, I, J) on them (parts_ico.key_point())
+    /// weights (M - I - J, I, J) on them
     pub fn key_point(&self, key: &Key, level: i64) -> Point {
         let m = IBig::ONE << level as usize;
         let (f, i, j) = self.mesh.params(key, &m).into_iter().next().expect("a key on a face");
@@ -243,8 +242,8 @@ impl Icosahedron {
         ([corners[0], corners[1], corners[2]], [whole(&(&m - &i - &j)), whole(&i), whole(&j)])
     }
 
-    /// A world point (a lattice point of the level of cells `cell` units, M across) as the level's key
-    /// (parts_ico.point_key()), or None where it isn't a point of the lattice
+    /// A world point (a lattice point of the level of cells `cell` units, M across) as the level's key, or None where
+    /// it isn't a point of the lattice
     pub fn key_of(&self, point: &Point, cell: &RBig, level: i64) -> Option<Key> {
         let m = IBig::ONE << level as usize;
         let held: Vec<(usize, RBig)> =
@@ -273,17 +272,17 @@ impl Icosahedron {
     }
 }
 
-/// A point's weights times a factor (parts_ico.scaled())
+/// A point's weights times a factor
 pub fn scaled(point: &Point, factor: &RBig) -> Point {
     (point.0, [0, 1, 2].map(|k| &point.1[k] * factor))
 }
 
 // ----- placing lattice points on the sphere from the anchor -----
 
-/// N (n(P) - n(A)) in the map's axes (the icosahedron's own) for lattice points P, as floats (parts_ico.offsets()): the
-/// module's account. `view_units`: about how far the points reach from the anchor, in units (what the chart is scaled
-/// for), worked out if not given. None where the add-on raises (a point that doesn't fold, one folded across a wall far
-/// past the view, a view past a float's range).
+/// N (n(P) - n(A)) in the map's axes (the icosahedron's own) for lattice points P, as floats: the module's account.
+/// `view_units`: about how far the points reach from the anchor, in units (what the chart is scaled for), worked out if
+/// not given. None where the add-on raises (a point that doesn't fold, one folded across a wall far past the view, a
+/// view past a float's range).
 pub fn offsets(world: &mut IcoWorld, points: &[Point], view_units: Option<f64>) -> Option<Vec<V3>> {
     let perm = anchor_perm(world);
     let (i, j) = (whole(&world.folded[1]), whole(&world.folded[2]));
@@ -380,8 +379,8 @@ pub fn on_level(point: &Point, cell: &RBig) -> bool {
     point.1.iter().all(|w| *(w / cell).denominator() == UBig::ONE)
 }
 
-/// Whether a world point is near enough the map's anchor to be placed from it in floats (IcoChart.near()): within
-/// N >> NEAR_SHIFT units of it, in a world under 2^NEAR_N. False where it can't be placed at all.
+/// Whether a world point is near enough the map's anchor to be placed from it in floats: within N >> NEAR_SHIFT units
+/// of it, in a world under 2^NEAR_N. False where it can't be placed at all.
 pub fn near(world: &mut IcoWorld, point: &Point) -> bool {
     if world.n >= NEAR_N {
         return false;
@@ -397,8 +396,8 @@ pub fn near(world: &mut IcoWorld, point: &Point) -> bool {
 // ----- the point below the drone, and the chart's measures -----
 
 /// The point of the sphere below a map point, folded into the chart's domain: where it is there, from the folded anchor
-/// or the corner V (exact base, float skew offset), and the fold's way back (parts_ico.Below). [`Below::lattice_point`]
-/// rounds it to any level's lattice.
+/// or the corner V (exact base, float skew offset), and the fold's way back. [`Below::lattice_point`] rounds it to any
+/// level's lattice.
 #[derive(Clone, Debug)]
 pub struct Below {
     pub below: IcoBelow,
@@ -419,7 +418,7 @@ impl Below {
     }
 
     /// The point of the lattice of `step` units (a power of 2: whole, or a fraction under 1) nearest it, exactly: its
-    /// corners and weights (as sphere_ico.IcoWorld.nearest_vertex() rounds it)
+    /// corners and weights
     pub fn lattice_point(&self, step: &RBig) -> Option<Point> {
         let big_n = &self.below.big_n;
         let along = |base: &IBig, d: f64| Some((whole(base) + float_rational(d)?) / step);
@@ -449,10 +448,9 @@ pub fn to_corner(below: &Below) -> f64 {
     (vi + vj / 2.0).hypot(ROOT3_HALF * vj)
 }
 
-/// Where the point below is in its triangle of the level of cells `cell` units, `level` of them (IcoChart.cell_place()):
-/// its distances from the lattice corners round it (sorted, triangle sides) and from the nearest lattice line (the
-/// three families: J, I and I + J whole, each a triangle's height, sqrt 3 / 2, apart). None for a point below that isn't
-/// a number.
+/// Where the point below is in its triangle of the level of cells `cell` units, `level` of them: its distances from the
+/// lattice corners round it (sorted, triangle sides) and from the nearest lattice line (the three families: J, I and I
+/// + J whole, each a triangle's height, sqrt 3 / 2, apart). None for a point below that isn't a number.
 pub fn cell_place(world: &IcoWorld, below: &Below, cell: &RBig, level: i64) -> Option<(Vec<f64>, f64)> {
     let along = |base: &IBig, d: f64| -> f64 {
         let at = whole(base);
@@ -483,10 +481,10 @@ pub fn distortion(n: i64, level: i64, to_corner: f64) -> f64 {
     crate::sphere_pieces::distortion(n - 1, level, to_corner)
 }
 
-/// Each of a batch of levels' cells at the anchor, in map units, measured (IcoChart.cell_sizes()): from the level's
-/// lattice point nearest the folded anchor on its face to the next one along the face, placed together (so a level's
-/// size is the same to the last bits only in the same batch: a host keeps each world's sizes, as the add-on does, by
-/// world text). None where a point can't be placed.
+/// Each of a batch of levels' cells at the anchor, in map units, measured: from the level's lattice point nearest the
+/// folded anchor on its face to the next one along the face, placed together (so a level's size is the same to the last
+/// bits only in the same batch: a host keeps each world's sizes, as the add-on does, by world text). None where a point
+/// can't be placed.
 pub fn cell_sizes(world: &mut IcoWorld, levels: &[i64]) -> Option<Vec<f64>> {
     let big_n = whole(&world.big_n());
     let (i, j) = (whole(&world.folded[1]), whole(&world.folded[2]));
@@ -542,8 +540,8 @@ pub fn unit_level(world: &IcoWorld) -> i64 {
 
 // ----- what's placed with more digits than floats have -----
 
-/// The icosahedron chart's constants as decimals at a precision (parts_ico.constants()): its series' coefficients exactly,
-/// sqrt 3 / 2, and the domain's walls' unit normals to the precision
+/// The icosahedron chart's constants as decimals at a precision: its series' coefficients exactly, sqrt 3 / 2, and the
+/// domain's walls' unit normals to the precision
 struct Constants {
     g: Vec<Decimal>,
     root3_half: Decimal,
@@ -585,9 +583,8 @@ fn fifth_root(x: &C, k: Digits) -> C {
     root(x, 5, first, k)
 }
 
-/// A world's lattice points placed with `digits` digits (parts_ico.IcoPlacer: [`offsets`] with decimals), in the folded
-/// anchor's frame: the map's axes turned by `turn` (G, floats), which the piece's exact work applies to the camera and
-/// the window's faces
+/// A world's lattice points placed with `digits` digits ([`offsets`] with decimals), in the folded anchor's frame: the
+/// map's axes turned by `turn` (G, floats), which the piece's exact work applies to the camera and the window's faces
 pub struct IcoPlacer {
     pub digits: Digits,
     pub turn: M3,
@@ -739,8 +736,8 @@ fn dot_d(u: &D3, v: &D3, k: Digits) -> Decimal {
     crate::sphere_exact::dot(u, v, k)
 }
 
-/// A world's exact placer, made when first needed (the add-on's `placer()` lambda; it keeps the made one by world text
-/// and digits, which a host does by keeping this): digits for a world and the drone's height over it
+/// A world's exact placer, made when first needed (a host keeps it, for this world and these digits): digits for a
+/// world and the drone's height over it
 pub struct IcoLazyPlacer {
     pub digits: usize,
     made: Option<IcoPlacer>,

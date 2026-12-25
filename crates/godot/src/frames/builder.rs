@@ -254,12 +254,12 @@ impl LevelBuilder {
                     if ran > SLOW_BUILD {
                         let tally = crate::map::asked_tally();
                         println!(
-                            "SLOW BUILD level {} of {} levels, radius {}: {:.0} ms, asked again {} times ({:.0} ms given, {:.0} ms waiting), {}",
+                            "SLOW BUILD level {} of {} levels, radius {}: {:.0} ms, its chart given {} parts ({:.0} ms given, {:.0} ms waiting), {}",
                             job.level,
                             job.levels,
                             job.radius,
                             1000.0 * ran,
-                            tally.retries,
+                            tally.gives,
                             1000.0 * tally.given,
                             1000.0 * tally.waited,
                             match &built {

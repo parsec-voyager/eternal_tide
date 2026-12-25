@@ -97,15 +97,14 @@ pub struct BuildMap<'a> {
     pub constants: &'a BuildConstants,
 }
 
-/// A floor level built (the add-on's built_from_tiles()): level `ask.d`'s tiles round the build's middle (a coarse
-/// build's box, its reach times BOX_CORNER), asked of the kept levels at `now` (s: the clock `want_tiles` is told),
-/// then the add-on's built_level(): the drone's foot is `ask.foot` and `below` the point below it (what a deep
-/// level's trim keeps its tiles round); a level kept far wider than the build wants is cut down to it first, a
-/// coarse build's faces whose tiles are COARSE_COEF or more from their root are re-rooted near their tiles, the
-/// bars are drawn round the middle out to the reach (cut to the box if coarse, a bar holding the disk COVER_SHARE of
-/// the window looked for), outlined within `ask.outline_within` of the camera, and the bars too big for their
-/// distance are cut near it. The window the record says is the reach, or as far as the level's tiles held if less.
-/// The tiles the bars left (none, as it is) are an error.
+/// A floor level built: level `ask.d`'s tiles round the build's middle (a coarse build's box, its reach times
+/// BOX_CORNER), asked of the kept levels at `now` (s: the clock `want_tiles` is told), then drawn: the drone's foot is
+/// `ask.foot` and `below` the point below it (what a deep level's trim keeps its tiles round); a level kept far wider
+/// than the build wants is cut down to it first, a coarse build's faces whose tiles are COARSE_COEF or more from their
+/// root are re-rooted near their tiles, the bars are drawn round the middle out to the reach (cut to the box if coarse,
+/// a bar holding the disk COVER_SHARE of the window looked for), outlined within `ask.outline_within` of the camera,
+/// and the bars too big for their distance are cut near it. The window the record says is the reach, or as far as the
+/// level's tiles held if less. The tiles the bars left (none, as it is) are an error.
 pub fn build(
     map: &BuildMap,
     levels: &Levels,

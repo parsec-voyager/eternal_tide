@@ -1,8 +1,8 @@
-//! A map's drone over its surface, for building ahead of it (the add-on's schedule.Motion and Costs): the point below's
-//! velocity, smoothed in the drone's heights a second (a dive with auto scale shrinks the drone several times a second
-//! and a loop makes map units 8 times bigger, while its speed in heights holds); how fast its height changes (the
-//! descent); how long each engine's builds take to land, which says how far ahead to build; and what each kind of
-//! build takes of the workers' time. Its arithmetic is numpy's, term for term: a step to the bit with the add-on's.
+//! A map's drone over its surface, for building ahead of it: the point below's velocity, smoothed in the drone's
+//! heights a second (a dive with auto scale shrinks the drone several times a second and a loop makes map units 8 times
+//! bigger, while its speed in heights holds); how fast its height changes (the descent); how long each engine's builds
+//! take to land, which says how far ahead to build; and what each kind of build takes of the workers' time. Its
+//! arithmetic is numpy's, term for term: a step to the bit with the add-on's.
 
 use std::collections::BTreeMap;
 
@@ -15,6 +15,9 @@ pub const LATENCY_FIRST: f64 = 0.1;
 pub const LATENCY_MOST: f64 = 0.5;
 /// Asked again for the same point this soon, it's the same tick's (s)
 pub const SAME_TICK: f64 = 0.25;
+/// The point below going this many times as far as the drone itself did hasn't been flown over: another part of the
+/// surface has come nearest ([`Motion::velocity`])
+pub const JUMP: f64 = 2.0;
 /// A cost guess for a kind never measured (s a unit)
 pub const COST_FIRST: f64 = 0.03;
 
@@ -45,11 +48,12 @@ impl Costs {
 }
 
 /// The last point below asked about: the world it was of (its text), the point (that world's map units), when, its
-/// velocity in drone heights a second, and the drone's height then
+/// velocity in drone heights a second, and the drone's height then; and where the drone was, if it was given
 #[derive(Debug, Clone)]
 pub struct Last {
     pub world: String,
     pub point: V3,
+    pub drone: Option<V3>,
     pub when: f64,
     pub relative: V3,
     pub h: f64,
@@ -63,6 +67,8 @@ pub struct Motion {
     pub latency: BTreeMap<String, f64>,
     /// d(ln h) / dt, smoothed over MOTION_TIME: below 0 diving, above climbing
     pub descent: f64,
+    /// The same over the last tick alone, not smoothed: a dive is at its speed in a tick or two
+    pub rate: f64,
     pub costs: Costs,
 }
 
@@ -72,10 +78,18 @@ impl Motion {
     /// the time (s), enabled whether builds go to worker threads (none: zero); placed(last) puts the last point's
     /// world's map in this one's ((offset, scale): where its origin is here, how much bigger its units are), asked
     /// only when the last point was another world's. Asked again in the same tick for the same point, the same answer.
+    ///
+    /// `drone`: where the drone is (map units; None: not told, the point's own way taken for its flight whatever it
+    /// is). Over a body of many shapes the point nearest the drone goes from one part of it to another in a frame as
+    /// the drone comes down, and that's no speed: a third of the drone's height in the second frame of the monkeys'
+    /// dives, so that the builds made then to last the dive (BuildAsk::held()) were made for a place 1.6 heights from
+    /// where it came down, and made again half a second later (25 December 2026). Such a frame counts for the way
+    /// the drone itself went along the surface.
     pub fn velocity(
         &mut self,
         world: &str,
         point: V3,
+        drone: Option<V3>,
         h: f64,
         now: f64,
         enabled: bool,
@@ -87,32 +101,39 @@ impl Motion {
             }
         }
         let mut relative = [0.0; 3];
-        let mut descent = 0.0;
+        let (mut descent, mut rate) = (0.0, 0.0);
         if let (true, Some(last)) = (enabled, &self.last) {
             let (offset, scale) = if last.world == world { ([0.0; 3], 1.0) } else { placed(last) };
             let dt = now - last.when;
             if dt <= 0.0 {
-                (relative, descent) = (last.relative, self.descent);
+                (relative, descent, rate) = (last.relative, self.descent, self.rate);
             } else if dt < 4.0 * MOTION_TIME {
                 let share = (dt / MOTION_TIME).min(1.0);
                 let then_h = last.h * scale;
                 let per = dt * (last.h * scale * h).sqrt();
                 let before = last.relative;
-                relative = [0, 1, 2].map(|k| {
-                    let seen = (point[k] - (offset[k] + scale * last.point[k])) / per;
-                    before[k] + (seen - before[k]) * share
-                });
+                let since = |now: V3, then: V3| [0, 1, 2].map(|k| now[k] - (offset[k] + scale * then[k]));
+                let mut gone = since(point, last.point);
+                if let (Some(drone), Some(then)) = (drone, last.drone) {
+                    let (flown, up) = (since(drone, then), [0, 1, 2].map(|k| drone[k] - point[k]));
+                    if dot(gone, gone) > JUMP * JUMP * dot(flown, flown) {
+                        let climbed = dot(flown, up) / dot(up, up).max(1e-300);
+                        gone = [0, 1, 2].map(|k| flown[k] - climbed * up[k]);
+                    }
+                }
+                relative = [0, 1, 2].map(|k| before[k] + (gone[k] / per - before[k]) * share);
                 let ratio = if then_h > 0.0 { h / then_h } else { f64::INFINITY };
                 if !relative.iter().all(|x| x.is_finite()) {
                     relative = [0.0; 3];
                 }
                 if 0.0 < ratio && ratio < f64::INFINITY {
-                    descent = self.descent + (ratio.ln() / dt - self.descent) * share;
+                    rate = ratio.ln() / dt;
+                    descent = self.descent + (rate - self.descent) * share;
                 }
             }
         }
-        self.descent = descent;
-        self.last = Some(Last { world: world.to_string(), point, when: now, relative, h });
+        (self.descent, self.rate) = (descent, rate);
+        self.last = Some(Last { world: world.to_string(), point, drone, when: now, relative, h });
         scaled(relative, h)
     }
 
@@ -133,6 +154,10 @@ impl Motion {
         let latency = self.latency.get(engine).copied().unwrap_or(LATENCY_FIRST);
         self.latency.insert(engine.to_string(), latency + 0.2 * (seconds - latency));
     }
+}
+
+fn dot(a: V3, b: V3) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
 fn scaled(v: V3, h: f64) -> V3 {

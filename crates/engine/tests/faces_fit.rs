@@ -1,8 +1,8 @@
-//! Which faces a rule's data is allowed on (faces::Faces::fits): the add-on draws Darb-i Imam's girih pieces on triangles
-//! (the Darb torus, flat or on Loop's smooth surface) and Penrose's rhombs on quads only (`surface_substitution.Faces.rhombs()`
-//! raises on a triangle; `tile_object` lays a Penrose map out as quads even when triangles are asked for), so the engine
-//! takes the maps the add-on makes and refuses the ones it can't: a rhomb rule's data on a triangle mesh, a girih rule's
-//! polygons on faces of another number of corners, data for another number of faces. Nothing is drawn wrong.
+//! Which faces a rule's data is allowed on (faces::Faces::fits): the add-on draws Darb-i Imam's girih pieces on
+//! triangles (the Darb torus, flat or on Loop's smooth surface) and Penrose's rhombs on quads only (`tile_object` lays
+//! a Penrose map out as quads even when triangles are asked for), so the engine takes the maps the add-on makes and
+//! refuses the ones it can't: a rhomb rule's data on a triangle mesh, a girih rule's polygons on faces of another
+//! number of corners, data for another number of faces. Nothing is drawn wrong.
 
 mod common;
 #[path = "common/sub_map.rs"]

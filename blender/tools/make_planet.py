@@ -6,7 +6,11 @@ Next Generation comes as 4 x 2 of 21600 x 21600, A1..D2).
         --grid 4x2 A1.jpg B1.jpg C1.jpg D1.jpg A2.jpg B2.jpg C2.jpg D2.jpg [--name ...] [--credit ...] [--quality 90]
     ... -- --out <dir> <equirect.jpg>                       (one image of the whole planet, 2:1)
 
-The images are listed west to east, then north to south. Longitude -180 is the left edge, latitude 90 the top.
+The images are listed west to east, then north to south. Longitude -180 is the left edge, latitude 90 the top. Every
+one of them is read before anything is made, and must be as big as the first.
+
+A planet that's there already is replaced only once the new one is whole: until then it's made in a folder of its own
+inside <dir> (UNFINISHED), which goes when a run stops. So making one again takes room for both.
 
 The pyramid (read by planet.Pyramid):
 - planet.json: the tile size T, the level-0 grid (columns x rows, 2:1), the number of levels, name and credit
@@ -25,6 +29,7 @@ is the one finer averaged 2 x 2 (in sRGB, as map tiles usually are).
 
 import json
 import os
+import shutil
 import sys
 import tempfile
 import time
@@ -34,6 +39,7 @@ import numpy as np
 MOSAIC_BYTES = float(os.environ.get("PLANET_MOSAIC_BYTES", 1.0e9))   # the most a whole level may take in memory (RGB)
 QUALITY = 90
 TILE_RANGE = (200, 512)     # a tile's size T is picked in this range
+UNFINISHED = "make_planet_unfinished"   # the folder in <dir> a planet is made in
 
 
 def parse_args(argv):
@@ -97,6 +103,30 @@ def with_pixels(path, use):
         del pixels
     ib.free()
     return result
+
+
+def image_size(paths):
+    """The images' size, (width, height): all of them there, readable and of one size, or it stops and names those that
+    aren't"""
+    import imbuf
+    size, wrong = None, []
+    for path in paths:
+        try:
+            ib = imbuf.load(path)
+        except (OSError, ValueError) as error:
+            wrong.append(f"{path}: {error}")
+            continue
+        if ib is None:
+            wrong.append(f"{path}: not an image Blender reads")
+            continue
+        found = tuple(ib.size)
+        ib.free()
+        size = size or found
+        if found != size:
+            wrong.append(f"{path}: {found[0]} x {found[1]}, the first {size[0]} x {size[1]}")
+    if wrong:
+        raise SystemExit("make_planet.py: nothing made or changed:\n  " + "\n  ".join(wrong))
+    return size
 
 
 def half(a):
@@ -211,8 +241,23 @@ def write_level_from_mosaic(writer, M, T):
 
 def main():
     args = parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
-    out, (grid_columns, grid_rows), images = args["out"], args["grid"], args["images"]
-    os.makedirs(out, exist_ok=True)
+    out, making = args["out"], os.path.join(args["out"], UNFINISHED)
+    size = image_size(args["images"])
+    shutil.rmtree(making, ignore_errors=True)  # (a run's that was killed)
+    os.makedirs(making)
+    try:
+        make(args, making, size)
+        # In place of the planet that was there, what names the levels last
+        for name in sorted(os.listdir(making), key=lambda name: name == "planet.json"):
+            os.replace(os.path.join(making, name), os.path.join(out, name))
+    finally:
+        shutil.rmtree(making, ignore_errors=True)
+    print(f"MADE {out}", flush=True)
+
+
+def make(args, out, size):
+    """The planet's files, written into the folder out, from the images, each of that size (width, height)"""
+    (grid_columns, grid_rows), images = args["grid"], args["images"]
     start = time.time()
 
     # The grid's images by (i east, j north): listed west to east, then north to south
@@ -220,10 +265,7 @@ def main():
     for k, path in enumerate(images):
         row_from_north, i = divmod(k, grid_columns)
         cells[(i, grid_rows - 1 - row_from_north)] = path
-    import imbuf
-    first = imbuf.load(images[0])
-    image_w, image_h = first.size
-    first.free()
+    image_w, image_h = size
     width, height = image_w * grid_columns, image_h * grid_rows
     T, columns, levels = geometry(width, height)
     rows = columns // 2
@@ -285,7 +327,7 @@ def main():
     sizes = {k: writers[k].close() for k in range(levels)}
     meta = {
         "format": args["format"], "tile": T, "border": 1, "columns": columns, "rows": rows, "levels": levels,
-        "name": args["name"] or os.path.basename(out.rstrip("/")),
+        "name": args["name"] or os.path.basename(args["out"].rstrip("/")),
         "credit": args["credit"],
         "sources": [os.path.basename(p) for p in images], "grid": [grid_columns, grid_rows],
         "bytes": sizes,
@@ -293,7 +335,7 @@ def main():
     with open(os.path.join(out, "planet.json"), "w") as f:
         json.dump(meta, f, indent=2)
     total = sum(sizes.values())
-    print(f"MADE {out}: {levels} levels, {total / 1e6:.0f} MB, {time.time() - start:.0f} s", flush=True)
+    print(f"{levels} levels, {total / 1e6:.0f} MB, {time.time() - start:.0f} s", flush=True)
 
 
 if __name__ == "__main__":

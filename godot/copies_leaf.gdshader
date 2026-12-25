@@ -41,7 +41,8 @@ void vertex() {
 	fog_told = fog.over.fog;
 	is_told = fog.told;
 	VERTEX = at;
-	own_color = light_of(INSTANCE_CUSTOM.xy);
+	// (it's flat: as light as it is anywhere on it)
+	own_color = er_look(light_of(INSTANCE_CUSTOM.xy), facing, mat4(1.0));
 }
 
 void fragment() {
@@ -49,10 +50,9 @@ void fragment() {
 	if (is_told < 0.5) {
 		fog = er_material_fog(VERTEX, INV_VIEW_MATRIX);
 	}
-	vec3 normal = normalize(facing);
 	// (for the screen's cavity: lines.gd)
-	NORMAL = mat3(VIEW_MATRIX) * normal;
-	ALBEDO = er_look(own_color, normal, mat4(1.0)) * fog.tint;
+	NORMAL = mat3(VIEW_MATRIX) * normalize(facing);
+	ALBEDO = own_color * fog.tint;
 	FOG = fog.fog;
 	if (show != 0) {
 		ALBEDO = er_shown(VERTEX);

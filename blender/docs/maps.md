@@ -56,10 +56,15 @@ template would lose that.
 
 - `tools/map_builds/user_settings.py`: each build records `<map>.build.json`, a snapshot read back from the saved
   file. The next build dumps the file as it is and diffs it against the snapshot: changed settings (viewport shading
-  and sky, overlays, world color, fog, color management, EEVEE, the add-on's parameters, `sun_light`) are carried to
-  the new build; map changes (objects added, removed, moved, hidden, given other materials) stop the build, as does a
-  file with no snapshot. A file changed since its last build is first copied to `<folder>/backups/`. Pass
-  `--overwrite-map-changes` only after asking. Other build scripts and in-place edits need the same care.
+  and sky, overlays, world color, fog, color management, EEVEE, the add-on's settings, the drone camera's lens,
+  `sun_light`) are carried to the new build; changes to the map itself (its objects, their meshes, curves, lights,
+  modifiers, constraints, drivers and custom properties, the materials and node trees, the Texts, the configs' files
+  beside it) stop the build, which names each. So does a file whose snapshot isn't there, or is from before 25 December
+  2026, when only objects' places, visibility and materials' names were held. What a flight leaves in the file isn't a
+  change to the map, but what a click set in the add-on's settings is carried over like the user's own. A file changed
+  since its last build is first copied to `<folder>/backups/`, with its configs. Pass `--overwrite-map-changes` only
+  after asking. Every build script in `tools/map_builds/` asks it; `tools/make_tree.py` doesn't replace a file without
+  `--overwrite`. Other scripts and in-place edits need the same care.
 - A headless save stores a 3D view in Rendered mode as Solid (Material Preview survives). To keep a file's Rendered
   views, edit it in a UI Blender (`Blender --no-window-focus <file> --python <script>`), and end the script with
   `os._exit(0)` after saving: `bpy.ops.wm.quit_blender()` overwrites the user's session-recovery `quit.blend`.

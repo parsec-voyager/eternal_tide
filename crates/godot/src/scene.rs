@@ -16,7 +16,7 @@
 //! black).
 
 use crate::drone::GodotDrone;
-use crate::drone::{Drone, godot_axes, map_axes, overrides};
+use crate::drone::{self, Drone, godot_axes, map_axes, overrides};
 use crate::map::{Configs, Live, Sky, color, configs, field, floats, sky};
 use eternal_return_core::Quat;
 use eternal_return_core::features::{Surroundings, Target};
@@ -224,7 +224,7 @@ impl INode3D for ErScene {
 
     fn ready(&mut self) {
         if let Err(error) = self.load() {
-            godot_error!("ErScene: {error}");
+            drone::refused(&mut self.base_mut(), "ErScene", &error);
         }
     }
 

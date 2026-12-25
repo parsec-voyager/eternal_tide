@@ -1165,6 +1165,7 @@ mod smooth_chart {
     use dashu::rational::RBig;
     use eternal_return_engine::numbers::Q5;
     use eternal_return_engine::smooth::{Kind, Need, Number, Patch, Sides, Smooth, Stop};
+    use eternal_return_engine::weights::Weights;
     use serde_json::Value;
 
     fn fraction(value: &Value) -> RBig {
@@ -1211,9 +1212,6 @@ mod smooth_chart {
                 };
                 chart.set_node(*face, path, leaf, corner).unwrap();
             }
-            Need::Nodes(nodes) => {
-                return nodes.iter().all(|(face, path)| give_exact(chart, case, &Need::Node(*face, path.clone())));
-            }
             Need::Corner(face, path, corner) => {
                 let Some(found) = exact["corners"].as_array().unwrap().iter().find(|c| {
                     c[0].as_u64() == Some(*face as u64)
@@ -1246,7 +1244,6 @@ mod smooth_chart {
                     "{name}: the chart asked for {need:?}, which the Python never needed"
                 ),
                 Err(Stop::Bad(text)) => return Err(text),
-                Err(Stop::NotHere) => return Err("not worked out here".into()),
             }
         }
     }
@@ -1457,12 +1454,13 @@ mod smooth_chart {
                     for entry in ints(&found[1]).chunks_exact(3) {
                         matrix[entry[0] as usize * columns + entry[1] as usize] = weights[entry[2] as usize];
                     }
-                    chart.set_child(*shape, *child, Some((to, matrix.into()))).unwrap();
+                    chart.set_child(*shape, *child, Some((to, Weights::from_full(columns, &matrix).into()))).unwrap();
                 }
             }
             Need::Limits(shape) => {
                 let Some(limits) = case["limits"].get(shape.to_string()) else { return false };
-                chart.set_limits(*shape, floats(limits)).unwrap();
+                let columns = case["shapes"][*shape]["n"].as_u64().unwrap() as usize;
+                chart.set_limits(*shape, Weights::from_full(columns, &floats(limits))).unwrap();
             }
             // (the exact trees': give_exact())
             _ => return false,
@@ -1481,6 +1479,7 @@ mod smooth_chart {
             corner: vec![[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]; faces],
             middle: vec![[0.5, 0.5]; faces],
             nudge: vec![[0.125, 0.0, 0.0, 0.0]; faces],
+            ..Default::default()
         });
         assert_eq!(chart.off_corner(0, 0.0, 0.0), (0.125, 0.125), "right at the corner: toward the middle");
         assert_eq!(chart.off_corner(0, 0.05, 0.025), (0.125, 0.0625), "near it: along the way it lies");
@@ -1525,7 +1524,6 @@ mod smooth_chart {
                             given += 1;
                         }
                         Err(Stop::Bad(text)) => panic!("{name}, {}: {text}", ask["points"]),
-                        Err(Stop::NotHere) => panic!("{name}, {}: not worked out here", ask["points"]),
                     }
                 };
                 for (k, order) in wanted.iter().enumerate() {

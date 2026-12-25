@@ -22,9 +22,9 @@ face around it), its rosette's 30-degree sectors alternating, so they alternate 
 LAYOUT = "ico"
 
 CHART_SOURCE = """
-// x with x^p = Z, arg Z taken in (-90, 270] degrees (sphere_chart.sector_root()). |Z| from Z scaled by its larger
-// part: length() squares Z's parts, and T = xi^6 is below float32's squares within 6e-4 of a view's size from V, where
-// every pixel came out at V (a dark hole, a deep dive at an icosahedron corner)
+// x with x^p = Z, arg Z taken in (-90, 270] degrees. |Z| from Z scaled by its larger part: length() squares Z's parts,
+// and T = xi^6 is below float32's squares within 6e-4 of a view's size from V, where every pixel came out at V (a dark
+// hole, a deep dive at an icosahedron corner)
 vec2 sectorRoot(vec2 Z, float p)
 {
     float a = atan(Z.y, Z.x);
@@ -48,8 +48,8 @@ vec2 powerDivided(vec2 x0, vec2 x1, int p)
     return total;
 }
 
-// The icosahedron's chart backward (sphere_chart.IcoReference.inverse_difference()): dxi~ for a folded offset m from
-// the reference, and its steps along two pixel steps dm1, dm2. The Ref's z0 is xi~, Z0 T~, v0 w~, w0 the absolute w.
+// The icosahedron's chart backward: dxi~ for a folded offset m from the reference, and its steps along two pixel steps
+// dm1, dm2. The Ref's z0 is xi~, Z0 T~, v0 w~, w0 the absolute w.
 vec2 inverseDifference(Ref f, vec3 m, vec3 dm1, vec3 dm2, out vec2 g1, out vec2 g2)
 {
     vec3 dn = m / f.scale;
@@ -86,7 +86,7 @@ PAINT_SOURCE = """
 VERTEX_LOOKUP
 
 // The 12-point rosette's outline distance from q (from its middle, in triangle sides) and which of its 30-degree
-// sectors q is in (sphere_ico.rosette_distance())
+// sectors q is in
 float rosetteDistance(vec2 q, out int sector)
 {
     int flips = 0;
@@ -104,8 +104,8 @@ float rosetteDistance(vec2 q, out int sector)
     return length(q - a - t * e);
 }
 
-// A level's rows (sphere_ico.IcoStars.level_rows()): the anchor's place (words) in skew coordinates and the
-// combinations the bars need, its cell's indices mod 4, 2^level mod 4, and how many cells it is from V
+// A level's rows: the anchor's place (words) in skew coordinates and the combinations the bars need, its cell's indices
+// mod 4, 2^level mod 4, and how many cells it is from V
 struct Level {
     vec4 t0;
     vec3 wI, wJ, wS, wX, wY, wM;
@@ -134,7 +134,7 @@ Level levelAt(int i, bool useCorner)
     return L;
 }
 
-// The lattice corner nearest a rough place (I, J), as the hexagonal grid rounds (sphere_ico.nearest_corner())
+// The lattice corner nearest a rough place (I, J), as the hexagonal grid rounds
 vec2 nearestCorner(float I, float J)
 {
     float K = -I - J;

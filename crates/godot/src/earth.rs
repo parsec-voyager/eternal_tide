@@ -400,7 +400,7 @@ impl INode3D for ErEarth {
 
     fn ready(&mut self) {
         if let Err(error) = self.load() {
-            godot_error!("ErEarth: {error}");
+            drone::refused(&mut self.base_mut(), "ErEarth", &error);
         }
     }
 
@@ -952,7 +952,8 @@ impl ErEarth {
         let before = self.ground.base_height(self.drone.pose.position);
         self.drone.pose.position = at;
         self.drone.pose.orientation = quat_multiply(q, [c[0], -c[1], -c[2], -c[3]]);
-        self.drone.pose.frame = [1.0, 0.0, 0.0, 0.0];
+        // (level from here on, as a new drone's: Drone::new())
+        self.drone.pose.frame = self.drone.pose.orientation;
         // (the valley level there isn't known yet: over the lowest, till the tiles are in)
         self.ground = Ground::new(self.ground.settings, self.globe);
         let after = self.ground.base_height(at);

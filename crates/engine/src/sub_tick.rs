@@ -1,13 +1,13 @@
-//! A substitution map's floor kept by the engine from tick to tick: the add-on's surface_substitution FloorTick (of(),
-//! act() and finish()) for maps whose levels are a rule's tiles. It is [`CellFloor`]'s tick with what is the rule's put
-//! in: the tick measured with the rule's shrink ([`Shrink::Rule`]), the kept levels the giant levels' tint reads cut
-//! round where the drone will be ([`Levels::kept_levels`]), the giant levels' edge and tint answered from their tiles
-//! ([`RuleSource`]), the levels let go that are finer than anything drawn, and the builds asked for registered with the
-//! kept levels ([`Levels::want_tiles`]: a level's cut is as wide as the builds asking lately need). The records, the
-//! builds under way, what a finished build costs, the decisions ([`crate::settle::decide`]) and the placing of the
-//! levels are the cells floor's own code ([`CellFloor`] inside, its jobs and `build_ask()` the host's as for a cells
-//! map). What the host does on its objects and workers is as for a cells map too, with a rule's build
-//! ([`crate::sub_floor::build`]) on a worker, and every build at a start or with no workers here and now.
+//! A substitution map's floor kept by the engine from tick to tick, for maps whose levels are a rule's tiles. It is
+//! [`CellFloor`]'s tick with what is the rule's put in: the tick measured with the rule's shrink ([`Shrink::Rule`]),
+//! the kept levels the giant levels' tint reads cut round where the drone will be ([`Levels::kept_levels`]), the giant
+//! levels' edge and tint answered from their tiles ([`RuleSource`]), the levels let go that are finer than anything
+//! drawn, and the builds asked for registered with the kept levels ([`Levels::want_tiles`]: a level's cut is as wide as
+//! the builds asking lately need). The records, the builds under way, what a finished build costs, the decisions
+//! ([`crate::settle::decide`]) and the placing of the levels are the cells floor's own code ([`CellFloor`] inside, its
+//! jobs and `build_ask()` the host's as for a cells map). What the host does on its objects and workers is as for a
+//! cells map too, with a rule's build ([`crate::sub_floor::build`]) on a worker, and every build at a start or with no
+//! workers here and now.
 
 use crate::below::Below;
 use crate::cell_floor::{CellFloor, Finish, Finished, Ticked, settle_tick};
@@ -134,8 +134,8 @@ impl SubFloor {
             }
             _ => None,
         };
-        let velocity =
-            motion.velocity(here.text, foot, height, now, workers, |_last| last_place.expect("placed above"));
+        let velocity = motion
+            .velocity(here.text, foot, Some(camera), height, now, workers, |_last| last_place.expect("placed above"));
         let wait = if workers && !first { motion.wait("floor") } else { 0.0 };
         let flown = motion.travel(wait);
         let m = measure(

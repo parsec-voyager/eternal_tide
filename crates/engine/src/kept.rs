@@ -1,11 +1,11 @@
-//! A substitution map's level as it's kept between builds (the add-on's surface_substitution.Level, as much of it as
-//! is whole numbers): its tiles near where the drone was ([`crate::level::Tiles`]), each face's root (an exact ring
-//! point of the level, the same point at every level below: LAMBDA times its coefficients), and each tile's place
-//! from its face's root as floats (`rel`: what [`crate::keep::keep_near`] and the bars' builds take).
+//! A substitution map's level as it's kept between builds, as much of it as is whole numbers: its tiles near where the
+//! drone was ([`crate::level::Tiles`]), each face's root (an exact ring point of the level, the same point at every
+//! level below: LAMBDA times its coefficients), and each tile's place from its face's root as floats (`rel`: what
+//! [`crate::keep::keep_near`] and the bars' builds take).
 //!
-//! Level 0 is the faces' own tiles ([`Kept::zero`], the add-on's level_zero()); each level below is its parent's
-//! tiles' children ([`Kept::below`], level_below()); a build trims a level to the rows it keeps ([`Kept::take`]) and
-//! gives a face whose tiles' coefficients have grown a new root among them ([`Kept::reroot`]).
+//! Level 0 is the faces' own tiles ([`Kept::zero`]); each level below is its parent's tiles' children ([`Kept::below`],
+//! level_below()); a build trims a level to the rows it keeps ([`Kept::take`]) and gives a face whose tiles'
+//! coefficients have grown a new root among them ([`Kept::reroot`]).
 //!
 //! What a build takes of a level beyond its tiles is here too: each tile's face's root placed on the map
 //! ([`Kept::face_params`]) and, on a map whose tiles are cut to their faces, the face's sides from that root
@@ -274,7 +274,7 @@ impl Kept {
     }
 
     /// Only the tiles `rows`, in that order (the roots stay: the caller drops those of faces with no tile left
-    /// once it's done, as the add-on's keep_near() does)
+    /// once it's done)
     pub fn take(&mut self, rows: &[usize]) -> Result<(), BadTiles> {
         let n = self.tiles.len();
         if let Some(bad) = rows.iter().find(|&&t| t >= n) {
@@ -291,12 +291,11 @@ impl Kept {
     }
 
     /// Keep the tiles whose pieces come within `window` (map units) of the point below (`center`; deep down also
-    /// `seen`, the point as each face near it sees it: [`crate::centers::Centers::seen`]), as
-    /// [`keep::keep_near`] picks them (the add-on's Level.keep_near()): the level is round `center` then and covers
-    /// what the tiles kept do, the roots of faces left without tiles go, and faces whose coefficients have grown
-    /// are re-rooted. A level none of whose tiles was its own (a rule whose tiles are cut to their faces) is left
-    /// empty where it was. A smooth chart may stop at what it needs given: the level is as it was then, but for the
-    /// roots placed so far, and the call is made again.
+    /// `seen`, the point as each face near it sees it: [`crate::centers::Centers::seen`]), as [`keep::keep_near`] picks
+    /// them: the level is round `center` then and covers what the tiles kept do, the roots of faces left without tiles
+    /// go, and faces whose coefficients have grown are re-rooted. A level none of whose tiles was its own (a rule whose
+    /// tiles are cut to their faces) is left empty where it was. A smooth chart may stop at what it needs given: the
+    /// level is as it was then, but for the roots placed so far, and the call is made again.
     #[allow(clippy::too_many_arguments)]
     pub fn keep_near(
         &mut self,
@@ -452,10 +451,9 @@ impl Kept {
         }
     }
 
-    /// The roots of faces `fs` placed on the map, those that aren't yet (the add-on's place_roots() and
-    /// place_root(): in float64 from the mesh's own coordinates shallow, exactly from the anchor deep down, some
-    /// milliseconds a face on a big mesh). A smooth chart may stop at what it needs given: the roots placed so far
-    /// stay placed, and the call is made again.
+    /// The roots of faces `fs` placed on the map, those that aren't yet (in float64 from the mesh's own coordinates
+    /// shallow, exactly from the anchor deep down, some milliseconds a face on a big mesh). A smooth chart may stop at
+    /// what it needs given: the roots placed so far stay placed, and the call is made again.
     pub fn place_roots(
         &mut self,
         rule: &Rule,
@@ -484,9 +482,9 @@ impl Kept {
         found
     }
 
-    /// Each tile's face's root's map place and (u, v) (the add-on's Level.face_params(), for every tile): the roots
-    /// of the tiles' faces placed first, those that aren't ([`Kept::place_roots`]), in the faces' order. The roots
-    /// keep their places, so asking again is a walk of the tiles.
+    /// Each tile's face's root's map place and (u, v): the roots of the tiles' faces placed first, those that aren't
+    /// ([`Kept::place_roots`]), in the faces' order. The roots keep their places, so asking again is a walk of the
+    /// tiles.
     pub fn face_params(
         &mut self,
         rule: &Rule,
@@ -518,11 +516,10 @@ impl Kept {
         Ok(params)
     }
 
-    /// On a map whose tiles are cut to their faces: each tile's face's sides as half planes in the level's units
-    /// from the face's root (the add-on's Level.face_sides(), for every tile): four outward unit normals (eight
-    /// numbers a tile) and four offsets, a point p inside its face normal . p <= offset on all four (a triangle's
-    /// third side twice), as [`crate::bars::Tiles::sides`] takes them. Each face's are worked out once
-    /// ([`keep::side_offsets`]: exactly once its corners are big).
+    /// On a map whose tiles are cut to their faces: each tile's face's sides as half planes in the level's units from
+    /// the face's root: four outward unit normals (eight numbers a tile) and four offsets, a point p inside its face
+    /// normal . p <= offset on all four (a triangle's third side twice), as [`crate::bars::Tiles::sides`] takes them.
+    /// Each face's are worked out once ([`keep::side_offsets`]: exactly once its corners are big).
     pub fn face_sides(&self, rule: &Rule, faces: &Faces) -> Result<(Vec<f64>, Vec<f64>), Stop> {
         let frames = &faces.frames;
         let mut fs = self.tiles.face.clone();
@@ -547,10 +544,10 @@ impl Kept {
         Ok((normals, out))
     }
 
-    /// The level with its map places worked out in another world (the add-on's rebased()): `world`, in whose map
-    /// this level's own is at `offset` and `scale` times as big ([`crate::below::World::place_of`]: where a level
-    /// kept before a loop or a recenter is today). The same tiles and roots, the tiles' arrays shared and their grid
-    /// with them; the roots are to be placed again.
+    /// The level with its map places worked out in another world: `world`, in whose map this level's own is at `offset`
+    /// and `scale` times as big ([`crate::below::World::place_of`]: where a level kept before a loop or a recenter is
+    /// today). The same tiles and roots, the tiles' arrays shared and their grid with them; the roots are to be placed
+    /// again.
     pub fn rebased(&self, rule: &Rule, world: &In, offset: V3, scale: f64) -> Kept {
         Kept {
             d: self.d,
@@ -584,29 +581,29 @@ impl Kept {
     }
 
     /// Whether the two levels are the same tiles (one a copy of the other, or the other's in another world, neither
-    /// trimmed or re-rooted since: the add-on's origin_of())
+    /// trimmed or re-rooted since)
     pub fn same_tiles(&self, other: &Kept) -> bool {
         Arc::ptr_eq(&self.tiles, &other.tiles)
     }
 
-    /// Where the level is in a map its world's is at `offset` and `scale` in (the add-on's placed_at()): its middle
-    /// there, and how far its window reaches
+    /// Where the level is in a map its world's is at `offset` and `scale` in: its middle there, and how far its window
+    /// reaches
     pub fn placed_at(&self, offset: V3, scale: f64) -> (V3, f64) {
         ([0, 1, 2].map(|k| offset[k] + scale * self.center[k]), scale * self.window)
     }
 
     /// Whether the level covers `window` round `center` of a map its world's is at `offset` and `scale` in (the
-    /// add-on's covers(): the distance is math.dist's, and a window that isn't a number covers nothing). One that's
-    /// full ([`Kept::full`]) will do for any window till the center is halfway out of what it covers: cut again for
-    /// each, right by a corner of three faces the same levels were cut at every question of a frame, and it never ended.
+    /// distance is math.dist's, and a window that isn't a number covers nothing). One that's full ([`Kept::full`]) will
+    /// do for any window till the center is halfway out of what it covers: cut again for each, right by a corner of
+    /// three faces the same levels were cut at every question of a frame, and it never ended.
     pub fn covers(&self, offset: V3, scale: f64, center: V3, window: f64) -> bool {
         let (place, reach) = self.placed_at(offset, scale);
         let off = py_dist(place, center);
         off + window <= reach || self.full && off <= 0.5 * reach
     }
 
-    /// The tiles as the giant levels' tint reads them (the add-on's level_tiles()), a point's looked up `reach`
-    /// level units round it: made the first time and kept while the tiles are the same, by every copy of them
+    /// The tiles as the giant levels' tint reads them, a point's looked up `reach` level units round it: made the first
+    /// time and kept while the tiles are the same, by every copy of them
     pub fn index(&self, rule: &Rule, reach: f64) -> Arc<Indexed> {
         let made = self.indexed.0.get_or_init(|| {
             let orient: Vec<f64> = rule.orient.iter().flatten().flatten().flatten().copied().collect();
