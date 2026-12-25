@@ -64,8 +64,8 @@ impl SubMap<'_> {
 /// `reach = plan(d)[1] + plan(d)[2]`): the window it's drawn out to and the slack on it, or climbing, the sight ahead
 /// (but no further than `radius` of its tiles), and how far its middle is put ahead of the drone. What the kept levels
 /// are cut to cover. (settle.rs has the plan too, for the levels drawn: this one is asked of the coarser giant levels
-/// as well, which its tick doesn't list.)
-fn reach(m: &Measured, radius: f64, build_slack: f64, flown: f64, d: i64) -> f64 {
+/// as well, which its tick doesn't list. tests/sub_tick.rs holds the two together.)
+pub fn reach(m: &Measured, radius: f64, build_slack: f64, flown: f64, d: i64) -> f64 {
     let tiles = radius * m.tile0 * m.shrink(d);
     let window = py_min(m.sight, tiles);
     let margin = (build_slack - 1.0) * window;
