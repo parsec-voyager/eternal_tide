@@ -1,6 +1,6 @@
 extends Node
-## The Earth's tiles on the screen (main.gd --map=res://maps/google_earth.earth.json --test=res://tests/earth_view.gd,
-## with --autopilot=<s> and --sticks or --dive for a flight): each second the map's stats ("EARTH"), whether the view
+## The Earth's tiles on the screen (main.gd --map=res://maps/google_earth.earth.json --tiles=google
+## --test=res://tests/earth_view.gd: a test asks Google for its tiles only when it's told to), with --autopilot=<s> and --sticks or --dive for a flight: each second the map's stats ("EARTH"), whether the view
 ## has settled (everything it wants loaded) and how far the ground is; --shots=<s>,<s>,... saves the view at those
 ## times into --out=<folder> (earth_<s>.png: earth_003.png, earth_002.5.png). A billed request each run (Google's root): run it sparingly.
 

@@ -69,7 +69,9 @@ copy_game() {
     [[ -f $file ]] || file=$root/godot/maps/${map%.json}.json
     [[ -f $file ]] || { echo "no map $map"; exit 1; }
     case $file in
-      *.earth.json) echo "$map: an Earth map asks for its tiles with the user's Google key, not for others' builds"; exit 1 ;;
+      # (the Earth asks for its tiles with the player's own key; on a shape it's the user's alone, not for others' builds)
+      *.earth.json) cmp -s "$file" "$root/vectors/maps/google_earth.earth.json" ||
+        { echo "$map: of the Earth maps only vectors/maps/google_earth is for others' builds"; exit 1; } ;;
       *.scene.json) echo "$map: a scene's own files (.glb, .triangles) aren't taken along yet"; exit 1 ;;
     esac
     if grep -q '"~/' "$file"; then echo "$map: it reads files of this computer's (a planet's tiles)"; exit 1; fi

@@ -7,6 +7,9 @@ extends Node
 ## changed text alone only after xr.gd's TEXT_EVERY.
 
 
+const Main := preload("res://main.gd")
+
+
 class StubMap extends Node:
 	func hud() -> Dictionary:
 		return {"ring": true, "crosshairs": true, "gimbals": true, "gimbal_values": true, "deadzones": true, "velocity": false}
@@ -35,6 +38,13 @@ class StubMain extends Node:
 	var ui: Node
 	var render_scale := 1.0
 	var text_shown := true
+
+	const LOGO_HIGH := Main.LOGO_HIGH
+
+	func googles() -> bool:
+		return true
+	func google_logo(times: float) -> Texture2D:
+		return Main.google_logo(times)
 
 
 func _ready() -> void:

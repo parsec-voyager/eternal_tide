@@ -92,6 +92,9 @@ const TEXT_WIDTH := 44.0
 const ATTRIBUTION_AT := Vector2(-58.0, -38.0)
 const ATTRIBUTION_DEG := 1.5
 const ATTRIBUTION_WIDTH := 70.0
+## Google's logo before it, on a map of its tiles: how high, and the room between (degrees), as beside the screen's line
+const LOGO_DEG := 2.75
+const LOGO_GAP := 1.25
 const VALUE_DEG := 2.4
 const VALUE_GAP := 0.0032
 ## The settings panel's panel: how far in front of the head (m), how tall (m), its pixels (the panel's own width at a
@@ -203,6 +206,8 @@ var word_widths := {}
 ## wrap width], in degrees)
 var shapes := []
 var texts := []
+## Google's logo while it's shown (the screen layer's, before the map's credits)
+var logo: Texture2D
 ## The ring's points, the HUD's space (made once)
 var ring_points := []
 ## How many gimbal deadzone bands the screen layer drew this frame (a test's: tests/xr_hud_far.gd)
@@ -1405,8 +1410,13 @@ func draw_hud() -> void:
 	# A map of Google's tiles says whose they are always (their terms; and its tiles' trouble, a missing key, is told
 	# there too): with no flight and so no HUD as well
 	var credit: String = main.map.attribution() if main.map.has_method("attribution") else ""
+	if not main.googles():
+		logo = null
+	elif logo == null:
+		logo = main.google_logo(LOGO_DEG * SCREEN_PPD / main.LOGO_HIGH)
 	if credit != "":
-		texts.append([credit, ATTRIBUTION_AT, ATTRIBUTION_DEG, HORIZONTAL_ALIGNMENT_LEFT, VERTICAL_ALIGNMENT_BOTTOM, ATTRIBUTION_WIDTH])
+		var after := Vector2(0.0 if logo == null else logo_size().x + LOGO_GAP, 0.0)
+		texts.append([credit, ATTRIBUTION_AT + after, ATTRIBUTION_DEG, HORIZONTAL_ALIGNMENT_LEFT, VERTICAL_ALIGNMENT_BOTTOM, ATTRIBUTION_WIDTH])
 	if settings.is_empty():
 		hide_layer(cross_layer)
 		redraw_screen()
@@ -1660,6 +1670,14 @@ func draw_screen() -> void:
 			screen_canvas.draw_string_outline(font, Vector2.ZERO, lines[k], HORIZONTAL_ALIGNMENT_LEFT, -1, px, outline_px, outline)
 			screen_canvas.draw_string(font, Vector2.ZERO, lines[k], HORIZONTAL_ALIGNMENT_LEFT, -1, px, HUD.COLOR)
 	screen_canvas.draw_set_transform(Vector2.ZERO)
+	if logo != null:
+		var size := logo_size() * SCREEN_PPD
+		screen_canvas.draw_texture_rect(logo, Rect2(screen_px(ATTRIBUTION_AT) - Vector2(0.0, size.y), size), false)
+
+
+## Google's logo on the screen layer (degrees), wider than it is by itself as the letters are there (draw_screen())
+func logo_size() -> Vector2:
+	return Vector2(logo.get_width() / float(logo.get_height()) / cos(deg_to_rad(ATTRIBUTION_AT.y)), 1.0) * LOGO_DEG
 
 
 ## words' lines, each broken at spaces to fit width pixels at font size px (no width: as they are). A line's width is

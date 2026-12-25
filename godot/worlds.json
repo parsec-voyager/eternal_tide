@@ -15,6 +15,7 @@
   {"map": "mandelbrot.mandelbrot.json", "name": "The Mandelbrot Set"},
   {"map": "sierpinski.fractal.json", "name": "The Pyramid"},
   {"map": "cantor_cubes.fractal.json", "name": "Cantor Cubes"},
-  {"map": "gem_galaxy.fractal.json", "name": "Cantor Cubes"}
+  {"map": "gem_galaxy.fractal.json", "name": "Cantor Cubes"},
+  {"map": "google_earth.earth.json", "name": "Earth"}
  ]
 }

@@ -110,7 +110,7 @@ on the GPU.
 
 ## crates/earth (Google's 3D tiles)
 
-`tileset.rs` (the tileset streamed: its tree, tiles loaded, what a view draws, the ground), `loader.rs`
+`google.rs` (where Google's are, the player's key, why it's refused), `tileset.rs` (the tileset streamed: its tree, tiles loaded, what a view draws, the ground), `loader.rs`
 (fetching and decoding threads), `records.rs` (a tileset's JSON flattened), `content.rs` (a tile's glTF
 decoded), `ground.rs` (a tile's ground for rays and nearest points), `flight.rs` (what the flight asks of the
 tiles), `geo.rs` (the Earth's shape, as an ellipsoid for Godot, a sphere for the add-on or any shape it's wrapped
@@ -150,7 +150,8 @@ tiles), `fractal.rs` (`ErFractal`), `mandelbrot.rs` (`ErMandelbrot`), `march.rs`
 fractals), `rooms.rs` (`ErRooms`: endless rooms; `rooms/look.rs`, its drawing, to move onto the tree engine's),
 `copies.rs` (`ErCopies`, maps made of copies of themselves; `copies/batch.rs`: what's drawn, picked on a thread of its
 own; `copies/mesh.rs`: a solid's levels of detail; `copies/cells.rs`: the pieces a ray is followed into), `solid.rs`
-(what the solid fractals and those have alike: selection, the height, a follower), `earth.rs` (`ErEarth`), `scene.rs`
+(what the solid fractals and those have alike: selection, the height, a follower), `earth.rs` (`ErEarth`), `google_key.rs`
+(`ErGoogleKey`: the player's key for it, found, tried and kept), `scene.rs`
 (`ErScene`: a Blender scene of objects).
 
 The rest: `drone.rs` (the drone's Godot side; the flight functions every map class has), `syphon.rs` (Syphon out on
@@ -185,6 +186,8 @@ keeps. It has none of the math of its own.
 - `menu.gd`: the start menu and the pause menu, over a live world; `worlds.json` and `worlds/` name and picture the
   worlds it lists. `lesson.gd`: the first lesson, through three of the smooth Darb torus's gates
   (`ErSurfaceMap.gates()`, `frames/gates.rs`).
+- `earth_key.gd`: the player's own Google key for the Earth: which maps are locked without it, the menu's page for it, and
+  what Google's no means; `key_by_wifi.gd`: that key from a phone to the headset. See [earth.md](earth.md).
 - `sound.gd`: the wind and the Drone Sound (the panel's Sound tab), there only while one is on; `sounds/`: their loops,
   the wind made by `tools/make_wind.py`, the drone's by the add-on's `tools/make_sounds.py`.
 - `resolution.gd`: the view's resolution on a screen, lowered while the graphics card can't keep up (the panel's Auto

@@ -143,6 +143,7 @@ xr_hud_stub           | mac   | 120 | @beside @pc --map=res://maps/torus_strapwo
 pointed_throttle      | mac   | 120 | @beside @pc=beside --map=res://maps/torus_strapwork.json
 easy_controls         | mac   | 120 | @pc=headless --map=res://maps/torus_strapwork.json
 menu_check            | mac   | 120 | @beside @pc=beside --map=res://maps/torus_strapwork.json --menu
+google_key            | mac   | 120 | @beside @pc=beside --map=res://maps/plane_2x2_strapwork.json --maps=google_earth.earth
 menu_watching         | mac!  | 60  | @pc=headless --map=res://maps/torus_strapwork.json --menu --spectator
 lesson_check          | mac   | 200 | --map=res://maps/darb_torus_smooth_frames.json @public=no
 # (the flight's sound: mixed and measured, played to no one, godot_test.sh)

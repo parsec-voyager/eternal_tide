@@ -1,0 +1,266 @@
+extends Node
+## The Earth's key (main.gd --map=<any but the Earth> --test=res://tests/google_key.gd, a test's own profile; the list's
+## --maps= is for tools/tests_for.py, which flies this for a change to the Earth's code), with a server
+## of its own in Google's place on this machine, so nothing is asked of Google and nobody pays: without a key the Earth is
+## locked, never flown by going from map to map, and asked for by nobody; a key is tried without a session, what Google
+## says to it is told in words that fit the page, and a good one is kept in a file of its own, for its owner's eyes alone;
+## the Earth is then flown in one session however often it's left and come back to; refused, the map is left and the page
+## says why; the app never opens on it; the key's in nothing that's printed, nor among the settings; the headset's page for a
+## phone takes one that was locked for it and nothing else; and it's removed. "KEY PASS", or what's NOT so and FAIL.
+
+const EARTH := "res://maps/google_earth.earth.json"
+## Google's reasons (google.rs's refusal()) and the page's words for them
+const REASONS := {"API_KEY_INVALID": "key", "API_KEY_SERVICE_BLOCKED": "api", "API_KEY_HTTP_REFERRER_BLOCKED": "place",
+	"SERVICE_DISABLED": "off", "BILLING_DISABLED": "billing", "CONSUMER_SUSPENDED": "project", "ACCESS_DENIED": "region"}
+const GOOD := "made-up-key-one-made-up-key-one-good"
+const OTHER := "made-up-key-two-made-up-key-two-well"
+
+var main
+var menu
+var keys
+var failures := 0
+var words := Words.new()
+var google := Google.new()
+
+
+## All that's printed and all errors, to look for the key in
+class Words extends Logger:
+	var said := PackedStringArray()
+	var wrong := PackedStringArray()
+
+	func _log_message(message: String, _error: bool) -> void:
+		said.append(message)
+
+	func _log_error(_function: String, file: String, line: int, code: String, rationale: String, _editor: bool, type: int, _traces: Array[ScriptBacktrace]) -> void:
+		said.append(code + rationale)
+		if type != Logger.ERROR_TYPE_WARNING:
+			wrong.append("%s:%d %s %s" % [file.get_file(), line, code, rationale])
+
+
+## Google's place taken: a key whose words end in one of its reasons is refused for that, a good one gets a planet of one
+## bare tileset. What was asked for, and with which keys
+class Google extends Node:
+	var server := TCPServer.new()
+	var peers := []
+	var asked := []
+	## What a good key is told from now on ("": it's good)
+	var refuses := ""
+
+	func roots() -> int:
+		return asked.count("root.json")
+
+	func _ready() -> void:
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		server.listen(0, "127.0.0.1")
+
+	func _process(_delta: float) -> void:
+		while server.is_connection_available():
+			peers.append([server.take_connection(), ""])
+		for peer in peers:
+			peer[0].poll()
+			if peer[0].get_status() == StreamPeerTCP.STATUS_CONNECTED and peer[0].get_available_bytes() > 0:
+				peer[1] += peer[0].get_utf8_string(peer[0].get_available_bytes())
+				while peer[1].contains("\r\n\r\n"):
+					answer(peer[0], peer[1].get_slice(" ", 1))
+					peer[1] = peer[1].substr(peer[1].find("\r\n\r\n") + 4)
+
+	func answer(peer: StreamPeerTCP, target: String) -> void:
+		var key := target.get_slice("key=", 1)
+		asked.append(target.get_slice("?", 0).get_file())
+		var reason := refuses
+		for of in REASONS:
+			if key.ends_with(of):
+				reason = of
+		var status := 200
+		var body := {"asset": {"version": "1.1"}, "geometricError": 1.0e6, "root": {"boundingVolume": {"sphere": [0, 0, 0, 6.4e6]}, "geometricError": 1.0e6, "refine": "REPLACE",
+			"children": [{"boundingVolume": {"sphere": [0, 0, 0, 6.4e6]}, "geometricError": 1.0e6, "content": {"uri": "/v1/3dtiles/under.json?session=1"}}]}}
+		if reason != "":
+			status = 403
+			body = {"error": {"message": "no", "details": [{"reason": reason}]}}
+		elif asked[-1] != "root.json":
+			status = 404
+			body = {"error": {"message": "no such tile"}}
+		var text := JSON.stringify(body)
+		peer.put_data(("HTTP/1.1 %d X\r\nContent-Length: %d\r\n\r\n%s" % [status, text.length(), text]).to_utf8_buffer())
+
+
+## Enough of the headset for the menu's page (its narrow one, and the phone's)
+class Headset extends Node:
+	var pc := false
+	func show_front() -> void:
+		pass
+
+
+func _ready() -> void:
+	main = get_parent()
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(google)
+	get_tree().create_timer(100.0).timeout.connect(func() -> void:
+		print("KEY FAIL (stuck)")
+		get_tree().quit(1))
+	run.call_deferred()
+
+
+## A script error may leave the test waiting for ever: it ends there
+func _process(_delta: float) -> void:
+	if not words.wrong.is_empty():
+		print("KEY FAIL (%s)" % ", ".join(words.wrong))
+		get_tree().quit(1)
+		set_process(false)
+
+
+func frames(n: int) -> void:
+	for i in range(n):
+		await get_tree().process_frame
+
+
+func check(what: String, ok: bool, got = null) -> void:
+	print("KEY %s: %s%s" % ["ok" if ok else "NOT", what, "" if ok else " (got %s)" % [got]])
+	if not ok:
+		failures += 1
+
+
+func within(seconds: float, so: Callable) -> bool:
+	var until := Time.get_ticks_msec() + 1000.0 * seconds
+	while not so.call() and Time.get_ticks_msec() < until:
+		await get_tree().process_frame
+	return so.call()
+
+
+## A key tried, Google's answer waited for: what's said of it
+func tried(text: String) -> String:
+	keys.said = ""
+	keys.try_key(text)
+	await within(20.0, func() -> bool: return keys.asking == null)
+	await frames(2)
+	return keys.said
+
+
+func press(text: String) -> void:
+	for button in menu.buttons():
+		if button.text.begins_with(text):
+			button.pressed.emit()
+			await frames(3)
+			return
+	check("%s is there to press" % text, false, menu.buttons().map(func(b: Button) -> String: return b.text))
+
+
+func fits() -> bool:
+	return menu.root.get_children().all(func(part: Control) -> bool: return part.position.y + part.size.y <= menu.root.size.y + 1.0)
+
+
+func run() -> void:
+	while main.map == null or main.menu == null:
+		await get_tree().process_frame
+	OS.add_logger(words)
+	menu = main.menu
+	keys = main.earth_key
+	check("a stand-in takes Google's place, on this machine alone", not ClassDB.class_call_static("ErGoogleKey", "stand_in", "http://example.com:80/root.json")
+		and ClassDB.class_call_static("ErGoogleKey", "stand_in", "http://127.0.0.1:%d/v1/3dtiles/root.json" % google.server.get_local_port()))
+	ClassDB.class_call_static("ErGoogleKey", "forget")
+	main.maps.assign(["res://maps/a.json", EARTH, "res://maps/b.json"])
+	var began: String = main.map_path
+	# Without a key
+	check("no key: the Earth's locked, no other map is", keys.locked(EARTH) and not keys.locked(began), keys.place())
+	check("from map to map, the Earth's passed over", keys.next_map("res://maps/a.json") == "res://maps/b.json" and keys.next_map("res://maps/b.json") == "res://maps/a.json" and keys.next_map(EARTH) == "res://maps/b.json")
+	menu.open("worlds")
+	await frames(2)
+	await press("Earth")
+	check("picked, it asks for a key", menu.page == "key" and main.map_path == began, [menu.page, main.map_path])
+	check("no key in some words", await tried("hello") == "nothing", keys.said)
+	for reason in REASONS:
+		var word: String = await tried("made-up-key-made-up-key-" + reason)
+		check("%s: told in words that fit" % reason, word == REASONS[reason] and keys.status.text == keys.WORDS[word] and fits() and keys.place() == "", [word, keys.status.text, fits(), keys.place()])
+	menu.nav_back()
+	check("Back goes to the worlds", menu.page == "worlds", menu.page)
+	check("and Google wasn't asked for a session", google.roots() == 0 and google.asked.size() == REASONS.size(), google.asked)
+	# A good one
+	keys.open("worlds")
+	check("a good key, with a line's end after it, is kept", await tried(GOOD + "\n") == "good" and keys.place() == "kept" and not keys.locked(EARTH), [keys.said, keys.place()])
+	var file := ProjectSettings.globalize_path("user://google_maps_key_test")
+	check("in a file of its own", FileAccess.get_file_as_string(file) == GOOD)
+	if OS.get_name() != "Windows":
+		check("that nobody else reads", FileAccess.get_unix_permissions(file) == (FileAccess.UNIX_READ_OWNER | FileAccess.UNIX_WRITE_OWNER), FileAccess.get_unix_permissions(file))
+	check("still without a session", google.roots() == 0, google.asked)
+	await press("Fly to Earth")
+	check("the Earth's flown", main.map_path == EARTH and main.googles() and not menu.is_open and await within(20.0, func() -> bool: return google.roots() == 1), [main.map_path, google.asked])
+	check("with Google's logo", main.google_mark.visible)
+	main.since_load = main.LAST_AFTER
+	await frames(3)
+	check("but not to be opened on the next time", main.ui.profile["app"].get("last_map", "") != EARTH, main.ui.profile["app"].get("last_map", ""))
+	main.load_map(began)
+	await frames(20)
+	main.load_map(EARTH)
+	await frames(60)
+	check("left and come back to in the same session", google.roots() == 1 and main.map.refused() == "", [google.roots(), main.map.refused()])
+	main.load_map(began)
+	# One that's good when it's tried and refused later
+	check("another key in its place", await tried(OTHER) == "good" and ClassDB.class_call_static("ErGoogleKey", "ending") == OTHER.right(4), keys.said)
+	google.refuses = "BILLING_DISABLED"
+	menu.fly_world(EARTH)
+	var left: bool = await within(20.0, func() -> bool: return menu.is_open and menu.page == "key")
+	await frames(2)
+	check("refused, the map's left and the page says why", left and main.map_path == began and keys.said == "billing" and keys.status.text == keys.WORDS["billing"] and fits() and keys.place() == "kept", [main.map_path, keys.said, menu.page, keys.place()])
+	google.refuses = ""
+	await headset()
+	# Removed
+	keys.open("worlds")
+	await frames(2)
+	await press("Remove")
+	check("removed: locked again, the file gone", keys.locked(EARTH) and not FileAccess.file_exists(file), keys.place())
+	# Said and saved nowhere
+	main.ui.write_profile()
+	var all: String = "".join(words.said) + FileAccess.get_file_as_string(main.ui.profile_path)
+	check("the keys are in nothing printed, nor among the settings", all.length() > 100 and not GOOD in all and not OTHER in all)
+	print("KEY PASS" if failures == 0 else "KEY FAIL (%d)" % failures)
+	get_tree().quit(0 if failures == 0 else 1)
+
+
+## What a phone is answered by the headset's page: [the status, the words]
+func phone(request: String, body := "", to := "") -> Array:
+	var peer := StreamPeerTCP.new()
+	peer.connect_to_host("127.0.0.1", int(keys.wifi.host.get_slice(":", 1)))
+	var got := [""]
+	await within(5.0, func() -> bool:
+		peer.poll()
+		return peer.get_status() == StreamPeerTCP.STATUS_CONNECTED)
+	peer.put_data(("%s HTTP/1.1\r\nHost: %s\r\nContent-Length: %d\r\n\r\n%s" % [request, keys.wifi.host if to == "" else to, body.length(), body]).to_utf8_buffer())
+	await within(20.0, func() -> bool:
+		peer.poll()
+		if peer.get_status() == StreamPeerTCP.STATUS_CONNECTED and peer.get_available_bytes() > 0:
+			got[0] += peer.get_utf8_string(peer.get_available_bytes())
+		return peer.get_status() != StreamPeerTCP.STATUS_CONNECTED)
+	return [got[0].get_slice(" ", 1), got[0].get_slice("\r\n\r\n", 1)]
+
+
+## The page in the headset, and the one it shows a phone while it's open
+func headset() -> void:
+	menu.shut()
+	await frames(2)
+	main.set_process(false)
+	main.frames_whole = true
+	main.xr = Headset.new()
+	keys.addresses = ["127.0.0.1"]
+	keys.open("worlds")
+	keys.changing = true
+	menu.show_page("key")
+	await frames(3)
+	var said := [keys.address.text, keys.wifi.address]
+	check("the headset's page says where a phone's is", said[0] == said[1] and said[0].begins_with("http://127.0.0.1:"), said)
+	var page: Array = await phone("GET /")
+	check("there it is, with its lock", page[0] == "200" and page[1].contains(keys.wifi.token) and not page[1].contains("{{"), page[0])
+	check("not under another name", (await phone("GET /", "", "example.com"))[0] == "403")
+	var locked := func(text: String) -> String: return Marshalls.raw_to_base64(Crypto.new().encrypt(keys.wifi.lock, text.to_utf8_buffer()))
+	check("a key without the page's word isn't taken", (await phone("POST /key", JSON.stringify({"token": "", "key": locked.call(GOOD)})))[0] == "403" and ClassDB.class_call_static("ErGoogleKey", "ending") == OTHER.right(4))
+	var bad: Array = await phone("POST /key", JSON.stringify({"token": keys.wifi.token, "key": locked.call("made-up-key-made-up-key-SERVICE_DISABLED")}))
+	check("a refused one: the phone's told why", bad[1].contains(keys.WORDS["off"]) and bad[1].contains("false"), bad)
+	var good: Array = await phone("POST /key", JSON.stringify({"token": keys.wifi.token, "key": locked.call(GOOD)}))
+	check("a good one is kept", good[1].contains("true") and ClassDB.class_call_static("ErGoogleKey", "ending") == GOOD.right(4), good)
+	menu.show_page("list")
+	await frames(3)
+	check("the page's gone with the headset's", keys.wifi == null)
+	main.xr.free()
+	main.xr = null
+	main.frames_whole = false
+	main.set_process(true)
+	menu.shut()

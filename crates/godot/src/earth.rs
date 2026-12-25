@@ -18,8 +18,8 @@
 //! air is the Earth's own whatever the drone's size (the Godot project's air.gdshaderinc, the add-on's FOG_SOURCE):
 //! haze and clear air thinning with height, in each tile's material.
 //!
-//! Google's key: the environment's GOOGLE_MAPS_API_KEY, else ~/.config/eternal_return/google_maps_key, else
-//! user://google_maps_key (the headset's: pushed there by hand, never in the project). It's never printed.
+//! Google's tiles are asked for with the player's own key (google_key.rs). With none, nothing is asked for: the node says so
+//! (refused()), and the menu has the way to one.
 //!
 //! A follower (the spectator view) takes a pilot's pose each frame (flight_state(), follow()) and flies nothing; it
 //! streams its own tiles round it.
@@ -429,21 +429,6 @@ impl INode3D for ErEarth {
     }
 }
 
-/// Google's key (never printed): the environment's, else the file in the user's configuration, else user://'s
-fn google_key() -> Option<String> {
-    let clean = |text: String| text.lines().next().map(|l| l.trim().to_string()).filter(|k| !k.is_empty());
-    if let Some(key) = std::env::var("GOOGLE_MAPS_API_KEY").ok().and_then(clean) {
-        return Some(key);
-    }
-    if let Some(home) = std::env::var_os("HOME") {
-        let path = std::path::Path::new(&home).join(".config/eternal_return/google_maps_key");
-        if let Some(key) = std::fs::read_to_string(path).ok().and_then(clean) {
-            return Some(key);
-        }
-    }
-    crate::read_file("user://google_maps_key").ok().and_then(|b| String::from_utf8(b).ok()).and_then(clean)
-}
-
 impl drone::Reloaded for ErEarth {
     fn is_loaded(&self) -> bool {
         self.tiles.is_some() || self.to_take
@@ -566,12 +551,7 @@ impl ErEarth {
             };
             source = write(std::path::Path::new(&folder), (lat.to_degrees(), lon.to_degrees()), 2.0, 7)?;
         }
-        let key = if source == GOOGLE { google_key() } else { None };
-        if source == GOOGLE && key.is_none() {
-            godot_warn!(
-                "ErEarth: no Google Maps key (GOOGLE_MAPS_API_KEY, ~/.config/eternal_return/google_maps_key or user://google_maps_key)"
-            );
-        }
+        let key = if source == GOOGLE { crate::google_key::key(&arguments) } else { None };
         // The headset's processor is a phone's: fewer connections, and less kept
         let headset = Os::singleton().has_feature("android");
         let limits = if headset {
@@ -1263,21 +1243,29 @@ impl ErEarth {
         1.0 / self.pixels.max(1.0)
     }
 
-    /// The attribution Google's terms require: Google's name, then the data providers of the tiles shown; or what's
-    /// wrong with the tiles
+    /// The attribution Google's terms require, beside its logo (of_google()): the data providers of the tiles shown, Google
+    /// among them; or what's wrong with the tiles
     #[func]
     fn attribution(&self) -> GString {
         let Some(tiles) = self.tiles.as_ref() else { return GString::new() };
-        let mut text = String::from(if tiles.google { "Google" } else { "3D Tiles" });
-        // (the providers but Google itself, named first)
-        let providers: Vec<&str> = self.attribution.split("; ").filter(|p| !p.is_empty() && *p != "Google").collect();
-        if !providers.is_empty() {
-            text = format!("{text}  ·  {}", providers.join("; "));
-        }
-        if let Some(trouble) = tiles.trouble(!self.visible.is_empty()) {
-            text = format!("{text}  ·  {trouble}");
-        }
-        GString::from(text.as_str())
+        let whose = if tiles.google { "" } else { "3D Tiles" };
+        let trouble = tiles.trouble(!self.visible.is_empty()).unwrap_or_default();
+        let said: Vec<&str> =
+            [whose, &self.attribution, &trouble].into_iter().filter(|part| !part.is_empty()).collect();
+        GString::from(said.join("  ·  ").as_str())
+    }
+
+    /// Whether the tiles are Google's: its logo is shown with them
+    #[func]
+    fn of_google(&self) -> bool {
+        self.tiles.as_ref().is_some_and(|tiles| tiles.google)
+    }
+
+    /// Why Google doesn't give its tiles to this player, while it doesn't (google::refusal()'s words, "offline", or "none" for
+    /// no key), else ""
+    #[func]
+    fn refused(&self) -> GString {
+        GString::from(self.tiles.as_ref().and_then(|tiles| tiles.refused).unwrap_or_default())
     }
 
     #[func]

@@ -30,6 +30,7 @@
 
 use crate::content::{Content, Form};
 use crate::geo::{Globe, M4, V3, add, dot, length, sub, times, unit};
+use crate::google;
 use crate::ground::{TileMesh, line_meets_box, outside_box, segment_meets_box};
 use crate::loader::{Failed, Loaded, Loader};
 use crate::made_up::{Planet, ROOT, SOURCE};
@@ -38,7 +39,6 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::Instant;
 
 pub const GOOGLE: &str = "google";
-pub const GOOGLE_ROOT: &str = "https://tile.googleapis.com/v1/3dtiles/root.json";
 
 /// The most requests a second, and how many may go at once after a pause. Google allows 12,000 tile requests a
 /// minute, 200 a second, and answers 429 past it.
@@ -256,6 +256,9 @@ struct Around {
 
 pub struct Tileset {
     pub google: bool,
+    /// Why Google doesn't give its tiles to who asks, while it doesn't: google::refusal()'s words, "offline", or "none" for
+    /// no key to ask with (and then it isn't asked)
+    pub refused: Option<&'static str>,
     pub globe: Globe,
     root_url: String,
     limits: Limits,
@@ -316,7 +319,7 @@ impl Tileset {
     /// source: "google", a tileset's URL or path, or a made-up planet's (made_up::SOURCE and its folder); key: Google's;
     /// form: how the host takes the tiles
     pub fn new(source: &str, key: Option<String>, mut limits: Limits, mut form: Form) -> Tileset {
-        let google = source == GOOGLE;
+        let of_google = source == GOOGLE;
         let mut source = source;
         let mut trouble = None;
         if source.starts_with(SOURCE) || matches!(form.globe, Globe::Shape(_)) {
@@ -338,24 +341,20 @@ impl Tileset {
                 Err(message) => trouble = Some(message),
             }
         }
-        let error_message = trouble.or_else(|| {
-            (google && key.is_none()).then(|| {
-                "no Google Maps key (GOOGLE_MAPS_API_KEY, ~/.config/eternal_return/google_maps_key, or in the headset \
-             user://google_maps_key: tools/quest_earth.sh puts it there)"
-                    .to_string()
-            })
-        });
+        let error_message = trouble
+            .or_else(|| (of_google && key.is_none()).then(|| "Earth needs a Google Maps key of your own".to_string()));
         let mut tileset = Tileset {
-            google,
+            google: of_google,
+            refused: (of_google && key.is_none()).then_some("none"),
             globe: form.globe,
             root_url: match source {
-                GOOGLE => GOOGLE_ROOT.to_string(),
+                GOOGLE => google::root(),
                 // (Windows' own separator, in a path: links are resolved between slashes)
                 path if cfg!(windows) && !is_web(path) => path.replace('\\', "/"),
                 other => other.to_string(),
             },
             limits,
-            loader: Loader::new(key.filter(|_| google), limits.workers, limits.decoders, form),
+            loader: Loader::new(key.filter(|_| of_google), limits.workers, limits.decoders, form),
             started: Instant::now(),
             generation: 0,
             nodes: Vec::new(),
@@ -638,13 +637,24 @@ impl Tileset {
             }
             let now = self.now();
             match result {
-                Err(Failed { message, status }) => {
+                Err(Failed { message, status, refusal }) => {
                     let failures = self.retries.get(&index).map_or(0, |r| r.0) + 1;
                     let mut retry_at = now + RETRY_MAX.min(RETRY * 2f64.powi(failures as i32 - 1));
                     self.error_message = Some(message);
+                    if self.google && index == 0 {
+                        self.refused = refusal;
+                        if refusal == Some("offline") {
+                            self.error_message = Some("no connection to Google's tiles".into());
+                        }
+                    }
                     if index == 0 && matches!(status, Some(400 | 401 | 403 | 404)) {
                         // The root itself refused (no key, no API enabled): ask much less often, it's the billed request
                         retry_at = now + RETRY_MAX;
+                    }
+                    if self.google && index == 0 && status.is_none() && refusal.is_none() {
+                        // It came whole and can't be read (another format than Google's today): asked for again as often
+                        // as a session is renewed at the most, not every two minutes, each billed
+                        retry_at = now + SESSION_MIN;
                     }
                     // (a refusal for asking too much, 429, is not the session's: counted as one, a quota run out
                     // threw every tile away and asked for the root again, the billed request. The code review of 19
@@ -666,6 +676,7 @@ impl Tileset {
                     self.failures_in_a_row = 0;
                     // Tiles load again: an earlier failure (Google sometimes refuses one, then serves it) is over
                     self.error_message = None;
+                    self.refused = None;
                     self.retries.remove(&index);
                     match loaded {
                         Loaded::Tileset(records, root) => {
@@ -742,6 +753,9 @@ impl Tileset {
     /// Jobs for the wanted nodes (best first) not loaded or asked for, up to the limit at once, from the start-th of
     /// them on: returns how far down the list it got, to go on from when there's room again
     fn request(&mut self, wanted: &[usize], start: usize) -> usize {
+        if self.refused == Some("none") {
+            return wanted.len();
+        }
         let now = self.now();
         // No more a second than the server allows (RATE): what the time since the last ones has made room for
         self.allowance = RATE_BURST.min(self.allowance + (now - self.allowed_at) * RATE);

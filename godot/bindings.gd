@@ -119,4 +119,4 @@ func switches(inputs: Dictionary) -> void:
 	if just_pressed("spectator_view", inputs):
 		main.pilot_view = (main.pilot_view + 1) % 4
 	if just_pressed("next_map", inputs) and not main.maps.is_empty():
-		main.load_map(main.maps[(main.maps.find(main.map_path) + 1) % main.maps.size()])
+		main.load_map(main.earth_key.next_map(main.map_path))

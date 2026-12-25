@@ -5,20 +5,23 @@
 //! (Google's finest tiles are each a tileset of their own).
 //!
 //! Google: requests carry the key, which is never in a URL that's kept or in an error's text. The root's request
-//! starts a session, the one request Google bills: a web tileset's root is kept for the run (KEPT_ROOTS), so the
-//! tiles flown again after another map are in the session they began.
+//! starts a session, the one request Google bills: a web tileset's root is asked for once and kept for the run
+//! (KEPT_ROOTS), so the tiles flown again after another map are in the session they began.
 
 use crate::content::{Content, Form, Trouble, decode_content};
 use crate::geo::M4;
+use crate::google::refusal;
 use crate::records::{GLB, JSON, Records, content_kind, flatten, is_web};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 /// A request's timeout (s)
 const TIMEOUT: u64 = 20;
+/// How often a fetcher waiting for a root another has asked for looks whether its own loader is still wanted (s)
+const LOOK: f64 = 0.1;
 /// Fetchers start RAMP_STEP s apart after the first RAMP_FIRST, so connections open a few at a time: 32 opened at
 /// once took 1 to 5 s for their first requests, the root's tilesets among them
 const RAMP_FIRST: usize = 4;
@@ -28,15 +31,30 @@ const RAMP_STEP: f64 = 0.05;
 /// session its request started (Google's: the one request Google bills, whose session the tiles under it are asked
 /// for in), so a loader made again for the same tiles (a map of them flown again after another: the host's node for
 /// it is a new one, its tileset and loader too) starts from it, in that session, rather than asking for the root
-/// again. Forgotten when the session runs out (forget_session()), so the next one is asked for. Not a file's: a
-/// synthetic tileset is written again for each map's place.
+/// again. It's here from the moment it's asked for, and a loader that needs it meanwhile waits for it (ROOT_ANSWERED):
+/// three maps of Google's passed through before the first root was in were three sessions (the code review of 24
+/// December 2026). Forgotten when the session runs out (forget_session()), so the next one is asked for. Not a file's:
+/// a synthetic tileset is written again for each map's place.
 static KEPT_ROOTS: Mutex<Vec<KeptRoot>> = Mutex::new(Vec::new());
+static ROOT_ANSWERED: Condvar = Condvar::new();
 
 struct KeptRoot {
     url: String,
     key: Option<String>,
-    data: Vec<u8>,
+    /// None while it's being asked for. (Why it didn't come is for those who waited for it: the next asks again)
+    answer: Option<Result<Vec<u8>, Failed>>,
+    /// When it was asked for, then when it came
     at: Instant,
+}
+
+impl KeptRoot {
+    fn is(&self, url: &str, key: &Option<String>) -> bool {
+        self.url == url && self.key == *key
+    }
+
+    fn came(&self) -> bool {
+        matches!(self.answer, Some(Ok(_)))
+    }
 }
 
 /// Whose a job is: the tree's generation, the node, and the node's row's epoch when it was asked for
@@ -55,11 +73,20 @@ pub struct Job {
     records: Option<Records>,
 }
 
-/// What couldn't be fetched or read: why (the key never in it), and the server's status if it gave one
+/// What couldn't be fetched or read: why (the key never in it), the server's status if it gave one, and whether it's
+/// who asks that a web server said no to (google::refusal(), or "offline": no server answered)
 #[derive(Debug, Clone)]
 pub struct Failed {
     pub message: String,
     pub status: Option<u16>,
+    pub refusal: Option<&'static str>,
+}
+
+impl Failed {
+    /// One that no server has to do with
+    fn here(message: String) -> Failed {
+        Failed { message, status: None, refusal: None }
+    }
 }
 
 // (a tileset's records beside a tile's content: one handed over a load, not kept in bulk)
@@ -121,21 +148,19 @@ impl Shared {
         }
     }
 
-    /// A URL's (or a file's) bytes; the key added to a web request's query
-    fn get(&self, url: &str) -> Result<Vec<u8>, Failed> {
+    /// A URL's (or a file's) bytes; the key added to a web request's query; a web server asked so many times at most when
+    /// no answer comes, or half of one
+    fn get(&self, url: &str, attempts: usize) -> Result<Vec<u8>, Failed> {
         if let Some(planet) = self.form.made_up {
             // (a tile is made up where others are decoded, from its URL alone)
             if content_kind(url) != JSON {
                 return Ok(Vec::new());
             }
-            return planet
-                .tileset(url)
-                .map(|t| t.to_string().into_bytes())
-                .map_err(|message| Failed { message, status: None });
+            return planet.tileset(url).map(|t| t.to_string().into_bytes()).map_err(Failed::here);
         }
         if !is_web(url) {
             let path = url.strip_prefix("file://").unwrap_or(url).split(['?', '#']).next().unwrap_or("");
-            return std::fs::read(path).map_err(|e| Failed { message: format!("{path}: {e}"), status: None });
+            return std::fs::read(path).map_err(|e| Failed::here(format!("{path}: {e}")));
         }
         let target = match &self.key {
             Some(key) => format!("{url}{}key={key}", if url.contains('?') { "&" } else { "?" }),
@@ -143,12 +168,17 @@ impl Shared {
         };
         let host = url.split("://").nth(1).and_then(|r| r.split('/').next()).unwrap_or("");
         // A kept-alive connection the server closed fails its next request: once more on another
-        let mut last = Failed { message: String::new(), status: None };
-        for _attempt in 0..2 {
+        let unheard = |error: ureq::Error| Failed {
+            message: self.redact(&format!("{host}: {error}")),
+            status: None,
+            refusal: Some("offline"),
+        };
+        let mut last = Failed::here(String::new());
+        for _attempt in 0..attempts {
             let response = match self.agent.get(&target).call() {
                 Ok(response) => response,
                 Err(error) => {
-                    last = Failed { message: self.redact(&format!("{host}: {error}")), status: None };
+                    last = unheard(error);
                     continue;
                 }
             };
@@ -157,7 +187,7 @@ impl Shared {
             let data = match body.with_config().limit(1 << 28).read_to_vec() {
                 Ok(data) => data,
                 Err(error) => {
-                    last = Failed { message: self.redact(&format!("{host}: {error}")), status: None };
+                    last = unheard(error);
                     continue;
                 }
             };
@@ -167,6 +197,7 @@ impl Shared {
                 return Err(Failed {
                     message: self.redact(&format!("HTTP {status}: {}", error_message(&data))),
                     status: Some(status),
+                    refusal: refusal(status, &data),
                 });
             }
             return Ok(data);
@@ -174,22 +205,40 @@ impl Shared {
         Err(last)
     }
 
-    /// The tree's root's tileset: as kept this run for its URL and this key, else fetched (and kept, if it's a web
-    /// one: KEPT_ROOTS)
+    /// The tree's root's tileset: as kept this run for its URL and this key, or as another loader's request for it just now
+    /// is answered, else fetched (and kept, if it's a web one: KEPT_ROOTS). Asked for once: a request whose answer was cut
+    /// short has started a session all the same
     fn root(&self, url: &str) -> Result<Vec<u8>, Failed> {
+        if !is_web(url) {
+            return self.get(url, 1);
+        }
         let mut kept = KEPT_ROOTS.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(root) = kept.iter().find(|r| r.url == url && r.key == self.key) {
-            return Ok(root.data.clone());
+        let mut waited = false;
+        while let Some(root) = kept.iter().find(|r| r.is(url, &self.key)) {
+            match &root.answer {
+                Some(Ok(data)) => return Ok(data.clone()),
+                Some(Err(failed)) if waited => return Err(failed.clone()),
+                Some(Err(_)) => break,
+                // (its request is over by now, one way or the other)
+                None if root.at.elapsed() > Duration::from_secs(2 * TIMEOUT) => break,
+                None => {}
+            }
+            if self.stopped.load(Ordering::Relaxed) {
+                return Err(Failed::here("the tiles let go".into()));
+            }
+            waited = true;
+            let look = Duration::from_secs_f64(LOOK);
+            kept = ROOT_ANSWERED.wait_timeout(kept, look).unwrap_or_else(|e| e.into_inner()).0;
         }
-        // (not held while it's fetched: another loader's root, or this one's again, waits on no one's request)
-        drop(kept);
-        let data = self.get(url)?;
-        if is_web(url) {
-            kept = KEPT_ROOTS.lock().unwrap_or_else(|e| e.into_inner());
-            kept.retain(|r| !(r.url == url && r.key == self.key));
-            kept.push(KeptRoot { url: url.to_string(), key: self.key.clone(), data: data.clone(), at: Instant::now() });
-        }
-        Ok(data)
+        let put = |mut kept: MutexGuard<Vec<KeptRoot>>, answer| {
+            kept.retain(|r| !r.is(url, &self.key));
+            kept.push(KeptRoot { url: url.to_string(), key: self.key.clone(), answer, at: Instant::now() });
+        };
+        put(kept, None);
+        let answer = self.get(url, 1);
+        put(KEPT_ROOTS.lock().unwrap_or_else(|e| e.into_inner()), Some(answer.clone()));
+        ROOT_ANSWERED.notify_all();
+        answer
     }
 }
 
@@ -224,7 +273,7 @@ fn fetch(shared: Arc<Shared>, i: usize) {
                 queues = shared.jobs_ready.wait(queues).unwrap_or_else(|e| e.into_inner());
             }
         };
-        let fetched = if job.root { shared.root(&job.url) } else { shared.get(&job.url) };
+        let fetched = if job.root { shared.root(&job.url) } else { shared.get(&job.url, 2) };
         match fetched {
             Ok(data) => {
                 let mut queues = shared.queues.lock().unwrap_or_else(|e| e.into_inner());
@@ -292,7 +341,7 @@ fn decode(shared: Arc<Shared>) {
                     continue;
                 }
                 Ok(records) => Ok(Loaded::Tileset(records, None)),
-                Err(message) => Err(Failed { message, status: None }),
+                Err(message) => Err(Failed::here(message)),
             }
         } else {
             // (whatever a tile's bytes can do, a panic too, is a failure of that tile, not the end of this thread:
@@ -306,7 +355,7 @@ fn decode(shared: Arc<Shared>) {
                 (Some(records), content) => Ok(Loaded::Tileset(records, content.ok())),
                 (None, Ok(content)) => Ok(Loaded::Tile(content)),
                 (None, Err(Trouble::Format(format))) => Ok(Loaded::Unread(format)),
-                (None, Err(Trouble::Broken(message))) => Err(Failed { message, status: None }),
+                (None, Err(Trouble::Broken(message))) => Err(Failed::here(message)),
             }
         };
         let mut queues = shared.queues.lock().unwrap_or_else(|e| e.into_inner());
@@ -369,13 +418,13 @@ impl Loader {
     /// How long ago (s) the root kept for url and this loader's key was fetched, if one is: its session's age
     pub fn session_age(&self, url: &str) -> Option<f64> {
         let kept = KEPT_ROOTS.lock().unwrap_or_else(|e| e.into_inner());
-        kept.iter().find(|r| r.url == url && r.key == self.shared.key).map(|r| r.at.elapsed().as_secs_f64())
+        kept.iter().find(|r| r.is(url, &self.shared.key) && r.came()).map(|r| r.at.elapsed().as_secs_f64())
     }
 
     /// The root kept for url and this loader's key forgotten (its session ran out): the next is asked for afresh
     pub fn forget_session(&self, url: &str) {
         let mut kept = KEPT_ROOTS.lock().unwrap_or_else(|e| e.into_inner());
-        kept.retain(|r| !(r.url == url && r.key == self.shared.key));
+        kept.retain(|r| !(r.is(url, &self.shared.key) && r.came()));
     }
 
     /// The next result, if one's in

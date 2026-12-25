@@ -101,8 +101,8 @@ Godot's log isn't kept there (its default on Android).
 
 Nothing is sent anywhere by itself. With Send to Spectators switched on, which it isn't at first, the flight as it's
 flown, with the way the head is turned, goes to copies of the game on the same network. The Earth would change this:
-its tiles come from Google. The game never saves a Google key: the one the daily app reads is put there by hand
-(`tools/quest_earth.sh`), which a release build doesn't allow.
+its tiles come from Google, asked for with a key the player puts in and the game keeps in a file of its own
+(`google_maps_key`, [earth.md](earth.md)). Without the Earth among its maps nothing in the game asks for one.
 
 [Meta's Cloud Backup](https://developers.meta.com/horizon/documentation/native/ps-cloud-backup/) copies what every app
 saves to Meta's servers, unless the app says no. This one does: `android:allowBackup` is false in its manifest, and the

@@ -2,7 +2,8 @@ extends CanvasLayer
 ## The start menu, and the flight's pause menu: a short list over a live world. The app opens on it, the last world flown
 ## drifting by behind (home); in a flight Esc opens it (and with the Easy controls a gamepad's or the headset's menu
 ## button), the flight paused under it. Its pages: the list, the worlds with their pictures (worlds.json), the way to
-## making one's own, the credits, and what one flies with, asked at the very first start and answered by touching it.
+## making one's own, the credits, the key the Earth needs (earth_key.gd's), and what one flies with, asked at the very first
+## start and answered by touching it.
 ##
 ## Worked by the mouse, the keyboard's arrows and Enter, a gamepad or a radio (gamepad.gd) and the Quest controllers
 ## (xr.gd: it's shown in the settings panel's place, with its pointer), by the panel's own names: is_open, nav(),
@@ -25,6 +26,8 @@ const PAPER := Color(0.92, 0.93, 0.97)
 const DIM := Color(0.655, 0.67, 0.74)
 const YELLOW := Color(0.94, 0.88, 0.5)
 const GLASS := Color(0.05, 0.06, 0.11, 0.88)
+## A locked world's picture, dimmed
+const LOCKED := Color(0.4, 0.42, 0.5)
 ## The devices one flies with (the app's fly_with): how the menu names them and their pictures
 const DEVICES := {"keyboard": ["Keyboard and mouse", "keyboard and mouse"], "gamepad": ["Gamepad", "a gamepad"],
 	"joypad": ["Radio", "a radio"], "quest": ["Quest controllers", "the Quest controllers"],
@@ -165,6 +168,9 @@ func fly() -> void:
 
 
 func fly_world(path: String) -> void:
+	if main.earth_key.locked(path):
+		main.earth_key.open("worlds", "", path)
+		return
 	leave()
 	main.load_map(path)
 
@@ -256,6 +262,13 @@ func _input(event: InputEvent) -> void:
 		return
 	if not (event is InputEventKey and event.pressed and not event.echo):
 		return
+	if page == "key" and event.is_action("ui_paste"):
+		main.earth_key.paste()
+		get_viewport().set_input_as_handled()
+		return
+	# (a key typed into the page's own line)
+	if get_viewport().gui_get_focus_owner() is LineEdit and event.keycode != KEY_ESCAPE:
+		return
 	match event.keycode:
 		KEY_ESCAPE:
 			nav_back()
@@ -346,8 +359,10 @@ func nav_sticks(x: float, y: float, delta: float, dead := 0.5, first_wait := 0.0
 func nav_back() -> bool:
 	if page == "no headset" or (page == "devices" and main.ui.first_start):
 		return true
-	if page == "credits":
+	if page == "credits" or (page == "key" and main.earth_key.from == "settings"):
 		settings()
+	elif page == "key":
+		show_page(main.earth_key.from)
 	elif page != "list":
 		show_page("list")
 	elif not home:
@@ -402,6 +417,8 @@ func show_page(to: String) -> void:
 			own_page()
 		"credits":
 			credits_page()
+		"key":
+			main.earth_key.page()
 		"devices":
 			devices_page()
 		"no headset":
@@ -517,9 +534,34 @@ func worlds_page() -> void:
 		card.icon = world["picture"]
 		dress(card, Color(1.0, 1.0, 1.0, 0.05), 8.0)
 		card.pressed.connect(fly_world.bind(world["path"]))
+		if main.earth_key.locked(world["path"]):
+			lock(card)
 		if world["path"] == main.map_path:
 			card.set_meta("first", true)
 		grid.add_child(card)
+
+
+## A world's card shown locked: its picture dim behind a lock, and what it takes
+func lock(card: Button) -> void:
+	card.add_theme_color_override("icon_normal_color", LOCKED)
+	for state in ["icon_hover_color", "icon_pressed_color", "icon_focus_color", "icon_hover_pressed_color"]:
+		card.add_theme_color_override(state, LOCKED)
+	var over := VBoxContainer.new()
+	over.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	over.offset_bottom = -34.0
+	over.alignment = BoxContainer.ALIGNMENT_CENTER
+	over.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var padlock := TextureRect.new()
+	padlock.texture = own_picture("res://menu/lock.svg")
+	padlock.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	padlock.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	padlock.custom_minimum_size.y = 40.0
+	var takes := words("Needs your own key", 16, PAPER)
+	takes.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	for part in [padlock, takes]:
+		part.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		over.add_child(part)
+	card.add_child(over)
 
 
 ## The worlds there are, in the order they're shown: [{path, name, picture}]
