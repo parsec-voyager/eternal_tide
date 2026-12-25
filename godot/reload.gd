@@ -26,14 +26,18 @@ var stamp := ""
 var seen := ""
 var steady := 0.0
 var since_look := 0.0
-## The file as it's being read off the frame (stamp_of()), "" while none is
-var reading := ""
+## Whether the file's being read off the frame, and as what (stamp_of())
+var reading := false
+var read_as := ""
 ## The map's new node while it's made ready, how long it's followed (s, ticks), and the panel's count of changes when
 ## it was given the settings
 var coming: Node3D
 var followed := 0.0
 var ticks := 0
 var changes := 0
+## The map's to be made again though its file's the same: its things are to draw the lines at their edges themselves, or
+## no more (main.gd's own_lines(): a headset's; a node keeps the meshes and materials it was made with)
+var again := false
 ## How many times a map has been loaded again in place (a test's)
 var reloads := 0
 ## Why the file as it is now can't be flown, while the map flown is the one from before it changed ("": it is as the file
@@ -56,11 +60,12 @@ func drop() -> void:
 	if coming != null:
 		coming.queue_free()
 		coming = null
-	if reading != "":
-		reading = ""
+	if reading:
+		reading = false
 		ClassDB.class_call_static("ErSurfaceMap", "read_ahead", "")
 	seen = ""
 	steady = 0.0
+	again = false
 	problem = ""
 
 
@@ -68,14 +73,13 @@ func _process(delta: float) -> void:
 	if coming != null:
 		bring(delta)
 		return
-	if reading != "":
+	if reading:
 		if not ClassDB.class_call_static("ErSurfaceMap", "reading_ahead"):
-			var read := reading
-			reading = ""
-			begin(read)
+			reading = false
+			begin(read_as)
 		return
 	# (a map packed in the app, or one still held at its own load, or with the first lesson's marks on it)
-	if stamp == "" or main.load_hold >= 0.0 or main.lesson != null:
+	if (stamp == "" and not again) or main.load_hold >= 0.0 or main.lesson != null:
 		return
 	since_look += delta
 	if since_look < LOOK_EVERY:
@@ -84,9 +88,10 @@ func _process(delta: float) -> void:
 	steady = steady + since_look if now == seen else 0.0
 	seen = now
 	since_look = 0.0
-	if now != "" and now != stamp and steady >= STEADY:
+	if (again or (now != "" and now != stamp)) and steady >= STEADY:
 		if main.kind_of(main.map_path) == "ErSurfaceMap":
-			reading = now
+			reading = true
+			read_as = now
 			ClassDB.class_call_static("ErSurfaceMap", "read_ahead", main.map_path)
 		else:
 			begin(now)
@@ -95,6 +100,7 @@ func _process(delta: float) -> void:
 ## The map's new node made from the file as it is now
 func begin(now: String) -> void:
 	stamp = now
+	again = false
 	coming = main.make_map(main.map_path, main.map)
 	coming.visible = false
 	# (no tick till it's where the drone is (bring()): one at its own start asks for all that stands there, and its first
@@ -124,7 +130,7 @@ func bring(delta: float) -> void:
 	if main.ui.changes != changes:
 		# (made again with the settings as they are, once they've stayed so)
 		drop()
-		stamp = "changed"
+		again = true
 		return
 	# (a smooth map's chart is worked out off the frame: following would wait for it)
 	if coming.has_method("loading") and coming.loading():

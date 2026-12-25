@@ -106,8 +106,9 @@ go of, so the test needs it off.)
   Darb-i Imam tile given as one face is drawn whole.
 - The endless Inferno: round columns over square piers, random rather than steered, a random start.
 - Lines on the screen: Blender's Solid view's cavity (every edge a thin light line), without its outlines, which took
-  the color from the small far frames (17 to 19% darker; the cavity 5 to 12% lighter). Both are settings; neither in
-  the headset. Picked from pictures beside Blender's, 23 December 2026.
+  the color from the small far frames (17 to 19% darker; the cavity 5 to 12% lighter). Both are settings. Picked from
+  pictures beside Blender's, 23 December 2026. In the headset the cavity alone too (25 December, from pictures), off
+  till it's known to hold 72 frames a second there.
 - The Earth's haze: real air (clear-air Rayleigh scattering plus a haze layer).
 
 ## Color

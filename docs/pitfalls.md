@@ -67,6 +67,9 @@ depth, then their children by name, for the map tick's callees. The headset's pr
 - An unshaded material's `ROUGHNESS` says which piece a pixel is of (`util.rs`'s `numbered()`), for the panel's Cavity
   and Outlines (`lines.gd`), read back from Godot's picture of the normals: never write it for anything else. A
   new solid material goes through `numbered()`, or its pieces have no outlines between them.
+- In the headset the lines are drawn by the materials themselves (`edges.rs`): a new solid mesh needs its corners' sides
+  (`edges::sides()`, `put()`) and its shader `edges::edged()`, both or neither, by `edges::own()` as its map is made. A
+  shader with the lines on a mesh without the sides draws all of it as one line.
 - A compositor effect's `get_cam_projection()` (Godot 4.7) is the lens as the card has it, not as `Projection`'s docs
   and `Camera3D` do: y down the picture, the depth 1 at the clip start and 0 at its end.
 - `FRONT_FACING` and a material drawn from both sides: Godot has already turned a back face's `NORMAL` toward the
