@@ -50,6 +50,8 @@ pub struct Drone {
     /// drawn as from a camera this many times the drone's size (view_scale()), the drone's own size, speed and
     /// flight as they are. In the headset that is the viewer's size: the world looks this many times smaller
     pub camera_scale: f64,
+    /// The share of that size the camera is drawn at, to fit where the drone is (fit_camera(); 1: all of it)
+    fit: f64,
     /// What orbit turns the drone about, while its switch is on with something selected (the selected object's
     /// origin as the host measures it; world units): the HUD's Orbit Pivot marker
     pivot: Option<V3>,
@@ -99,6 +101,7 @@ impl Drone {
             scene_clip_start: flight.map_or(clip[0], |f| f.features.default_clip_start),
             scene_clip_end: clip[1],
             camera_scale: 1.0,
+            fit: 1.0,
             pivot: None,
             holding: false,
             held: None,
@@ -475,12 +478,31 @@ impl Drone {
         self.features.shown_velocity(&self.state)
     }
 
-    /// The clip planes at the pose shown (world units): the features' are the last step's, and drawn with the shown
-    /// pose's scale they went back and forth by the step's scaling every other frame (the clip end 50,000 then 49,714
-    /// drone m: things at either plane flickered)
+    /// The clip planes at the pose shown (world units), the camera made to fit its place (fit_camera())
     pub fn shown_clip(&self) -> (f64, f64) {
+        let (start, end) = self.own_clip();
+        (start * self.fit, end * self.fit)
+    }
+
+    /// The clip planes at the pose shown, the camera its own size: the features' are the last step's, and drawn with the
+    /// shown pose's scale they went back and forth by the step's scaling every other frame (the clip end 50,000 then
+    /// 49,714 drone m: things at either plane flickered)
+    fn own_clip(&self) -> (f64, f64) {
         let k = if self.pose.scale > 0.0 { self.shown().scale / self.pose.scale } else { 1.0 };
         (self.features.clip_start * k, self.features.clip_end * k)
+    }
+
+    /// The camera made to fit where the drone is shown, each frame once the host knows how far the nearest surface is
+    /// (near, world units; None: its own size again): so near that the near plane would cut it, the camera is drawn as
+    /// much smaller as that takes, with all of its view: the clip planes and the fog, and in the headset how far apart the
+    /// eyes are and how far a lean goes. The drone's own size and speed stay as they are. So a drone of any size goes
+    /// through any gap, and no wall is cut open or stands between the eyes; it sees as much, drawn at the same cost, as
+    /// the drone that fits there would. Made longer, the lens cuts by as much as it did.
+    pub fn fit_camera(&mut self, near: Option<f64>) {
+        let k = if self.pose.scale > 0.0 { self.shown().scale / self.pose.scale } else { 1.0 };
+        let reach = self.clip_reach() * k * CLIP_CORNER;
+        let fit = near.filter(|&d| d > 0.0 && d < reach).map_or(1.0, |d| d / reach);
+        self.fit = if fit > 0.0 { fit } else { 1.0 };
     }
 
     /// The camera moved by the host itself (free flight)
@@ -547,9 +569,9 @@ impl Drone {
     }
 
     /// The view's size: world units a meter of the viewer's (the drone's shown scale times the camera's own,
-    /// camera_scale): what the host draws the map at one over
+    /// camera_scale, made to fit its place: fit_camera()): what the host draws the map at one over
     pub fn view_scale(&self) -> f64 {
-        self.shown().scale * self.shown_camera_scale()
+        self.shown().scale * self.shown_camera_scale() * self.fit
     }
 
     /// The fog's distance now (world units) for a scene's (drone meters): the same share of the way to where the
@@ -562,7 +584,7 @@ impl Drone {
         if self.scene_clip_end > 0.0 {
             scene * self.shown_clip().1 / self.scene_clip_end
         } else {
-            scene * self.shown().scale
+            scene * self.shown().scale * self.fit
         }
     }
 
@@ -572,20 +594,22 @@ impl Drone {
         self.host_clip_start.unwrap_or(self.scene_clip_start)
     }
 
-    /// The clip start a surface holds the drone off by (world units): as it is, but never past its rest at the camera's
+    /// The clip start the drone's place is measured by (world units): as it is, but never past its rest at the camera's
     /// and the drone's sizes. The floor goes by it, the clip start by the drone's size and auto scale by the drone's
     /// height, so held out to most of the height it had the floor lift the drone, auto scale grow it for that and the clip
-    /// start with it (the user's Earth flight of 14 December 2026: 2.8 km in 1.3 s; in the endless rooms from one room to
-    /// the next, for as long as it was held out). Made longer, the lens cuts into the ground, as it's meant to; made
-    /// shorter, the drone may come that much nearer.
+    /// start with it (the user's Earth flight of 14 December 2026: 2.8 km in 1.3 s). Made longer, the lens cuts into the
+    /// ground, as it's meant to.
     pub fn clip_reach(&self) -> f64 {
         self.features.clip_start.min(self.clip_rest() * self.camera_scale * self.pose.scale)
     }
 
-    /// How near a surface that the drone's kept off (Surroundings::floor()) it may come (world units): the near plane
-    /// never cuts it
-    pub fn keep(&self) -> f64 {
-        self.clip_reach() * CLIP_CORNER
+    /// How near a surface (drone meters) the drone is too big for its place (Surroundings::close()): where the near plane
+    /// of a camera its own size would cut it. From nearer than that it keeps its size, a point that only what it flies
+    /// into stops. (It was kept that far off every surface till 25 December 2026: in a gap narrower than twice that, each
+    /// wall threw it at the other, auto scale growing it for how far it was thrown, till it was out of the map or inside
+    /// it.)
+    pub fn close(&self) -> f64 {
+        self.clip_rest() * CLIP_CORNER
     }
 
     /// The drone as drawn now, for a follower (the spectator view): its pose as shown (where the camera is, the
@@ -595,7 +619,8 @@ impl Drone {
     pub fn state(&self) -> serde_json::Value {
         use serde_json::json;
         let p = self.shown();
-        let (start, end) = self.shown_clip();
+        // (its own, as its camera's size is: a follower's camera is made to fit by what that one draws)
+        let (start, end) = self.own_clip();
         let r = self.features.readings;
         let readings = r.map_or(serde_json::Value::Null, |r| {
             json!({"altitude": r.altitude.map(exact), "below": r.below, "speed": r.speed.map(exact),

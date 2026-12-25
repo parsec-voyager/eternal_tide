@@ -50,6 +50,30 @@ pub const TIDAL_LOCK_MOST: f64 = std::f64::consts::FRAC_PI_2;
 /// The readouts are measured over this many steps (0.1 s: the add-on's 6 frames at 60 fps)
 pub const READ_STEPS: u32 = 10;
 
+/// A drone too big for its place (Surroundings::close()) stops this share of that far short of what it flies into, or of
+/// how far it is from there to what's across from it, where that's less: in a room far smaller than the drone it still
+/// goes from wall to wall. And as near as what's beside it there: in a passage it goes to its end. It's how near it
+/// comes, not how far it's kept off: what it flies past may be nearer
+const BUMP_OFF: f64 = 0.05;
+/// What it flies into rubs it by this share of the speed into it that it loses: straighter on than 45 degrees it stops
+/// there, else it goes on along it. (With no rub, pushed at a fractal's wall it slid to the wall's holes, into one, and so
+/// on into ever smaller ones, and off a globe it's far bigger than)
+const BUMP_RUB: f64 = 1.0;
+/// The most surfaces a step is turned along (a wall, then the corner it meets there, then the floor): Features::bump()
+const BUMPS: usize = 4;
+/// A drone too big for its place doesn't go on into one narrower than this share of that far, nor, grown in one that is,
+/// into one much narrower still (Features::stay_out()), and in no case nearer a surface than the other: from there on its
+/// place has too few digits to move it by. (Pushed this way and that among a fractal's walls it finds ever smaller holes.)
+const NARROWEST: f64 = 1e-2;
+const NEAREST: f64 = 1e-6;
+/// The most steps the way into a place too narrow is looked along in, and the least of one (of how narrow it may be)
+const NARROWING: usize = 32;
+const NARROWING_BY: f64 = 0.1;
+/// Which way a surface that's met faces is told from this share of the way to it
+const BUMP_TOLD: f64 = 0.99;
+/// How near the distance a drone is too big for its place at counts as it: auto scale has it there to rounding
+const CLOSE_SAME: f64 = 1e-9;
+
 /// The drone's pose: where its camera is (world or map units), the drone's orientation (the physics', in the world's
 /// axes), the physics' frame (the add-on's Drone object's rotation: auto leveling levels to its Z, gravity pulls along
 /// it with nothing selected; tidal lock and orbit turn it), and its scale (world units a drone meter)
@@ -207,6 +231,14 @@ pub trait Surroundings {
     fn floor(&mut self, _p: Vec3) -> Option<(Vec3, f64)> {
         None
     }
+
+    /// On a map whose camera is made to fit where the drone is (the host's: the near plane never cuts the surface):
+    /// how near the selected object's surface the drone is too big for its place, in its own meters. Nearer, it's a
+    /// point of the size it has: auto scale leaves it that (Features::least), and only what it flies into stops it, with
+    /// auto scale off too (Features::bump()). None: auto scale and stop at surface go on however near it is.
+    fn close(&self) -> Option<f64> {
+        None
+    }
 }
 
 /// A measure alone (no surface to cross)
@@ -331,6 +363,11 @@ pub struct Features {
     /// Since a reference taken with the drone on what it measures to (ON_SURFACE), until it has first been LEAST_START
     /// off: how many times the reference the furthest it has been is (1: no further)
     near_start: Option<f64>,
+    /// Whether the last step left the drone too big for its place (Surroundings::close()), and the distance (world units)
+    /// at which it's no longer that at the size it was left there, till it's scaled down again: auto scale keeps its
+    /// size within, and has it in step again from there on
+    close: bool,
+    least: Option<f64>,
     /// What the reference was measured by (auto scale's Mesh and Split Axes): by another, it's taken anew
     measured_by: (bool, Option<SplitAxes>),
     remainder: f64,
@@ -518,6 +555,8 @@ impl Features {
             reference: None,
             zoomed_apart: 1.0,
             near_start: None,
+            close: false,
+            least: None,
             measured_by: (false, None),
             remainder: 1.0,
             carry: 1.0,
@@ -548,6 +587,7 @@ impl Features {
         self.reference = self.reference.map(|r| r * s);
         self.carry *= s;
         self.start = self.start.map(|d| d * s);
+        self.least = self.least.map(|d| d * s);
         let moved = |p: Vec3| add(offset, times(p, s));
         if let Some((_, p, by)) = self.surface_start.as_mut() {
             (*p, *by) = (moved(*p), times(*by, s));
@@ -574,6 +614,7 @@ impl Features {
         (self.selection, self.measured_by) = (from.selection, from.measured_by);
         (self.start, self.carry) = (from.start.map(|d| d * s), from.carry * s);
         (self.remainder, self.near_start) = (from.remainder, from.near_start);
+        (self.close, self.least) = (from.close, from.least.map(|d| d * s));
         self.relabel = from.relabel - s.log2();
         // (0: auto_scale() takes the next distance for it, and nothing else starts over)
         self.reference = from.reference.map(|_| 0.0);
@@ -721,6 +762,7 @@ impl Features {
                 (self.reference, self.remainder, self.carry, self.surface_start, self.aim) =
                     (None, 1.0, 1.0, None, None);
                 (self.tidal, self.pull) = (None, None);
+                (self.close, self.least) = (false, None);
                 frame.distance = None;
             }
         }
@@ -747,13 +789,27 @@ impl Features {
             let unit = settings.unit_log2 + self.relabel;
             self.odometer.start(pose.position, unit, self.true_scale(pose, unit));
         }
+        let start = self.surface_start.map_or(pose.position, |(_, start, _)| start);
+        let close = world.close();
+        if self.surface_start.is_none()
+            && let Some(close) = close
+            && let Some(target) = world.measure(pose.position)
+        {
+            // (just selected: whether it's too big for where it is, before it flies on)
+            self.settle(self.distance(pose, &target, settings), Some(close * pose.scale));
+        }
         self.physics(pose, drone, controls, settings);
+        if let Some(close) = close.filter(|_| self.close || !settings.auto_scale) {
+            Self::bump(start, pose, drone, close * pose.scale, world);
+            Self::stay_out(start, pose, drone, close * pose.scale, world);
+        }
         if let Some((point, floor)) = world.floor(pose.position) {
             Self::keep_off(pose, drone, point, floor);
         }
         let Some(mut target) = world.measure(pose.position) else {
             (self.pull, self.reference, self.selection, self.surface_start, self.aim, self.tidal) =
                 (None, None, None, None, None, None);
+            (self.close, self.least) = (false, None);
             // With nothing selected, the scale control works unbounded, and zoom scales about the camera (the add-on's
             // selection falls back to the drone camera); no loop, which needs something to loop about
             if pose.scale < settings.min_scale || pose.scale > settings.max_scale {
@@ -809,6 +865,7 @@ impl Features {
                     self.reference = self.reference.map(|r| r * after / before);
                     self.carry *= after / before;
                     self.start = self.start.map(|d| d * after / before);
+                    self.least = self.least.map(|d| d * after / before);
                 }
                 self.looped = false;
             }
@@ -869,6 +926,7 @@ impl Features {
                 self.scale_about(pose, factor, Some(pivot), settings.scale_lens_clip_zoom, false, looping, settings);
             let applied = factor / held;
             self.keep_camera(applied, settings.scale_camera_zoom);
+            self.least = self.least.map(|d| d * applied);
             if target.fixed(settings.auto_scale_mesh) {
                 distance *= applied;
                 // Zooming moves the drone and its size alike: auto scale's reference goes with it
@@ -898,6 +956,7 @@ impl Features {
                 self.reference = self.reference.map(|r| r * distance / old);
                 self.carry *= distance / old;
                 self.start = self.start.map(|d| d * distance / old);
+                self.least = self.least.map(|d| d * distance / old);
             }
         }
         if controls.orbit > 0.0 {
@@ -910,8 +969,11 @@ impl Features {
             target = again;
             distance = self.distance(pose, &target, settings);
         }
-        self.surface_start = settings.auto_scale.then_some((target.selection, pose.position, [0.0; 3]));
-        self.aim = settings.auto_scale.then(|| target.point(settings.auto_scale_mesh));
+        let close = world.close().map(|close| close * pose.scale);
+        self.settle(distance, close);
+        self.surface_start =
+            (settings.auto_scale || close.is_some()).then_some((target.selection, pose.position, [0.0; 3]));
+        self.aim = (settings.auto_scale && !self.close).then(|| target.point(settings.auto_scale_mesh));
         self.tidal = settings.tidal_lock.then(|| {
             (
                 (target.selection, settings.tidal_lock_mesh, settings.tidal_lock_axes),
@@ -1032,6 +1094,114 @@ impl Features {
         }
     }
 
+    /// The drone a point (Surroundings::close(), here in world units): a step from start that flies into the surface stops
+    /// short of it, loses its speed into it and as much of that along it, and goes on along it by what's left of it.
+    /// Nothing beside its way holds it or pushes it, so it goes through whatever it's aimed through, however big it is.
+    fn bump(start: Vec3, pose: &mut Pose, drone: &mut DroneState, close: f64, world: &mut dyn Surroundings) {
+        let (mut at, mut way) = (start, sub(pose.position, start));
+        for _ in 0..BUMPS {
+            let long = length(way);
+            if !(long > 0.0) {
+                break;
+            }
+            let ahead = times(way, 1.0 / long);
+            // (looked for past the step's end: what it stops short of, met at a slant, is far along the way)
+            let Some(met) = Self::meets(at, times(ahead, long + close), world) else {
+                at = add(at, way);
+                break;
+            };
+            // Which way it faces, told from just short of it: from where the drone is, another wall may be the nearest
+            let short = BUMP_TOLD * met;
+            let from = add(at, times(ahead, short));
+            let out = world.measure(from).and_then(|target| target.nearest).map(|point| sub(from, point));
+            if out.is_some_and(|out| length(out) > 2.0 * (met - short)) {
+                // (nothing there: the host had looked long enough, beside a wall. On from there)
+                let share = (short / long).min(1.0);
+                (at, way) = (add(at, times(way, share)), times(way, 1.0 - share));
+                continue;
+            }
+            let out = out.map_or([0.0; 3], |out| times(out, 1.0 / length(out)));
+            // (nothing to tell it by: straight back)
+            let (out, slant) = match -dot(out, ahead) {
+                slant if slant > 0.0 => (out, slant),
+                _ => (times(ahead, -1.0), 1.0),
+            };
+            let square = met * slant;
+            let across = Self::meets(at, times(out, close), world).map_or(close, |far| close.min(square + far));
+            let share = |off: f64| (met - off.min(square) / slant).max(0.0) / long;
+            // (no nearer than a place may be narrow, stay_out(), but for one that's hardly wider)
+            let mut off = (BUMP_OFF * across).max((NARROWEST * close).min(across / 4.0));
+            if off < square {
+                let there = add(at, times(way, share(off)));
+                let nearest = world.measure(there).and_then(|target| target.nearest);
+                off = nearest.map_or(off, |point| off.min(length(sub(there, point))));
+            }
+            let share = share(off);
+            if share >= 1.0 {
+                at = add(at, way);
+                break;
+            }
+            (at, way) = (add(at, times(way, share)), times(way, 1.0 - share));
+            let along = |v: Vec3| {
+                let into = -dot(v, out).min(0.0);
+                let along = add(v, times(out, into));
+                let speed = length(along);
+                times(along, if speed > 0.0 { (1.0 - BUMP_RUB * into / speed).max(0.0) } else { 0.0 })
+            };
+            (way, drone.velocity) = (along(way), along(drone.velocity));
+        }
+        pose.position = at;
+    }
+
+    /// A step from start that ends in a place too narrow (NARROWEST; close as bump()'s) goes straight that way only as far
+    /// as it's wide enough. One that began in as narrow a place goes on to where it's as near a surface as it stops short
+    /// of one.
+    fn stay_out(start: Vec3, pose: &mut Pose, drone: &mut DroneState, close: f64, world: &mut dyn Surroundings) {
+        let mut off = |p: Vec3| Some(length(sub(p, world.measure(p)?.nearest?)));
+        let narrow = NARROWEST * close;
+        let Some(end) = off(pose.position).filter(|&end| end < narrow) else { return };
+        let Some(began) = off(start) else { return };
+        let least = if began < narrow { (BUMP_OFF * began).max(NEAREST * close).min(began) } else { narrow };
+        if end < least {
+            // (no surface is nearer than it's told: so far on, it's as wide as that. A little on at the least, or from
+            // as near as that it would go nowhere, away from the surface neither)
+            let (way, mut clear) = (sub(pose.position, start), began);
+            let long = length(way);
+            pose.position = start;
+            for _ in 0..NARROWING {
+                let next = add(pose.position, times(way, (clear - least).max(NARROWING_BY * least) / long));
+                clear = off(next).unwrap_or(0.0);
+                if clear < least {
+                    break;
+                }
+                pose.position = next;
+            }
+            drone.velocity = [0.0; 3];
+        }
+    }
+
+    /// How far along a straight way from a the host has the selected object's surface met (Surroundings::crossing())
+    fn meets(a: Vec3, way: Vec3, world: &mut dyn Surroundings) -> Option<f64> {
+        let (before, past) = world.crossing(a, add(a, way))?;
+        let (before, past) = (before.abs(), past.abs());
+        Some(if before > 0.0 { before / (before + past) * length(way) } else { 0.0 })
+    }
+
+    /// Whether the drone, at distance from what auto scale measures to, is nearer than close (world units, at its size:
+    /// Surroundings::close()), and out to where it keeps its size then
+    fn settle(&mut self, distance: f64, close: Option<f64>) {
+        let Some(close) = close else {
+            (self.close, self.least) = (false, None);
+            return;
+        };
+        self.close = distance < close * (1.0 - CLOSE_SAME);
+        if self.close {
+            self.least = Some(close);
+        } else if distance > close * (1.0 + CLOSE_SAME) {
+            self.least = None;
+        }
+    }
+
     /// Stop at surface (with auto scale): a step that carried the drone through the surface auto scale measures to
     /// (the selected object's, with the Mesh setting or on a surface map: the host's crossing(); a plane with Split Axes
     /// on one axis) is taken back to halfway to it, no nearer than half the lower bound, as auto scale keeping up would
@@ -1044,6 +1214,7 @@ impl Features {
         world: &mut dyn Surroundings,
     ) -> bool {
         if settings.auto_scale
+            && !self.close
             && let Some((selection, start, moved)) = self.surface_start
             && selection == target.selection
             && start != pose.position
@@ -1389,6 +1560,11 @@ impl Features {
                 old = old.max(new.min(least) / furthest);
                 (new < least).then_some(1.0)
             };
+        }
+        // Too big for its place, the drone keeps its size, out to where it no longer is
+        if let Some(least) = self.least {
+            (old, new) = (old.max(least), new.max(least));
+            self.near_start = None;
         }
         // Max Distance: past it, the distance the drone is kept in step with is held at it, so its scale holds out there
         // and goes on from it once back within (flown out of an object, its scale and speed grew without end)
