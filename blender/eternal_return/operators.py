@@ -11,6 +11,7 @@ from . import hud_render
 from . import physics
 from . import rig
 from . import sound
+from . import world_origin
 
 # The modal timer's interval, in seconds: one tick of flight each
 TICK_INTERVAL = 0.01
@@ -332,6 +333,11 @@ class ER_OT_BakeAnimation(bpy.types.Operator):
         bpy.ops.nla.bake(frame_start=self.start_frame, frame_end=self.end_frame, only_selected=True,
                          visual_keying=True, clear_constraints=True, bake_types={'OBJECT'},
                          channel_types={'LOCATION', 'ROTATION'})
+        # In the world as far moved as the recording had it on each frame (world_origin.py)
+        moved = world_origin.offset_curves(scene.drone_rig.drone)
+        if moved is not None:
+            world_origin.key_offsets(camera, {frame: [curve.evaluate(frame) for curve in moved]
+                                              for frame in range(self.start_frame, self.end_frame + 1)})
         self.report({'INFO'}, f"Baked frames {self.start_frame}-{self.end_frame} into {camera.name}: its location and "
                               f"rotation keys can be edited in the Graph Editor.")
         return {'FINISHED'}
