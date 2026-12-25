@@ -154,11 +154,11 @@ Surface maps (`ErSurfaceMap`):
 Other map kinds: `sphere.rs` (`ErSphere`; `sphere/globe.rs`, `sphere/passes.rs`), `planet.rs` (a sphere map's planet
 tiles), `fractal.rs` (`ErFractal`, the digit fractals' older drawing: no map is flown on it any more), `mandelbrot.rs`
 (`ErMandelbrot`), `march.rs` (`ErMarch`, the solid fractals), `rooms.rs` (`ErRooms`: endless rooms; `rooms/look.rs`, its
-drawing, to move onto the tree engine's), `copies.rs` (`ErCopies`, maps made of copies of themselves; `copies/batch.rs`:
-what's drawn, picked on a thread of its own; `copies/view.rs`: what of that is outside the view and isn't drawn;
-`copies/mesh.rs`: a solid's levels of detail; `copies/cells.rs`: the pieces a ray is followed into), `solid.rs` (what
-the solid fractals and those have alike: selection, the height, a follower), `earth.rs` (`ErEarth`), `scene.rs`
-(`ErScene`: a Blender scene of objects).
+drawing, to move onto the tree engine's; `rooms/told.rs`: the walls crossed as a flight's log has them), `copies.rs`
+(`ErCopies`, maps made of copies of themselves; `copies/batch.rs`: what's drawn, picked on a thread of its own;
+`copies/view.rs`: what of that is outside the view and isn't drawn; `copies/mesh.rs`: a solid's levels of detail;
+`copies/cells.rs`: the pieces a ray is followed into), `solid.rs` (what the solid fractals and those have alike:
+selection, the height, a follower), `earth.rs` (`ErEarth`), `scene.rs` (`ErScene`: a Blender scene of objects).
 
 The rest: `drone.rs` (the drone's Godot side; the flight functions every map class has), `syphon.rs` (Syphon out on
 the Mac), `window.rs` (test windows kept behind), `process.rs` (the process's memory for the flight log),

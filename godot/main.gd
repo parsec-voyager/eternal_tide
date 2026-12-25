@@ -152,9 +152,19 @@ var record_flushed := 0.0
 ## tests' own dives flew clean.
 const FLIGHTS_KEPT := 12
 const FLIGHT_STATE := 0.1
+## A log this big (bytes: over an hour of most maps, whose states are a kilobyte or two) has its states half as often
+## from there on, at twice that a quarter as often, and so on: one left running for a day stays a few times that. (It
+## grew by up to 55 MB an hour for as long as the game ran.) A test's smaller
+var flight_full := 1 << 26
+## A map whose states grow as it's flown logs only what's new of one (ErRooms.logged_state()), but one of so many whole,
+## which the ones after it are read back by
+const FLIGHT_WHOLE := 100
+## Where the flights are kept (a test's own: its flights would let go of the pilot's)
+var flights := "user://flights"
 var flight_log: FileAccess
 var flight_flown := 0.0
 var flight_state_at := -1.0
+var flight_states := 0
 var flight_second := 0.0
 var flight_frames := 0
 var flight_worst := 0.0
@@ -815,16 +825,21 @@ func fit_map(node: Node3D) -> void:
 
 ## A new flight's log (see flight_log) made ready: the file itself is made when the pilot first touches a control
 ## (begin_flight_log()), so an app left idle (a test's plain restart of it, the headset on a table) logs no flight and
-## pushes none out. (Not when the drone first moves: auto scale sizes it at once on its own.)
+## pushes none out. (Not when the drone first moves: auto scale sizes it at once on its own.) Each flight's own first
+## touch: a map only looked at logs none either. (Once a control had been touched every map shown after it had a log, and
+## stepping through 12 of them with N let go of all the pilot's flights kept.)
 func start_flight_log() -> void:
 	# (the last flight's held second written as it is, its late readings or not)
 	write_held(true)
 	gpu_late = []
 	flight_log = null
+	if camera != null:
+		camera.untouched()
 	flight_wanted = Args.user().has("--flight-log") or (not testing and spectating == null and camera != null and not camera.spectator)
 	flight_wanted = flight_wanted and map != null and map.has_method("flight_state")
 	flight_flown = 0.0
 	flight_state_at = -1.0
+	flight_states = 0
 	flight_second = 0.0
 	flight_frames = 0
 	flight_worst = 0.0
@@ -840,18 +855,19 @@ func start_flight_log() -> void:
 ## runner takes away again: each one made with 12 kept let go of the pilot's oldest flight, pulled or not, the review
 ## of 18 December 2026.)
 func begin_flight_log() -> void:
-	DirAccess.make_dir_recursive_absolute("user://flights")
-	var kept: Array = Array(DirAccess.get_files_at("user://flights")).filter(func(f): return f.ends_with(".jsonl"))
+	DirAccess.make_dir_recursive_absolute(flights)
+	var kept: Array = Array(DirAccess.get_files_at(flights)).filter(func(f): return f.ends_with(".jsonl"))
 	kept.sort()
 	while kept.size() >= FLIGHTS_KEPT and not Args.user().has("--flight-log"):
-		DirAccess.remove_absolute("user://flights".path_join(kept.pop_front()))
+		DirAccess.remove_absolute(flights.path_join(kept.pop_front()))
 	var when := Time.get_datetime_string_from_system().replace("-", "").replace(":", "").replace("T", "-")
-	flight_log = FileAccess.open("user://flights/%s_%s.jsonl" % [when, map_path.get_file().get_basename()], FileAccess.WRITE)
+	flight_log = FileAccess.open(flights.path_join("%s_%s.jsonl" % [when, map_path.get_file().get_basename()]), FileAccess.WRITE)
 	flight_header = when
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 
 
-## The frame written to the flight's log: its state every FLIGHT_STATE s, its numbers every second
+## The frame written to the flight's log: its state every FLIGHT_STATE s (less often in a big one: flight_full), its
+## numbers every second
 func log_flight(delta: float) -> void:
 	# (the header with the first frame: the headset's side is up by then, and says its display's rate)
 	if flight_header != "":
@@ -916,9 +932,11 @@ func log_flight(delta: float) -> void:
 		var next := []
 		flight_worst_cost["gpu_next"] = next
 		gpu_late.append([next, GPU_LATE])
-	if flight_flown - flight_state_at >= FLIGHT_STATE:
+	if flight_flown - flight_state_at >= FLIGHT_STATE * pow(2.0, flight_log.get_position() / flight_full):
 		flight_state_at = flight_flown
-		flight_log.store_string("{\"t\":%s,\"state\":%s}\n" % [flight_flown, map.flight_state()])
+		var state: String = map.logged_state(flight_states % FLIGHT_WHOLE == 0) if map.has_method("logged_state") else map.flight_state()
+		flight_states += 1
+		flight_log.store_string("{\"t\":%s,\"state\":%s}\n" % [flight_flown, state])
 		flight_log.store_string("{\"o\":%s,\"own\":%s}\n" % [flight_flown, own_line()])
 	if flight_flown - flight_second >= 1.0:
 		var process_mb := ErProcess.memory_mb()
@@ -1121,7 +1139,7 @@ func menu_from_panel(page: String) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and event.keycode == KEY_F1:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F1:
 		ui.change("app", "text", not bool(ui.app("text")))
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and not busy() and lesson != null:
 		leave_lesson()
@@ -1134,7 +1152,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and busy() and xr != null:
 		# (what's open is in a picture of its own for the headset, where the window's keys don't go)
 		menu_button()
-	elif event is InputEventKey and event.pressed and event.keycode == KEY_N and not maps.is_empty():
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_N and not maps.is_empty():
+		# (a press a map: held, its repeats went through 30 maps a second)
 		load_map(maps[(maps.find(map_path) + 1) % maps.size()])
 
 

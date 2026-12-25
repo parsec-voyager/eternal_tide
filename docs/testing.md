@@ -371,10 +371,13 @@ right after.
 
 ## The flight recorder
 
-The game logs every flight to `user://flights/<when>_<map>.jsonl`, from the pilot's first touch of a control; the last
-12 are kept. It records the drone's state 10 times a second (what `--replay-state` follows) and, each second, fps,
-the longest frame and where its time went (tick parts, the flight's step, process, render and GPU ms), the process's
-memory (`process_mb`), triangles and draw calls, and the map's stats line.
+The game logs every flight to `user://flights/<when>_<map>.jsonl`, from the pilot's first touch of a control in it (a
+map only looked at has none); the last 12 are kept. It records the drone's state 10 times a second (what
+`--replay-state` follows) and, each second, fps, the longest frame and where its time went (tick parts, the flight's
+step, process, render and GPU ms), the process's memory (`process_mb`), triangles and draw calls, and the map's stats
+line. That's 35 to 55 MB an hour. Past 64 MB the states come half as often, past 128 a quarter, so a game left running
+doesn't fill the disk. In the endless rooms a state says only what's new of the walls crossed since the line before
+(`crates/godot/src/rooms/told.rs`); fly.gd's replay reads it back whole.
 
 - `tools/flights.sh pull` copies the headset's flights (it must be awake) to `flights/quest/` and the Mac's to
   `flights/mac/` (git-ignored); `list`; `report [<flight>]` (`tools/flight_report.py`: `--all`, or `--around

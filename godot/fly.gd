@@ -57,8 +57,8 @@ var adrift := false
 ## Whether it's shown plain, without the pilot's HUD and lines of numbers: behind the start menu, and in the first lesson
 ## (menu.gd and lesson.gd)
 var plain := false
-## Whether the pilot has touched a control since the app started (touched()): main.gd's flight log begins then, so an
-## app left idle logs no flight; the controller's axes as they first read
+## Whether the pilot has touched a control since the flight began (touched()): main.gd's flight log begins then, so an
+## app left idle, or a map only looked at, logs no flight; the controller's axes as they first read in it
 var handled := false
 var rest_axes := PackedFloat64Array()
 ## Controls' effects from elsewhere (xr.gd: the headset's controllers), on top of the keyboard's. A view turned outright
@@ -182,9 +182,14 @@ func replay_end() -> float:
 ## its neighbors (the two before and the two after: flight_between())
 func replay_state() -> String:
 	if not (replay_smooth and map.has_method("flight_between")):
-		return replay_states[replay_at]
-	var first := maxi(replay_at - 1, 0)
-	return map.flight_between(replay_times.slice(first, replay_at + 3), replay_states.slice(first, replay_at + 3), replayed)
+		return whole_state(replay_at)
+	var near := range(maxi(replay_at - 1, 0), mini(replay_at + 3, replay_states.size()))
+	return map.flight_between(replay_times.slice(near[0], replay_at + 3), PackedStringArray(near.map(whole_state)), replayed)
+
+
+## A state of the replay's, whole: a log may have only what's new of it since the one before (ErRooms.logged_state())
+func whole_state(at: int) -> String:
+	return ClassDB.class_call_static("ErFlight", "whole", replay_states, at)
 
 
 ## A spectator's frame: the replay's state for now (replay_state()), then the latest state followed and
@@ -277,6 +282,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and not flies() and get_parent().xr == null:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		mouse_taken = true
+
+
+## A new flight, none of its controls touched yet (main.gd's start_flight_log()): what the last one was flown with, its
+## throttle left where it was, is these controls' rest
+func untouched() -> void:
+	handled = false
+	rest_axes = PackedFloat64Array()
 
 
 ## Whether these controls say the pilot has touched one: a controller's axis moved from where it first read (a radio's
