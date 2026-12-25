@@ -1818,8 +1818,14 @@ Last checked: 22 December.
   at a held 0.5, at 32 fps), visibly blocky, its small holes gone. In 25 s dives into each (`--fly`) no second under 69
   fps. A flight that began in a heavy view was slow for its first two seconds; the rule then waited for the headset's own
   resizing, and doesn't since (not timed in the headset again).
-  Left to try for the Mandelbox: shader code of its own, as the sponge and the bulb have (1.8 to 2.7 times as fast as
-  their lists of steps; not known for this one).
+- The Mandelbox's drawing made faster, its look the same (25 December, the user's pick over fewer frames a second or
+  leaving it as coarse). A round of a point costs some half of what it did, a point's rounds are its own as soon as a float
+  holds them, and how far the fractal is is told closer and sooner, by the cube its orbits stay in (docs/research.md):
+  a ray takes 9 steps for 11 close up. A view's numbers now fit the memory the headset's GPU reads fastest
+  (docs/quest.md). In software drawing at 480 by 270, whole frames, some 14 ms of them with nothing drawn: close up 83 ms
+  to 40, deep down 51 to 25, where it's densest 83 to 33. Not timed in the headset yet.
+  Left to try: a ray's own start, the rounds of one of its points kept for its later steps (simulated for the headset's
+  GPU: a third less work close up, an eighth deep down).
 - A heavy view that follows a light one has a long frame or two there, 101 to 313 ms at 1.0, each once: the headset draws it
   at the light one's size, three times the pixels, till its system has shrunk it a second or two later (its log's
   `SF=0.89` with `App=291ms`, then `SF=0.50`). That's the bulb's long frame; the sponge's 101 to 116 ms look like two such

@@ -55,6 +55,11 @@ its exact form, the form for small offsets, its derivative and its shader are ma
   never melts. Scale 2 has something to see all over; at -1.5 a dive into a solid part of it ends at smooth walls.
 - A dive aimed right at a crease has the fold in view at every depth, and one straight start for a ball of the view is
   wrong on one side of it: the ball is cut in two there. With none cut, a pixel's rounds grew in number with the depth.
+- How far it is, told sooner (25 December 2026, worked out here): an orbit that never leaves has every number of it within
+  2 |s| / (|s| - 1) of c / (1 + s) for a scale s and a box of side 1 (4 at scale 2). One that's further out by x is so by
+  |s| x or more a round later, as much as the round stretched, so x over the stretch is a distance at once, where the
+  ball about the whole wants the orbit followed 4 or 5 rounds more, and it's closer. The nearest points of 1,188 places
+  were 0.90 of it away at the least, so 0.9 of it is gone. The light still goes by the ball: the cube's flat sides show.
 - Coloring that shifts little as the drone nears: a quarter of the palette for each round a point spends in the ball
   fold's inner radius. Seen from 4 times nearer, colors move by 0.7 of what they vary by over a view; by where the orbit
   is round an axis, 1.3.

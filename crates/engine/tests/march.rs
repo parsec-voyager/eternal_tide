@@ -256,7 +256,7 @@ impl Orbit {
 fn bulb_exactly(place: &Place, p: V3, first: usize, stretch: f64, longer: f64) -> f64 {
     let mut orbit = Orbit::new(place, p);
     let mut stretched = Wide::new(stretch, 0);
-    for step in 0..first + steps::MOST_KEPT + steps::MOST_AFTER {
+    for step in 0..first + bulb::MOST_KEPT + steps::MOST_AFTER {
         let z = orbit.floats();
         let r = length(z);
         if r > bulb::BAILOUT {
@@ -403,13 +403,17 @@ fn check_box(place: &Place, view: &steps::View, scale: f64, points: usize, rando
         let first = view.skipped + start.round;
         let (c, mut z) = (place.at(p), place.at(p));
         let mut stretched = Wide::new(start.stretch, 0);
-        let mut exact = 0.0;
+        let (mut exact, finest) = (0.0, 1e-9 * length(p));
         for round in 0..first + steps::MOST_KEPT + steps::MOST_AFTER {
             if round >= first {
-                let r = length(z.each_ref().map(|x| to_float(x, place.bits)));
-                if r > formula.bailout {
-                    let far = Wide::new((r - formula.within) / stretched.value, -stretched.exponent).float();
-                    exact = if round == 0 { (r - formula.within) / unit } else { far };
+                // How far out of the cube its number furthest out is
+                let share = 1.0 / (1.0 + scale);
+                let off = |k: usize| (to_float(&z[k], place.bits) - share * to_float(&c[k], place.bits)).abs();
+                let past = off(0).max(off(1)).max(off(2)) - 2.0 * scale.abs() / (scale.abs() - 1.0);
+                // (its rounds by offsets don't ask whether it's gone)
+                let alone = round + 1 >= view.skipped + view.orbit.len() || stretched.float() * finest > formula.plain;
+                if alone && past > steps::CLEAR {
+                    exact = steps::CAREFUL * Wide::new(past / stretched.value, -stretched.exponent).float();
                     break;
                 }
             }
@@ -422,7 +426,7 @@ fn check_box(place: &Place, view: &steps::View, scale: f64, points: usize, rando
         // (a point the box is out of sight of is as far as a float32 can say)
         let size = length(p).max(exact);
         if exact < 1.0e9 * REACH {
-            for far in [view.distance(p, 1e-9 * size), view.distance(p.map(|x| x as f32), 1e-9 * size) as f64] {
+            for far in [view.distance(p, finest), view.distance(p.map(|x| x as f32), finest) as f64] {
                 let off = (far - exact).abs() / size;
                 assert!(off < 20.0 * PIXEL, "1e-{deep:.0}: {off:.1e} off at {p:?}");
                 rough += (off >= PIXEL) as usize;
