@@ -84,7 +84,8 @@ the add-on's defaults (`Live::fill`, from `godot/settings_schema.json`, written 
 | `clip` | [start, end] | the camera's clip planes, drone meters | [0.1, 10000] |
 | `lens` | {`lens` mm, `sensor` mm, `fit` text, `aspect`} | the field of view (`scene.rs:field_of_view`) | none; `fit` AUTO, `aspect` 16/9 |
 | `camera_rotation` | quaternion | the camera's turn in the map's axes at the start | none (drone unturned) |
-| `camera` | quaternion | the camera's turn on the drone | identity |
+| `camera` | quaternion | the camera's turn on the drone, at `camera_tilt` | identity |
+| `camera_tilt` | number (rad) | the Camera Tilt that turn was measured at (a host's that measures its rig in flight); the exporters write none | the map's own `drone_physics.camera_tilt` |
 
 `configs` (`export_common.py:configs`; `scene.rs:configs`): `default` (the scene's `default_config` Text as a table, or
 null: applied when the drone lets go), `frame_inverse` (4 rows of 4: the map object's inverse matrix; default
@@ -348,6 +349,11 @@ Binding: `_native.Scene(settings, rig, configs=None, surface=False, hold_limits=
 (None or the reason), `hold_limits`, `settings` (JSON text), `set(group, prop, value_json)`, `apply_config(json)`,
 `fill(json)` (`py_drone.rs:PyScene`).
 
+Camera Tilt turns the camera on the drone about its own X (`derive`: `rig.camera`, turned by as much as the setting is
+from the tilt it was measured at), as the add-on's rig does. A change in flight tilts the view, and the drone flies on as
+it was. The view a flight starts with is the map's at any tilt, and one flown by the Easy controls is where the hand has
+it: there the drone turns under the camera (`drone.rs:mount`).
+
 ### Float64 and float32 hosts
 
 The core's drone is f64. A float64 host (Godot's, which draws about the camera) holds no limits of its own: the scale's
@@ -359,7 +365,10 @@ at most `max_scale / min_scale`.
 ### The drone: `Drone` (`crates/flight/src/drone.rs`)
 
 `Drone::new(flight, position, scale)`: the camera at `position` (world or map units, f64), `scale` world units a drone
-meter, turned as `rig.camera_rotation` less `rig.camera`, its clip planes `rig.clip` times `scale`.
+meter, turned as `rig.camera_rotation` less the camera's turn on the drone (Camera Tilt's), its clip planes `rig.clip`
+times `scale`. Level (`pose.frame`: what Angle and Horizon level to) is the view a flight starts with, turned by tidal
+lock and orbit from there.
+`stand(position, view)`: put somewhere else, looking another way, as at a start.
 `set_host_clip_start(drone_meters)`: the host's own clip start (its depth buffer's) in place of the scene's.
 
 `frame(flight, features, axes, overrides, dt, surroundings) -> Frame { steps, distance }`:
@@ -407,14 +416,14 @@ point below's heights.
 | `shown()` | the pose to draw now, between the last two steps |
 | `shown_velocity()` | the velocity at the moment of the pose drawn (a host that records the flight at its frames) |
 | `shown_clip()` | the clip planes to draw now (world units) |
-| `view(flight)`, `camera_rotation(flight)` | where the camera looks, its 3 x 3 rotation (shown) |
+| `view()`, `camera_rotation()` | where the camera looks, its 3 x 3 rotation (shown) |
 | `view_scale()` | world units a viewer's meter (`shown().scale * shown_camera_scale()`: the camera's own size, at the moment of the pose drawn) |
 | `fog_distance(scene)` | the fog's distance for the scene's (drone m), following lens clip |
 | `readouts_with(flight, clock)` | the HUD's readout lines |
 | `features.flown` | what the last step's physics was given: the commands, the parameters, the share of its move made (a host that records inputs) |
-| `state()` / `follow(state)` | the drone as drawn, as JSON (the spectator view's), and set to one (held: no step flown); with `jumps`, the core's count of its wraps and loops: `blend_states()` blends no two states with one between them |
+| `state()` / `follow(state)` | the drone as drawn, as JSON (the spectator view's), and set to one (held: no step flown); with `camera`, the camera's turn on the drone (a state without one, logged before 25 December 2026, keeps the map's), and `jumps`, the core's count of its wraps and loops: `blend_states()` blends no two states with one between them |
 
-Binding: `pose`, `shown()`, `shown_velocity()`, `clip`, `shown_clip()`, `view(scene)`, `readouts(scene, clock)`, `flown`,
+Binding: `pose`, `shown()`, `shown_velocity()`, `clip`, `shown_clip()`, `view()`, `readouts(scene, clock)`, `flown`,
 `state()`, `follow(json)`.
 
 ### Relabels and rides: the host's own moves

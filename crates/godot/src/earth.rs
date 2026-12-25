@@ -943,7 +943,6 @@ impl ErEarth {
     /// The drone put at a point of the map, its camera's axes there (right, above and along its view), its size kept in step
     /// with its height as auto scale would have it
     fn stand_at(&mut self, at: V3, [right, above, view]: [V3; 3]) {
-        use eternal_return_core::physics::quat_multiply;
         // The camera's rotation: its x to the right, its y above, its -z the view (as a quaternion w, x, y, z)
         let m = [[right[0], above[0], -view[0]], [right[1], above[1], -view[1]], [right[2], above[2], -view[2]]];
         let trace = m[0][0] + m[1][1] + m[2][2];
@@ -960,12 +959,8 @@ impl ErEarth {
             let s = (1.0 + m[2][2] - m[0][0] - m[1][1]).sqrt() * 2.0;
             [(m[1][0] - m[0][1]) / s, (m[0][2] + m[2][0]) / s, (m[1][2] + m[2][1]) / s, 0.25 * s]
         };
-        let c = self.live.flight.as_ref().map_or([1.0, 0.0, 0.0, 0.0], |f| f.camera);
         let before = self.ground.base_height(self.drone.pose.position);
-        self.drone.pose.position = at;
-        self.drone.pose.orientation = quat_multiply(q, [c[0], -c[1], -c[2], -c[3]]);
-        // (level from here on, as a new drone's: Drone::new())
-        self.drone.pose.frame = self.drone.pose.orientation;
+        self.drone.stand(at, q);
         // (the valley level there isn't known yet: over the lowest, till the tiles are in)
         self.ground = Ground::new(self.ground.settings, self.globe);
         let after = self.ground.base_height(at);
@@ -1074,11 +1069,11 @@ impl ErEarth {
     /// follower's selection is its pilot's (follow()): nothing.
     #[func]
     fn select_center(&mut self) {
-        let (Ok(flight), Some(tiles)) = (self.live.flight.as_ref(), self.tiles.as_mut()) else { return };
+        let (Ok(_), Some(tiles)) = (self.live.flight.as_ref(), self.tiles.as_mut()) else { return };
         if self.following {
             return;
         }
-        let (from, way) = (self.drone.shown().position, self.drone.view(Some(flight)));
+        let (from, way) = (self.drone.shown().position, self.drone.view());
         let reach = self.drone.features.clip_end;
         let ground = tiles.ground(from, way, (length(from), f64::INFINITY)).is_some_and(|t| t > 0.0 && t <= reach);
         let hit = ground

@@ -7,14 +7,15 @@
 
 use crate::V3;
 use eternal_return_core::Quat;
-use eternal_return_core::features::{OrbitAxes, SplitAxes, Wrap};
+use eternal_return_core::features::{OrbitAxes, SplitAxes, Wrap, turn_by};
 use eternal_return_core::physics::{quat_from_euler_xyz, quat_multiply};
 use eternal_return_core::rates::{FlightMode, RotationAxes, StickAxes, StickSettings};
 use serde_json::Value;
 
 /// The scene's flight as the core flies it: the stick settings, which controller axis is each stick (throttle, yaw,
 /// pitch, roll; None: unmapped), the drone's physics (gravity: its pull's strength, toward
-/// the surface), and its camera: its rotation in the map's axes at the start, and on the drone
+/// the surface), and its camera: its rotation in the map's axes at the start, and on the drone (by the Camera Tilt set:
+/// Live::derive())
 #[derive(Debug)]
 pub struct Flight {
     pub settings: StickSettings,
@@ -423,6 +424,16 @@ impl Live {
                     (f.features.loop_on, f.features.wrap.on) = (false, false);
                 }
                 f.features.hold_limits = self.hold_limits;
+                // Camera Tilt: the rig's camera turned about its own X by as much as the setting is from the tilt it
+                // was measured at (the rig's own, else the one the map came with), as the add-on's rig turns it (the
+                // first of its camera's XYZ Euler turns: rig.drive_camera_tilt())
+                let tilt = |of: &Value| of.get("camera_tilt").and_then(|t| t.as_f64());
+                if let Some(measured) = tilt(&self.rig).or_else(|| tilt(self.defaults.get("drone_physics")?))
+                    && f.features.camera_tilt != measured
+                {
+                    let turn = turn_by([1.0, 0.0, 0.0], f.features.camera_tilt - measured);
+                    f.camera = quat_multiply(f.camera, turn);
+                }
                 f
             })
         };

@@ -536,11 +536,11 @@ impl ErRooms {
     /// pilot's (follow()): nothing.
     #[func]
     fn select_center(&mut self) {
-        let (Ok(flight), Some(rooms)) = (self.live.flight.as_ref(), self.rooms.as_ref()) else { return };
+        let (Ok(_), Some(rooms)) = (self.live.flight.as_ref(), self.rooms.as_ref()) else { return };
         if self.following {
             return;
         }
-        let way = self.drone.view(Some(flight));
+        let way = self.drone.view();
         let hit = rooms.beams.ray(&rooms.room, &self.shown.place, way, rooms.reach, POINTED);
         self.picked = hit.map(|(_, mut there)| {
             let onto = rooms.beams.surface(&rooms.room, &there).way;

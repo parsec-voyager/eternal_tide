@@ -38,8 +38,8 @@ fn fly(live: &Live, drone: &mut Drone, frames: usize, keys: &[(&str, f64)]) {
 }
 
 /// How far the drone's view has turned from the one it was (degrees)
-fn turned(live: &Live, drone: &Drone, from: V3) -> f64 {
-    let now = drone.view(live.flight.as_ref().ok());
+fn turned(drone: &Drone, from: V3) -> f64 {
+    let now = drone.view();
     (dot(from, now) / (length(from) * length(now))).clamp(-1.0, 1.0).acos().to_degrees()
 }
 
@@ -48,9 +48,9 @@ fn hands_off_the_view_stays_where_it_started() {
     for mode in ["HORIZON", "ANGLE"] {
         for (map, live) in maps(mode) {
             let mut drone = Drone::new(live.flight.as_ref().ok(), [0.0, 0.0, 10.0], 1.0);
-            let start = drone.view(live.flight.as_ref().ok());
+            let start = drone.view();
             fly(&live, &mut drone, 480, &[]);
-            let off = turned(&live, &drone, start);
+            let off = turned(&drone, start);
             assert!(off < 1e-3, "{map}, {mode}: untouched for 8 s, the view turned by {off:.1} degrees");
         }
     }
@@ -61,12 +61,12 @@ fn let_go_the_view_comes_back() {
     for mode in ["HORIZON", "ANGLE"] {
         for (map, live) in maps(mode) {
             let mut drone = Drone::new(live.flight.as_ref().ok(), [0.0, 0.0, 10.0], 1.0);
-            let start = drone.view(live.flight.as_ref().ok());
+            let start = drone.view();
             fly(&live, &mut drone, 15, &[("pitch", 1.0)]);
-            let tipped = turned(&live, &drone, start);
+            let tipped = turned(&drone, start);
             assert!(tipped > 5.0, "{map}, {mode}: the stick tipped it by {tipped:.1} degrees");
             fly(&live, &mut drone, 600, &[]);
-            let off = turned(&live, &drone, start);
+            let off = turned(&drone, start);
             assert!(off < 1.0, "{map}, {mode}: let go for 10 s, the view is {off:.1} degrees off");
         }
     }

@@ -206,11 +206,10 @@ macro_rules! solid_funcs {
             /// selection is its pilot's: nothing.
             #[func]
             fn select_center(&mut self) {
-                let Ok(flight) = self.live.flight.as_ref() else { return };
-                if self.following || self.$surface.is_none() {
+                if self.following || self.live.flight.is_err() || self.$surface.is_none() {
                     return;
                 }
-                let (from, way) = (self.drone.shown().position, self.drone.view(Some(flight)));
+                let (from, way) = (self.drone.shown().position, self.drone.view());
                 let hit = self.looks_at(from, way, self.drone.features.clip_end);
                 self.selected.click(&mut self.live, hit);
             }
@@ -242,7 +241,7 @@ macro_rules! solid_funcs {
             #[func]
             fn up(&self) -> Vector3 {
                 let Some((point, d)) = self.closest.filter(|c| c.1 > 0.0) else {
-                    return self.drone.camera_basis(self.live.flight.as_ref().ok()).col_b();
+                    return self.drone.camera_basis().col_b();
                 };
                 let c = self.drone.shown().position;
                 $crate::drone::godot_axes([0, 1, 2].map(|k| (c[k] - point[k]) / d))
