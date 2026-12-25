@@ -1317,9 +1317,17 @@ fn a_map_that_cannot_be_flown_is_refused_by_name() {
     let rules = Rules::from_settings(&good).unwrap();
     let state = flown(&Arc::new(rules.clone()), [0.1, 0.2, 0.3], 0.5).place().state(&rules);
     assert!(Place::from_state(&rules, &state).is_ok());
-    for (path, value) in
-        [("/piece/down", json!(["b7"])), ("/piece/up", json!(-1)), ("/unit", json!("2")), ("/piece", json!(1))]
-    {
+    for (path, value) in [
+        ("/piece/down", json!(["b7"])),
+        ("/piece/up", json!(-1)),
+        ("/unit", json!("2")),
+        ("/piece", json!(1)),
+        // (or that no flight comes to: worked out, they hung the game or filled its memory)
+        ("/exponent", json!(-40_000_000_000_i64)),
+        ("/exponent", json!(40_000_000_000_i64)),
+        ("/exponent", json!(4_000)),
+        ("/center/0", json!("1".repeat(1_000))),
+    ] {
         let mut state = state.clone();
         *state.pointer_mut(path).unwrap() = value;
         assert!(Place::from_state(&rules, &state).is_err(), "{path}");

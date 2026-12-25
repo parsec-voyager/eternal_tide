@@ -417,6 +417,7 @@ fn worlds_and_texts() {
             && IcoWorld::from_text("ico 3 0 1 2 8 0 0", 1.0).is_some()
     );
     assert!(IcoWorld::from_text("ico 3 0 1 two 8 0 0", 1.0).is_none() && IcoWorld::from_text("", 1.0).is_none());
+    assert!(IcoWorld::from_text("ico 9223372036854775807 0 1 2 8 0 0", 1.0).is_none());
     tally.report();
     println!("{} worlds", worlds.len());
 }
