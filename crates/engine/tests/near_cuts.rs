@@ -12,7 +12,7 @@ mod sub_map;
 
 use dashu::integer::IBig;
 use dashu::rational::RBig;
-use eternal_return_engine::below::{Below, World, below};
+use eternal_return_engine::below::{Below, World, below, elsewhere};
 use eternal_return_engine::chart::{Chart, V3};
 use eternal_return_engine::keep::{Center, FLOAT_N, place_from_root};
 use eternal_return_engine::kept::{In, Kept};
@@ -179,8 +179,18 @@ fn over(
     by: Option<(f64, f64)>,
     seed: &mut u64,
 ) -> Over {
-    let place = [u, v].map(|[way, left]| steps(way, left, halvings));
-    let [i, j] = place;
+    over_point(map, face, [u, v].map(|[way, left]| steps(way, left, halvings)), halvings, by, seed)
+}
+
+/// ... over a point of the world's level on a face
+fn over_point(
+    map: &mut SubMap,
+    face: usize,
+    [i, j]: [IBig; 2],
+    halvings: usize,
+    by: Option<(f64, f64)>,
+    seed: &mut u64,
+) -> Over {
     let world = World::new(IBig::ONE << halvings, map.rho, face, i, j);
     let levels = halvings as i64;
     let foot_near = [0, 1, 2].map(|_| 6.0 * rolled(seed) - 3.0);
@@ -407,6 +417,21 @@ fn closer_by_the_smooth_monkeys_corners_than_floats_tell_no_level_has_a_hole() {
     right_by_corners("monkey_penrose", [3, 5], 3, [16.0, 60.0], 60);
 }
 
+/// Which of a level's tiles a point of face g is on, by its ideal point there, and where it is in their coordinates
+/// about the face's root
+fn tile_at(map: &SubMap, level: &Kept, g: usize, at: &Center) -> Option<(usize, [f64; 2])> {
+    let (rule, tiles) = (map.rule, &level.tiles);
+    let p = place_from_root(rule, at, &level.roots.get(&(g as i64))?.tau, &rule.q_grow(level.d));
+    let row = (0..tiles.len()).filter(|&r| tiles.face[r] == g as i64).find(|&r| {
+        let kind = tiles.kind[r] as usize;
+        let turn = rule.orient[tiles.rot[r] as usize][tiles.mirror[r] as usize];
+        let [x, y] = rule.middles[kind];
+        let middle = [0, 1].map(|a| level.rel[r][a] + turn[a][0] * x + turn[a][1] * y);
+        (p[0] - middle[0]).hypot(p[1] - middle[1]) <= rule.radii[kind] * (1.0 + 1e-3)
+    })?;
+    Some((row, [p[0], p[1]]))
+}
+
 /// Right by a corner, where the cuts without the discs take minutes: every point of the surface in the window a level
 /// says it covers is on a tile it kept, by points at random round the corner, exactly placed. There the chart's
 /// derivatives are all rounding a hundred-millionth of a face off, a level said it covered faces it had never looked
@@ -475,24 +500,13 @@ fn right_by_corners<const N: usize>(
             }
             for (d, how, mut level) in levels_cut {
                 let params = map.asked(|| level.face_params(map.rule, &chart, &map.faces, &exact)).unwrap();
-                let (rule, frames, tiles) = (map.rule, &map.faces.frames, &level.tiles);
-                let (small, grow) = (rule.shrink_float(d, 0), rule.q_grow(d));
+                let (frames, tiles) = (&map.faces.frames, &level.tiles);
+                let small = map.rule.shrink_float(d, 0);
                 most = most.max(tiles.len());
                 let mut held = Vec::new();
                 for (g, at, place, apart) in points.iter().filter(|point| point.3 < level.window * (1.0 - 1e-6)) {
                     asked += 1;
-                    let on = level.roots.get(&(*g as i64)).and_then(|root| {
-                        let p = place_from_root(rule, at, &root.tau, &grow);
-                        let row = (0..tiles.len()).filter(|&r| tiles.face[r] == *g as i64).find(|&r| {
-                            let kind = tiles.kind[r] as usize;
-                            let turn = rule.orient[tiles.rot[r] as usize][tiles.mirror[r] as usize];
-                            let [x, y] = rule.middles[kind];
-                            let middle = [0, 1].map(|a| level.rel[r][a] + turn[a][0] * x + turn[a][1] * y);
-                            (p[0] - middle[0]).hypot(p[1] - middle[1]) <= rule.radii[kind] * (1.0 + 1e-3)
-                        })?;
-                        Some((row, p))
-                    });
-                    let Some((r, p)) = on else {
+                    let Some((r, p)) = tile_at(map, &level, *g, at) else {
                         panic!("{what}, level {d}{how}: a hole {apart} off, the window {}", level.window);
                     };
                     held.push((r, frames.uv_float(*g, p[0], p[1]), place, apart));
@@ -544,6 +558,7 @@ fn a_level_of_every_face_is_trimmed_by_the_faces_near_alone() {
             let (map, chart) = (&map, map.chart());
             let of = map_of(map, &chart);
             let within = In { text: "here", levels, rho: map.rho };
+            let here = Here { text: "here", world: &world, levels };
             let place = map.asked(|| eternal_return_engine::keep::World::of(&world, &chart, levels)).unwrap();
             let side = map.rho * (halvings as f64).exp2() * map.corner_edges[map.mesh.face_corners(face)[0]];
             for window in [30.0, 0.1 * side] {
@@ -551,7 +566,7 @@ fn a_level_of_every_face_is_trimmed_by_the_faces_near_alone() {
                 let trimmed = |faces: &[i64], asks: &mut usize| {
                     let level = Kept::zero(map.rule, &within, under.foot, &map.faces.tiles, faces, true);
                     let mut level = level.unwrap();
-                    let seen = map.asked(|| centers_for(&of, &place, &under, under.foot, window)).unwrap().seen;
+                    let seen = map.asked(|| centers_for(&of, &here, &place, &under, under.foot, window)).unwrap().seen;
                     map.asked(|| {
                         *asks += 1;
                         assert!(*asks < 200, "{what}: the chart was asked for {asks} things");
@@ -637,26 +652,21 @@ fn shapes(map: &SubMap) -> Vec<usize> {
     of
 }
 
-/// Where the smooth monkey's eye comes through its head the levels have both shapes' tiles, shallow: the discs go over
-/// the faces from side to side, and never get from one to the other
-#[test]
-fn where_two_shapes_cross_both_stay() {
-    let mut map = sub_map("monkey_penrose");
-    let shapes = shapes(&map);
+/// A place on each of the mesh's shapes but the first where it crosses another: a point of each of the two (its face,
+/// u, v), the same place to a float's digits
+fn crossings(map: &SubMap, shapes: &[usize]) -> Vec<[(usize, f64, f64); 2]> {
     // The nearest two points of the two shapes on a grid over each face, then the two moved together
     let grid: Vec<(usize, f64, f64)> = (0..map.mesh.len())
         .flat_map(|f| (0..16).map(move |k| (f, 0.125 + 0.25 * (k % 4) as f64, 0.125 + 0.25 * (k / 4) as f64)))
         .collect();
-    let at = |map: &SubMap, places: &[(usize, f64, f64)]| -> Vec<V3> {
+    let at = |places: &[(usize, f64, f64)]| -> Vec<V3> {
         let faces: Vec<i64> = places.iter().map(|p| p.0 as i64).collect();
         let (u, v): (Vec<f64>, Vec<f64>) = places.iter().map(|p| (p.1, p.2)).unzip();
         map.asked(|| map.chart().points_deep(&faces, &u, &v)).unwrap()
     };
-    let points = at(&map, &grid);
+    let points = at(&grid);
     let apart = |a: V3, b: V3| norm([0, 1, 2].map(|k| a[k] - b[k]));
-    let mut seed = 0x2545_f491_4f6c_dd1du64;
-    let mut counts = Counts::default();
-    let mut crossed = 0;
+    let mut found = Vec::new();
     for shape in (0..shapes.len()).filter(|&f| f > 0 && shapes[f] == f) {
         let (own, others): (Vec<usize>, Vec<usize>) = (0..grid.len()).partition(|&k| shapes[grid[k].0] == shape);
         let (_, a, b) = own
@@ -668,7 +678,7 @@ fn where_two_shapes_cross_both_stay() {
         let (mut a, mut b) = (grid[a], grid[b]);
         for _ in 0..20 {
             // (Newton's way: the least step of the four parameters that closes the gap by the two planes)
-            let points = at(&map, &[a, b]);
+            let points = at(&[a, b]);
             let gap: V3 = std::array::from_fn(|k| points[1][k] - points[0][k]);
             let (faces, us, vs) = ([a.0 as i64, b.0 as i64], [a.1, b.1], [a.2, b.2]);
             let d = map.asked(|| map.chart().derivatives(&faces, &us, &vs)).unwrap();
@@ -682,8 +692,24 @@ fn where_two_shapes_cross_both_stay() {
             a = (a.0, (a.1 + step[0]).clamp(0.0, 1.0), (a.2 + step[1]).clamp(0.0, 1.0));
             b = (b.0, (b.1 + step[2]).clamp(0.0, 1.0), (b.2 + step[3]).clamp(0.0, 1.0));
         }
-        let gap = apart(at(&map, &[a])[0], at(&map, &[b])[0]);
+        let gap = apart(at(&[a])[0], at(&[b])[0]);
         assert!(gap < 1e-9, "shape {shape}: {a:?} and {b:?} are {gap} apart");
+        found.push([a, b]);
+    }
+    found
+}
+
+/// Where the smooth monkey's eye comes through its head the levels have both shapes' tiles, shallow: the discs go over
+/// the faces from side to side, and never get from one to the other
+#[test]
+fn where_two_shapes_cross_both_stay() {
+    let mut map = sub_map("monkey_penrose");
+    let shapes = shapes(&map);
+    let mut seed = 0x2545_f491_4f6c_dd1du64;
+    let mut counts = Counts::default();
+    let mut crossed = 0;
+    for [a, _] in crossings(&map, &shapes) {
+        let shape = shapes[a.0];
         for halvings in [12, 17, 22] {
             for level in cut_both(&mut map, a, halvings, &mut seed, &mut counts).values() {
                 let own = level.tiles.face.iter().filter(|&&f| shapes[f as usize] == shape).count();
@@ -697,4 +723,100 @@ fn where_two_shapes_cross_both_stay() {
         }
     }
     println!("where two shapes cross: {counts:?}, {crossed} levels");
+}
+
+/// Such a place told to a world's own step (the world `halvings` deep, the vertex fix on): on from the last place to
+/// where the two shapes' planes there cross, in worlds each some way finer than the one before
+fn crossing(map: &SubMap, [a, b]: [(usize, f64, f64); 2], halvings: usize) -> (usize, [IBig; 2]) {
+    let chart = map.chart();
+    let mut depth = halvings.min(26);
+    let mut face = a.0;
+    let mut point = [a.1, a.2].map(|x| steps(x, 1.0 - x, depth));
+    loop {
+        for _ in 0..8 {
+            let [i, j] = point.clone();
+            let world = World::new(IBig::ONE << depth, map.rho, face, i, j);
+            let own = map.asked(|| below(&map.mesh, &chart, &map.search, &world, [0.0; 3], None)).unwrap();
+            let all = map.asked(|| elsewhere(&map.mesh, &chart, &map.search, &world, [0.0; 3], 1e300, face));
+            let other = all.unwrap().into_iter().find(|there| map.mesh.part_of(there.at.face) == map.mesh.part_of(b.0));
+            let other = other.expect("the other shape").at;
+            let (n, m) = (own.normal.unwrap(), other.normal.unwrap());
+            let along = dot(n, m);
+            let far = dot(m, other.foot.map(|x| map.rho * x)) / (1.0 - along * along);
+            let to = [0, 1, 2].map(|k| far * (m[k] - along * n[k]));
+            let next = map.asked(|| below(&map.mesh, &chart, &map.search, &world, to, None)).unwrap();
+            let whole = |x: f64| IBig::try_from(x.round()).unwrap();
+            face = next.face;
+            point = [next.base.0 + whole(next.d[0]), next.base.1 + whole(next.d[1])];
+            if norm(to) < map.rho {
+                break;
+            }
+        }
+        if depth == halvings {
+            return (face, point);
+        }
+        let finer = (depth + 40).min(halvings);
+        point = point.map(|x| x << (finer - depth));
+        depth = finer;
+    }
+}
+
+/// ... and however deep, where a place is told exactly: each level has tiles of both, and holds every point of the other
+/// shape's surface in the window it says it covers. From 24 halvings down a level's faces were those the point below
+/// leads to over the sides, never the other shape's: where an eye meets the head one of the two was bare (25 December
+/// 2026)
+#[test]
+fn where_two_shapes_cross_both_stay_however_deep() {
+    let mut map = sub_map("monkey_penrose");
+    let shapes = shapes(&map);
+    let mut seed = 0x9216_d5d9_8979_fb1bu64;
+    let mut asked = 0;
+    let places = crossings(&map, &shapes);
+    assert_eq!(places.len(), 2, "the two eyes");
+    // (a level's cut from the one above, all the way down: the deepest at one of the eyes)
+    let deep = [26, 40, 60, 120].into_iter().flat_map(|halvings| places.iter().map(move |place| (place, halvings)));
+    for (place, halvings) in deep.chain([(&places[0], 300), (&places[1], 1060)]) {
+        map.smooth.as_mut().unwrap().chart.vertex_fix = true;
+        let (face, point) = crossing(&map, *place, halvings);
+        let Over { world, levels, under, cuts } = over_point(&mut map, face, point, halvings, None, &mut seed);
+        let map = &map;
+        let chart = map.chart();
+        let other =
+            map.asked(|| elsewhere(&map.mesh, &chart, &map.search, &world, under.foot, 60.0, under.face)).unwrap();
+        assert_eq!(other.len(), 1, "face {face}, {halvings} halvings: the other shape comes by");
+        let (off, other) = (other[0].off, &other[0].at);
+        let parts = [under.face, other.face].map(|f| map.mesh.part_of(f));
+        assert!(off < 20.0 && parts[0] != parts[1], "{off} off");
+        let (here, of) = (Here { text: "here", world: &world, levels }, map_of(map, &chart));
+        // Points of the other shape round the one nearest the drone, near and far
+        let points: Vec<(usize, Center, f64)> = (0..50)
+            .filter_map(|_| {
+                let out = 10f64.powf(6.0 * rolled(&mut seed));
+                let [i, j] = [&other.base.0, &other.base.1]
+                    .map(|x| x + IBig::try_from((out * (2.0 * rolled(&mut seed) - 1.0)).round()).unwrap());
+                let inside = |x: &IBig| *x >= IBig::ZERO && *x <= world.n;
+                (inside(&i) && inside(&j)).then_some(())?;
+                let place = map.asked(|| world.offset(&chart, other.face, &i, &j)).unwrap();
+                let apart = norm([0, 1, 2].map(|k| map.rho * place[k] - under.foot[k]));
+                let [u, v] = [i, j].map(|x| RBig::from(x) / RBig::from(world.n.clone()));
+                let (x, y) = map.faces.ideal_exact(other.face, &u, &v).unwrap();
+                Some((other.face, Center { x, y, extra: 0.0 }, apart))
+            })
+            .collect();
+        for (d, level) in cut(map, &of, &here, &under, &cuts) {
+            let what = format!("face {face}, {halvings} halvings, level {d}");
+            let on = |part: usize| level.tiles.face.iter().any(|&f| map.mesh.part_of(f as usize) == part);
+            assert!(on(parts[0]) && on(parts[1]), "{what}: one shape's tiles");
+            for (g, at, apart) in points.iter().filter(|point| point.2 < level.window * (1.0 - 1e-6)) {
+                asked += 1;
+                assert!(
+                    tile_at(map, &level, *g, at).is_some(),
+                    "{what}: a hole {apart} off, the window {}",
+                    level.window
+                );
+            }
+        }
+    }
+    println!("where two shapes cross, deep: {asked} points in windows");
+    assert!(asked > 1000);
 }

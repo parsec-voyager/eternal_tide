@@ -7,8 +7,10 @@ use dashu::integer::IBig;
 use dashu::rational::RBig;
 use eternal_return_engine::below::World;
 use eternal_return_engine::chart::{Chart, V3};
-use eternal_return_engine::smooth::{Need, Smooth, Stop};
+use eternal_return_engine::smooth::{Giver, Need, Smooth, Stop};
 use eternal_return_engine::supply::Supplier;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 type Mesh = (Vec<V3>, Vec<Vec<usize>>);
 
@@ -65,38 +67,29 @@ fn bodies() -> Vec<(String, Mesh)> {
         .collect()
 }
 
-/// A chart given what it asks for, and the furthest down a face's exact tree it asked
-struct Asked {
-    chart: Smooth,
-    supplier: Supplier,
-    deepest: usize,
+/// Gives a chart what it asks for, and keeps the furthest down a face's exact tree it asked
+#[derive(Debug)]
+struct Gives {
+    supplier: Mutex<Supplier>,
+    deepest: AtomicUsize,
 }
 
-impl Asked {
-    fn new((points, faces): Mesh, vertex_fix: bool) -> Asked {
-        let supplier = Supplier::new(points, faces).unwrap();
-        let mut chart = supplier.chart().unwrap();
-        chart.vertex_fix = vertex_fix;
-        Asked { chart, supplier, deepest: 0 }
-    }
-
-    fn ask<T>(&mut self, ask: impl Fn(&Smooth) -> Result<T, Stop>) -> T {
-        loop {
-            match ask(&self.chart) {
-                Ok(found) => return found,
-                Err(Stop::Need(need)) => {
-                    let depth = match &need {
-                        Need::Node(_, path) => path.len(),
-                        Need::Nodes(nodes) => nodes.iter().map(|(_, path)| path.len()).max().unwrap(),
-                        _ => 0,
-                    };
-                    self.deepest = self.deepest.max(depth);
-                    self.supplier.give(&self.chart, &need).unwrap();
-                }
-                Err(stop) => panic!("{stop:?}"),
-            }
+impl Giver for Gives {
+    fn give(&self, chart: &Smooth, need: Need) -> Result<(), Stop> {
+        if let Need::Node(_, path) = &need {
+            self.deepest.fetch_max(path.len(), Ordering::Relaxed);
         }
+        self.supplier.lock().unwrap().give(chart, &need)
     }
+}
+
+fn chart((points, faces): Mesh, vertex_fix: bool) -> (Smooth, Arc<Gives>) {
+    let supplier = Supplier::new(points, faces).unwrap();
+    let mut chart = supplier.chart().unwrap();
+    let gives = Arc::new(Gives { supplier: Mutex::new(supplier), deepest: AtomicUsize::new(0) });
+    chart.vertex_fix = vertex_fix;
+    chart.giver = Some(gives.clone());
+    (chart, gives)
 }
 
 fn dice(seed: u64) -> impl FnMut() -> f64 {
@@ -123,7 +116,7 @@ fn steps_by_a_corner_are_the_exact_ones() {
     let mut roll = dice(5);
     let mut worst = 0.0f64;
     for (name, mesh) in bodies() {
-        let (mut rings, mut walks) = (Asked::new(mesh.clone(), true), Asked::new(mesh, false));
+        let ((rings, _), (walks, _)) = (chart(mesh.clone(), true), chart(mesh, false));
         for round in 0..12 {
             // At the corner, some steps off it, and up to 2^40 of them off it
             let levels = 50 + (90.0 * roll()) as usize;
@@ -137,8 +130,7 @@ fn steps_by_a_corner_are_the_exact_ones() {
                 gi.push(if round % 3 == 2 { 0.1 * roll() - side } else { (2.0 * roll() - 1.0) * reach });
                 gj.push((2.0 * roll() - 1.0) * reach);
             }
-            let got = rings.ask(|chart| chart.offsets(0, &u, &v, &h, &gi, &gj));
-            let want = walks.ask(|chart| chart.offsets(0, &u, &v, &h, &gi, &gj));
+            let [got, want] = [&rings, &walks].map(|chart| chart.offsets(0, &u, &v, &h, &gi, &gj).unwrap());
             for (k, (a, b)) in got.iter().zip(&want).enumerate() {
                 let off = length([0, 1, 2].map(|x| a[x] - b[x])) / length(*b);
                 worst = worst.max(off);
@@ -165,7 +157,7 @@ fn offsets_by_a_corner_are_the_exact_ones() {
     let mut worst = 0.0f64;
     for (name, mesh) in bodies() {
         let faces: Vec<usize> = (0..mesh.1.len()).filter(|&f| mesh.1[f][0] == 0).collect();
-        let (mut rings, mut walks) = (Asked::new(mesh.clone(), true), Asked::new(mesh, false));
+        let ((rings, _), (walks, _)) = (chart(mesh.clone(), true), chart(mesh, false));
         for round in 0..9 {
             let levels = 70 + (70.0 * roll()) as usize;
             let n = IBig::ONE << levels;
@@ -178,10 +170,10 @@ fn offsets_by_a_corner_are_the_exact_ones() {
                 let f = faces[(roll() * faces.len() as f64) as usize];
                 let (reach, turn) = ((roll() * 45.0).exp2(), roll());
                 let (i, j) = (lattice(reach * turn), lattice(reach * (1.0 - turn)));
-                let got = rings.ask(|chart| world.offset_at(&Chart::Smooth(chart), f, &i, &j, &n));
+                let got = world.offset_at(&Chart::Smooth(&rings), f, &i, &j, &n).unwrap();
                 // (a world of its own: the first's keeps what it was told)
                 let apart = World::new(n.clone(), 1.0, faces[0], world.u.clone(), world.v.clone());
-                let want = walks.ask(|chart| apart.offset_at(&Chart::Smooth(chart), f, &i, &j, &n));
+                let want = apart.offset_at(&Chart::Smooth(&walks), f, &i, &j, &n).unwrap();
                 let off = length([0, 1, 2].map(|x| got[x] - want[x])) / length(want).max(f64::MIN_POSITIVE);
                 worst = worst.max(off);
                 assert!(off < 1e-9, "{name}, {levels} halvings, {far} off: ({i}, {j}) of face {f} is {off} off");
@@ -198,18 +190,19 @@ fn a_corner_is_no_deeper_for_a_drone_far_down() {
     let levels = 600;
     let n = IBig::ONE << levels;
     for (name, mesh) in bodies() {
-        let mut rings = Asked::new(mesh, true);
+        let (rings, gives) = chart(mesh, true);
         let tiles: Vec<f64> = (0..20).map(|k| k as f64).collect();
         for far in [0.0, 5.0] {
             let (u, v, h) = by_corner(levels, far, 0.4);
-            rings.ask(|chart| chart.offsets(0, &u, &v, &h, &tiles, &tiles));
+            rings.offsets(0, &u, &v, &h, &tiles, &tiles).unwrap();
         }
         let world = World::new(n.clone(), 1.0, 0, IBig::ZERO, IBig::ZERO);
         for at in (0..levels).step_by(7) {
             let cell = IBig::ONE << at;
-            rings.ask(|chart| world.offset_at(&Chart::Smooth(chart), 0, &cell, &cell, &n));
+            world.offset_at(&Chart::Smooth(&rings), 0, &cell, &cell, &n).unwrap();
         }
         // (twelve triangles' settle last)
-        assert!(rings.deepest < 260, "{name}: asked {} splits down", rings.deepest);
+        let deepest = gives.deepest.load(Ordering::Relaxed);
+        assert!(deepest < 260, "{name}: asked {deepest} splits down");
     }
 }

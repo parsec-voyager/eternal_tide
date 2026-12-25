@@ -3,8 +3,10 @@
 # minutes and no flight log kept what the app holds (14 December 2026) while the pilot's flights run 10 to 20. The map
 # dived and climbed back again and again for that long (tests/xr_yoyo.gd, ROUNDS_A_MINUTE rounds a minute), its flight
 # log's memory, video memory, nodes and objects read by tools/flight_report.py: SOAK PASS, or FAIL where one is
-# GROWING (its last quarter's median a fifth over its first's), or where the yoyo saw long frames. The test's flight log
-# kept in <out>, never among the pilot's. The headset unlocked and held for quest (tools/quest_hold.sh).
+# GROWING (its last quarter's median a fifth over its first's), where the yoyo saw long frames, or where the flight
+# crashed or ended before its minutes were up. The test's flight log kept in <out>, never among the pilot's: a soak's
+# own, one from before is taken away first (tools/regress_verdicts.sh tries all this on a made-up game). The headset
+# unlocked and held for quest (tools/quest_hold.sh).
 #   tools/soak.sh /tmp/soak monkey_smooth 15
 #   tools/soak.sh /tmp/soak darb_torus_smooth_frames 15 quest
 setopt null_glob
@@ -14,6 +16,9 @@ map=${2:?the map}
 minutes=${3:?how many minutes}
 where=${4:-mac}
 mkdir -p $out
+# (a second soak in a folder was judged by the first's log, and one that crashed in its first minute passed: the review
+# of 25 December 2026)
+rm -f $out/*.jsonl $out/log.txt $out/all.txt
 A=~/Library/Android/sdk/platform-tools/adb
 P=org.eternaltide.flight
 # (a round, a dive 16 levels down and the climb back, is some 7 s on the Mac's smooth monkey)
@@ -23,6 +28,7 @@ if [[ $where == mac ]]; then
   user_dir="$HOME/Library/Application Support/Godot/app_userdata/Eternal Tide Drone Sim"
   before=("$user_dir"/flights/*)
   timeout $(( minutes * 60 + 300 )) $here/godot_test.sh $out --resolution 1280x720 -- --window $args > $out.run 2>&1
+  code=$?
   for flight in "$user_dir"/flights/*; do
     (( ${before[(Ie)$flight]} )) || mv "$flight" $out/
   done
@@ -40,10 +46,19 @@ else
   $A shell "run-as $P rm -rf files/test_profile_soak.json files/test_profile_soak.json.last files/test_profile_soak_thumbnails"
   $A shell am force-stop $P
   log=$out/all.txt
+  # (the headset's end is only in its log)
+  code=0
+  grep -qE 'Fatal signal|Program crashed with signal' $log && code=139
+fi
+# How it ended, where that's a fault: one still flying when its time is up (code 124) is a soak as it should be
+ended=
+if grep -q '^GODOT_TEST STUCK' $log; then ended="stuck, and killed"
+elif (( code == 70 || code > 128 )); then ended="a crash"
+elif (( code && code != 124 )); then ended="it ended with $code"
 fi
 flight=($out/*.jsonl)
 if (( ! $#flight )); then
-  print -r -- "soak $map: NO FLIGHT LOG FAIL"
+  print -r -- "soak $map: NO FLIGHT LOG FAIL${ended:+ ($ended)}"
   exit 1
 fi
 report=$(python3 $here/flight_report.py $flight[1])
@@ -67,7 +82,15 @@ verdict=PASS
 # (the yoyo's long frames fail it too, as the header says: its verdict was printed and not judged, the review of 18
 # December 2026)
 [[ $yoyo == "YOYO FAIL"* ]] && verdict=FAIL
+# (its own verdict says it did all its rounds, however fast; without it, it's to have flown its minutes)
+flown=$(grep -oE '^\{"s": ?[0-9.]+' $flight[1] | tail -n 1 | grep -oE '[0-9.]+$')
+flown=${${flown:-0}%.*}
+if [[ -n $ended ]] || { ! grep -qE 'YOYO (PASS|FAIL)' $log && (( flown < minutes * 60 )) }; then
+  verdict=FAIL
+  ended="${ended:-it ended by itself}, after $flown s of its $(( minutes * 60 ))"
+fi
 # (a hot headset's system holds the app to half its rate, long frames with it: the report's line said beside the
 # verdict, so a soak run after a battery isn't read as the app's own)
 hot=$(print -r -- $report | grep -m1 -oE "THE DISPLAY'S RATE CHANGED.*")
-print -r -- "soak $map $minutes min ($where): SOAK $verdict |${held#*:} | ${yoyo:-no yoyo verdict}${hot:+ | $hot}"
+print -r -- "soak $map $minutes min ($where): SOAK $verdict${ended:+ ($ended)} |${held#*:} | ${yoyo:-no yoyo verdict}${hot:+ | $hot}"
+[[ $verdict == PASS ]]

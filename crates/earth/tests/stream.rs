@@ -402,7 +402,7 @@ fn a_session_a_run() {
 }
 
 /// A root is a session its asker pays for: three maps in a row before the first one's root is in wait for that one, and one
-/// cut short isn't asked for twice at once
+/// cut short isn't asked for twice at once, nor one that can't be read every few seconds
 #[test]
 fn a_root_on_its_way_is_waited_for() {
     let folder = std::env::temp_dir().join(format!("eternal_return_earth_waited_{}", std::process::id()));
@@ -413,6 +413,14 @@ fn a_root_on_its_way_is_waited_for() {
     let limits = Limits { workers: 4, decoders: 2, in_flight: 8, memory: 100_000_000 };
     let high = ecef(FOCUS.0.to_radians(), FOCUS.1.to_radians(), 300_000.0);
     let down = view(high, times(up_and_height(high).0, -1.0), 16.0);
+    let fly = |tiles: &mut Tileset, seconds: f64| {
+        let started = Instant::now();
+        while started.elapsed().as_secs_f64() < seconds {
+            tiles.take_results(&mut || true, &mut |_, _| {});
+            tiles.selection(&down, 0.0, false);
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    };
     asked.lock().unwrap().root_waits = Duration::from_millis(400);
     for _ in 0..2 {
         let mut passed = Tileset::new(&root, None, limits, Form::default());
@@ -422,19 +430,36 @@ fn a_root_on_its_way_is_waited_for() {
     settle(&mut Tileset::new(&root, None, limits, Form::default()), &down, 0.0);
     assert_eq!(roots(), 1, "a session for each map passed through");
     // Cut short: asked for again only when its wait (2 s) is over
-    Loader::new(None, 0, 0, Form::default()).forget_session(&root);
+    let forget = || Loader::new(None, 0, 0, Form::default()).forget_session(&root);
+    forget();
     *asked.lock().unwrap() = Asked { root_cut: 1, ..Asked::default() };
     let mut cut = Tileset::new(&root, None, limits, Form::default());
-    let started = Instant::now();
-    while started.elapsed() < Duration::from_millis(1000) {
-        cut.take_results(&mut || true, &mut |_, _| {});
-        cut.selection(&down, 0.0, false);
-        std::thread::sleep(Duration::from_millis(20));
-    }
+    fly(&mut cut, 1.0);
     assert_eq!(roots(), 1, "a root cut short asked for twice at once ({:?})", cut.error_message);
     settle(&mut cut, &down, 0.0);
     assert_eq!(roots(), 2);
+    // Whole, and nothing that can be read: not asked for again after those 2 s
+    forget();
+    *asked.lock().unwrap() = Asked { root_unreadable: true, ..Asked::default() };
+    let mut unreadable = Tileset::new(&root, None, limits, Form::default());
+    fly(&mut unreadable, 3.0);
+    assert_eq!(roots(), 1, "a root that can't be read asked for again ({:?})", unreadable.error_message);
+    assert!(unreadable.error_message.is_some());
     std::fs::remove_dir_all(&folder).ok();
+}
+
+/// Google isn't asked for its tiles without a key. (Nor by this test: a loader with no fetchers asks nobody)
+#[test]
+fn nothing_asked_without_a_key() {
+    let limits = Limits { workers: 0, decoders: 0, in_flight: 8, memory: 100_000_000 };
+    let high = ecef(FOCUS.0.to_radians(), FOCUS.1.to_radians(), 300_000.0);
+    let down = view(high, times(up_and_height(high).0, -1.0), 16.0);
+    for (key, on_its_way) in [(None, 0), (Some("a-made-up-key"), 1)] {
+        let mut tiles = Tileset::new(GOOGLE, key.map(String::from), limits, Form::default());
+        tiles.selection(&down, 0.0, false);
+        assert_eq!(tiles.requests(), (0, on_its_way), "key: {key:?}");
+        assert_eq!(tiles.error_message.is_some(), key.is_none());
+    }
 }
 
 /// Google's own (a server here in its place): nothing asked for without a key, why it says no told, a root that can't be

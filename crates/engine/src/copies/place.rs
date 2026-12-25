@@ -8,7 +8,7 @@ use super::{columns, length, less, turned};
 use crate::chart::V3;
 use crate::mandelbrot::shifted;
 use crate::place::{Place as Point, Wide};
-use dashu::base::UnsignedAbs;
+use dashu::base::{BitTest, UnsignedAbs};
 use dashu::integer::IBig;
 use serde_json::Value;
 
@@ -16,6 +16,9 @@ use serde_json::Value;
 /// middle), and let go of past the second
 const HOLD: f64 = 1.0;
 const LET_GO: f64 = 1.25;
+/// How far off the piece that holds it a saved place in an endless map may be, and how big a map unit there (the piece's
+/// units, a power of two): past any flight's, and quickly gone up from
+const MOST_OFF: i64 = 1 << 10;
 /// Only copies whose ball is this many map units or more are gone into
 const LEAST: f64 = 1.0;
 
@@ -201,6 +204,13 @@ impl Place {
         let piece = Address::from_state(rules, state.get("piece").ok_or("piece: missing")?)?;
         let at = Point::from_state(state)?;
         let unit = at.unit;
-        Ok(Place { at: Point { unit: unit.over(piece.piece().size), ..at }, piece, unit })
+        let at = Point { unit: unit.over(piece.piece().size), ..at };
+        // (an endless map's drone is in the piece that holds it or close by: from farther off hold() would go up for ever)
+        let digits = at.center.iter().map(|x| x.bit_len() as i64).max().unwrap_or(0);
+        let off = (digits - at.bits).max(at.unit.exponent);
+        if rules.endless && off > MOST_OFF {
+            return Err(format!("2^{off} off the piece that holds it"));
+        }
+        Ok(Place { at, piece, unit })
     }
 }

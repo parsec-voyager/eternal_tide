@@ -1,12 +1,13 @@
 extends Node
 ## The headset's screen HUD drawn on the desktop from a made-up flight (main.gd --test=res://tests/xr_hud_stub.gd, in a
 ## window; OUT=<folder> in the environment): every thing it can show at once (the ring, crosshairs, gimbals with their
-## values and deadzones, the readouts, the top left's text, a map's credit line after Google's logo), with the sticks at
-## --sticks (four numbers, default 0.3,-0.5,0.8,-0.2), saved as <OUT>/screen_whole.png (to look at, and to hold against
-## another version's). And when it's drawn: once, not again while nothing changes, at once when a stick moves, and for a
-## changed text alone only after xr_screen.gd's TEXT_EVERY. Then a text as long as the Engine Stats in a dive: laid out a
-## piece a frame, the last one shown till it's whole, the picture then the same as laid out at once (screen_long.png); and
-## with its numbers changing every frame, how often a second the picture takes them.
+## values and deadzones, the readouts, the top left's text, a map's credit line after Google's logo, what keeps the game
+## from flying), with the sticks at --sticks (four numbers, default 0.3,-0.5,0.8,-0.2), saved as <OUT>/screen_whole.png
+## (to look at, and to hold against another version's). And when it's drawn: once, not again while nothing changes, at
+## once when a stick moves, and for a changed text alone only after xr_screen.gd's TEXT_EVERY. Then a text as long as
+## the Engine Stats in a dive: laid out a piece a frame, the last one shown till it's whole, the picture then the same
+## as laid out at once (screen_long.png); and with its numbers changing every frame, how often a second the picture
+## takes them.
 
 
 const Main := preload("res://main.gd")
@@ -32,8 +33,14 @@ class StubHud extends Node:
 	var show_fps := false
 
 
+class StubNotice extends Node:
+	func now() -> Array:
+		return ["No radio connected", "Connect it, or press the menu button to fly with something else.", ""]
+
+
 class StubMain extends Node:
 	var map: Node
+	var notice := StubNotice.new()
 	var camera: Node3D
 	var hud: Node
 	var readout: Label
@@ -146,7 +153,8 @@ func run() -> void:
 		first, same, moved, soon, later, "PASS" if [first, same, moved, soon, later] == [1, 0, 1, 0, 1] else "FAIL"])
 	xr.sticks[0] -= 0.1
 	main.map.told = "Altitude: 12.3 m"
-	await get_tree().create_timer(xr.Screen.TEXT_EVERY).timeout
+	while not xr.screen_canvas.due():
+		await get_tree().process_frame
 	xr.draw_hud()
 	var picture: Image = await picture_of(view)
 	picture.convert(Image.FORMAT_RGBA8)
@@ -160,7 +168,10 @@ func run() -> void:
 	var partway: Image
 	for k in [1, 2, 1]:
 		main.readout.text = long_text(k)
-		await get_tree().create_timer(xr.Screen.TEXT_EVERY).timeout
+		# (a timer's wait can be over early, the slow frame before it counted too: the second text was never laid out then,
+		# and the test failed on GitHub's Mac, 25 December 2026)
+		while not screen.due():
+			await get_tree().process_frame
 		screen.takes = INF if pictures.size() < 2 else 1.0
 		xr.draw_hud()
 		frames.append(1)

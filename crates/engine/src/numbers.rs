@@ -92,6 +92,19 @@ pub fn divided(a: &IBig, b: &IBig) -> (f64, f64) {
     (near, rest)
 }
 
+/// What a triangle's point (u, v) is past its floats `uv`, each as a float (`rest`: [`divided`]'s), such that it's as far
+/// inside the triangle's last side as it is, `gap` = 1 - u - v: past some 105 halvings the two's own rounding is more
+/// than a level's step, and a point on that side came out millions of its cells past it. Where that rounding matters the
+/// point is told from the nearer end of the side, moved along it by less than its floats are.
+pub fn rest_inside(uv: [f64; 2], rest: [f64; 2], gap: f64) -> [f64; 2] {
+    if !(gap >= 0.0 && gap < f64::EPSILON * (rest[0].abs() + rest[1].abs())) {
+        return rest;
+    }
+    // (1 less the bigger, and that less the smaller, are floats: no rounding)
+    let side = |small: f64, big: f64| (1.0 - big) - small;
+    if uv[0] < uv[1] { [-gap, side(uv[0], uv[1])] } else { [side(uv[1], uv[0]), -gap] }
+}
+
 /// `a / b` as the nearest float (ties to even), whatever the sizes: infinity past a float's range, 0 under it. NaN
 /// for `b` = 0.
 pub fn quotient(a: &IBig, b: &IBig) -> f64 {
@@ -703,6 +716,47 @@ pub fn numpy_sum(values: &[f64]) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// rest_inside(): the two floats of u and of v come to 1 less the gap exactly, 30 to 1,000 halvings down, on a
+    /// triangle's last side and up to a thousand cells off it, by its ends too; and neither u nor v is moved by more
+    /// than its own floats' last digit
+    #[test]
+    fn a_point_by_a_triangles_last_side_stays_inside() {
+        let mut seed = 7u64;
+        let mut next = |below: u64| {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 30) % below
+        };
+        let (mut past, mut told) = (0, 0);
+        for _ in 0..4000 {
+            let bits = 30 + next(970) as usize;
+            let n = IBig::ONE << bits;
+            let gap = IBig::from(if next(2) == 0 { 0 } else { next(1000) });
+            // (up to all the way to the corner)
+            let digits = (0..34).fold(IBig::ZERO, |sum, _| (sum << 30) + IBig::from(next(1 << 30)));
+            let near = digits >> (1020 - bits + next(bits as u64) as usize);
+            let far = &n - &near - &gap;
+            if far < IBig::ZERO {
+                continue;
+            }
+            let point = if next(2) == 0 { [near, far] } else { [far, near] };
+            let told_by = |x: f64| -> RBig { crate::smooth::of_float(x).unwrap() };
+            let [(u, past_u), (v, past_v)] = [divided(&point[0], &n), divided(&point[1], &n)];
+            let sum = |rest: [f64; 2]| told_by(u) + told_by(v) + told_by(rest[0]) + told_by(rest[1]);
+            let (one, gap) = (RBig::from(IBig::ONE), quotient(&gap, &n));
+            past += usize::from(sum([past_u, past_v]) > one);
+            let rest = rest_inside([u, v], [past_u, past_v], gap);
+            if rest != [past_u, past_v] {
+                told += 1;
+                assert!(sum(rest) == one - told_by(gap), "2^{bits}: {point:?}");
+            }
+            assert!(sum(rest) <= RBig::from(IBig::ONE), "2^{bits}: {point:?} is past the side");
+            for (x, was, is) in [(u, past_u, rest[0]), (v, past_v, rest[1])] {
+                assert!((is - was).abs() <= f64::EPSILON * x, "2^{bits}: {point:?} moved from {was} to {is}");
+            }
+        }
+        assert!(past > 200 && told > 1000, "{past} of them past the side by their floats, {told} told again");
+    }
 
     /// Q5::times_less() against Q5's own mul() and sub() and float(): the same float, bit for bit, for fractions of every
     /// size (the point below as a face sees it, LAMBDA^d of every sign and depth, a root's place): 800 of them

@@ -62,7 +62,7 @@ use eternal_return_engine::cell_floor::{self, BuildAsk, Finished, Ticked};
 use eternal_return_engine::chart::{Chart, V3};
 use eternal_return_engine::levels::{Here, Levels};
 use eternal_return_engine::motion::Motion;
-use eternal_return_engine::settle::Action;
+use eternal_return_engine::settle::{self, Action};
 use eternal_return_engine::sub_tick::{SubFloor, SubMap};
 use eternal_return_engine::tick;
 use godot::classes::mesh::{ArrayType, PrimitiveType};
@@ -94,6 +94,10 @@ unsafe impl ExtensionLibrary for EternalReturn {
             let_go_shaders();
             frames::let_go_solids();
             threads::wait_for_all();
+        }
+        // A test flight's last word (tools/godot_test.sh): a Mac's `open` doesn't say how the app it opened ended
+        if stage == InitStage::Core && std::env::args().any(|a| a.starts_with("--out=")) {
+            println!("ErTest: closed");
         }
     }
 
@@ -168,6 +172,13 @@ pub(crate) const PIECE_PX: f64 = 36.0;
 const LOW: f64 = 4.0;
 /// A tick dives at most this many levels at once (a height of nothing, or not a number, would be endless)
 const MOST_DIVES: i64 = 64;
+/// The farthest below its own world a follower is taken to one at once, in levels (follow_state()): minutes of the
+/// fastest dives, where a pilot's next state is a level or so on. There from nothing, a flat map as deep as this takes
+/// under a minute's work and 3 GB, and a smooth one, whose places are walks of all the levels, two minutes and 1.5 GB
+/// (the cloud, 25 December 2026); without an end, one packet from anyone on the pilot's network hung the spectator, or
+/// took all of its memory
+const MOST_LEVELS: i64 = 1 << 14;
+const MOST_LEVELS_SMOOTH: i64 = 1 << 11;
 
 /// How many levels a dive takes the world down for a height (map units) under LOW: as many as bring it back over LOW,
 /// one if it's within k of it. A fast dive shrinks the drone more than k times a tick (auto scale up to twice a step),
@@ -450,7 +461,7 @@ impl INode3D for ErSurfaceMap {
         let map = match reloaded::taken_ahead(&path).unwrap_or_else(|| Map::load(&path)) {
             Ok(map) => Arc::new(map),
             Err(error) => {
-                godot_error!("ErSurfaceMap: {error}");
+                drone::refused(&mut self.base_mut(), "ErSurfaceMap", &error);
                 return;
             }
         };
@@ -1013,7 +1024,7 @@ impl ErSurfaceMap {
                     godot_print!("ErSurfaceMap: the smooth chart ready in {:.2} s", began.elapsed().as_secs_f64())
                 }
                 Err(error) => {
-                    godot_error!("ErSurfaceMap: {error}");
+                    drone::refused(&mut self.base_mut(), "ErSurfaceMap", &error);
                     self.map = None;
                 }
             }
@@ -1270,6 +1281,14 @@ impl ErSurfaceMap {
         if map.rule_floor.is_none() && !map.outlined.is_empty() && patches_on() {
             let sight = s.window * self.drone.features.clip_end;
             let full = (s.radius * self.detail).ceil().max(2.0);
+            let ahead: Vec<i64> = decided
+                .actions
+                .iter()
+                .filter_map(|action| match action {
+                    Action::Ask { d, shown, .. } if *shown <= 0.0 => Some(*d),
+                    _ => None,
+                })
+                .collect();
             let decided_here = self.patches.decide(
                 &map,
                 &chart,
@@ -1281,6 +1300,7 @@ impl ErSurfaceMap {
                 self.height,
                 nearest,
                 &decided.wanted,
+                &ahead,
             );
             (patch_levels, near_levels, left_why, unbuilt, faces_near) = (
                 decided_here.patch_levels,
@@ -1365,6 +1385,28 @@ impl ErSurfaceMap {
         }
         self.part(7, part);
         let acting = std::time::Instant::now();
+        // (a level drawn as a patch, with room to spare, is not built; nor one finer than any wanted yet, asked ahead
+        // of a dive, while the finest wanted is such a patch: finer, it has the room too. It was built at every loop of
+        // a dive, 400,000 corners the smooth triangles monkey's, never drawn, and uploaded ahead of the coarse levels'
+        // builds, which landed 2 to 5 loops late behind it: the jumps early in its slow dive, 18 December 2026)
+        let finest = decided.wanted.iter().map(|w| w.0).max();
+        let patched = finest.is_some_and(|finest| unbuilt.contains(&finest));
+        let needless = |d: i64| unbuilt.contains(&d) || patched && finest.is_some_and(|finest| d > finest);
+        // (and what has a build already waits its turn while a level has none)
+        let waits = {
+            let asked: Vec<(i64, f64)> = decided
+                .actions
+                .iter()
+                .filter_map(|action| match action {
+                    Action::Ask { d, priority, .. } if !needless(*d) => Some((*d, *priority)),
+                    _ => None,
+                })
+                .collect();
+            let under_way: Vec<i64> = self.floor.floor.jobs.iter().map(|(d, _)| *d).collect();
+            let floor = &self.floor.floor;
+            let most = floor.renewals_at_a_time(&self.motion, WORKERS);
+            settle::renewals_held_back(&asked, &under_way, |d| floor.records.is_built(d), most)
+        };
         for action in &decided.actions {
             match action {
                 Action::Write { d, shown } => {
@@ -1378,13 +1420,7 @@ impl ErSurfaceMap {
                 }
                 Action::Recolor { d, shown } => self.set_shown(*d, *shown),
                 Action::Ask { d, priority, urgent, coarse, center, reach, .. } => {
-                    // (a level drawn as a patch, with room to spare, is not built; nor one finer than any wanted yet,
-                    // asked ahead of a dive, while the finest wanted is such a patch: finer, it has the room too. It
-                    // was built at every loop of a dive, 400,000 corners the smooth triangles monkey's, never drawn,
-                    // and uploaded ahead of the coarse levels' builds, which landed 2 to 5 loops late behind it: the
-                    // jumps early in its slow dive, 18 December 2026)
-                    let finest = decided.wanted.iter().map(|w| w.0).max();
-                    if unbuilt.contains(d) || finest.is_some_and(|finest| *d > finest && unbuilt.contains(&finest)) {
+                    if needless(*d) || waits.contains(d) {
                         continue;
                     }
                     let (Some(ask), Some(workers)) =
@@ -2143,6 +2179,11 @@ impl ErSurfaceMap {
         // before the drone was read, a state with a good world and a bad drone left the follower in the pilot's new
         // world with its drone where it was in the old one: the code review of 17 December 2026, every map's alike)
         let entering = if world != self.text {
+            let levels: i64 = world.split(' ').next().and_then(|n| n.parse().ok()).ok_or("no world's levels")?;
+            let most = if matches!(map.chart(), Chart::Smooth(_)) { MOST_LEVELS_SMOOTH } else { MOST_LEVELS };
+            if levels.saturating_sub(self.levels) > most {
+                return Err(format!("a world {levels} levels down, more than {most} below this one's {}", self.levels));
+            }
             Some(World::from_text(world, map.rho, map.k, &map.mesh).ok_or_else(|| format!("a world {world} unread"))?)
         } else {
             None

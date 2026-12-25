@@ -55,13 +55,13 @@ import numpy as np
 from eternal_return_core import _native
 
 from . import loops
+from . import map_objects
 from . import parts
 from . import sphere
 
 PROPERTY = "surface"
 STATE = "surface_state"
-SOURCE = "surface_source"
-FLOOR_KEY = "surface_floor_of"       # on the floor object: its map's object's name
+SOURCE = map_objects.SOURCE
 
 # The "surface" property's keys:
 # - rho: map units per unit of the mesh at n = 0 (the mesh's own size, times rho, is the object's at the top)
@@ -127,24 +127,24 @@ def surface_objects(scene):
     return [obj for obj in scene.objects if is_surface(obj)]
 
 
-_flown = {}          # map object name -> (what of it it was made from, the core's SurfaceMap)
+_flown = {}          # map object's session_uid -> (what of it it was made from, the core's SurfaceMap)
 
 
 def flown_of(obj):
     """The map as the engine flies it (the core's SurfaceMap), made the first time and when its mesh (another, or one
-    with other counts: an edited mesh is read again after a file loads, forget()), its lattice or its design changes.
-    ValueError for a map that can't be flown."""
+    with other counts: an edited mesh is read again after a file loads, map_objects.forget()), its lattice or its
+    design changes. ValueError for a map that can't be flown."""
     mesh = source_mesh(obj)
     settings, design = obj.get(PROPERTY), obj.get("surface_substitution")
     key = (mesh.name, len(mesh.vertices), len(mesh.polygons),
            *(settings.get(name) for name in ("chart", "factor", "rho", "rule")),
            *((design.get(name) for name in ("style", "half_width", "outline")) if design is not None else ()),
            obj.get(parts.PROPERTY) is not None)
-    kept = _flown.get(obj.name)
+    kept = _flown.get(obj.session_uid)
     if kept is None or kept[0] != key:
         from . import map_data
         try:
-            kept = _flown[obj.name] = (key, _native.SurfaceMap(json.dumps(map_data.surface_map(obj))))
+            kept = _flown[obj.session_uid] = (key, _native.SurfaceMap(json.dumps(map_data.surface_map(obj))))
         except ValueError as error:
             raise ValueError(f"{obj.name}: {error}") from None
     return kept[1]
@@ -319,7 +319,7 @@ def retop(obj, levels, clear=None):
         N *= k
         n += 1
     obj[STATE] = f"{n} 2 0 {I:x} {J:x}"
-    forget()
+    map_objects.forget()
     return obj[STATE]
 
 
@@ -330,26 +330,14 @@ def drone_clip_end():
 
 
 def floor_object(obj):
-    """The map's floor's object, made the first time: a plain mesh, a child of the map's object (parts.map_child()).
-    Kept once found (asked five times a tick, and a map's children are found by going through every object in the
-    file), while it's still there and still the map's floor."""
-    found = _floor_objects.get(obj.name)
-    try:
-        if found is not None and found.parent == obj and found.get(FLOOR_KEY) == obj.name:
-            return found
-    except ReferenceError:
-        pass
-    found = next((o for o in obj.children if o.get(FLOOR_KEY) == obj.name), None)
+    """The map's floor's object, made the first time: a plain mesh"""
+    found = next(iter(map_objects.children(obj, map_objects.FLOOR)), None)
     if found is None:
-        found = parts.map_child(obj, f"{obj.name}.floor", FLOOR_KEY)
+        found = map_objects.make(obj, f"{obj.name}.floor", map_objects.FLOOR)
         found.data.materials.append(parts.parts_material())
     # Built again as the drone flies, like the parts: no shadow (parts.no_shadow())
     parts.no_shadow(found)
-    _floor_objects[obj.name] = found
     return found
-
-
-_floor_objects = {}   # map object name -> its floor's object (floor_object())
 
 
 def settle(obj, camera_world, start=True):
@@ -361,43 +349,12 @@ def settle(obj, camera_world, start=True):
     clip_end = drone_clip_end() / float(np.linalg.norm(world_vector(obj, (1.0, 0.0, 0.0))))
     if clip_end <= 0.0:
         return
+    if start:
+        map_objects.repair(obj)
     from . import surface_substitution
     surface_substitution.settle(obj, map_point(obj, camera_world), clip_end, start)
 
 
-def forget(_dummy=None):
-    """Nothing known of the maps, nor of what's drawn of them (their design and their 3D parts' too): each is read and
-    built again at its next settle. After loading a file, another file's maps don't apply. After an undo or a redo the
-    file's objects are others than those drawn in, some of them gone: until 25 December 2026, after an undo that went
-    back past a flight, no flight started till another file was loaded."""
-    from . import surface_substitution
+def forget():
+    """Nothing known of the maps as the engine flies them (map_objects.forget())"""
     _flown.clear()
-    _floor_objects.clear()
-    surface_substitution.forget()
-    parts.forget()
-
-
-# What it's forgotten after, by Blender's handler lists
-FORGET_AFTER = ("load_post", "undo_post", "redo_post")
-
-
-def is_forget(handler):
-    """Whether it's this module's forget(), from before a reload too"""
-    return getattr(handler, "__name__", "") == "forget" and getattr(handler, "__module__", "") == __name__
-
-
-def register():
-    import bpy
-    handler = bpy.app.handlers.persistent(forget)
-    for name in FORGET_AFTER:
-        handlers = getattr(bpy.app.handlers, name)
-        if not any(map(is_forget, handlers)):
-            handlers.append(handler)
-
-
-def unregister():
-    import bpy
-    for name in FORGET_AFTER:
-        handlers = getattr(bpy.app.handlers, name)
-        for handler in filter(is_forget, list(handlers)):
-            handlers.remove(handler)

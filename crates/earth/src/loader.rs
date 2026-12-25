@@ -341,7 +341,8 @@ fn decode(shared: Arc<Shared>) {
                     continue;
                 }
                 Ok(records) => Ok(Loaded::Tileset(records, None)),
-                Err(message) => Err(Failed::here(message)),
+                // (a web server's came whole, or it wouldn't be here)
+                Err(message) => Err(Failed { status: is_web(&job.url).then_some(200), ..Failed::here(message) }),
             }
         } else {
             // (whatever a tile's bytes can do, a panic too, is a failure of that tile, not the end of this thread:

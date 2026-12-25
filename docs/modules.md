@@ -22,7 +22,8 @@ parent, `use super::*` in the child, `pub(super)` on what crosses).
 
 The floor's tick and decisions:
 - `tick.rs`: the floor's tick measured (where the drone is in the floor's levels, up to the giant levels' edge).
-- `settle.rs`: the tick's decisions in flight (which finished builds to write, which drawn levels to keep).
+- `settle.rs`: the tick's decisions in flight (which finished builds to write, which drawn levels to keep, which
+  levels to build ahead of a dive, which builds to hold back for a new level).
 - `records.rs`: each level drawn and each finished build still to write.
 - `frames.rs`: the 3D frames' builds due in a tick (which levels, how many cells, round where, at what priority).
 - `motion.rs`: the drone over its surface, smoothed, for building ahead of it.
@@ -37,7 +38,8 @@ The point below and the map's surface:
 - `smooth.rs`: a smooth chart's points in floats (subdivision limit surfaces); `smooth/exact.rs` (exactly),
   `smooth/steps.rs` (a lattice's steps on it), `smooth/nearest.rs` (a face's nearest point).
 - `subdivide.rs`: a few faces split by their scheme's rules, exactly. `supply.rs`, `supply_bounds.rs`: what a
-  smooth chart's trees ask for, and its faces' bounds, answered from the mesh itself.
+  smooth chart's trees ask for, and its faces' bounds, answered from the mesh itself. `weights.rs`: its points as
+  blends of others.
 - `threads.rs`: the threads started here that nobody waits for, for a host to see them end.
 - `numbers.rs`: exact numbers (for scales no float can hold) and their way back to floats.
 - `closest.rs`: the nearest point of a set of triangles, and the first a ray hits.
@@ -167,9 +169,9 @@ Its own README, AGENTS.md and docs say what's where; each module's opening comme
 
 `eternal_return_core._native`: `lib.rs`, with `py_flight.rs` (physics and rates), `py_features.rs`, `py_drone.rs` (the
 shared flight), `py_map.rs` (a surface map flown, `SurfaceMap`, and a sphere map's 3D frames, `SphereFrames`:
-`crates/surface`'s), `py_copies.rs` (a solid fractal made of copies of itself, `CopiesMap`), `py_mandelbrot.rs` (a
-Mandelbrot floor's place and reference orbit), `py_sphere.rs` (sphere maps' worlds, floors and planets), `py_earth.rs`
-(their 3D tiles) and `py_convert.rs`. The add-on hands over what a map is made of and, each tick, where the drone is;
+`crates/surface`'s), `py_copies.rs` (a solid fractal made of copies of itself, `CopiesMap`, and why the game wouldn't
+open such a map, `copies_problem`), `py_mandelbrot.rs` (a Mandelbrot floor's place and reference orbit), `py_sphere.rs`
+(sphere maps' worlds, floors and planets), `py_earth.rs` (their 3D tiles) and `py_convert.rs`. The add-on hands over what a map is made of and, each tick, where the drone is;
 what comes back is what changed of what's drawn, as the arrays Blender keeps. It has none of the math of its own.
 
 ## godot/ (the game's scripts)
@@ -190,6 +192,8 @@ what comes back is what changed of what's drawn, as the arrays Blender keeps. It
   (`ErSurfaceMap.gates()`, `frames/gates.rs`).
 - `earth_key.gd`: the player's own Google key for the Earth: which maps are locked without it, the menu's page for it, and
   what Google's no means; `key_by_wifi.gd`: that key from a phone to the headset. See [earth.md](earth.md).
+- `notice.gd`: what keeps the game from flying, said over the view: a map that can't be opened, a radio or gamepad that
+  isn't connected.
 - `sound.gd`: the wind and the Drone Sound (the panel's Sound tab), there only while one is on; `sounds/`: their loops,
   the wind made by `tools/make_wind.py`, the drone's by the add-on's `tools/make_sounds.py`.
 - `resolution.gd`: the view's resolution on a screen, lowered while the graphics card can't keep up (the panel's Auto

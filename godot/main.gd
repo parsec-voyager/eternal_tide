@@ -19,6 +19,7 @@ const Pads := preload("res://pads.gd")
 const Menu := preload("res://menu.gd")
 const Lesson := preload("res://lesson.gd")
 const EarthKey := preload("res://earth_key.gd")
+const Notice := preload("res://notice.gd")
 const Resolution := preload("res://resolution.gd")
 
 @export var map_path := "res://maps/torus_strapwork.json"
@@ -86,6 +87,8 @@ var resolution: Node
 var menu: CanvasLayer
 ## The first lesson while it's flown (lesson.gd), else null
 var lesson: CanvasLayer
+## What keeps the game from flying, said over the view (notice.gd)
+var notice: CanvasLayer
 ## The fog's distance times fog_scale (tests/fog_match.gd's: things deep in the fog from where the map starts)
 var fog_scale := 1.0
 ## The map drawn this many times its size about the camera: 1 / the drone's scale, so a drone meter is a drawn unit,
@@ -457,6 +460,9 @@ func _ready() -> void:
 	menu = Menu.new()
 	(xr.panel_view if xr != null else self).add_child(menu)
 	menu.start(self)
+	notice = Notice.new()
+	add_child(notice)
+	notice.start(self)
 	ui.menu_wanted.connect(menu_from_panel)
 	if opens and not follows():
 		menu.go_home()
@@ -655,8 +661,8 @@ func load_map(path: String) -> void:
 		map_path = path
 		reload.stamp = reload.stamp_of(path)
 		map = make_map(path)
-		# (and one held before it let go, if this one isn't held)
-		hold_load(map.has_method("first_surface_in"))
+		# (and one held before it let go, if this one isn't held: nor is one there's nothing of to wait for)
+		hold_load(map.has_method("first_surface_in") and map.problem() == "")
 	# (picked while the flight's paused, it's still made ready and drawn: it ticks through a pause till it's flown,
 	# _process())
 	map.process_mode = Node.PROCESS_MODE_ALWAYS
@@ -666,6 +672,9 @@ func load_map(path: String) -> void:
 	pictured = false
 	show_map()
 	fit_map(map)
+	# (over the view it's notice.gd that says so; the panel, where it may have been picked, covers that)
+	if map.problem() != "":
+		ui.message.text = "%s can't be opened: %s" % [path.get_file(), Notice.reason(map.problem(), path)]
 	start_flight_log()
 
 
@@ -1014,7 +1023,8 @@ func set_fog(name: String, value: Variant) -> void:
 	fog_set[name] = value
 
 
-## The view as the map's picture in the panel's Maps: drawn once without the panel, the HUD, the text and the lesson's words
+## The view as the map's picture in the panel's Maps: drawn once without the panel, the HUD, the text, the notice and the
+## lesson's words
 ## (not while the map's held over black as it loads, nor kept if another map was loaded before it was drawn). Read back
 ## and kept while the frames go on
 func take_thumbnail() -> void:
@@ -1032,7 +1042,7 @@ func take_thumbnail() -> void:
 		if of != loads:
 			picture = null
 	else:
-		var over := [ui.panel, hud, readout] + ([lesson] if lesson != null else [])
+		var over := [ui.panel, hud, readout, notice] + ([lesson] if lesson != null else [])
 		var shown := over.map(func(part: Node) -> bool: return part.visible)
 		for part in over:
 			part.visible = false
@@ -1146,10 +1156,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		ui.change("app", "text", not bool(ui.app("text")))
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and not busy() and lesson != null:
 		leave_lesson()
-	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and not busy() and camera.flies():
-		menu.open()
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and not busy() and menu.alone():
 		menu.open("following")
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and not busy() and not camera.spectator:
+		# (whatever flies, the free camera too: with the radio or the gamepad gone Esc only hid the mouse, and the menu,
+		# where another device is picked, couldn't be come to)
+		menu.open()
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and busy() and xr != null:
 		# (what's open is in a picture of its own for the headset, where the window's keys don't go)
 		menu_button()
@@ -1379,8 +1391,9 @@ func _process(delta: float) -> void:
 	if googles() and map.refused() in EarthKey.NO_USE:
 		earth_key.refused(map.refused())
 		return
-	# A map with no picture yet gets one of its view a few seconds in (not a headless run's: it draws nothing)
-	if load_hold < 0.0:
+	# A map with no picture yet gets one of its view a few seconds in (not a headless run's: it draws nothing; nor one
+	# that can't be opened, which is no world to open the app on next time either)
+	if load_hold < 0.0 and map.problem() == "":
 		since_load += delta
 	# (the world the app opens on next time, once it's been up long enough to say it can be; not while the first question
 	# waits for its answer: a profile kept says it has been asked)

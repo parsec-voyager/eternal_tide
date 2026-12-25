@@ -9,7 +9,8 @@ extends Node
 ##   glide: how far it goes on from there (m)
 ##   dive, along: seconds of each; fps
 ## Pictures <out>/f_00000.jpg and on; --only=<n>,<n>... just those (a look before the whole film), --first=<n>: from there
-## on (a film that was stopped).
+## on (a film that was stopped). (A map of Google's tiles has none here without --tiles=google, a session its owner pays
+## for.)
 
 const Args := preload("res://args.gd")
 const PATIENCE := 60.0

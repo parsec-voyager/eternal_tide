@@ -238,9 +238,9 @@ Next:
     - Its one big jump there (7.0%, loop 15) is the limit above: level 1's build of the dive's first moments, 12
       loops old, replaced by one 9 loops newer. Levels 0 to 2 come due in the dive's third tick, the one where the
       point below's speed gives a course that holds 3.3 times only (250 to 1024 a tick later), land outrun and are
-      drawn till their next builds. Not the near surface, swapped a frame later (by itself, 2 to 7 loops old, under
-      0.2% of the picture in 7 held moments in the cloud), nor the finest level's first frame, the frame after's too:
-      docs/testing.md on which of a pop's three lists is the picture's.
+      drawn till their next builds (why, and its mend: 25 December, below). Not the near surface, swapped a frame
+      later (by itself, 2 to 7 loops old, under 0.2% of the picture in 7 held moments in the cloud), nor the finest
+      level's first frame, the frame after's too: docs/testing.md on which of a pop's three lists is the picture's.
     - Tried for that limit and left out (the cloud, 22 December): a build under way let go for one asked now that
       would hold more than twice as many loops. Levels 0 to 2 were in place, held, at 2.3 to 2.5 s for 3.8 to 5.0,
       the builders 2.1 to 2.8 of 4 at work for 3.5; the held pictures no better (at 3.3 s, 6 a side by turns from
@@ -354,6 +354,35 @@ Next:
     another course, and they're built again); every build split perfectly between the four builders, 3.2 / 1.8, the
     best a split could do. At 4 times slow, for 7.7 / 1.8: a new level's build not called off as it's about to show,
     9.2 / 1.7; builds made to last 8 or 64 times lower, not 1,024, 9.2 / 3.8 and 9.3 / 3.0.
+  - Four faults found behind that, 25 December, and mended together (each alone took a tenth off at most: the builders
+    were as full of the others' builds):
+    - The point below goes from one part of the body to another as the drone comes down, a third of the drone's height
+      in a frame, and that was taken for the drone's speed: the builds made to last in the monkeys' first ticks were
+      made for a place 1.6 heights from where the dive came down, and made again half a second later. Such a frame
+      counts for the drone's own way along the surface (`motion.rs`, `JUMP`).
+    - A new level's first build was called off when the level after it became the finest, just before it showed, and
+      asked for all over again. It's kept; and a dive asks ahead for every level it comes to within a build's wait, not
+      for the next one alone (`settle.rs`, `ahead`). Kept alone it was no gain (24 December, above), nor here.
+    - The coarse levels, due again all in one tick, took three builders of four as the new levels came. While a level
+      has no build, only as many of the others are renewed at a time as the new ones leave builders free, by how fast
+      the dive comes to them and what a build costs (`renewals_held_back()`, `renewals_at_a_time()`): one at a time
+      at 4 times slow, three at the Mac's own speed. (Always one was as good slowed, and at the Mac's speed left level
+      2's old build to jump 2% where main's had 0.7%.)
+    - Levels that would be patches by the time they showed were built ahead and never drawn, a tenth of the builders'
+      time in a dive's first two seconds (`patches.rs`, `decide()` looks at the levels asked ahead too).
+  - By turns with main (9a1dd7f), 25 December, in the cloud in the frames' own time, the triangles monkey, 3 s at rest
+    and then the slow dive; changes over 1% / over 2% a dive, and all over 0.5% added up:
+    - 4 times slow, 3 dives a side: 12.0 / 4.0, 26.0% of the picture; mended 9.0 / 3.0, 17.5%
+    - the headset's speed (2.3 times slow), 6 a side: 7.5 / 2.3, 20.3%; mended 7.3 / 2.7, 16.6%
+    - the Mac's own speed, 3 a side: 1.0 / 0, 5.9%; mended 1.0 / 0, 4.9%
+    - the smooth monkey, the Penrose monkey and the knot at the headset's speed, 2 a side: none over 1% either way.
+    At the headset's speed no new level comes in late any more (5 a dive on main, 5.4% of the picture, the most 2.7%);
+    what's left there is old builds swapped for new ones, as many over 1% as main has of both. Held still at three moments of the recorded dive the settled picture is main's (0.3 to 1.4% of the
+    pixels apart, two holds of one code 0.2 to 1.6%).
+  - Tried on top and left out: a new level's first build one made to last, where it's asked for early enough (the swap
+    of its quick one saved): changes over 1% 4.7 a dive for 7.0, but over 2% 3.3 for 2.0, all together 13.4% for 15.3%
+    (3 dives a side): asked for a second ahead, it's often beside where the dive comes to, and holds a builder twice as
+    long.
   - Next, if it's worth it: less work in a build, the same to the bit. A sixth less leaves 3.0 / 1.0, a third less
     1.8 / 0.2. Where a build's time goes: the surface's points at the bars' corners about a third, laying the mesh out
     a fifth (its bytes written number by number in `mesh_data.rs`), the cells a tenth; so a third less takes both of
@@ -377,7 +406,8 @@ looked at yet), and the headset's.
 Origin: the triangles monkey's jumps found by the repeated slow dives (`tools/floor_repeat.sh`), 14 December (the
 built floor had more); the Darb torus's small ones found by the dives with the builders slowed (`--build-slow`),
 19 December (the colors cut to bytes since the floors were first built).
-Last checked: 2026-12-22, f651bd5 and the colors' fix: 4 dives of the smooth Darb torus, none of its changes over 1%
+Last checked: 2026-12-25, 9a1dd7f and the four mends: the triangles monkey's slow dives in the cloud, still there
+(figures above). 2026-12-22, f651bd5 and the colors' fix: 4 dives of the smooth Darb torus, none of its changes over 1%
 left. 2026-12-21, a253883: 8 slow dives a map (builds 4 times slow, 30 s): the triangles monkey 4 of 8 over 2%
 (5.9% the most), present; the smooth monkey, the knot and the strapwork torus 0 of 8 each. Before that, 6d8f79e:
 the suite's slow dives (builds 4 times slow, 8 a map): the triangles monkey 3 of 8
@@ -412,22 +442,15 @@ Last checked: 2026-12-24, this change on main 9776e87 in the cloud: `level_off` 
 with a bar missing (0.1 and 0.6% of the picture off). Without the rule the knot's is missing in 2 of 2 (4.0 to 4.1%); the
 monkey's was in 4 of 4 on f0184d6 and in 0 of 2 there, so the knot's flight is the one that tells.
 
-### [~] The floor's pattern only on the part of the mesh the drone is over
+### [ ] A cells map's 3D frames only on the part of the mesh the drone is over
 
-A monkey is three parts with no side in common: the head and the two eyes. A level's cells are found by a walk from
-face to face, so a level had bars only on the part under the drone: over an eye, where these maps open, the head was
-bare, over the head the eyes were, and crossing between them everything came in at once.
-- Mended for the cells maps (`below.rs` `other_parts()`): the walk goes on from the nearest point of every other part
-  within the build's reach. Maps of one part are built as before, to the bit. In the cloud, five flights on the triangles
-  monkey: 13% more building time, most of it as the map opens (the head's levels are now built there). A slow dive's
-  jumps are as many as before.
-- The substitution maps (the Penrose monkey) don't have it: down to 24 halvings their first level takes every face in
-  reach. Below that they walk as well (`centers.rs`), and past 40 halvings so do the cells maps: a part the drone isn't
-  over is bare there, seen only where an eye meets the head.
-- Left: the add-on's own walk, and the Mac's run.
-Origin: there since the floors were first built, found by the slow dives' jumps and the second bug hunt, 23 December.
-Last checked: 2026-12-23, this change in the cloud: the opening view and one over the head have the pattern on all
-three parts.
+A monkey is three parts with no side in common: the head and the two eyes. Its floor's pattern is on all three at any
+depth (25 December), and so are the Penrose monkey's 3D frames. The triangles monkey's and the smooth monkey's stand on
+the part under the drone alone: their cells are found by a walk from face to face (`frames_ground.rs`), and that doesn't
+go on from the other parts' nearest points (`below.rs` `elsewhere()`), as the floor's does. Seen where an eye meets the
+head: frames on one side of the crease, the floor alone on the other.
+Origin: there since the frames were first built, found by the pictures of the floor's mend, 25 December 2026.
+Last checked: 2026-12-25, the triangles monkey 16 and 36 halvings down in the crease, in the cloud: still so.
 
 ### [~] Build-free floor: cells maps
 
@@ -1291,20 +1314,31 @@ too); left as above (the add-on's Earth flown with streamed tiles).
 
 ### [ ] A smooth map's floor and point below are slow by an open edge, and by a side between quads and triangles
 
-No piece there is ever regular, so each place is walked to down its own tree. Told by a test, 30 and 40 halvings down
-(a cloud machine, one thread): a first floor over an open edge of quads takes 15 s, over their corner 23 s, over a side
-between a quad and a triangle 39 s. In the game, a flight started 28 halvings down over the triangles monkey's vertex
-47, a corner on one of its open edges, is held at 41 for its levels: some 3 s of a builder's time each (cloud). The
-point below, a dive straight onto an open edge's corner of five triangles or more (that monkey's vertices 47 and 302): 8
-to 30 ms a tick on average, up to 350 ms; 1 to 3 ms by its other rims, under 0.5 ms everywhere else.
+No piece there is ever regular, so each place is walked to down its own tree. Told by a test, 30 and 40 halvings down (a
+cloud machine, one thread): a first floor over an open edge of quads takes 5 to 6 s, over their corner 4 to 11 s, over a
+side between a quad and a triangle 20 to 23 s, over an open edge's corner of five triangles 8 to 11 s (42 to 126 s
+before a chart's question went on from what it was given, 25 December 2026). In the game, a flight started 28 halvings
+down over the triangles monkey's vertex 47, a corner on one of its open edges, was held at 41 for its levels: some 3 s
+of a builder's time each (cloud, before that too). The point below, a dive straight onto an open edge's corner of five
+triangles or more (that monkey's vertices 47 and 302): 8 to 30 ms a tick on average, up to 350 ms; 1 to 3 ms by its
+other rims, under 0.5 ms everywhere else.
 A way, for open edges: a piece on one whose corners are regular there is a polynomial like any other, with the row of
 points beyond the edge it hasn't (2b - a for quads, b + b' - a for triangles). Given to the trees as leaves
 (`supply.rs`), only the edge's uneven corners would be left without one.
-Two rarer slips of the point below, seen only in jumps no flight makes: 33 halvings down by such a corner of five, 1
-place in 30 has it 6% too far; by a corner of three triangles (that monkey's vertex 409), asked with no last one to
-start from, the search of every face can start it on a face far off, ten million times too far.
+A rarer slip of the point below, seen only in jumps no flight makes: 33 halvings down by such a corner of five, 1 place
+in 30 has it 6% too far.
 Origin: the first is there since smooth maps with borders are; found mending the stop past 32 halvings, 25 December 2026.
-Last checked: 2026-12-25, this change on main f3504a7, in the cloud.
+Last checked: 2026-12-25, in the cloud: the point below on main f3504a7, the floors on main 95f84fe with that change.
+
+### [ ] A round face of more than 72 sides is cut lopsidedly
+
+A face with a corner wider than 175 degrees is cut there before it's tiled (`WIDEST`, crates/surface/src/polygons.rs),
+for corners in the middle of a straight side. A regular face of over 72 sides has only such corners: a cylinder's cap of
+128 comes out as parts of 94, 15, 10 and 7 corners, so its tiles aren't alike round its middle, and it takes longer to
+make (256 sides in Blender: 10 s in place of 8). Left whole where each corner turns by half a regular one's share or
+more, both were mended in a try; it changes how such a cap looks, so it waits for a yes.
+Origin: there since faces of five and more sides are flown; found mending Blender's freeze on them, 25 December 2026.
+Last checked: 2026-12-25, main 95f84fe, in the cloud.
 
 ### [ ] The code reviews of 17 and 18 December: their findings (read-only reviewers; each to check before fixing)
 
@@ -1873,8 +1907,8 @@ Last checked: 22 December.
 - The sponge and the bulb stay on their own code: as lists they look the same and go as deep, but cost about 2 to 3 times
   the frame (`march.rs`). An equation typed in could come later, on the same arithmetic (docs/research.md).
 - To do if it goes on: the picture's edges smoothed (each pixel is one ray, so they crawl); its depth written, for
-  anything drawn among it; a gap of the bulb's too thin for the drone told from a wall (five minutes into a dive, 1e-74,
-  among sheets thinner than itself, it stood still).
+  anything drawn among it. In some places deep down the bulb is told over 100 times nearer than what's seen of it (the
+  estimate's own waves, 25 December), so auto scale makes the drone small there and it's slow to get on.
 
 ### [~] A hyperbolic map, as a separate place to fly: endless rooms in curved space
 

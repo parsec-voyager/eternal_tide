@@ -151,7 +151,13 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   `@standin`: the panel, the menu, the first start, the hands, the throttle, the camera, the clips and the HUD in each
   eye. All 14 passed on GitHub's Linux machines too (24 December 2026). [pc-vr.md](pc-vr.md) has what that can't tell.
 - **Anything at all:** `tools/regress.sh <out> mac` (the verdict tests the batteries don't fly; `quest` in the
-  headset, `standin` in the made-up one).
+  headset, `standin` in the made-up one). A test passes only if it says PASS and the game then closes by itself: a crash
+  or a hang after it is a FAIL, and so is a name that isn't in the list.
+- **The runners themselves** (`regress.sh`, `regress_ci.sh`, `godot_test.sh`, `soak.sh`): `tools/regress_verdicts.sh`, 10
+  seconds on Linux or a Mac: a made-up Godot that passes, fails, crashes, hangs or says nothing, and what each has to
+  come out as. GitHub runs it before the game's tests.
+- **What keeps the game from flying** (a map that can't be opened, a radio or gamepad that isn't there) and Esc:
+  `tests/cant_fly.gd`, with no controller connected; `--shots=<folder>` for a picture of each line it says.
 - **Orbit, zoom, or the pose drawn between two steps:** `tests/orbit_height.gd` on a sphere map: the height held as the
   drone orbits, from a few loops down to where the globe's center is past what its numbers hold, and in a movie of it.
   (Not on the Earth: its hills change the height.)
@@ -165,13 +171,14 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   headset does (Linux; a thread still at work then falls and is named), and as a map's picture is read and saved (Linux
   with xvfb-run, or a Mac: Godot crashes as it closes if it still holds a script's function then).
 - **Over time:** `tools/soak.sh <out> <map> <minutes> [mac|quest]` (memory, video memory, nodes: FAIL where one
-  grows).
+  grows, or where the flight ends before its minutes are up).
 - **The spectator view and the link:** `tools/link_check.sh`, `tools/follow_compare.sh`, `tests/spectator_cost.gd`
   (`--no-link` for a plain follower). Measured: Wi-Fi lost 1 packet in 1751, the cable none; the Quest at 72 fps
   while sending; 30-minute soaks with the spectator alone at 60.0 fps every minute, pilot and spectator on one Mac 55
   to 59.
 
-**Comparing runs:** `tools/battery_compare.py` holds two runs side by side. The headset battery copies the user's
+**Comparing runs:** `tools/battery_compare.py` holds two runs side by side: a pass that isn't one any more, for whatever
+reason, and a test that the later run hasn't are flagged too. The headset battery copies the user's
 profile, so their settings (antialiasing above all) change its frame rates: its summary's second line says the
 settings and the comparison prints SETTINGS DIFFER. Compare pass and fail always, fps only between runs with the
 same settings; CPU-side numbers (rung ms, stats) compare regardless. One run can't tell a fast dive's flat-frame
@@ -688,6 +695,15 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-25 nothing stopped the game in the middle of a save, or saved with the disk full: the pilot's file was emptied first
   and written then, so either lost every setting, silently (found by a code review) -> `profile_whole.gd` has the system
   stop both, by a shell that lets the game write no file past a size (`ulimit -f`), and starts it on a cut file.
+- 12-25 no two copies of the game had been open at once on one settings' file: each saved all of them as it had found
+  them, and so undid what had been changed in the other (found by a code review) -> `profile_two.gd` opens a second copy
+  between two changes of its own.
+- 12-25 a spectator had never stopped reading for as long as the cable's stream takes to fill, a minute or so: the
+  pilot's game stood still till it read again (found by a code review) -> `link_stalled.gd` sends 20 MB to one that
+  reads nothing.
+- 12-25 a spectator was only ever sent what a pilot sends: a state with a world 100,000 levels down, or a packet said to
+  be 4 GB, hung it or filled its memory, from anyone on the network (found by a code review) -> `follow_refused.gd`
+  hands each kind of map worlds no flight comes to, `link_strangers.gd` the cable what isn't a pilot's.
 - 12-24 `xr_shape_sky.gd` held every view to the display's rate at its start: the headset had the app at 90 Hz for its
   first half second, so four views at 72 were told slow (most likely: the rate it read was never said) -> it's read at
   each view, and said.
@@ -738,8 +754,52 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   answered no control, in no map, without a word -> `follow_nobody.gd`.
 - 12-25 a download was only flown by the autopilot, on a new profile: neither of those two showed -> `flown_by_hand.gd`, in
   the exported app too (`tools/game_release.sh`).
+- 12-25 no smooth map had been made with more than some hundred faces, or with a face of more than a few dozen sides:
+  Blender's Tile Selected Object froze for 17 s on a cylinder of 128 sides, and for minutes past 20,000 faces (found by a
+  code review) -> `round_and_dense_smooth_maps_take_seconds` (crates/surface/tests/flown.rs), a limit ten times what they
+  take.
+- 12-25 a flight that crashed or hung after its PASS was a pass, a test's name spelt wrong was dropped without a word, a
+  soak was judged by the log of the one before, and two runs side by side said nothing of tests that crashed or were gone
+  in the later one -> the runners go by how a flight ends too, tried by `tools/regress_verdicts.sh` before GitHub flies
+  anything, and `test_battery_gone` and `test_named` (python/tests/test_tools.py).
+- 12-25 no test opened a map that can't be opened, nor flew with the radio unplugged: an empty sky, or a view that stood
+  still, and not a word of why; Esc only hid the mouse then -> `cant_fly.gd`. The exporters wrote such maps as well: a
+  tree the engine refuses, a scene with no camera -> `copies_problem()` asked first (test_engine.py's
+  `test_copies_map`), blender/tools/copies_check.py and ci_register.py.
+- 12-25 no tree had been flown through whose copies lie in each other: with three branches at 0.75 the game stood still in
+  the crown, its memory filling (found by a code review) -> `a_crown_of_copies_in_each_other_is_flown_through`
+  (crates/engine/tests/copies.rs), all a frame asks at each place of a way through.
+- 12-25 a level's cells by a smooth map's corner of three to five faces were held to nothing but one another: bars at the
+  edge of what a level draws were missing there, now and then all of a face's (found by random dives) ->
+  `every_cell_in_reach_by_a_corner_is_found` (crates/surface/tests/cells_by_corners.rs), every cell round such corners
+  looked at one by one.
+- 12-25 the point below on flat maps was only asked over boxes, beside whose sides no other face is nearer: by a corner
+  whose faces fold up and down, off an open mesh's rim and beside a room's wall the height was up to 2.7 times too much
+  (found by a code review, and by random dives) -> `no_other_face_round_a_corner_is_nearer`
+  (crates/surface/tests/nearest_on_flat_faces.rs), against every triangle round.
+- 12-25 smooth maps with an open edge were asked for the point below only right by the edge, and by their other corners
+  not between 2^24 and 2^32 cells across a face: out past the edge the height was up to 4 times too much, and 25 to 32
+  levels down by a corner the point was cells away from where it was said to be (found by a code review, and by random
+  dives) -> `off_an_open_edge_the_nearest_of_it_is_found`, `a_corner_off_the_border_is_told_exactly` and
+  `the_point_below_is_no_further_than_where_the_world_begins` (crates/surface/tests/deep_by_borders.rs).
+- 12-25 the point below was asked for beside a smooth map's corners, never straight over one of many faces: 27 to 31
+  levels down, over eight quads or more, the height was up to half off (found by random dives) ->
+  `straight_over_a_corner_of_many_faces_the_point_below_is_told_exactly` (the same file).
+- 12-25 no floor past 40 levels was looked at over an open edge: past some 105, over one of triangles, it was all on one
+  line half the time (found by random dives) -> `the_floor_over_an_open_edge_of_triangles_is_whole` (the same file), as
+  much in bars 130 levels down as at 60.
 - 12-25 every picture was taken with the ground under the drone in view: with the lens clip pushed out past it, the map's
   own surface went on under the ground's near edge, and past 2^34 cells to a smooth face lay up to 210 units off
   the ground, seen through the part that's cut -> `ground_near_edge.gd` (where the surface ends, against where the view
   begins), and `a_smooth_maps_own_surface_about_the_camera_however_deep` (cold_chart.rs) out to a thousand times the
   usual reach, over no corner of a cell: the corners are on the surface however coarse the cells are.
+- 12-25 the bulb's told distance was held to be no nearer than a step, never to be no further than a drone sized by it
+  can use: halfway between two walls it was told thousands of times too far, and the drone stood still for good, 5 of 8
+  dives between 50 and 117 decades down -> `a_drone_between_two_walls_can_move` (crates/engine/tests/march.rs). To see
+  it flown, a dive has to go past 1e50 and look about when it gets no further: one that only goes the way it's told is
+  caught between the estimate's own waves.
+- 12-25 no test was where two of a mesh's parts meet, deep down: past 24 halvings (a substitution map; some 20, a cells
+  map) the floor's pattern was on the part under the drone alone, and a monkey's head was bare beside its eye, or a
+  Penrose monkey's 3D frames gone altogether -> `where_two_shapes_cross_both_stay_however_deep`
+  (crates/engine/tests/near_cuts.rs) and `where_two_parts_cross_both_have_cells_however_deep` (cells.rs), down to 1,060
+  and 1,100 halvings, and `crossing_parts.gd` in the game, which puts a second part through a map's face.

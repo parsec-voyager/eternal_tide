@@ -400,7 +400,7 @@ impl INode3D for ErEarth {
 
     fn ready(&mut self) {
         if let Err(error) = self.load() {
-            godot_error!("ErEarth: {error}");
+            drone::refused(&mut self.base_mut(), "ErEarth", &error);
         }
     }
 
@@ -514,7 +514,7 @@ impl ErEarth {
         if path.starts_with("res://") || path.starts_with("user://") {
             source = format!("{kind}{}", ProjectSettings::singleton().globalize_path(path));
         }
-        // A test's --tiles=<source> in place of the map's; "synthetic": a small made-up tileset about where the drone
+        // A run's --tiles=<source> in place of the map's; "synthetic": a small made-up tileset about where the drone
         // starts, written into the user's folder (eternal_return_earth::synthetic: no network, no Google). The run's
         // arguments as main.gd has them (args.gd: in the headset they're a file's, which the command line doesn't have)
         let arguments = crate::user_args();
@@ -551,7 +551,13 @@ impl ErEarth {
             };
             source = write(std::path::Path::new(&folder), (lat.to_degrees(), lon.to_degrees()), 2.0, 7)?;
         }
+        let told = crate::google_key::allowed(&arguments);
         let key = if source == GOOGLE { crate::google_key::key(&arguments) } else { None };
+        if source == GOOGLE && !told {
+            godot_warn!(
+                "ErEarth: no tiles. A test asks for Google's only with --tiles=google: each time is a session its owner pays for"
+            );
+        }
         // The headset's processor is a phone's: fewer connections, and less kept
         let headset = Os::singleton().has_feature("android");
         let limits = if headset {

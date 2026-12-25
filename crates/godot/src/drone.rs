@@ -169,6 +169,16 @@ pub trait Reloaded {
     }
 }
 
+/// The name a map's node keeps under what's wrong with its file (refused())
+pub const PROBLEM: &str = "problem";
+
+/// A map's file that can't be flown: why, in the log, and kept on its node for the game to say on the screen
+/// (flight_funcs!'s problem())
+pub fn refused(node: &mut Gd<Node3D>, class: &str, error: &str) {
+    godot_error!("{class}: {error}");
+    node.set_meta(PROBLEM, &error.to_variant());
+}
+
 /// The flight #[func]s every map class has alike (ErSurfaceMap, ErSphere, ErEarth, ErFractal, ErMandelbrot, ErScene),
 /// written once as a second #[godot_api] block of the class's: each class has a `live` (map::Live), a `drone` and a
 /// `host_clip_start`, a follow_state(), a placing(), and GodotDrone and godot's prelude in scope where it's called. (Six
@@ -214,10 +224,17 @@ macro_rules! flight_funcs {
                 GString::from($crate::drone::state_between(&states, at, center, &mut place).as_str())
             }
 
-            /// Whether the map's file was read (one that can't be leaves a node with nothing in it)
+            /// Whether the map's file was read (one that can't be leaves a node with nothing in it, or part of it)
             #[func]
             fn loaded(&self) -> bool {
-                $crate::drone::Reloaded::is_loaded(self)
+                $crate::drone::Reloaded::is_loaded(self) && !self.base().has_meta($crate::drone::PROBLEM)
+            }
+
+            /// Why the map's file can't be flown, for the screen (notice.gd), "" for one that can
+            #[func]
+            fn problem(&self) -> GString {
+                let kept = self.base().get_meta_ex($crate::drone::PROBLEM).default(&GString::new().to_variant()).done();
+                kept.try_to().unwrap_or_default()
             }
 
             /// This map's file loaded again: the flight of the node it was followed, as a pilot's is (follow()), by this

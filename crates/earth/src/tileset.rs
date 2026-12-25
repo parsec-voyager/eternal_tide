@@ -651,7 +651,7 @@ impl Tileset {
                         // The root itself refused (no key, no API enabled): ask much less often, it's the billed request
                         retry_at = now + RETRY_MAX;
                     }
-                    if self.google && index == 0 && status.is_none() && refusal.is_none() {
+                    if index == 0 && status == Some(200) {
                         // It came whole and can't be read (another format than Google's today): asked for again as often
                         // as a session is renewed at the most, not every two minutes, each billed
                         retry_at = now + SESSION_MIN;

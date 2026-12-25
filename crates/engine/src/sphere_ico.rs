@@ -236,7 +236,7 @@ impl IcoWorld {
         let anchor = canonical(&anchor.0, &anchor.1)?;
         let sum = &anchor.1[0] + &anchor.1[1] + &anchor.1[2];
         // (a sum with the wrong digits is none of 2^n: no need to make 2^n)
-        if sum <= IBig::ZERO || sum.clone().unsigned_abs().bit_len() as i64 != n + 1 || sum != IBig::ONE << n as usize {
+        if sum <= IBig::ZERO || sum.clone().unsigned_abs().bit_len() as i64 - 1 != n || sum != IBig::ONE << n as usize {
             return None;
         }
         if anchor.1.iter().any(|w| *w < IBig::ZERO) {

@@ -260,7 +260,7 @@ impl INode3D for ErRooms {
 
     fn ready(&mut self) {
         if let Err(error) = self.load() {
-            godot_error!("ErRooms: {error}");
+            drone::refused(&mut self.base_mut(), "ErRooms", &error);
         }
     }
 

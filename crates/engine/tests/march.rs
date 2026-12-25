@@ -686,6 +686,49 @@ fn nothing_is_nearer_than_a_step() {
 }
 
 #[test]
+fn a_drone_between_two_walls_can_move() {
+    // Auto scale keeps the drone's size a share of how far the wall is told, and stop at surface keeps it half its clip
+    // start off: HELD of that distance, as the game's maps start. Halfway between two walls, where the way to the
+    // nearest turns round, each move it's stopped in has to leave it more room than that, or it never moves again.
+    const HELD: f64 = 0.01;
+    let mut random = Random(41);
+    for kind in [Kind::Bulb, Kind::Steps(Arc::new(Formula::mandelbulb(8)))] {
+        let mut halfway = 0;
+        dive(&kind, &[1.0, 4.0, 9.0, 20.0, 40.0], &mut random, |place, view, random| {
+            for _ in 0..40 {
+                let along = random.way();
+                let at = |x: f64| along.map(|a| a * x);
+                let told = |x: f64| view.measure(at(x), 0.0);
+                let turned = |a: V3, b: V3| (0..3).map(|k| a[k] * b[k]).sum::<f64>() < 0.0;
+                // (the first place along the way where it turns round, looked for in steps of half as far as it's clear)
+                let Some(first) = told(0.0) else { continue };
+                let on =
+                    (1..50).map(|k| 5.0 * k as f64).find(|&x| told(x).is_some_and(|there| turned(first.1, there.1)));
+                let Some(mut to) = on else { continue };
+                let mut from = to - 5.0;
+                for _ in 0..50 {
+                    let middle = 0.5 * (from + to);
+                    match told(middle) {
+                        Some((_, way)) if !turned(first.1, way) => from = middle,
+                        _ => to = middle,
+                    }
+                }
+                let Some((far, way)) = told(from) else { continue };
+                halfway += 1;
+                for side in [-1.0, 1.0] {
+                    let end = [0, 1, 2].map(|k| at(from)[k] + side * way[k] * far / 3.0);
+                    if let Some((clear, _)) = view.crossing(at(from), end, 1e-4 * far) {
+                        let depth = decades(place);
+                        assert!(clear > HELD * far, "1e-{depth:.0}: told {far:.3e}, stopped {clear:.3e} on");
+                    }
+                }
+            }
+        });
+        assert!(halfway > 20, "only {halfway} such places");
+    }
+}
+
+#[test]
 fn a_ray_stops_at_the_surface() {
     let mut random = Random(9);
     for kind in [Kind::Folds, Kind::Bulb, mandelbox(2.0)] {
@@ -747,6 +790,19 @@ fn a_ray_stops_near_the_fractal_itself() {
         let middle = off[off.len() / 2];
         println!("{kind:?}: {} stops, {middle:.2} pixels off in the middle", off.len());
         assert!(off.len() > 200 && middle < within, "{kind:?}: {middle:.2} pixels off in the middle of {}", off.len());
+    }
+}
+
+/// A place's state read back is the place; one whose unit no flight comes to is refused (the next change of scale made
+/// a number of 40,000,000,105 bits of the first here)
+#[test]
+fn a_place_too_far_down_is_refused() {
+    let place = Place::new(["0.25", "-1.25", "0.7"], 1e-300).unwrap();
+    assert_eq!(Place::from_state(&place.state()).unwrap().state(), place.state());
+    for exponent in [-40_000_000_000_i64, 40_000_000_000, i64::MIN, i64::MAX, -(1 << 24) - 1, 1 << 24] {
+        let mut state = place.state();
+        state["exponent"] = exponent.into();
+        assert!(Place::from_state(&state).is_err(), "{exponent}");
     }
 }
 

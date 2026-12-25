@@ -33,12 +33,17 @@ fn find() -> Option<(String, &'static str)> {
     read(kept_path()).map(|key| (key, "kept")).or_else(|| configured().and_then(read).map(|key| (key, "configured")))
 }
 
-/// The key Google's tiles are asked for with. None in a test (--test=) that isn't told to fly Google's by --tiles=google:
-/// each run of one is a session its owner pays for, and a test started without --tiles= asked for one unseen (the code
-/// review of 24 December 2026).
+/// Whether this run may ask Google for its tiles: a test (--test=) only when it's told to fly them, by --tiles=google, or
+/// where a stand-in answers for Google. Each run of one is a session its owner pays for, and one started on a map of
+/// Google's without --tiles= asked for one unseen (the code review of 24 December 2026)
+pub(crate) fn allowed(arguments: &[String]) -> bool {
+    let test = arguments.iter().any(|a| a.starts_with("--test="));
+    !test || arguments.iter().any(|a| a == "--tiles=google") || google::stood_in()
+}
+
+/// The key Google's tiles are asked for with, where they may be (allowed())
 pub(crate) fn key(arguments: &[String]) -> Option<String> {
-    let test = arguments.iter().any(|a| a.starts_with("--test=")) && !arguments.iter().any(|a| a == "--tiles=google");
-    if test && !google::stood_in() {
+    if !allowed(arguments) {
         return None;
     }
     find().map(|(key, _)| key)
@@ -121,5 +126,18 @@ impl ErGoogleKey {
     #[func]
     fn stand_in(root: GString) -> bool {
         google::stand_in(&root.to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::allowed;
+
+    #[test]
+    fn a_test_asks_google_only_when_told_to() {
+        let run = |arguments: &[&str]| allowed(&arguments.iter().map(|a| a.to_string()).collect::<Vec<_>>());
+        assert!(run(&["--map=res://maps/google_earth.earth.json"]));
+        assert!(!run(&["--map=res://maps/google_earth.earth.json", "--test=res://tests/shape_views.gd"]));
+        assert!(run(&["--test=res://tests/earth_view.gd", "--tiles=google"]));
     }
 }

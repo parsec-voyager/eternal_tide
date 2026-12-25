@@ -71,6 +71,7 @@ use eternal_return_engine::mandelbrot::{
     decimal, frexp, skip_tables,
 };
 use eternal_return_engine::numbers::ldexp;
+use eternal_return_engine::place::MOST_BITS;
 use godot::classes::camera_3d::KeepAspect;
 use godot::classes::environment::BgMode;
 use godot::classes::image::Format;
@@ -659,7 +660,11 @@ fn mapping_of(world: &Value) -> Result<Mapping, String> {
     let (bits, exponent) = (whole("bits")?, whole("exponent")?);
     let anchor: [f64; 2] = drone::floats(world, "anchor")?;
     let mantissa = drone::float(world, "mantissa")?;
-    if !(0.5..1.0).contains(&mantissa) || !(0..1 << 24).contains(&bits) || !anchor.iter().all(|x| x.is_finite()) {
+    if !(0.5..1.0).contains(&mantissa)
+        || !(0..MOST_BITS).contains(&bits)
+        || !(-MOST_BITS..MOST_BITS).contains(&exponent)
+        || !anchor.iter().all(|x| x.is_finite())
+    {
         return Err(format!("units {mantissa} 2^{exponent}, {bits} bits, about {anchor:?}"));
     }
     Ok(Mapping { center: Fixed { re: part(0)?, im: part(1)?, bits }, anchor, mantissa, exponent })
@@ -910,7 +915,7 @@ impl INode3D for ErMandelbrot {
 
     fn ready(&mut self) {
         if let Err(error) = self.load() {
-            godot_error!("ErMandelbrot: {error}");
+            drone::refused(&mut self.base_mut(), "ErMandelbrot", &error);
         }
     }
 
