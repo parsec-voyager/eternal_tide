@@ -3,14 +3,15 @@
 //! Penrose plane a thousand levels down, a Penrose sphere, a Darb-i Imam torus): a dive over the surface with a drift
 //! along it, a climb back, and the same flight in the next world. Each run is one fresh floor, and each tick is given
 //! what the Python was: the point below, the camera, the sight, the clock and the builds that landed since the last
-//! (their records, as the Python made them up: record_engine_sub_tick.py says how, see spec/vectors.md). What's held, the
-//! floats but for another machine's last digits ([`ROUNDING`]): the tick as measured (r, tile0, px0, height, foot, speed, foot_soon, camera_soon, the sight ahead,
-//! finest, plain and the coarsest drawable after the giant levels' edge), the kept levels it leaves (how many, the
-//! finest and coarsest, and one hash of every level's tiles, roots, window and scale), the decisions (the actions in
-//! order, the levels wanted, whether a bar holds the view), what each build asked would need of its level's tiles, and
-//! what finish() hands the host (each level placed, the tint, the levels with objects). Between ticks the test does
-//! what the host does with the decisions: asks its workers (a build still waiting is rated again if its middle hasn't
-//! moved FRESH of its reach, else asked again in its place).
+//! (their records, as the Python made them up: record_engine_sub_tick.py says how, see spec/vectors.md). What's held,
+//! the floats but for another machine's last digits ([`ROUNDING`]): the tick as measured (r, tile0, px0, height, foot,
+//! speed, foot_soon, camera_soon, the sight ahead, finest, plain and the coarsest drawable after the giant levels'
+//! edge), the kept levels it leaves (how many, the finest and coarsest, where each is kept around, and one hash of
+//! every level's tiles, roots, window and scale), the decisions (the actions in order, the levels wanted, whether a bar
+//! holds the view), what each build asked would need of its level's tiles, and what finish() hands the host (each level
+//! placed, the tint, the levels with objects). Between ticks the test does what the host does with the decisions: asks
+//! its workers (a build still waiting is rated again if its middle hasn't moved FRESH of its reach, else asked again in
+//! its place).
 //!
 //! sub_tick_smooth.json: the same script on the smooth monkey (a Penrose map on a subdivision surface: its chart made from
 //! the mesh by the supplier, each call of the tick made again whole at a `Stop::Need`), four runs (a shallow world, and deep
@@ -464,17 +465,31 @@ fn replay(file: &str, least_runs: usize, smooth: bool) -> Counted {
 
             // The kept levels it leaves
             let kept = levels.all();
+            let wanted = &tick["kept"];
+            assert_eq!(kept.len() as u64, wanted["count"].as_u64().unwrap(), "{what}: how many levels are kept");
+            // (the point each is kept around comes of the drone's speed and height: another machine's last digits. The
+            // recorded ones are listed beside the hash, finest first, how many levels in a row share each; the hash
+            // has them in it, so it's made with those)
+            let centers = wanted["centers"].as_array().unwrap().iter();
+            let centers = centers.flat_map(|c| std::iter::repeat_n(point(&c[1]), c[0].as_u64().unwrap() as usize));
+            let centers: Vec<[f64; 3]> = centers.collect();
+            assert_eq!(kept.len(), centers.len(), "{what}: the kept levels' centers");
             let mut words = Vec::new();
-            for (d, level) in &kept {
+            for ((d, level), center) in kept.iter().zip(centers) {
+                assert!(
+                    points(level.center, center),
+                    "{what}: level {d} is kept around {:?} for {center:?}",
+                    level.center
+                );
+                let mut level = (**level).clone();
+                level.center = center;
                 // (on a smooth chart the windows are listed beside the hash, which leaves them out)
                 words.extend([*d as u64, level.tiles.len() as u64, level.roots.len() as u64]);
                 if !smooth {
                     words.push(level.window.to_bits());
                 }
-                words.extend([level.scale.to_bits(), level_hash(level, false)]);
+                words.extend([level.scale.to_bits(), level_hash(&level, false)]);
             }
-            let wanted = &tick["kept"];
-            assert_eq!(kept.len() as u64, wanted["count"].as_u64().unwrap(), "{what}: how many levels are kept");
             assert_eq!(
                 (kept.keys().next().copied().unwrap_or(0), kept.keys().next_back().copied().unwrap_or(0)),
                 (wanted["lo"].as_i64().unwrap(), wanted["hi"].as_i64().unwrap()),
