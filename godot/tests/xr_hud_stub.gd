@@ -144,7 +144,8 @@ func run() -> void:
 		first, same, moved, soon, later, "PASS" if [first, same, moved, soon, later] == [1, 0, 1, 0, 1] else "FAIL"])
 	xr.sticks[0] -= 0.1
 	main.map.told = "Altitude: 12.3 m"
-	await get_tree().create_timer(xr.Screen.TEXT_EVERY).timeout
+	while not xr.screen_canvas.due():
+		await get_tree().process_frame
 	xr.draw_hud()
 	var picture: Image = await picture_of(view)
 	picture.convert(Image.FORMAT_RGBA8)
@@ -158,7 +159,10 @@ func run() -> void:
 	var partway: Image
 	for k in [1, 2, 1]:
 		main.readout.text = long_text(k)
-		await get_tree().create_timer(xr.Screen.TEXT_EVERY).timeout
+		# (a timer's wait can be over early, the slow frame before it counted too: the second text was never laid out then,
+		# and the test failed on GitHub's Mac, 25 December 2026)
+		while not screen.due():
+			await get_tree().process_frame
 		screen.takes = INF if pictures.size() < 2 else 1.0
 		xr.draw_hud()
 		frames.append(1)
