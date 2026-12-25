@@ -9,8 +9,10 @@ extends Node
 ## A second node of the map (as the spectator view's) follows the first state; then is handed the second with its
 ## drone's position gone, on a Mandelbrot the second with its look gone, and on a scene map (whose world never changes:
 ## flown for SCENE_FRAMES) the second with an object selected that the follower hasn't got (the drone was moved, then the
-## state refused: the code review of 22 December 2026): each refused, the follower's state what it was before; then the
-## second as it is: taken, the follower's state the pilot's.
+## state refused: the code review of 22 December 2026): each refused, the follower's state what it was before. So is the
+## second with its world's depth made absurd (absurd()), at once: each such number was worked out till 25 December 2026,
+## and one packet from anyone on the network hung a spectator or filled its memory. Then the second as it is: taken, the
+## follower's state the pilot's.
 ## Prints REFUSED lines, a check each, and REFUSED PASS or FAIL (with how many failed), then quits.
 
 const Args := preload("res://args.gd")
@@ -73,6 +75,21 @@ func without(state: String, key: String) -> String:
 	return state.replace("\"%s\":" % key, "\"%s_gone\":" % key)
 
 
+## The state's text with its world's depth one that no flight comes to, or a little past what a follower takes: what's
+## wrong with each, and the text. (None for a scene's or the Earth's, whose worlds have no depth)
+func absurd(state: String, kind: String) -> Dictionary:
+	var numbers := {"ErSurfaceMap": ['("world":")\\d+', ["17000", "4000000000", "9223372036854775807"]],
+		"ErSphere": ['("world":"\\D*)\\d+', ["4000000000", "9223372036854775807"]],
+		"ErCopies": ['("exponent":)-?\\d+', ["-40000000000", "2000000", "40000000000", "-9223372036854775808"]],
+		"ErMandelbrot": ['("exponent":)-?\\d+', ["-40000000000", "40000000000"]]}
+	var out := {}
+	if numbers.has(kind):
+		for number in numbers[kind][1]:
+			var bad := RegEx.create_from_string(numbers[kind][0]).sub(state, "${1}" + number)
+			out["its world's depth %s" % number] = bad
+	return out
+
+
 func loaded(node: Node) -> bool:
 	var waited := 0.0
 	while waited < LOAD_LIMIT and not (node.has_flight() and node.flight_state() != ""):
@@ -122,12 +139,16 @@ func map_check() -> void:
 		bad["without its look"] = without(second, "look")
 	if scene:
 		bad["with an object it hasn't got"] = with_no_such_object(second)
+	bad.merge(absurd(second, map.get_class()))
 	for what in bad:
+		var began := Time.get_ticks_msec()
 		taken = follower.follow(bad[what])
 		await get_tree().process_frame
 		var after := held(follower)
+		var took := Time.get_ticks_msec() - began
 		check("the next state %s: refused, the follower as it was" % what, taken != "" and after == before,
 				"%s%s" % ["taken" if taken == "" else taken, "" if after == before else "; its state changed"])
+		check("and that within a second", bad[what] != second and took < 1000, "%d ms" % took)
 	taken = follower.follow(second)
 	await get_tree().process_frame
 	check("the next state as it is: taken", taken == "" and held(follower) == held_of(second), taken)

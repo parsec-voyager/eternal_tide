@@ -793,6 +793,19 @@ fn a_ray_stops_near_the_fractal_itself() {
     }
 }
 
+/// A place's state read back is the place; one whose unit no flight comes to is refused (the next change of scale made
+/// a number of 40,000,000,105 bits of the first here)
+#[test]
+fn a_place_too_far_down_is_refused() {
+    let place = Place::new(["0.25", "-1.25", "0.7"], 1e-300).unwrap();
+    assert_eq!(Place::from_state(&place.state()).unwrap().state(), place.state());
+    for exponent in [-40_000_000_000_i64, 40_000_000_000, i64::MIN, i64::MAX, -(1 << 24) - 1, 1 << 24] {
+        let mut state = place.state();
+        state["exponent"] = exponent.into();
+        assert!(Place::from_state(&state).is_err(), "{exponent}");
+    }
+}
+
 #[test]
 fn a_place_is_the_same_after_any_scaling() {
     let mut place = Place::new(["0.3333333333333333333333333333333333333333", "-1.25", "0.7"], 0.01).unwrap();

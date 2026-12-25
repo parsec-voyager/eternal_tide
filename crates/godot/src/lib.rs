@@ -171,6 +171,13 @@ pub(crate) const PIECE_PX: f64 = 36.0;
 const LOW: f64 = 4.0;
 /// A tick dives at most this many levels at once (a height of nothing, or not a number, would be endless)
 const MOST_DIVES: i64 = 64;
+/// The farthest below its own world a follower is taken to one at once, in levels (follow_state()): minutes of the
+/// fastest dives, where a pilot's next state is a level or so on. There from nothing, a flat map as deep as this takes
+/// under a minute's work and 3 GB, and a smooth one, whose places are walks of all the levels, two minutes and 1.5 GB
+/// (the cloud, 25 December 2026); without an end, one packet from anyone on the pilot's network hung the spectator, or
+/// took all of its memory
+const MOST_LEVELS: i64 = 1 << 14;
+const MOST_LEVELS_SMOOTH: i64 = 1 << 11;
 
 /// How many levels a dive takes the world down for a height (map units) under LOW: as many as bring it back over LOW,
 /// one if it's within k of it. A fast dive shrinks the drone more than k times a tick (auto scale up to twice a step),
@@ -2171,6 +2178,11 @@ impl ErSurfaceMap {
         // before the drone was read, a state with a good world and a bad drone left the follower in the pilot's new
         // world with its drone where it was in the old one: the code review of 17 December 2026, every map's alike)
         let entering = if world != self.text {
+            let levels: i64 = world.split(' ').next().and_then(|n| n.parse().ok()).ok_or("no world's levels")?;
+            let most = if matches!(map.chart(), Chart::Smooth(_)) { MOST_LEVELS_SMOOTH } else { MOST_LEVELS };
+            if levels.saturating_sub(self.levels) > most {
+                return Err(format!("a world {levels} levels down, more than {most} below this one's {}", self.levels));
+            }
             Some(World::from_text(world, map.rho, map.k, &map.mesh).ok_or_else(|| format!("a world {world} unread"))?)
         } else {
             None
