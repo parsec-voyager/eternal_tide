@@ -44,13 +44,15 @@ pub struct Look {
     pub fade: Vec<f64>,
 }
 
-/// A tick asked for: the world and the point below, the camera (map units), how far the levels are drawn at most (map
-/// units), the time, whether it's a flight's start, whether builds go to the workers, and how long the builds made here
-/// may take (s) before those that only better a level drawn already wait for the next tick
+/// A tick asked for: the world and the point below, the camera (map units), how far the levels are drawn at most and how
+/// near anything is (map units: the camera's clip start; 0: from the drone's height on), the time, whether it's a
+/// flight's start, whether builds go to the workers, and how long the builds made here may take (s) before those that
+/// only better a level drawn already wait for the next tick
 pub struct Ask<'a> {
     pub today: &'a Today,
     pub camera: V3,
     pub sight: f64,
+    pub near: f64,
     pub look: &'a Look,
     pub now: f64,
     pub start: bool,
@@ -241,8 +243,7 @@ impl Levels {
             radius: look.radius,
             min_bar_px: look.min_bar_px,
             sight: ask.sight,
-            // (the drone's height is no less than that already: flown.rs's seen())
-            near: 0.0,
+            near: ask.near,
             fade: look.fade.clone(),
             fade_grain: map.fade_grain,
             fade_steps: map.fade_steps,
