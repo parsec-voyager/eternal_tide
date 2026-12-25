@@ -18,8 +18,7 @@ how a vector was made:
   `parts.py`, `surface_substitution.py`, `motif.py`, `tools/probes/record_builds.py` and so on. To run one again: a
   worktree of the scripts' last commit, and one of that, its `blender` folder in `ETERNAL_RETURN`.
 
-Still in `tools/`: `record_reference_features.py` (its section below says what it takes), `record_engine_fractal.py`,
-`record_engine_mandelbrot.py` and `record_engine_mandelbrot_search.py`.
+Still in `tools/`: `record_reference_features.py` (its section below says what it takes) and `record_engine_fractal.py`.
 
 ## Physics: `vectors/physics/*.json`
 

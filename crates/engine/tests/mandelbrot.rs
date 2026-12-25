@@ -1,6 +1,7 @@
 //! mandelbrot.json: a Mandelbrot floor's exact numbers (mandelbrot.rs) against values worked out apart from it
-//! (tools/record_engine_mandelbrot.py: Python's fractions, orbits at 600 bits, the add-on's bla_tables()), and what
-//! they're for: a floor that keeps every point's c through its loops, jumps that land where plain steps do.
+//! (record_engine_mandelbrot.py, see spec/vectors.md: Python's fractions, orbits at 600 bits, the add-on's
+//! bla_tables()), and what they're for: a floor that keeps every point's c through its loops, jumps that land where
+//! plain steps do.
 
 mod common;
 
