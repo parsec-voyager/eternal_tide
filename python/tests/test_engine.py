@@ -347,6 +347,13 @@ def test_surface_map():
     still = tick(0.05, False)
     assert still[0] is None and not still[2][0] and not still[2][2], "a tick standing still wrote something"
     assert flown.counts()[1:] == (0, 0, 0)
+    # Lens clip pushed out, its start 40 heights off: the levels too fine to show from there on go, the others stay
+    flown.set_near(2.0)
+    _wrote, _recolored, freed, stay, *_ = tick(0.05, False)[2]
+    assert len(freed) > 3 and max(d for d, *_ in stay) < min(freed), (freed, stay)
+    assert sorted([*freed, *(d for d, *_ in stay)]) == sorted(d for d, *_ in places)
+    flown.set_near(0.0)
+    assert sorted(d for d, *_ in tick(0.05, False)[2][3]) == sorted(d for d, *_ in places)
 
     assert near(flown.way_down(text, (1.0, 1.0, 0.5)), (0.0, 0.0, -0.5), 1e-12)
     assert near(flown.crossing(text, (1.0, 1.0, 0.5), (1.0, 1.0, -0.25)), (0.5, -0.25), 1e-12)
