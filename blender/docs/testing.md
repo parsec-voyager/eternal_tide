@@ -268,6 +268,8 @@ What the Blender harness missed, and the plug (one line each, from October to De
 - 12-25 Tile Selected Object was only ever pressed with no flight before it, or right after one: with the flight undone,
   or another file opened, it took a camera that was gone and left half a map (found by a code review) ->
   `tools/checks/recorded_flight.py`.
+- 12-25 no map was ever flown after an undo: with a flight by it taken back, Fly went on to draw in objects that were
+  gone, and no flight started till a file was loaded (found by a code review) -> `tools/checks/recorded_flight.py`.
 - 12-25 `target_moves` measured the drone against where its object had been a frame before, as the core does: the object
   was drawn over the drone in every frame of its move -> `tools/checks/moved_over.py`, against the frame as it's drawn.
 - 12-25 Earth maps were only ever exported with Google's tiles, whose key is kept apart: a tileset's address with a key

@@ -537,23 +537,9 @@ def free_giant_object(obj, drawn):
     return found
 
 
-def forget(_dummy=None):
-    """After loading a file: another file's levels don't apply; each is built again at its first settle"""
+def forget():
+    """Nothing known of what's drawn of any map's frames (surface.forget()): each level is built again at its first
+    settle"""
     _pools.clear()
     _drawn.clear()
     _stamps.clear()
-
-
-def register():
-    import bpy
-    handler = bpy.app.handlers.persistent(forget)
-    if not any(getattr(h, "__name__", "") == "forget" and getattr(h, "__module__", "") == __name__
-               for h in bpy.app.handlers.load_post):
-        bpy.app.handlers.load_post.append(handler)
-
-
-def unregister():
-    import bpy
-    for h in list(bpy.app.handlers.load_post):
-        if getattr(h, "__name__", "") == "forget" and getattr(h, "__module__", "") == __name__:
-            bpy.app.handlers.load_post.remove(h)
