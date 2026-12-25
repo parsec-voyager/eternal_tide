@@ -16,8 +16,8 @@ files have passed in a group. By hand with tests named, those alone, on Linux an
 
 By hand, for the newest commit of a checkout: `python3 tools/what_to_run.py pull_request`.
 
-`what_to_run.py workflows` says instead which workflows a pull request's change applies to (checks.yml): those that would
-start by themselves for it on main, by the paths they name there.
+`what_to_run.py workflows` says instead of each workflow whether a pull request's change applies to it (checks.yml), 1 or
+0: it does when a push of it to main would start the workflow, by the paths that one names.
 """
 import hashlib
 import json
@@ -83,7 +83,7 @@ def main():
     if event == "workflows":
         changed = git("diff", "--name-only", "--no-renames", "HEAD^1", "HEAD").splitlines()
         for name in ("game", "wheels", "addon"):
-            print(f"{name}={'1' if applies(f'{name}.yml', changed) else ''}")
+            print(f"{name}={int(applies(f'{name}.yml', changed))}")
         return
     systems, release, rust, tests, shared = ["windows-x64", "linux-x64"], "1", "1", [], []
     if named:
