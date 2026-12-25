@@ -57,11 +57,12 @@ const TICK_ANGLE := 0.0035 / 0.1032
 ## first line's elevation), READOUTS_DEG tall, a line every READOUTS_PITCH of that; the top left's text from TEXT_AT,
 ## TEXT_DEG tall, wrapped at TEXT_WIDTH (ending clear of the ring); the gimbals' values VALUE_DEG tall, VALUE_GAP (HUD
 ## units) from their squares. Where two overlap, the one with the higher of these over the other: the credit's, the
-## gimbals' values', the readouts' and the Engine Stats' (the shapes under them all)
+## gimbals' values', the readouts', the Engine Stats' and the notice's (the shapes under them all)
 const CREDIT_ORDER := 100
 const VALUES_ORDER := 200
 const READOUTS_ORDER := 300
 const TEXT_ORDER := 400
+const NOTICE_ORDER := 500
 const HORIZON_PPD := 20.0
 const HORIZON_COLUMNS := 720
 ## The layers' vertical angles stay this short of 90 degrees (Godot's setter takes a float32, whose pi / 2 rounds past
@@ -84,6 +85,12 @@ const TEXT_WIDTH := 44.0
 const ATTRIBUTION_AT := Vector2(-58.0, -38.0)
 const ATTRIBUTION_DEG := 1.5
 const ATTRIBUTION_WIDTH := 70.0
+## What keeps the game from flying (notice.gd), above the middle: in a flight clear of the Engine Stats beside it, wide
+## with no flight, where nothing else is
+const NOTICE_AT := Vector2(0.0, 28.0)
+const NOTICE_DEG := 2.0
+const NOTICE_WIDTH := 26.0
+const NOTICE_WIDTH_ALONE := 60.0
 const VALUE_DEG := 2.4
 const VALUE_GAP := 0.0032
 ## The settings panel's panel: how far in front of the head (m), how tall (m), its pixels (the panel's own width at a
@@ -1434,8 +1441,8 @@ func draw_hud() -> void:
 	draw_screen(shapes, values)
 
 
-## The screen layer's text but for the gimbals' values, as xr_screen.gd's write() takes it: the map's credit, and in a
-## flight the readouts (the frame rate first) and the Engine Stats
+## The screen layer's text but for the gimbals' values, as xr_screen.gd's write() takes it: the map's credit, what keeps
+## the game from flying (notice.gd), and in a flight the readouts (the frame rate first) and the Engine Stats
 func screen_texts(flown: bool) -> Array:
 	var texts := []
 	# A map of Google's tiles says whose they are always (their terms; and its tiles' trouble, a missing key, is told
@@ -1443,6 +1450,10 @@ func screen_texts(flown: bool) -> Array:
 	var credit: String = main.map.attribution() if main.map.has_method("attribution") else ""
 	if credit != "":
 		texts.append([credit, ATTRIBUTION_AT, ATTRIBUTION_DEG, HORIZONTAL_ALIGNMENT_LEFT, VERTICAL_ALIGNMENT_BOTTOM, ATTRIBUTION_WIDTH, CREDIT_ORDER])
+	var wrong: Array = main.notice.now()
+	if not wrong.is_empty():
+		texts.append(["\n".join(wrong.filter(func(line: String) -> bool: return line != "")), NOTICE_AT, NOTICE_DEG, HORIZONTAL_ALIGNMENT_CENTER,
+			VERTICAL_ALIGNMENT_TOP, NOTICE_WIDTH if flown else NOTICE_WIDTH_ALONE, NOTICE_ORDER])
 	if flown and main.hud.readouts_shown:
 		var lines := ["FPS: %d" % Engine.get_frames_per_second()] if main.hud.show_fps else []
 		var readouts: String = main.map.readouts() if main.map.has_method("readouts") else ""

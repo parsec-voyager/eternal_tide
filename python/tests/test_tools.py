@@ -172,6 +172,36 @@ def test_battery_pops():
     assert not flagged(0, 2) and not flagged(5, 8) and not flagged(9, 0)
 
 
+def test_battery_gone():
+    # Tests that passed before and crash, run out of time or are missing now: "0 lines flagged" till 25 December 2026
+    def compared(before, after):
+        with tempfile.TemporaryDirectory() as folder:
+            paths = [os.path.join(folder, name) for name in ("before.txt", "after.txt")]
+            for path, lines in zip(paths, (before, after)):
+                with open(path, "w") as f:
+                    f.write("\n".join(lines) + "\n")
+            said, asked = io.StringIO(), sys.argv
+            sys.argv = ["battery_compare.py", *paths]
+            try:
+                with contextlib.redirect_stdout(said):
+                    battery_compare.main()
+            finally:
+                sys.argv = asked
+            return said.getvalue()
+
+    loops = "torus loops: 4 loop/recenter events; the view's motion taken out: 2 pops in 900 frames, the most 0.0100 of the picture"
+    before = ["regress one: PASS, 4 s", "regress two: PASS, 4 s", "regress three: PASS, 4 s", loops, "torus yoyo: YOYO PASS: fine",
+              "regress two errors: 3 of Godot's in its log FAIL", "torus pilot a_flight: again least 60.0"]
+    assert "0 lines flagged of 7" in compared(before, before)
+    said = compared(before, ["regress one: NO VERDICT (a crash), 4 s", "regress two: PASS, 5 s", "torus loops: NO RESULT ()",
+                             "torus yoyo: NO RESULT (ERROR: it fell)"])
+    assert "4 lines flagged of 4" in said, said
+    for words in (r"one +\[0\] PASS to no verdict: NO VERDICT \(a crash\)", r"loops +\[0\] GONE: pops, most: NO RESULT",
+                  r"yoyo +\[0\] PASS to no verdict", r"three +NOT IN THE LATER ONE: PASS"):
+        assert re.search(words, said), words + " isn't in:\n" + said
+    assert "PASS to FAIL: FAIL (it fell)" in compared(["regress one: PASS, 4 s"], ["regress one: FAIL (it fell), 4 s"])
+
+
 def test_third_party():
     root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
     with open(os.path.join(root, "THIRD_PARTY.txt"), encoding="utf-8") as f:
@@ -237,6 +267,21 @@ def test_tests_for():
             assert not pattern.startswith("crates/") or any(tests_for.one_of(file, [pattern]) for file in files), pattern
 
 
+def test_named():
+    """Tests asked for by name (what_to_run.py): one that isn't there stops the run, in place of being left out"""
+    def asked(names):
+        said = subprocess.run([sys.executable, what_to_run.__file__, "workflow_dispatch"], capture_output=True, text=True,
+                              env={**os.environ, "TESTS": names}, cwd=os.path.dirname(what_to_run.__file__))
+        return said.returncode, said.stdout + said.stderr
+
+    code, said = asked("ui_fits xr_panel")
+    assert code == 0 and "tests=ui_fits xr_panel" in said, said
+    code, said = asked("ui_fits ui_fist")
+    assert code != 0 and "no such test on GitHub: ui_fist." in said, said
+    assert "tools/regress_verdicts.sh" in tests_for.VERDICTS and "ui_maps" in tests_for.chosen(
+        ["tools/regress_verdicts.sh"], tests_for.LIST.read_text(encoding="utf-8"))
+
+
 def test_what_applies():
     def applies(*files):
         return [name for name in ("game", "wheels", "addon") if what_to_run.applies(f"{name}.yml", files)]
@@ -244,6 +289,7 @@ def test_what_applies():
     assert applies("TODO.md", "docs/testing.md", "blender/README.md") == []
     assert applies("crates/engine/src/tick.rs") == ["game", "wheels"]
     assert applies("godot/main.gd") == applies("tools/regress.sh") == applies("tools/stand_in_headset.sh") == ["game"]
+    assert applies("tools/regress_verdicts.sh") == ["game"]
     assert applies("godot/fog.gdshaderinc") == ["game", "wheels"]
     assert applies("python/tests/test_tools.py") == ["wheels"]
     assert applies("blender/eternal_return/hud.py", "blender/README.md") == ["addon"]
@@ -253,6 +299,7 @@ def test_what_applies():
 if __name__ == "__main__":
     test_varyings()
     test_tests_for()
+    test_named()
     test_what_applies()
     test_third_party()
     test_rim()
@@ -260,5 +307,6 @@ if __name__ == "__main__":
     test_png_blocks()
     test_gpu_segments()
     test_battery_pops()
+    test_battery_gone()
     test_recording()
     print("the tools' checks: ok")

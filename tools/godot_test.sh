@@ -7,7 +7,9 @@
 # leaves the window up, to watch a test. Nothing of it is played aloud either (Godot's Dummy audio driver: the sound is
 # mixed all the same, so a test can measure it).
 # Waits for the flight to end; its output is <out>/log.txt (its errors after its prints), and --out=<out> is given to
-# the flight.
+# the flight. Exits as the flight ended: 0 only if it closed by itself with 0. Any other end has a last line in the log,
+# "GODOT_TEST ENDED ...", "GODOT_TEST STUCK ..." or "GODOT_TEST STOPPED ...", which the runners read (regress.sh, the
+# batteries, soak.sh): a flight that crashed after its PASS was a pass till 25 December 2026.
 #   tools/godot_test.sh /tmp/out -- --map=res://maps/torus_strapwork.json --test=res://tests/dive_cost.gd --autopilot=10
 #   tools/godot_test.sh /tmp/out --rendering-method mobile -- --map=... --test=...
 # GODOT_APP: the app (default /Applications/Godot.app); GODOT_PROJECT: the project (default this checkout's godot/).
@@ -30,15 +32,19 @@ done
 (( $# )) && shift
 # (open adds to the files it is given: a folder used again kept the last flight's output above this one's)
 rm -f "$out/log.txt" "$out/errors.txt" "$out/stuck.txt"
+gather() { [[ -s $out/errors.txt ]] && cat "$out/errors.txt" >> "$out/log.txt"; rm -f "$out/errors.txt" }
+# Stopped from outside: its time was up
+stopped() { gather; print "GODOT_TEST STOPPED: still running after $SECONDS s" >> "$out/log.txt"; exit 143 }
 if [[ $OSTYPE != darwin* ]]; then
     "${GODOT:-godot}" --path "$project" --audio-driver Dummy "${own[@]}" -- "$@" --out="$out" \
         > "$out/log.txt" 2> "$out/errors.txt" &
     flight=$!
-    trap 'kill $flight; exit 143' TERM INT HUP
+    # (given 5 s to go, then made to)
+    trap 'kill $flight; for i in {1..50}; do kill -0 $flight 2> /dev/null || break; sleep 0.1; done; kill -9 $flight 2> /dev/null; stopped' TERM INT HUP
     wait $flight
     code=$?
-    cat "$out/errors.txt" >> "$out/log.txt"
-    rm "$out/errors.txt"
+    gather
+    (( code )) && print "GODOT_TEST ENDED WITH $code$( (( code > 128 )) && print " ($(kill -l $(( code - 128 )) 2> /dev/null))")" >> "$out/log.txt"
     exit $code
 fi
 # Stopped (a `timeout` around this script, Ctrl-C), the flight is stopped too: Godot is LaunchServices' child, not in
@@ -46,7 +52,7 @@ fi
 # (a script error, a hang) went on hidden, on the GPU, under every later test's numbers. Found by its --out= (the
 # last of its arguments, this flight's own folder). open runs in the background so the trap runs at once, not after it.
 watcher=""
-trap 'pkill -f -- "--out=$out\$"; [[ -n $watcher ]] && kill $watcher 2> /dev/null; exit 143' TERM INT HUP
+trap 'pkill -f -- "--out=$out\$"; [[ -n $watcher ]] && kill $watcher 2> /dev/null; stopped' TERM INT HUP
 # (RUST_BACKTRACE handed to the app if it's set, and any ER_ variable, a diagnostic's switch: open gives it no
 # environment of this shell's)
 envs=()
@@ -86,10 +92,16 @@ watcher=$!
 wait $flight
 code=$?
 kill $watcher 2> /dev/null
-[[ -s $out/errors.txt ]] && cat "$out/errors.txt" >> "$out/log.txt"
-rm -f "$out/errors.txt"
+gather
+# (open waits for the app and says nothing of how it ended: 0 for one that crashed too. So the engine says it as Godot
+# lets go of it, the last there is to close, crates/godot/src/lib.rs, and a flight without that word didn't get there)
 if [[ -e $out/stuck.txt ]]; then
     print "GODOT_TEST STUCK: next to no CPU for ${stuck} s, killed; its threads in $out/stuck.txt" >> "$out/log.txt"
     code=124
+elif (( ! code )) && ! grep -aq "^ErTest: closed" "$out/log.txt"; then
+    print "GODOT_TEST ENDED without closing: a crash, or it was killed (or the extension in godot/bin/ is older than this script)" >> "$out/log.txt"
+    code=70
+elif (( code )); then
+    print "GODOT_TEST ENDED WITH $code" >> "$out/log.txt"
 fi
 exit $code
