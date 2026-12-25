@@ -57,7 +57,9 @@ var plain := false
 ## app left idle logs no flight; the controller's axes as they first read
 var handled := false
 var rest_axes := PackedFloat64Array()
-## Controls' effects from elsewhere (xr.gd: the headset's controllers), on top of the keyboard's
+## Controls' effects from elsewhere (xr.gd: the headset's controllers), on top of the keyboard's. A view turned outright
+## ("look_x": the Easy controls', easy.gd, and the first lesson's own turns, lesson.gd) is one frame's, gone once it's
+## flown (_process()): whoever turns it so says it anew each frame, and nothing of it is left on whoever flies next
 var extra := {}
 ## Whether a radio connected flies the drone by its axes (and clicks): while the panel's Fly With says a radio
 ## (gamepad.gd sets it); and the sticks for the HUD's gimbals while a gamepad flies (the radio's axes 0 to 3; empty:
@@ -404,6 +406,13 @@ func _process(delta: float) -> void:
 				if not commanding:
 					kept_axes = axes
 		var effects := keys()
+		if effects.has("look_x"):
+			# (that frame's alone: kept, the first lesson's first turn was made again every frame, in every map, till the
+			# game was quit, by a radio or the pilot's keys, which write nothing here; and a pilot's drone stayed level
+			# after the Easy controls. The user, 25 December 2026: "now the drone wont stop spinning")
+			extra = {}
+			# (and the radio's sticks rest while the lesson has the drone: its own moves are in their place)
+			axes = PackedFloat64Array()
 		if not handled:
 			handled = touched(axes, effects)
 		# (held while the panel has the radio, a map chosen in it meanwhile too; given back as it does)

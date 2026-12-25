@@ -2,7 +2,8 @@ extends CanvasLayer
 ## The start menu, and the flight's pause menu: a short list over a live world. The app opens on it, the last world flown
 ## drifting by behind (home); in a flight Esc opens it (and with the Easy controls a gamepad's or the headset's menu
 ## button), the flight paused under it. Its pages: the list, the worlds with their pictures (worlds.json), the way to
-## making one's own, the credits, and what one flies with, asked at the very first start and answered by touching it.
+## making one's own, the credits, what one flies with, asked at the very first start and answered by touching it, and what
+## says that nothing flies here because a pilot's followed, with none found (watch_for_pilot()).
 ##
 ## Worked by the mouse, the keyboard's arrows and Enter, a gamepad or a radio (gamepad.gd) and the Quest controllers
 ## (xr.gd: it's shown in the settings panel's place, with its pointer), by the panel's own names: is_open, nav(),
@@ -46,6 +47,8 @@ const HAZE := Color(0.373, 0.628, 0.961)
 const HAZE_LEAST := 0.25
 const HAZE_DOWN := 250.0
 const QUIT_WAIT := 4.0
+## How long a pilot to follow is looked for before the menu says there's none (s): one that flies is found in a second
+const FIND_FOR := 3.0
 
 var main
 var is_open := false
@@ -76,6 +79,10 @@ var rested := {}
 var silenced := {"wind": true}
 ## The pictures read so far (own_picture())
 var pictures := {}
+## How long a pilot's been looked for with nothing open over the picture (s), and whether it's to go on looking without
+## a word (watch_for_pilot())
+var unfound := 0.0
+var waits := false
 
 
 func start(owner_main) -> void:
@@ -169,10 +176,11 @@ func fly_world(path: String) -> void:
 	main.load_map(path)
 
 
-## Shut for a flight of its own, a world's or the lesson's: whatever was under it is over
+## Shut for a flight of its own, a world's or the lesson's: whatever was under it is over, a pilot followed too
 func leave() -> void:
 	set_home(false)
 	fly()
+	main.stop_following()
 
 
 ## The settings panel, over which the menu comes back
@@ -348,6 +356,8 @@ func nav_back() -> bool:
 		return true
 	if page == "credits":
 		settings()
+	elif page == "following":
+		wait_for_pilot()
 	elif page != "list":
 		show_page("list")
 	elif not home:
@@ -373,10 +383,50 @@ func first() -> Button:
 
 
 func _process(delta: float) -> void:
+	watch_for_pilot(delta)
 	if quit_asked > 0.0:
 		quit_asked -= delta
 		if quit_asked <= 0.0 and is_instance_valid(quit_item):
 			quit_item.text = "Quit"
+
+
+# ----- a pilot followed, and none there -----
+
+## Whether the panel's Follow a Pilot is on and no pilot has been heard from yet (one that was, and paused or left, isn't
+## one not found: its last picture stays, with nothing over it)
+func alone() -> bool:
+	return main.camera.spectator and main.ui.app("spectator") and not "--spectator" in Args.user() \
+		and main.link != null and main.link.received == 0 and main.camera.following == ""
+
+
+## Follow a Pilot flies nothing here, and with no pilot found it said nothing either: kept from another day, it left a
+## world that answered no control, in every map and the lesson (the user, 25 December 2026: "the flight controls dont
+## seem to work"). So once one's been looked for a while the menu says so, with the way out; it goes by itself when a
+## pilot's found.
+func watch_for_pilot(delta: float) -> void:
+	if not alone():
+		unfound = 0.0
+		waits = false
+		if is_open and page == "following":
+			fly()
+	elif not main.busy() and not waits and main.load_hold < 0.0:
+		unfound += delta
+		if unfound >= FIND_FOR:
+			open("following")
+
+
+## The page gone, the picture as it was till a pilot's found (Esc brings the page back: main.gd)
+func wait_for_pilot() -> void:
+	waits = true
+	fly()
+
+
+## No pilot followed any more: flown here, the lesson from its start if it was that
+func fly_here() -> void:
+	if main.lesson != null:
+		main.start_lesson()
+	else:
+		fly_world(main.map_path)
 
 
 # ----- the pages -----
@@ -406,6 +456,8 @@ func show_page(to: String) -> void:
 			devices_page()
 		"no headset":
 			no_headset_page()
+		"following":
+			following_page()
 	first().grab_focus()
 
 
@@ -478,6 +530,16 @@ func no_headset_page() -> void:
 	add_item(column, "Try again", main.start_over.bind(true)).set_meta("first", true)
 	add_item(column, "Fly on the screen", main.start_over.bind(false))
 	quit_item = add_item(column, "Quit", quit)
+
+
+## Nothing flies here, and why (watch_for_pilot())
+func following_page() -> void:
+	var column := glass_column(Rect2(64.0, 212.0, 620.0, 0.0))
+	column.add_child(words("No pilot found to follow", 34, PAPER))
+	column.add_child(words("Follow a Pilot is on: this game shows a flight flown on another device, and flies nothing itself.", 24, PAPER, true))
+	add_item(column, "Fly here instead", fly_here).set_meta("first", true)
+	add_item(column, "Keep waiting for a pilot", wait_for_pilot)
+	column.add_child(words("In the settings it's under View, Spectators.", 18, DIM, true))
 
 
 ## The app left: at once from home, at the second press from a flight

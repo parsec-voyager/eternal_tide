@@ -8,12 +8,15 @@ extends RefCounted
 static var listed: Array[int] = []
 static var listed_on := -1
 static var flyers: Array[int] = []
+## A test's own joypads in place of those connected, by numbers no real one has (their axes moved by events of theirs:
+## Input.parse_input_event()): a radio flown where there's none, and with one on the desk too
+static var made: Array[int] = []
 
 
 ## The joypads connected, the first the one that flies (read-only). Asked some ten times a frame: looked through once a
 ## frame, and again as soon as Godot lists others
 static func connected() -> Array[int]:
-	var now := Input.get_connected_joypads()
+	var now := made if not made.is_empty() else Input.get_connected_joypads()
 	var frame := Engine.get_process_frames()
 	if frame == listed_on and now == listed:
 		return flyers
