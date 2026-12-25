@@ -881,6 +881,10 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-25 nothing ever changed Camera Tilt in the game, nor flew the same sticks in both programs: the setting turned
   nothing, or the drone instead of the camera, for as long as the game has had it (found by a code review) ->
   `crates/flight/tests/tilt.rs`, and `same_start.gd` with the add-on's `tools/checks/same_start.py`.
+- 12-25 a game made for others went by the checkout's commit whatever extension lay in `godot/bin/`, which git doesn't
+  track: one of last week's would have gone out as today's (a code review) -> the extension has the name of its Rust
+  code in it (crates/godot/build.rs) and the build scripts refuse another's (`need_extension` in game_copy.sh);
+  `test_builds_code` in python/tests/test_tools.py.
 - 12-25 the push check read added text lines and messages alone: a .blend holding the folder it was saved in, a file
   named after somebody, a commit signed with a real address, a GitHub token or a keystore went through, and a pattern
   with a bracket left open switched the rest of the search off in silence (a code review) -> it reads those too, unpacks

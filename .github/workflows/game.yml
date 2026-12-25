@@ -4,14 +4,15 @@
 # as Meta's store takes it, held against the store's rules.
 #
 # A pull request's push does what finds most faults: the Linux extension, the game's tests on it, the game's Rust code
-# tested, and the compiler's check of it for Windows, the Quest and the Mac. What's made as it ships (Windows' extension and the Quest's, the
-# exported games, the app) is made after each merge, by hand (`gh workflow run game.yml --ref <branch>`), and for a pull
-# request that changes how it's made (tools/what_to_run.py says which files do): of this workflow's first 309 runs two
-# found a fault there, both of such a change (24 December 2026).
+# tested, and the compiler's check of it for Windows, the Quest and the Mac. What's made as it ships (Windows' extension
+# and the Quest's, the exported games, the app) is made for a group of finished pull requests (group.yml), after a merge
+# that no group has tested, by hand (`gh workflow run game.yml --ref <branch>`), and for a pull request that changes how
+# it's made (tools/what_to_run.py says which files do): of this workflow's first 309 runs two found a fault there, both
+# of such a change (24 December 2026).
 #
-# The Mac's isn't built here: it's built and flown on the owner's Mac every day, and GitHub's macOS runners are too few
-# (wheels.yml's head; on 23 December 2026 a job here waited 15 minutes for one and got none). The game's tests that need
-# a graphics chip run on one of those when they're asked for (mac.yml).
+# The Mac's isn't built here: mac_builds.yml builds it, on Linux too, for GitHub's macOS runners are too few (wheels.yml's
+# head; on 23 December 2026 a job here waited 15 minutes for one and got none). The game's tests that need a graphics chip
+# run on one of those when they're asked for (mac.yml).
 #
 # A build made here has one map, flat Penrose, which this repo has among its test maps (vectors/maps/). The others
 # aren't in git, and what a run of a public repo keeps, anyone signed in to GitHub can download. They're put in off

@@ -9,10 +9,12 @@
 # Never an Earth map in a build for others: its tiles are asked for with the user's own Google key.
 #
 # The extension is the one in godot/bin/ (windows: eternal_return_godot.dll, linux: libeternal_return_godot.so, mac:
-# libeternal_return_godot.dylib). GitHub builds the first two on main and wherever game.yml is started by hand: `gh run
-# download <run> -n extension-windows-x64 -D godot/bin` (and -n extension-linux-x64); the Mac's is built on a Mac. Any
-# system's Godot makes any of the builds, with its own extension in godot/bin/ too: without it the scripts that name its
-# classes don't parse. How it's made, from a copy of the project with nothing else of this checkout's in it: game_copy.sh.
+# libeternal_return_godot.dylib), refused if it's built from other Rust code than this checkout's: the build goes out
+# under this commit's name. GitHub builds the first two on main and wherever game.yml is started by hand: `gh run
+# download <run> -n extension-windows-x64 -D godot/bin` (and -n extension-linux-x64), and the Mac's too:
+# `tools/mac_builds.sh fetch`. Any system's Godot makes any of the builds, with its own extension in godot/bin/ too:
+# without it the scripts that name its classes don't parse. How it's made, from a copy of the project with nothing else
+# of this checkout's in it: game_copy.sh.
 #
 # GODOT: Godot's program (default the Mac's app, else `godot`). Its export templates are fetched the first time (out of
 # an archive of 1.2 GB).
