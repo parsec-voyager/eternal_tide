@@ -135,9 +135,11 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   too (`gh workflow run wheels.yml --ref <branch>`): a race once showed only on that slow machine, which runs for main
   and a release, not for a pull request.
 - **The menu, the lesson or the Easy controls:** `tests/menu_check.gd` (with `--menu`), `tests/lesson_check.gd` (a
-  made-up beginner flies it with each device), `tests/easy_controls.gd` and `tests/menu_watching.gd` (a Mac that
-  follows a pilot: with `--menu --spectator`); all four run without a window, but the lesson's words are looked for in
-  the map's picture only in one. In a headset: `tests/xr_first_start.gd` (with `--menu` and a new profile), first by
+  made-up beginner flies it with each device), `tests/lesson_lets_go.gd` (what the lesson turned stops with it, whatever
+  flies), `tests/easy_controls.gd`, `tests/menu_watching.gd` (a Mac that follows a pilot: with `--menu --spectator`),
+  `tests/follow_nobody.gd` (one that finds none) and `tests/flown_by_hand.gd` (every world from the menu, by keys and a
+  made-up radio); all run without a window, but the lesson's words are looked for in the map's picture only in one. In a
+  headset: `tests/xr_first_start.gd` (with `--menu` and a new profile), first by
   `tools/stand_in_headset.sh`.
 - **What's drawn by a pixel's size, or the view's resolution (`resolution.gd`, `view_share.rs`):**
   `tests/auto_resolution.gd` (a made-up graphics card, so any computer will do), and the map held still at a
@@ -722,3 +724,10 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   Blender and the game alike, the drone was 33 million times its size a third of a second after taking off, or as small
   as it may be, flown along it -> `a_drone_taking_off_from_a_surface_keeps_its_size_till_least_start` and
   `max_distance_from_the_start_holds_a_drone_that_starts_on_a_surface` (crates/core/tests/features.rs).
+- 12-25 the lesson was only flown by what writes a frame's moves anew (the Easy controls, a gamepad, the headset): with a
+  radio its first turn went on in every map till the game was quit, and a pilot's drone stayed level after it ->
+  `lesson_lets_go.gd`.
+- 12-25 Follow a Pilot was only tried with a pilot there, or asked for by a test: left on from another day the game
+  answered no control, in no map, without a word -> `follow_nobody.gd`.
+- 12-25 a download was only flown by the autopilot, on a new profile: neither of those two showed -> `flown_by_hand.gd`, in
+  the exported app too (`tools/game_release.sh`).
