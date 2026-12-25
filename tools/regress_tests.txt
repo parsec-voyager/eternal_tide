@@ -42,7 +42,7 @@ drone_shift           | mac   | 120 | @beside --map=res://maps/torus_strapwork.j
 fast_at_what_you_see  | mac   | 240 | @beside @pc=beside --map=res://maps/torus_strapwork.json --thrusts=100 --grid=3
 fast_approach_surface | mac   | 240 | @beside @pc=beside @test=fast_approach --map=res://maps/torus_strapwork.json
 fog_lens_clip         | mac   | 180 | @beside @pc=beside --map=res://maps/torus_strapwork.json
-free_through          | mac   | 120 | --map=res://maps/knot_smooth.json --maps=torus_strapwork,plane_2x2_strapwork
+free_through          | mac   | 120 | --map=res://maps/knot_smooth.json --maps=torus_penrose,plane_2x2_strapwork
 fog_match             | mac   | 400 | @beside @pc=slow --map=res://maps/torus_strapwork.json
 frames_bend           | mac   | 240 | @beside @pc=beside --map=res://maps/sphere_cube_sierpinski.sphere.json
 frames_far            | mac   | 120 | @beside @pc=beside --map=res://maps/torus_strapwork.json

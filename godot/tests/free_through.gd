@@ -51,6 +51,10 @@ func settled() -> bool:
 func through(name_of: String) -> void:
 	while main.load_hold >= 0.0 or main.map.loading():
 		await get_tree().process_frame
+	# (one that isn't there: the map before it is flown on, and what it does says nothing of this one)
+	if main.map.problem() != "":
+		problems.append("%s: %s" % [name_of, main.map.problem()])
+		return
 	main.ui.change("control_settings", "auto_deselect", true)
 	main.ui.change("control_settings", "select_nearest", false)
 	for i in range(400):
