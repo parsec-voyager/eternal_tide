@@ -176,10 +176,11 @@ func fly_world(path: String) -> void:
 	main.load_map(path)
 
 
-## Shut for a flight of its own, a world's or the lesson's: whatever was under it is over
+## Shut for a flight of its own, a world's or the lesson's: whatever was under it is over, a pilot followed too
 func leave() -> void:
 	set_home(false)
 	fly()
+	main.stop_following()
 
 
 ## The settings panel, over which the menu comes back
@@ -422,11 +423,10 @@ func wait_for_pilot() -> void:
 
 ## No pilot followed any more: flown here, the lesson from its start if it was that
 func fly_here() -> void:
-	var learning: bool = main.lesson != null
-	leave()
-	main.ui.change("app", "spectator", false)
-	if learning:
+	if main.lesson != null:
 		main.start_lesson()
+	else:
+		fly_world(main.map_path)
 
 
 # ----- the pages -----

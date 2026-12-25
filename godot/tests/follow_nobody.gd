@@ -4,7 +4,8 @@ extends Node
 ## pilot's been looked for a while, with the way out worked by the keyboard, the mouse and a radio (made up: pads.gd's
 ## made). Kept from another day it had left a world, and a lesson, that answered no control and said nothing of it (the
 ## user, 25 December 2026). Each way out gives the drone back to the controls; keeping on waiting leaves the picture
-## bare, Esc brings the page back, and a pilot found takes it away. Prints "NOBODY PASS" or what's NOT so and FAIL.
+## bare, Esc brings the page back, and a pilot found takes it away. A world or the lesson picked in the start menu is
+## flown here, whatever was followed. Prints "NOBODY PASS" or what's NOT so and FAIL.
 
 const Pads := preload("res://pads.gd")
 const RADIO := 7
@@ -151,15 +152,27 @@ func run() -> void:
 	await frames(3)
 	move(axis, -1.0)
 	await flies("radio, its click")
-	# In the lesson
+	# A world picked in the menu's list, and the lesson: flown here, each loaded once
+	Pads.made.clear()
 	main.ui.change("app", "fly_with", "keyboard")
 	main.ui.change("app", "spectator", true)
+	await frames(3)
+	var loads: int = main.loads
+	main.menu.open("worlds")
+	main.menu.fly_world(main.map_path)
+	await flies("a world picked in the menu")
+	check("a world picked in the menu: loaded once", main.loads == loads + 1, main.loads - loads)
 	if FileAccess.file_exists(main.Lesson.MAP):
+		main.ui.change("app", "spectator", true)
+		await frames(3)
 		main.start_lesson()
-		check("the lesson, with nothing flying: the menu says why", await until(shown), main.menu.page)
+		check("the lesson picked: flown here", main.lesson != null and not main.camera.spectator and not main.ui.app("spectator"), main.lesson)
+		check("its first step comes", await until(func() -> bool: return main.lesson != null and main.lesson.step == 0))
+		# (turned on in the panel meanwhile)
+		main.ui.change("app", "spectator", true)
+		check("Follow a Pilot on in the lesson, and nobody there: the menu says so", await until(shown), main.menu.page)
 		await press(KEY_ENTER)
 		check("and flown here the lesson begins again", main.lesson != null and not main.camera.spectator, main.lesson)
-		check("its first step comes", await until(func() -> bool: return main.lesson != null and main.lesson.step == 0))
-	Pads.made.clear()
+		check("with its first step", await until(func() -> bool: return main.lesson != null and main.lesson.step == 0))
 	print("NOBODY %s" % ("PASS" if failures == 0 else "FAIL"))
 	get_tree().quit(1 if failures > 0 else 0)
