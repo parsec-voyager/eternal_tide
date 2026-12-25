@@ -14,9 +14,9 @@
 use crate::chart::{Bilinear, Chart, V3};
 use crate::level::Tiles;
 use crate::mesh::Mesh;
-use crate::numbers::{Element, ExactPoint, Q5, float_sqrt, int_float, ldexp};
+use crate::numbers::{Element, ExactPoint, Q5, float_sqrt, int_float, ldexp, rest_inside};
 use crate::rule::Rule;
-use crate::smooth::{Stop, of_float};
+use crate::smooth::{Kind, Stop, of_float};
 use dashu::integer::IBig;
 use dashu::rational::RBig;
 use std::cell::OnceCell;
@@ -275,7 +275,11 @@ impl<'a> Ctx<'a> {
             let place = offset_of(&self.chart.point_q5(face, &u, &v)?, anchor, self.world.n, self.world.rho);
             let uv = [u.float(), v.float()];
             let past = |way: &Q5, float: f64| Ok::<_, Stop>(way.sub(&Q5::new(of_float(float)?, RBig::ZERO)).float());
-            Ok(Placed { place, uv, rest: [past(&u, uv[0])?, past(&v, uv[1])?] })
+            let mut rest = [past(&u, uv[0])?, past(&v, uv[1])?];
+            if matches!(self.chart, Chart::Smooth(smooth) if smooth.kinds[face] == Kind::Triangle) {
+                rest = rest_inside(uv, rest, Q5::one().sub(&u).sub(&v).float());
+            }
+            Ok(Placed { place, uv, rest })
         }
     }
 

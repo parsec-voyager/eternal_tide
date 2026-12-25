@@ -642,6 +642,24 @@ fn global_face(mesh: &Mesh, chart: &Chart, search: &Search, world: &World, q: V3
     Ok((f, IBig::from(i as i64), IBig::from(j as i64)))
 }
 
+/// The level point the search of every face finds nearest q, and its offset, if that's nearer than the start there is
+/// (`than` off). Its few steps go wrong on a face much longer than wide: on an open sheet the point below came out 17
+/// units down for the 0.9 there were to the world's own first point (crates/surface's random dives, 25 December 2026).
+/// (On a smooth chart without the vertex fix always what it finds: those are held to the old add-on's answers.)
+fn found_nearer(
+    mesh: &Mesh,
+    chart: &Chart,
+    search: &Search,
+    world: &World,
+    q: V3,
+    than: f64,
+) -> Result<Option<(usize, IBig, IBig, V3)>, Stop> {
+    let (f, i, j) = global_face(mesh, chart, search, world, q)?;
+    let offset = world.offset(chart, f, &i, &j)?;
+    let held = matches!(chart, Chart::Smooth(smooth) if !smooth.vertex_fix);
+    Ok((held || norm([0, 1, 2].map(|k| q[k] - offset[k])) < than).then_some((f, i, j, offset)))
+}
+
 /// Where a walk of level m's cells within reach of p (map units from the anchor's point) starts on each of the mesh's
 /// parts that comes so near, but the part of face f, which it walks from the point below: the part's point nearest p,
 /// as a face and the level's lattice point nearest there. A walk goes from face to face across their sides, so it never
@@ -920,13 +938,9 @@ fn walked(
             // 50 to 120 ms of a frame in the headset as a climb reached a map's top (the user's flight of 10
             // December 2026).
             let apart = norm([q[0] - offset[0], q[1] - offset[1], q[2] - offset[2]]);
-            if anywhere && *n < (IBig::ONE << GLOBAL_BITS) && apart > FAR_START * search.radius[f] * n_float {
-                let (f, i, j) = global_face(mesh, chart, search, world, q)?;
-                let offset = world.offset(chart, f, &i, &j)?;
-                (f, i, j, offset)
-            } else {
-                (f, i, j, offset)
-            }
+            let far = anywhere && *n < (IBig::ONE << GLOBAL_BITS) && apart > FAR_START * search.radius[f] * n_float;
+            let nearer = if far { found_nearer(mesh, chart, search, world, q, apart)? } else { None };
+            nearer.unwrap_or((f, i, j, offset))
         }
         None => {
             let (f, i, j) = (world.face, world.u.clone(), world.v.clone());
@@ -935,13 +949,8 @@ fn walked(
             } else {
                 f64::INFINITY
             };
-            if norm(q) > reach {
-                let (f, i, j) = global_face(mesh, chart, search, world, q)?;
-                let offset = world.offset(chart, f, &i, &j)?;
-                (f, i, j, offset)
-            } else {
-                (f, i, j, [0.0; 3])
-            }
+            let nearer = if norm(q) > reach { found_nearer(mesh, chart, search, world, q, norm(q))? } else { None };
+            nearer.unwrap_or((f, i, j, [0.0; 3]))
         }
     };
     // (where the walk starts, and whether from the last foot: what the vertex fix's looks round a vertex go by)
