@@ -24,6 +24,7 @@ use eternal_return_engine::ground::{Ground, Lattice, grounds};
 use eternal_return_engine::smooth::Stop;
 use godot::classes::{ArrayMesh, MeshInstance3D, Node3D, Shader, ShaderMaterial};
 use godot::prelude::*;
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -94,11 +95,51 @@ pub(crate) fn order_of(material: Option<Gd<godot::classes::Material>>) -> f64 {
     material.map_or(0.0, |m| m.get_render_priority() as f64)
 }
 
-/// A material's render_priority set where it isn't already (Patches::rank)
-pub(crate) fn ordered(material: &mut Gd<ShaderMaterial>, priority: i32) {
-    if material.get_render_priority() != priority {
-        material.set_render_priority(priority);
+/// The levels drawn this tick, finest first: each one's draw order (render_priority), 1 up from the finest, the built
+/// levels with the rest: what puts a finer level over a coarser one, each drawn where none before it was. A
+/// substitution map's ranked only its supertiles once, its built levels drawn first at 0: the code review of 16
+/// December 2026. Past 126 levels drawn at once, which no map comes near, the coarsest would share the last place.
+#[derive(Default)]
+pub(crate) struct Ranks(Vec<i64>);
+
+impl Ranks {
+    pub fn new(levels: impl Iterator<Item = i64>) -> Ranks {
+        let mut order: Vec<i64> = levels.collect();
+        order.sort_unstable_by(|a, b| b.cmp(a));
+        order.dedup();
+        Ranks(order)
     }
+
+    /// A level's place (0: not drawn)
+    pub fn of(&self, d: i64) -> i32 {
+        self.0.binary_search_by(|level| d.cmp(level)).map_or(0, |k| (1 + k as i32).min(126))
+    }
+}
+
+/// A level's material and the draw order last set on it: Godot is asked only to change it. (Fetched from its node and
+/// asked for its order every frame it was a microsecond and more a node, 25 December 2026.)
+pub(crate) struct Ordered {
+    pub material: Gd<ShaderMaterial>,
+    order: i32,
+}
+
+impl Ordered {
+    pub fn new(material: Gd<ShaderMaterial>) -> Ordered {
+        let order = material.get_render_priority();
+        Ordered { material, order }
+    }
+
+    pub fn order(&mut self, order: i32) {
+        if self.order != order {
+            self.material.set_render_priority(order);
+            self.order = order;
+        }
+    }
+}
+
+/// A node's place and size, set in one go
+pub(crate) fn sized(at: [f32; 3], scale: f32) -> Transform3D {
+    Transform3D::new(Basis::from_scale(Vector3::splat(scale)), Vector3::new(at[0], at[1], at[2]))
 }
 
 /// A level drawn as a patch this frame: which patch (its face's sides, its radius in cells), where (the patch's own
@@ -135,6 +176,15 @@ struct Drawn {
     curve: [Vector3; 3],
     high: [Vector3; HIGH],
     curve_at: Vector2,
+    /// Its face's sides from its point, cut at them, and whether the face is a triangle
+    clip: Option<([f32; 4], bool)>,
+}
+
+/// A patch's node, its material, and what it last drew
+struct Slot {
+    node: Gd<MeshInstance3D>,
+    material: Ordered,
+    drawn: Drawn,
 }
 
 /// How many kinds of patch there are (Patches::slots)
@@ -149,14 +199,14 @@ pub const HIGH: usize = eternal_return_engine::chart::HIGH.len();
 struct Near {
     mesh: Gd<ArrayMesh>,
     triangles: usize,
-    world: std::sync::Arc<eternal_return_engine::below::World>,
+    world: Arc<World>,
     levels: i64,
     foot: [f64; 3],
     reach: f64,
     /// How far from the foot its bars are cut finest (map units of its world)
     fine: f64,
     cover: bool,
-    node: Option<Gd<MeshInstance3D>>,
+    node: Option<(Gd<MeshInstance3D>, Ordered)>,
     fresh: bool,
     /// Not drawn yet: the rest of its level's cuts are still to come (decide())
     waiting: bool,
@@ -164,12 +214,36 @@ struct Near {
     placed: ([f64; 3], f64),
 }
 
-/// The world a coarse level's bars are cut in, and how to place another world's map in it (the engine's
-/// World::place_of(): where its origin is, and how much bigger its units are; None if the chart can't say now)
+/// The world a coarse level's bars are cut in, and where another world's map is in it (placed())
 pub struct Today<'a> {
-    pub world: &'a std::sync::Arc<eternal_return_engine::below::World>,
+    pub world: &'a Arc<World>,
     pub levels: i64,
-    pub place: &'a dyn Fn(&std::sync::Arc<eternal_return_engine::below::World>, i64) -> Option<([f64; 3], f64)>,
+    map: &'a Map,
+    /// The world asked for last, and its place
+    last: RefCell<Option<(Arc<World>, ([f64; 3], f64))>>,
+}
+
+impl<'a> Today<'a> {
+    pub fn new(map: &'a Map, world: &'a Arc<World>, levels: i64) -> Today<'a> {
+        Today { world, levels, map, last: RefCell::new(None) }
+    }
+
+    /// Where the origin of another world's map (of so many levels) is in today's, and how much bigger its units are
+    /// (the engine's World::place_of(); None if the chart can't say now)
+    pub fn placed(&self, world: &Arc<World>, levels: i64) -> Option<([f64; 3], f64)> {
+        if Arc::ptr_eq(world, self.world) {
+            return Some(([0.0; 3], 1.0));
+        }
+        // (the pieces of a level cut in one tick are of one world, asked after one by one: the map's places are behind
+        // a lock, and the smooth Penrose monkey's dive asks for two thousand)
+        let mut last = self.last.borrow_mut();
+        if let Some((_, placed)) = last.as_ref().filter(|(of, _)| Arc::ptr_eq(of, world)) {
+            return Some(*placed);
+        }
+        let placed = self.map.place(self.world, self.levels, world, levels).ok()?;
+        *last = Some((world.clone(), placed));
+        Some(placed)
+    }
 }
 
 /// A coarse level placed this frame, on one of the faces near the drone
@@ -221,8 +295,6 @@ fn clipped(code: &str) -> String {
 
 #[derive(Default)]
 pub struct Patches {
-    /// Each level's draw order this tick (render_priority, 1 up from the finest: lib.rs's one ranking)
-    pub rank: BTreeMap<i64, i32>,
     /// How many coarse levels were cut this tick (near()), and the time it took (s)
     cuts: usize,
     pub spent: f64,
@@ -239,7 +311,7 @@ pub struct Patches {
     meshes: crate::meshes::Meshes<PatchKey>,
     /// The patches' nodes by kind, each its own material: those inside their face, those cut at its sides (1 more),
     /// and either bent by all of the surface's polynomial (2 more)
-    slots: [Vec<(Gd<MeshInstance3D>, Drawn)>; KINDS],
+    slots: [Vec<Slot>; KINDS],
     /// The coarse levels cut, by level and face
     near: BTreeMap<(i64, usize), Near>,
     /// The levels drawn as patches last tick (decide()), each with the mesh's part it was on, and whether outlined
@@ -341,36 +413,31 @@ impl Patches {
         height: f64,
     ) -> Option<bool> {
         let cuts = self.cuts;
-        if let Some(kept) = self.near.get_mut(&(d, face)) {
-            let placed = if std::sync::Arc::ptr_eq(&kept.world, today.world) {
-                Some(([0.0; 3], 1.0))
-            } else {
-                (today.place)(&kept.world, kept.levels)
-            };
-            if let Some((origin, scale)) = placed {
-                let at = [0, 1, 2].map(|a| origin[a] + scale * kept.foot[a]);
-                let apart = (0..3).map(|a| (at[a] - foot[a]).powi(2)).sum::<f64>().sqrt();
-                // (how much of what they're good for is used: of the way the foot may go before the box's edge comes
-                // into sight, and of how coarse they may be under the drone. As the sight's share of the reach, a cut
-                // was 0.8 used as it was made, past NEAR_SOON: in every tick no other level was cut in, the first one
-                // was cut again, a cut almost every frame of a dive (the smooth monkey's, 17 December 2026))
-                let spare = scale * kept.reach - sight;
-                let used = if spare > 0.0 { apart / spare } else { f64::INFINITY }
-                    .max((scale * kept.fine).max(apart) / (NEAR_COARSE * height));
-                // (outgrown, but cut again only while this tick's cutting is within the substitution floor's
-                // NEAR_RECUT_BUDGET: past it, drawn as it is till a later tick, its box a frame or two short of the
-                // sight (a cut reaches NEAR_REACH sights, the view clip_end, a fifth less). Every coarse level's box
-                // is the same size on the ground, so a dive outgrows them in the same tick: nine cut at once at the
-                // smooth monkey's loop 24, 4 ms of the tick)
-                // (and only while the foot is still in its box: one left far behind (a reset, a replay's seek) would
-                // draw nothing under the drone, and its cover hide every coarser level (the review of 17 December))
-                let put_off =
-                    used > 1.0 && apart < scale * kept.reach && self.spent > crate::sub_patches::NEAR_RECUT_BUDGET;
-                self.put_off += put_off as usize;
-                if put_off || used <= 1.0 && (used <= NEAR_SOON || cuts > 0) {
-                    (kept.placed, kept.waiting) = ((at, scale), false);
-                    return Some(kept.cover);
-                }
+        if let Some(kept) = self.near.get_mut(&(d, face))
+            && let Some((origin, scale)) = today.placed(&kept.world, kept.levels)
+        {
+            let at = [0, 1, 2].map(|a| origin[a] + scale * kept.foot[a]);
+            let apart = (0..3).map(|a| (at[a] - foot[a]).powi(2)).sum::<f64>().sqrt();
+            // (how much of what they're good for is used: of the way the foot may go before the box's edge comes
+            // into sight, and of how coarse they may be under the drone. As the sight's share of the reach, a cut
+            // was 0.8 used as it was made, past NEAR_SOON: in every tick no other level was cut in, the first one
+            // was cut again, a cut almost every frame of a dive (the smooth monkey's, 17 December 2026))
+            let spare = scale * kept.reach - sight;
+            let used = if spare > 0.0 { apart / spare } else { f64::INFINITY }
+                .max((scale * kept.fine).max(apart) / (NEAR_COARSE * height));
+            // (outgrown, but cut again only while this tick's cutting is within the substitution floor's
+            // NEAR_RECUT_BUDGET: past it, drawn as it is till a later tick, its box a frame or two short of the
+            // sight (a cut reaches NEAR_REACH sights, the view clip_end, a fifth less). Every coarse level's box
+            // is the same size on the ground, so a dive outgrows them in the same tick: nine cut at once at the
+            // smooth monkey's loop 24, 4 ms of the tick)
+            // (and only while the foot is still in its box: one left far behind (a reset, a replay's seek) would
+            // draw nothing under the drone, and its cover hide every coarser level (the review of 17 December))
+            let put_off =
+                used > 1.0 && apart < scale * kept.reach && self.spent > crate::sub_patches::NEAR_RECUT_BUDGET;
+            self.put_off += put_off as usize;
+            if put_off || used <= 1.0 && (used <= NEAR_SOON || cuts > 0) {
+                (kept.placed, kept.waiting) = ((at, scale), false);
+                return Some(kept.cover);
             }
         }
         let kinds: &[i64] = if sides == 3 { &[1, 2] } else { &[0] };
@@ -399,7 +466,7 @@ impl Patches {
         );
         if !(found.inside > 0.0) {
             // (none of the face in the box: nothing of this level is drawn on it)
-            if let Some(mut node) = self.near.remove(&(d, face)).and_then(|kept| kept.node) {
+            if let Some((mut node, _)) = self.near.remove(&(d, face)).and_then(|kept| kept.node) {
                 node.queue_free();
             }
             return None;
@@ -471,6 +538,7 @@ impl Patches {
         parent: &mut Node3D,
         camera: [f64; 3],
         placed: &[PlacedNear],
+        ranks: &Ranks,
         material: &dyn Fn(i64) -> Gd<ShaderMaterial>,
     ) {
         let wanted: std::collections::BTreeSet<(i64, usize)> =
@@ -479,17 +547,18 @@ impl Patches {
             if wanted.contains(key) || kept.waiting {
                 return true;
             }
-            if let Some(mut node) = kept.node.take() {
+            if let Some((mut node, _)) = kept.node.take() {
                 node.queue_free();
             }
             false
         });
         for (&(d, _), kept) in &mut self.near {
-            let node = kept.node.get_or_insert_with(|| {
+            let (node, _) = kept.node.get_or_insert_with(|| {
                 let mut node = MeshInstance3D::new_alloc();
-                node.set_material_override(&material(d));
+                let material = Ordered::new(material(d));
+                node.set_material_override(&material.material);
                 parent.add_child(&node);
-                node
+                (node, material)
             });
             if kept.fresh {
                 node.set_mesh(&kept.mesh);
@@ -502,11 +571,8 @@ impl Patches {
         }
         for level in placed {
             let Some(kept) = self.near.get_mut(&(level.d, level.face)) else { continue };
-            let Some(node) = kept.node.as_mut() else { continue };
-            if let Some(material) = node.get_material_override() {
-                let mut material = material.cast::<ShaderMaterial>();
-                ordered(&mut material, self.rank.get(&level.d).copied().unwrap_or(0));
-            }
+            let Some((node, material)) = kept.node.as_mut() else { continue };
+            material.order(ranks.of(level.d));
             let (foot, scale) = kept.placed;
             let at = [0, 1, 2].map(|a| (foot[a] - camera[a]) as f32);
             // (past a float's range here, as Godot places it: not drawn. A spectator following a pilot many levels
@@ -515,8 +581,7 @@ impl Patches {
                 node.set_visible(false);
                 continue;
             }
-            node.set_position(Vector3::new(at[0], at[1], at[2]));
-            node.set_scale(Vector3::splat(scale as f32));
+            node.set_transform(sized(at, scale as f32));
             node.set_visible(true);
             self.triangles += kept.triangles;
         }
@@ -528,14 +593,14 @@ impl Patches {
     pub fn drawn(&self) -> Vec<(i64, f64, f64)> {
         let order = |node: &Gd<MeshInstance3D>| order_of(node.get_material_override());
         let mut out = Vec::new();
-        for (node, drawn) in self.slots.iter().flatten() {
+        for Slot { node, drawn, .. } in self.slots.iter().flatten() {
             if let (true, Some(d)) = (node.is_visible(), drawn.d) {
                 out.push((d, order(node), node.get_transform().basis.col_a().length() as f64));
             }
         }
         for ((d, _), kept) in &self.near {
-            if let Some(node) = kept.node.as_ref().filter(|node| node.is_visible()) {
-                out.push((*d, order(node), node.get_scale().x as f64));
+            if let Some((node, _)) = kept.node.as_ref().filter(|(node, _)| node.is_visible()) {
+                out.push((*d, order(node), node.get_transform().basis.col_a().x as f64));
             }
         }
         out
@@ -550,7 +615,14 @@ impl Patches {
     /// The levels drawn as patches this frame, each in a slot (a node of the map's, made when first wanted); the
     /// slots left over hidden. A patch cut at its face's sides, or bent by the surface's higher orders, takes a slot of
     /// another kind (clipped(), bent()).
-    pub fn place(&mut self, parent: &mut Node3D, map: &Arc<Map>, lane: Option<&Lane>, placed: &[Placed]) {
+    pub fn place(
+        &mut self,
+        parent: &mut Node3D,
+        map: &Arc<Map>,
+        lane: Option<&Lane>,
+        placed: &[Placed],
+        ranks: &Ranks,
+    ) {
         let began = std::time::Instant::now();
         self.triangles = 0;
         self.meshes.tick();
@@ -581,11 +653,13 @@ impl Patches {
                 let mut node = MeshInstance3D::new_alloc();
                 node.set_material_override(&material);
                 parent.add_child(&node);
-                self.slots[kind].push((node, Drawn::default()));
+                self.slots[kind].push(Slot { node, material: Ordered::new(material), drawn: Drawn::default() });
             }
-            let (node, drawn) = &mut self.slots[kind][slot];
-            let Some(material) = node.get_material_override() else { continue };
-            let mut material = material.cast::<ShaderMaterial>();
+            let Slot { node, material: ordered, drawn } = &mut self.slots[kind][slot];
+            ordered.order(ranks.of(level.d));
+            let material = &mut ordered.material;
+            // (a side too far to matter as far as a float goes)
+            let sides = |from: [f64; 4]| (from.map(|x| x.clamp(-1e30, 1e30) as f32), level.sides == 3);
             // (the mesh it has: the one given, its own or till that's made one in its place)
             let mut now = Drawn {
                 d: Some(level.d),
@@ -594,6 +668,7 @@ impl Patches {
                 curve: level.curve,
                 high: high.unwrap_or_default(),
                 curve_at: level.curve_at,
+                clip: level.clip.map(sides),
             };
             if drawn.patch != now.patch || drawn.d.is_none() {
                 node.set_mesh(&mesh);
@@ -601,7 +676,6 @@ impl Patches {
             if drawn.d != now.d {
                 material.set_shader_parameter("table", &color_table(map, level.d));
             }
-            ordered(&mut material, self.rank.get(&level.d).copied().unwrap_or(0));
             if drawn.shown != now.shown || drawn.d.is_none() {
                 material.set_shader_parameter("shown", &level.shown.to_variant());
             }
@@ -635,21 +709,15 @@ impl Patches {
                 // (what's on the material: the curve last sent)
                 (now.curve, now.high, now.curve_at) = (drawn.curve, drawn.high, drawn.curve_at);
             }
-            if let Some(sides) = level.clip {
-                // (a side too far to matter as far as a float goes)
-                let side = |x: f64| x.clamp(-1e30, 1e30) as f32;
-                material.set_shader_parameter(
-                    "face_sides",
-                    &Vector4::new(side(sides[0]), side(sides[1]), side(sides[2]), side(sides[3])).to_variant(),
-                );
-                material.set_shader_parameter("triangle_face", &(level.sides == 3).to_variant());
+            if let Some(([a, b, c, d], triangle)) = now.clip.filter(|_| now.clip != drawn.clip) {
+                material.set_shader_parameter("face_sides", &Vector4::new(a, b, c, d).to_variant());
+                material.set_shader_parameter("triangle_face", &triangle.to_variant());
             }
             *drawn = now;
             // (a level's lattice past a float's range here, as Godot places it: not drawn, as the near cuts above)
             let t = level.transform;
-            if !crate::placeable(
-                &[t.basis.col_a(), t.basis.col_b(), t.basis.col_c(), t.origin].map(|v| [v.x, v.y, v.z]).concat(),
-            ) {
+            let columns = [t.basis.col_a(), t.basis.col_b(), t.basis.col_c(), t.origin].map(|v| [v.x, v.y, v.z]);
+            if !crate::placeable(columns.as_flattened()) {
                 node.set_visible(false);
                 continue;
             }
@@ -657,8 +725,8 @@ impl Patches {
             node.set_visible(true);
         }
         for (slots, used) in self.slots.iter_mut().zip(used) {
-            for (node, _) in slots.iter_mut().skip(used) {
-                node.set_visible(false);
+            for slot in slots.iter_mut().skip(used) {
+                slot.node.set_visible(false);
             }
         }
         (self.placing, self.meshing, self.meshed) =
@@ -797,11 +865,7 @@ impl Patches {
         match self.feet(map, chart, world, levels, found, sight, full, height, nearest, wanted) {
             Ok((feet, mut known)) => {
                 faces_near = feet.iter().map(|foot| foot.grounds.len()).sum();
-                let today = Today {
-                    world,
-                    levels,
-                    place: &|other, other_levels| map.place(world, levels, other, other_levels).ok(),
-                };
+                let today = Today::new(map, world, levels);
                 // (on each part of the mesh, whether a bar holds the view there)
                 let mut covered = vec![false; feet.len()];
                 // (finest first: wanted's order. A level that doesn't show yet is only looked at: a build for one that

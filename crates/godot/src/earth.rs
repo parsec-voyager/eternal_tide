@@ -9,14 +9,15 @@
 //! from a base point; the stage moves about the camera every frame, and the base moves to the camera when it's gone
 //! REBASE clip starts from it (ErScene's way), so tiles don't jitter at any size the drone is.
 //!
-//! Auto scale measures the drone's height over the valley it's in, and a floor of the lens clip's reach holds it off
-//! the ground (eternal_return_earth::flight). The Earth is selected as a surface map's floor is (map::Selection): a
-//! click whose ray meets its tiles' ground or its ellipsoid within the clip end selects it, one at the sky lets go of
-//! it, and so does letting go of the click with Auto Deselect; let go, nothing is measured (no auto scale, tidal lock,
-//! gravity toward it or horizon level with it) and the drone flies free at its size, through the ground too (the floor
-//! holds it only while selected: tests/deselect_through.gd). The
-//! air is the Earth's own whatever the drone's size (the Godot project's air.gdshaderinc, the add-on's FOG_SOURCE):
-//! haze and clear air thinning with height, in each tile's material.
+//! Auto scale measures how far the nearest ground is (or the drone's height over the valley it's in: Scale By), and a
+//! floor a meter over the ground holds the drone off it, whatever its size (eternal_return_earth::flight). The Earth is
+//! selected as a surface map's floor is (map::Selection): a click whose ray meets its tiles' ground or its ellipsoid
+//! within the view's end selects it, one at the sky lets go of it, and so does letting go of the click with Auto
+//! Deselect; let go, nothing is measured (no auto scale, tidal lock, gravity toward it or horizon level with it) and the
+//! drone flies free at its size, through the ground too (the floor holds it only while selected:
+//! tests/deselect_through.gd). The tiles are drawn as far as the ground can be seen (view_end()). The air is the Earth's
+//! own whatever the drone's size (the Godot project's air.gdshaderinc, the add-on's FOG_SOURCE): haze and clear air
+//! thinning with height, in each tile's material.
 //!
 //! Google's key: the environment's GOOGLE_MAPS_API_KEY, else ~/.config/eternal_return/google_maps_key, else
 //! user://google_maps_key (the headset's: pushed there by hand, never in the project). It's never printed.
@@ -29,7 +30,7 @@ use crate::drone::{self, DRONE_HEIGHT, Drone, godot_axes, map_axes, overrides};
 use crate::map::{Live, Selection, configs, field, floats, ray_meets};
 use eternal_return_core::features::{Surroundings, Target};
 use eternal_return_earth::content::{Content, Form};
-use eternal_return_earth::flight::{Ground, Settings};
+use eternal_return_earth::flight::{Ground, LEAST, Settings};
 use eternal_return_earth::geo::{Globe, V3, add, cross, length, sub, times, unit};
 use eternal_return_earth::made_up::SOURCE;
 use eternal_return_earth::shape::Shape;
@@ -64,6 +65,13 @@ pub(crate) const HEADSET_HALF_HEIGHT: f64 = 1.1;
 /// a second. At 2.5 times, about the detail per angle the screen shows.
 const HEADSET_ERROR: f64 = 2.5;
 
+/// Past the camera's far plane the tiles are drawn all the same, as far as the ground can be seen (ErEarth::view_end()),
+/// their depth closed up into what's before it (far.gdshaderinc): from this share of the plane's distance on, the end
+/// of the view at this share of it. (Godot's own culling fails with the plane a ten millionth of its start off, and
+/// in the headset past some 500 km: xr.gd's FAR_MOST.)
+const FAR_FROM: f64 = 1.0 / 32.0;
+const FAR_LAST: f64 = 0.25;
+
 /// A tile's material: its texture as it is (Google's tiles are unlit photographs), through the Earth's air
 /// (air.gdshaderinc); both sides, as the add-on draws them. CLIP lines are the stand-in's: drawn only within its
 /// holes' footprints (Tileset::hole_footprint()), three rows a hole: its center and first half length, its first axis
@@ -75,6 +83,7 @@ const TILE: &str = "shader_type spatial;
 render_mode unshaded, cull_disabled;
 //GLOBE #include \"res://air.gdshaderinc\"
 //SHAPE #include \"res://air_shape.gdshaderinc\"
+#include \"res://far.gdshaderinc\"
 //SHAPE varying vec3 air_level;
 //SHAPE varying vec3 air_slanted;
 //SHAPE varying vec2 air_slope;
@@ -91,6 +100,7 @@ void vertex() {
     //SHAPE air_slanted = air.slanted;
     //SHAPE air_slope = air.slope;
     //CLIP tile_point = VERTEX;
+    POSITION = er_far_position((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, PROJECTION_MATRIX);
 }
 void fragment() {
     //CLIP bool missing = false;
@@ -130,6 +140,10 @@ struct Shown {
     materials: Vec<Gd<ShaderMaterial>>,
     holes: Option<Vec<usize>>,
     visible: bool,
+    /// How far its points are from its center at most (meters), and whether it's drawn past the camera's far plane
+    /// (set_far()), so Godot isn't to leave it out for that
+    radius: f64,
+    past: bool,
 }
 
 /// The Earth's air (the add-on's sphere.fog_rows()): the fog's color (linear), how far you see at sea level (meters),
@@ -234,8 +248,6 @@ pub struct ErEarth {
     /// Whether the Earth follows a pilot's flight (follow(): the spectator view): the drone's pose is the pilot's,
     /// nothing flies it here and a click selects nothing; the tiles are this host's, streamed at its own Tile Error
     following: bool,
-    /// How far the lens clip reaches over its clip start (its corners' distance: the view's tangents)
-    corner: f64,
     /// The view's pixels per unit of its tangent (the screen-space error's scale), and the error the tiles are selected
     /// for there (the setting's; the headset's HEADSET_ERROR times it)
     pixels: f64,
@@ -261,7 +273,6 @@ struct Around<'a> {
     globe: Globe,
     tiles: &'a mut Tileset,
     ground: &'a mut Ground,
-    clip_reach: f64,
     selection: u64,
     /// Whether auto scale measures how far the nearest ground is (the map's Scale By), not the height over the valley
     by_surface: bool,
@@ -329,7 +340,7 @@ impl Surroundings for Around<'_> {
         if !self.selected {
             return None;
         }
-        let movement = self.ground.floor_move(self.tiles, p, self.clip_reach)?;
+        let movement = self.ground.floor_move(self.tiles, p)?;
         let far = length(movement);
         if far <= 0.0 || !far.is_finite() {
             return None;
@@ -383,7 +394,6 @@ impl INode3D for ErEarth {
             detail: 1.0,
             drone: Drone::default(),
             following: false,
-            corner: 2.3,
             pixels: 800.0,
             eyes: [0.0; 3],
             level: Eased::default(),
@@ -490,7 +500,7 @@ impl ErEarth {
             "tiles_motion": data.pointer("/earth/motion").and_then(|m| m.as_bool()).unwrap_or(true),
             "tiles_scale_by": data.pointer("/earth/scale_by").and_then(|m| m.as_str()).unwrap_or("surface"),
             "tiles_valley": number("earth", "valley", 2.0),
-            "tiles_floor": number("earth", "floor", 1.1),
+            "tiles_least": number("earth", "least", LEAST),
             "tiles_base": number("earth", "base", -430.0),
         });
         self.air = Air {
@@ -634,7 +644,7 @@ impl ErEarth {
         self.ground.settings = Settings {
             base: number("tiles_base", -430.0),
             valley: number("tiles_valley", 2.0),
-            floor: number("tiles_floor", 1.1),
+            floor: number("tiles_least", LEAST),
         };
     }
 
@@ -665,14 +675,13 @@ impl ErEarth {
                 (x, y, 0.5 * size.y as f64 / y)
             }
         };
-        self.corner = (1.0 + tangent_x * tangent_x + tangent_y * tangent_y).sqrt();
         self.pixels = pixels;
         self.target = self.error * if headset_view { HEADSET_ERROR } else { 1.0 } / self.detail;
         let side = |axis: V3, tangent: f64, sign: f64| -> [f64; 4] {
             let n = unit(add(times(ahead, tangent * SELECT_MARGIN), times(axis, sign)));
             [n[0], n[1], n[2], 0.0]
         };
-        let far = self.drone.shown_clip().1;
+        let far = self.view_end();
         let planes = vec![
             side(right, tangent_x, 1.0),
             side(right, tangent_x, -1.0),
@@ -692,6 +701,35 @@ impl ErEarth {
             k: pixels,
             target: self.target,
         })
+    }
+
+    /// How far the tiles are drawn (meters): as far as any ground can be seen from here, however small the drone. The clip
+    /// end goes with the drone's size, the Earth's air doesn't: a meter over the ground it was 3.5 km off, and what's
+    /// past it cut off sharp in clear view (the user's, 25 December 2026: "i see the lens end length emerge out of the
+    /// fog"). A lens clip pulled in brings it in by the same share; pushed out past that, the clip end it is.
+    fn view_end(&self) -> f64 {
+        let sight = self.globe.sight(add(self.drone.shown().position, self.eyes));
+        self.drone.shown_clip().1.max(sight * self.drone.lens_clip().min(1.0))
+    }
+
+    /// The far tiles' depth for this frame (far.gdshaderinc), the camera's far plane being `plane` drawn units off and
+    /// the view ending past it (view_end()); and the tiles that reach past it told not to be left out for that
+    fn set_far(&mut self, per_meter: f64, plane: f64) {
+        let end = self.view_end() * per_meter;
+        let closed = end > plane && plane > 0.0;
+        let (from, last) = (FAR_FROM * plane, FAR_LAST * plane);
+        let far =
+            if closed { [from, 1.0 / from, (1.0 / from - 1.0 / last) / (end / from).log2()] } else { [1e30, 0.0, 0.0] };
+        set_air_global("er_far_depth", &far.map(|x| x as f32));
+        let camera = add(self.drone.shown().position, self.eyes);
+        for index in &self.visible {
+            let Some(tile) = self.shown.get_mut(index) else { continue };
+            let past = closed && (length(sub(tile.center, camera)) + tile.radius) * per_meter > 0.5 * plane;
+            if past != tile.past {
+                tile.past = past;
+                RenderingServer::singleton().instance_set_ignore_culling(tile.node.get_instance(), past);
+            }
+        }
     }
 
     /// A tile that came in made its node: a mesh of its parts in Godot's axes from its center, each part's texture in
@@ -740,6 +778,8 @@ impl ErEarth {
             mesh.surface_set_material(surface, &material);
             materials.push(material);
         }
+        let points = content.parts.iter().flat_map(|part| &part.positions);
+        let radius = points.fold(0.0f32, |most, p| most.max(p[0] * p[0] + p[1] * p[1] + p[2] * p[2])).sqrt() as f64;
         let mut node = MeshInstance3D::new_alloc();
         node.set_mesh(&mesh);
         node.set_visible(false);
@@ -747,7 +787,8 @@ impl ErEarth {
             node.set_position(godot_axes(sub(content.center, o)));
         }
         stage.add_child(&node);
-        self.shown.insert(index, Shown { node, center: content.center, materials, holes: None, visible: false });
+        let center = content.center;
+        self.shown.insert(index, Shown { node, center, materials, holes: None, visible: false, radius, past: false });
         self.made += 1;
     }
 
@@ -780,16 +821,29 @@ impl ErEarth {
             }
         }
         if let Some(view) = self.view() {
-            // The drone's distance to the ground (searched again only as the drone moves): the Altitude readout's,
-            // and what the tiles select the ground around the drone by
-            self.altitude = self.ground.surface_distance(&mut tiles, self.drone.shown().position);
-            self.drone.fit_camera(self.altitude.filter(|_| self.selected.on));
+            self.measure(&mut tiles);
             let around = self.altitude.map_or(0.0, |d| d.max(0.0));
             if tiles.selection(&view, around, self.motion) {
                 self.show(&tiles);
+                // A finer tile come in over the drone, or nearer it than the floor: out of it before it's drawn, not a
+                // frame later with the next steps (a picture from under the ground, a meter over it)
+                if self.selected.on
+                    && !self.following
+                    && let Some(out) = self.ground.floor_move(&mut tiles, self.drone.pose.position)
+                {
+                    self.drone.moved(out);
+                    self.measure(&mut tiles);
+                }
             }
         }
         self.tiles = Some(tiles);
+    }
+
+    /// The drone's distance to the ground (searched again only as the drone moves): the Altitude readout's, what the tiles
+    /// select the ground around the drone by, and what its camera is made to fit
+    fn measure(&mut self, tiles: &mut Tileset) {
+        self.altitude = self.ground.surface_distance(tiles, self.drone.shown().position);
+        self.drone.fit_camera(self.altitude.filter(|_| self.selected.on));
     }
 
     /// The latest selection shown: its tiles visible, its stand-ins clipped to their holes, the rest hidden
@@ -918,14 +972,17 @@ impl ErEarth {
         set_air_global("er_air", &self.air_set.to_array());
         self.air_up = godot_axes(up);
         set_air_global("er_air_up", &self.air_up.to_array());
+        let mut plane = 0.0;
         // Where that camera is in the world: the view's own (the headset's head, the drone's camera on a screen)
         if let Some(camera) = self.base().get_viewport().and_then(|view| view.get_camera_3d()) {
             self.air_at = camera.get_global_position();
             set_air_global("er_air_at", &self.air_at.to_array());
+            plane = camera.get_far() as f64;
         }
         set_air_global("er_air_haze", &row(&haze, a.haze_height));
         set_air_global("er_air_clear", &row(&clear, a.clear_height));
         set_air_global("er_air_color", &a.color.map(|c| c as f32));
+        self.set_far(per_meter, plane);
     }
 
     /// A shape's sky given where the camera is (km from the shape's middle, the map's axes), its height and the scale of the
@@ -988,12 +1045,10 @@ impl ErEarth {
         self.selected.nearest(&mut self.live);
         let (Ok(flight), Some(tiles)) = (self.live.flight.as_ref(), self.tiles.as_mut()) else { return };
         self.ground.follow_base(tiles, self.drone.pose.position);
-        let clip_reach = self.drone.clip_reach() * self.corner;
         let mut around = Around {
             globe: self.globe,
             tiles,
             ground: &mut self.ground,
-            clip_reach,
             selection: self.selection,
             by_surface: self.by_surface,
             selected: self.selected.on,
@@ -1063,19 +1118,19 @@ impl ErEarth {
         GString::from(drone::flight_state("earth", &self.name, &self.drone, Value::Null, selected).as_str())
     }
 
-    /// The click pressed (the add-on's click()): the Earth selected if the view points at it within the clip end, its
+    /// The click pressed (the add-on's click()): the Earth selected if the view points at it within the view's end, its
     /// scaling config applied again: a ray from the camera along the view meets the tiles' ground (the drawn tiles'
     /// surfaces, as the ground straight down is found), or else the ellipsoid (sphere traced by the height over it,
     /// the planet the sky draws where no tile is: ahead of a camera over it). At the sky, nothing selected. A
     /// follower's selection is its pilot's (follow()): nothing.
     #[func]
     fn select_center(&mut self) {
+        let reach = self.view_end();
         let (Ok(_), Some(tiles)) = (self.live.flight.as_ref(), self.tiles.as_mut()) else { return };
         if self.following {
             return;
         }
         let (from, way) = (self.drone.shown().position, self.drone.view());
-        let reach = self.drone.features.clip_end;
         let ground = tiles.ground(from, way, (length(from), f64::INFINITY)).is_some_and(|t| t > 0.0 && t <= reach);
         let hit = ground
             || self.globe.up_and_height(from).1 > 0.0

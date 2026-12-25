@@ -12,7 +12,8 @@ extends Node
 ## round in a frame that could reach it (it's behind the drone now: out the far side; not the drone's scale growing
 ## again, which a map's own loops relabel), a step's straight line through an origin (passed nearer than a tenth of
 ## the drone meters auto scale kept it at; passed by no nearer than that, it's a flight past it, which ends the
-## trial), under a sphere (its own height negative) or under an Earth's ground. A surface's nearest point swung more
+## trial), under a sphere (its own height negative) or under an Earth's ground, after its steps or in the frame drawn
+## (a finer tile come in over it). A surface's nearest point swung more
 ## than LOST off the thrust axis (a fractal's, finer levels drawn nearer as it dives) ends the trial too: "lost it".
 ## --dive-for=<s>: the thrust held that long (DIVE by default); --tilt-after=<s>: straight at it till then, the tilt after;
 ## --tilt=<degrees>: the thrust aimed that far off the way to what auto scale measures to, toward a fixed heading
@@ -31,8 +32,6 @@ const DIVE := 3.0
 const NEAR := 0.25
 const AIMED := 0.02
 const LOST := 30.0
-## How long a drone the ground rose over may be under it before it's counted through (s)
-const UNDER_MOST := 0.5
 
 
 ## Godot's errors while it flies
@@ -295,7 +294,6 @@ func trial(mesh: Variant, start: String, fps: float, thrust: float) -> void:
 	var point: bool = mesh != null and not mesh
 	var sphere := path.ends_with(".sphere.json")
 	held_for = 0.0
-	var under_for := 0.0
 	while flown < dive_for:
 		held_for = flown
 		var before_t := target()
@@ -304,6 +302,8 @@ func trial(mesh: Variant, start: String, fps: float, thrust: float) -> void:
 		var keys: Dictionary = steer(sign, dt)[0]
 		keys["thrust"] = sign * thrust
 		map.fly_controls(PackedFloat64Array(), keys, dt)
+		# How far over an Earth's ground the steps left it, in the tiles they were flown in: before the frame's own come in
+		var over: float = map.ground_distance() if map.has_method("ground_distance") else NAN
 		flown += dt
 		frames += 1
 		await wait_frames(1)
@@ -318,6 +318,9 @@ func trial(mesh: Variant, start: String, fps: float, thrust: float) -> void:
 			print("  frame %d: %s drone m (%s units), scale %s, %.1f m/s, turned %.2f deg from the start, %.2f in the frame; thrust axis off it %.3f deg | %s" % [
 				frames, num(t.length() / scale), num(t.length()), num(scale), speed, rad_to_deg(t.angle_to(t0)),
 				rad_to_deg(t.angle_to(before_t)), rad_to_deg(z.angle_to(t)), map.trace()])
+			if not is_nan(over):
+				print("    over the ground: %s m after its steps, %s m with the frame's tiles" % [
+					num(over), num(map.ground_distance())])
 		var why := ""
 		# (a surface's nearest point turned round in a frame it was out of the drone's reach is another point of it:
 		# the drone slid round a curve, or what's drawn of a fractal changed under it)
@@ -341,20 +344,11 @@ func trial(mesh: Variant, start: String, fps: float, thrust: float) -> void:
 					break
 			else:
 				why = "the way to it turned round"
+		elif over < 0.0:
+			why = "under the ground"
 		elif map.has_method("ground_distance") and map.ground_distance() < 0.0:
-			# Deeper than the frame's step could have taken it: the ground rose over it (an Earth's finer tile come in,
-			# its ground meters over the coarse one's in the mountains), not a flight into it; the floor takes it out
-			# again, and only kept under longer than UNDER_MOST is it through. (Counted at once, a drone standing 10 m
-			# over a coarse tile failed the trial a second in, at 0 m/s, the user's Earth near the Matterhorn.)
-			var depth: float = -map.ground_distance()
-			if depth > 1.5 * speed * dt + 0.01:
-				under_for += dt
-				if under_for > UNDER_MOST:
-					why = "kept under the ground %.2f s (risen over it %s m)" % [under_for, num(depth)]
-			else:
-				why = "under the ground"
-		else:
-			under_for = 0.0
+			# (an Earth's finer tile come in over the drone, its ground meters over the coarse one's in the mountains)
+			why = "drawn from under the ground"
 		if why != "":
 			result = "THROUGH"
 			detail = "%s at %.3f s (frame %d): before it %s drone m from it (%s units, scale %s), %.1f m/s (%s drone m a step); after %s units, scale %s" % [

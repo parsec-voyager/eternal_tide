@@ -25,9 +25,9 @@ only where no tile is yet, behind everything). Auto scale measures the drone's h
 ground: its height over the valley it's in, the lowest ground around it (follow_base()), so it skims mountain tops at the
 pace of their height over the valley, slows down into the valley, and can use the slopes as ramps. The map's origin is
 lifted to the ground's height under the drone (the lift), so the drone stays near it, in float32, flying low over
-mountains as anywhere. A floor just beyond the drone camera's lens clip over their ground (the "tiles_floor" setting)
-holds the drone off it: flown into it, it glides along it. Dives stop where tiles have no more detail in any case
-(tiles3d.DEEPEST_UNIT).
+mountains as anywhere. A floor over their ground, just beyond the drone camera's lens clip (the "tiles_floor" setting) and
+a meter up at the least ("tiles_least"), holds the drone off it: flown into it, it glides along it. Dives stop where
+tiles have no more detail in any case (tiles3d.DEEPEST_UNIT).
 
 The world is kept in two parts: N = 2^n units from the cube's center to a face, and
 the anchor A, a whole point of the cube's surface, both exact whole numbers that grow without limit; and everything
@@ -104,6 +104,8 @@ LIFT = "sphere_lift"
 # - tiles_floor: how far over the tiles' ground the drone is held, as a share of how far the drone camera's lens clip
 #   reaches (clip_reach(), floor_of()): flown into it, it glides along it, and the clip never cuts into the ground. 0 for
 #   none: the drone stops at the ground instead, like at any surface (crossing())
+# - tiles_least: ... and how far at the least, meters, a drone of any size. (The Godot host's floor is this alone: its auto
+#   scale measures to the nearest ground, so the drone is small wherever it's near it, and its clip with it.)
 # - tiles_base: the lowest the valley level auto scale measures the drone's height over can be, in meters
 #   (follow_base()): the Dead Sea's shore, the lowest ground the tiles show (their heights are over WGS84's ellipsoid,
 #   within about 100 m of sea level; the ocean's floor isn't in them). It's also what the valley's reach is measured from.
@@ -112,8 +114,8 @@ LIFT = "sphere_lift"
 #   everywhere, so auto scale measures plain height over the lowest ground on Earth
 DEFAULTS = {"rho": 1.0, "resolution": 1.0, "auto_resolution": True, "show_info": False,
             "motif": sphere_sierpinski.MOTIF, "planet": "", "planet_handoff": 2.0, "planet_level_bias": 0.5,
-            "tiles": "", "tiles_error": tiles3d.ERROR, "tiles_motion": True, "tiles_floor": 1.1, "tiles_base": -430.0,
-            "tiles_valley": 2.0}
+            "tiles": "", "tiles_error": tiles3d.ERROR, "tiles_motion": True, "tiles_floor": 1.1, "tiles_least": 1.0,
+            "tiles_base": -430.0, "tiles_valley": 2.0}
 
 
 # The motifs (the "motif" setting) the core plans a floor's levels for, each on either layout
@@ -1112,18 +1114,27 @@ def meters_of(obj, world, p):
     return origin_meters(world, lift_of(obj)) + np.asarray(p, dtype=float) / map_scale(world)
 
 
-def ground_of(obj):
+def ground_of(obj, floor=None):
     """What the flight asks of the ground under the drone on obj's 3D tiles (the core's EarthGround, flight.rs in the
     engine's earth crate): it keeps the nearest point found and the valley level from tick to tick. With obj's settings
-    as they are."""
+    as they are, its floor that many meters (or the least there is, which auto scale measures down to)."""
     ground = _grounds.get(obj.session_uid)
     if ground is None:
         ground = _grounds[obj.session_uid] = tiling._native.EarthGround()
-    ground.set(*(float(setting(obj, name)) for name in ("tiles_base", "tiles_valley", "tiles_floor")))
+    if floor is None:
+        floor = max(0.0, float(setting(obj, "tiles_least")))
+    ground.set(float(setting(obj, "tiles_base")), float(setting(obj, "tiles_valley")), floor)
     return ground
 
 
 _grounds = {}        # map object's session_uid -> ground_of()'s
+
+# What the core's floor_move() takes after the point: nothing; in core 0.35.0 and before how far the lens clip reaches,
+# which its floor was a share of (a floor in meters is that share of a meter)
+FLOOR_REACH = () if hasattr(getattr(tiling._native, "EarthGround", None), "least") else (1.0,)
+# The most of the floor that's the lens clip's, a share of the drone's height over the valley level: auto scale grows the
+# drone as the floor lifts it, and the clip with it, so one that reached as far as the drone is high would lift it for ever
+FLOOR_MOST = 0.5
 
 
 def ground_height(obj, world, p):
@@ -1222,8 +1233,8 @@ def surface_vector(obj, camera_world):
 
 
 def base_height(obj, world, p):
-    """How far map point p is over the valley level (follow_base()), in map units, at least 10 meters: the height auto
-    scale measures with 3D tiles (surface_vector())"""
+    """How far map point p is over the valley level (follow_base()), in map units, at least "tiles_least" (10 meters in
+    core 0.35.0 and before): the height auto scale measures with 3D tiles (surface_vector())"""
     return ground_of(obj).base_height(meters_of(obj, world, p)) * map_scale(world)
 
 
@@ -1321,17 +1332,19 @@ def crossing(obj, start_world, end_world):
 
 def floor_of(obj, p=None):
     """The floor over the sphere's 3D tiles' ground, meters: the "tiles_floor" setting's share of how far the drone
-    camera's lens clip reaches (lens_reach()), 0 without tiles or a floor. No nearer than that, the ground is never
-    inside the lens clip, whichever way the drone looks. In the clip's reach rather than meters, since auto scale
-    doesn't shrink the drone as it nears the ground (surface_vector()): a meter's floor under a drone grown to skim the
-    Alps would be inside its clip, and the ground under it cut away. For a drone at map point p, no more than a share of
-    its height over the valley level (the core's Ground::floor_of())."""
+    camera's lens clip reaches (lens_reach()), and no less than "tiles_least", 0 without tiles or a floor. No nearer than
+    that, the ground is never inside the lens clip, whichever way the drone looks. In the clip's reach rather than meters
+    alone, since auto scale doesn't shrink the drone as it nears the ground (surface_vector()): a meter's floor under a
+    drone grown to skim the Alps would be inside its clip, and the ground under it cut away. For a drone at map point p,
+    the clip's part is no more than FLOOR_MOST of its height over the valley level."""
     share = max(0.0, float(setting(obj, "tiles_floor"))) if setting(obj, "tiles") else 0.0
     if share == 0.0:
         return 0.0
     world = world_of(obj)
-    reach = lens_reach(obj, world)
-    return share * reach if p is None else ground_of(obj).floor_of(meters_of(obj, world, p), reach)
+    floor = share * lens_reach(obj, world)
+    if p is not None:
+        floor = min(floor, FLOOR_MOST * ground_of(obj).base_height(meters_of(obj, world, p)))
+    return max(floor, float(setting(obj, "tiles_least")))
 
 
 def lens_reach(obj, world):
@@ -1353,11 +1366,12 @@ def floor_move(obj, camera_world):
     Auto scale measures the drone's height over the valley (surface_vector()), not to the ground, so the floor is the
     lens clip's reach, which grows with the drone: over the mountains, where it's big for how near the ground is, it
     skims their tops further up, and on the valley's floor it comes down close."""
-    if floor_of(obj) == 0.0:
+    p = map_point(obj, camera_world)
+    floor = floor_of(obj, p)
+    if floor == 0.0:
         return None
     world = world_of(obj)
-    point = meters_of(obj, world, map_point(obj, camera_world))
-    move = ground_of(obj).floor_move(tiles_of(obj).core, point, lens_reach(obj, world))
+    move = ground_of(obj, floor).floor_move(tiles_of(obj).core, meters_of(obj, world, p), *FLOOR_REACH)
     return None if move is None else world_vector(obj, np.array(move) * map_scale(world))
 
 
@@ -1739,7 +1753,12 @@ class Floor:
         camera_m = origin_meters(world, lift) + camera / s
         forward = np.linalg.solve(world_from_map, -view[2, :3])
         forward /= np.linalg.norm(forward)
-        planes = tiles3d.view_planes(view_projection, world_from_map, s)
+        # As far as the ground shows, past the view's clip end if that's nearer (tiles3d.far_row()), in world units
+        per_meter = s * float(np.linalg.norm(np.asarray(world_from_map)[:3, 0]))
+        clip_end = window[2][3] / (window[2][2] + 1.0)
+        end = max(clip_end, tiles3d.sight(float(np.linalg.norm(camera_m)) - tiles3d.RADIUS) * per_meter)
+        planes = np.vstack([tiles3d.view_planes(view_projection, world_from_map, s, far=False),
+                            [*-forward, end / per_meter]])
         # Pixels per unit of the view's tangent, up the view: a tile's screen-space error is its error times this
         # over its distance
         K = 0.5 * window[1][1] * height
@@ -1754,7 +1773,7 @@ class Floor:
         shown = tileset.select(f"{obj.name} {width}x{height}", camera_m, forward, planes, K,
                                float(setting(obj, "tiles_error")), drone_view, around,
                                bool(setting(obj, "tiles_motion")))
-        values = tiles3d.frame_values(view_projection, world_from_map, fog)
+        values = tiles3d.frame_values(view_projection, world_from_map, fog, tiles3d.far_row(window, clip_end, end))
         with target():
             gpu.state.depth_test_set('LESS_EQUAL')
             gpu.state.depth_mask_set(True)

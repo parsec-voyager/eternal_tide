@@ -30,7 +30,7 @@ The exported maps live in `godot/maps/` (not in git). Small copies of one map of
 Conventions, all kinds:
 - Numbers are JSON numbers (f64). Vectors are lists of 3, quaternions lists of 4 as (w, x, y, z), colors lists of 4
   (RGBA). Positions are in the map's own axes, Blender's (Z up); Godot turns its drawing root -90 degrees about X
-  (`sphere.rs`, `fractal.rs`: `set_rotation_degrees(-90, 0, 0)`).
+  (`sphere.rs`, `lib.rs`: `set_rotation_degrees(-90, 0, 0)`).
 - "Required" below means the reader returns an error without it (`map.rs:field`, `number`, `floats`, `ints`).
   "Optional" fields have the default given.
 - A missing `scene` (or one that makes no flight) loads the map with no drone to fly: free flight only
@@ -164,21 +164,17 @@ The drone starts at `camera`, sized `DRONE_HEIGHT` (10) of its meters under its 
 
 ### The digit fractals' older form (`<name>.fractal.json`)
 
-Read by `crates/engine/src/copies/digits.rs:copies_map` (`crates/engine/src/fractal.rs:Fractal::from_settings`) as a map
-made of copies, below; written by the add-on until 24 December 2026, which exports a `.copies.json` since. `horizon`,
-`pool`, `reach`, `accent` and how the cells open (`open`, `middle`, `bud`) say nothing any more.
+Read by `crates/engine/src/copies/digits.rs:copies_map` as a map made of copies, below; written by the add-on until 24
+December 2026, which exports a `.copies.json` since. What else such a file has isn't read: `horizon`, `pool`, `reach`,
+`accent`, and in `endless` what said how the cells opened (`open`, `middle`, `bud`, `finest`, `margin`) and which digits
+were made up (`random`).
 
 | Field | Type | Meaning | Required |
 |---|---|---|---|
-| `endless` | table | the add-on's endless settings: `factor` (whole, at least 2), `axes` (must be [0, 1, 2]), `step`, `fractal` {`cell`, `kept` (digit triples), `open` [r_in, r_out], `palette` (at least one color a kept digit), `window`, `finest`, `margin`, `closed`, `middle` (lists of {`kind`: `tetra` or `octa`, `size`}), `bud` (default false)}, `random` (optional {`from`, `to`, `background`, `background_depth` (12)}) | yes |
-| `camera` | [x, y, z] | the start, map units from the object's origin | yes |
-| `shapes` | {`closed`, `middle`} | each cell shape's mesh: `positions`, `faces`, `tints` (required), `parts` (optional accent flags) | yes |
-| `anchor` | text | the exact anchor, three whole numbers (hex) | no ("") |
-| `horizon` | whole | | no |
-| `pool` | whole | level objects held at once | no (16) |
-| `reach` | number > 0 | how far the fog lets levels draw | no (infinite) |
-| `accent` | number | the accent faces' turn of hue | no (0) |
-| `name`, `kind`, `format`, flight block | | | no |
+| `endless` | table | the add-on's endless settings: `factor` (whole, 2 to 64), `axes` (must be [0, 1, 2]), `step`, `fractal` {`cell`, `window`, `kept` (digit triples), `palette` (at least one color a kept digit), `closed` (one {`kind`: `tetra` or `box`, `size`: 0.5}), `pixels` (optional: the whole shape's)} | yes |
+| `shapes` | {`closed`} | the closed shape's mesh: `positions`, `faces`, `tints` (the faces' colors) | yes |
+| `anchor` | text | the exact anchor, three whole numbers (hex, or decimal) | no ("") |
+| the rest | | a `.copies.json`'s own fields | |
 
 ### Mandelbrot floor (`<name>.mandelbrot.json`)
 
@@ -289,9 +285,9 @@ another. The rules are refused by what's wrong with them (`Rules::from_settings`
 kinds, an endless map whose limbs would fill the room about it, an unknown kind.
 
 A digit fractal's file (`kind` `fractal`: a `.fractal.json`) is read as the same fractal made of copies, seen from the
-same place (`digits.rs:copies_map`): its cells that are kept are the copies,
-its closed shape's tints the faces' colors, its palette the shades, and `endless.fractal.pixels`, if there, the whole
-shape's. What says how its cells open up isn't used, as nothing changes shape here.
+same place (`digits.rs:copies_map`): its cells that are kept are the copies, its closed shape's tints the faces' colors,
+its palette the shades, and `endless.fractal.pixels`, if there, the whole shape's. What says how its cells open up isn't
+used, as nothing changes shape here.
 
 The drone starts sized by how far the surface is, not by `rig.drone_scale`. What's thinner than a pixel isn't drawn,
 nor a disk less than two pixels across. A start inside a branch loads with a warning: the branch's wall holds the drone
@@ -310,7 +306,7 @@ copies' `id`s tell which piece that is. Without one of them, the flight starts o
 | `name` | text | | yes |
 | `camera` | [x, y, z] | the start, ECEF meters | yes |
 | `tiles` | text | `google`, or a tileset's URL or path (`res://`, `user://` made global) | yes |
-| `earth` | {`error`, `motion`, `scale_by`, `valley`, `floor`, `base`} | the tiles' screen-space error, whether motion counts, auto scale by `surface` or `valley`, the valley's reach, the floor, the lowest valley level (m) | no (16, true, `surface`, 2, 1.1, -430) |
+| `earth` | {`error`, `motion`, `scale_by`, `valley`, `least`, `base`} | the tiles' screen-space error, whether motion counts, auto scale by `surface` or `valley`, the valley's reach, how near the ground the drone may come (m; 0: no floor), the lowest valley level (m) | no (16, true, `surface`, 2, 1, -430) |
 | `air` | {`color`, `distance`, `extinction`, `haze_height`, `clear`, `clear_height`} | the Earth's air | no (the node's own) |
 | `kind`, `format`, flight block | | `rig.drone_scale` is in meters | |
 
@@ -320,7 +316,8 @@ tilesets for tests (`crates/earth/src/synthetic.rs`: a patch of terrain 2 degree
 Google's tiles asks for them only with `--tiles=google`: without a `--tiles=` it has none.
 
 The `earth` table becomes a settings group `earth` (`tiles_error`, `tiles_motion`, `tiles_scale_by`, `tiles_valley`,
-`tiles_floor`, `tiles_base`: `ErEarth::apply_earth`).
+`tiles_least`, `tiles_base`: `ErEarth::apply_earth`). Files written before 25 December 2026 have a `floor`, a share of
+the lens clip's reach, which isn't read any more.
 
 ### Scene of objects (`<name>.scene.json`)
 

@@ -42,6 +42,7 @@ per Blender session, or again if the session expires. The attribution Google's t
 corner (draw_attribution()): Google's name, then the data providers of the tiles drawn, most frequent first.
 """
 
+import math
 import os
 from collections import namedtuple
 
@@ -137,6 +138,9 @@ void main()
     tilePoint = pos;
 #endif
     gl_Position = uViewProjection * vec4(worldPoint, 1.0);
+    // Past uFar.x, a depth that reaches the view's end before the clip's (far_row())
+    if (gl_Position.w > uFar.x)
+        gl_Position.z = gl_Position.w * (uFar.y - uFar.z * log2(gl_Position.w / uFar.x));
 }
 """
 
@@ -228,7 +232,7 @@ vec3 fogged(vec3 color, vec3 v)
 EXTINCTION = (0.349, 0.256, 0.179)
 
 TILE_MATRICES = ("uViewProjection", "uWorldFromMap")
-TILE_ROWS = ("uFog", "uAir", "uUp", "uHaze", "uClearAir")
+TILE_ROWS = ("uFog", "uAir", "uUp", "uHaze", "uClearAir", "uFar")
 
 
 def make_shader(clip=False):
@@ -384,8 +388,38 @@ def fog_rows(color, distance, air=None):
             (*[fit(x) for x in haze[0]], fit(haze[1])), (*[fit(x) for x in clear[0]], fit(clear[1]))]
 
 
-def frame_values(view_projection, world_from_map, fog):
-    """The tiles' uniform buffer for a frame (TILE_MATRICES, TILE_ROWS); fog: fog_rows()"""
+# The planet's lowest and highest ground, with room (meters): the core's geo::LOWEST and HIGHEST
+LOWEST, HIGHEST = -500.0, 9000.0
+# Tiles past the view's clip end are drawn all the same, as far as the ground can be seen (sight()), their depth closed
+# up into what's before it: from this share of the clip end's distance on, the end of the view at this share of it. (The
+# Godot host's from a 32nd on: a depth buffer that isn't reversed, as Blender's, is coarse that near its end.)
+FAR_FROM, FAR_LAST = 1.0 / 256.0, 0.25
+
+
+def sight(height):
+    """How far any ground can be seen from a height over the planet's sphere (meters): the highest there is, over the
+    horizon of the lowest (the core's Globe::sight()). The drone's clip end goes with its size, the Earth's air doesn't:
+    a meter over the ground it was 3.5 km off, and what's past it cut off sharp in clear view."""
+    def horizon(h):
+        return math.sqrt(max(0.0, h) * (2.0 * RADIUS + max(0.0, h)))
+    return horizon(height - LOWEST) + horizon(HIGHEST - LOWEST)
+
+
+def far_row(window, clip_end, end):
+    """The shader's uFar for a view whose tiles reach to end past its clip_end (world units along the view, both), window
+    its projection: from uFar.x on, the depth as at a distance d with 1 / d falling evenly with the real distance's
+    logarithm, so what's further is still behind what's nearer, down to FAR_LAST of the clip end at the view's. Where the
+    clip end reaches as far already, nothing's changed."""
+    if not 0.0 < clip_end < end:
+        return (1e30, 0.0, 0.0, 0.0)
+    start, last = FAR_FROM * clip_end, FAR_LAST * clip_end
+    # A projection's depth at a distance d: -window[2][2] + window[2][3] / d
+    fall = (1.0 / start - 1.0 / last) / math.log2(end / start)
+    return (start, -window[2][2] + window[2][3] / start, window[2][3] * fall, 0.0)
+
+
+def frame_values(view_projection, world_from_map, fog, far=(1e30, 0.0, 0.0, 0.0)):
+    """The tiles' uniform buffer for a frame (TILE_MATRICES, TILE_ROWS); fog: fog_rows(), far: far_row()"""
     import gpu
     data = np.zeros(16 * len(TILE_MATRICES) + 4 * len(TILE_ROWS), np.float32)
     for i, matrix in enumerate((view_projection, world_from_map)):
@@ -394,6 +428,7 @@ def frame_values(view_projection, world_from_map, fog):
         m4[:m.shape[0], :m.shape[1]] = m
         data[16 * i:16 * i + 16] = m4.T.ravel()          # GLSL keeps matrices by columns
     data[32:32 + 4 * len(fog)] = np.ravel(fog)
+    data[-4:] = far
     return gpu.types.GPUUniformBuf(data)
 
 

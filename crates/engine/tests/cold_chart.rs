@@ -25,15 +25,15 @@ use eternal_return_engine::numbers::quotient;
 use eternal_return_engine::smooth::{Smooth, Stop};
 use eternal_return_engine::sub_floor::{BuildMap, Drawing, build};
 use eternal_return_engine::supply::Supplier;
+use eternal_return_engine::turns::Turns;
 use serde_json::Value;
 use std::cell::Cell;
-use std::sync::Mutex;
 use sub_map::{SubMap, big, float, floats, hash_words, point, read, sub_map};
 
 const NAME: &str = "darb_torus_smooth";
 
 /// The map's chart made from its mesh alone, and its supplier
-fn cold(data: &Value) -> (Smooth, Mutex<Supplier>) {
+fn cold(data: &Value) -> (Smooth, Turns<Supplier>) {
     let positions: Vec<[f64; 3]> = floats(&data["positions"]).chunks_exact(3).map(|p| [p[0], p[1], p[2]]).collect();
     let corners: Vec<Vec<usize>> = data["faces"]
         .as_array()
@@ -43,13 +43,13 @@ fn cold(data: &Value) -> (Smooth, Mutex<Supplier>) {
         .collect();
     let supplier = Supplier::new(positions, corners).unwrap();
     let chart = supplier.chart().unwrap();
-    (chart, Mutex::new(supplier))
+    (chart, Turns::new(supplier))
 }
 
 /// A call made until it's answered, what it needs given ahead, the asks counted
 fn asked<T>(
     chart: &Smooth,
-    supplier: &Mutex<Supplier>,
+    supplier: &Turns<Supplier>,
     asks: &Cell<usize>,
     ask: impl FnMut() -> Result<T, Stop>,
 ) -> Result<T, Stop> {
@@ -57,7 +57,7 @@ fn asked<T>(
 }
 
 /// How a call's needs are given: ahead, held whole; ahead, a split at a time with the supplier let go between them
-/// (the host's builders, its map.rs asked()); a need at a time (the host's frame)
+/// (the host's builders, its map.rs asked()); a need at a time, the next turn always its own (the host's frame)
 #[derive(Clone, Copy)]
 enum Giving {
     Whole,
@@ -68,7 +68,7 @@ enum Giving {
 fn asked_by<T>(
     giving: Giving,
     chart: &Smooth,
-    supplier: &Mutex<Supplier>,
+    supplier: &Turns<Supplier>,
     asks: &Cell<usize>,
     mut ask: impl FnMut() -> Result<T, Stop>,
 ) -> Result<T, Stop> {
@@ -76,14 +76,14 @@ fn asked_by<T>(
         match ask() {
             Err(Stop::Need(need)) => {
                 match giving {
-                    Giving::Whole => supplier.lock().unwrap().give_ahead(chart, &need)?,
+                    Giving::Whole => supplier.after().give_ahead(chart, &need)?,
                     Giving::Steps => {
-                        let ahead = supplier.lock().unwrap().give_ahead_from(chart, &need)?;
+                        let ahead = supplier.after().give_ahead_from(chart, &need)?;
                         if let Some(mut ahead) = ahead {
-                            while supplier.lock().unwrap().give_ahead_step(chart, &mut ahead) {}
+                            while supplier.after().give_ahead_step(chart, &mut ahead) {}
                         }
                     }
-                    Giving::Apart => supplier.lock().unwrap().give(chart, &need)?,
+                    Giving::Apart => supplier.first().give(chart, &need)?,
                 }
                 asks.set(asks.get() + 1);
             }
@@ -318,7 +318,7 @@ fn a_give_ahead_let_go_between_its_splits_answers_as_one_given_whole() {
 }
 
 /// The drone's point below at world n 33 (the deep build's), asked of a chart as given
-fn deep_below(map: &SubMap, made: &Smooth, supplier: &Mutex<Supplier>, giving: Giving) -> String {
+fn deep_below(map: &SubMap, made: &Smooth, supplier: &Turns<Supplier>, giving: Giving) -> String {
     let chart = Chart::Smooth(made);
     let (_, world) = World::from_text("33 2 248 59392d41 f2a164db", map.rho, 2, &map.mesh).unwrap();
     let foot = [1.5946531984955072, 3.507614880800247, 1.751859188079834];
@@ -329,7 +329,7 @@ fn deep_below(map: &SubMap, made: &Smooth, supplier: &Mutex<Supplier>, giving: G
 
 /// The host's coarse build of level 0 at world n 33 (below), its needs given as asked: its bars' sizes, and the
 /// asks the build itself made
-fn deep_build(map: &SubMap, made: &Smooth, supplier: &Mutex<Supplier>, giving: Giving) -> (Vec<u32>, usize) {
+fn deep_build(map: &SubMap, made: &Smooth, supplier: &Turns<Supplier>, giving: Giving) -> (Vec<u32>, usize) {
     let chart = Chart::Smooth(made);
     let data = read("built_smooth_darb.json");
     let constants = constants(&data["constants"]);
