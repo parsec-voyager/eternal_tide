@@ -992,13 +992,7 @@ impl ErEarth {
         self.selected.nearest(&mut self.live);
         let (Ok(flight), Some(tiles)) = (self.live.flight.as_ref(), self.tiles.as_mut()) else { return };
         self.ground.follow_base(tiles, self.drone.pose.position);
-        // (the floor by the lens clip as it is, but never past its rest: the floor is a share of the clip's reach, the
-        // clip goes with the drone's scale and auto scale sizes the drone by its height, so a lens made long enough
-        // had the floor outgrow the height, lift the drone and grow with it: the user's Earth flight of 14 December,
-        // the lens at 9.4 times its rest, the drone lifted 2.8 km in 1.3 s. Made longer, the lens cuts into the
-        // ground, as it's meant to; made shorter, the drone may come that much nearer)
-        let rest = self.drone.clip_rest() * self.drone.camera_scale * self.drone.pose.scale;
-        let clip_reach = self.drone.features.clip_start.min(rest) * self.corner;
+        let clip_reach = self.drone.clip_reach() * self.corner;
         let mut around = Around {
             globe: self.globe,
             tiles,

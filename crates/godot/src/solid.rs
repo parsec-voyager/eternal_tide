@@ -5,17 +5,29 @@
 //! The surface is the engine's (eternal_return_engine::surface::Surface): what the drone's kept off, what auto scale
 //! and tidal lock go by, is what's drawn.
 
+use crate::low_pass;
 use crate::map::{Live, Selection, Sky, configs};
+use crate::sphere::passes::headset;
 use eternal_return_core::features::{Surroundings, Target};
 use eternal_return_engine::chart::V3;
 use eternal_return_engine::surface::Surface;
+use godot::prelude::*;
 use serde_json::Value;
 
-/// How far the lens clip reaches over its clip start (its corners' distance, about): the drone is kept that far from
-/// the surface, so the near plane never cuts it
-pub(crate) const CLIP_CORNER: f64 = 2.3;
 /// The flight measures the surface down to this share of the drone's meter: under a pixel at the clip start
 pub(crate) const FINEST: f64 = 1.0e-4;
+
+/// A pixel's angle (radians) with no view to ask
+const PIXEL: f64 = 1.0e-3;
+
+/// A pixel's angle (radians) in the view a node's drawn in, or the headset's
+pub(crate) fn pixel(node: &Gd<Node3D>) -> f64 {
+    let lens = || {
+        let view = node.get_viewport()?;
+        low_pass::lens(&view, &view.get_camera_3d()?, headset().map(|xr| xr.get_render_target_size()))
+    };
+    lens().map_or(PIXEL, |lens| 1.0 / lens.pixels)
+}
 
 /// The surface's nearest point to the map point p and how far it is (map units), told down to finest; None on it, or in a
 /// solid fractal
@@ -109,13 +121,9 @@ macro_rules! solid_funcs {
                 self.selected.nearest(&mut self.live);
                 let finest = self.finest();
                 let (Ok(flight), Some(surface)) = (self.live.flight.as_ref(), self.$surface.as_ref()) else { return };
-                // (by the lens clip as it is, but never past its rest, as the Earth's floor: held out to most of the
-                // distance, it had the floor push the drone away, auto scale grow it for that and the clip with it)
-                let rest = self.drone.clip_rest() * self.drone.camera_scale * self.drone.pose.scale;
-                // (nor off dust, which is all round it however near: held off one speck it was at the next, auto scale
+                // (not off dust, which is all round it however near: held off one speck it was at the next, auto scale
                 // went by how far that was, and it grew by itself, never at rest)
-                let keep =
-                    self.has_solids().then(|| self.drone.features.clip_start.min(rest) * $crate::solid::CLIP_CORNER);
+                let keep = self.has_solids().then(|| self.drone.keep());
                 let mut around = $crate::solid::Around { surface, finest, keep, selected: self.selected.on };
                 self.drone.frame(
                     flight,
