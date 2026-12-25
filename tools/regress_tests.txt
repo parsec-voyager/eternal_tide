@@ -93,6 +93,7 @@ copies_forest_lace    | mac   | 200 | @pc @test=march_check --map=@made:forest_l
 copies_forest_puzzle  | mac   | 200 | @pc @test=march_check --map=@made:forest_puzzle.copies.json --drone --past=0.004
 copies_forest_dragon  | mac   | 200 | @pc @test=march_check --map=@made:forest_dragon.copies.json --drone
 copies_lines          | mac   | 200 | @pc @test=blender_lines --map=@made:forest_in.copies.json --rounds=1
+copies_view           | mac   | 300 | @pc @res=640x480 --map=@made:forest_in.copies.json --drone
 copies_flight         | mac   | 300 | @pc --map=res://maps/fork.copies.json --loops=3
 copies_flight_forest  | mac   | 300 | @pc @test=copies_flight --map=@made:forest.copies.json --loops=2
 copies_climb          | mac   | 300 | @pc=beside --map=@made:climb.copies.json
@@ -102,6 +103,7 @@ copies_reload         | mac   | 200 | @pc=beside @test=reload_map --map=@made:fo
 # (the kinds drawn whole, a ray a pixel; the Sierpinski tetrahedron by a file in the older form, .fractal.json)
 cells_cantor          | mac   | 200 | @pc @test=march_check --map=@made:cantor.copies.json --drone
 cells_sierpinski      | mac   | 200 | @pc @test=march_check --map=res://maps/sierpinski.fractal.json --drone
+cells_view            | mac   | 300 | @pc @res=480x270 @test=copies_view --map=@made:cantor.copies.json --drone
 cells_flight          | mac   | 300 | @pc @res=480x270 @test=copies_flight --map=@made:cantor.copies.json --loops=3
 cells_flight_tetra    | mac   | 300 | @pc @res=480x270 @test=copies_flight --map=res://maps/sierpinski.fractal.json --loops=3
 cells_climb           | mac   | 300 | @pc=beside @res=480x270 @test=copies_climb --map=@made:cantor.copies.json

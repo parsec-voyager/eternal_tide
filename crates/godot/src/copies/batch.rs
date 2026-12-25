@@ -6,6 +6,7 @@
 
 use super::cells::{self, whole_kinds};
 use super::mesh::{LARGE, LEVELS, Look, Seen, disk_level_of, level_of, look_of};
+use super::view::{Aim, BANDS, Ends};
 use crate::panic_message;
 use crate::workers::slowed;
 use eternal_return_engine::chart::V3;
@@ -29,25 +30,55 @@ const ROUND: f64 = 1.1;
 /// GPU's float32 would lose how far off its side is
 const LONG: f64 = 1000.0;
 
-/// What a batch is asked for by: what the engine picks by, how many map units its own unit is, and how far the view's
-/// near plane reaches (map units: a solid nearer than that is drawn from inside too)
+/// What a batch is asked for by: what the engine picks by, how many map units its own unit is, how far the view's near
+/// plane reaches (map units: a solid nearer than that is drawn from inside too), and the view, if there's one
 pub(super) struct Order {
     pub ask: Ask,
     pub size: f64,
     pub near: f64,
+    pub aim: Option<Aim>,
+}
+
+/// Instances one after the other, those in view first and the rest by when they come into it (view.rs)
+#[derive(Default)]
+pub(super) struct Instances {
+    pub floats: Vec<f32>,
+    pub ends: Ends,
+}
+
+impl Instances {
+    /// One more, of the last one's band or a later one
+    fn add(&mut self, band: usize, told: &[f32; FLOATS]) {
+        self.floats.extend_from_slice(told);
+        for end in &mut self.ends[band..] {
+            *end += 1;
+        }
+    }
+}
+
+/// Things by their bands, those in view the nearest first: a GPU works out no pixel that's behind what's there already.
+/// Each is told with how far it is.
+fn ordered<T>(things: impl Iterator<Item = (usize, f64, T)>) -> impl Iterator<Item = (usize, f64, T)> {
+    let mut bands: [Vec<(f64, T)>; BANDS] = Default::default();
+    for (band, far, thing) in things {
+        bands[band].push((far, thing));
+    }
+    bands[0].sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+    let bands = bands.into_iter().enumerate();
+    bands.flat_map(|(band, things)| things.into_iter().map(move |(far, thing)| (band, far, thing)))
 }
 
 /// A batch picked: the order it's for, how far from its eye it's good (map units), how fine it is (Picked::thin), its
 /// instances by level of detail, how many of how many pieces, those of the pieces with a whole shape by their kind
-/// (cells::whole_kinds()), the nearest first, and the time it took (s)
+/// (cells::whole_kinds()), and the time it took (s)
 pub(super) struct Batch {
     pub order: Order,
     pub slack: f64,
     pub thin: f64,
-    pub instances: [Vec<f32>; LEVELS],
+    pub instances: [Instances; LEVELS],
     pub solids: usize,
     pub pieces: usize,
-    pub cells: Vec<Vec<f32>>,
+    pub cells: Vec<Instances>,
     pub took: f64,
 }
 
@@ -76,21 +107,29 @@ fn light(color: u32) -> [f32; 2] {
     [(red << 8 | blue >> 8) as f32, (green << 8 | blue & 255) as f32]
 }
 
+/// The two balls a solid is what's between of: each one's middle from the eye, and its radius. A disk's is one, all
+/// round it
+fn balls(shown: &Shown) -> [(V3, f64); 2] {
+    let (out, axis, along, [first, second]) = (shown.out, shown.axis, shown.along, shown.radii);
+    if shown.flat {
+        return [(sum(out, along[0] - (first - second), axis, -shown.away - second), first); 2];
+    }
+    let sine = shown.sine;
+    let cosine = (1.0 - sine * sine).max(0.0).sqrt();
+    let (normal, down) = (sum(out, cosine, axis, sine), sum(axis, cosine, out, -sine));
+    [(first, -along[0]), (second, along[1])]
+        .map(|(radius, along)| (sum(normal, -shown.away - radius, down, along), radius))
+}
+
 /// The numbers of a solid that's small beside how far off it is (copies_small.gdshaderinc)
 fn small(shown: &Shown, size: f64) -> [f32; FLOATS] {
     let place = |v: V3| axes(v.map(|x| x / size));
-    let (out, axis, along, [first, second]) = (shown.out, shown.axis, shown.along, shown.radii);
+    let [(from, _), (to, _)] = balls(shown);
+    let (axis, [first, second]) = (axes(shown.axis), shown.radii);
     let columns = if shown.flat {
-        let (edge, high) = (first - second, shown.away + second);
-        let middle = sum(out, along[0] - edge, axis, -high);
-        [place(middle), axes(axis), [(edge / size) as f32, (second / size) as f32, 0.0], [0.0; 3]]
+        [place(from), axis, [((first - second) / size) as f32, (second / size) as f32, 0.0], [0.0; 3]]
     } else {
-        let sine = shown.sine;
-        let cosine = (1.0 - sine * sine).max(0.0).sqrt();
-        let (normal, down) = (sum(out, cosine, axis, sine), sum(axis, cosine, out, -sine));
-        let [from, to] = [(first, -along[0]), (second, along[1])]
-            .map(|(radius, along)| place(sum(normal, -shown.away - radius, down, along)));
-        [from, to, axes(axis), [(first / size) as f32, (second / size) as f32, sine as f32]]
+        [place(from), place(to), axis, [(first / size) as f32, (second / size) as f32, shown.sine as f32]]
     };
     let mut floats = [0.0; FLOATS];
     for (column, numbers) in columns.iter().enumerate() {
@@ -122,14 +161,16 @@ fn instance(shown: &Shown, size: f64) -> [f32; FLOATS] {
 }
 
 impl Batch {
-    pub fn new(rules: &Rules, order: Order) -> Batch {
+    pub fn new(rules: &Rules, mut order: Order) -> Batch {
         let began = Instant::now();
-        let mut picked = pick(rules, &order.ask);
-        let mut instances: [Vec<f32>; LEVELS] = Default::default();
-        // (the nearest of a level first: a GPU works out no pixel that's behind what's there already)
-        let mut nearest: Vec<_> = picked.solids.iter().map(|shown| (shown.distance(), shown)).collect();
-        nearest.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
-        for (far, shown) in nearest {
+        let picked = pick(rules, &order.ask);
+        if let Some(aim) = &mut order.aim {
+            aim.off += picked.slack;
+        }
+        let band = |balls| order.aim.as_ref().map_or(0, |aim| aim.band(balls));
+        let mut instances: [Instances; LEVELS] = Default::default();
+        let solids = picked.solids.iter().map(|shown| (band(balls(shown)), shown.distance(), shown));
+        for (band, far, shown) in ordered(solids) {
             // (as near as it comes while the next batch is on its way: ErCopies::MARGIN)
             let inside = far - 0.5 * picked.slack < order.near;
             // (under 0 in it: its wall is so far off all the same)
@@ -150,16 +191,20 @@ impl Batch {
                 level_of(pixels, second, seen)
             };
             let told = match look_of(level) {
-                Look::Twig | Look::Leaf => small(shown, order.size),
+                Look::Twig | Look::Line | Look::Leaf => small(shown, order.size),
                 _ => instance(shown, order.size),
             };
-            instances[level].extend_from_slice(&told);
+            instances[level].add(band, &told);
         }
         let far = |cell: &Cell| cell.center.iter().map(|x| x * x).sum::<f64>();
-        picked.cells.sort_unstable_by(|a, b| far(a).total_cmp(&far(b)));
         let cells = whole_kinds(rules).into_iter().map(|kind| {
             let own = picked.cells.iter().filter(|cell| cell.kind == kind);
-            own.flat_map(|cell| cells::instance(cell, order.size)).collect()
+            let own = own.map(|cell| (band([(cell.center, cells::ROUND * cell.size); 2]), far(cell), cell));
+            let mut instances = Instances::default();
+            for (band, _, cell) in ordered(own) {
+                instances.add(band, &cells::instance(cell, order.size));
+            }
+            instances
         });
         Batch {
             cells: cells.collect(),

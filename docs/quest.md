@@ -118,9 +118,10 @@ log buffer: `adb logcat -G 16M`.
 - **A shader's steps without a headset:** Mesa's driver for the Quest's GPU (an Adreno 740) compiles the game's own
   shaders on a Linux machine that has none, its kernel side made up (`-Dvulkan-drivers=freedreno -Dtools=drm-shim`,
   `libfreedreno_noop_drm_shim.so` preloaded): nothing's drawn, but each shader's steps, registers and stalls are told.
-  It isn't Qualcomm's compiler, so compare one version with another by it, and time what matters in the headset. A
-  shader's worth it as soon as its corners are many: the trees' took 1,750 steps each for a million corners (24 December
-  2026). Godot keeps compiled shaders in its user folder: empty it first, or a second run tells of none.
+  It isn't Qualcomm's compiler, so compare one version with another by it, and time what matters in the headset: the
+  trees' corners took 1,750 steps each, and with 200 to 400 in their place a million triangles of twigs cost the same 4
+  to 6 ms a frame, in the view or not (25 December 2026). How many there are is what counts. Godot keeps compiled
+  shaders in its user folder: empty it first, or a second run tells of none.
 - **The CPU:** `simpleperf record --app org.eternaltide.flight -e cpu-cycles:u --call-graph fp` (SELinux denies
   kernel counting; cpu-clock is unsupported); report on the device (`--tids <Godot's thread> --children --sort
   symbol`); the APK's `.so` has symbols. `tests/xr_loops.gd --probe` splits the main thread's frame by groups of
