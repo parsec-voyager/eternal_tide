@@ -50,6 +50,7 @@ level_off_knot        | mac   | 300 | @pc=slow @test=level_off @res=1280x720 --w
 nearest_part          | mac   | 300 | @beside @pc=beside --map=res://maps/monkey_triangles_smooth.json --thrusts=100
 piece_size_live       | mac   | 180 | @pc=headless @res=1280x720 --window --map=res://maps/darb_torus_smooth_frames.json
 still_view            | mac   | 180 | @pc=slow --map=res://maps/monkey_triangles_smooth.json --look=20
+start_on_surface      | mac   | 120 | @beside @pc=headless --map=res://maps/plane_penrose_frames.json
 sub_floor_flight      | mac   | 300 | @pc=slow --map=res://maps/darb_torus_frames.json
 reload_map            | mac   | 180 | @pc=beside @res=1280x720 --window --map=res://maps/torus_strapwork.json --autopilot=200 --dive=1
 reload_map_sticks     | mac   | 180 | @pc=beside @test=reload_map @res=1280x720 --window --map=res://maps/darb_torus_smooth_frames.json --autopilot=200 --sticks=0.3,0.2,-0.1,0 --before=12

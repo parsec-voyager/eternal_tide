@@ -710,3 +710,7 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   in since: up to 1 in 40 beams at the window's corners were missing then. A test with two threads met such a level by
   chance, 6 runs of 36, and looked unreliable ->
   `a_level_kept_for_little_more_than_its_window_builds_what_a_wide_one_does` (sub_giants.rs).
+- 12-25 no map had ever started exactly on its surface, where Blender's Add Drone and a plane added after it put the
+  drone: the height was 0, the levels wanted a thousand deep, and Blender ran out of memory; in the game the drone's
+  size and place weren't numbers -> `a_drone_on_the_surface_builds_no_more_than_one_a_hair_over_it`
+  (crates/surface/tests/flown.rs) and regress `start_on_surface`.

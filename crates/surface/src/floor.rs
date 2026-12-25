@@ -235,6 +235,7 @@ impl Levels {
             radius: look.radius,
             min_bar_px: look.min_bar_px,
             sight: ask.sight,
+            // (the drone's height is no less than that already: flown.rs's seen())
             near: 0.0,
             fade: look.fade.clone(),
             fade_grain: map.fade_grain,

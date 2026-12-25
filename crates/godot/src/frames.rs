@@ -1070,9 +1070,9 @@ impl Frames {
             }
             (Lattice::Surface(s), None) => {
                 let (b, w) = (s.below, s.world);
-                let mut unit = level_cell(s, b.face, &b.base.0, &b.base.1);
+                let mut unit = level_cell(s.map, s.world, b.face, &b.base.0, &b.base.1);
                 if !(unit > 0.0 && unit.is_finite()) {
-                    unit = level_cell(s, w.face, &w.u, &w.v);
+                    unit = level_cell(s.map, s.world, w.face, &w.u, &w.v);
                 }
                 let (k, levels) = (s.k as f64, here.levels);
                 (here.levels, k, Box::new(move |level: i64| unit * k.powf((levels - level) as f64)))
@@ -1857,15 +1857,15 @@ fn wanted_levels(
 /// smooth map from the chart's frame there (Smooth::frame(): right at an extraordinary corner, where the drone is as
 /// often as not and the surface's own derivatives pinch, the leaf's beside it; taken from the derivatives there, a
 /// smooth Suzanne's cells came out a tenth of their size and no level of frames was wanted at all)
-fn level_cell(surface: &Surface, f: usize, i: &dashu::integer::IBig, j: &dashu::integer::IBig) -> f64 {
-    match surface.map.chart() {
-        Chart::Flat(flat) => mesh_pieces::level_cell(flat, surface.world, f, i, j),
+pub fn level_cell(map: &Map, world: &World, f: usize, i: &dashu::integer::IBig, j: &dashu::integer::IBig) -> f64 {
+    match map.chart() {
+        Chart::Flat(flat) => mesh_pieces::level_cell(flat, world, f, i, j),
         Chart::Smooth(smooth) => {
-            let Ok((a, b, _twist)) = surface.map.asked(|| smooth.frame(f, i, j, &surface.world.n)) else {
+            let Ok((a, b, _twist)) = map.asked(|| smooth.frame(f, i, j, &world.n)) else {
                 return f64::NAN;
             };
             let norm = |d: [f64; 3]| (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
-            surface.world.rho * (norm(a) * norm(b)).sqrt()
+            world.rho * (norm(a) * norm(b)).sqrt()
         }
     }
 }

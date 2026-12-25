@@ -16,13 +16,17 @@ fn look() -> Look {
 
 /// A tick over the box's top, so high over its middle, with so long for what only betters a level
 fn tick(map: &mut Flown, height: f64, aside: f64, first: bool, budget: f64) -> Tick {
+    tick_at(map, [1.0 + aside, 1.0, height], 1e5 * height, first, budget)
+}
+
+/// A tick there, the drone seeing so far
+fn tick_at(map: &mut Flown, camera: common::V3, view: f64, first: bool, budget: f64) -> Tick {
     let look = look();
-    let camera = [1.0 + aside, 1.0, height];
     let now = 0.0;
     map.tick(&Ask {
         text: TOP,
         camera,
-        view: 1e5 * height,
+        view,
         window: 1.25,
         cells: 4.0,
         look: Some(&look),
@@ -67,4 +71,35 @@ fn no_time_builds_what_is_missing() {
     assert!(waited > 0);
     rushed = tick(&mut map, 0.025, 0.05, false, 60.0).levels.unwrap();
     assert_eq!(rushed.written.len(), waited);
+}
+
+/// How many corners the levels written have
+fn corners(tick: &Tick) -> usize {
+    let written = &tick.levels.as_ref().unwrap().written;
+    written.iter().filter_map(|(_, _, laid)| laid.as_ref()).map(|laid| laid.vertices.len() / 3).sum()
+}
+
+/// A drone on the surface, or a hair over or under it, wants the levels one a millionth of its sight up does, a tenth of
+/// the add-on's clip start: nothing that near is drawn. At height 0 they were a thousand, the bars round the camera cut
+/// down to nothing, and the start took all the memory there was. (The nearly 0 first: there it only wanted too many,
+/// and the test ends.)
+#[test]
+fn a_drone_on_the_surface_builds_no_more_than_one_a_hair_over_it() {
+    let new = || Flown::new(Arc::new(made(cells(&cube(), "bilinear", TOP, 2))));
+    let (least, view) = (0.01, 1e4);
+    // (away from a bar and in one: the frame's bars are along its cell's sides)
+    for aside in [0.3, 0.0] {
+        let at = |height: f64| [1.0 + aside, 1.0, height];
+        let over = tick_at(&mut new(), at(least), view, true, 60.0);
+        let wanted = levels(&over.levels.as_ref().unwrap().places);
+        for height in [1e-3 * least, -1e-3 * least, 1e-9 * least, 0.0] {
+            let mut map = new();
+            let start = tick_at(&mut map, at(height), view, true, 60.0);
+            assert_eq!(levels(&start.levels.as_ref().unwrap().places), wanted, "{height} at {aside}");
+            assert!(corners(&start) <= 2 * corners(&over), "{} corners, {}", corners(&start), corners(&over));
+            // ... and in flight, still there: nothing more
+            let still = tick_at(&mut map, at(height), view, false, 60.0);
+            assert!(still.plain.is_none() && still.levels.unwrap().written.is_empty(), "{height} at {aside}");
+        }
+    }
 }
