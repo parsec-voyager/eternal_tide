@@ -14,8 +14,8 @@ and each object's count of them).
         [--drone-scale s] [--auto-scale]
 Writes <name>.scene.json, <name>.glb and <name>.triangles in the folder (the name: the file's, by default). The drone's
 rig (its Drone and camera and what hangs on them) and hidden objects are left out, and so is what has no surface, which
-it names (a curve without thickness, hair, points, volumes, Grease Pencil). A scene without a drone's camera
-isn't exported, unless --start and --look say where to begin. --start and --look (world units)
+it names (a curve without thickness, hair, points, volumes, Grease Pencil). A scene with nothing left to draw isn't
+exported, and neither is one without a drone's camera, unless --start and --look say where to begin. --start and --look (world units)
 start the drone there looking at that point, in place of where the scene's camera is, the object whose origin is
 nearest that point selected (auto scale measures to it); without them, what the add-on's flight would start with (the
 scene's Selected Object, else the active object). --drone-scale: the drone's size at the start (world units a
@@ -281,6 +281,12 @@ def main():
                          "give --start and --look")
     depsgraph = bpy.context.evaluated_depsgraph_get()
     objects, without = in_view(scene, depsgraph)
+    if not any(drawn for _o, drawn in objects):
+        # (written, it's a map that the game can't open)
+        without += [f"{o.name} (a mesh without a face)" for o, _drawn in objects]
+        raise SystemExit(f"{name}: not exported, with nothing in it to draw: " + (
+            f"what's in view has no surface: {', '.join(without)}" if without else
+            "no object is in view but the drone's own"))
     entries, triangles, made, by_name = {}, [], [], {}
     for o, drawn in objects:
         evaluated = o.evaluated_get(depsgraph)

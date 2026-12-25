@@ -161,7 +161,13 @@ pub(crate) fn read_file(path: &str) -> Result<Vec<u8>, String> {
     }
     let bytes = FileAccess::get_file_as_bytes(&gpath);
     if bytes.is_empty() {
-        return Err(format!("{path}: {:?}", FileAccess::get_open_error()));
+        // (a file that's read whole and has nothing in it is no error of Godot's: its word for that is OK)
+        let error = FileAccess::get_open_error();
+        return Err(if error == godot::global::Error::OK {
+            format!("{path}: it's empty")
+        } else {
+            format!("{path}: {error:?}")
+        });
     }
     Ok(bytes.to_vec())
 }
