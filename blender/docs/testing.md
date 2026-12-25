@@ -66,6 +66,7 @@ bug counts as fixed, the test gaps) are in [the game's](../../docs/testing.md); 
 - **How Tile Selected Object lays a shape out (layout.py):** `tools/checks/tile_shapes.py` (about 20 s).
 - **What an exported Earth map holds:** `tools/checks/earth_key.py` (a few seconds, asks nobody for tiles; in the CI
   too).
+- **How a planet is made (`tools/make_planet.py`):** `tools/checks/planet_again.py` (a few seconds; in the CI too).
 - A Blender-only look or feel issue may wait until the user flies Blender; when one turns up, it's a test gap like
   any other.
 
@@ -272,3 +273,5 @@ What the Blender harness missed, and the plug (one line each, from October to De
   was drawn over the drone in every frame of its move -> `tools/checks/moved_over.py`, against the frame as it's drawn.
 - 12-25 Earth maps were only ever exported with Google's tiles, whose key is kept apart: a tileset's address with a key
   in it went into the map's file whole (found by a code review) -> `tools/checks/earth_key.py`.
+- 12-25 `make_planet.py` was only ever run once a folder: run again with an image's name mistyped, it emptied the planet
+  that was there (found by a code review) -> `tools/checks/planet_again.py`.
