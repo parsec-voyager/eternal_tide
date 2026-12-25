@@ -856,3 +856,7 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-25 the Easy controls were flown and the pilot's were flown, never one after the other round a globe: Angle and
   Horizon then leveled the view upside down (found by a code review) -> `after_easy_level_is_the_view_its_handed_over_with`
   (crates/flight/tests/level.rs).
+- 12-25 the tests of a smooth map's corners held the slopes there to exact points and never looked at what they cost: made
+  exact, a coarse level's cost each of hundreds of faces the first pieces of its exact tree in one tick, 121 ms in the
+  headset (found by the release's soak) -> `a_level_of_few_cells_asks_for_no_exact_pieces_at_a_corner`
+  (smooth_corners.rs) counts what's asked for.
