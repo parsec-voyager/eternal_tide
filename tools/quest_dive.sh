@@ -31,4 +31,4 @@ for extra in "$@"; do
   print -r -- "$map run $n ($extra): $(python3 $here/flight_report.py $dir/flight.jsonl 2>/dev/null | grep -m1 'frames a second' | sed 's/^ *//' | cut -c1-230)"
 done
 $A shell am force-stop $P
-$A shell "run-as $P rm -rf files/test_profile_battery.json files/test_profile_battery_thumbnails"
+$A shell "run-as $P rm -rf files/test_profile_battery.json files/test_profile_battery.json.last files/test_profile_battery_thumbnails"

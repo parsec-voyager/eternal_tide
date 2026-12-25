@@ -39,6 +39,7 @@ func _init() -> void:
 	quit(0 if failed == 0 else 1)
 
 
+## A home of its own put in place of yours, and taken away again
 func run() -> void:
 	# (your home, which Godot finds its folder by, has another name on Windows)
 	var variable := "APPDATA" if OS.get_name() == "Windows" else "HOME"
@@ -54,12 +55,19 @@ func run() -> void:
 		check(false, "a home to put another in place of, and one of its maps")
 		return
 	DirAccess.make_dir_recursive_absolute(folder)
+	OS.set_environment(variable, other)
+	tries(map)
+	OS.set_environment(variable, home)
+	clear(other)
+
+
+## What's tried in that home, on that map (profile_whole.gd tries others)
+func tries(map: String) -> void:
 	var yours := JSON.stringify({"app": {"fly_with": "keyboard", "last_map": map}, "devices": {},
 		"maps": {"gem_galaxy": {"control_settings": {"loop_factor": 9.0}}}, "settings": {}})
 	var file := FileAccess.open(folder.path_join("profile.json"), FileAccess.WRITE)
 	file.store_string(yours)
 	file.close()
-	OS.set_environment(variable, other)
 	var change := "--set=app.outlines=true"
 	var test := ["--map=" + map, "--test=res://tests/quit.gd", "--after=3", change]
 	check(start(test + ["--profile=user://" + OWN]) and kept("profile.json") == yours, "a test with a profile of its own leaves yours")
@@ -72,8 +80,6 @@ func run() -> void:
 	check(after is Dictionary and not after["maps"].has("gem_galaxy")
 		and after["maps"].get("cantor_cubes", {}).get("control_settings", {}).get("loop_factor") == 9.0,
 		"and that map's settings with it, under its name now")
-	OS.set_environment(variable, home)
-	clear(other)
 
 
 func clear(path: String) -> void:
