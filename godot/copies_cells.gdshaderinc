@@ -50,8 +50,6 @@ const float OWN_FROM = 5.0;
 const float NO_LINES = 0.0;
 // How far a piece reaches from its middle, in sides
 const float OUT = 0.8661;
-// Pieces with their middle this near the sun, as the cosine of how far from it, are in its glow's narrow middle
-const float BY_SUN = 0.95;
 // What they have added to the number of their face (er_face_told())
 const int BY_SUN_TOLD = 4;
 
@@ -84,10 +82,6 @@ ErCornerFog er_corner_fog(vec3 at, float on, vec3 eye_offset, mat4 inv_view) {
 	ErMaterialFog er_here = er_material_fog(at, inv_view);
 	ErMaterialFog er_there = er_material_fog(at + (at - eye_offset) * on, inv_view);
 	return ErCornerFog(er_here.tint, (er_there.tint - er_here.tint) / on, er_here.fog, (er_there.fog - er_here.fog) / on);
-}
-
-bool er_by_sun(vec3 from_eye) {
-	return dot(from_eye, er_sun_direction) > BY_SUN * length(from_eye) * length(er_sun_direction);
 }
 
 // Which of the piece's faces the ray comes in by, and whether the piece is by the sun, in one number

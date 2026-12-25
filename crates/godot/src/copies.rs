@@ -42,7 +42,7 @@ use eternal_return_engine::place::Wide;
 use eternal_return_engine::surface::Surface;
 use godot::classes::{INode3D, Node3D, RenderingServer, ShaderMaterial};
 use godot::prelude::*;
-use mesh::{LEVELS, Level, look_of, triangles};
+use mesh::{LEVELS, Level, SHADERS, look_of, triangles};
 use serde_json::Value;
 use std::cell::OnceCell;
 use std::sync::Arc;
@@ -198,19 +198,23 @@ impl ErCopies {
         self.drone = Drone::new(self.live.flight.as_ref().ok(), camera, far / DRONE_HEIGHT);
         self.drone.set_host_clip_start(self.host_clip_start);
         self.flown = Some(flown);
-        for name in ["copies", "copies_disk", "copies_inside"] {
+        for name in SHADERS {
             // (which piece a pixel is of, for the panel's Outlines and Cavity: Shown::mark)
             let code = shader(&format!("res://{name}.gdshader"))?.get_code().to_string();
             let code = crate::numbered(&crate::material_code(&code), "INSTANCE_CUSTOM.w / 16777216.0");
             let mut material = ShaderMaterial::new_gd();
             material.set_shader(&crate::kept_shader(&code));
+            // (what's drawn first: mesh.rs's Look)
+            material.set_render_priority(self.materials.len() as i32 - SHADERS.len() as i32);
             self.materials.push(material);
         }
-        for level in 0..LEVELS {
+        // (one material's are drawn in the order their meshes were made: the biggest first, for the same reason)
+        for level in (0..LEVELS).rev() {
             let level = Level::new(level, &self.materials[look_of(level) as usize]);
             self.base_mut().add_child(&level.node);
             self.levels.push(level);
         }
+        self.levels.reverse();
         let alone = rules.kinds.iter().all(|kind| kind.solids.is_empty());
         for kind in cells::whole_kinds(&rules) {
             let Some(whole) = &rules.kinds[kind].whole else { continue };
