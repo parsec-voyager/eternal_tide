@@ -73,6 +73,35 @@ pub fn sheet(n: usize) -> Mesh {
     (points, faces)
 }
 
+/// Triangles round point 0, `n` of them there and three rows out, open all round, bent like a bowl: the whole way round
+/// it, or (`half`) half of it, point 0 on its open edge
+pub fn fan(n: usize, half: bool) -> Mesh {
+    let turn = if half { 0.5 } else { 1.0 } * std::f64::consts::TAU / n as f64;
+    // (row r's points: r a triangle of the first row, and one more at the half's end)
+    let around = |r: usize| if half { r * n + 1 } else { r * n };
+    let first = |r: usize| if r == 0 { 0 } else { 1 + (1..r).map(around).sum::<usize>() };
+    let mut points = vec![[0.0; 3]];
+    for r in 1..=3 {
+        for k in 0..around(r) {
+            let (a, b, part) = (k / r, k / r + 1, (k % r) as f64 / r as f64);
+            let [x, y] = [f64::cos, f64::sin]
+                .map(|f| r as f64 * ((1.0 - part) * f(a as f64 * turn) + part * f(b as f64 * turn)));
+            points.push([x, y, 0.1 * (x * x + y * y)]);
+        }
+    }
+    let at = |r: usize, k: usize| first(r) + if r == 0 { 0 } else { k % around(r) };
+    let mut faces = Vec::new();
+    for (r, a) in (0..3).flat_map(|r| (0..n).map(move |a| (r, a))) {
+        for k in 0..=r {
+            faces.push(vec![at(r, a * r + k), at(r + 1, a * (r + 1) + k), at(r + 1, a * (r + 1) + k + 1)]);
+            if k < r {
+                faces.push(vec![at(r, a * r + k), at(r + 1, a * (r + 1) + k + 1), at(r, a * r + k + 1)]);
+            }
+        }
+    }
+    (points, faces)
+}
+
 /// A prism from z = -1 to 1 over a polygon (its corners counterclockwise), open at the bottom if `open`: quads round it,
 /// a face of as many sides as the polygon has at each end
 pub fn prism(polygon: &[[f64; 2]], open: bool) -> Mesh {
