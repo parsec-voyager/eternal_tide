@@ -134,8 +134,8 @@ impl SubFloor {
             }
             _ => None,
         };
-        let velocity =
-            motion.velocity(here.text, foot, height, now, workers, |_last| last_place.expect("placed above"));
+        let velocity = motion
+            .velocity(here.text, foot, Some(camera), height, now, workers, |_last| last_place.expect("placed above"));
         let wait = if workers && !first { motion.wait("floor") } else { 0.0 };
         let flown = motion.travel(wait);
         let m = measure(
