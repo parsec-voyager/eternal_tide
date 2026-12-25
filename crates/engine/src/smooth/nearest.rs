@@ -559,10 +559,47 @@ impl Smooth {
         Ok(Some((halvings, away < cell)))
     }
 
+    /// The ways along the face's open sides (no face beyond) a point is on and a step from it goes out past
+    fn open_sides(&self, face: usize, (u, v): (f64, f64), (du, dv): (f64, f64)) -> Vec<(f64, f64)> {
+        if !self.border {
+            return Vec::new();
+        }
+        // (how far in from each side the point is, how far out past it the step goes, and the way along it)
+        let sides = match self.kinds[face] {
+            Kind::Quad => {
+                vec![(v, -dv, (1.0, 0.0)), (1.0 - u, du, (0.0, 1.0)), (1.0 - v, dv, (1.0, 0.0)), (u, -du, (0.0, 1.0))]
+            }
+            Kind::Triangle => vec![(v, -dv, (1.0, 0.0)), (1.0 - u - v, du + dv, (-1.0, 1.0)), (u, -du, (0.0, 1.0))],
+        };
+        let open = self.sides.beyond[face].iter().map(|&beyond| beyond < 0);
+        let held = sides.into_iter().zip(open).filter(|&((off, out, _), open)| open && off <= 1e-15 && out > 0.0);
+        held.map(|((_, _, way), _)| way).collect()
+    }
+
+    /// Whether a point is nearest, of its face's corners, an extraordinary one no border comes to: the pieces about it
+    /// are regular ones as they are on a chart without borders, and as deep as FLOAT_DEPTH a walk ends on one. (As deep
+    /// as by a border only, 24 splits, what stands in for the surface at a walk's end was many cells wide 25 to 32
+    /// levels down: one open edge anywhere on a map, and the point below by every such corner of it was up to 3% of the
+    /// height off the surface, and told cells away from where it is; found by crates/surface's random dives, 25
+    /// December 2026.)
+    fn by_inner_corner(&self, face: usize, u: f64, v: f64) -> bool {
+        let Some(off) = self.off_corners.as_ref().filter(|_| self.vertex_fix) else { return false };
+        let away = |c: &(f64, f64)| (u - c.0).abs() + (v - c.1).abs();
+        let corners = self.kinds[face].corners().iter().enumerate();
+        let nearest = corners.min_by(|a, b| away(a.1).total_cmp(&away(b.1)));
+        nearest.is_some_and(|(c, _)| off.shrink[face][c] > 0.0)
+    }
+
     /// A point's place and Jacobian in its face (not past its sides), as a walk's Newton steps want them.
     fn point_frame(&self, face: usize, u: f64, v: f64, depth: usize) -> Result<(V3, V3, V3), Stop> {
         let mut found = [[0.0; 3]; 3];
-        let depth = if self.border { depth } else { FLOAT_DEPTH };
+        let depth = if self.by_inner_corner(face, u, v) {
+            BELOW_DEPTH
+        } else if self.border {
+            depth
+        } else {
+            FLOAT_DEPTH
+        };
         self.at(face, u, v, &[(0, 0), (1, 0), (0, 1)], depth, &mut found)?;
         Ok((found[0], found[1], found[2]))
     }
@@ -697,7 +734,26 @@ impl Smooth {
                     let mut moved = None;
                     if self.vertex_fix {
                         let here = dot3(e, e);
-                        let mut share = 1.0;
+                        // (held at an open edge the step goes out past, it goes along the edge: brought back to the
+                        // nearest parameters on it, as below, it ended far short of the nearest point there, where the
+                        // face's two ways aren't square to each other: heights up to 4 times too much off the rim of an
+                        // open mesh, 25 December 2026)
+                        let mut least = here * (1.0 + 1e-12);
+                        for way in self.open_sides(face, (s, t), (du, dv)) {
+                            let along = [0, 1, 2].map(|k| way.0 * ju[k] + way.1 * jv[k]);
+                            let mut by = -dot3(along, e) / dot3(along, along);
+                            while (by * way.0).abs().max((by * way.1).abs()) > 1e-15 {
+                                let (cs, ct) = kind.clamp(s + by * way.0, t + by * way.1);
+                                let y = self.point_frame(face, cs, ct, depth)?.0;
+                                let off = [y[0] - target[0], y[1] - target[1], y[2] - target[2]];
+                                if dot3(off, off) <= least {
+                                    (least, moved) = (dot3(off, off), Some((cs, ct)));
+                                    break;
+                                }
+                                by *= 0.5;
+                            }
+                        }
+                        let mut share = if moved.is_some() { 0.0 } else { 1.0 };
                         while (share * du).abs().max((share * dv).abs()) > 1e-15 {
                             let (cs, ct) = kind.clamp(s + share * du, t + share * dv);
                             let y = self.point_frame(face, cs, ct, depth)?.0;

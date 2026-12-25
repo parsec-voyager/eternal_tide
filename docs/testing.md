@@ -777,6 +777,17 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   whose faces fold up and down, off an open mesh's rim and beside a room's wall the height was up to 2.7 times too much
   (found by a code review, and by random dives) -> `no_other_face_round_a_corner_is_nearer`
   (crates/surface/tests/nearest_on_flat_faces.rs), against every triangle round.
+- 12-25 smooth maps with an open edge were asked for the point below only right by the edge, and by their other corners
+  not between 2^24 and 2^32 cells across a face: out past the edge the height was up to 4 times too much, and 25 to 32
+  levels down by a corner the point was cells away from where it was said to be (found by a code review, and by random
+  dives) -> `off_an_open_edge_the_nearest_of_it_is_found`, `a_corner_off_the_border_is_told_exactly` and
+  `the_point_below_is_no_further_than_where_the_world_begins` (crates/surface/tests/deep_by_borders.rs).
+- 12-25 the point below was asked for beside a smooth map's corners, never straight over one of many faces: 27 to 31
+  levels down, over eight quads or more, the height was up to half off (found by random dives) ->
+  `straight_over_a_corner_of_many_faces_the_point_below_is_told_exactly` (the same file).
+- 12-25 no floor past 40 levels was looked at over an open edge: past some 105, over one of triangles, it was all on one
+  line half the time (found by random dives) -> `the_floor_over_an_open_edge_of_triangles_is_whole` (the same file), as
+  much in bars 130 levels down as at 60.
 - 12-25 every picture was taken with the ground under the drone in view: with the lens clip pushed out past it, the map's
   own surface went on under the ground's near edge, and past 2^34 cells to a smooth face lay up to 210 units off
   the ground, seen through the part that's cut -> `ground_near_edge.gd` (where the surface ends, against where the view

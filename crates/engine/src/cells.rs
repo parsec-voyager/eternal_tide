@@ -12,7 +12,7 @@ use crate::bars;
 use crate::below::World;
 use crate::chart::{Chart, V3};
 use crate::mesh::Mesh;
-use crate::numbers::{divided, quotient};
+use crate::numbers::{divided, quotient, rest_inside};
 use crate::smooth::Stop;
 use crate::tiling::split_near_flat;
 
@@ -289,7 +289,11 @@ pub fn floor(mesh: &Mesh, chart: &Chart, world: &World, ask: &Ask, floor: &Floor
     for root in &roots {
         let (u, past_u) = divided(&root.i, ask.m);
         let (v, past_v) = divided(&root.j, ask.m);
-        placed[root.face] = Some((root.place, [u, v], [past_u, past_v]));
+        let mut past = [past_u, past_v];
+        if mesh.sides(root.face) == 3 {
+            past = rest_inside([u, v], past, quotient(&(ask.m - &root.i - &root.j), ask.m));
+        }
+        placed[root.face] = Some((root.place, [u, v], past));
     }
     let (mut place, mut ur, mut vr) = (Vec::with_capacity(3 * n), Vec::with_capacity(n), Vec::with_capacity(n));
     let mut rest = Vec::with_capacity(n);
