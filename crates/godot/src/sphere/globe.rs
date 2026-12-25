@@ -104,6 +104,14 @@ impl Globe {
         }
     }
 
+    /// Where the way r from map point c meets the sphere, in shares of it (infinity: nowhere)
+    pub(super) fn ray_hit(&self, c: V3, r: V3) -> f64 {
+        match self {
+            Globe::Cube(w) => sphere::ray_hit(w, c, r),
+            Globe::Ico(w) => ico::ray_hit(w, c, r),
+        }
+    }
+
     /// A dive loop by 2^k (the world as it was if it can't)
     pub(super) fn dive(&mut self, k: usize) {
         match self {

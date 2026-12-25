@@ -22,7 +22,8 @@ other host.
 - **Surroundings**, the host's answers: `measure(p)`, the selected object from the camera at p (a `Target`: its
   origin, the nearest point of its surface if the host has one, whether it's always measured to its surface, its
   rotation, which selection it is), or nothing selected; `crossing(a, b)`, whether a move crosses its surface (the
-  signed distances of a and b from it); `floor(p)`, how near any surface the drone may come (a float32 host's
+  signed distances of a and b from it); `close()`, how near the surface the drone is too big for its place, on a map
+  whose camera is made to fit there (below); `floor(p)`, how near any surface the drone may come (a float32 host's
   precision, selected or not).
 - Out: the pose, the clip planes (`clip_start`, `clip_end`, world units), the readouts, and `shown()`, the pose to
   draw.
@@ -43,11 +44,20 @@ A jump (a wrap, a loop, the host's own rescale) moves the pose a step ago with i
 2. **Physics** (`spec/physics.md`) in the frame's axes, gravity's pull as the last step left it (with nothing selected,
    down the frame's Z at its strength); the move is scaled into world units by the drone's scale. While orbiting
    (the switch on, something selected as of the last step) only the throttle flies: orbit turns the drone itself.
+   **Too big for its place**, the drone is a point: where the step before left it nearer the selected surface than
+   `close` (in its own meters: where a near plane its own size would cut the surface), or anywhere with auto scale off,
+   what's in the way of the move, and nothing beside it, stops it: 5% of `close` off its surface, or 5% of the way
+   across to what's opposite where that's less, and no further off than what's beside it there (where it is, if that's
+   nearer). The speed into the surface is removed, and as much of the speed along it (so straighter on than 45 degrees
+   it stops there); the rest of the move goes on along it as slowed, for up to 4 surfaces. A step that ends nearer the
+   surface than 1% of `close` goes only as far as it's no nearer than that, or from a place as narrow as that (the drone
+   grown there) than 5% of how near it began. So a drone of any size goes through any gap and from wall to wall, and stops at what it flies
+   into, and doesn't end in a fractal's ever smaller holes.
 3. **The host's floor**: no nearer the surface than `floor` allows, the speed into it removed.
 4. **Measure** the selected object. Nothing selected: the scale control (unbounded) and zoom (about the camera: the
    add-on's selection falls back to the drone camera), then lens clip, wrap about the world's origin (or the Pivot),
    and the readouts; a scale outside its limits brought within them. Nothing else.
-5. **Stop at surface** (with auto scale): a step that crossed the surface auto scale measures to (the host's `crossing`
+5. **Stop at surface** (with auto scale, but not where the drone is too big for its place): a step that crossed the surface auto scale measures to (the host's `crossing`
    with the Mesh setting or on a surface map; a plane with Split Axes on one axis) goes back to halfway to it, no
    nearer than half the lower bound (`default_clip_start` x scale). A host whose selected object moved since the last
    step says where that took the step's start (`surface_start_moved`), so a surface moving over the drone stops it too.
@@ -73,6 +83,8 @@ A jump (a wrap, a loop, the host's own rescale) moves the pose a step ago with i
    from there. Till then it shrinks in step on its way back in, no further than `ON_SURFACE`. For the cap, too, it
    started `LEAST_START` off, and `d` is at least that while it's still about there. Selected from any further off, it's
    in step from where it is, however many times bigger its meter is than that's far.
+   **Too big for its place** (step 2), the drone keeps its size however its distance changes, and is in step again from
+   where its size fits: a distance of `close` of its meters, both ways.
 10. **Scale control**: about the camera (Bounded holds the clip start alone, no nearer than the lower bound); what
     auto scale still owes scales with it, but never to more: held on at a scale limit, the control itself is owed nothing,
     and the other way it's felt at once. With `scale_camera` off, the camera's own size takes back what the control did
