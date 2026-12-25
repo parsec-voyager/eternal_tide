@@ -67,6 +67,8 @@ bug counts as fixed, the test gaps) are in [the game's](../../docs/testing.md); 
 - **What an exported Earth map holds:** `tools/checks/earth_key.py` (a few seconds, asks nobody for tiles; in the CI
   too).
 - **How a planet is made (`tools/make_planet.py`):** `tools/checks/planet_again.py` (a few seconds; in the CI too).
+- **What a rebuild keeps of the user's (`tools/map_builds/user_settings.py`):** `tools/checks/rebuilt_map.py` (20 s; in
+  the CI too).
 - A Blender-only look or feel issue may wait until the user flies Blender; when one turns up, it's a test gap like
   any other.
 
@@ -277,3 +279,6 @@ What the Blender harness missed, and the plug (one line each, from October to De
   in it went into the map's file whole (found by a code review) -> `tools/checks/earth_key.py`.
 - 12-25 `make_planet.py` was only ever run once a folder: run again with an image's name mistyped, it emptied the planet
   that was there (found by a code review) -> `tools/checks/planet_again.py`.
+- 12-25 a rebuild was only ever tried after a setting was changed or an object moved: a sculpted mesh, a recolored
+  material, a modifier or a config the user had changed was lost without a word (found by a code review) ->
+  `tools/checks/rebuilt_map.py`.
