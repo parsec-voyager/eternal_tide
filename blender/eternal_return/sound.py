@@ -1,6 +1,7 @@
 """The drone's sound while flying: none till the pilot picks one, then the scene's chosen sound file
 (flight_options.drone_sound) from the add-on's sound/ folder, looped on Blender's audio device (aud), louder and higher
 the harder the throttle is pushed."""
+import contextlib
 import os
 
 import aud
@@ -46,10 +47,12 @@ ITEMS = [(NO_SOUND, "None", "No sound while flying", 'NONE', NO_SOUND_NUMBER)] +
 
 
 class PropellerSound:
-    """The chosen sound, playing from the start of a flight (execute()) until stop() (cancel()), silent until the first
-    update(). With none chosen Blender's audio device isn't touched."""
+    """The chosen sound, from the start of a flight until stop(), silent until the first update(). With none chosen
+    Blender's audio device isn't touched. With one that can't be played, since there's no audio device (none in the
+    machine, or Blender's Audio Device set to None), the flight goes on without, report(type_set, message) saying so."""
 
-    def __init__(self):
+    def __init__(self, report):
+        self.report = report
         self.device = None
         self.device_volume = 1.0
         self.name = None
@@ -65,16 +68,20 @@ class PropellerSound:
         if name not in SPEEDS:
             self.release_device()
             return
-        if self.device is None:
-            self.device = aud.Device()
-            # Put back when the sound stops: update() sets the device's volume, which Blender's own sound plays at too
-            self.device_volume = self.device.volume
-            self.device.volume = 0.0
-        sound = aud.Sound(sound_path(name)).loop(-1)
-        self.handle = self.device.play(sound)
-        self.handle.volume = 0.0
-        self.speed = SPEEDS[name]
-        self.handle.pitch = IDLE_PITCH * self.speed
+        try:
+            if self.device is None:
+                self.device = aud.Device()
+                # Put back when the sound stops: update() sets the device's volume, which Blender's own sound plays at
+                self.device_volume = self.device.volume
+                self.device.volume = 0.0
+            sound = aud.Sound(sound_path(name)).loop(-1)
+            self.handle = self.device.play(sound)
+            self.handle.volume = 0.0
+            self.speed = SPEEDS[name]
+            self.handle.pitch = IDLE_PITCH * self.speed
+        except aud.error as error:
+            self.stop()
+            self.report({'WARNING'}, f"Flying without a sound: Blender's audio device can't play {name} ({error})")
 
     def update(self, throttle):
         """Follow the throttle (0 to 1): its volume, and its pitch, rising from idle, times the sound's speed. The
@@ -96,9 +103,10 @@ class PropellerSound:
             self.handle = None
 
     def release_device(self):
-        """Give the device back its volume"""
+        """Give the device back its volume, if it has one"""
         if self.device is not None:
-            self.device.volume = self.device_volume
+            with contextlib.suppress(aud.error):
+                self.device.volume = self.device_volume
             self.device = None
 
     def stop(self):

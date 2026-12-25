@@ -2,9 +2,8 @@
 
     Blender -b --python-exit-code 1 --python tools/checks/recorded_flight.py
 
-(the add-on installed by tools/install_test.sh <profile>, Blender run with BLENDER_USER_RESOURCES=<profile>). The real
-Fly operator with a made-up controller, its timer's events and playback's frames made here, playback starting over at
-the timeline's end as Blender's does:
+(the add-on installed by tools/install_test.sh <profile>, Blender run with BLENDER_USER_RESOURCES=<profile>). Flown by
+the real Fly operator (hand_flown.py):
 - a flight five times as long as the timeline, recorded by Record, with a preview range too, from the timeline's last
   frame on, and by Record Camera: the timeline grows with it (until 25 December 2026 the flight went on recording over
   its own start);
@@ -24,88 +23,18 @@ the timeline's end as Blender's does:
 Each time but with the maps, the recording's replay (the camera Record Camera keyed) is held to where the flight had
 the camera on every frame.
 Prints a RECORDED FLIGHT line a case, then RECORDED FLIGHT PASS; an assertion fails otherwise."""
-import math
 import os
 import sys
 import tempfile
-from types import SimpleNamespace
 
 import bpy
 from mathutils import Matrix, Vector
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import hand_flown  # noqa: E402
+from hand_flown import camera_at, controls, fly, land, landed, module, play, shown  # noqa: E402
 
-def module(name):
-    return next(found for key, found in sys.modules.items() if key.endswith("eternal_return." + name))
-
-
-controls, flight, gamepad, physics, world_origin = (
-    module(name) for name in ("controls", "flight", "gamepad", "physics", "world_origin"))
-TIMER = SimpleNamespace(type='TIMER')
-operator = None              # the Fly operator last started
-shown = {}                   # where the flight had the camera, by the frame
-clock = 0.0                  # the flight's time (s): a frame of playback takes as long as it should
-flight.time = SimpleNamespace(perf_counter=lambda: clock)
-
-
-def sticks(_controller):
-    """Some thrust, and a roll from side to side, so no two stretches of a flight are alike"""
-    scene = bpy.context.scene
-    axes = [0.0] * 16
-    axes[int(scene.control_axes.throttle)] = 0.3
-    axes[int(scene.control_axes.roll)] = 0.3 * math.sin(scene.frame_current / 7)
-    return axes
-
-
-controls.get_controller = lambda report: object()
-controls.close_controller = lambda controller: None
-controls.quit_sdl = lambda: None
-controls.read_axes = sticks
-gamepad.open_gamepad = lambda controller: None
-start_flight = flight.FlightFeatures.start_flight
-
-
-def started(self, context, controller):
-    global operator
-    operator = self
-    start_flight(self, context, controller)
-
-
-flight.FlightFeatures.start_flight = started
-
-
-def flying():
-    return bpy.context.window_manager.er_fly_modal_running
-
-
-def camera_at(obj):
-    """Where a camera is from the Cube, which Keep Drone at Origin moves with the rest of the scene"""
-    return obj.matrix_world.translation - bpy.data.objects["Cube"].matrix_world.translation
-
-
-def play(frames):
-    """The flight flown on for so many frames of playback"""
-    global clock
-    scene = bpy.context.scene
-    for _ in range(frames):
-        for _ in range(4):
-            clock += scene.render.fps_base / scene.render.fps / 4
-            assert operator.modal(bpy.context, TIMER) == {'PASS_THROUGH'}, "the flight stopped"
-        first, last = ((scene.frame_preview_start, scene.frame_preview_end) if scene.use_preview_range
-                       else (scene.frame_start, scene.frame_end))
-        scene.frame_set(scene.frame_current + 1 if scene.frame_current < last else first)
-        shown[scene.frame_current] = camera_at(scene.drone_rig.camera)
-
-
-def fly(frames):
-    shown.clear()
-    assert bpy.ops.er.fly() == {'RUNNING_MODAL'}
-    play(frames)
-
-
-def land():
-    """The Fly button pressed again"""
-    assert bpy.ops.er.fly() == {'CANCELLED'}
-    assert operator.modal(bpy.context, TIMER) == {'CANCELLED'} and not flying()
+flight, physics, world_origin = (module(name) for name in ("flight", "physics", "world_origin"))
 
 
 def step(name):
@@ -160,7 +89,7 @@ scene.frame_end = 20
 scene.frame_set(1)
 fly(100)
 # (it's keyed at the ticks: one more, for the last frame)
-operator.modal(bpy.context, TIMER)
+hand_flown.operator.modal(bpy.context, hand_flown.TIMER)
 land()
 recorded("by Record Camera", 100, bpy.data.objects["Camera"])
 
@@ -191,7 +120,7 @@ bpy.context.scene.control_settings.max_thrust = 20.0
 step("a setting in flight")
 play(15)
 bpy.ops.ed.undo()
-assert not flying() and operator.modal(bpy.context, TIMER) == {'CANCELLED', 'PASS_THROUGH'}, "an undo leaves it flying"
+landed("an undo")
 assert physics.recording is None and not physics.is_flying()
 recorded("an undo in flight", 30)
 assert bpy.context.scene.control_settings.max_thrust == 20.0
@@ -208,7 +137,7 @@ bpy.ops.ed.undo()
 bpy.ops.ed.undo()
 fly(30)
 bpy.ops.ed.redo()
-assert not flying() and operator.modal(bpy.context, TIMER) == {'CANCELLED', 'PASS_THROUGH'}, "a redo leaves it flying"
+landed("a redo")
 recorded("a redo in flight", 30)
 
 
@@ -306,7 +235,7 @@ def moving_world():
         scene.frame_set(1)
         moved.clear()
         fly(100)
-        operator.modal(bpy.context, TIMER)
+        hand_flown.operator.modal(bpy.context, hand_flown.TIMER)
         land()
         assert len(moved) > 2, f"{case}: the world was moved {len(moved)} times"
         recorded(case, 100, recorder)
@@ -347,11 +276,12 @@ def moving_world():
 
 
 def undo_and_redo():
-    """The last flight undone, Fly pressed with no controller there (it gets the maps ready, and stops), and redone"""
+    """The last flight undone, Fly pressed where it gets the maps ready and stops, and redone"""
     bpy.ops.ed.undo()
-    found, controls.get_controller = controls.get_controller, lambda report: None
+    features = flight.FlightFeatures
+    start, features.start_core_flight = features.start_core_flight, lambda self, context: False
     assert bpy.ops.er.fly() == {'CANCELLED'}
-    controls.get_controller = found
+    features.start_core_flight = start
     bpy.ops.ed.redo()
 
 
