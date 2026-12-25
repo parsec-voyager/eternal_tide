@@ -246,7 +246,9 @@ pub(crate) fn sphere_defines<'py>(py: Python<'py>, layout: &str, motif: &str) ->
     out.set_item("LEVEL_ROWS", sphere_sierpinski::LEVEL_ROWS)?;
     out.set_item("MAX_LEVELS", sphere_plan::MAX_LEVELS)?;
     out.set_item("PAGE", planet::PAGE)?;
+    out.set_item("PAGE_APART", planet::PAGE_APART)?;
     out.set_item("POLE_GUARD", planet::POLE_GUARD)?;
+    out.set_item("LAT_GUARD", planet::LAT_GUARD)?;
     let is_ico = match layout {
         sphere_ico::LAYOUT => true,
         eternal_return_engine::sphere_world::LAYOUT => false,
@@ -389,7 +391,8 @@ impl PlanetTiles {
 
     /// The tiles a view needs (`planet::view_tiles`), coarse levels first, each level's from the view's middle out: on
     /// a SphereWorld from a camera, its rays by columns (a pixel at clip coordinates (x, y) looks along x rays[0] +
-    /// y rays[1] + rays[2]), a pixel's size in clip coordinates, and bias, how many levels coarser than a texel a pixel
+    /// y rays[1] + rays[2]), a pixel's size in clip coordinates, and bias, how many levels coarser than a texel a pixel;
+    /// no more than the atlas can hold (`planet::fitting`)
     pub(crate) fn view(
         &self,
         world: &Bound<'_, SphereWorld>,
@@ -406,7 +409,9 @@ impl PlanetTiles {
         let pixel_size = floats::<2>(pixel_size, "pixel_size")?;
         let (normal, kappa, rho, n) =
             on_globe!(&world.get().lock()?.globe, w, world, pieces => (w.normal(), w.kappa(), w.rho, w.n));
-        Ok(planet::view_tiles(&self.grid, camera, normal, kappa, rho, n, &columns, pixel_size, bias, planet::GRID))
+        let tiles =
+            planet::view_tiles(&self.grid, camera, normal, kappa, rho, n, &columns, pixel_size, bias, planet::GRID);
+        Ok(planet::fitting(&self.grid, tiles, self.across * self.across))
     }
 
     /// A new frame, whose view needs these tiles (those in are kept for it); level 0's, every one of which is always
