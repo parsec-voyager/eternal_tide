@@ -1297,6 +1297,10 @@ impl ErSurfaceMap {
         // (a level whose build was drawn last tick)
         let nodes = &self.nodes;
         let built = |d: i64| nodes.get(&d).is_some_and(|node| node.is_visible());
+        // (and one that has a build, drawn or not, that isn't to be made again)
+        let asked = |d: i64| decided.actions.iter().any(|a| matches!(a, Action::Ask { d: of, .. } if *of == d));
+        let records = &self.floor.floor.records;
+        let serves = |d: i64| records.is_drawn(d) && !asked(d);
         if map.rule_floor.is_none() && !map.outlined.is_empty() && patches_on() {
             let sight = s.window * self.drone.features.clip_end;
             let full = (s.radius * self.detail).ceil().max(2.0);
@@ -1372,6 +1376,7 @@ impl ErSurfaceMap {
                     full,
                     &outlines,
                     &built,
+                    &serves,
                 )
             }) {
                 Ok(None) => {
@@ -1617,14 +1622,12 @@ impl ErSurfaceMap {
         let records = &self.floor.floor.records;
         self.floor_in = decided.wanted.iter().all(|(d, ..)| self.patched.contains(d) || records.is_drawn(*d));
         // (and one that was last tick, is wanted still and isn't now is a flash of what's under it. One drawn with no
-        // build isn't by one that came out empty: a level's from before it was drawn so, round where the drone was then.
-        // One whose cuts near the foot have no bar in them had nothing to lose)
-        let subs = &self.sub_patches;
-        let bare = |d: i64| sub_drawn.near.iter().any(|level| level.0 == d) && subs.bare(d);
+        // build has its build in its place but where that's to be made again. An empty one that isn't says that nothing
+        // of the level is in sight: a near cut holds bars from many loops back, when the sight was far wider)
         let lost = |&(d, unbuilt): &(i64, bool)| {
             decided.wanted.iter().any(|level| level.0 == d)
                 && !self.patched.contains(&d)
-                && !(done.pushed.contains(&d) || !unbuilt && records.is_drawn(d))
+                && !(done.pushed.contains(&d) || records.is_drawn(d) && !(unbuilt && asked(d)))
         };
         self.levels_gone += self.levels_in.iter().filter(|&level| lost(level)).count();
         self.levels_in.clear();
@@ -1633,7 +1636,7 @@ impl ErSurfaceMap {
                 .wanted
                 .iter()
                 .map(|level| (level.0, self.patched.contains(&level.0)))
-                .filter(|&(d, unbuilt)| if unbuilt { !bare(d) } else { records.is_drawn(d) }),
+                .filter(|&(d, unbuilt)| unbuilt || records.is_drawn(d)),
         );
         let mut order: Vec<i64> = done
             .pushed

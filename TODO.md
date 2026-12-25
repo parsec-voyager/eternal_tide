@@ -547,14 +547,13 @@ Left:
   what of them starts there is the look.
 - Built only (`--built-floor`), 1 change of 11% in 3 dives: the floor color to a coarse level's red as the coarsest
   level was let go.
-- Levels gone for a frame, mended 25 December (found by a code review): a near cut that strayed too far, its new one put
-  off by the tick's budget, was still counted against its level, and the whole level was let go, to be cut anew the next
-  tick. 28 s of dives and a climb: 25 times on the Penrose monkey, 2 to 4 on the Penrose torus; then 2 and 0
-  (`floor_in_dives.gd`). The Penrose monkey's last 2, the same day: one a level with no bar in view, counted by mistake;
-  one a coarse level (7,000 bars) that lay flat as tiles till it was due to be cut near, was too bent for that, and only
-  then was built: drawn by nothing for its build's time, 1.5 s into a dive. It's built from when the next coarser one is
-  found too bent now: 0 in four flights, no more builds in a slow dive (some 260), its pictures the same (no change over
-  0.3%).
+- Levels gone for a frame, mended 25 December (`floor_in_dives.gd`, 28 s of dives and a climb). A near cut that strayed
+  too far, its new one put off by the tick's budget, was still counted against its level, and the whole level was let go,
+  to be cut anew the next tick (found by a code review): 25 times on the Penrose monkey, 2 to 4 on the Penrose torus. None
+  was to be seen, it turned out the same day: the cuts were from many loops back, all their bars 5 sights off and more by
+  then (they're not counted now). One was, on the Penrose monkey, 1.5 s into a dive: a coarse level of 7,000 bars that lay
+  flat as tiles till it was due to be cut near was too bent for that, and only then was built, drawn by nothing till its
+  build was there. Its tiles stay till then: 0 in 18 flights, the builders kept busy; 1 in two flights of three without.
 Origin: the Penrose monkey's changes found by the repeated slow dives, 14 December (on the build-free floor of 12
 December; the built floor wasn't dived that way then); the 2^36 frame by the headset battery's dive, 14 December; the
 built-only change by the dives' first seconds, 14 December.
