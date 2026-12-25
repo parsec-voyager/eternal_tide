@@ -1303,7 +1303,7 @@ func draw_hud() -> void:
 	if bool(settings.get("translucent", false)) != translucent:
 		set_translucent(not translucent)
 	# The horizon's dots, each where its point is: down's the point the horizon is level with (the selected object's
-	# center, or with Horizon's Mesh its surface below: down's length is how far, world units; with nothing selected
+	# center, or with Horizon Surface its surface below: down's length is how far, world units; with nothing selected
 	# a way alone, as far as can be), up's the other way as far as can be
 	var dotted: bool = level and main.hud.horizon_parts.get("dots", true)
 	for k in range(2):

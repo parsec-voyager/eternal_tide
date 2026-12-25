@@ -81,7 +81,7 @@ magenta, -x violet, +y gold, -y orange, +z cyan, -z blue), the corners shading t
 made of copies of themselves since 25 December 2026 (`ErCopies`, `crates/engine/src/copies/cells.rs`); before that an
 engine of their own drew them, cells on a cube lattice told by their digits, which opened up as they were neared
 (`ErFractal`, the engine's `fractal.rs`, deleted that day: `git log --diff-filter=D -- crates/godot/src/fractal.rs`
-finds them). Auto scale in mesh mode on all three axes, loop by the factor.
+finds them). Auto scale to the surface on all three axes, loop by the factor.
 
 The Blender add-on has had them on the same engine since 24 December 2026, and they look there as they do in the game: its
 `copies.py` and `copies_look.py`, by the binding's `CopiesMap`. A `.blend` from before opens as one. The add-on's

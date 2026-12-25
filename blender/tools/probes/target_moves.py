@@ -1,5 +1,5 @@
 """Flight harness probe (tools/flight_sim.py --probe): the features scene's Target flown at the drone and past it, 90
-units in a second, for stop at surface where the surface does the moving (auto scale's Mesh setting): its near face goes
+units in a second, for stop at surface where the surface does the moving (auto scale's To Surface): its near face goes
 over the drone unless the flight is carried along with it."""
 import bpy
 

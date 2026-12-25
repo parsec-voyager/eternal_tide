@@ -161,16 +161,18 @@ class ScalingSettings:
         default=False
     )
 
+    # Shown as Auto Scale Surface since 25 December 2026, and Tidal Lock's, Horizon's and Gravity's likewise. Their
+    # ids are still the old names: saved scenes, the game's profiles and the maps' scaling configs hold them by those
     auto_scale_mesh: bpy.props.BoolProperty(
-        name="Auto Scale Mesh",
-        description="Measure the auto scale distance to the closest point on the selected object's mesh (faces, edges and vertices) instead of its origin.",
+        name="Auto Scale Surface",
+        description="Measure the auto scale distance to the closest point on the selected object's surface (faces, edges and vertices) instead of its origin.",
         default=False
     )
 
     auto_scale_max_distance: bpy.props.FloatProperty(
         name="Auto Scale Max Distance",
         description="Past this distance from what auto scale measures to (the selected object's origin, or its "
-                    "surface with To Mesh), auto scale holds the drone's scale, so flying out of an object its scale "
+                    "surface with To Surface), auto scale holds the drone's scale, so flying out of an object its scale "
                     "and speed stop growing; back within it, auto scale goes on from there. Measured where the object "
                     "was selected: a loop carries it along. 0: no limit",
         default=0.0, min=0.0, soft_max=1000.0, subtype='DISTANCE'
@@ -223,8 +225,8 @@ class ScalingSettings:
     )
 
     tidal_lock_mesh: bpy.props.BoolProperty(
-        name="Tidal Lock Mesh",
-        description="Keep the closest point on the selected object's mesh at the same angle, instead of its origin. Follows the surface's curve, and doesn't turn over a flat floor, but over bumpy ground it turns with every bump.",
+        name="Tidal Lock Surface",
+        description="Keep the closest point on the selected object's surface at the same angle, instead of its origin. Follows its curve, and doesn't turn over a flat floor, but over bumpy ground it turns with every bump.",
         default=False
     )
 
@@ -262,13 +264,13 @@ class ScalingSettings:
 
     horizon: bpy.props.BoolProperty(
         name="Horizon",
-        description="Draw a horizon line on the HUD, level with what's down: the selected object (its origin, or with Mesh, its closest surface point, along Auto Scale's Split Axes), or with nothing selected, the way the Drone's gravity pulls. Hidden in zero gravity with nothing selected.",
+        description="Draw a horizon line on the HUD, level with what's down: the selected object (its origin, or with To Surface, its closest surface point, along Auto Scale's Split Axes), or with nothing selected, the way the Drone's gravity pulls. Hidden in zero gravity with nothing selected.",
         default=False
     )
 
     horizon_mesh: bpy.props.BoolProperty(
-        name="Horizon Mesh",
-        description="Level the horizon with the closest point on the selected object's mesh, instead of its origin. Follows the surface's curve, but on a faceted mesh (a low-poly sphere) it steps from face to face.",
+        name="Horizon Surface",
+        description="Level the horizon with the closest point on the selected object's surface, instead of its origin. Follows its curve, but on a faceted mesh (a low-poly sphere) it steps from face to face.",
         default=False
     )
 
@@ -285,8 +287,8 @@ class ScalingSettings:
     )
 
     gravity_mesh: bpy.props.BoolProperty(
-        name="Gravity Mesh",
-        description="While flying with an object selected, the Drone's Gravity pulls toward it (negative pulls in): with Mesh, toward the closest point on its mesh, otherwise its origin, along Auto Scale's Split Axes. A sphere or surface map pulls to its ground. With nothing selected, it pulls along the Drone's Z axis as before",
+        name="Gravity Surface",
+        description="While flying with an object selected, the Drone's Gravity pulls toward it (negative pulls in): with To Surface, toward the closest point on its surface, otherwise its origin, along Auto Scale's Split Axes. A sphere or surface map pulls to its ground. With nothing selected, it pulls along the Drone's Z axis as before",
         default=False
     )
 

@@ -4,7 +4,7 @@ extends Node
 ## must never come out on the far side. Each trial loads the map afresh and drives the map node itself (fly.gd's
 ## flight off: map.fly_controls() with a frame time of the trial's own, the keys' effects as gamepad.gd gives them,
 ## the thrust in newtons outright): selected (a scene's view's object by select_center(), else the export's), auto
-## scale on (a scene with its To Mesh as --mesh= says: on, off or both), the horizon on and to the mesh alike (its
+## scale on (a scene with its To Surface as --mesh= says: on, off or both), the horizon on and to the mesh alike (its
 ## horizon_down() is then the way to what auto scale measures to); from "far" (where the map starts) or "near" (the
 ## drone grown by the scale control until it's NEAR of its own meters from it, as one grows it up to a surface); its
 ## thrust axis turned onto that way (the maps fly in 3D mode: the thrust backward if that's nearer) by the pitch and
@@ -66,7 +66,7 @@ var dive_for := DIVE
 var tilt_after := 0.0
 ## How long the trial's thrust has been held (s): the tilt waits for tilt_after
 var held_for := 0.0
-## A scene's To Mesh for each round (null: the map's own, for a map that has no choice)
+## A scene's To Surface for each round (null: the map's own, for a map that has no choice)
 var meshes := [null]
 ## The camera's turn on the drone (the rig's), and the rate curve and deadzone of the pitch and roll sticks
 var rig := Basis.IDENTITY

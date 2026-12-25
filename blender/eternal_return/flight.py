@@ -670,7 +670,7 @@ class FlightFeatures:
 
     def select_nearest(self):
         """Select Nearest (control_settings.select_nearest): every NEAREST_EVERY s, the object nearest the drone camera
-        (its surface: get_selected_object_diff_vector() with mesh, as auto scale's To Mesh measures) selected as a click
+        (its surface: get_selected_object_diff_vector() with mesh, as auto scale's To Surface measures) selected as a click
         on it selects it, its scaling target in its place and its scaling config applied, once it's NEAREST_MARGIN
         nearer than the selected object. The candidates are what a click could select (visible, selectable, not the
         drone's); each is measured only while its bounding sphere is nearer than the nearest surface found yet (on 700
@@ -828,7 +828,7 @@ class FlightFeatures:
 
     def get_selected_object_diff_vector(self, selected_obj, mesh=None):
         """From the drone camera to the selected object's origin, or with mesh, to the closest point on its surface.
-        mesh defaults to auto scale's Mesh setting."""
+        mesh defaults to auto scale's To Surface."""
         camera_location = get_camera_matrix().translation
 
         if mesh is None:
@@ -952,12 +952,12 @@ class FlightFeatures:
         return rotation @ mathutils.Vector([value if axis else 0.0 for value, axis in zip(axes_diff_vector, axes)])
 
     def get_selected_object_direction(self, selected_obj, mesh):
-        """The way from the drone camera to the selected object that the horizon keeps level, with its own Mesh setting:
-        get_selected_object_diff_vector(), except that a surface map with Mesh off is measured to its center (the mesh's
-        origin, a torus's, as orbit and zoom pivot about; an endless plane has none: core_flight.map_pivot()). Its
-        closest point steps from face to face across their edges, the bumpy turns Mesh off is for avoiding, and the diff
-        vector measures to it with Mesh or not (as auto scale and gravity need). A unit vector then, since the center can
-        be past float32's range. A sphere map's center is straight below anyway."""
+        """The way from the drone camera to the selected object that the horizon keeps level, with its own To Surface:
+        get_selected_object_diff_vector(), except that a surface map with To Surface off is measured to its center (the
+        mesh's origin, a torus's, as orbit and zoom pivot about; an endless plane has none: core_flight.map_pivot()).
+        Its closest point steps from face to face across their edges, the bumpy turns To Surface off is for avoiding,
+        and the diff vector measures to it with To Surface or not (as auto scale and gravity need). A unit vector then,
+        since the center can be past float32's range. A sphere map's center is straight below anyway."""
         if not mesh and anchored_map(selected_obj) is surface and not surface.is_endless(selected_obj):
             camera = np.array(get_camera_matrix().translation, dtype=np.float64)
             vector = np.array(surface.center_vector(selected_obj, camera), dtype=np.float64)
@@ -982,9 +982,9 @@ class FlightFeatures:
 
     def get_horizon_level(self):
         """What the horizon is level with, as horizon.set_level()'s arguments: nothing, a down direction, or a pivot
-        point. With an object selected, toward it: its origin, or with Horizon's own Mesh, its closest surface point,
-        along auto scale's Split Axes axes only, so over a floor split on Z it's straight down to the floor. Its own
-        Mesh setting, apart from auto scale's, because on a faceted mesh the closest point's direction stays on one
+        point. With an object selected, toward it: its origin, or with Horizon's own To Surface, its closest surface
+        point, along auto scale's Split Axes axes only, so over a floor split on Z it's straight down to the floor. Its
+        own To Surface, apart from auto scale's, because on a faceted mesh the closest point's direction stays on one
         face's normal, then swings across the edge to the next one: auto scale can measure to a low-poly sphere's
         surface while the horizon stays level with its center. With nothing selected (as after Auto Deselect), the way
         the drone's gravity pulls. In zero gravity, nothing.
@@ -992,8 +992,8 @@ class FlightFeatures:
         The origin is sent as a point, and the HUD takes the direction to it from where the camera is in the frame it
         draws, which can be a frame past this tick. A closest surface point's direction, the face's normal, doesn't
         change as the camera slides along the face, so it's sent as a direction. A sphere or surface map's way down
-        too (get_selected_object_direction(): its center, or with Mesh, its closest point), as its object's origin is
-        the anchor's point, which follows the drone."""
+        too (get_selected_object_direction(): its center, or with To Surface, its closest point), as its object's
+        origin is the anchor's point, which follows the drone."""
         if selected_obj_bool:
             mesh = bpy.context.scene.control_settings.horizon_mesh
             diff_vector = self.get_selected_object_direction(selected_obj, mesh)
@@ -1037,8 +1037,8 @@ class FlightFeatures:
 
     def get_altitude(self, camera_location, unit):
         """The drone's height in the world's meters, as (its log10, or None at 0, its sign): over what it falls toward
-        (get_ground()), the distance auto scale measures to it (its Mesh and Split Axes settings, which each map's
-        config sets for its ground: a floor's plane, a planet's surface), or with nothing there, its height over the
+        (get_ground()), the distance auto scale measures to it (its To Surface and Split Axes, which each map's config
+        sets for its ground: a floor's plane, a planet's surface), or with nothing there, its height over the
         world's Z = 0, Keep Drone at Origin's moves left out. On the Earth's 3D tiles, the distance to their nearest
         ground, which auto scale doesn't measure (it measures height alone, sphere.surface_vector())."""
         ground = self.get_ground()

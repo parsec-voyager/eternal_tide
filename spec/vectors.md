@@ -157,7 +157,7 @@ drone, then this step's place) and holds the features to what they made of it, t
 
 `steps[i]` is what the add-on left after its tick with `steps[i].controls` and that selection. Replay every tick in
 turn (`crates/core/tests/features_vectors.rs`: the drone's turn the camera's turned back by its turn on the drone, the
-selection's origin as the target with Mesh off) and compare: a place to 1e-4 of the lengths it
+selection's origin as the target with To Surface off) and compare: a place to 1e-4 of the lengths it
 was worked from (its distance from the origin plus its distance from the selected object), a turn to 5e-4 rad, the
 scale and clip planes to 1e-4 of themselves. Measured (2026-12-02): the worst is the yaw orbit's place at 9e-6 and
 turn at 1.6e-5 rad (the add-on's float32 camera drifts round the 60-unit lever), everything else under 3.4e-6.

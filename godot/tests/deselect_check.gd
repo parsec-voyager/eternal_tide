@@ -14,7 +14,7 @@ extends Node
 ##   size (its size over its distance doubles), and the horizon has no down (the drone's gravity, none on these maps)
 ## - aimed UNDER degrees under the horizon (the Earth: put there by look_from(); a fractal: straight at the closest point
 ##   drawn) and clicked: selected, the map's config applied; flown to half its distance again, its size halves with it
-##   (its size over its distance holds), and the horizon's down (Horizon's Mesh on) is toward the surface
+##   (its size over its distance holds), and the horizon's down (Horizon Surface on) is toward the surface
 ## - Auto Deselect off, the click let go: still selected
 ## - aimed OVER degrees over the horizon (a fractal: the first of a few ways round the drone it finds clear) and
 ##   clicked: nothing selected; and with Select Nearest on, a frame of flight selects it again

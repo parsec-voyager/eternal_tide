@@ -1,9 +1,9 @@
 """The HUD's horizon: a line across the drone camera's view, level with what's down, two circles 45 degrees either side
 of it, and dots on down and the point opposite it.
 
-Down is the selected object (toward its origin, or its closest surface point with Horizon's Mesh, along auto scale's
-Split Axes axes only), or with nothing selected, the drone's gravity. See ER_OT_Fly.get_horizon_level(). Level is
-the plane through the camera square to down, and the horizon is its directions: the circle of directions 90 degrees from
+Down is the selected object (toward its origin, or its closest surface point with Horizon's To Surface, along auto
+scale's Split Axes axes only), or with nothing selected, the drone's gravity. See ER_OT_Fly.get_horizon_level(). Level
+is the plane through the camera square to down, and the horizon is its directions: the circle of directions 90 degrees from
 down. Thinner circles at LATITUDE_STEP degrees from down, 45 either side of the horizon, work like latitude lines
 around it, centered on the selected object's origin (the nadir) and on the point opposite it (the zenith). Each gets a
 dot, the way to the object and the way straight away from it. Each circle is drawn where its directions cross the HUD's

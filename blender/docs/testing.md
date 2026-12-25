@@ -160,7 +160,7 @@ in `tools/core_flight_check.py`.
   recordings, parented drones, Ground, a moving target, the camera's limits, Wrap, altitude), its map dives (when
   named), those recorded (`darb_record sphere_record mandelbrot_record`), those with Wrap on (`sphere_wrapped
   plane_wrapped`, ranges no dive leaves: each as its dive without), those that end in orbit or zoom held (`plane_orbit
-  plane_zoom sphere_orbit`: the height holds), `torus_orbit` (Tidal Lock on with its Mesh off, orbit held some 50 levels
+  plane_zoom sphere_orbit`: the height holds), `torus_orbit` (Tidal Lock on, not To Surface, orbit held some 50 levels
   down: the view's turn changes by under 2 degrees from one frame to the next, 19 when it jumped), and `plane_ride` (a
   drone at its Max Scale on a turning carrier: no loops). It checks the rig Blender draws against the core's pose. A
   recording must say `REPLAY exact` and its TIMELINE about 0. The `plane_` ones need `tools/make_test_maps.py`'s endless

@@ -151,7 +151,7 @@ func run() -> void:
 	check("an axis greyed while Auto Scale is off", row_of(ui, "control_settings", "auto_scale_x").modulate.a < 1.0)
 	ui.change("control_settings", "auto_scale", true)
 	check("and shown once it's on", row_of(ui, "control_settings", "auto_scale_x").modulate.a == 1.0)
-	check("Gravity's To Mesh greyed with no gravity (a switch in another group)",
+	check("Gravity's To Surface greyed with no gravity (a switch in another group)",
 		setting(ui, "drone_physics", "gravity") != 0.0 or row_of(ui, "control_settings", "gravity_mesh").modulate.a < 1.0)
 
 	# Map Defaults on the Scaling tab: its settings back to the map's own, and forgotten; the Flight tab's kept
