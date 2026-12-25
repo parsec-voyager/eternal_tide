@@ -6,7 +6,7 @@
 
 use dashu::integer::IBig;
 use dashu::rational::RBig;
-use eternal_return_engine::below::{Search, World, below, elsewhere, other_parts};
+use eternal_return_engine::below::{Search, World, below, elsewhere};
 use eternal_return_engine::cells::{Ask, SQUARE, cells};
 use eternal_return_engine::chart::{Bilinear, Chart, V3};
 use eternal_return_engine::ground::grounds;
@@ -86,7 +86,7 @@ fn a_cubes_cells_near_a_point() {
         window,
         cap: 1024,
         start: (start.0, IBig::from(start.1), IBig::from(start.2)),
-        others: Vec::new(),
+        others: None,
     };
 
     // At the face's middle: 32 cells round it on face 0 alone, its root there
@@ -142,11 +142,11 @@ fn a_mesh_of_two_parts_has_its_cells_on_both() {
     let m = IBig::from(8);
     // By the edge x = 1 of face 0: the other cube's nearest side is 320 map units off
     let center = [448.0, 0.0, 0.0];
-    let others = |window: f64| other_parts(&mesh, &flat, &search, &world, center, window, 0, &m).unwrap();
+    let others = |window: f64| elsewhere(&mesh, &flat, &search, &world, center, window, 0).unwrap();
     assert!(others(300.0).is_empty(), "the other cube out of reach");
     let window = 600.0;
     assert_eq!(others(window).len(), 1);
-    assert_eq!(mesh.part_of(others(window)[0].0), 1);
+    assert_eq!(mesh.part_of(others(window)[0].at.face), 1);
     let ask = Ask {
         m: &m,
         scale: 128.0,
@@ -154,7 +154,7 @@ fn a_mesh_of_two_parts_has_its_cells_on_both() {
         window,
         cap: 1024,
         start: (0, IBig::from(4), IBig::from(8)),
-        others: others(window),
+        others: Some(&search),
     };
     let found = cells(&mesh, &flat, &world, &ask).unwrap();
     let mut got: Vec<(i64, i64, i64)> = (0..found.face.len())
@@ -230,10 +230,8 @@ fn where_two_parts_cross_both_have_cells_however_deep() {
         }
         // ... and a build's cells start there
         let m = IBig::ONE << (halvings - 1);
-        let starts = other_parts(&mesh, &flat, &search, &world, foot, 8.0, top, &m).unwrap();
-        assert_eq!(starts.len(), 1, "{halvings} halvings");
-        let (f, i, j) = &starts[0];
-        let start = world.offset_at(&flat, *f, i, j, &m).unwrap();
-        assert!(*f == side && [0, 1, 2].iter().all(|&k| (start[k] - at.foot[k]).abs() <= 1.0 + 1e-6), "{start:?}");
+        let (f, i, j) = found[0].on_level(&mesh, &world, &m).unwrap();
+        let start = world.offset_at(&flat, f, &i, &j, &m).unwrap();
+        assert!(f == side && [0, 1, 2].iter().all(|&k| (start[k] - at.foot[k]).abs() <= 1.0 + 1e-6), "{start:?}");
     }
 }

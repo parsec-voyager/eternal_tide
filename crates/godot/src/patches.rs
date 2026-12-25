@@ -18,7 +18,7 @@
 use crate::map::Map;
 use crate::mesh_data::MeshBuilder;
 use crate::workers::Lane;
-use eternal_return_engine::below::{Below, World, elsewhere};
+use eternal_return_engine::below::{Below, FarOff, Others, World};
 use eternal_return_engine::chart::{Chart, V3};
 use eternal_return_engine::ground::{Ground, Lattice, grounds};
 use eternal_return_engine::smooth::Stop;
@@ -244,6 +244,8 @@ pub struct Patches {
     near: BTreeMap<(i64, usize), Near>,
     /// The levels drawn as patches last tick (decide()), each with the mesh's part it was on, and whether outlined
     patched: BTreeMap<(usize, i64), bool>,
+    /// How far from the drone's foot the faces last looked at for one were (feet())
+    far: FarOff,
     shader_code: String,
     shaders: [Option<Gd<Shader>>; KINDS],
     /// How many triangles the patches placed last have
@@ -929,7 +931,7 @@ impl Patches {
                                         clip,
                                         outlined,
                                     });
-                                    patched.insert((map.mesh.part_of(grounds[g].face), d), outlined);
+                                    *patched.entry((map.mesh.part_of(grounds[g].face), d)).or_insert(false) |= outlined;
                                 }
                             }
                             Draw::Near => {
@@ -966,14 +968,15 @@ impl Patches {
         Decided { patch_levels, near_levels, left_why, unbuilt, faces_near }
     }
 
-    /// The drone's foot with the faces near it, and on each other part of the mesh the point nearest it with those near
-    /// that: as far off as the levels that need no build under the drone reach, the rest being left to their builds on
-    /// every part. (Of the monkey's three parts all are in sight till some 12 halvings: as far as the sight on each, a
-    /// tick took 0.8 ms more for a dozen faces a part no level was drawn on, 25 December 2026.) And how the levels are
-    /// drawn under the drone, where that had to be known for it (way()).
+    /// The drone's foot with the faces near it, and the point nearest it, with those near that, of each thing else of
+    /// the mesh that comes by: another part of it, or its own folded back (the far wall of a narrow gap, joined to the
+    /// drone's only far off). As far off as the levels that need no build under the drone reach, the rest being left to
+    /// their builds on all of it. (Of the monkey's three parts all are in sight till some 12 halvings: as far as the
+    /// sight on each, a tick took 0.8 ms more for a dozen faces a part no level was drawn on, 25 December 2026.) And how
+    /// the levels are drawn under the drone (way()).
     #[allow(clippy::too_many_arguments)]
     fn feet(
-        &self,
+        &mut self,
         map: &Map,
         chart: &Chart,
         world: &Arc<World>,
@@ -987,9 +990,6 @@ impl Patches {
     ) -> Result<(Vec<Foot>, BTreeMap<i64, Result<Way, String>>), Stop> {
         let near = |at: &Below, reach: f64| map.asked(|| grounds(&map.mesh, chart, world, levels, map.k, at, reach));
         let mut feet = vec![Foot { grounds: near(found, GROUND_REACH * sight)?, off: 0.0 }];
-        if map.mesh.part_count() < 2 {
-            return Ok((feet, BTreeMap::new()));
-        }
         let known: BTreeMap<i64, Result<Way, String>> = wanted
             .iter()
             .map(|&(d, ..)| (d, self.way(map, chart, &feet[0], d, sight, full, height, nearest, false)))
@@ -1008,9 +1008,24 @@ impl Patches {
             .fold(0.0, f64::max);
         let foot = found.foot.map(|x| world.rho * x);
         let off = reach.min(sight);
-        for there in map.asked(|| elsewhere(&map.mesh, chart, &map.search, world, foot, off, found.face))? {
-            feet.push(Foot { grounds: near(&there.at, reach.min(GROUND_REACH * sight))?, off: there.off });
-        }
+        let mut far = std::mem::take(&mut self.far);
+        let more = map.asked(|| {
+            let mut others = Others::new(&map.mesh, chart, &map.search, world, foot, off)?;
+            others.spare(&far);
+            let mut more: Vec<Foot> = Vec::new();
+            let on = |foot: &Foot, face: usize| foot.grounds.iter().any(|ground| ground.face == face);
+            while let Some(there) = others.next(&|face| feet.iter().chain(&more).any(|foot| on(foot, face)))? {
+                let reach = reach.min(GROUND_REACH * sight);
+                let mut grounds = grounds(&map.mesh, chart, world, levels, map.k, &there.at, reach)?;
+                // (a face is drawn on from the first foot it's near)
+                grounds.retain(|ground| !feet.iter().chain(&more).any(|foot| on(foot, ground.face)));
+                more.push(Foot { grounds, off: there.off });
+            }
+            others.tell(&mut far);
+            Ok(more)
+        });
+        self.far = far;
+        feet.extend(more?);
         Ok((feet, known))
     }
 
@@ -1238,8 +1253,8 @@ pub(crate) struct PatchLevel {
     /// Whether its cells within the outlines' reach (outlined_within()) of its point are outlined
     pub outlined: bool,
 }
-/// Where the levels are placed on one of the mesh's parts (Patches::feet()): its faces near the point there (the one it's
-/// on first), and how far the point is from the drone's foot (map units: 0, the drone's own)
+/// Where the levels are placed on one of the mesh's parts, or a fold of it (Patches::feet()): its faces near the point
+/// there (the one it's on first), and how far the point is from the drone's foot (map units: 0, the drone's own)
 struct Foot {
     grounds: Vec<Ground>,
     off: f64,

@@ -421,6 +421,16 @@ Origin: there since the frames were first built; found while the frames were put
 2026.
 Last checked: 2026-12-25, in the cloud, in the engine only.
 
+### [ ] A narrow gap's 3D frames stand on the drone's wall alone
+
+The floor's pattern is on both walls of a narrow gap, a cells map's 3D frames on the wall the drone is over: their walks
+begin at the drone's point and on the mesh's other parts (`below/others.rs` `elsewhere()`), not on its own part's faces
+that are as near by a long way round. By the code, not looked for in a picture; no map of the game has two walls so
+near.
+A way: `Others` told which faces the level's walk came to, as the floor's levels do (`cells.rs`).
+Origin: there since the frames were first built; found while the floor's far walls were mended, 25 December 2026.
+Last checked: 2026-12-25, main 0d5270f with that mend, the code alone.
+
 ### [~] Build-free floor: cells maps
 
 A cells map's levels drawn with no builds (11 December, the Godot host: `crates/engine/src/ground.rs`,
@@ -1301,16 +1311,18 @@ gamepad's 100 newtons made it reachable); the Earth's told-past step by `deselec
 Last checked: 2026-12-21, 383010a: the Mac's regress `fast_approach` and `deselect_through` PASS (46 of 46, at 6d8f79e
 too); left as above (the add-on's Earth flown with streamed tiles).
 
-### [ ] A near face the floor's walk comes to only from far off is bare
+### [ ] A smooth Penrose map's big tiles are missing on a wall near the drone's, by some corners
 
-A floor's level goes from face to face across the sides in its window, and on from the nearest point of each other part
-of the mesh (`below.rs` `elsewhere()`). A face of the drone's own part that's in the window, but joined to the point
-below's only by a way round outside it, has no pattern. Seen by the random dives over boxes with sides missing
-(`crates/surface/tests/random_dives.rs`, which looks past it), not looked for in a picture: the far wall of a narrow gap
-should show it, or a knot's strand beside the one the drone is over.
-A way: `elsewhere()` for the faces the walk didn't come to, not only for other parts.
-Origin: there since the floors were first built; found by the random dives, 25 December 2026.
-Last checked: 2026-12-25, main 3203f61, in the cloud, in the engine only.
+In a narrow gap between two walls of a smooth map of a rule's tiles, 12 halvings down, the far wall shows a few thin
+lines where the wall under the drone has its whole pattern; flat maps, and smooth ones 30 and 60 down, show both. The
+tiles are there (`crates/surface/tests/narrow_gaps.rs`): they're drawn in the wrong place. A level whose tiles start
+from a face's first corner takes the face's shape from around that corner (`sub_ground/face_model.rs` `from_root()`),
+and by a corner of three faces that's no good far from it: in the test's gap the far wall came out 21 map units off
+where it's 15, and as far off on the drone's own wall. The drone's own face is then held at the point below (`pin()`),
+any other isn't. No map of the game has two walls so near.
+A way: hold each part's nearest face there as the drone's own is; the far-off point to hold is in `below::Others`.
+Origin: there since smooth maps have rules' tiles; found while mending the far walls' bare floors, 25 December 2026.
+Last checked: 2026-12-25, main f3f8935 and that change on it, in the cloud, in the game and the engine.
 
 ### [ ] The floor's pattern too coarse straight over a smooth map's corner of many faces
 

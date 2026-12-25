@@ -14,7 +14,9 @@
 
 mod common;
 
-use common::{Dice, Mesh, V3, cells, cube, fan, house, icosahedron, length, less, octahedron, prism, regular, sheet};
+use common::{
+    Dice, Gap, Joined, Mesh, V3, cells, cube, fan, house, icosahedron, length, less, octahedron, prism, regular, sheet,
+};
 use dashu::base::BitTest;
 use dashu::integer::IBig;
 use eternal_return_engine::below::{Below, World, below};
@@ -167,7 +169,24 @@ fn map(dice: &mut Dice, seed: u64) -> (String, Surface) {
     }
 }
 
+/// A narrow gap's map, and a start inside it: over either wall, so many levels down, the walls so many cells apart there
+fn gap(dice: &mut Dice) -> (String, Surface, Begin) {
+    let joined = [Joined::Wedge, Joined::Bottle, Joined::Case][dice.below(3)];
+    let (smooth, triangles) = (dice.roll() < 0.4, dice.roll() < 0.4);
+    let depth = [2, 3, 5, 8, 14, 20, 27, 33, 60, 130][dice.below(if smooth { 7 } else { 10 })];
+    let wide = [1.5, 3.0, 8.0, 20.0][dice.below(4)];
+    let gap = Gap { joined, smooth, triangles, rule: None, depth, wide };
+    let (right, uv) = (dice.below(2) == 1, [0.3 + 0.1 * dice.roll(), 0.25 + 0.35 * dice.roll()]);
+    let (map, face, uv) = gap.made(right, uv);
+    let text = map.text.clone();
+    let (sides, chart) = (if triangles { 3 } else { 4 }, if smooth { "smooth" } else { "flat" });
+    let name = format!("{joined:?} {wide} cells wide of {sides} sides, {chart}");
+    (name, map, (text, face, uv, format!("inside, {depth} down")))
+}
+
 type Spot = (usize, IBig, IBig);
+/// Where a dive begins ([`start`])
+type Begin = (String, usize, [f64; 2], String);
 
 /// Whether a map is a smooth one with an open edge, or with quads beside triangles, somewhere
 fn edged(map: &Surface) -> bool {
@@ -283,6 +302,51 @@ impl Plain<'_> {
         long.iter().product::<f64>().powf(1.0 / long.len().max(1) as f64)
     }
 
+    /// The point itself, and the nearest to it in every other face: down along its tangents again and again, till the
+    /// lattice has no nearer one there
+    fn all(&self, at: &Spot, from: V3) -> Vec<Spot> {
+        let chart = self.map.chart();
+        let on = |f: usize| {
+            let mut spot = self.clipped((f, &self.m / IBig::from(3), &self.m / IBig::from(3)));
+            let mut off = f64::INFINITY;
+            for _ in 0..60 {
+                let r = less(from, self.place(&spot));
+                if !(length(r) < off) {
+                    break;
+                }
+                off = length(r);
+                let [u, v] = [&spot.1, &spot.2].map(|x| quotient(x, &self.m));
+                let found = self.map.asked(|| chart.derivatives(&[f as i64], &[u], &[v])).unwrap();
+                let [ju, jv] = [0, 1].map(|k| [0, 1, 2].map(|c| found[k][c]));
+                // Of the ways down: along both, or along a side it's on
+                let (a, b, c) = (dot(ju, ju), dot(ju, jv), dot(jv, jv));
+                let (p, q) = (dot(ju, r), dot(jv, r));
+                let slant = less(ju, jv);
+                let along = dot(slant, r) / dot(slant, slant);
+                let steps = [
+                    [(c * p - b * q) / (a * c - b * b), (a * q - b * p) / (a * c - b * b)],
+                    [p / a, 0.0],
+                    [0.0, q / c],
+                    [along, -along],
+                ];
+                let to = |[x, y]: [f64; 2]| {
+                    let by = |x: f64| whole(x * (FINE as f64).exp2());
+                    self.clipped((f, &spot.1 + by(x), &spot.2 + by(y)))
+                };
+                let next = steps.into_iter().filter(|s| s.iter().all(|x| x.is_finite())).map(to);
+                let next = next.map(|s| (length(less(self.place(&s), from)), s)).min_by(|x, y| x.0.total_cmp(&y.0));
+                match next {
+                    Some((there, next)) if there < off => spot = next,
+                    _ => break,
+                }
+            }
+            spot
+        };
+        let mut found = vec![at.clone()];
+        found.extend((0..self.map.mesh.len()).filter(|f| *f != at.0).map(on));
+        found
+    }
+
     /// The nearest point to one, from the point below it was said to have: from the nearest two of rings of points round
     /// that in each face round it, in ever smaller steps downhill
     fn nearest(&self, p: V3, foot: &Spot) -> (f64, Spot) {
@@ -378,6 +442,8 @@ struct Host {
     first: bool,
     levels: BTreeMap<i64, Laid>,
     places: Vec<(i64, V3, f64)>,
+    /// Whether it's in a [`gap`]
+    gap: bool,
 }
 
 impl Host {
@@ -519,7 +585,10 @@ impl Host {
         // The levels: what's to be seen of each is there
         let k = map.k as f64;
         let sight = 1.25 * self.view;
-        let bases = plain.round(&spot);
+        // (the faces there: all of them where that's soon looked at, or it's a gap)
+        let bases = if depth <= 5 || self.gap { plain.all(&spot, self.at) } else { plain.round(&spot) };
+        // (they're round the frames' own foot, which between two walls as near as each other may be on the other one)
+        let foot = add(self.at, self.flown.way_down(&self.text, self.at)?);
         let drawn: Vec<(i64, V3, f64)> = self.places.clone();
         for (d, middle, scale) in drawn {
             let cells = k.powf((depth - d) as f64);
@@ -529,28 +598,16 @@ impl Host {
             // a corner of many faces many times: TODO.md, "The floor's pattern too coarse straight over a smooth map's
             // corner of many faces")
             let reach = sight.min(self.look.radius * tile.min(2.0 * map.rho * cells));
-            let away = length(less(middle, found.foot));
+            let away = length(less(middle, foot));
             if away + 0.4 * reach.min(window) > window || window < 0.15 * reach {
                 return Err(format!(
                     "SHORT level {d} (tiles {tile:.3}) holds {window:.3} of {reach:.3}, {away:.3} away"
                 ));
             }
             let reach = 0.98 * window;
-            // The faces a walk comes to from the point below's: across a side that's in the window from one that is
-            // (TODO.md, "A near face the floor's walk comes to only from far off is bare")
             let near: Vec<&Spot> = bases.iter().filter(|b| length(less(plain.place(b), middle)) <= reach).collect();
-            let mut walked: Vec<&Spot> = near.iter().copied().filter(|b| b.0 == spot.0).collect();
-            let mut next = 0;
-            while next < walked.len() {
-                let f = walked[next].0;
-                let beside: Vec<usize> = (0..map.mesh.sides(f)).filter_map(|s| map.mesh.across(f, s)).collect();
-                let more = near.iter().copied().filter(|b| beside.contains(&b.0));
-                let more: Vec<&Spot> = more.filter(|b| !walked.contains(b)).collect();
-                walked.extend(more);
-                next += 1;
-            }
-            for _ in 0..if walked.is_empty() { 0 } else { 4 } {
-                let base = walked[dice.below(walked.len())];
+            for _ in 0..if near.is_empty() { 0 } else { 4 } {
+                let base = near[dice.below(near.len())];
                 let steps = plain.steps(base);
                 let (r, turn) = (reach * dice.roll(), dice.roll() * std::f64::consts::TAU);
                 let to = |x: f64, step: f64| whole(x * r / step * (FINE as f64).exp2());
@@ -674,7 +731,7 @@ fn off_triangle(p: V3, a: V3, b: V3, c: V3) -> f64 {
 /// A place to begin: a text, the point's face and place in it, and what it is. On a smooth map no more than 5 levels down
 /// by a corner with an open edge, or where quads meet triangles: deep down there levels are chosen far too fine (TODO.md,
 /// "Levels far too fine by a smooth map's corner on an open edge")
-fn start(map: &Surface, dice: &mut Dice) -> (String, usize, [f64; 2], String) {
+fn start(map: &Surface, dice: &mut Dice) -> Begin {
     let depth = [0, 1, 2, 5, 10, 20, 27, 33, 40, 60, 130][dice.below(11)];
     let n = IBig::from(map.k).pow(depth);
     let f = dice.below(map.mesh.len());
@@ -727,12 +784,17 @@ fn by_borders_corner(mesh: &eternal_return_engine::mesh::Mesh, f: usize, [i, j]:
     faces.iter().any(|(g, a, b)| sides_at(mesh.sides(*g), a, b, n).into_iter().any(|s| border(*g, s)))
 }
 
-/// One dive, all a seed's own: why it failed, if it did
+/// One dive, all a seed's own: why it failed, if it did. Every tenth is in a gap
 fn dive(seed: u64, ticks: usize) -> Result<(), String> {
     let mut dice = Dice::new(seed + 1);
     let dice = &mut dice;
-    let (name, map) = map(dice, seed);
-    let (text, f, uv, what) = start(&map, dice);
+    let (name, map, (text, f, uv, what)) = if seed % 10 == 9 {
+        gap(dice)
+    } else {
+        let (name, map) = map(dice, seed);
+        let begin = start(&map, dice);
+        (name, map, begin)
+    };
     let map = Arc::new(map);
     // (a little into the face)
     let middle = if map.mesh.sides(f) == 3 { 1.0 / 3.0 } else { 0.5 };
@@ -759,6 +821,7 @@ fn dive(seed: u64, ticks: usize) -> Result<(), String> {
         first: true,
         levels: BTreeMap::new(),
         places: Vec::new(),
+        gap: seed % 10 == 9,
     };
     let said = |host: &Host, tick: usize, why: String| {
         format!("seed {seed}, tick {tick}: {name}, {what}; {} at {:?}: {why}", host.text, host.at)
