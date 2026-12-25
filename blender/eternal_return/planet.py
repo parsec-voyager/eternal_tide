@@ -17,8 +17,8 @@ Loading (Planet.update(), from the draw, on the main thread, within LOAD_BUDGET 
 PlanetTiles) finds the view's tiles, casting a grid of rays, coarse levels first, and says which slot of the atlas each
 goes in. A tile's JPEG is read from its level's pack, decoded by ImBuf and drawn into its slot of the atlas, an
 offscreen of SLOTS x SLOTS tiles; the least recently used tile not in view gives up its slot. A page table (a texture,
-PAGE x PAGE entries a level, a tile at (column, row) mod PAGE, checked against the tile's own place) tells the shader
-each tile's slot.
+PAGE x PAGE entries a level, a tile at (column, row) mod PAGE, PAGE_APART rows on for each PAGE columns, checked against
+the tile's own place) tells the shader each tile's slot.
 """
 
 import json
@@ -72,7 +72,7 @@ bool planetLevel(int k, vec2 uv0, out vec3 color)
         local.y = 0.0;
         r = 0;
     }
-    vec4 page = texelFetch(planetPages, ivec2(c % PAGE, r % PAGE + PAGE * k), 0);
+    vec4 page = texelFetch(planetPages, ivec2(c % PAGE, (r + PAGE_APART * (c / PAGE)) % PAGE + PAGE * k), 0);
     if (page.w < 0.5 || int(page.y + 0.5) != c || int(page.z + 0.5) != r) {
         return false;
     }
@@ -98,9 +98,12 @@ bool planetLevel(int k, vec2 uv0, out vec3 color)
 // radians times N), their longitude and latitude, the bigger
 float planetLevelAt(vec3 nn, vec3 dm1, vec3 dm2)
 {
-    float rxy = max(length(nn.xy), POLE_GUARD);
+    float across = length(nn.xy);
+    float rxy = max(across, POLE_GUARD);
     float lon1 = (nn.x * dm1.y - nn.y * dm1.x) / (rxy * rxy), lon2 = (nn.x * dm2.y - nn.y * dm2.x) / (rxy * rxy);
-    // Along the meridian, the step's part across the equator's plane over cos(lat)
+    // Along the meridian, the step's part across the equator's plane over cos(lat), its own: the latitudes aren't
+    // crowded at the poles
+    rxy = max(across, LAT_GUARD);
     float lat1 = (dm1.z - nn.z * dot(nn, dm1)) / rxy, lat2 = (dm2.z - nn.z * dot(nn, dm2)) / rxy;
     float F = max(max(abs(lon1), abs(lon2)), max(abs(lat1), abs(lat2)));
     return uPlanet.y - log2(max(F, 1.0e-30)) - uPlanet.z;

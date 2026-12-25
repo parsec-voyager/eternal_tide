@@ -1427,8 +1427,9 @@ Bugs, the scripts:
   on, 72 fps: the icosahedron Sierpinski sphere.)
 
 Bugs, the sphere, planet and the other map classes (the first five re-read by the reviewer, the rest as reported):
-- A planet's decoded tile with no free slot is dropped and decoded again (`planet.rs:320`). No view gets there:
-  the planet test's 24 views want 6 to 42 tiles at once of the atlas's 324 (18 December). Left as it is.
+- A planet's decoded tile with no free slot is dropped and decoded again. Views within 3 degrees of a pole did get
+  there, for good (up to 596 tiles of the atlas's 324): since 25 December they ask for what fits (`planet::fitting()`),
+  and no view of `a_pole_is_seen_as_the_rest` leaves a tile without a slot.
 
 Each frame's work that needn't be, the headset first (to measure before and after):
 - The floor's own, waiting for the floor and frames work under way to settle: a supertile level's two materials written
