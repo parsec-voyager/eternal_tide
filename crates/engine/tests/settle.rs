@@ -4,7 +4,7 @@
 
 mod common;
 
-use eternal_return_engine::settle::{Action, Held, Record, Tick, Tunables, decide, py_dist};
+use eternal_return_engine::settle::{Action, Held, Record, Tick, Tunables, decide, py_dist, renewals_held_back};
 use serde_json::Value;
 
 fn tunables() -> Tunables {
@@ -23,6 +23,7 @@ fn tunables() -> Tunables {
         write_faces: 1000,
         dive_lead: 0.0,
         aside_follow: 0.0,
+        ahead: 0.0,
     }
 }
 
@@ -250,6 +251,7 @@ fn recorded_tunables(v: &Value) -> Tunables {
         write_faces: int(&v[11]),
         dive_lead: 0.0,
         aside_follow: 0.0,
+        ahead: 0.0,
     }
 }
 
@@ -383,4 +385,80 @@ fn a_level_built_to_hold_is_asked_again_only_once_the_dive_has_outrun_it_or_left
         assert!(!asked_aside(5.5, times, 0.2), "{times} times held, flown a little aside of where it was built");
         assert!(!asked_aside(80.0, times, 0.0), "{times} times held, no aside_follow");
     }
+}
+
+/// A dive of 4.3 heights a second to levels 6 and on, a build half a second in landing: level 4's bars 2.5 px wide,
+/// level 5's 1.25, showing nothing yet (they fade in from 1 to 5), level 6's (the finest) 1 px in 0.11 s, level 7's in
+/// 0.27, 8's in 0.43, 9's in 0.6
+fn diving() -> Tick {
+    let levels = 0..=10;
+    Tick {
+        px0: 40.0,
+        fade: vec![1.0, 5.0],
+        descent: -4.3,
+        floor_wait: 0.5,
+        shrink: levels.clone().map(|d| 0.5f64.powi(d)).collect(),
+        outline_within: levels.map(|d| 0.5 * 0.5f64.powi(d)).collect(),
+        ..tick(0, 0, 6)
+    }
+}
+
+#[test]
+fn a_dive_builds_the_levels_it_comes_to_within_a_builds_wait_and_keeps_those_under_way() {
+    let built = |d: i64, shown: f64| record(6.0 * 0.5f64.powi(d as i32), shown, false, false);
+    let drawn = || (0..=4).map(|d| (d, true, built(d, 1.0))).collect::<Vec<_>>();
+    // (levels asked for, the most pressing first; and cancelled, of those under way)
+    let dive = |ahead: f64, tick: &Tick, ready: Vec<(i64, Record)>, jobs: &[i64]| {
+        let decided = decide(tick, &Tunables { ahead, ..tunables() }, drawn(), ready, jobs);
+        assert_eq!(decided.wanted.iter().map(|w| w.0).collect::<Vec<_>>(), [4, 3, 2, 1, 0]);
+        let mut asked: Vec<(f64, i64)> = Vec::new();
+        let (mut cancelled, mut dropped) = (Vec::new(), Vec::new());
+        for action in &decided.actions {
+            match *action {
+                Action::Ask { d, priority, shown, .. } => {
+                    assert_eq!(shown, 0.0, "level {d} doesn't show yet");
+                    asked.push((priority, d));
+                }
+                Action::Cancel { d } => cancelled.push(d),
+                Action::Drop { d } => dropped.push(d),
+                _ => {}
+            }
+        }
+        asked.sort_by(|a, b| a.0.total_cmp(&b.0));
+        (asked.into_iter().map(|(_, d)| d).collect::<Vec<_>>(), cancelled, dropped)
+    };
+    // The one after the finest shown is wanted at once, the others as they come; none half a second and more off
+    assert_eq!(dive(1.0, &diving(), vec![], &[]), (vec![5, 6, 7, 8], vec![], vec![]));
+    // As it was: the finest alone, and level 5's build, under way as level 6 became the finest, thrown away, though
+    // it's the next to show
+    assert_eq!(dive(0.0, &diving(), vec![], &[5, 6]), (vec![6], vec![5], vec![]));
+    // Under way it's kept, and a finished one too, till they show, or the drone is up again far enough
+    let ready = || vec![(8, built(8, 0.0))];
+    assert_eq!(dive(1.0, &diving(), ready(), &[5, 6, 11]), (vec![5, 6, 7], vec![11], vec![]));
+    // Hovering or climbing, the finest alone; what was built ahead of the dive is kept
+    let still = Tick { descent: 0.0, ..diving() };
+    assert_eq!(dive(1.0, &still, ready(), &[5]), (vec![6], vec![], vec![]));
+    let higher = Tick { finest: 3, shrink: vec![0.5; 8], ..still };
+    let decided = decide(&higher, &Tunables { ahead: 1.0, ..tunables() }, vec![], ready(), &[8]);
+    assert!(decided.actions.contains(&Action::Drop { d: 8 }) && decided.actions.contains(&Action::Cancel { d: 8 }));
+}
+
+#[test]
+fn while_a_level_has_no_build_the_others_are_renewed_a_few_at_a_time() {
+    // Levels 0 to 3 built, due again all at once
+    let built = |d: i64| d < 4;
+    let renewals = [(3, 0.0), (2, -0.1), (1, -0.3), (0, -0.2)];
+    let held_back = |asked: &[(i64, f64)], under_way: &[i64], most| renewals_held_back(asked, under_way, built, most);
+    // Every level built, all go
+    assert_eq!(held_back(&renewals, &[], 1), [0i64; 0]);
+    assert_eq!(held_back(&renewals, &[0, 3], 1), [0i64; 0]);
+    // Level 4 without one, asked for in the same tick or under way: the most pressing go, the others wait their turn
+    let and_new: Vec<(i64, f64)> = [(4, 0.0)].into_iter().chain(renewals).collect();
+    assert_eq!(held_back(&and_new, &[], 1), [0, 2, 3]);
+    assert_eq!(held_back(&renewals, &[4], 1), [0, 2, 3]);
+    assert_eq!(held_back(&renewals, &[4], 3), [3]);
+    // One under way already is asked for again every tick while it's due, and left to it
+    assert_eq!(held_back(&and_new, &[2], 1), [1, 0, 3]);
+    assert_eq!(held_back(&renewals, &[2, 4], 2), [0, 3]);
+    assert_eq!(held_back(&[(4, 0.0)], &[], 1), [0i64; 0]);
 }

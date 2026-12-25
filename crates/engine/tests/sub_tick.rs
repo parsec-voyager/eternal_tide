@@ -68,6 +68,7 @@ fn tunables(c: &Value) -> Tunables {
         write_faces: c["write_faces"].as_i64().unwrap(),
         dive_lead: 0.0,
         aside_follow: 0.0,
+        ahead: 0.0,
     }
 }
 

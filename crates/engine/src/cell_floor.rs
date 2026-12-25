@@ -137,7 +137,7 @@ pub(crate) fn settle_tick(
     floor_wait: f64,
     drawable: i64,
 ) -> settle::Tick {
-    let levels = drawable..=m.finest;
+    let levels = drawable..=m.finest + settle::AHEAD_LEVELS;
     let cost = |kind: &str| motion.costs.guess(kind, 1.0, COST_FIRST);
     settle::Tick {
         height: m.height,
@@ -204,7 +204,8 @@ impl CellFloor {
             }
             _ => None,
         };
-        let velocity = motion.velocity(map.text, foot, height, now, workers, |_last| last_place.expect("placed above"));
+        let velocity = motion
+            .velocity(map.text, foot, Some(camera), height, now, workers, |_last| last_place.expect("placed above"));
         let wait = if workers && !first { motion.wait("floor") } else { 0.0 };
         let flown = motion.travel(wait);
         let m = measure(
@@ -322,6 +323,17 @@ impl CellFloor {
             Some((foot_soon, landing)) => ask.held(foot_soon, landing, times),
             None => ask,
         })
+    }
+
+    /// How many levels can be renewed at a time while another has no build (settle::renewals_held_back()), of the
+    /// host's `builders`: as many as the new levels leave free, one at least. A dive, or a climb, comes to a new level
+    /// every time its height goes by the levels' ratio, and each is built once.
+    pub fn renewals_at_a_time(&self, motion: &Motion, builders: usize) -> usize {
+        let new = self.measured.as_ref().map_or(0.0, |m| {
+            let ratio = (m.shrink(m.finest - 1) / m.shrink(m.finest)).ln();
+            motion.descent.abs().max(motion.rate.abs()) / ratio * motion.costs.guess("floor plain", 1.0, COST_FIRST)
+        });
+        (builders as f64 - new.ceil()).max(1.0) as usize
     }
 
     /// A build asked of the host's workers (what an Ask became when the host handed it in): in its place if one of

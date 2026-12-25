@@ -402,6 +402,8 @@ pub fn tunables(constants: &Value) -> Result<Tunables, String> {
         // at none. In flights that are mostly fast level flight a tenth costs 10% more building time than none and a
         // fifth 20%, in slow dives neither costs any. 24 December 2026)
         aside_follow: 0.2,
+        // (no map says either)
+        ahead: 1.0,
     })
 }
 

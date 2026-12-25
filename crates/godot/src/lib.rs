@@ -61,7 +61,7 @@ use eternal_return_engine::cell_floor::{self, BuildAsk, Finished, Ticked};
 use eternal_return_engine::chart::{Chart, V3};
 use eternal_return_engine::levels::{Here, Levels};
 use eternal_return_engine::motion::Motion;
-use eternal_return_engine::settle::Action;
+use eternal_return_engine::settle::{self, Action};
 use eternal_return_engine::sub_tick::{SubFloor, SubMap};
 use eternal_return_engine::tick;
 use godot::classes::mesh::{ArrayType, PrimitiveType};
@@ -1269,6 +1269,14 @@ impl ErSurfaceMap {
         if map.rule_floor.is_none() && !map.outlined.is_empty() && patches_on() {
             let sight = s.window * self.drone.features.clip_end;
             let full = (s.radius * self.detail).ceil().max(2.0);
+            let ahead: Vec<i64> = decided
+                .actions
+                .iter()
+                .filter_map(|action| match action {
+                    Action::Ask { d, shown, .. } if *shown <= 0.0 => Some(*d),
+                    _ => None,
+                })
+                .collect();
             let decided_here = self.patches.decide(
                 &map,
                 &chart,
@@ -1280,6 +1288,7 @@ impl ErSurfaceMap {
                 self.height,
                 nearest,
                 &decided.wanted,
+                &ahead,
             );
             (patch_levels, near_levels, left_why, unbuilt, faces_near) = (
                 decided_here.patch_levels,
@@ -1364,6 +1373,28 @@ impl ErSurfaceMap {
         }
         self.part(7, part);
         let acting = std::time::Instant::now();
+        // (a level drawn as a patch, with room to spare, is not built; nor one finer than any wanted yet, asked ahead
+        // of a dive, while the finest wanted is such a patch: finer, it has the room too. It was built at every loop of
+        // a dive, 400,000 corners the smooth triangles monkey's, never drawn, and uploaded ahead of the coarse levels'
+        // builds, which landed 2 to 5 loops late behind it: the jumps early in its slow dive, 18 December 2026)
+        let finest = decided.wanted.iter().map(|w| w.0).max();
+        let patched = finest.is_some_and(|finest| unbuilt.contains(&finest));
+        let needless = |d: i64| unbuilt.contains(&d) || patched && finest.is_some_and(|finest| d > finest);
+        // (and what has a build already waits its turn while a level has none)
+        let waits = {
+            let asked: Vec<(i64, f64)> = decided
+                .actions
+                .iter()
+                .filter_map(|action| match action {
+                    Action::Ask { d, priority, .. } if !needless(*d) => Some((*d, *priority)),
+                    _ => None,
+                })
+                .collect();
+            let under_way: Vec<i64> = self.floor.floor.jobs.iter().map(|(d, _)| *d).collect();
+            let floor = &self.floor.floor;
+            let most = floor.renewals_at_a_time(&self.motion, WORKERS);
+            settle::renewals_held_back(&asked, &under_way, |d| floor.records.is_built(d), most)
+        };
         for action in &decided.actions {
             match action {
                 Action::Write { d, shown } => {
@@ -1377,13 +1408,7 @@ impl ErSurfaceMap {
                 }
                 Action::Recolor { d, shown } => self.set_shown(*d, *shown),
                 Action::Ask { d, priority, urgent, coarse, center, reach, .. } => {
-                    // (a level drawn as a patch, with room to spare, is not built; nor one finer than any wanted yet,
-                    // asked ahead of a dive, while the finest wanted is such a patch: finer, it has the room too. It
-                    // was built at every loop of a dive, 400,000 corners the smooth triangles monkey's, never drawn,
-                    // and uploaded ahead of the coarse levels' builds, which landed 2 to 5 loops late behind it: the
-                    // jumps early in its slow dive, 18 December 2026)
-                    let finest = decided.wanted.iter().map(|w| w.0).max();
-                    if unbuilt.contains(d) || finest.is_some_and(|finest| *d > finest && unbuilt.contains(&finest)) {
+                    if needless(*d) || waits.contains(d) {
                         continue;
                     }
                     let (Some(ask), Some(workers)) =
