@@ -1304,9 +1304,10 @@ Last checked: 2026-12-24, 9cccd26.
 
 No piece there is ever regular, so each place is walked to down its own tree. Told by a test, 30 and 40 halvings down
 (a cloud machine, one thread): a first floor over an open edge of quads takes 15 s, over their corner 23 s, over a side
-between a quad and a triangle 39 s; the triangles monkey's rims 0.05 s. The point below, a dive straight onto an open
-edge's corner of five triangles or more (that monkey's vertices 47 and 302): 8 to 30 ms a tick on average, up to 350 ms;
-1 to 3 ms by its other rims, under 0.5 ms everywhere else.
+between a quad and a triangle 39 s. In the game, a flight started 28 halvings down over the triangles monkey's vertex
+47, a corner on one of its open edges, is held at 41 for its levels: some 3 s of a builder's time each (cloud). The
+point below, a dive straight onto an open edge's corner of five triangles or more (that monkey's vertices 47 and 302): 8
+to 30 ms a tick on average, up to 350 ms; 1 to 3 ms by its other rims, under 0.5 ms everywhere else.
 A way, for open edges: a piece on one whose corners are regular there is a polynomial like any other, with the row of
 points beyond the edge it hasn't (2b - a for quads, b + b' - a for triangles). Given to the trees as leaves
 (`supply.rs`), only the edge's uneven corners would be left without one.
