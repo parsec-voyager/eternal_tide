@@ -1505,21 +1505,26 @@ def recenter_move(obj, camera_world):
 
 def select_if_looking_at_it(scene, camera, rig_names=("Drone", "Drone_Camera", "clip_end")):
     """From ER_OT_Fly.click(), after its click at the view's center: if it selected nothing (but the drone rig)
-    and the drone camera's view center meets a sphere, select that sphere's object, as a click would have if it were a
-    mesh"""
+    and the drone camera's view center meets a sphere, select that sphere's object, the nearest one's, as a click would
+    have if they were meshes. (Until 25 December 2026 it took the first in the file.)"""
     import bpy
     if camera is None or any(o.name not in rig_names for o in bpy.context.selected_objects):
         return
-    for obj in shown_spheres(scene):
+
+    def distance(obj):
+        """How far ahead the sphere is, in the camera's lengths whatever the map's scale (inf: not ahead)"""
         world = world_of(obj)
         c = lifted(world, map_point(obj, camera.matrix_world.translation), lift_of(obj))
-        forward = map_vector(obj, np.array(camera.matrix_world.to_3x3())[:, 2] * -1.0)
-        if np.isfinite(world.ray_hit(c, forward)):
-            for o in bpy.context.selected_objects:
-                o.select_set(False)
-            obj.select_set(True)
-            bpy.context.view_layer.objects.active = obj
-            return
+        return world.ray_hit(c, map_vector(obj, np.array(camera.matrix_world.to_3x3())[:, 2] * -1.0))
+
+    ahead = {obj: distance(obj) for obj in shown_spheres(scene)}
+    nearest = min(ahead, key=ahead.get, default=None)
+    if nearest is None or not np.isfinite(ahead[nearest]):
+        return
+    for obj in bpy.context.selected_objects:
+        obj.select_set(False)
+    nearest.select_set(True)
+    bpy.context.view_layer.objects.active = nearest
 
 
 # A frame's plan is made again once the camera has moved this share of its height, or its height changed by it

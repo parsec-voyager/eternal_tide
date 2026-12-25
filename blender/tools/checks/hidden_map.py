@@ -7,9 +7,10 @@ the file, with nothing selected or with the map still the active object, as H le
 and a tiled cube, each dived into before, a globe that says how many meters a unit is, and a Mandelbrot floor: hidden by
 the eye, by the screen and by their collection, the real Fly operator's flight (hand_flown.py) is the same to the bit as
 in the file without them, the map is where it was, and a click with nothing but the map ahead takes nothing. With only
-the map's own object hidden, what's drawn of it still in view, the map is flown as it is with nothing hidden.
+the map's own object hidden, what's drawn of it still in view, the map is flown as it is with nothing hidden. And of
+two spheres in a line, a click takes the nearer.
 Until 25 December 2026 a hidden map pulled the drone back to it every few meters, was clicked (an error, out of the view
-layer), and a hidden Mandelbrot floor was drawn.
+layer), and a hidden Mandelbrot floor was drawn; and of two spheres in a line a click took the first in the file.
 Prints a HIDDEN MAP line a case, then HIDDEN MAP PASS; an assertion fails otherwise."""
 import os
 import sys
@@ -179,6 +180,21 @@ for make in (make_sphere, make_globe, make_tiled, make_mandelbrot):
     new_file()
     obj = make()
     assert click(obj) == (None if make is make_tiled else obj), f"{name}: a click doesn't take it"
+
+# Two spheres in a line, the farther one the first in the file, whatever their scales
+for scales in ((1.0, 1.0), (100.0, 0.01), (0.01, 100.0)):
+    new_file()
+    far, near = make_sphere(), make_sphere()
+    far.scale, near.scale = ([scale] * 3 for scale in scales)
+    near.location.y = -500.0
+    assert sphere.shown_spheres(bpy.context.scene) == [far, near]
+    # (each one's center is its radius toward -X from its origin: through both a little under their surface)
+    aim((-0.005, -1000.0, 0.0), (-0.005, 0.0, 0.0))
+    select_nothing()
+    sphere.select_if_looking_at_it(bpy.context.scene, bpy.data.objects["Drone_Camera"])
+    clicked = bpy.context.view_layer.objects.active
+    assert clicked == near, f"two spheres of scales {scales} in a line: a click takes {clicked}"
+print("HIDDEN MAP two spheres in a line: a click takes the nearer")
 
 shown, _unit, before, obj = flown(make_tiled, lambda _obj: None)
 after = state(obj)
