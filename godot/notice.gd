@@ -51,7 +51,8 @@ func missing() -> bool:
 	var camera = main.camera
 	if not looks or not CONTROLLERS.has(main.ui.app("fly_with")) or (main.easy.on() and main.xr == null) or not main.map.has_flight():
 		return false
-	if camera.spectator or camera.adrift or camera.drone or camera.autopilot > 0.0 or not camera.sticks.is_empty() or not camera.held.is_empty():
+	# (--drone's is flown from the keys; the headset's camera is always a drone's, xr.gd)
+	if camera.spectator or camera.adrift or (camera.drone and main.xr == null) or camera.autopilot > 0.0 or not camera.sticks.is_empty() or not camera.held.is_empty():
 		return false
 	return main.gamepad.device() < 0
 
