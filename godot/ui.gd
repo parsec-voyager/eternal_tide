@@ -42,6 +42,9 @@ var taken_over := false
 ## Whether that file was there and whole as the game started: the first save keeps it as <its name>.last
 ## (write_profile(), read_profile())
 var found_whole := false
+## Your settings as this run found them or last saved them: what it has changed since is all that a save lays over the
+## file, which another copy of the game may have saved to meanwhile (write_profile())
+var saved_as := {}
 ## A test flight with no profile of its own (--test without --profile): it flies with your settings and writes none
 ## of its own changes or pictures into them (nothing kept it from that till 18 December 2026)
 var borrowed := false
@@ -274,6 +277,7 @@ func _ready() -> void:
 		profile["maps"] = saved.get("maps", {})
 		profile["devices"] = saved.get("devices", {})
 		profile["app"] = saved.get("app", {})
+	saved_as = profile.duplicate(true)
 	if taken_over:
 		for entry in layout.get("app", []):
 			if entry.has("headset_default"):
@@ -312,12 +316,18 @@ func read_json(path: String) -> Variant:
 func read_profile(path: String) -> Variant:
 	found_whole = false
 	for end in ["", ".part", ".last"] if FileAccess.file_exists(path) else [".part"]:
-		if not FileAccess.file_exists(path + end):
-			continue
-		var json := JSON.new()
-		if json.parse(FileAccess.get_file_as_string(path + end)) == OK and json.data is Dictionary:
+		var saved = read_whole(path + end)
+		if saved != null:
 			found_whole = end == ""
-			return json.data
+			return saved
+	return null
+
+
+## The settings in one file, null if it isn't there or isn't whole
+func read_whole(path: String) -> Variant:
+	var json := JSON.new()
+	if FileAccess.file_exists(path) and json.parse(FileAccess.get_file_as_string(path)) == OK and json.data is Dictionary:
+		return json.data
 	return null
 
 
@@ -567,16 +577,21 @@ func _notification(what: int) -> void:
 
 
 ## Whole or not at all: written beside the file, read back, and only then put in its place. (Opened to be written over
-## it was empty meanwhile, till 25 December 2026: a full disk, or the game stopped just then, took every setting)
+## it was empty meanwhile, till 25 December 2026: a full disk, or the game stopped just then, took every setting.)
+## Only what this run has changed is new in it: two copies of the game (a pilot's and a watcher's) each wrote all their
+## settings as they had found them, and so undid what had been changed in the other
 func write_profile() -> void:
 	dirty = false
 	if borrowed:
 		return
-	var text := JSON.stringify(profile, " ")
 	var part := profile_path + ".part"
 	if FileAccess.file_exists(part) and not FileAccess.file_exists(profile_path):
 		# (a save that got no further is all there is: not to be written over)
 		DirAccess.rename_absolute(part, profile_path)
+	var there = read_whole(profile_path)
+	if there != null:
+		lay_changes(there, saved_as, profile)
+	var text := JSON.stringify(there if there != null else profile, " ")
 	var file := FileAccess.open(part, FileAccess.WRITE)
 	if file != null:
 		file.store_string(text)
@@ -590,11 +605,34 @@ func write_profile() -> void:
 		if DirAccess.rename_absolute(part, profile_path) == OK:
 			if message.text == NOT_SAVED:
 				message.text = ""
+			saved_as = profile.duplicate(true)
 			return
 	dirty = true
 	since_change = SAVE_AFTER - SAVE_AGAIN
 	message.text = NOT_SAVED
 	print("settings not saved: %s" % ProjectSettings.globalize_path(profile_path))
+
+
+## What has changed from was to now, changed in over too: what's gone taken out, what's new or different put in, and
+## the rest left as it is there
+func lay_changes(over: Dictionary, was: Dictionary, now: Dictionary) -> void:
+	for key in was:
+		if now.has(key) or not over.has(key):
+			continue
+		if was[key] is Dictionary and over[key] is Dictionary:
+			lay_changes(over[key], was[key], NONE)
+			if not over[key].is_empty():
+				continue
+		over.erase(key)
+	for key in now:
+		var before = was.get(key)
+		if now[key] is Dictionary:
+			var under: Dictionary = over[key] if over.get(key) is Dictionary else {}
+			lay_changes(under, before if before is Dictionary else NONE, now[key])
+			if not under.is_empty():
+				over[key] = under
+		elif not was.has(key) or typeof(before) != typeof(now[key]) or before != now[key]:
+			over[key] = now[key]
 
 
 ## Every widget shown as the settings are now, and options greyed while their feature's switch is off
