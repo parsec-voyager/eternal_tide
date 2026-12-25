@@ -15,7 +15,7 @@ use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 /// A request's timeout (s)
 const TIMEOUT: u64 = 20;
@@ -42,8 +42,9 @@ struct KeptRoot {
     key: Option<String>,
     /// None while it's being asked for. (Why it didn't come is for those who waited for it: the next asks again)
     answer: Option<Result<Vec<u8>, Failed>>,
-    /// When it was asked for, then when it came
+    /// When it was asked for, then when it came; and by the computer's clock, which goes on while it sleeps
     at: Instant,
+    clock: SystemTime,
 }
 
 impl KeptRoot {
@@ -54,10 +55,25 @@ impl KeptRoot {
     fn came(&self) -> bool {
         matches!(self.answer, Some(Ok(_)))
     }
+
+    /// How long ago (s) that was, a sleep in between counted (an Instant stands still in one, on a Mac and in the headset:
+    /// flown on the next morning, a session that had run out was 10 minutes old by it, and too young to renew. The code
+    /// review of 25 December 2026)
+    fn age(&self) -> f64 {
+        self.at.elapsed().max(self.clock.elapsed().unwrap_or_default()).as_secs_f64()
+    }
 }
 
-/// Whose a job is: the tree's generation, the node, and the node's row's epoch when it was asked for
-pub type Key = (u64, usize, u32);
+/// A web tileset's session: when its root came (which tells it from the next one), and how old it is (s)
+#[derive(Debug, Clone, Copy)]
+pub struct Session {
+    pub came: Instant,
+    pub age: f64,
+}
+
+/// Whose a job is: the tree's generation, the node, and when it was asked for its row's epoch and the tileset's session (its
+/// count)
+pub type Key = (u64, usize, u32, u32);
 
 pub struct Job {
     pub key: Key,
@@ -219,7 +235,8 @@ impl Shared {
         }
         let put = |mut kept: MutexGuard<Vec<KeptRoot>>, answer| {
             kept.retain(|r| !r.is(url, &self.key));
-            kept.push(KeptRoot { url: url.to_string(), key: self.key.clone(), answer, at: Instant::now() });
+            let (at, clock) = (Instant::now(), SystemTime::now());
+            kept.push(KeptRoot { url: url.to_string(), key: self.key.clone(), answer, at, clock });
         };
         put(kept, None);
         let answer = self.get(url, 1);
@@ -403,10 +420,19 @@ impl Loader {
         self.shared.jobs_ready.notify_one();
     }
 
-    /// How long ago (s) the root kept for url and this loader's key was fetched, if one is: its session's age
-    pub fn session_age(&self, url: &str) -> Option<f64> {
+    /// The session of the root kept for url and this loader's key, if one is
+    pub fn session(&self, url: &str) -> Option<Session> {
         let kept = KEPT_ROOTS.lock().unwrap_or_else(|e| e.into_inner());
-        kept.iter().find(|r| r.is(url, &self.shared.key) && r.came()).map(|r| r.at.elapsed().as_secs_f64())
+        let root = kept.iter().find(|r| r.is(url, &self.shared.key) && r.came())?;
+        Some(Session { came: root.at, age: root.age() })
+    }
+
+    /// That session as if the computer had slept so long since: a test's
+    pub fn slept(&self, url: &str, long: Duration) {
+        let mut kept = KEPT_ROOTS.lock().unwrap_or_else(|e| e.into_inner());
+        for root in kept.iter_mut().filter(|r| r.is(url, &self.shared.key)) {
+            root.clock -= long;
+        }
     }
 
     /// The root kept for url and this loader's key forgotten (its session ran out): the next is asked for afresh
