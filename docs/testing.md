@@ -963,6 +963,10 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   numbers taken beside the random dives) -> `a_floor_over_a_corner_of_many_faces_holds_as_much_at_any_depth`
   (crates/surface/tests/corner_powers.rs), which holds the floor's size from both sides and its build's time against
   one near the surface: the first try had 5 times the memory for its far levels, and floors of half a minute.
+- 12-25 `xr_clip` held the drone's scaling for 3 to 5 s by the clock, and a flight goes on by 0.13 s a frame at most: on
+  a slow machine of GitHub's, a frame a second while it scales, that was six frames and 2.9 times the scale where it
+  asks for 3, twice in one evening -> it holds on till the scale has changed enough, 10 s longer at most. A test that
+  waits for something to happen in a flight waits for that, not for a time.
 - 12-25 no test put the cube carpet's or the round gasket's plans deep over a cut-out's own edge, and the recorded ones
   held the engine to the add-on's fault there: from 42 halvings under a corner one side lost its color (found by a code
   review), and from some 100 the whole ground was drawn in the outline's near black (found on the way) ->
