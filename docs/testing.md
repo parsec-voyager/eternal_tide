@@ -933,6 +933,11 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   out, and where the surface goes round a bend within a coarse level's box a wide bar was missing whole (found by the
   random dives) -> they look for random points of every level's bars that come into the window, coarse levels' too
   (`bar_at()` in crates/surface/tests/random_dives.rs: 70 dives of 800 failed), and three tests in bars.rs.
+- 12-25 only a mesh's other parts were ever looked for on their own: a face of the drone's own part near it, joined to
+  the ground below only by a long way round, had no pattern (the far wall of a narrow gap; found by the random dives,
+  which looked past it) -> every tenth of those is in a gap now, a wedge, a bottle or a closed case;
+  `a_rules_tiles_are_on_the_far_wall_too` (crates/surface/tests/narrow_gaps.rs) for a rule's tiles, 9 to 130 levels
+  down; and `crossing_parts.gd` flies between two walls of one part as well.
 - 12-25 no test looked at the 3D frames where two parts of a mesh cross: on the triangles monkey and the smooth one they
   stood on the part under the drone alone, the other's floor bare of them (found by the pictures of the floor's own mend
   there) -> `both_parts_have_their_frames_at_the_crease` (crates/surface/tests/frames_on_parts.rs): two boxes through

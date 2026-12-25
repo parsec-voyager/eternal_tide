@@ -33,7 +33,8 @@ The floor's tick and decisions:
 
 The point below and the map's surface:
 - `below.rs`: the point of a mesh's surface nearest a point; `below/places.rs` (where each world's map is in
-  today's), `below/surface_about.rs` (the map's own surface about a point as cells).
+  today's), `below/surface_about.rs` (the map's own surface about a point as cells), `below/others.rs` (the near faces
+  no walk from the point below comes to: other parts, and the same part by a way round).
 - `chart.rs`: charts (the shape a mesh's faces stand for); `patch.rs`: polynomial patches.
 - `smooth.rs`: a smooth chart's points in floats (subdivision limit surfaces); `smooth/exact.rs` (exactly),
   `smooth/steps.rs` (a lattice's steps on it), `smooth/nearest.rs` (a face's nearest point).

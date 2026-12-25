@@ -524,7 +524,6 @@ pub fn build(
     let measures =
         crate::bars::Measures { bar_flatness, push_share, push_step, push_least_height, push_least_sin, split_ahead };
     let window = ask.reach * if ask.coarse { c.box_corner } else { 1.0 };
-    let others = crate::below::other_parts(map.mesh, map.chart, map.search, world, ask.center, window, below.face, &m)?;
     let cells_ask = crate::cells::Ask {
         m: &m,
         scale,
@@ -532,7 +531,7 @@ pub fn build(
         window,
         cap: c.cell_reach,
         start: (below.face, i, j),
-        others,
+        others: Some(map.search),
     };
     let floor_ask = crate::cells::FloorAsk {
         coarse: ask.coarse,

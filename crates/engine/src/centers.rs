@@ -10,7 +10,7 @@
 //! The first face's (u, v) are exact; the others hold a float step, so they're the add-on's to its rounding (its
 //! least-squares is a library's SVD, this one the normal equations).
 
-use crate::below::Elsewhere;
+use crate::below::Others;
 use crate::chart::{Chart, V3, least_squares};
 use crate::faces::Faces;
 use crate::keep::{Center, World, offset_of};
@@ -91,9 +91,9 @@ pub fn own(faces: &Faces, world: &World, under: &Under) -> Result<Centers, Stop>
 
 /// The point below (`under`: its face, its base of the world's level and its offset from it in level steps; `foot`:
 /// its place, map units from the world's anchor) as each face within `window` of it sees it. A smooth chart may
-/// stop at what it needs given: the call is made again then, from the start (nothing is kept between). No side leads to
-/// the mesh's other parts: `elsewhere` is the point of each nearest it ([`crate::below::elsewhere`]), seen from that
-/// part's faces on from there.
+/// stop at what it needs given: the call is made again then, from the start (nothing is kept between). What else of the
+/// mesh is so near, and no side within the window leads to, is seen from the point of it nearest `foot` on: told by
+/// `others` (round `foot`, as far), or left out.
 pub fn centers(
     mesh: &Mesh,
     chart: &Chart,
@@ -102,7 +102,7 @@ pub fn centers(
     under: &Under,
     foot: V3,
     window: f64,
-    elsewhere: &[Elsewhere],
+    mut others: Option<Others>,
 ) -> Result<Centers, Stop> {
     let count = mesh.len().min(chart.len()).min(faces.frames.q_ev_y.len());
     if under.face >= count {
@@ -128,15 +128,22 @@ pub fn centers(
         }
     };
     let mut queue = VecDeque::from([under.face]);
-    for Elsewhere { at, off } in elsewhere.iter().filter(|there| there.at.face < count) {
-        let of = |base: &IBig, d: f64| Ok::<_, Stop>((RBig::from(base.clone()) + exact(d, "a part's point")?) / &two_n);
-        let g = at.face as i64;
-        found.uv.insert(g, (of(&at.base.0, at.d[0])?, of(&at.base.1, at.d[1])?));
-        extra.insert(g, *off);
-        found.order.push(g);
-        queue.push_back(at.face);
-    }
-    while let Some(f) = queue.pop_front() {
+    loop {
+        let Some(f) = queue.pop_front() else {
+            // (past `count`, a face has no frame)
+            let come = |g: usize| g >= count || found.uv.contains_key(&(g as i64));
+            let there = others.as_mut().map(|others| others.next(&come)).transpose()?.flatten();
+            let Some(there) = there else { break };
+            let at = &there.at;
+            let of =
+                |base: &IBig, d: f64| Ok::<_, Stop>((RBig::from(base.clone()) + exact(d, "a near point")?) / &two_n);
+            let g = at.face as i64;
+            found.uv.insert(g, (of(&at.base.0, at.d[0])?, of(&at.base.1, at.d[1])?));
+            extra.insert(g, there.off);
+            found.order.push(g);
+            queue.push_back(at.face);
+            continue;
+        };
         let (u, v) = found.uv[&(f as i64)].clone();
         let sides = mesh.sides(f);
         for s in 0..sides {

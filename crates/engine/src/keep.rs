@@ -782,47 +782,56 @@ fn own_rows(ctx: &Ctx, level: &Level) -> Result<Vec<usize>, Stop> {
     Ok(mine)
 }
 
-/// How many times further [`keep_disc`] keeps a level's tiles on the faces round the one the drone is over: a tile
+/// How many times further [`keep_discs`] keeps a level's tiles on the faces round the one the drone is over: a tile
 /// there may be that much smaller on the map for its units
 pub(crate) const DISC_ACROSS: f64 = 4.0;
 
-/// The rows of a level's tiles within `radius` level units of the point below on the face it's on (`about`'s first),
-/// and within [`DISC_ACROSS`] times that on the faces round it, as `seen` has it from each
-/// ([`crate::centers::unfolded`]). Of a face it isn't seen from none, or all where `about`'s second says so.
+/// A disc round a point of the surface: the face it's on, the point as the faces round it see it
+/// ([`crate::centers::unfolded`]), and how far it goes (level units)
+pub(crate) type Round<'a> = (i64, &'a BTreeMap<i64, Center>, f64);
+
+/// The rows of a level's tiles in any of the discs: within a disc's radius of its point on the face that's on, and
+/// within [`DISC_ACROSS`] times that on the faces round it; and all of a face that `whole` says so of, told whether any
+/// disc's point is seen from it. Of the others with none none.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn keep_disc(
+pub(crate) fn keep_discs(
     rule: &Rule,
     chart: &Chart,
     frames: &Frames,
     world: &World,
     level: &Level,
-    seen: &BTreeMap<i64, Center>,
-    about: (i64, &dyn Fn(i64) -> bool),
-    radius: f64,
+    discs: &[Round],
+    whole: &dyn Fn(i64, bool) -> bool,
 ) -> Result<Vec<usize>, Stop> {
-    /// The point below from a face's root (level units), or whether the face's tiles all stay
-    #[derive(Clone, Copy)]
+    /// The discs' points from a face's root and how far each goes there (level units), or whether the face's tiles all
+    /// stay
     enum From {
-        Seen([f64; 2]),
-        Unseen(bool),
+        Seen(Vec<([f64; 2], f64)>),
+        All(bool),
     }
     let ctx = Ctx::new(rule, chart, frames, world, level.d);
-    let (tiles, grow, (over, whole)) = (level.tiles, rule.q_grow(level.d), about);
+    let (tiles, grow) = (level.tiles, rule.q_grow(level.d));
     let mut below: BTreeMap<i64, From> = BTreeMap::new();
     let mut rows = own_rows(&ctx, level)?;
     rows.retain(|&t| {
         let f = tiles.face[t];
-        let from = *below.entry(f).or_insert_with(|| match (seen.get(&f), level.roots.get(&f)) {
-            (Some(seen), Some(root)) => From::Seen(place_from_root(rule, seen, &root.tau, &grow)),
-            _ => From::Unseen(whole(f)),
+        let from = below.entry(f).or_insert_with(|| {
+            let Some(root) = level.roots.get(&f) else { return From::All(whole(f, false)) };
+            let seen = discs.iter().filter_map(|&(over, seen, radius)| {
+                let at = place_from_root(rule, seen.get(&f)?, &root.tau, &grow);
+                Some((at, if f == over { radius } else { DISC_ACROSS * radius }))
+            });
+            let seen: Vec<_> = seen.collect();
+            let all = whole(f, !seen.is_empty());
+            if all || seen.is_empty() { From::All(all) } else { From::Seen(seen) }
         });
         match from {
-            From::Seen(at) => {
+            From::Seen(discs) => {
                 let c = middle_of(rule, tiles, level.rel, t);
-                let within = rule.radii[tiles.kind[t] as usize] + if f == over { radius } else { DISC_ACROSS * radius };
-                (c[0] - at[0]).hypot(c[1] - at[1]) <= within
+                let own = rule.radii[tiles.kind[t] as usize];
+                discs.iter().any(|(at, radius)| (c[0] - at[0]).hypot(c[1] - at[1]) <= own + radius)
             }
-            From::Unseen(stays) => stays,
+            From::All(stays) => *stays,
         }
     });
     Ok(rows)

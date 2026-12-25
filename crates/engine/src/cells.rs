@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use dashu::integer::IBig;
 
 use crate::bars;
-use crate::below::World;
+use crate::below::{Others, Search, World};
 use crate::chart::{Chart, V3};
 use crate::mesh::Mesh;
 use crate::numbers::{divided, quotient, rest_inside};
@@ -52,8 +52,8 @@ fn whole(x: i64) -> IBig {
 
 /// What the walk is asked: the level (m cells across a face of the mesh; scale map units its own unit), the point it's
 /// round (center, map units from the anchor's point) and how far (window, map units), the most steps a face's grid may
-/// reach (cap), and where it starts: the face below the center and the point of the level nearest it there, and then
-/// (others) the same on the mesh's other parts within reach, which no side leads to ([`crate::below::other_parts`])
+/// reach (cap), and where it starts: the face below the center and the point of the level nearest it there. `others`:
+/// what else of the mesh is within reach is walked on from the point of it nearest the center ([`Others`]), or not
 pub struct Ask<'a> {
     pub m: &'a IBig,
     pub scale: f64,
@@ -61,7 +61,7 @@ pub struct Ask<'a> {
     pub window: f64,
     pub cap: i64,
     pub start: (usize, IBig, IBig),
-    pub others: Vec<(usize, IBig, IBig)>,
+    pub others: Option<&'a Search>,
 }
 
 /// The level's cells within the window of the center (the add-on's surface_cells.tiles()): their middles no further
@@ -77,8 +77,17 @@ pub fn cells(mesh: &Mesh, chart: &Chart, world: &World, ask: &Ask) -> Result<Cel
     let mut out = Cells::default();
     let mut done = vec![false; mesh.len()];
     let mut queue: VecDeque<(usize, IBig, IBig)> = VecDeque::from([ask.start.clone()]);
-    let mut others = ask.others.iter().cloned();
-    while let Some((f, ir, jr)) = queue.pop_front().or_else(|| others.next()) {
+    let others = ask.others.map(|search| Others::new(mesh, chart, search, world, ask.center, ask.window));
+    let mut others = others.transpose()?;
+    loop {
+        let next = match (queue.pop_front(), &mut others) {
+            (None, Some(others)) => {
+                let there = others.next(&|f| done[f])?;
+                there.map(|there| there.on_level(mesh, world, m)).transpose()?
+            }
+            (next, _) => next,
+        };
+        let Some((f, ir, jr)) = next else { break };
         if f >= mesh.len() {
             return Err(Stop::Bad(format!("face {f} of {}", mesh.len())));
         }

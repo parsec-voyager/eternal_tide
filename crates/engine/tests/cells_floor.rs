@@ -76,7 +76,7 @@ fn built<'a>(
         window,
         cap: 1024,
         start: (0, IBig::from(32), IBig::from(32)),
-        others: Vec::new(),
+        others: None,
     };
     let view = View {
         center,
