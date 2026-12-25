@@ -828,3 +828,6 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-25 the tests of `crates/surface` ran only where someone ran them by hand: `cargo nextest run`, GitHub's and the
   Mac's, takes the workspace's `default-members`, and that crate wasn't one -> it is, and `test_every_crates_tests_run`
   (python/tests/test_tools.py) holds every crate with tests to it.
+- 12-25 no test flew a scene map of its own (their files aren't in git), and none anywhere had an object parented to
+  another: each was drawn far from where it's hit (found by a code review) -> regress `scene_places`, which makes up its
+  maps.
