@@ -850,6 +850,11 @@ Mac, c575d49's soak replayed at 1060 and 180 s, interleaved: the frame's giving 
 most of a tick 6-17 to 1.4-6.4 ms; the slow dives the same both ways. In the headset (the 1060 s replay, c575d49 and
 749226d by turns, twice, 30 to 37 degrees): the frame's giving 155 and 172 ms to 39 and 28, the most of a tick 13.8
 and 23.7 to 6.3 and 1.9 ms, its waits for the lock 8.6 and 8.6 to 5.6 and 0.2 ms.
+Let go between splits it was taken straight back by the builder that had it, though (the code review of 22 December):
+since 25 December the frame's turn is always the next (`turns.rs`). On the smooth Darb torus's deep build, a second
+thread asking every 3 ms waited 40 ms at most with one builder and 46 with three, and 0.9 and 1.1 now (the cloud); the
+builds as fast. And its old nodes are freed off the lock: 403 of them held it for 68 ms, about once in 80 s of dives and
+climbs over that map (none in a straight dive of three minutes), 0.08 now.
 The n 16 recuts (20 December, a replay's rung cuts by the world's level, 5a23181): the soak's 110 to 230 s on the Mac
 (14 dives, the Mac's thermal state nominal), 121 ticks cut rungs at n 16, 17.9 ms in all, the longest 0.4 ms: the
 rings' work above took them. The longest cuts there now: n 2 17 ms and n 1 10 (level 1 at the loops' top), n 7 10.
@@ -1378,12 +1383,6 @@ needs to hold that release. How to see each again, and what was looked into and 
 The fourth round, 22 December (Claude, read-only, in the cloud: the files changed from 52a26f8 to 885a59a, 113 code
 commits). Each was seen to happen in a small test or run unless it says otherwise; none tried on the Mac or in the
 headset. How to see each again, and what was looked into and dropped: the project's files, `code-review-22-dec/`.
-- A builder giving ahead lets go of the smooth chart's supplier between splits, but takes it again at once, so a waiting
-  thread doesn't get in (`crates/godot/src/map.rs:633`, `asked_by()`). On the smooth Darb torus's deep build a second
-  thread waited 30 to 32 ms, as long as with the whole give ahead held (25 to 31); with a pause of 50 us between splits,
-  about 1 ms at most (the first second left out: the float trees, given whole). Seldom felt: eight dives of 24 to 26 s
-  on three smooth maps, half with the pause, had one wait over 2 ms at most each, with or without it. A rare hitch in a
-  soak is where to look. Linux's lock, which is the headset's kind too; the Mac's is another. Origin: 749226d.
 - Read only, can't happen on today's maps: a supertile mesh still drawn can be let go of the cache and made again
   (`crates/godot/src/meshes.rs:76` goes by when it was last asked for, and `sub_patches.rs` asks only when a batch is
   written again). It takes over 32 MB of them; the most seen was 5 MB. Origin: 4dadf6a.
@@ -1426,14 +1425,19 @@ Bugs, the sphere, planet and the other map classes (the first five re-read by th
   and no view of `a_pole_is_seen_as_the_rest` leaves a tile without a slot.
 
 Each frame's work that needn't be, the headset first (to measure before and after):
-- The floor's own, waiting for the floor and frames work under way to settle: a supertile level's two materials written
-  every frame and the clipped one made though never used (`sub_patches.rs:983`); a rung's faces cloned a level a
-  frame (`:979`); the rows texture through three copies (`:1183`); a clipped patch's two uniforms and a Vec
-  (`patches.rs:519`); a level's material fetched from its node every frame (`lib.rs:1178`); the stats' note
-  formatted every tick (`lib.rs:956`); some ten small Vecs and maps a tick. (`util.rs`'s `Uniforms` sets a material's
-  uniform only when it changed: the sphere's and the Mandelbrot's.)
-- The giants' levels walked three times a tick, 2,000 and more deep down (`frames/giants.rs`).
-
+- Done 25 December, the headset's figures to come (the cloud, a slow dive's map's tick, µs a tick on the frame's thread):
+  the stats' note put in words only when it's asked for (14 to 36); a supertile level's materials made and set only as
+  they change (18 to 125); the rows texture through one copy, not three (32 to 35); a patch's and a near cut's material
+  no longer fetched from its node, nor a clipped patch's sides sent again (28; 14 to 25, 1,190 with 992 near cuts);
+  a tick's small lists and maps (30 to 60); the giants' levels no longer walked three times (540 to 130 at 1,750
+  levels). And one not listed: a coarse level's cuts on the faces with none of its tiles near, measured, cut and placed
+  each frame all the same, 1,355 of 1,362 on the smooth Penrose monkey, 14 ms of a 20 ms frame two seconds into each
+  dive (`sub_ground::tiles_near()`). By turns, the tick once a dive has settled: the smooth Penrose monkey 2.60 to 2.28
+  ms, the Penrose torus 2.63 to 2.32, `torus_cells` 1.77 to 1.56, The Knot 1.38 to 1.22, the smooth Darb torus 1.47 to
+  1.39, the smooth triangles' monkey 1.71 to 1.63, the Penrose plane with its frames 3.57 to 3.02; the first of them's
+  slowest second 14.6 to 5.3 ms a tick.
+- Left there: a built level's material is still fetched from its node (2.5 µs each, three nodes at most, only while
+  builds are drawn).
 - A sphere map at every auto resolution step draws one frame at full resolution (`sphere/passes.rs`'s `run()`). Mended on
   a branch, 22 December, waiting for a look in the headset. (That branch's other half, the headset's HUD and Engine
   Stats put together only when they're drawn, is in since 25 December: `xr_screen.gd`.)
@@ -1443,19 +1447,19 @@ Each frame's work that needn't be, the headset first (to measure before and afte
 - The Earth, left: each arriving tile's pixels copied once on the frame's thread, into Godot's own array
   (`earth.rs`'s `make()`), and its corners and triangles once more for the ground (`tileset.rs`'s `take_tile()`).
 
-Left from the levels' depth pushes (the stencil orders them now), each a look to compare first:
-- The built bars are still cut shorter on a bent face to stand within the push's room, and rebuilt as the drone
-  sinks (`bars.rs`'s `push_room`, `cell_floor.rs:420`'s holds). Looked at 18 December: nothing to gain in the
-  picture, no built level is drawn in the slow dives (`monkey_smooth`, `knot_smooth`: 0 built of 39 levels all
-  through; the build-free floor draws them all). Only the workers' time on builds kept as a way back.
+Left from the levels' depth pushes (the stencil orders them now), looked through again 25 December: none costs anything
+to speak of, and what would change the look needs a reason first.
+- The built bars are no longer cut to the push's room, nor built again for it (`map.rs` gives the engine a push of 0).
 - `PATCH_FLAT` (a level drawn without a build while it strays under 0.05% of the reach) was sized to the push's
-  step: looser, fewer levels wait on builds, so fewer pops where builds land late.
-- A substitution floor's near cuts held to the point below (`sub_patches.rs:1217-1236`, a `BelowAt` a cut a tick,
-  the engine's three roots kept): for a tilt of 0.1% of the height that can't come out in front now.
+  step: looser, fewer levels wait on builds, so fewer pops where builds land late. A look.
+- A substitution floor's near cuts are held to the point below (`sub_patches.rs`'s `place()`, by `BelowAt`): for a tilt of
+  0.1% of the height that can't come out in front now. Under 20 µs a tick with 30 levels cut near; without it their bars
+  would lie that much aside. A look.
 - `PATCH_PIECE` 4096 may go higher (it cuts only the 16 cells by a patch's point since 18 December, and the
   supertiles by the foot since 24 December: little left to gain, 1 to 2% of the floor's triangles at the usual clip,
-  10 to 20% with the lens clip pushed far out). The levels' shader still has the plain surface's `push` (`lib.rs:161`);
-  `sub_patches.rs:725-746` works out `room` and `tight` and drops them.
+  10 to 20% with the lens clip pushed far out).
+- The levels' shader still has the plain surface's `push`, at 0: one division a corner of the levels drawn by builds, and
+  the plain surfaces' shaders are made from it (`plain.rs`'s `floats_pushed()`).
 
 Tests and comments:
 - `sphere_modes.gd` failed once in four runs of 17 and 18 December: `sphere_ico` at 2^20, 1280x720, the full

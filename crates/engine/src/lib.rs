@@ -98,6 +98,7 @@
 //! - [`subdivide`]: a face's exact subdivision.
 //! - [`supply`], [`supply_bounds`]: a smooth chart's needs answered from the mesh, and the faces' balls, sigmas and
 //!   bends.
+//! - [`turns`]: a lock whose next turn is always the frame's when it asks, the builders' after it.
 //! - [`weights`]: a smooth chart's points as blends of others, and many of them as a matrix.
 //! - [`hash`]: the Fx hash map the engine's maps of whole-number keys use.
 //! - [`view`]: which of a frames level's pieces are shown: near the point below the camera, or in its view.
@@ -172,5 +173,6 @@ pub mod surface;
 pub mod threads;
 pub mod tick;
 pub mod tiling;
+pub mod turns;
 pub mod view;
 pub mod weights;
