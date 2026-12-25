@@ -28,6 +28,7 @@ smooth surface shrunk inside the shape, most where it bends most (a face's side 
 """
 
 import math
+import time
 
 import numpy as np
 
@@ -48,6 +49,13 @@ QUADS_SIZE = 1000.0
 # A hole up to this share of its size across is filled for a map that can't have an open edge (filled()); a wider one is
 # the shape's own (a bowl's, a tube's ends)
 HOLE_SHARE = 0.25
+# QuadriFlow gives up on some shapes at some counts, or lays three faces at one edge: mostly in few faces (a cone in 50,
+# a torus in 100 triangles), and seldom at the next count or seed too. What laid_out() tries in turn, no more after so
+# many seconds: a share of the faces asked for, and a step of the seed. Where the first one fails, the first of the
+# others within this factor of the faces asked for is taken, or else the nearest
+TRIES = tuple((share, step) for share in (1.0, 1.06, 0.94, 1.12, 0.88, 1.2, 1.3) for step in (0, 1, 2))
+TRIES_SECONDS = 30.0
+NEAR_ENOUGH = 1.4
 # regularized()'s rounds at most, and when it stops sooner: its corners moving less than this share of the shape's size;
 # each face's size stays within this range of what it started at (toward a corner of 3 or 5 faces conformal cells
 # shrink or grow without end: unbounded, Suzanne's shrank to nothing in 400 rounds)
@@ -116,6 +124,9 @@ def regularized(points, faces, onto, fixed=None, rounds=REGULAR_ROUNDS):
     free = shares > 0
     if fixed is not None:
         free &= ~np.asarray(fixed, dtype=bool)
+    if not free.any():
+        # (a strip one face wide: every corner is on an open edge)
+        return points
     size = float(np.ptp(points, axis=0).max()) or 1.0
     first = {}
     for _round in range(rounds):
@@ -461,9 +472,10 @@ def laid_out(obj, faces=LAYOUT_FACES, chart="catmull_clark", merge=False, seed=0
     points = points_of(shape)
     work = bpy.data.objects.new("_er_layout", shape.copy())
     bpy.context.scene.collection.objects.link(work)
+    # (By a power of 2, so that every number of it stays the same but for its exponent)
+    bigger = 2.0 ** math.ceil(math.log2(QUADS_SIZE / size))
+    whole = found = None
     try:
-        # (By a power of 2, so that every number of it stays the same but for its exponent)
-        bigger = 2.0 ** math.ceil(math.log2(QUADS_SIZE / size))
         work.data.transform(Matrix.Scale(bigger, 4))
         voxels = merge or not manifold(shape)
         if voxels:
@@ -471,45 +483,79 @@ def laid_out(obj, faces=LAYOUT_FACES, chart="catmull_clark", merge=False, seed=0
             remesh.mode, remesh.voxel_size = 'VOXEL', VOXEL_SHARE * size * bigger
             whole = bpy.data.meshes.new_from_object(work.evaluated_get(bpy.context.evaluated_depsgraph_get()))
             work.modifiers.remove(remesh)
-            old, work.data = work.data, whole
-            bpy.data.meshes.remove(old)
-        with bpy.context.temp_override(object=work, active_object=work, selected_objects=[work],
-                                       selected_editable_objects=[work]):
-            # (Triangles: half as many quads, each about two of them)
-            result = bpy.ops.object.quadriflow_remesh(target_faces=max(int(faces) // (2 if triangles else 1), 1),
-                                                      mode='FACES', seed=seed,
-                                                      use_mesh_symmetry=False, use_preserve_sharp=False,
-                                                      use_preserve_boundary=True, smooth_normals=False)
-        laid = work.data
-        if 'FINISHED' not in result or not len(laid.polygons):
-            raise ValueError(f"layout: QuadriFlow couldn't lay {obj.name} out ({result})")
-        laid.transform(Matrix.Scale(1.0 / bigger, 4))
-        # Its corners onto the shape (the object's own, not the voxels'), then regularized there, an open edge's
-        # corners kept on it
+        else:
+            whole = work.data.copy()
         tree = BVHTree.FromPolygons([tuple(p) for p in points.tolist()], [tuple(p.vertices) for p in shape.polygons])
         onto = lambda places: np.array([tree.find_nearest(p)[0] for p in places.tolist()], dtype=np.float64)
-        wanted = onto(points_of(laid))
-        # (A lattice of triangles has half as many corners as faces)
-        ring = ringed(laid, wanted, int(faces) // (2 if triangles else 1), onto, triangles=triangles)
-        if ring:
-            wanted = points_of(laid)
-        elif triangles:
-            laid.vertices.foreach_set("co", wanted.astype(np.float32).ravel())
-            triangulated(laid, onto)
-            wanted = points_of(laid)
-        faces = [tuple(p.vertices) for p in laid.polygons]
-        wanted = regularized(wanted, faces, onto, fixed=open_corners(laid))
-        placed, miss, rounds = fit(wanted, faces, chart)
-        laid.vertices.foreach_set("co", placed.astype(np.float32).ravel())
-        laid.update()
-        regular = 6 if triangles else 4
-        done = {"faces": len(laid.polygons),
-                "corners": {k: int(c) for k, c in enumerate(valences(faces)) if c and k != regular},
-                "fit_miss": miss, "fit_rounds": rounds, "voxels": voxels, "ring": ring}
-        work.data = bpy.data.meshes.new("_er_layout_empty")
-        return laid, done
+        started = time.monotonic()
+        for share, step in TRIES:
+            if time.monotonic() - started > TRIES_SECONDS:
+                break
+            try:
+                laid, done = _laid(work, whole, 1.0 / bigger, max(int(faces * share), 1), chart, seed + step,
+                                   triangles, onto)
+            except (ValueError, RuntimeError):
+                continue
+            off = abs(math.log(done["faces"] / max(faces, 1)))
+            if found is None or off < found[0]:
+                if found is not None:
+                    bpy.data.meshes.remove(found[1])
+                found = off, laid, done
+            else:
+                bpy.data.meshes.remove(laid)
+            if (share, step) == TRIES[0] or off <= math.log(NEAR_ENOUGH):
+                break
+        if found is None:
+            raise ValueError(f"Blender's QuadriFlow can't lay {obj.name} out in this Tile Count or near it: "
+                             "try a higher one, or Own Faces")
+        _off, laid, done = found
+        return laid, done | {"voxels": voxels}
     finally:
         mesh = work.data
         bpy.data.objects.remove(work)
-        bpy.data.meshes.remove(mesh)
-        bpy.data.meshes.remove(shape)
+        for mesh in {mesh, shape, whole} - {None}:
+            bpy.data.meshes.remove(mesh)
+
+
+def _laid(work, whole, scale, faces, chart, seed, triangles, onto):
+    """One try of laid_out()'s: whole (the mesh QuadriFlow is given; times scale it's the shape's size) laid out in
+    about so many faces, by way of the object work: (a new mesh, what was done). An error if QuadriFlow gives up, or
+    lays three faces at an edge."""
+    import bpy
+    from mathutils import Matrix
+    old, work.data = work.data, whole.copy()
+    bpy.data.meshes.remove(old)
+    with bpy.context.temp_override(object=work, active_object=work, selected_objects=[work],
+                                   selected_editable_objects=[work]):
+        # (Triangles: half as many quads, each about two of them)
+        result = bpy.ops.object.quadriflow_remesh(target_faces=max(faces // (2 if triangles else 1), 1),
+                                                  mode='FACES', seed=seed,
+                                                  use_mesh_symmetry=False, use_preserve_sharp=False,
+                                                  use_preserve_boundary=True, smooth_normals=False)
+    laid = work.data
+    if 'FINISHED' not in result or not len(laid.polygons):
+        raise ValueError(f"layout: QuadriFlow came back with {result}")
+    laid.transform(Matrix.Scale(scale, 4))
+    # Its corners onto the shape (the object's own, not the voxels'), then regularized there, an open edge's
+    # corners kept on it
+    wanted = onto(points_of(laid))
+    # (A lattice of triangles has half as many corners as faces)
+    ring = ringed(laid, wanted, faces // (2 if triangles else 1), onto, triangles=triangles)
+    if ring:
+        wanted = points_of(laid)
+    elif triangles:
+        laid.vertices.foreach_set("co", wanted.astype(np.float32).ravel())
+        triangulated(laid, onto)
+        wanted = points_of(laid)
+    if not manifold(laid):
+        raise ValueError("layout: QuadriFlow laid three faces at an edge")
+    rows = [tuple(p.vertices) for p in laid.polygons]
+    wanted = regularized(wanted, rows, onto, fixed=open_corners(laid))
+    placed, miss, rounds = fit(wanted, rows, chart)
+    laid.vertices.foreach_set("co", placed.astype(np.float32).ravel())
+    laid.update()
+    regular = 6 if triangles else 4
+    work.data = bpy.data.meshes.new("_er_layout_empty")
+    return laid, {"faces": len(rows),
+                  "corners": {k: int(c) for k, c in enumerate(valences(rows)) if c and k != regular},
+                  "fit_miss": miss, "fit_rounds": rounds, "ring": ring}

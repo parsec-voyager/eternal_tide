@@ -70,7 +70,7 @@ bug counts as fixed, the test gaps) are in [the game's](../../docs/testing.md); 
   seconds; in the CI too).
 - **Drivers, or anything a build or edit script writes into maps' drivers:** `tools/checks/drivers_valid.py` on the
   maps, with the add-on and with `--factory-startup` (a driver that errors once is switched off for the session).
-- **How Tile Selected Object lays a shape out (layout.py):** `tools/checks/tile_shapes.py` (about 35 s; in the CI too).
+- **How Tile Selected Object lays a shape out (layout.py):** `tools/checks/tile_shapes.py` (about 45 s; in the CI too).
 - **What a scene's export holds (`export_scene.py`):** `tools/checks/scene_export.py` (a few seconds; in the CI too).
 - **What units an exported map is flown in (`export_map.py`):** `tools/checks/map_size.py` (a few seconds; in the CI
   too).
@@ -295,6 +295,8 @@ What the Blender harness missed, and the plug (one line each, from October to De
   standing into the shape (found by a code review) -> `tools/checks/tile_shapes.py`.
 - 12-25 Merge Parts was only ever tried on straight cubes and text: nearly any curved or turned shape was refused, and
   so was any object a few millimeters across (found by a code review) -> `tools/checks/tile_shapes.py`.
+- 12-25 few tiles were only ever asked of the monkey: a cone in 50 or a torus in 100 triangles was refused, and a thin
+  open strip always (found by a code review) -> `tools/checks/tile_shapes.py`.
 - 12-25 the harness and the checks flew flights that start well and are landed: an error in a frame froze the drone
   without a word, and a start that failed left half a flight behind, no recording replaying after it (found by a code
   review) -> `tools/checks/flight_life.py`.
