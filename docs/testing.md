@@ -121,9 +121,9 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   few pixels wide, which finds more (`--resolution 320x180`). The panel's lines leave them alone:
   `tests/blender_lines.gd --none`.
 - **The point below, a level's cells, or what of the floor is built, on a cells map:** random short dives over odd
-  shapes (`crates/surface/tests/random_dives.rs`: corners, seams and open edges on purpose, to 130 levels down, with a
-  check after every frame against plain searches of its own). Every run of the Rust tests makes 200, half a minute;
-  after such a change make some thousands of others (3 to 5 minutes a thousand on 4 cores):
+  shapes (`crates/surface/tests/random_dives.rs`: corners, seams, open edges and faces turned inside out on purpose, to
+  130 levels down, with a check after every frame against plain searches of its own). Every run of the Rust tests makes
+  200, half a minute; after such a change make some thousands of others (3 to 5 minutes a thousand on 4 cores):
   `DIVES="2000 on from 100000" cargo test --release -p eternal_return_surface --test random_dives`. One that fails says
   its seed, and `DIVES="1 on from <seed>"` makes it again. Each night GitHub makes 5,000 no run made before, on main
   (`.github/workflows/dives.yml`; `gh workflow run dives.yml --ref <branch>` for a branch, with
@@ -371,10 +371,13 @@ right after.
 
 ## The flight recorder
 
-The game logs every flight to `user://flights/<when>_<map>.jsonl`, from the pilot's first touch of a control; the last
-12 are kept. It records the drone's state 10 times a second (what `--replay-state` follows) and, each second, fps,
-the longest frame and where its time went (tick parts, the flight's step, process, render and GPU ms), the process's
-memory (`process_mb`), triangles and draw calls, and the map's stats line.
+The game logs every flight to `user://flights/<when>_<map>.jsonl`, from the pilot's first touch of a control in it (a
+map only looked at has none); the last 12 are kept. It records the drone's state 10 times a second (what
+`--replay-state` follows) and, each second, fps, the longest frame and where its time went (tick parts, the flight's
+step, process, render and GPU ms), the process's memory (`process_mb`), triangles and draw calls, and the map's stats
+line. That's 35 to 55 MB an hour. Past 64 MB the states come half as often, past 128 a quarter, so a game left running
+doesn't fill the disk. In the endless rooms a state says only what's new of the walls crossed since the line before
+(`crates/godot/src/rooms/told.rs`); fly.gd's replay reads it back whole.
 
 - `tools/flights.sh pull` copies the headset's flights (it must be awake) to `flights/quest/` and the Mac's to
   `flights/mac/` (git-ignored); `list`; `report [<flight>]` (`tools/flight_report.py`: `--all`, or `--around
@@ -682,6 +685,10 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   corner's surface is the same picture smaller at each halving, so a place at 50 halvings is the check for its like at
   900: compare the two pictures. Try corners 1 to 3 of a face too, where u or v is 1: a float there tells nothing under
   2^-53.
+- 12-25 the tests of a smooth map's corners held the slopes there to exact points and never looked at what they cost: made
+  exact, a coarse level's cost each of hundreds of faces the first pieces of its exact tree in one tick, 121 ms in the
+  headset (found by the release's soak) -> `a_level_of_few_cells_asks_for_no_exact_pieces_at_a_corner`
+  (smooth_corners.rs) counts what's asked for.
 - 12-24 no test, and no flight but one in Blender, had been both past 1,075 halvings and by a smooth map's corner of
   three to five faces: a step of the finest level there is under 2^-1074, 0 as a float, and the floor stopped with "a
   lattice with no step" -> `deep_by_corners.rs` (crates/surface): the floor by such corners at 1,100 halvings is the
@@ -856,7 +863,7 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-25 the Easy controls were flown and the pilot's were flown, never one after the other round a globe: Angle and
   Horizon then leveled the view upside down (found by a code review) -> `after_easy_level_is_the_view_its_handed_over_with`
   (crates/flight/tests/level.rs).
-- 12-25 the tests of a smooth map's corners held the slopes there to exact points and never looked at what they cost: made
-  exact, a coarse level's cost each of hundreds of faces the first pieces of its exact tree in one tick, 121 ms in the
-  headset (found by the release's soak) -> `a_level_of_few_cells_asks_for_no_exact_pieces_at_a_corner`
-  (smooth_corners.rs) counts what's asked for.
+- 12-25 every test's mesh had its faces wound alike: a face turned inside out, as a mesh modeled by hand can have, was
+  up to 5% of its side away from its neighbors on a smooth map (found by a code review) ->
+  `turned_faces_leave_the_surface_the_same` (crates/surface/tests/turned_faces.rs) and two more beside it, every fifth
+  of the random dives, and `turned()` in the add-on's `tools/checks/tile_shapes.py`.
