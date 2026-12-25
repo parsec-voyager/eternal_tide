@@ -898,6 +898,9 @@ def make_shader(layout, motif, composite=False, write_depth=True, tiles=False):
     import gpu
     # The chart's, the fold's, the motif's and the planet's numbers, the core's own: it plans the levels with them
     numbers = tiling._native.sphere_defines(layout, motif)
+    # (a core before 0.36.0 has neither, and finds the planet's tiles as if they were these)
+    numbers.setdefault("LAT_GUARD", numbers["POLE_GUARD"])
+    numbers.setdefault("PAGE_APART", 0)
     table, most_levels = numbers.pop("SERIES_TABLE"), numbers.pop("MAX_LEVELS")
     vertices = numbers.pop("ICO_VERTICES", ())
     info = gpu.types.GPUShaderCreateInfo()
