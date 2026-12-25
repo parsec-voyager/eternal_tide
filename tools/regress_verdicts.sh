@@ -58,6 +58,8 @@ esac
 GODOT
 chmod +x $app/Contents/MacOS/Godot
 export GODOT=$app/Contents/MacOS/Godot GODOT_APP=$app ER_FLIGHTS=$flights
+# (what the run it's part of is told is not for these: GitHub's third of three machines flew a third of them)
+unset PART SLOW WHERE LANES GODOT_PROJECT GODOT_STUCK ROUNDS_A_MINUTE XDG_DATA_HOME
 # (no window's made up for it)
 [[ -n $mac ]] || export DISPLAY=${DISPLAY:-:0}
 
