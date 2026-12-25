@@ -79,6 +79,8 @@ case $what in
     trap 'rm -rf "$try"' EXIT
     git clone -q "$url" "$try/join"
     (cd "$try/join" && join "$@")
+    # (by the list as it is with them all in)
+    [ -z "$tests" ] || TESTS=$tests python3 "$try/join/tools/what_to_run.py" workflow_dispatch > /dev/null
     before=$(api "actions/workflows/group.yml/runs?per_page=1" -q '.workflow_runs[0].id // 0')
     api actions/workflows/group.yml/dispatches -X POST -f ref=main -f "inputs[prs]=$*" -f "inputs[tests]=$tests" > /dev/null
     for _ in 1 2 3 4 5 6 7 8 9 10; do

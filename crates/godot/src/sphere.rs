@@ -90,7 +90,7 @@
 //! draws the floor and builds the frames round that drone at this host's own resolution and Piece Size.
 
 use crate::drone::GodotDrone;
-use crate::drone::{DRONE_HEIGHT, Drone, godot_axes, map_axes, overrides};
+use crate::drone::{self, DRONE_HEIGHT, Drone, godot_axes, map_axes, overrides};
 use crate::frames::{self, Frames, FramesMap, Lattice, SphereKept};
 use crate::low_pass::{self, AutoResolution};
 use crate::map::{Live, Selection, Sky, configs, field, floats, ray_meets};
@@ -431,7 +431,7 @@ impl INode3D for ErSphere {
 
     fn ready(&mut self) {
         if let Err(error) = self.load() {
-            godot_error!("ErSphere: {error}");
+            drone::refused(&mut self.base_mut(), "ErSphere", &error);
         }
     }
 

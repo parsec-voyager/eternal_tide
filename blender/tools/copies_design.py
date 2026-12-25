@@ -26,6 +26,7 @@ Writes the preview anew, after a "holds" or a kind has changed, and saves the fi
 refresh(bpy.data.objects["<home object>"]) from its Python console or the bridge.
 """
 
+import json
 import math
 import os
 import re
@@ -137,6 +138,24 @@ def kinds_from(home):
             out[name] = kind = Kind(bpy.data.collections[name])
             waiting += [held for empty in kind.empties for held in kind.holds(empty)]
     return out
+
+
+# The game's word
+
+def check(name, data):
+    """A map to be exported (export_map.py's, whole) held against the very rules the game reads one by: SystemExit with
+    its words for one it won't open. (A copy as big as what it's in, for one: exported without a word, and then an empty
+    sky, till 25 December 2026.) Where there's no core to ask, or one from before 0.35.0, a line says that it wasn't."""
+    try:
+        from eternal_return_core import _native as core
+        ask = core.copies_problem
+    except (ImportError, AttributeError):
+        print("EXPORT: not held against the game's own rules, which takes the add-on with core 0.35.0 or later: if the "
+              "game can't open the map, it says why over the view")
+        return
+    problem = ask(json.dumps(data))
+    if problem is not None:
+        raise SystemExit(f"{name}: not exported, the game can't open such a map: {problem}")
 
 
 # The rules

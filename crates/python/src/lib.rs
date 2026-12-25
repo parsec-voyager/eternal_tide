@@ -48,8 +48,9 @@ mod _native {
     use super::{
         CopiesMap, EarthGround, EarthTiles, MandelbrotOrbit, MandelbrotPlace, PlanetTiles, PyCommands, PyDrone,
         PyDroneParams, PyDroneState, PyFeatures, PyScene, PyStickSettings, PySticks, SphereFrames, SpherePlan,
-        SphereWorld, SurfaceMap, actual_rate, euler_xyz, face_topology, flight_mode_params, quat_from_euler_xyz,
-        sphere_defines, step, sticks_to_commands, surface_fitted, surface_map_file, surface_points,
+        SphereWorld, SurfaceMap, actual_rate, copies_problem, euler_xyz, face_topology, flight_mode_params,
+        quat_from_euler_xyz, sphere_defines, step, sticks_to_commands, surface_fitted, surface_map_file,
+        surface_points,
     };
 
     use pyo3::prelude::*;

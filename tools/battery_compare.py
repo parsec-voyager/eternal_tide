@@ -3,13 +3,14 @@ tools/quest_battery.sh's summary.txt, the earlier first):
 
     python3 tools/battery_compare.py /tmp/er_mac_battery28/summary.txt /tmp/er_mac_battery29/summary.txt [--all]
 
-Flagged: a pass turned to a fail; a floor or loops test's most in a frame over 2% and twice what it was, or
-its pops POPS more and twice as many; a fast dive's
-frames with under a fifth of the pattern where there were none, or many more under half; a flight followed again
-(pilot) with its least frames a second down by more than a fifth, its longest frame over 50 ms and half again as long
-(a hitch: a battery's frame rates alone missed a 97 ms frame in the headset, 14 December 2026), or its frames behind a
-second longer and half again as long. --all prints every line's numbers too. Battery-to-battery noise is real: a flag
-is a line to look at, not a verdict."""
+Flagged: a pass that isn't one any more (a fail, or no verdict or result at all: a crash, a time limit); numbers that
+aren't there any more; a test of the earlier battery's that the later one hasn't, by name; a floor or loops test's most
+in a frame over 2% and twice what it was, or its pops POPS more and twice as many; a fast dive's frames with under a
+fifth of the pattern where there were none, or many more under half; a flight followed again (pilot) with its least
+frames a second down by more than a fifth, its longest frame over 50 ms and half again as long (a hitch: a battery's
+frame rates alone missed a 97 ms frame in the headset, 14 December 2026), or its frames behind a second longer and half
+again as long. --all prints every line's numbers too. Battery-to-battery noise is real: a flag is a line to look at,
+not a verdict."""
 import re
 import sys
 
@@ -19,7 +20,7 @@ POPS = 3
 
 
 def load(path):
-    """Each line's (map, test) and its numbers, a test's several lines (a pilot's runs) in order"""
+    """Each line's (map, test) and what it says, a test's several lines (a pilot's runs) in order"""
     out = {}
     for line in open(path):
         m = re.match(r'(\S+) (\S+?)( \S+)?: (.*)', line)
@@ -51,8 +52,12 @@ def numbers(s):
 
 def flags(test, a, b):
     out = []
-    if a['pass'] and b['fail']:
-        out.append('PASS to FAIL')
+    if a['pass'] and (b['fail'] or not b['pass']):
+        out.append('PASS to ' + ('FAIL' if b['fail'] else 'no verdict'))
+    # (a crash or a time limit before its figures: the line has none, and there was nothing to hold side by side)
+    gone = [] if b['fail'] else [name for name in a if name not in b]
+    if gone:
+        out.append('GONE: ' + ', '.join(gone))
     if 'most' in a and 'most' in b and b['most'] > 0.02 and b['most'] > 2 * a['most']:
         out.append(f"most in a frame {a['most']:.4f} to {b['most']:.4f}")
     if 'pops' in a and 'pops' in b and b['pops'] >= max(a['pops'] + POPS, 2 * a['pops']):
@@ -100,7 +105,16 @@ def main():
             if found:
                 flagged += 1
             if found or show_all:
-                print(f"{key[0]:<26} {key[1][:34]:<34} [{i}] {'; '.join(found) if found else ''}")
+                # (without a result, what it says instead)
+                says = f": {line[:100]}" if any(flag.startswith(('PASS to', 'GONE')) for flag in found) else ''
+                print(f"{key[0]:<26} {key[1][:34]:<34} [{i}] {'; '.join(found) if found else ''}{says}")
+    # The earlier battery's that the later one hasn't: one that stopped halfway, or flew fewer. (A line of errors that's
+    # gone is what a mend looks like, and the pilot's flights are each time's newest)
+    for key, lines in old.items():
+        missing = len(lines) - len(new.get(key, []))
+        if missing > 0 and not key[1].endswith((' errors', ' failed', ' ended')) and not key[1].startswith('pilot'):
+            flagged += 1
+            print(f"{key[0]:<26} {key[1][:34]:<34} NOT IN THE LATER ONE{f' ({missing} of its lines)' if len(lines) > 1 else ''}: {lines[-1][:100]}")
     print(f"{flagged} lines flagged of {sum(len(v) for v in new.values())}")
 
 

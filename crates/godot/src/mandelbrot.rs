@@ -910,7 +910,7 @@ impl INode3D for ErMandelbrot {
 
     fn ready(&mut self) {
         if let Err(error) = self.load() {
-            godot_error!("ErMandelbrot: {error}");
+            drone::refused(&mut self.base_mut(), "ErMandelbrot", &error);
         }
     }
 
