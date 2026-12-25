@@ -19,6 +19,12 @@ concurrency:
 permissions:
   contents: read
 
+# (named, bash fails a step when any command of a pipe fails. GitHub's own choice doesn't: the script below once could
+# break without a word, and "all checks" passed with nothing run)
+defaults:
+  run:
+    shell: bash
+
 jobs:
   what:
     name: what applies
@@ -40,18 +46,18 @@ jobs:
 
   game:
     needs: what
-    if: needs.what.outputs.game
+    if: needs.what.outputs.game == '1'
     uses: ./.github/workflows/game.yml
 
   wheels:
     needs: what
-    if: needs.what.outputs.wheels
+    if: needs.what.outputs.wheels == '1'
     uses: ./.github/workflows/wheels.yml
 
   addon:
     name: add-on
     needs: what
-    if: needs.what.outputs.addon
+    if: needs.what.outputs.addon == '1'
     uses: ./.github/workflows/addon.yml
 
   all:
@@ -62,11 +68,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      # One that applies has to have passed, not been cancelled or skipped; one that doesn't has to have been skipped
+      # One that applies (1) has to have passed, not been cancelled or skipped; one that doesn't (0) has to have been
+      # skipped. Anything else in their place means that nobody knows what applies
       - name: Did all that apply pass?
         env:
           NEEDS: ${{ toJSON(needs) }}
         run: |
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
           jq -e '.what as $what | $what.result == "success" and all(to_entries[] | select(.key != "what");
-            .value.result == (if $what.outputs[.key] == "1" then "success" else "skipped" end))' <<< "$NEEDS"
+            .value.result == {"1": "success", "0": "skipped"}[$what.outputs[.key] // ""])' <<< "$NEEDS"

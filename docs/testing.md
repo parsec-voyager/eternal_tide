@@ -112,7 +112,8 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   went past; `tests/blender_lines.gd` finds too few lines beside one (what it judges must still be ok). The lens clip
   held out, as over the solid fractals: `tests/fractal_lens_clip.gd`.
   The kinds drawn whole (`copies/cells.rs`: the Cantor cubes, the Sierpinski tetrahedron) have the same tests on their
-  own maps ([maps.md](maps.md) says how to have them beside today's). `march_check.gd` holds places against the engine
+  own maps, and one of their own: selected again when the drone is many times bigger than it's far from the nearest
+  speck (`tests/copies_selected.gd`). `march_check.gd` holds places against the engine
   and no colors: those are `copies_flight.gd`'s, in a window. At a small one its pixels are big and the pieces picked
   few pixels wide, which finds more (`--resolution 320x180`). The panel's lines leave them alone:
   `tests/blender_lines.gd --none`.
@@ -683,6 +684,9 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   headset (`quest_test.sh` ends with it) wrote a map's renaming into their file, with nobody there -> `profile_kept.gd`
   starts the game in a home of its own, by a test with a profile, by one without and plain, and holds the file to the
   byte.
+- 12-24 no map had been selected again with the drone far bigger than it was far off: on the Sierpinski and the Cantor
+  cubes it was held off one speck of dust and so at the next, and grew by itself, at rest too (found by random controls)
+  -> regress `cells_selected` and `cells_selected_tetra`.
 - 12-25 nothing stopped the game in the middle of a save, or saved with the disk full: the pilot's file was emptied first
   and written then, so either lost every setting, silently (found by a code review) -> `profile_whole.gd` has the system
   stop both, by a shell that lets the game write no file past a size (`ulimit -f`), and starts it on a cut file.
@@ -710,6 +714,11 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   in since: up to 1 in 40 beams at the window's corners were missing then. A test with two threads met such a level by
   chance, 6 runs of 36, and looked unreliable ->
   `a_level_kept_for_little_more_than_its_window_builds_what_a_wide_one_does` (sub_giants.rs).
+- 12-25 the point below was held to exact points past 32 halvings only on closed maps of one kind of face: with an open
+  edge anywhere, or quads beside triangles, there was none by a border nor by some corners of seven and eight triangles,
+  and a dive onto one stood still from there, `monkey_triangles_smooth`'s too (found by a code review) ->
+  `deep_by_borders.rs` (crates/surface). A check that rounds a place to a 2^-20th of a step sees errors of its own by an
+  open edge's corner, where a step into the face is thousands along the edge: its places are kept in full.
 - 12-25 no map had ever started exactly on its surface, where Blender's Add Drone and a plane added after it put the
   drone: the height was 0, the levels wanted a thousand deep, and Blender ran out of memory; in the game the drone's
   size and place weren't numbers -> `a_drone_on_the_surface_builds_no_more_than_one_a_hair_over_it`

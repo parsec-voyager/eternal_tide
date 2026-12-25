@@ -216,6 +216,7 @@ def test_tests_for():
     copies, floor = chosen("crates/engine/src/copies/near.rs"), chosen("crates/engine/src/tick.rs")
     panel = chosen("godot/ui.gd")
     assert "copies_fork" in copies and "march_bulb" not in copies and "ui_fits" not in copies, copies
+    assert "cells_sierpinski" in copies & chosen("vectors/maps/sierpinski.fractal.json"), "a map file in the older form"
     assert "reload_map" in floor and "copies_fork" not in floor and "ui_fits" not in floor, floor
     assert "ui_fits" in panel and "copies_fork" not in panel, panel
     assert copies | floor | panel < everything

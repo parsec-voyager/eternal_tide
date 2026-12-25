@@ -77,8 +77,10 @@ nine faces. `tools/curved_maps.py` makes them with the Blender add-on's own "Til
 `sierpinski` (the Sierpinski tetrahedron: factor 2, the even-parity corners kept, the middle octahedron shrinking
 away) and the Cantor cubes (factor 3, 8 corners, a cross of 3 slabs shrinking away until the cube splits into 8),
 drawn as solid faces colored by direction (gems: +x magenta, -x violet, +y gold, -y orange, +z cyan, -z blue), the
-corners shading the value. The engine: `crates/engine/src/fractal.rs` (a cube lattice, kept digits, every level built
-from the anchor exactly) and `ErFractal`; the add-on's `fractal.py`. Built in Blender by the add-on's
+corners shading the value. In the game they've been maps made of copies of themselves since 25 December 2026 (`ErCopies`,
+`crates/engine/src/copies/cells.rs`); before that, and in Blender still, an engine of their own drew them
+(`crates/engine/src/fractal.rs`: a cube lattice, kept digits, every level built from the anchor exactly; `ErFractal`; the
+add-on's `fractal.py`). Built in Blender by the add-on's
 `tools/map_builds/build_fractal.py -- <out> --shape sierpinski|gems`, exported as `*.fractal.json`. Auto scale in mesh
 mode on all three axes, loop by the factor.
 
@@ -87,13 +89,12 @@ map, its recording, its flights), and the game shows such a map under its new na
 kept under the old one (`ui.gd`'s `RENAMED`).
 
 Both should feel like zooming into a real object, not one that transforms as you get closer: "just one consistent shape
-frozen in time" (the user, 23 December). Here they still open up. The engine that replaces this one draws them so that
-nothing moves, and the same files fly on it beside the old maps: `cp godot/maps/gem_galaxy.fractal.json
-godot/maps/cantor_cubes.copies.json`, and the same for `sierpinski`. A cube there is whole while it's under 6 pixels
-wide (the file's `endless.fractal.pixels`), and what opens it is only its gaps, coming in where they are.
+frozen in time" (the user, 23 December). On their own engine they opened up; made of copies nothing moves: a cube is
+whole while it's under 6 pixels wide (the file's `endless.fractal.pixels`; the user's pick of the look, "Fine specks", 24
+December), and what opens it is only its gaps, coming in where they are. The same `.fractal.json` files are read. A
+flight recorded on the old engine doesn't replay on the new one: its states tell their place in the old one's digits.
 
-To be replaced by a general fractal engine (copies of copies: [TODO.md](../TODO.md), "A general fractal engine");
-the digit fractals stay until both fly the same on it. Lessons that hold for any endless fractal:
+Lessons that hold for any endless fractal:
 
 - Measure auto scale to the closest point on the shapes drawn (a branch and bound over them: continuous, and the
   same across a loop).

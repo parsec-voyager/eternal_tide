@@ -4,7 +4,7 @@ One list for the engine, the Godot game and the Blender add-on (`blender/`), in 
 the top is worked on first. Nothing is parked, only lower down. The order follows what would be noticed most when
 flying, and changes as interests do. Kept current as items move.
 
-Last updated: 2026-12-24.
+Last updated: 2026-12-25.
 
 Every bug says where it came from, in its item's `Origin:` line: a regression from a commit (bisected), found by a
 test or flight (there before anything saw it), or unknown, to bisect before it's worked (the user's rule, 20 December).
@@ -1300,6 +1300,23 @@ out times a fixed factor, in plain floats.
 Origin: the hunt in very deep dives, 24 December 2026; there before.
 Last checked: 2026-12-24, 9cccd26.
 
+### [ ] A smooth map's floor and point below are slow by an open edge, and by a side between quads and triangles
+
+No piece there is ever regular, so each place is walked to down its own tree. Told by a test, 30 and 40 halvings down
+(a cloud machine, one thread): a first floor over an open edge of quads takes 15 s, over their corner 23 s, over a side
+between a quad and a triangle 39 s. In the game, a flight started 28 halvings down over the triangles monkey's vertex
+47, a corner on one of its open edges, is held at 41 for its levels: some 3 s of a builder's time each (cloud). The
+point below, a dive straight onto an open edge's corner of five triangles or more (that monkey's vertices 47 and 302): 8
+to 30 ms a tick on average, up to 350 ms; 1 to 3 ms by its other rims, under 0.5 ms everywhere else.
+A way, for open edges: a piece on one whose corners are regular there is a polynomial like any other, with the row of
+points beyond the edge it hasn't (2b - a for quads, b + b' - a for triangles). Given to the trees as leaves
+(`supply.rs`), only the edge's uneven corners would be left without one.
+Two rarer slips of the point below, seen only in jumps no flight makes: 33 halvings down by such a corner of five, 1
+place in 30 has it 6% too far; by a corner of three triangles (that monkey's vertex 409), asked with no last one to
+start from, the search of every face can start it on a face far off, ten million times too far.
+Origin: the first is there since smooth maps with borders are; found mending the stop past 32 halvings, 25 December 2026.
+Last checked: 2026-12-25, this change on main f3504a7, in the cloud.
+
 ### [ ] The code reviews of 17 and 18 December: their findings (read-only reviewers; each to check before fixing)
 
 Reviewed through d8b1ae8 (24 December). The next review comes due after 100 code commits since then, once these
@@ -1759,30 +1776,31 @@ Last checked: 24 December.
   in a tuft in place of 34 and smaller trees in the tufts (a quarter to a third; that changes the look).
 - Nothing in a tree moves or changes shape as the drone comes nearer, only new twigs come in: flown at made-up trees
   step by step, everything drawn before is still there, where it was.
-- The two old maps, Cantor Cubes and Sierpinski, are on it too (`copies/cells.rs`, `copies_cells.gdshaderinc`;
-  the same map files: [docs/maps.md](docs/maps.md)), to be flown beside today's before the old code goes. They have
-  no solid at any size, only finer dust, so a cube is whole while it's under 6 pixels wide, and then its gaps come in
-  where they are. All cubes that small would be 3 million triangles; drawn is a piece 1/20 as big as it's far, and
-  each pixel's ray goes on through the lattice inside it. All round the drone, over 1,000 places at the headset's
-  pixels: 71,000 triangles typically and 95,000 at most for the cubes (411,000 and 579,000 today), 83,000 and 106,000
-  for the Sierpinski. The picture and the engine's rays agree for 99.98% of the pixels or more, at the start, a
-  hundred pieces up and in each eye of the stand-in headset, and a view 1e65 times closer is the same however it was
-  reached. The user's pick from films, 24 December: specks of 6 pixels (blocks of 20 with today's bold cubes were the
-  other). The panel's Outlines and Cavity do nothing on them: a line is as wide as the specks, and each gap just coming
-  in was a black dot.
-- What they cost is the pixels' work. On the user's M1 at 2752x1676, 24 December, where today's maps take 8.3 ms a frame
+- The two old maps, Cantor Cubes and Sierpinski, are on it too (`copies/cells.rs`, `copies_cells.gdshaderinc`; the same
+  map files: [docs/maps.md](docs/maps.md)). They have no solid at any size, only finer dust, so a cube is whole while
+  it's under 6 pixels wide, and then its gaps come in where they are. All cubes that small would be 3 million triangles;
+  drawn is a piece 1/20 as big as it's far, and each pixel's ray goes on through the lattice inside it. All round the
+  drone, over 1,000 places at the headset's pixels: 71,000 triangles typically and 95,000 at most for the cubes (411,000
+  and 579,000 before), 83,000 and 106,000 for the Sierpinski. The picture and the engine's rays agree for 99.98% of the
+  pixels or more, at the start, a hundred pieces up and in each eye of the stand-in headset, and a view 1e65 times
+  closer is the same however it was reached. The user's pick from films, 24 December: specks of 6 pixels (blocks of 20
+  with the old bold cubes were the other). The panel's Outlines and Cavity do nothing on them: a line is as wide as the
+  specks, and each gap just coming in was a black dot.
+- What they cost is the pixels' work. On the user's M1 at 2752x1676, 24 December, where the old maps take 8.3 ms a frame
   or less, the cubes took 20.7 and the Sierpinski 10.9. Brought down, the picture the same: each pixel worked out once
   (Godot's screen renderer draws all that's solid twice, its depth first; these are drawn as what may be seen through
   is), a ray crossing the widest gap it's in in one step (10.5 with both), the cubes' gaps looked up as the bits of one
   number and the panel's lines, which find nothing to draw there, no longer looked for (8.6), and the fog worked out at
-  the pieces' corners. With all of it the cubes take 8.38 and the Sierpinski 8.34, today's 8.33 and 8.34, and a view with
-  nothing in it 8.33 (what the screen holds a frame at). In the headset
-  (release 0.34.0, 24 December) the Sierpinski is right in each eye and holds 72 frames a second, its GPU at 7.9 ms of
-  the 13.9 (6.0 with blocks of 20 pixels, 5.9 today's). The cubes' shader wasn't made there: 30 varyings, where the
-  headset takes 28 and a Mac 31. It has 26 now, and is to be looked at there again.
-- Selected again when it's some nine times bigger than it's far from the nearest speck, the drone is held off that
-  one by its floor and is at the next at once, its size jumping (random controls, 24 December; today's maps have no
-  floor). A flight that starts ten of its sizes off doesn't come there.
+  the pieces' corners. With all of it the cubes take 8.38 and the Sierpinski 8.34, the old ones 8.33 and 8.34, and a
+  view with nothing in it 8.33 (what the screen holds a frame at). In the headset (25 December, b8289ac, held still)
+  both are right in each eye and hold 72 frames a second, the GPU at 10.4 ms of the 13.9 for the cubes (10.3 the old
+  map, 8.0 with blocks of 20 pixels) and 6.3 for the Sierpinski (6.9 and 5.4).
+- They took the old maps' place on 25 December (the user: "Replace them"): a `.fractal.json` is flown as a copies map,
+  and the start menu's The Pyramid and Cantor Cubes are these. Left: a dive of each timed in the headset, then
+  `ErFractal` and what only it uses of the engine's `fractal.rs` deleted, with its vectors and their recorder.
+- Selected again when the drone was some nine times bigger than it was far from the nearest speck, it was held off that
+  one by its floor and was at the next at once, its size jumping, or growing by itself at rest (random controls, 24
+  December). Dust has no floor now, as the old maps had none (`tests/copies_selected.gd`).
 - A start picked at random beside the home branch was inside another tree's branch in 1 of 20 to 1 of 75 endless trees
   tried. Its distance doesn't tell (a wall's is the same from both sides, and stop at surface then holds the drone
   in), so the engine is asked whether it's inside (`Flown::inside()`), and the map's loading warns of it.
