@@ -35,6 +35,7 @@ frames_view_floor     | mac   | 600 | @pc=slow @test=frames_view --map=res://map
 frames_view_slow      | mac   | 200 | @pc=beside @test=frames_view --map=res://maps/monkey_smooth.json --flight=60 --autopilot=80 --dive=0.15
 frames_inside         | mac   | 300 | @pc=slow @res=960x720 --window --spectator --no-link --map=res://maps/monkey_smooth.json --replay-state=@flight:monkey_smooth --every=3
 click_what_you_see    | mac   | 300 | @beside @pc --map=res://maps/torus_strapwork.json --shots=@out
+crossing_parts        | mac   | 120 | @beside @pc --map=res://maps/torus_strapwork.json
 deselect_check        | mac   | 120 | @beside @pc=slow --map=res://maps/torus_strapwork.json
 deselect_through      | mac   | 300 | @beside @pc=beside --map=res://maps/sphere_cube_sierpinski.sphere.json --maps=mandelbrot.mandelbrot,google_earth.earth --tiles=synthetic
 drone_shift           | mac   | 120 | @beside --map=res://maps/torus_strapwork.json

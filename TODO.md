@@ -442,22 +442,15 @@ Last checked: 2026-12-24, this change on main 9776e87 in the cloud: `level_off` 
 with a bar missing (0.1 and 0.6% of the picture off). Without the rule the knot's is missing in 2 of 2 (4.0 to 4.1%); the
 monkey's was in 4 of 4 on f0184d6 and in 0 of 2 there, so the knot's flight is the one that tells.
 
-### [~] The floor's pattern only on the part of the mesh the drone is over
+### [ ] A cells map's 3D frames only on the part of the mesh the drone is over
 
-A monkey is three parts with no side in common: the head and the two eyes. A level's cells are found by a walk from
-face to face, so a level had bars only on the part under the drone: over an eye, where these maps open, the head was
-bare, over the head the eyes were, and crossing between them everything came in at once.
-- Mended for the cells maps (`below.rs` `other_parts()`): the walk goes on from the nearest point of every other part
-  within the build's reach. Maps of one part are built as before, to the bit. In the cloud, five flights on the triangles
-  monkey: 13% more building time, most of it as the map opens (the head's levels are now built there). A slow dive's
-  jumps are as many as before.
-- The substitution maps (the Penrose monkey) don't have it: down to 24 halvings their first level takes every face in
-  reach. Below that they walk as well (`centers.rs`), and past 40 halvings so do the cells maps: a part the drone isn't
-  over is bare there, seen only where an eye meets the head.
-- Left: the add-on's own walk, and the Mac's run.
-Origin: there since the floors were first built, found by the slow dives' jumps and the second bug hunt, 23 December.
-Last checked: 2026-12-23, this change in the cloud: the opening view and one over the head have the pattern on all
-three parts.
+A monkey is three parts with no side in common: the head and the two eyes. Its floor's pattern is on all three at any
+depth (25 December), and so are the Penrose monkey's 3D frames. The triangles monkey's and the smooth monkey's stand on
+the part under the drone alone: their cells are found by a walk from face to face (`frames_ground.rs`), and that doesn't
+go on from the other parts' nearest points (`below.rs` `elsewhere()`), as the floor's does. Seen where an eye meets the
+head: frames on one side of the crease, the floor alone on the other.
+Origin: there since the frames were first built, found by the pictures of the floor's mend, 25 December 2026.
+Last checked: 2026-12-25, the triangles monkey 16 and 36 halvings down in the crease, in the cloud: still so.
 
 ### [~] Build-free floor: cells maps
 
