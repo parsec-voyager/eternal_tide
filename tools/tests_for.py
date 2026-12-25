@@ -69,8 +69,8 @@ KINDS = [
         "near*", "patch.rs", "records.rs", "rule.rs", "rule_giants.rs", "smooth*", "sub_*", "subdivide.rs", "supply*",
         "tick.rs", "tiling.rs")]
      + [f"crates/godot/src/{name}.rs" for name in (
-         "built_levels", "floor_view", "meshes", "pace", "patches", "plain", "rays", "readouts", "rungs_ahead",
-         "sub_patches", "warmer")]
+         "built_levels", "first_draws", "floor_view", "meshes", "pace", "patches", "plain", "rays", "readouts",
+         "rungs_ahead", "sub_patches", "warmer")]
      + ["crates/surface/*", "tools/curved_maps.py"], "surface earth"),
 ]
 # A kind's older files, by what ends their names

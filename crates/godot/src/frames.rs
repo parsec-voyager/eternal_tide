@@ -807,6 +807,12 @@ impl Frames {
         }
     }
 
+    /// The pieces' shaders (from over the surface, from under it and the closed ones' outsides), for the map to draw
+    /// once with its first picture (first_draws.rs)
+    pub fn shaders(&self) -> &[Gd<Shader>; 3] {
+        &self.shaders
+    }
+
     /// Whether the camera is under the surface the frames stand on (inside the body): they're drawn up to their own
     /// ground from there (under_shader())
     pub fn set_under(&mut self, under: bool) {
