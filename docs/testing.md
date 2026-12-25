@@ -862,6 +862,12 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   Penrose monkey's 3D frames gone altogether -> `where_two_shapes_cross_both_stay_however_deep`
   (crates/engine/tests/near_cuts.rs) and `where_two_parts_cross_both_have_cells_however_deep` (cells.rs), down to 1,060
   and 1,100 halvings, and `crossing_parts.gd` in the game, which puts a second part through a map's face.
+- 12-25 nothing asked in every tick whether each level of the floor is drawn by something: on a substitution map one
+  whose cut near the drone was put off was gone for a frame, 25 times in 28 s on the Penrose monkey (found by a code
+  review), and no test had a limit on what one tick may cut: 36 cuts at once on the knot, 58 ms of the Mac's frame
+  (found by timing the lesson's world) -> the stats count both ("gone for a frame", "cuts so far of ... polygons") and
+  `floor_in_dives.gd` holds them. What it cuts is only seen on `knot_smooth` (the maps in git cut a fifth as much), the
+  levels gone on `torus_penrose` too.
 - 12-25 the tests of `crates/surface` ran only where someone ran them by hand: `cargo nextest run`, GitHub's and the
   Mac's, takes the workspace's `default-members`, and that crate wasn't one -> it is, and `test_every_crates_tests_run`
   (python/tests/test_tools.py) holds every crate with tests to it.

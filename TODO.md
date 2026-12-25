@@ -437,6 +437,13 @@ Left:
   dives each since; 21 December's suite the smooth monkey 1 of 8, 4.9%), the triangles monkey 3 of 8 (20 and 21
   December).
 - The coarse levels cut again every few levels of a dive: 0.3 to 0.7 ms of a tick.
+- The first cuts of the levels too bent for a patch, since 25 December within the substitution floor's budget
+  (`NEAR_RECUT_BUDGET`, 2 ms a tick), each level drawn as it was, by its build or its patch, till its cuts are all there
+  (`Patches::decide()`): cut near from that day on, the knot's four coarsest came to it in one tick, on nine faces each,
+  36 cuts, a frame of 58 ms in the Mac's slow dive and 55 in the headset's. In the cloud 66 and 72 ms to 17, the tick's
+  most 7,800 polygons to 1,400, and no jump over 1% of the picture in five dives each way. And a cut takes half as long:
+  a bar all past a side of its box or face is left out before it's cut (`Cutter::add()`). To do: the same dive on the
+  Mac and in the headset.
 - The user's eye on their own fast dives, the knot's among them (the pattern missing in some frames that the user saw
   on 9 December, on the floor built then; the headset's battery on `knot_smooth`, 20 December: 0 of 649 fast-dive
   frames with under half the pattern, held still 0 changes, every level drawn in order).
@@ -540,6 +547,10 @@ Left:
   what of them starts there is the look.
 - Built only (`--built-floor`), 1 change of 11% in 3 dives: the floor color to a coarse level's red as the coarsest
   level was let go.
+- Levels gone for a frame, mended 25 December (found by a code review): a near cut that strayed too far, its new one put
+  off by the tick's budget, was still counted against its level, and the whole level was let go, to be cut anew the next
+  tick. 28 s of dives and a climb: 25 times on the Penrose monkey, 2 to 4 on the Penrose torus; now 2 and 0
+  (`floor_in_dives.gd`). To do: what the Penrose monkey's last 2 are.
 Origin: the Penrose monkey's changes found by the repeated slow dives, 14 December (on the build-free floor of 12
 December; the built floor wasn't dived that way then); the 2^36 frame by the headset battery's dive, 14 December; the
 built-only change by the dives' first seconds, 14 December.
