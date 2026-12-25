@@ -766,16 +766,14 @@ impl ErScene {
     /// pilot's (follow()): nothing.
     #[func]
     fn select_center(&mut self) {
-        let (Some(triangles), Ok(flight)) = (self.triangles.as_ref(), self.live.flight.as_ref()) else { return };
+        let (Some(triangles), Ok(_)) = (self.triangles.as_ref(), self.live.flight.as_ref()) else { return };
         if self.following {
             return;
         }
         // (as far as the view reaches: what's past the clip end isn't drawn, and the add-on's click picks only what
         // is, as the other map classes' do. It had no reach: the code review of 17 December 2026)
         let reach = self.drone.shown_clip().1;
-        let hit = triangles
-            .ray(self.drone.shown().position, self.drone.view(Some(flight)))
-            .filter(|(along, _)| *along <= reach);
+        let hit = triangles.ray(self.drone.shown().position, self.drone.view()).filter(|(along, _)| *along <= reach);
         let owner = hit.and_then(|(_, t)| self.owners.get(t).copied());
         let selected = self.pinned.or(owner.map(|o| self.targets[o].unwrap_or(o)));
         self.select(selected);

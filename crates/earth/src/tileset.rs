@@ -98,6 +98,10 @@ const FAILED: u8 = 3;
 const REPLACED: u8 = 1;
 const COVERED: u8 = 2;
 
+/// How many are asked of the loader beyond those the line has at once (pace.rs): the next, ready as one ends. (More would
+/// be of the view as it was: on a slow line they'd wait there for minutes)
+const NEXT: usize = 8;
+
 /// How a tileset loads and how much it keeps: the loader's threads, the most requests queued or in flight at once,
 /// and the bytes of tiles kept before ones not needed lately are dropped
 #[derive(Debug, Clone, Copy)]
@@ -829,18 +833,24 @@ impl Tileset {
         self.loaded += 1;
     }
 
+    /// The most requests queued or in flight now
+    fn most_in_flight(&self) -> usize {
+        self.limits.in_flight.min(self.loader.at_once() + NEXT)
+    }
+
     /// Jobs for the wanted nodes (best first) not loaded or asked for, up to the limit at once, from the start-th of
     /// them on: returns how far down the list it got, to go on from when there's room again
     fn request(&mut self, wanted: &[usize], start: usize) -> usize {
         if self.keyless {
             return wanted.len();
         }
+        let most = self.most_in_flight();
         let now = self.now();
         // No more a second than the server allows (RATE): what the time since the last ones has made room for
         self.allowance = RATE_BURST.min(self.allowance + (now - self.allowed_at) * RATE);
         self.allowed_at = now;
         for at in start..wanted.len() {
-            if self.in_flight >= self.limits.in_flight || self.allowance < 1.0 {
+            if self.in_flight >= most || self.allowance < 1.0 {
                 return at;
             }
             let index = wanted[at];
@@ -1378,7 +1388,7 @@ impl Tileset {
         // connections waited for the next one
         let mut applied = true;
         if let Some(latest) = &mut kept.latest {
-            if latest.asked < latest.wanted.len() && self.in_flight < self.limits.in_flight {
+            if latest.asked < latest.wanted.len() && self.in_flight < self.most_in_flight() {
                 latest.asked = self.request(&latest.wanted, latest.asked);
             }
             applied = std::mem::replace(&mut latest.applied, true);

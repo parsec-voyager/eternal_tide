@@ -1633,11 +1633,10 @@ impl ErMandelbrot {
     /// sky, nothing selected. A follower's selection is its pilot's (follow()): nothing.
     #[func]
     fn select_center(&mut self) {
-        let Ok(flight) = self.live.flight.as_ref() else { return };
-        if self.following {
+        if self.following || self.live.flight.is_err() {
             return;
         }
-        let (from, way) = (self.drone.shown().position, self.drone.view(Some(flight)));
+        let (from, way) = (self.drone.shown().position, self.drone.view());
         let hit = ray_meets(from, way, self.drone.features.clip_end, |p| Some(p[2]));
         self.selected.click(&mut self.live, hit);
     }

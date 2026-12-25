@@ -762,8 +762,7 @@ def test_drone():
 def test_drone_hold_limits():
     """A float32 host's hold on the scale's limits (Scene(..., hold_limits=True): Blender's): the scale control held
     down for a minute with the scene's loop off and nothing selected leaves the drone at min_scale; without the hold
-    (Godot's, the default) it shrinks on far below it, and on a surface map (whose loops are the host's) it's never
-    held"""
+    (Godot's, the default) it shrinks on far below it, on a surface map (whose loops are the host's) the same"""
     data = json.loads((ROOT / "vectors/flight/scene_monkey_smooth.json").read_text())
     data["scene"]["control_settings"]["loop"] = False
     min_scale = data["scene"]["control_settings"]["min_scale"]
@@ -783,8 +782,10 @@ def test_drone_hold_limits():
     assert not free.hold_limits
     scale = scaled_down(free)
     assert scale < min_scale * 1e-20, f"unheld, it shrinks on: {scale}"
-    scale = scaled_down(_native.Scene(settings, rig, None, True, hold_limits=True))
+    scale = scaled_down(_native.Scene(settings, rig, None, True))
     assert scale < min_scale * 1e-20, f"a surface map's limits are the host's loops: {scale}"
+    scale = scaled_down(_native.Scene(settings, rig, None, True, hold_limits=True))
+    assert abs(scale / min_scale - 1.0) < 1e-9, f"a surface map's, held at min_scale {min_scale}: {scale}"
 
 
 def test_drone_carried():

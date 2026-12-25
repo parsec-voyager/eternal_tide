@@ -10,6 +10,10 @@ Google's Photorealistic 3D Tiles, flown on the Mac, in the Quest 3 and in Blende
   `EarthGround`: `crates/python/src/py_earth.rs`). Its Earth is a sphere map, so the tiles are moved onto a
   sphere as they load (`geo::Globe::Sphere`: the same latitude, longitude and height), and each of its viewports
   is a view with its own selection, the ground measured in the drone's. Its `tiles3d.py` draws them.
+- The loader asks for as many tiles at once as the line carries (`pace.rs`): 4 to begin with, up to 48 (24 in the
+  headset) while they come quickly, half as many when one takes over 5 s, 2 at the least. A request is given up when
+  nothing came for 20 s, not for taking long. On a line of 1 Mbit/s, tiles of 100 kB: 112 in 95 s; with 48 always at
+  once it was 1. On lines of 25 Mbit/s and more it makes no difference.
 - The Godot node `ErEarth` (`crates/godot/src/earth.rs`), with `godot/air.gdshaderinc` and `earth_sky.gdshader`;
   `main.gd` picks it for `*.earth.json` maps.
 - The tileset runs on the frame's thread (selection well under 1 ms); the loader's threads only fetch and
