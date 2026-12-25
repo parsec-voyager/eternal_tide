@@ -123,7 +123,7 @@ jobs:
           export BLENDER_USER_RESOURCES="$RUNNER_TEMP/profile"
           "$BLENDER" -b --python-exit-code 1 --python tools/checks/new_map_floor.py
 
-      - name: A map renamed, appended, duplicated, deleted, removed
+      - name: A map renamed, appended, duplicated, saved, deleted, removed
         run: |
           export BLENDER_USER_RESOURCES="$RUNNER_TEMP/profile"
           "$BLENDER" -b --python-exit-code 1 --python tools/checks/map_life.py
