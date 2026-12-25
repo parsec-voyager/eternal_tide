@@ -2191,7 +2191,7 @@ mod centers_seen {
                 foot,
             };
             let window = float(&case["window"]);
-            let found = centers(&mesh, &flat, &faces, &world, &under, foot, window, &[]).unwrap();
+            let found = centers(&mesh, &flat, &faces, &world, &under, foot, window, None).unwrap();
             let wanted = case["out"].as_array().unwrap();
             // The same faces, placed in the same order (a deep level 0 takes their tiles in it)
             assert_eq!(

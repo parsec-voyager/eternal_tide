@@ -3,7 +3,10 @@
 
 #![allow(dead_code)]
 
-use eternal_return_surface::Surface;
+use dashu::integer::IBig;
+use eternal_return_engine::chart::Chart;
+use eternal_return_engine::numbers::quotient;
+use eternal_return_surface::{Surface, world_text};
 use serde_json::{Value, json};
 
 pub type V3 = [f64; 3];
@@ -144,6 +147,102 @@ pub fn less(a: V3, b: V3) -> V3 {
 
 pub fn length(a: V3) -> f64 {
     a.iter().map(|x| x * x).sum::<f64>().sqrt()
+}
+
+/// What joins a narrow gap's two walls: a fold at their foot, a wide belly below them, or a rim all round as wide as the
+/// gap (the only one with no open edge)
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Joined {
+    Wedge,
+    Bottle,
+    Case,
+}
+
+/// A narrow gap: two walls so many cells apart `depth` levels down, flat or smooth, of quads or triangles, with a cells
+/// map's pattern or a rule's. Down there the way over the faces from one wall to the other is thousands to 2^130 times as
+/// long as the way across
+pub struct Gap {
+    pub joined: Joined,
+    pub smooth: bool,
+    pub triangles: bool,
+    pub rule: Option<&'static str>,
+    pub depth: usize,
+    pub wide: f64,
+}
+
+impl Gap {
+    /// The map with its world at (u, v) of the left wall's face or the right one's: the face and where on it that is
+    pub fn made(&self, right: bool, uv: [f64; 2]) -> (Surface, usize, [f64; 2]) {
+        let (side, triangles) = (usize::from(right), self.triangles);
+        let wide = self.wide * (-(self.depth as f64)).exp2();
+        // Inside a wall, and the same place of the other: the faces go left and right by turns
+        let (f, across) = if triangles { ([0, 2][side], [3, 1][side]) } else { (side, 1 - side) };
+        let n = IBig::ONE << self.depth;
+        let part = |x: f64| IBig::try_from((x * 1e15).round()).unwrap();
+        let [i, j] = uv.map(|x| (&n * part(x)) / part(1.0));
+        let [u, v] = [&i, &j].map(|x| quotient(x, &n));
+        // How far apart the walls are there goes up evenly with how far apart they're modeled
+        let first = self.modeled(1.0, "0 0 0 0 0");
+        let apart = |map: &Surface| {
+            let at = [f as i64, across as i64];
+            let found = map.asked(|| match &map.chart() {
+                Chart::Smooth(smooth) => Ok(smooth.evaluate(&at, &[u, v], &[v, u], &[(0, 0)], None)?.remove(0)),
+                Chart::Flat(_) => Ok(map.chart().points(&at, &[u, v], &[v, u])?.concat()),
+            });
+            let found = found.unwrap();
+            (found[0] - found[3]) * if right { 1.0 } else { -1.0 }
+        };
+        let (one, two) = (apart(&first), apart(&self.modeled(2.0, "0 0 0 0 0")));
+        let text = world_text(self.depth as i64, &first.mesh.key(f, &i, &j, &n));
+        (self.modeled((wide - (2.0 * one - two)) / (two - one), &text), f, [u, v])
+    }
+
+    fn modeled(&self, apart: f64, text: &str) -> Surface {
+        // The left wall's outline from its top down (x, z), and the right one's the same turned over
+        let bottle = self.joined == Joined::Bottle;
+        let outline: &[[f64; 2]] =
+            if bottle { &[[0.0, 1.0], [0.0, 0.0], [-1.0, -0.75]] } else { &[[0.0, 1.0], [0.0, 0.0]] };
+        let n = outline.len();
+        let wide = |z: f64| apart * if self.joined == Joined::Wedge { z } else { 1.0 };
+        let (mut points, mut faces) = (Vec::new(), Vec::new());
+        for y in [0.0, 1.0] {
+            points.extend(outline.iter().map(|[x, z]| [*x, y, *z]));
+            points.extend(outline.iter().map(|[x, z]| [wide(*z) - x, y, *z]));
+        }
+        // (point k down the outline: at y 0 or 1, of the left wall or the right one)
+        let one = |k: usize| self.joined == Joined::Wedge && k + 1 == n;
+        let at = |right: usize, y: usize, k: usize| 2 * n * y + n * if one(k) { 0 } else { right } + k;
+        for k in 0..n - 1 {
+            let quad = |right| [at(right, 0, k + 1), at(right, 1, k + 1), at(right, 1, k), at(right, 0, k)];
+            let (left, [a, b, c, d]) = (quad(0), quad(1));
+            // (each wall's faces up toward the other)
+            faces.extend([left.to_vec(), vec![a, d, c, b]]);
+        }
+        if self.joined != Joined::Wedge {
+            faces.push(vec![at(0, 0, n - 1), at(1, 0, n - 1), at(1, 1, n - 1), at(0, 1, n - 1)]);
+        }
+        if self.joined == Joined::Case {
+            faces.push(vec![at(0, 0, 0), at(0, 1, 0), at(1, 1, 0), at(1, 0, 0)]);
+            faces.push(vec![at(0, 0, 0), at(1, 0, 0), at(1, 0, 1), at(0, 0, 1)]);
+            faces.push(vec![at(0, 1, 0), at(0, 1, 1), at(1, 1, 1), at(1, 1, 0)]);
+        }
+        if self.triangles {
+            faces = faces.iter().flat_map(|f| [vec![f[0], f[1], f[2]], vec![f[0], f[2], f[3]]]).collect();
+        }
+        let chart = match (self.smooth, self.triangles) {
+            (false, _) => "bilinear",
+            (true, false) => "catmull_clark",
+            (true, true) => "loop",
+        };
+        let count = faces.len();
+        let mut data = cells(&(points, faces), chart, text, 2);
+        if let Some(rule) = self.rule {
+            data["rule"] = json!({"name": rule});
+            data["motif"] = json!({"style": "hankin54", "half_width": 0.03, "outline": 0.2});
+            data["faces"] = json!({"rhomb_kind": vec![1; count]});
+        }
+        made(data)
+    }
 }
 
 /// Numbers in 0..1, the same every run

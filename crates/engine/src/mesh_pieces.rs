@@ -6,7 +6,7 @@
 //! times M) from the point built round, so a host draws a level as instances placed by one transform, whatever the
 //! map's depth.
 
-use crate::below::{Below, Search, World, cell_place, nearest_point_exact, other_parts};
+use crate::below::{Below, Search, World, cell_place, elsewhere, nearest_point_exact};
 use crate::chart::{Bilinear, Chart, V3};
 use crate::layout::{BadLayout, Solids, lay_out};
 use crate::mesh::{Mesh, Start, Whole};
@@ -117,7 +117,8 @@ pub fn starts(
     let cell = mesh.cell_at(chart, m, &mesh.key(*f, i, j, m))?;
     let at = origin.map(|x| world.rho * x);
     let mut starts = Vec::new();
-    for (g, a, b) in other_parts(mesh, chart, search, world, at, world.rho * radius * cell * unit, *f, m)? {
+    for there in elsewhere(mesh, chart, search, world, at, world.rho * radius * cell * unit, *f)? {
+        let (g, a, b) = there.on_level(mesh, world, m)?;
         let offset = world.offset_at(chart, g, &a, &b, m)?;
         let place = [0, 1, 2].map(|c| (offset[c] - origin[c]) / unit);
         starts.push(Start { face: g, point: (a, b), place });
