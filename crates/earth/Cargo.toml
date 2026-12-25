@@ -11,12 +11,13 @@ publish = false
 # ground it measures. Apart from the engine, since only a host that streams tiles needs its HTTPS and JPEG code.
 #
 # ureq: HTTPS kept alive, a connection a thread, on rustls with its own roots (pure Rust but for ring's assembly, so it
-# builds for the Quest's Android with the NDK's compiler alone).
+# builds for the Quest's Android with the NDK's compiler alone). Kept at 3.5: from 3.6 its rustls has aws-lc in ring's
+# place, a C library that needs cmake in every build.
 # zune-jpeg: the tiles' textures (baseline JPEG), decoded on the loader's threads.
 # libc: the loader's threads' priority (out of the frame's way).
 [dependencies]
 serde_json = "1.0.154"
-ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] }
+ureq = { version = "~3.5", default-features = false, features = ["rustls", "gzip"] }
 zune-jpeg = "0.5"
 libc = "0.2"
 
