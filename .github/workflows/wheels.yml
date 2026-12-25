@@ -57,9 +57,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: windows-x64
-            runner: windows-latest
-            target: x86_64-pc-windows-msvc
           - platform: linux-x64
             runner: ubuntu-latest
             target: x86_64-unknown-linux-gnu
@@ -122,18 +119,24 @@ jobs:
           path: target/wheels/*.whl
           if-no-files-found: error
 
-  wheel-arm64:
-    # Windows on ARM: after a merge, for a release and by hand (`gh workflow run wheels.yml --ref <branch>`), not for a
-    # pull request. Of 160 runs on 24 December 2026 none failed there alone, and each took 10 minutes of a machine that
-    # another change was waiting for
-    name: windows-arm64
+  wheel-windows:
+    # Windows, on ARM too: for several finished pull requests together (group.yml), after a merge, for a release and by
+    # hand (`gh workflow run wheels.yml --ref <branch>`), not for each push to a pull request. Of 180 runs on 24 December
+    # 2026 none failed there alone, and it took 9 to 15 minutes, often the longest wait of all. That the code compiles
+    # for Windows is still tried for each (game.yml, "the game's Rust code")
+    name: ${{ matrix.platform }}
     needs: rustfmt
     if: ${{ !cancelled() && !needs.rustfmt.outputs.passed && github.event_name != 'pull_request' }}
-    runs-on: windows-11-arm
+    runs-on: ${{ matrix.runner }}
     strategy:
+      fail-fast: false
       matrix:
         include:
+          - platform: windows-x64
+            runner: windows-latest
+            target: x86_64-pc-windows-msvc
           - platform: windows-arm64
+            runner: windows-11-arm
             target: aarch64-pc-windows-msvc
     steps: *wheel
 
@@ -155,7 +158,8 @@ jobs:
       - id: passed
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
-          if git ls-remote --exit-code origin "refs/passed/$(git rev-parse 'HEAD^{tree}')"; then
+          name=$(tools/group.sh name HEAD)
+          if git ls-remote --exit-code origin "$name"; then
             echo "passed=1" >> "$GITHUB_OUTPUT"
           fi
 

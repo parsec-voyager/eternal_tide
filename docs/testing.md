@@ -720,6 +720,11 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   nothing past some 160 splits down is asked for however deep the drone is; `deep_by_corners.rs`: the floor right over
   a corner is the same 600 halvings down as 140. Points past a face's sides are to be among those a change to
   `Smooth::offsets()` is tried on.
+- 12-25 the point below was held to exact points past 32 halvings only on closed maps of one kind of face: with an open
+  edge anywhere, or quads beside triangles, there was none by a border nor by some corners of seven and eight triangles,
+  and a dive onto one stood still from there, `monkey_triangles_smooth`'s too (found by a code review) ->
+  `deep_by_borders.rs` (crates/surface). A check that rounds a place to a 2^-20th of a step sees errors of its own by an
+  open edge's corner, where a step into the face is thousands along the edge: its places are kept in full.
 - 12-25 no map had ever started exactly on its surface, where Blender's Add Drone and a plane added after it put the
   drone: the height was 0, the levels wanted a thousand deep, and Blender ran out of memory; in the game the drone's
   size and place weren't numbers -> `a_drone_on_the_surface_builds_no_more_than_one_a_hair_over_it`
