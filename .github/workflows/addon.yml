@@ -7,8 +7,9 @@
 # scene and the add-on's Add Drone, tools/checks/new_map_floor.py (Tile Selected Object's floor in place),
 # tools/checks/drone_again.py (a map after a second Add Drone), tools/checks/recorded_flight.py (recordings and undo) and
 # tools/checks/moved_over.py (the selected object moved over the drone). Then the map-making scripts:
-# tools/checks/earth_key.py (no key in an exported Earth map). Most of the repo's checks (tools/checks,
-# tools/keeping_up.sh) need recorded maps and flights kept on the author's machine; they're not here.
+# tools/checks/earth_key.py (no key in an exported Earth map), tools/checks/planet_again.py (a planet made again).
+# Most of the repo's checks (tools/checks, tools/keeping_up.sh) need recorded maps and flights kept on the author's
+# machine; they're not here.
 name: add-on
 
 # (a change to its Markdown alone checks nothing)
@@ -130,3 +131,7 @@ jobs:
         run: |
           export BLENDER_USER_RESOURCES="$RUNNER_TEMP/profile"
           "$BLENDER" -b --python-exit-code 1 --python tools/checks/earth_key.py
+
+      - name: A planet made again, or stopped halfway
+        run: |
+          "$BLENDER" -b --factory-startup --python-exit-code 1 --python tools/checks/planet_again.py
