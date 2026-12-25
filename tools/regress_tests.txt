@@ -87,6 +87,7 @@ sphere_frames_flight  | mac   | 1200 | @res=1280x720 --window --map=res://maps/s
 sphere_modes          | mac   | 900 | --window --map=res://maps/sphere_cube.sphere.json
 sphere_planet_check   | mac   | 180 | @beside --map=res://maps/sphere_cube_sierpinski_planet.sphere.json @public=no
 sphere_shader_check   | mac   | 180 | @beside @pc --map=res://maps/sphere_cube.sphere.json
+sphere_steps          | mac   | 120 | @pc @res=640x360 --window --map=res://maps/sphere_cube.sphere.json
 sphere_tiles_check    | mac   | 900 | --window --map=res://maps/sphere_cube.sphere.json
 xr_maps_1             | mac   | 400 | @beside @pc=beside @test=xr_maps @res=1280x720 --window --part=1/3
 xr_maps_2             | mac   | 400 | @beside @pc=beside @test=xr_maps @res=1280x720 --window --part=2/3
