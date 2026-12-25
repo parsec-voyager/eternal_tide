@@ -958,6 +958,11 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   frame's thread, and on a PC the search met subnormal numbers from 1e152 to 1e165, 25 times as slow (all three found
   by timing whole dives) -> `a_dive_is_drawn_with_no_long_work` and `a_search_is_as_quick_where_squares_are_tiny`
   (crates/engine/tests/mandelbrot.rs), which count the work or hold one time against another, never a clock alone.
+- 12-25 no test looked at a floor straight over a smooth map's corner of many faces deep down: its levels got coarser
+  beside the drone with every halving, and by 40 over a corner of thirteen triangles the ground was bare (found by
+  numbers taken beside the random dives) -> `a_floor_over_a_corner_of_many_faces_holds_as_much_at_any_depth`
+  (crates/surface/tests/corner_powers.rs), which holds the floor's size from both sides and its build's time against
+  one near the surface: the first try had 5 times the memory for its far levels, and floors of half a minute.
 - 12-25 no test put the cube carpet's or the round gasket's plans deep over a cut-out's own edge, and the recorded ones
   held the engine to the add-on's fault there: from 42 halvings under a corner one side lost its color (found by a code
   review), and from some 100 the whole ground was drawn in the outline's near black (found on the way) ->

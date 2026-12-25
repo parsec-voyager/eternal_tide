@@ -1060,7 +1060,7 @@ impl SubPatches {
     /// The tick's levels drawn with no builds (`wanted`: the floor's, finest first, (d, shown, coarse)): the rungs they
     /// need kept, each level as supertiles where its rung's faces' sides leave it room (else it's built as before) or
     /// cut near the foot, and the coarser levels under a bar that holds the view neither drawn nor built. `foot`: the
-    /// foot's place (map units, today's); `sight`: map units; `full`: how many tiles out a level is drawn at most;
+    /// foot's place (map units, today's); `sight`: map units; `full`: how many tiles out each level is drawn at most;
     /// `outlines`: how far from the drone a level's tiles are outlined (map units; None: nowhere); `built`: whether a
     /// level's build was drawn last tick; `serves`: whether it has one that needn't be made again.
     #[allow(clippy::too_many_arguments)]
@@ -1077,7 +1077,7 @@ impl SubPatches {
         sight: f64,
         height: f64,
         near: f64,
-        full: f64,
+        full: &dyn Fn(i64) -> f64,
         outlines: &dyn Fn(i64) -> Option<f64>,
         built: &dyn Fn(i64) -> bool,
         serves: &dyn Fn(i64) -> bool,
@@ -1145,7 +1145,7 @@ impl SubPatches {
             let whole = across >= least * tile;
             let stays = !whole && across * HOLD >= SUPER_LEAST * tile && !serves(d) && self.is_whole(d);
             if (whole || stays) && d >= j {
-                let radius = (across * stretch(d - j) + tile).min(full);
+                let radius = (across * stretch(d - j) + tile).min(full(d));
                 if whole {
                     ways.push((d, radius, true, u));
                 } else {

@@ -566,8 +566,7 @@ fn replay(file: &str, least_runs: usize, smooth: bool) -> Counted {
                     Action::Ask { d, coarse, priority, urgent, center, reach, .. } => {
                         // (what the kept levels are cut to cover is what a build reaches: settle.rs's plan, and the
                         // tick's own for the giant levels, which its plan doesn't list)
-                        let planned =
-                            sub_tick::reach(m, float(&data["settings"]["radius"]), tunables.build_slack, 0.0, d);
+                        let planned = sub_tick::reach(m, tunables.build_slack, 0.0, d);
                         assert!(
                             (planned - reach).abs() <= ROUNDING * reach,
                             "{what}: level {d} is kept out to {planned:e}, and its build reaches {reach:e}"

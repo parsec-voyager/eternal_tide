@@ -65,8 +65,8 @@ impl SubMap<'_> {
 /// (but no further than `radius` of its tiles), and how far its middle is put ahead of the drone. What the kept levels
 /// are cut to cover. (settle.rs has the plan too, for the levels drawn: this one is asked of the coarser giant levels
 /// as well, which its tick doesn't list. tests/sub_tick.rs holds the two together.)
-pub fn reach(m: &Measured, radius: f64, build_slack: f64, flown: f64, d: i64) -> f64 {
-    let tiles = radius * m.tile0 * m.shrink(d);
+pub fn reach(m: &Measured, build_slack: f64, flown: f64, d: i64) -> f64 {
+    let tiles = m.across(d);
     let window = py_min(m.sight, tiles);
     let margin = (build_slack - 1.0) * window;
     let past = py_min(margin, m.speed * flown);
@@ -153,7 +153,7 @@ impl SubFloor {
             settings.clone(),
         );
         f.collect(motion, finished, collected_at);
-        let reach = |d: i64| reach(&m, settings.radius, tunables.build_slack, flown, d);
+        let reach = |d: i64| reach(&m, tunables.build_slack, flown, d);
         // The giant levels the tint reads are kept round where the drone will be, and the edge asks for the levels it
         // looks at that aren't
         if m.drawable > 0 {

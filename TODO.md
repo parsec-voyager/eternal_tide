@@ -1338,19 +1338,6 @@ A way: hold each part's nearest face there as the drone's own is; the far-off po
 Origin: there since smooth maps have rules' tiles; found while mending the far walls' bare floors, 25 December 2026.
 Last checked: 2026-12-25, main f3f8935 and that change on it, in the cloud, in the game and the engine.
 
-### [ ] The floor's pattern too coarse straight over a smooth map's corner of many faces
-
-By a corner of more than six triangles, or four quads, a face's steps grow without end toward it, and the floor's
-levels are picked as if they didn't (`mesh.rs` `pinched()`: "left out", for the growth is slow). It adds up: over flat
-ground the finest level's tiles are 0.03 of the drone's height; a height off a corner of eight triangles they're 0.3
-heights 20 levels down, 1 at 30, and by 60 the floor has no bars at all; by thirteen, as on the smooth Darb torus, 2.7
-at 20 and 15 at 30. Only a dive steered onto the very corner sees it: a map's start may be on one.
-A way: count such corners' growth as the shrinking by corners of few faces is, a power of the way to the corner, so that
-finer levels are drawn there. More bars, so its cost is to be measured, and what it looks like shown.
-Origin: there since levels are picked by the drone's height; numbers from a try beside the random dives, 25 December
-2026 (a lead of the 24 December work by uneven corners).
-Last checked: 2026-12-25, main b560d36, in the cloud, in the engine only.
-
 ### [ ] Past 100 halvings, right by the corner of a single face on a smooth map's open edge
 
 A sheet's own corner, say. Toward it the ways along the edge and off it come together to one, so that a step off the

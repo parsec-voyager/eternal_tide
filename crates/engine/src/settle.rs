@@ -84,10 +84,10 @@ pub struct Held {
 
 /// The tick: the drone's height and point below now and when a build asked for now lands (soon), the camera then,
 /// its velocity and speed, how far it flies in a build's wait (flown, in s of velocity), the map's descent rate and
-/// the floor's wait, the sight now and climbing ahead, the levels' radius in tiles, level r's tile and bars' width
-/// under the drone, the levels drawn (finest, plain, drawable), each level's size (shrink, from `first_level` on, up to
-/// AHEAD_LEVELS past the finest) and outline reach, the fade band, the least bars' width shown, and what a coarse and a
-/// plain build cost.
+/// the floor's wait, the sight now and climbing ahead, level r's bars' width under the drone, the levels drawn (finest,
+/// plain, drawable), each level's size (shrink, from `first_level` on, up to AHEAD_LEVELS past the finest), how far its
+/// tiles reach however far the sight is (across) and its outline reach, the fade band, the least bars' width shown, and
+/// what a coarse and a plain build cost.
 #[derive(Debug, Clone)]
 pub struct Tick {
     pub height: f64,
@@ -101,14 +101,13 @@ pub struct Tick {
     pub floor_wait: f64,
     pub sight: f64,
     pub sight_ahead: f64,
-    pub radius: f64,
-    pub tile0: f64,
     pub px0: f64,
     pub finest: i64,
     pub plain: i64,
     pub drawable: i64,
     pub first_level: i64,
     pub shrink: Vec<f64>,
+    pub across: Vec<f64>,
     pub outline_within: Vec<f64>,
     pub fade: Vec<f64>,
     pub min_bar_px: f64,
@@ -306,9 +305,12 @@ impl Levels<'_> {
         self.tick.outline_within[(d - self.tick.first_level) as usize]
     }
 
+    fn across(&self, d: i64) -> f64 {
+        self.tick.across[(d - self.tick.first_level) as usize]
+    }
+
     fn window(&self, d: i64) -> f64 {
-        let t = self.tick;
-        py_min(t.sight, t.radius * t.tile0 * self.shrink(d))
+        py_min(self.tick.sight, self.across(d))
     }
 
     /// Level d's build: its middle, how far it reaches, how far its middle is past where the drone will be
@@ -318,7 +320,7 @@ impl Levels<'_> {
         let margin = (self.tunables.build_slack - 1.0) * window;
         let past = py_min(margin, t.speed * t.flown);
         let lead = t.speed * t.flown + past;
-        let reach = py_max(window + margin, py_min(t.sight_ahead, t.radius * t.tile0 * self.shrink(d)));
+        let reach = py_max(window + margin, py_min(t.sight_ahead, self.across(d)));
         let center = if lead != 0.0 { [0, 1, 2].map(|k| t.foot[k] + t.velocity[k] * (lead / t.speed)) } else { t.foot };
         (center, reach)
     }

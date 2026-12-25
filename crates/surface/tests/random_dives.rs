@@ -610,9 +610,8 @@ impl Host {
             let cells = k.powf((depth - d) as f64);
             let tile = plain.tile(&spot, cells);
             let window = scale * self.flown.levels.window(d).ok_or("a level placed and not drawn")?;
-            // (a level's tiles are measured by the whole map's: on a stretched face they may be a few times these, and by
-            // a corner of many faces many times: TODO.md, "The floor's pattern too coarse straight over a smooth map's
-            // corner of many faces")
+            // (a level's tiles are measured by the whole map's: on a stretched face they may be a few times these; and by
+            // a corner of many faces they get smaller on the way out, so that it goes less far: Measured::across())
             let reach = sight.min(self.look.radius * plain.across(&spot, cells).min(2.0 * map.rho * cells));
             let away = length(less(middle, foot));
             if away + 0.4 * reach.min(window) > window || window < 0.15 * reach {
