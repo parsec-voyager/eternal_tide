@@ -181,15 +181,27 @@ def is_drone_camera(obj):
     return obj.type == 'CAMERA' and obj.name.startswith("Drone_Camera") and obj.data.name.startswith("Drone_Camera")
 
 
-def remove_drones():
-    """Delete every earlier drone in the file, with its camera and their data"""
+def replace_drones(drone, camera):
+    """Delete every earlier drone in the file, with its camera and their data, the new ones in their place wherever the
+    file has them: in the drivers that keep a map's levels in their order and its sky and fog with the lens clip, in
+    constraints and as parents. (Deleted alone, until 25 December 2026, they left those drivers without a camera, which
+    Blender then doesn't run: the levels no longer followed the drone, and the file was saved so.)"""
     for obj in [obj for obj in bpy.data.objects if is_drone(obj) or is_drone_camera(obj)]:
-        bpy.data.objects.remove(obj, do_unlink=True)
+        new = camera if obj.type == 'CAMERA' else drone
+        if obj != new:
+            obj.data.user_remap(new.data)
+            obj.user_remap(new)
+            bpy.data.objects.remove(obj, do_unlink=True)
     # Their data, and any left over without an object
-    for mesh in [mesh for mesh in bpy.data.meshes if mesh.name.startswith(rig.MESH_NAME)]:
+    for mesh in [mesh for mesh in bpy.data.meshes if mesh.name.startswith(rig.MESH_NAME) and mesh != drone.data]:
         bpy.data.meshes.remove(mesh, do_unlink=True)
-    for camera in [camera for camera in bpy.data.cameras if camera.name.startswith("Drone_Camera")]:
-        bpy.data.cameras.remove(camera, do_unlink=True)
+    for data in [data for data in bpy.data.cameras if data.name.startswith("Drone_Camera") and data != camera.data]:
+        bpy.data.cameras.remove(data, do_unlink=True)
+    # (the names they're found by, taken until now)
+    drone.name, drone.data.name = "Drone", rig.MESH_NAME
+    camera.name = camera.data.name = "Drone_Camera"
+    # The last flight's are gone too
+    flight.drone_obj = flight.drone_camera = None
 
 
 class ER_OT_AddToScene(bpy.types.Operator):
@@ -203,12 +215,11 @@ class ER_OT_AddToScene(bpy.types.Operator):
         # The HUD's render objects, remade below
         hud_render.remove(scene)
 
-        remove_drones()
-
         drone_rig = scene.drone_rig
         drone = rig.build_drone(scene)
-        drone_rig.drone = drone
-        drone_rig.camera = rig.build_camera(scene, drone, scene.control_settings.default_clip_start)
+        camera = rig.build_camera(scene, drone, scene.control_settings.default_clip_start)
+        replace_drones(drone, camera)
+        drone_rig.drone, drone_rig.camera = drone, camera
         if scene.camera is None:
             scene.camera = drone_rig.camera
 
