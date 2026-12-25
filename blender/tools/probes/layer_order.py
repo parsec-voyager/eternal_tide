@@ -36,11 +36,12 @@ def frame(t, number, m, scene):
     package = m.__name__.rpartition(".")[0]
     surface = importlib.import_module(package + ".surface")
     ss = importlib.import_module(package + ".surface_substitution")
+    map_objects = importlib.import_module(package + ".map_objects")
     obj = next((o for o in scene.objects if surface.is_surface(o)), None)
     if obj is None:
         return
-    layers = [o for o in obj.children if o.type == 'MESH' and not o.hide_get() and len(o.data.polygons)
-              and (o.get(ss.LEVEL_KEY) == obj.name or o.get(surface.FLOOR_KEY) == obj.name)]
+    layers = [o for kind in (map_objects.FLOOR, map_objects.DESIGN) for o in map_objects.children(obj, kind)
+              if not o.hide_get() and len(o.data.polygons)]
     if len(layers) < 2:
         return
     layers.sort(key=lambda o: float(o.get("sub_push", 0.0)))
@@ -93,7 +94,7 @@ def frame(t, number, m, scene):
     share = faults.sum() / max(hit_rays, 1)
     if faults.max() > WHO_SHARE * max(hit_rays, 1):
         o = layers[int(np.argmax(faults))]
-        drawn = ss._drawn.get(obj.name)
+        drawn = ss._drawn.get(obj.session_uid)
         d = next((d for d, (level_obj, _shown) in drawn.levels.items() if level_obj is o), None) if drawn else None
         print(f"ORDER WHO f{number} {o.name}: {'the floor' if d is None else f'level {d}'}, at depth "
               f"{surface.depth(obj[surface.STATE])}", flush=True)

@@ -48,8 +48,8 @@ def objects_of(maps, parts, ss):
     """The objects that draw the maps' levels: (its kind, its level) by each one's name"""
     found = {}
     for obj in maps:
-        drawn = ss._drawn.get(obj.name)
-        frames = parts._drawn.get(obj.name)
+        drawn = ss._drawn.get(obj.session_uid)
+        frames = parts._drawn.get(obj.session_uid)
         for kind, levels in (("floor", {d: entry[0] for d, entry in drawn.levels.items()} if drawn else {}),
                              ("frames", frames.levels if frames else {}), ("giant", frames.giants if frames else {})):
             found.update({o.name: (kind, d) for d, o in levels.items() if o is not None})

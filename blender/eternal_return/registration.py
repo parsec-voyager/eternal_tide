@@ -12,12 +12,12 @@ from . import hud
 from . import hud_draw
 from . import hud_render
 from . import mandelbrot
+from . import map_objects
 from . import operators
 from . import panels
 from . import physics
 from . import solid_sky
 from . import sphere
-from . import surface
 from . import tile_object
 
 # Every settings group by the scene attribute it's kept under
@@ -43,7 +43,7 @@ CLASSES = (
 
 # The add-on's own modules with draw handlers, load handlers or properties of their own, registered after the settings
 # they read; solid_sky before the floors' draw handlers (mandelbrot, sphere), so they draw over its fog layers.
-MODULES = (solid_sky, mandelbrot, sphere, surface, hud_draw, design, bridge)
+MODULES = (solid_sky, mandelbrot, sphere, map_objects, hud_draw, design, bridge)
 
 
 def register():
