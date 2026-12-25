@@ -36,14 +36,16 @@ use eternal_return_engine::near;
 use eternal_return_engine::numbers::{Element, Q5, quotient};
 use eternal_return_engine::rule::{Rule, Tile};
 use eternal_return_engine::settle::Tunables;
-use eternal_return_engine::smooth::{Smooth, Stop};
+use eternal_return_engine::smooth::{Giver, Need, Smooth, Stop};
 use eternal_return_engine::sub_floor::Drawing;
 use eternal_return_engine::sub_pieces::{self, Labels};
 use eternal_return_engine::supply::Supplier;
 use eternal_return_engine::tick::Pinched;
 use serde_json::Value;
+use std::cell::Cell;
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 /// A build still waiting is handed in again round its new middle only once that has moved this share of its reach,
 /// else it's rated again where it waits (for a map exported before it was)
@@ -253,20 +255,29 @@ fn bars(value: &Value) -> Result<Vec<OwnedBars>, String> {
     Ok(out)
 }
 
-/// What a thread's questions of a smooth chart cost it since it last looked (Surface::asked()): the questions asked
-/// again for want of a tree's node, and the time spent waiting for the supplier's lock and in its gives (s). Each
+/// What a thread's questions of a smooth chart cost it since it last looked (Surface::asked()): how many times they
+/// lacked something of its trees, and the time spent waiting for the supplier's lock and in its gives (s). Each
 /// thread its own, so the frame's thread sees what it paid itself, not the builds' threads.
 #[derive(Clone, Copy, Default)]
 pub struct AskedTally {
-    pub retries: u64,
+    pub gives: u64,
     pub waited: f64,
     pub given: f64,
 }
 
-const NONE_ASKED: AskedTally = AskedTally { retries: 0, waited: 0.0, given: 0.0 };
+/// How a thread's question of a smooth chart is given what it lacks: with what's likely to be asked for next or not
+/// (Surface::asked()), and the time it's left off at, if it's to be, and the gives it has at least
+/// (Surface::asked_within())
+#[derive(Clone, Copy)]
+struct Asking {
+    ahead: bool,
+    until: Option<Instant>,
+    least: usize,
+}
 
 thread_local! {
-    static ASKED: std::cell::Cell<AskedTally> = const { std::cell::Cell::new(NONE_ASKED) };
+    static ASKED: Cell<AskedTally> = const { Cell::new(AskedTally { gives: 0, waited: 0.0, given: 0.0 }) };
+    static ASKING: Cell<Option<Asking>> = const { Cell::new(None) };
 }
 
 /// This thread's tally since it last looked, started again
@@ -293,11 +304,61 @@ const PLACES_KEPT: usize = 2048;
 
 const PLACES_UNASKED: u64 = 64;
 
-/// A smooth map's chart and its supplier (eternal_return_engine::supply): the chart's trees ask for their nodes as
-/// points are asked of them, and the supplier works them out from the mesh, one giver at a time
+/// What works out a smooth map's chart's trees from the mesh (eternal_return_engine::supply) as points are asked of the
+/// chart, for one question at a time
+#[derive(Debug)]
+struct Gives(Mutex<Supplier>);
+
+impl Gives {
+    fn supplier(&self) -> MutexGuard<'_, Supplier> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+impl Giver for Gives {
+    fn give(&self, chart: &Smooth, need: Need) -> Result<(), Stop> {
+        // (whoever asks outside Surface::asked() gives for itself)
+        let Some(mut asking) = ASKING.get() else { return Err(Stop::Need(need)) };
+        if asking.least == 0 && asking.until.is_some_and(|until| Instant::now() > until) {
+            return Err(Stop::Need(need));
+        }
+        asking.least = asking.least.saturating_sub(1);
+        ASKING.set(Some(asking));
+        let began = Instant::now();
+        let mut supplier = self.supplier();
+        let mut locked = began.elapsed().as_secs_f64();
+        let mut ahead = if asking.ahead {
+            supplier.give_ahead_from(chart, &need)?
+        } else {
+            supplier.give(chart, &need)?;
+            None
+        };
+        drop(supplier);
+        // (what's ahead of an exact node given a split at a time, the supplier let go between them: a question of
+        // the frame's waited 37 ms behind a give ahead held whole, the headset's soak of 20 December 2026)
+        if let Some(ahead) = ahead.as_mut() {
+            loop {
+                let asked = Instant::now();
+                let mut supplier = self.supplier();
+                locked += asked.elapsed().as_secs_f64();
+                if !supplier.give_ahead_step(chart, ahead) {
+                    break;
+                }
+            }
+        }
+        let mut tally = ASKED.get();
+        tally.gives += 1;
+        tally.waited += locked;
+        tally.given += began.elapsed().as_secs_f64() - locked;
+        ASKED.set(tally);
+        Ok(())
+    }
+}
+
+/// A smooth map's chart, and what gives its trees what they lack
 pub struct SmoothChart {
     pub chart: Smooth,
-    supplier: Mutex<Supplier>,
+    gives: Arc<Gives>,
 }
 
 impl SmoothChart {
@@ -307,11 +368,13 @@ impl SmoothChart {
         let mut chart = supplier.chart().map_err(|e| format!("the smooth chart: {e:?}"))?;
         // (nearest points near extraordinary corners searched the robust way)
         chart.vertex_fix = true;
-        Ok(SmoothChart { chart, supplier: Mutex::new(supplier) })
+        let gives = Arc::new(Gives(Mutex::new(supplier)));
+        chart.giver = Some(gives.clone());
+        Ok(SmoothChart { chart, gives })
     }
 
-    pub(crate) fn supplier(&self) -> std::sync::MutexGuard<'_, Supplier> {
-        self.supplier.lock().unwrap_or_else(|e| e.into_inner())
+    pub(crate) fn supplier(&self) -> MutexGuard<'_, Supplier> {
+        self.gives.supplier()
     }
 
     /// Each face's corners' points on the surface, a vertex's worked out once, exactly, and rounded
@@ -333,44 +396,22 @@ impl SmoothChart {
         Ok(out)
     }
 
-    /// A question of the chart asked until it's answered ([`Surface::asked`])
-    pub(crate) fn asked<T>(&self, ahead: bool, mut ask: impl FnMut() -> Result<T, Stop>) -> Result<T, Stop> {
-        loop {
-            let need = match ask() {
-                Err(Stop::Need(need)) => need,
-                other => return other,
-            };
-            let began = std::time::Instant::now();
-            let mut supplier = self.supplier();
-            let mut locked = began.elapsed().as_secs_f64();
-            let mut ahead = if ahead {
-                supplier.give_ahead_from(&self.chart, &need)?
-            } else {
-                supplier.give(&self.chart, &need)?;
-                None
-            };
-            drop(supplier);
-            // (what's ahead of an exact node given a split at a time, the supplier let go between them: a question of
-            // the frame's waited 37 ms behind a give ahead held whole, the headset's soak of 20 December 2026)
-            if let Some(ahead) = ahead.as_mut() {
-                loop {
-                    let asked = std::time::Instant::now();
-                    let mut supplier = self.supplier();
-                    locked += asked.elapsed().as_secs_f64();
-                    if !supplier.give_ahead_step(&self.chart, ahead) {
-                        break;
-                    }
-                }
-            }
-            ASKED.with(|a| {
-                let mut tally = a.get();
-                tally.retries += 1;
-                tally.waited += locked;
-                tally.given += began.elapsed().as_secs_f64() - locked;
-                a.set(tally);
-            });
+    /// A question of the chart asked, its trees given what it lacks as it comes to it ([`Surface::asked`])
+    pub(crate) fn asked<T>(&self, ahead: bool, ask: impl FnOnce() -> Result<T, Stop>) -> Result<T, Stop> {
+        asking(Asking { ahead, until: None, least: 0 }, ask)
+    }
+}
+
+/// A question asked, this thread's gives made so until it's answered (then as they were: one question may ask another)
+fn asking<T>(how: Asking, ask: impl FnOnce() -> T) -> T {
+    struct Before(Option<Asking>);
+    impl Drop for Before {
+        fn drop(&mut self) {
+            ASKING.set(self.0);
         }
     }
+    let _before = Before(ASKING.replace(Some(how)));
+    ask()
 }
 
 /// The builds' tunables a map's constants hold (the engine's settle::Tunables, in its order), which a sphere map's
@@ -616,42 +657,45 @@ impl Surface {
         Surface { frame: std::thread::current().id(), ..self }
     }
 
-    /// A question of the chart asked until it's answered: what a smooth chart's trees lack (Stop::Need) given by the
-    /// supplier, and the question asked again (a flat map's chart never asks). On a builder's thread with what
-    /// they'll ask for next (Supplier::give_ahead(): the question starts over at each need, and given one need at a
-    /// time, a build started over thousands of times); on the frame's thread a need at a time (asked_apart()), as a
-    /// give ahead there held the frame up to 40 ms (the headset's soaks of 20 December 2026: 39 to 40 ms twice in
-    /// 19 minutes, a few of 6 to 9 ms, 20 to 25 ms in each one's first second)
-    pub fn asked<T>(&self, ask: impl FnMut() -> Result<T, Stop>) -> Result<T, Stop> {
-        self.asked_by(std::thread::current().id() != self.frame, ask)
+    /// A question of the chart asked: what a smooth chart's trees lack is worked out by the supplier as it comes to it (a
+    /// flat map's chart lacks nothing). On a builder's thread with what's likely to be asked for next
+    /// (Supplier::give_ahead()), the frame's own questions too; on the frame's thread no more than it asks for
+    /// (asked_apart()), as a give ahead there held the frame up to 40 ms (the headset's soaks of 20 December 2026: 39 to
+    /// 40 ms twice in 19 minutes, a few of 6 to 9 ms, 20 to 25 ms in each one's first second)
+    pub fn asked<T>(&self, ask: impl FnOnce() -> Result<T, Stop>) -> Result<T, Stop> {
+        self.asked_by(self.ahead(), None, ask)
     }
 
-    /// asked(), a need at a time (Supplier::give(): no more than what was asked for each time the supplier is
-    /// locked): the frame's own questions, and a thread that asks ahead of the frame (the chart's warmer)
-    pub fn asked_apart<T>(&self, ask: impl FnMut() -> Result<T, Stop>) -> Result<T, Stop> {
-        self.asked_by(false, ask)
+    /// asked(), given no more than it asks for each time the supplier is locked (Supplier::give()): the frame's own
+    /// questions, and a thread that asks ahead of the frame (the chart's warmer)
+    pub fn asked_apart<T>(&self, ask: impl FnOnce() -> Result<T, Stop>) -> Result<T, Stop> {
+        self.asked_by(false, None, ask)
     }
 
-    /// asked(), left off (None) once it has gone on for most seconds and lacks something still: what it was given stays
-    /// given, so asked again a frame later it goes on from there
-    pub fn asked_within<T>(&self, most: f64, mut ask: impl FnMut() -> Result<T, Stop>) -> Result<Option<T>, Stop> {
-        let began = std::time::Instant::now();
-        let mut asks = 0;
-        self.asked(|| {
-            asks += 1;
-            // (once at least, however long the lock before it was waited for)
-            if asks > 2 && began.elapsed().as_secs_f64() > most { Ok(None) } else { ask().map(Some) }
-        })
-    }
-
-    fn asked_by<T>(&self, ahead: bool, mut ask: impl FnMut() -> Result<T, Stop>) -> Result<T, Stop> {
-        match &self.smooth {
-            Some(smooth) => smooth.asked(ahead, ask),
-            None => match ask() {
-                Err(Stop::Need(_)) => Err(Stop::Bad("a flat chart asked for a tree".into())),
-                other => other,
-            },
+    /// asked(), left off (None) where it lacks something once it has gone on for most seconds: what it was given stays
+    /// given, so asked again a frame later it comes further
+    pub fn asked_within<T>(&self, most: f64, ask: impl FnOnce() -> Result<T, Stop>) -> Result<Option<T>, Stop> {
+        // (a time past what the clock holds is no time at all)
+        let until = Duration::try_from_secs_f64(most).ok().and_then(|most| Instant::now().checked_add(most));
+        match self.asked_by(self.ahead(), until, ask) {
+            Err(Stop::Need(_)) => Ok(None),
+            other => other.map(Some),
         }
+    }
+
+    /// Whether this thread's questions are given what's likely to be asked for next: any but the frame's
+    fn ahead(&self) -> bool {
+        std::thread::current().id() != self.frame
+    }
+
+    fn asked_by<T>(
+        &self,
+        ahead: bool,
+        until: Option<Instant>,
+        ask: impl FnOnce() -> Result<T, Stop>,
+    ) -> Result<T, Stop> {
+        // (left off after two gives at least, however long the supplier was waited for)
+        asking(Asking { ahead, until, least: 2 }, ask)
     }
 
     /// A smooth map's float trees given whole, before anything asks the chart a question, as the add-on's chart has

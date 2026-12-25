@@ -1165,6 +1165,7 @@ mod smooth_chart {
     use dashu::rational::RBig;
     use eternal_return_engine::numbers::Q5;
     use eternal_return_engine::smooth::{Kind, Need, Number, Patch, Sides, Smooth, Stop};
+    use eternal_return_engine::weights::Weights;
     use serde_json::Value;
 
     fn fraction(value: &Value) -> RBig {
@@ -1210,9 +1211,6 @@ mod smooth_chart {
                     ))
                 };
                 chart.set_node(*face, path, leaf, corner).unwrap();
-            }
-            Need::Nodes(nodes) => {
-                return nodes.iter().all(|(face, path)| give_exact(chart, case, &Need::Node(*face, path.clone())));
             }
             Need::Corner(face, path, corner) => {
                 let Some(found) = exact["corners"].as_array().unwrap().iter().find(|c| {
@@ -1456,12 +1454,13 @@ mod smooth_chart {
                     for entry in ints(&found[1]).chunks_exact(3) {
                         matrix[entry[0] as usize * columns + entry[1] as usize] = weights[entry[2] as usize];
                     }
-                    chart.set_child(*shape, *child, Some((to, matrix.into()))).unwrap();
+                    chart.set_child(*shape, *child, Some((to, Weights::from_full(columns, &matrix).into()))).unwrap();
                 }
             }
             Need::Limits(shape) => {
                 let Some(limits) = case["limits"].get(shape.to_string()) else { return false };
-                chart.set_limits(*shape, floats(limits)).unwrap();
+                let columns = case["shapes"][*shape]["n"].as_u64().unwrap() as usize;
+                chart.set_limits(*shape, Weights::from_full(columns, &floats(limits))).unwrap();
             }
             // (the exact trees': give_exact())
             _ => return false,

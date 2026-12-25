@@ -13,18 +13,36 @@
 use crate::chart::V3;
 use crate::mesh::shrink_by;
 use crate::smooth::{Kind, Need, OffCorners, Patch, Sides, Smooth, Stop};
-use crate::subdivide::{LocalMesh, SchemePatch, Shape, ShapeKey, catmull_clark_patch, loop_patch};
+use crate::subdivide::{
+    LocalMesh, SchemePatch, Shape, ShapeKey, canonical, catmull_clark_patch, faces_within, loop_patch,
+};
+use crate::weights::Weights;
 use dashu::integer::IBig;
 use dashu::rational::RBig;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-/// A node of a face's exact tree: the faces round it as a mesh of their own, and its face there
-type Node = (LocalMesh<IBig>, usize);
-/// A node's split: the finer mesh, and each face's children there
-type Split = (LocalMesh<IBig>, Vec<[Option<usize>; 4]>);
+/// Where a node of the faces' exact trees is kept: by its face and its path from the face's root; or, straight down
+/// toward a crowded vertex ([`CROWDED`]), by the vertex and how many splits down, one node for all the vertex's faces
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+enum Place {
+    Face(usize, Vec<u8>),
+    Vertex(usize, usize),
+}
 
+/// A node of the exact trees: the faces round it as a mesh of their own
+#[derive(Debug)]
+struct Node {
+    mesh: LocalMesh<IBig>,
+    /// Which face of the mesh is each of the mesh's faces' own piece there, by the face and its corner at the crowded
+    /// vertex (corner 0 where the node is a face's own)
+    pieces: HashMap<(usize, u8), usize>,
+    /// The mesh split, once anything under the node was asked for: the finer mesh, and each face's children there
+    split: Option<(LocalMesh<IBig>, Vec<[Option<usize>; 4]>)>,
+}
+
+#[derive(Debug)]
 pub struct Supplier {
     /// How many sides the mesh's faces have (4 or 3; 0: some of each), the chart's order (its schemes' most) and the
     /// schemes' patches
@@ -42,28 +60,66 @@ pub struct Supplier {
     ints: Vec<Vec<IBig>>,
     /// Each face's regular patch's control points (None: an irregular face)
     pub controls: Vec<Option<Vec<usize>>>,
-    nodes: HashMap<(usize, Vec<u8>), Node>,
-    splits: HashMap<(usize, Vec<u8>), Split>,
-    /// The nodes and splits kept before the last time there were too many (Supplier::turn()): what's found here goes
-    /// back among today's, the rest goes at the next turn
-    old_nodes: HashMap<(usize, Vec<u8>), Node>,
-    old_splits: HashMap<(usize, Vec<u8>), Split>,
+    nodes: HashMap<Place, Node>,
+    /// The nodes kept before the last time there were too many (Supplier::turn()): what's found here goes back among
+    /// today's, the rest goes at the next turn
+    old_nodes: HashMap<Place, Node>,
     /// How many nodes are kept before a turn (EXACT_NODES_KEPT)
     exact_kept: usize,
     /// The shapes given to the chart, as it numbers them, each with its children once worked out
     shapes: Vec<Shape>,
     shape_ids: HashMap<ShapeKey, usize>,
-    /// (each child's matrix row after row, the one the chart is given: it was copied for the chart, and kept here
-    /// row by row as well, some 150 MB of the smooth Darb torus's 300 by its 5,101 shapes, 20 December 2026)
     children: HashMap<usize, Children>,
 }
 
-/// A shape's children: each one's shape and its matrix, row after row (None where it can't be worked out)
-type Children = Vec<Option<(ShapeKey, Arc<Vec<f64>>)>>;
+/// A vertex of more faces than this is a crowded one: the nodes of its faces' exact trees straight down toward it are one
+/// for all of them, three rings of faces round it. Each face its own, they were as many times the same work as it has
+/// faces, each time over all of them: the middle of a round cap of 256 sides had a mesh of 256 faces round it worked out
+/// 256 times a level. By a vertex of few faces the third ring costs more than that saves, where not all are asked for.
+const CROWDED: usize = 8;
+
+/// What's said of a piece that can't be worked out
+fn cannot(f: usize, path: &[u8]) -> Stop {
+    Stop::Bad(format!("face {f}: a child down {path:?} can't be worked out from its rings"))
+}
+
+impl Node {
+    /// A node of a mesh: which of the finer mesh's faces each is, and the faces' own pieces among those
+    fn new(mesh: LocalMesh<IBig>, order: &[usize], own: Vec<((usize, u8), usize)>) -> Node {
+        // (the order is least first)
+        let pieces = own.into_iter().map(|(key, t)| (key, order.binary_search(&t).expect("a face within its rings")));
+        Node { mesh, pieces: pieces.collect(), split: None }
+    }
+
+    fn split(&mut self) -> &(LocalMesh<IBig>, Vec<[Option<usize>; 4]>) {
+        self.split.get_or_insert_with(|| self.mesh.subdivide())
+    }
+
+    /// The node of a child of one of its pieces; None if it can't be worked out here
+    fn child(&mut self, piece: (usize, u8), child: u8) -> Option<Node> {
+        let t = self.pieces[&piece];
+        let (finer, children) = self.split();
+        let own = children[t][child as usize]?;
+        let (mesh, order) = finer.within(&[own], 2);
+        Some(Node::new(mesh, &order, vec![((piece.0, 0), own)]))
+    }
+
+    /// The node a split further toward its crowded vertex
+    fn toward_vertex(&mut self) -> Option<Node> {
+        self.split();
+        let (finer, children) = self.split.as_ref()?;
+        let child = |(key, t): (&(usize, u8), &usize)| Some((*key, children[*t][key.1 as usize]?));
+        let own: Vec<_> = self.pieces.iter().map(child).collect::<Option<_>>()?;
+        let (mesh, order) = finer.within(&own.iter().map(|(_, t)| *t).collect::<Vec<_>>(), 2);
+        Some(Node::new(mesh, &order, own))
+    }
+}
+
+/// A shape's children: each one's shape and its matrix, the one the chart is given (None where it can't be worked out)
+type Children = Vec<Option<(ShapeKey, Arc<Weights>)>>;
 
 fn children_of(shape: &Shape) -> Children {
-    let flat = |rows: Vec<Vec<f64>>| Arc::new(rows.into_iter().flatten().collect());
-    shape.children().into_iter().map(|c| c.map(|(key, rows)| (key, flat(rows)))).collect()
+    shape.children().into_iter().map(|c| c.map(|(key, matrix)| (key, Arc::new(matrix)))).collect()
 }
 
 /// How many threads work out a level's shapes side by side at most ([`Supplier::give_shapes`]): the headset's
@@ -177,16 +233,14 @@ impl Supplier {
             ints,
             controls: Vec::new(),
             nodes: HashMap::new(),
-            splits: HashMap::new(),
             old_nodes: HashMap::new(),
-            old_splits: HashMap::new(),
             exact_kept: EXACT_NODES_KEPT,
             shapes: Vec::new(),
             shape_ids: HashMap::new(),
             children: HashMap::new(),
         };
         // Each face's control points, from the whole mesh as one local mesh (every vertex's ring whole)
-        let whole = supplier.local(&(0..supplier.loops.len()).collect::<Vec<_>>(), true);
+        let whole = supplier.local(&(0..supplier.loops.len()).collect::<Vec<_>>());
         supplier.controls = (0..supplier.loops.len()).map(|f| whole.control(f)).collect();
         Ok(supplier)
     }
@@ -205,7 +259,7 @@ impl Supplier {
     }
 
     /// Faces of the mesh as a local mesh of whole numbers over 2^E
-    fn local(&self, faces: &[usize], _exact: bool) -> LocalMesh<IBig> {
+    fn local(&self, faces: &[usize]) -> LocalMesh<IBig> {
         let loops: Vec<Vec<usize>> = faces.iter().map(|f| self.loops[*f].clone()).collect();
         let used: BTreeSet<usize> = loops.iter().flatten().copied().collect();
         LocalMesh::new(
@@ -218,20 +272,9 @@ impl Supplier {
         )
     }
 
-    /// The faces within two rings of face f, in order, and f's place among them
-    fn rings(&self, f: usize) -> (Vec<usize>, usize) {
-        let mut keep: BTreeSet<usize> = BTreeSet::from([f]);
-        for _ in 0..2 {
-            let more: Vec<usize> = keep
-                .iter()
-                .flat_map(|h| self.loops[*h].iter())
-                .flat_map(|x| self.faces_of[*x].iter().copied())
-                .collect();
-            keep.extend(more);
-        }
-        let order: Vec<usize> = keep.into_iter().collect();
-        let at = order.iter().position(|g| *g == f).unwrap_or(0);
-        (order, at)
+    /// The faces within two rings of these, in order
+    fn rings(&self, faces: &[usize]) -> Vec<usize> {
+        faces_within(faces, 2, &self.loops, |x| &self.faces_of[x])
     }
 
     /// A shape's number, as the chart is given it (the first time: its vertices and control points)
@@ -257,9 +300,11 @@ impl Supplier {
         &self.shapes
     }
 
-    /// The faces round face f, two rings of them, as a shape: the shape, and its vertices (the mesh's) in its order
-    pub(crate) fn shape_round(&self, f: usize) -> Result<(Shape, Vec<usize>), Stop> {
-        let (order, at) = self.rings(f);
+    /// The faces round face f, two rings of them, as a shape: its key, its vertices (the mesh's) in its order, and
+    /// whether each of the face's corners is a regular one for its scheme
+    pub(crate) fn shape_round(&self, f: usize) -> Result<(ShapeKey, Vec<usize>, Vec<bool>), Stop> {
+        let order = self.rings(&[f]);
+        let at = order.iter().position(|g| *g == f).unwrap_or(0);
         let loops: Vec<Vec<usize>> = order.iter().map(|g| self.loops[*g].clone()).collect();
         let used: BTreeSet<usize> = loops.iter().flatten().copied().collect();
         let mesh: LocalMesh<f64> = LocalMesh::new(
@@ -270,27 +315,27 @@ impl Supplier {
             IBig::ONE,
             self.boundary.iter().copied().filter(|e| used.contains(&e.0) && used.contains(&e.1)).collect(),
         );
-        Shape::of(&mesh, at).ok_or_else(|| Stop::Bad(format!("face {f}: its faces aren't joined by their edges")))
+        let regular = self.loops[f].iter().map(|x| mesh.corner_regular(*x, self.loops[f].len())).collect();
+        let (key, vertices) = canonical(&mesh, at)
+            .ok_or_else(|| Stop::Bad(format!("face {f}: its faces aren't joined by their edges")))?;
+        Ok((key, vertices, regular))
     }
 
     /// Face f's float tree's root: its shape's number, its points in the shape's order, and whether each of the
     /// face's corners is a regular one for its scheme
     pub fn root(&mut self, f: usize, chart: Option<&Smooth>) -> Result<(usize, Vec<V3>, Vec<bool>), Stop> {
-        let (shape, vertices) = self.shape_round(f)?;
-        let unit = shape.unit();
-        let sides = self.loops[f].len();
-        let regular = (0..sides).map(|corner| unit.corner_regular(corner, sides)).collect();
+        let (key, vertices, regular) = self.shape_round(f)?;
         let points = vertices.iter().map(|x| self.positions[*x]).collect();
-        Ok((self.shape_number(shape.key, chart)?, points, regular))
+        Ok((self.shape_number(key, chart)?, points, regular))
     }
 
-    /// A shape's child: its shape's number and its matrix (row after row), or None if it can't be worked out
+    /// A shape's child: its shape's number and its matrix, or None if it can't be worked out
     pub fn child(
         &mut self,
         shape: usize,
         child: usize,
         chart: Option<&Smooth>,
-    ) -> Result<Option<(usize, Arc<Vec<f64>>)>, Stop> {
+    ) -> Result<Option<(usize, Arc<Weights>)>, Stop> {
         if !self.children.contains_key(&shape) {
             let of = self.shapes.get(shape).ok_or_else(|| Stop::Bad("a shape the supplier hasn't".into()))?;
             self.children.insert(shape, children_of(of));
@@ -299,16 +344,9 @@ impl Supplier {
         Ok(Some((self.shape_number(key, chart)?, matrix)))
     }
 
-    /// A shape's corners' limit masks, row after row
-    pub fn limits(&self, shape: usize) -> Result<Vec<f64>, Stop> {
-        Ok(self
-            .shapes
-            .get(shape)
-            .ok_or_else(|| Stop::Bad("a shape the supplier hasn't".into()))?
-            .limits()
-            .into_iter()
-            .flatten()
-            .collect())
+    /// A shape's corners' limit masks
+    pub fn limits(&self, shape: usize) -> Result<Weights, Stop> {
+        Ok(self.shapes.get(shape).ok_or_else(|| Stop::Bad("a shape the supplier hasn't".into()))?.limits())
     }
 
     /// A regular patch's coefficients from its control points (whole numbers over scale): the denominator, and the
@@ -348,44 +386,88 @@ impl Supplier {
         self.patch_ints(self.loops[f].len(), &points, &(IBig::ONE << self.e))
     }
 
-    /// The node of irregular face f's exact tree down path: the faces round it as a mesh, and its face there. Worked
-    /// out from the nearest one kept above it, a level at a time (in a loop: a call a level ran out of its thread's
-    /// stack some thousand levels down, by a corner of the smooth Darb torus whose nodes above had been let go)
-    fn node(&mut self, f: usize, path: &[u8]) -> Result<&Node, Stop> {
-        let mut kept = path.len();
+    /// Where the node so many levels down irregular face f's path is kept, and which corner of the face it goes toward
+    /// there (0 for a node of the face's own). The first of a path to somewhere beside a crowded vertex are the vertex's
+    /// too, as long as it goes straight there; the root is in any case.
+    fn place(&self, f: usize, path: &[u8], level: usize) -> (Place, u8) {
+        let face = &self.loops[f];
+        let crowded = |corner: &usize| self.valence[face[*corner]] > CROWDED;
+        let first = path.first().map(|corner| *corner as usize).filter(|corner| *corner < face.len());
+        let most = || (0..face.len()).filter(crowded).max_by_key(|corner| self.valence[face[*corner]]);
+        match first.filter(crowded).or_else(most) {
+            Some(corner) if path[..level].iter().all(|child| *child as usize == corner) => {
+                (Place::Vertex(face[corner], level), corner as u8)
+            }
+            _ => (Place::Face(f, path[..level].to_vec()), 0),
+        }
+    }
+
+    /// The node down irregular face f's path made, if it isn't kept. Worked out from the nearest one kept above it, a
+    /// level at a time (in a loop: a call a level ran out of its thread's stack some thousand levels down, by a corner of
+    /// the smooth Darb torus whose nodes above had been let go)
+    fn reach(&mut self, f: usize, path: &[u8], level: usize) -> Result<(), Stop> {
+        let mut kept = level;
         loop {
-            let key = (f, path[..kept].to_vec());
-            if self.nodes.contains_key(&key) {
+            let (place, _) = self.place(f, path, kept);
+            if self.nodes.contains_key(&place) {
                 break;
             }
-            if let Some(node) = self.old_nodes.remove(&key) {
-                self.nodes.insert(key, node);
+            if let Some(node) = self.old_nodes.remove(&place) {
+                self.nodes.insert(place, node);
                 break;
             }
             if kept == 0 {
-                let (order, at) = self.rings(f);
-                self.nodes.insert(key, (self.local(&order, true), at));
+                let node = self.root_node(&place, f);
+                self.nodes.insert(place, node);
                 break;
             }
             kept -= 1;
         }
-        for (level, last) in path.iter().enumerate().skip(kept) {
-            let above = (f, path[..level].to_vec());
-            let (mesh, t) = &self.nodes[&above];
-            // The parent's split, kept for its other children
-            if !self.splits.contains_key(&above) {
-                let split = self.old_splits.remove(&above).unwrap_or_else(|| mesh.subdivide());
-                self.splits.insert(above.clone(), split);
-            }
-            let (finer, children) = &self.splits[&above];
-            let child = children[*t].get(*last as usize).copied().flatten().ok_or_else(|| {
-                let path = &path[..=level];
-                Stop::Bad(format!("face {f}: a child down {path:?} can't be worked out from its rings"))
-            })?;
-            let found = finer.around(child, 2);
-            self.nodes.insert((f, path[..=level].to_vec()), found);
+        for level in kept..level {
+            let ((above, corner), (here, _)) = (self.place(f, path, level), self.place(f, path, level + 1));
+            let node = self.nodes.get_mut(&above).expect("the node above, kept or just made");
+            let found = match here {
+                Place::Vertex(..) => node.toward_vertex(),
+                Place::Face(..) => node.child((f, corner), path[level]),
+            };
+            let found = found.ok_or_else(|| cannot(f, &path[..=level]))?;
+            self.nodes.insert(here, found);
         }
-        Ok(&self.nodes[&(f, path.to_vec())])
+        Ok(())
+    }
+
+    /// The node at irregular face f's root: the faces within two rings of it, or of a crowded vertex's
+    fn root_node(&self, place: &Place, f: usize) -> Node {
+        let own = match place {
+            Place::Face(..) => vec![((f, 0), f)],
+            Place::Vertex(v, _) => {
+                let faces = self.faces_of[*v].iter();
+                let corners = |g: &usize| {
+                    let g = *g;
+                    (0..self.loops[g].len()).filter(move |k| self.loops[g][*k] == *v).map(move |k| ((g, k as u8), g))
+                };
+                faces.flat_map(corners).collect()
+            }
+        };
+        let order = self.rings(&own.iter().map(|(_, g)| *g).collect::<Vec<_>>());
+        Node::new(self.local(&order), &order, own)
+    }
+
+    /// The piece down irregular face f's path, as a face of a mesh with its rings round it: the root's own, else that of
+    /// the split above it
+    fn piece(&mut self, f: usize, path: &[u8]) -> Result<(&LocalMesh<IBig>, usize), Stop> {
+        let level = path.len().saturating_sub(1);
+        self.reach(f, path, level)?;
+        let (place, corner) = self.place(f, path, level);
+        let node = self.nodes.get_mut(&place).expect("the node, just reached");
+        let piece = node.pieces[&(f, corner)];
+        match path.last() {
+            None => Ok((&node.mesh, piece)),
+            Some(child) => {
+                let (finer, children) = node.split();
+                Ok((finer, children[piece][*child as usize].ok_or_else(|| cannot(f, path))?))
+            }
+        }
     }
 
     /// What's at the node down face f's path: a regular piece's patch (its denominator and whole numbers), or a
@@ -400,10 +482,11 @@ impl Supplier {
         let sides = self.loops[f].len();
         let regular = if sides == 4 { 4 } else { 6 };
         self.turn();
-        let (mesh, t) = self.node(f, path)?.clone();
+        let (mesh, t) = self.piece(f, path)?;
         if let Some(control) = mesh.control(t) {
-            let points: Vec<&Vec<IBig>> = control.iter().map(|x| &mesh.points[x]).collect();
-            return Ok((Some(self.patch_ints(sides, &points, &mesh.scale)?), None));
+            let points: Vec<Vec<IBig>> = control.iter().map(|x| mesh.points[x].clone()).collect();
+            let scale = mesh.scale.clone();
+            return Ok((Some(self.patch_ints(sides, &points.iter().collect::<Vec<_>>(), &scale)?), None));
         }
         if border {
             return Ok((None, None));
@@ -419,8 +502,8 @@ impl Supplier {
     /// The limit point of corner k of the node down face f's path, exactly
     pub fn corner(&mut self, f: usize, path: &[u8], k: usize) -> Result<[RBig; 3], Stop> {
         self.turn();
-        let (mesh, t) = self.node(f, path)?;
-        let x = *mesh.loops[*t].get(k).ok_or_else(|| Stop::Bad("a corner a face hasn't".into()))?;
+        let (mesh, t) = self.piece(f, path)?;
+        let x = *mesh.loops[t].get(k).ok_or_else(|| Stop::Bad("a corner a face hasn't".into()))?;
         Ok(three(mesh.limit(x)))
     }
 
@@ -433,7 +516,6 @@ impl Supplier {
     fn turn(&mut self) {
         if self.nodes.len() > self.exact_kept {
             self.old_nodes = std::mem::take(&mut self.nodes);
-            self.old_splits = std::mem::take(&mut self.splits);
         }
     }
 
@@ -457,9 +539,6 @@ impl Supplier {
                 let (leaf, corner) = self.at_node(*f, path)?;
                 chart.set_node(*f, path, leaf, corner)
             }
-            Need::Nodes(nodes) => {
-                nodes.iter().try_for_each(|(f, path)| self.give(chart, &Need::Node(*f, path.clone())))
-            }
             Need::Corner(f, path, k) => {
                 let point = self.corner(*f, path, *k)?;
                 chart.set_corner(*f, path, *k, point)
@@ -467,10 +546,8 @@ impl Supplier {
         }
     }
 
-    /// What the chart's trees asked for, given with what they will ask for next ([`Supplier::give`] gives only what
-    /// was asked). A call that stops at a need is made again from its start, so each need costs the call's work up to
-    /// it once more: a level's build on a cold chart asks for some 7,000 nodes of its float trees one at a time, and
-    /// went over the same tiles 7,000 times (half a minute, then more for the next level). Given ahead:
+    /// What the chart's trees asked for, given with what they will likely ask for next ([`Supplier::give`] gives only
+    /// what was asked): on a builder's thread, so that the frame's own questions find it there. Given ahead:
     ///
     /// - a float tree's root: every irregular face's float tree, all at once ([`Supplier::give_floats`]): what the
     ///   add-on's chart has once it has sampled its faces for the search's polynomials, which a host's chart is given
@@ -493,7 +570,7 @@ impl Supplier {
                 self.give(chart, need)?;
                 self.give_shapes(chart, vec![*shape])
             }
-            Need::Node(..) | Need::Nodes(..) => {
+            Need::Node(..) => {
                 if let Some(mut ahead) = self.give_ahead_from(chart, need)? {
                     while self.give_ahead_step(chart, &mut ahead) {}
                 }
@@ -517,12 +594,6 @@ impl Supplier {
                     deepest: (2 * path.len()).max(path.len() + AHEAD_LEAST),
                     splits: vec![(*f, path.clone())],
                 }))
-            }
-            Need::Nodes(nodes) => {
-                self.give(chart, need)?;
-                let longest = nodes.iter().map(|(_, path)| path.len()).max().unwrap_or(0);
-                Ok((!self.border())
-                    .then(|| Ahead { deepest: (2 * longest).max(longest + AHEAD_LEAST), splits: nodes.clone() }))
             }
             _ => self.give_ahead(chart, need).map(|_| None),
         }
@@ -639,7 +710,7 @@ pub struct Ahead {
 /// are let go (Supplier::turn()): some 30 MB of them, each with its split. A flight asks for new ones nearly every
 /// time (the chart keeps its answers, and asks for those further down): 7,736 in 300 s of the headset's soak of 20
 /// December 2026 replayed on the Mac, 500 a time for every 500 asked.
-const EXACT_NODES_KEPT: usize = 1024;
+const EXACT_NODES_KEPT: usize = 512;
 /// How many levels of a face's exact tree are given ahead of the node a walk asked for, at least
 const AHEAD_LEAST: usize = 4;
 /// How many levels of shapes below the roots' are given ahead at most: past the deepest a float walk goes (60)
@@ -833,12 +904,87 @@ mod tests {
             let got =
                 (few.at_node(*f, path).unwrap(), few.corner(*f, path, 0).unwrap(), few.corner(*f, path, 2).unwrap());
             assert_eq!(got, want, "face {f} down {path:?}");
-            most = most.max(few.nodes.len() + few.old_nodes.len()).max(few.splits.len() + few.old_splits.len());
+            most = most.max(few.nodes.len() + few.old_nodes.len());
         }
         // (a call adds at most its path's nodes past the kept ones, one a level and the root)
-        assert!(most <= 2 * (64 + 25), "{most} nodes or splits kept");
+        assert!(most <= 2 * (64 + 25), "{most} nodes kept");
         assert!(all.nodes.len() > 4 * 64, "the cube's chains ({}) are too few to turn the trees over", all.nodes.len());
         eprintln!("exact nodes: all {}, kept at most {most} of them", all.nodes.len());
+    }
+
+    /// Every piece of the exact trees' first levels is the whole mesh's, split as often: its patch, or its corner's limit
+    /// point, as fractions. Two points with 12 quads each, two with 12 triangles, and one with 9 of each: crowded
+    /// vertices, whose nodes are one a level for all their faces, and beside them corners of three and of four.
+    #[test]
+    fn exact_nodes_by_crowded_vertices_are_the_whole_meshs() {
+        const LEVELS: usize = 3;
+        // (a ring of 2 n points between them, up and down by turns under the quads, flat under the triangles)
+        let body = |n: usize, quads: [bool; 2]| {
+            let turn = |k: usize| (std::f64::consts::PI * k as f64 / n as f64).sin_cos();
+            let height =
+                |k: usize| if quads == [true; 2] { 0.4 * (-1.0f64).powi(k as i32) } else { 0.1 * (k % 3) as f64 };
+            let mut positions = vec![[0.0, 0.1, 1.5], [0.0, 0.0, -1.5]];
+            positions.extend((0..2 * n).map(|k| [turn(k).1, turn(k).0, height(k)]));
+            let at = |k: usize| 2 + k % (2 * n);
+            let mut loops = Vec::new();
+            for (point, quads) in quads.into_iter().enumerate() {
+                for k in 0..if quads { n } else { 2 * n } {
+                    // (the lower ones a step on, the other way round)
+                    let mut ring = if quads { vec![2 * k, 2 * k + 1, 2 * k + 2] } else { vec![k, k + 1] };
+                    if point == 1 {
+                        ring = ring.into_iter().rev().map(|k| k + 1).collect();
+                    }
+                    loops.push([point].into_iter().chain(ring.into_iter().map(at)).collect::<Vec<_>>());
+                }
+            }
+            (positions, loops)
+        };
+        for (n, quads) in [(12, [true, true]), (6, [false, false]), (9, [true, false])] {
+            let (positions, loops) = body(n, quads);
+            let mut supplier = Supplier::new(positions, loops).unwrap();
+            let mut whole = supplier.local(&(0..supplier.loops.len()).collect::<Vec<_>>());
+            let irregular = (0..supplier.loops.len()).filter(|f| supplier.controls[*f].is_none());
+            let mut pieces: Vec<_> = irregular.map(|f| (f, Vec::new(), f)).collect();
+            let (mut leaves, mut points) = (0, 0);
+            for level in 0..=LEVELS {
+                let (finer, children) = whole.subdivide();
+                let mut under = Vec::new();
+                for (f, path, t) in &pieces {
+                    let sides = supplier.loops[*f].len();
+                    let (leaf, corner) = supplier.at_node(*f, path).unwrap();
+                    let want = whole.control(*t).map(|control| {
+                        let points: Vec<_> = control.iter().map(|x| &whole.points[x]).collect();
+                        supplier.patch_ints(sides, &points, &whole.scale).unwrap()
+                    });
+                    let fractions =
+                        |(d, c): (IBig, Vec<IBig>)| c.into_iter().map(move |c| RBig::from(c) / RBig::from(d.clone()));
+                    let said = format!("{n} {quads:?}: face {f} down {path:?}");
+                    assert_eq!(leaf.is_some(), want.is_some(), "{said}");
+                    if let (Some(leaf), Some(want)) = (leaf, want) {
+                        assert!(fractions(leaf).eq(fractions(want)), "{said}: its patch");
+                        leaves += 1;
+                        continue;
+                    }
+                    for k in 0..sides {
+                        let want = three(whole.limit(whole.loops[*t][k]));
+                        assert_eq!(supplier.corner(*f, path, k).unwrap(), want, "{said}: its corner {k}");
+                        assert!(corner.as_ref().is_none_or(|(of, point)| *of != k || *point == want), "{said}");
+                        points += 1;
+                    }
+                    under.extend((0..4).map(|c| {
+                        let down = path.iter().copied().chain([c as u8]).collect();
+                        (*f, down, children[*t][c].unwrap())
+                    }));
+                }
+                if level < LEVELS {
+                    (whole, pieces) = (finer, under);
+                }
+            }
+            // (one a level for each of the two)
+            let crowded = supplier.nodes.keys().filter(|place| matches!(place, Place::Vertex(..))).count();
+            assert_eq!(crowded, 2 * LEVELS, "{n} {quads:?}: the crowded vertices' nodes");
+            assert!(leaves > 100 && points > 50, "{n} {quads:?}: {leaves} leaves, {points} corners");
+        }
     }
 
     /// A node asked for a long way under the nearest one kept is worked out in a loop, not a call a level (a corner's

@@ -698,6 +698,9 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-25 no two copies of the game had been open at once on one settings' file: each saved all of them as it had found
   them, and so undid what had been changed in the other (found by a code review) -> `profile_two.gd` opens a second copy
   between two changes of its own.
+- 12-25 a spectator had never stopped reading for as long as the cable's stream takes to fill, a minute or so: the
+  pilot's game stood still till it read again (found by a code review) -> `link_stalled.gd` sends 20 MB to one that
+  reads nothing.
 - 12-24 `xr_shape_sky.gd` held every view to the display's rate at its start: the headset had the app at 90 Hz for its
   first half second, so four views at 72 were told slow (most likely: the rate it read was never said) -> it's read at
   each view, and said.
@@ -748,6 +751,10 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   answered no control, in no map, without a word -> `follow_nobody.gd`.
 - 12-25 a download was only flown by the autopilot, on a new profile: neither of those two showed -> `flown_by_hand.gd`, in
   the exported app too (`tools/game_release.sh`).
+- 12-25 no smooth map had been made with more than some hundred faces, or with a face of more than a few dozen sides:
+  Blender's Tile Selected Object froze for 17 s on a cylinder of 128 sides, and for minutes past 20,000 faces (found by a
+  code review) -> `round_and_dense_smooth_maps_take_seconds` (crates/surface/tests/flown.rs), a limit ten times what they
+  take.
 - 12-25 a flight that crashed or hung after its PASS was a pass, a test's name spelt wrong was dropped without a word, a
   soak was judged by the log of the one before, and two runs side by side said nothing of tests that crashed or were gone
   in the later one -> the runners go by how a flight ends too, tried by `tools/regress_verdicts.sh` before GitHub flies
@@ -756,6 +763,9 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   still, and not a word of why; Esc only hid the mouse then -> `cant_fly.gd`. The exporters wrote such maps as well: a
   tree the engine refuses, a scene with no camera -> `copies_problem()` asked first (test_engine.py's
   `test_copies_map`), blender/tools/copies_check.py and ci_register.py.
+- 12-25 no tree had been flown through whose copies lie in each other: with three branches at 0.75 the game stood still in
+  the crown, its memory filling (found by a code review) -> `a_crown_of_copies_in_each_other_is_flown_through`
+  (crates/engine/tests/copies.rs), all a frame asks at each place of a way through.
 - 12-25 every picture was taken with the ground under the drone in view: with the lens clip pushed out past it, the map's
   own surface went on under the ground's near edge, and past 2^34 cells to a smooth face lay up to 210 units off
   the ground, seen through the part that's cut -> `ground_near_edge.gd` (where the surface ends, against where the view
