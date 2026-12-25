@@ -54,7 +54,7 @@ bug counts as fixed, the test gaps) are in [the game's](../../docs/testing.md); 
 - **Which views the HUD is in, or Add Drone:** `tools/checks/hud_view.py`, and for Add Drone on a map that has a drone
   `tools/checks/drone_again.py` (a few seconds each; in the CI too).
 - **How a flight starts and ends, Record, or anything undo touches while flying:** `tools/checks/recorded_flight.py`
-  (3 s; in the CI too).
+  (4 s; in the CI too).
 - **Auto scale or the zoom control:** `tools/checks/zoom_release.py` (about a minute).
 - **Tile Selected Object, or how a floor and its levels are placed:** `tools/checks/new_map_floor.py` (10 s; in the CI
   too).

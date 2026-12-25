@@ -117,7 +117,7 @@ jobs:
           export BLENDER_USER_RESOURCES="$RUNNER_TEMP/profile"
           "$BLENDER" -b --python-exit-code 1 --python tools/checks/drone_again.py
 
-      - name: A recorded flight, undone, redone and undone in flight
+      - name: A recorded flight, past the timeline's end, undone and redone
         run: |
           export BLENDER_USER_RESOURCES="$RUNNER_TEMP/profile"
           "$BLENDER" -b --python-exit-code 1 --python tools/checks/recorded_flight.py
