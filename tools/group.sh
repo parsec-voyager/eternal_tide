@@ -33,7 +33,9 @@ api() { gh api "repos/$repo/$1" "${@:2}"; }
 # In the checkout it's run in: each pull request's changes as one commit, its message `<title> (#<number>)` and the
 # commit it was at
 join() {
-  local number head title
+  local number head title said
+  # (git asks for a name before it merges, too, and GitHub's machine has none)
+  local -x GIT_AUTHOR_NAME=group GIT_AUTHOR_EMAIL=group@localhost GIT_COMMITTER_NAME=group GIT_COMMITTER_EMAIL=group@localhost
   for number in "$@"; do
     IFS=$'\t' read -r head title < <(api "pulls/$number" -q 'if .state == "open" and (.draft | not) then [.head.sha, .title] | @tsv else empty end') ||
       { echo "#$number isn't open, or is a draft"; return 1; }
@@ -43,14 +45,18 @@ join() {
       echo "#$number ($title) changes a workflow: it can't be in a group, its own run tries it"
       return 1
     fi
-    if ! git merge -q --squash "$head" > /dev/null 2>&1; then
-      echo "#$number ($title) has a conflict with main or with those before it, in:"
-      git diff --name-only --diff-filter=U | sed 's/^/  /'
+    if ! said=$(git merge -q --squash "$head" 2>&1); then
+      if [ -n "$(git diff --name-only --diff-filter=U)" ]; then
+        echo "#$number ($title) has a conflict with main or with those before it, in:"
+        git diff --name-only --diff-filter=U | sed 's/^/  /'
+      else
+        echo "#$number ($title) can't be joined: $said"
+      fi
       git reset -q --merge
       return 1
     fi
     if git diff --cached --quiet; then echo "#$number changes nothing here: is it in already?"; return 1; fi
-    git -c user.name=group -c user.email=group@localhost commit -q --no-verify -m "$title (#$number)" -m "at $head"
+    git commit -q --no-verify -m "$title (#$number)" -m "at $head"
     echo "#$number at ${head:0:7}: $title"
   done
 }
