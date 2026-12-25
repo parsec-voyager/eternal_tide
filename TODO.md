@@ -1442,14 +1442,14 @@ Each frame's work that needn't be, the headset first (to measure before and afte
   uniform only when it changed: the sphere's and the Mandelbrot's.)
 - The giants' levels walked three times a tick, 2,000 and more deep down (`frames/giants.rs`).
 
-- A sphere map at every auto resolution step draws one frame at full resolution (`sphere/passes.rs`'s `run()`). Mended on
-  a branch, 22 December, waiting for a look in the headset. (That branch's other half, the headset's HUD and Engine
-  Stats put together only when they're drawn, is in since 25 December: `xr_screen.gd`.)
 - The headset's figures for what's done of these (22 December: the sphere, planet, Earth, fractal, scene and
   Mandelbrot maps, the controllers' list; timed in a cloud container alone, the pictures the same): the frame's CPU
   before and after on `sphere_ico_sierpinski_planet` and `sierpinski`.
-- The Earth, left: each arriving tile's pixels copied once on the frame's thread, into Godot's own array
-  (`earth.rs`'s `make()`), and its corners and triangles once more for the ground (`tileset.rs`'s `take_tile()`).
+- The Earth's tiles, measured 25 December and left as they are: one as heavy as a photo of the ground (700 made-up ones
+  of 1,217 corners and 350 KB of pixels, in a cloud container) takes 0.37 ms of the frame's thread, most of it Godot's
+  own uploads. Its pixels' copy into Godot's array (`earth.rs`'s `make()`) is 0.085 of that, 0.1 ms a frame at 100
+  tiles a second, and its corners' and triangles' copy for the ground (`tileset.rs`'s `take_tile()`) 0.008. An array
+  of Godot's made on another thread would save the first, which the Rust binding isn't made for: not worth it.
 
 Left from the levels' depth pushes (the stencil orders them now), each a look to compare first:
 - The built bars are still cut shorter on a bent face to stand within the push's room, and rebuilt as the drone
