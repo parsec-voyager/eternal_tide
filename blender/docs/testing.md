@@ -300,6 +300,8 @@ What the Blender harness missed, and the plug (one line each, from October to De
 - 12-25 the harness and the checks flew flights that start well and are landed: an error in a frame froze the drone
   without a word, and a start that failed left half a flight behind, no recording replaying after it (found by a code
   review) -> `tools/checks/flight_life.py`.
+- 12-25 every object ever selected for a flight was in view: with one disabled in viewports (the Outliner's monitor) no
+  flight started, or it stopped (found by a code review) -> `tools/checks/flight_life.py`.
 - 12-25 `target_moves` measured the drone against where its object had been a frame before, as the core does: the object
   was drawn over the drone in every frame of its move -> `tools/checks/moved_over.py`, against the frame as it's drawn.
 - 12-25 `export_scene.py` was only ever run on scenes of plain, selectable meshes: an unselectable object was solid but
