@@ -53,7 +53,7 @@ pub const SUN_INNER: f64 = 0.39;
 pub const COARSE: f64 = 16.0;
 /// The finest level drawn: its star outline at least this many pixels wide where the floor is finest.
 pub const FINEST_PIXELS: f64 = 0.3;
-/// The most levels a pixel walks.
+/// The most levels a pixel walks. Where more have an edge in the view, those it needs are kept ([`Motif::needed`]).
 pub const MAX_LEVELS: usize = 48;
 /// Levels up to 2^FINE_LEVELS times the finest drawn are drawn with the pixel's place in its cell in plain float32,
 /// good to 6e-8 cells, far below a footprint at the finest's scale: only coarser levels need every line placed exactly.
@@ -514,8 +514,13 @@ pub trait Motif<W> {
     /// The color under every level, sRGB.
     fn base() -> Color;
 
-    /// What the shader is given of a level at the folded anchor.
-    fn level_data(world: &W, level: usize) -> Option<Self::Level>;
+    /// Whether a level can be drawn on another's smaller cells ([`Motif::level_data`]'s `drawn`): one whose edges are
+    /// lines without a width of their own, which look the same by the view on cells of any size far bigger than it.
+    const RESIZES: bool = false;
+
+    /// What the shader is given of a level at the folded anchor. `drawn`: the level whose cells it's drawn on, itself or,
+    /// if the motif [resizes](Motif::RESIZES), a finer one with cells far bigger than the view.
+    fn level_data(world: &W, level: usize, drawn: usize) -> Option<Self::Level>;
 
     /// The same measured from the domain's corner.
     fn corner_level_data(level: usize) -> Option<Self::Level>;
@@ -535,6 +540,14 @@ pub trait Motif<W> {
     /// How many times (mod 2) the folded anchor is cut out at the levels from the first to `level`: what the shader's
     /// count of a pixel's cut-outs starts from below a level that covers the view.
     fn cuts(world: &W, level: usize) -> Option<u8>;
+
+    /// Of the levels from the first to the last here, whose cells are all [`COARSE`] times the view's extent or more,
+    /// those the view needs drawn, finest first, and the finest that covers it with one color, if one does. Asked where
+    /// more levels than a pixel walks ([`MAX_LEVELS`]) have an edge in the view. None: the motif's levels don't stack up
+    /// so (or an extent that is no number, or past a float's range), and the coarsest are left out.
+    fn needed(_world: &W, _levels: [usize; 2], _extent: f64) -> Option<(Vec<usize>, Option<usize>)> {
+        None
+    }
 }
 
 impl Motif<World> for CubeStars {
@@ -556,7 +569,7 @@ impl Motif<World> for CubeStars {
         palette().floor
     }
 
-    fn level_data(world: &World, level: usize) -> Option<StarLevel> {
+    fn level_data(world: &World, level: usize, _drawn: usize) -> Option<StarLevel> {
         Some(level_data(world, level))
     }
 
@@ -599,8 +612,11 @@ impl Motif<World> for Carpet {
         Carpet::BASE
     }
 
-    fn level_data(world: &World, level: usize) -> Option<CarpetLevel> {
-        Carpet::level_data(world.n, &world.folded[1], &world.folded[2], i64::try_from(level).ok()?)
+    const RESIZES: bool = true;
+
+    fn level_data(world: &World, level: usize, drawn: usize) -> Option<CarpetLevel> {
+        let [level, drawn] = [i64::try_from(level).ok()?, i64::try_from(drawn).ok()?];
+        Carpet::level_data(world.n, &world.folded[1], &world.folded[2], level, drawn)
     }
 
     fn corner_level_data(level: usize) -> Option<CarpetLevel> {
@@ -619,6 +635,13 @@ impl Motif<World> for Carpet {
 
     fn cuts(world: &World, level: usize) -> Option<u8> {
         Carpet::cuts(world.n, &world.folded[1], &world.folded[2], i64::try_from(level).ok()?)
+    }
+
+    fn needed(world: &World, levels: [usize; 2], extent: f64) -> Option<(Vec<usize>, Option<usize>)> {
+        let reach = view_bucket(extent)?.log2().round() as i64;
+        let levels = levels.map(|level| level as i64);
+        let (needed, covering) = Carpet::needed(world.n, &world.folded[1], &world.folded[2], levels, reach)?;
+        Some((needed.into_iter().map(|level| level as usize).collect(), covering.map(|level| level as usize)))
     }
 }
 
@@ -684,6 +707,10 @@ pub struct Plan<M: Motif<World> = CubeStars> {
     pub on_planet: bool,
     /// The levels drawn, coarse to fine.
     pub levels: Vec<usize>,
+    /// The level whose cells are the biggest drawn: a coarser one's edges by the view are drawn as they'd be on cells of
+    /// this size (0: every level on its own). Deeper than some 90 levels below an edge its own level's steps a pixel are
+    /// under the least the shader's float32s tell apart.
+    pub biggest: usize,
     pub data: Vec<M::Level>,
     pub corner_data: Vec<M::Level>,
 }
@@ -703,6 +730,78 @@ pub(crate) fn planet_start<W, M: Motif<W>>(
     let first = first_level.max(planet::handoff_level(first_level, level_shift, unit_angle, planet)?);
     let offset = if first > first_level { M::cuts(world, usize::try_from(first - 1).ok()?)? % 2 } else { 0 };
     Some((first, offset))
+}
+
+/// What a plan of either layout draws ([`levels_drawn`]): the levels, coarse to fine, the color under them (the motif's
+/// base, or a covering level's) with the count of cut-outs it starts from, and whether a level covers the view.
+pub(crate) struct Under {
+    pub levels: Vec<usize>,
+    pub base: Color,
+    pub base_cuts: i64,
+    pub covered: bool,
+    /// The level whose cells are the biggest drawn ([`Plan::biggest`]).
+    pub biggest: usize,
+}
+
+/// The levels drawn pixel by pixel, of those from the first to the finest: walked up from the finest until one covers
+/// the view (offsets up to `extent` from the folded anchor), those without an edge in it left out. `cell`: a level's
+/// cells, in units; `offset`: the cut-outs above a planet's handoff, not counted. None where the add-on raises.
+pub(crate) fn levels_drawn<W, M: Motif<W>>(
+    world: &W,
+    cell: impl Fn(usize) -> RBig,
+    [first, finest]: [i64; 2],
+    extent: f64,
+    offset: u8,
+) -> Option<Under> {
+    let (mut levels, mut covering, mut coarse) = (Vec::new(), None, None);
+    let covers = dyadic(COARSE) * float_rational(extent)?;
+    let mut level = finest;
+    while level >= first {
+        let l = level as usize;
+        if cell(l) >= covers {
+            coarse.get_or_insert((levels.len(), l));
+            match M::uniform(world, l, extent, offset)? {
+                Uniform::Mixed => levels.push(l),
+                Uniform::Uncut => {}
+                Uniform::Color(color) => {
+                    covering = Some((l, color));
+                    break;
+                }
+            }
+        } else {
+            levels.push(l);
+        }
+        if levels.len() >= MAX_LEVELS {
+            // As many as a pixel walks: by an edge every finer level has it too, and what's on its other side may be the
+            // coarsest one's color
+            if let Some((fine, l)) = coarse
+                && let Some((needed, covers)) = M::needed(world, [first as usize, l], extent)
+                && fine + needed.len() <= MAX_LEVELS
+            {
+                levels.truncate(fine);
+                levels.extend(needed);
+                // (its color is the anchor's: an edge just out of the view may have it Mixed over the whole)
+                if let Some(l) = covers
+                    && let Uniform::Color(color) = M::uniform(world, l, 0.0, offset)?
+                {
+                    covering = Some((l, color));
+                }
+            }
+            break;
+        }
+        level -= 1;
+    }
+    levels.reverse();
+    let (base, base_cuts) = match covering {
+        Some((l, color)) => (color, (i64::from(M::cuts(world, l)?) - i64::from(offset)).rem_euclid(2)),
+        None => (M::base(), 0),
+    };
+    // (no finer than the finest level whose cells are far bigger than the view, or there's none to draw a level on)
+    let biggest = match coarse {
+        Some((_, l)) if M::RESIZES => l.min((finest - MAX_LEVELS as i64).max(0) as usize),
+        _ => 0,
+    };
+    Some(Under { levels, base, base_cuts, covered: covering.is_some(), biggest })
 }
 
 impl Plan<CubeStars> {
@@ -815,34 +914,11 @@ impl<M: Motif<World>> Plan<M> {
         let fine_from = finest - FINE_LEVELS;
         // Over a planet, from the handoff, the cut-outs above it not counted
         let (first, offset) = planet_start::<World, M>(world, LEVEL_SHIFT, UNIT_ANGLE, planet)?;
-        // Coarse to fine: walk up from the finest until a level covers the view
-        let (mut base, mut base_cuts, mut per_pixel, mut on_planet) = (M::base(), 0i64, Vec::new(), planet.is_some());
-        let covers = dyadic(COARSE) * float_rational(extent)?;
-        let mut level = finest;
-        while level >= first {
-            let l = level as usize;
-            if world.cell(l) >= covers {
-                match M::uniform(world, l, extent, offset)? {
-                    Uniform::Mixed => per_pixel.push(l),
-                    Uniform::Uncut => {}
-                    Uniform::Color(color) => {
-                        base = color;
-                        base_cuts = (i64::from(M::cuts(world, l)?) - i64::from(offset)).rem_euclid(2);
-                        on_planet = false;
-                        break;
-                    }
-                }
-            } else {
-                per_pixel.push(l);
-            }
-            if per_pixel.len() >= MAX_LEVELS {
-                break;
-            }
-            level -= 1;
-        }
-        per_pixel.reverse();
-        let data = per_pixel.iter().map(|l| M::level_data(world, *l)).collect::<Option<Vec<_>>>()?;
-        let corner_data = per_pixel.iter().map(|l| M::corner_level_data(*l)).collect::<Option<Vec<_>>>()?;
+        let Under { levels, base, base_cuts, covered, biggest } =
+            levels_drawn::<World, M>(world, |level| world.cell(level), [first, finest], extent, offset)?;
+        let on_planet = planet.is_some() && !covered;
+        let data = levels.iter().map(|l| M::level_data(world, *l, biggest.max(*l))).collect::<Option<Vec<_>>>()?;
+        let corner_data = levels.iter().map(|l| M::corner_level_data(*l)).collect::<Option<Vec<_>>>()?;
         Some(Plan {
             n: world.n,
             rho: world.rho,
@@ -860,7 +936,8 @@ impl<M: Motif<World>> Plan<M> {
             base,
             base_cuts,
             on_planet,
-            levels: per_pixel,
+            levels,
+            biggest,
             data,
             corner_data,
         })
@@ -977,7 +1054,7 @@ pub fn level_buffer<M: Motif<World>>(plan: &Plan<M>) -> Option<Vec<[f32; 4]>> {
     let mut out = Vec::with_capacity(plan.levels.len() * LEVEL_ROWS);
     for (level, data) in plan.levels.iter().zip(&plan.data) {
         let kappa = |reference: &Reference| {
-            let k = ldexp(1.0, reference.e_delta + *level as i64);
+            let k = ldexp(1.0, reference.e_delta + plan.biggest.max(*level) as i64);
             k.is_finite().then_some(CHART_SIGN as f64 * k)
         };
         let rows = M::level_rows(data, kappa(anchor)?, kappa(corner)?, *level as i64 >= plan.fine_from);
