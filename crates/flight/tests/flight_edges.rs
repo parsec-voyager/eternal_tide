@@ -1,9 +1,10 @@
 //! The flight around the core at its edges (the review of 19 December 2026): a spectator's blend across a loop, a
 //! centered one-way control's key, the Camera control over a long frame, the host's clip start under a scaled
-//! camera, a scaling config's value of the wrong kind, a spectator of a selection its pilot's Auto Deselect let go.
+//! camera, a scaling config's value of the wrong kind, a spectator of a selection its pilot's Auto Deselect let go;
+//! and the camera made to fit where the drone is.
 
 use eternal_return_core::features::Target;
-use eternal_return_flight::drone::{Drone, blend_states, state_frame};
+use eternal_return_flight::drone::{CLIP_CORNER, Drone, blend_states, state_frame};
 use eternal_return_flight::scene::{Live, Selection, configs};
 use serde_json::{Value, json};
 
@@ -161,4 +162,29 @@ fn a_spectator_lets_go_as_its_pilots_auto_deselect_did() {
     followed.follow(&mut spectator, &json!({"selected": "ball"}));
     followed.follow(&mut spectator, &json!({"selected": null}));
     assert_eq!((followed.on, auto_scale(&spectator)), (false, true));
+}
+
+#[test]
+fn a_camera_is_made_to_fit_its_place_and_the_drone_isnt() {
+    // Over a surface its clip start's corners would cut, the camera is drawn as much smaller as that takes: the near
+    // plane short of the surface however near that is, the eyes (view_scale()) and the view's end nearer with it, the
+    // drone's size its own; made longer by hand, the lens cuts by as much as it did; far enough off, or with nothing near, all of it is its own size
+    let live = live();
+    let mut drone = Drone::new(live.flight.as_ref().ok(), [0.0, 0.0, 10.0], 2.0);
+    let (start, end, view, size) = (drone.shown_clip().0, drone.shown_clip().1, drone.view_scale(), drone.pose.scale);
+    let close = drone.close() * size;
+    for share in [0.5, 0.05, 1e-6, 1e-200] {
+        drone.fit_camera(Some(share * close));
+        let (s, e) = drone.shown_clip();
+        assert!((s * CLIP_CORNER / (share * close) - 1.0).abs() < 1e-12, "{share}: {s}");
+        assert!((drone.view_scale() / (share * view) - 1.0).abs() < 1e-12 && drone.pose.scale == size);
+        assert!((e / (share * end) - 1.0).abs() < 1e-12, "{share}: {e}, not that of {end}");
+    }
+    for near in [Some(1.001 * close), Some(0.0), Some(-1.0), Some(f64::NAN), None] {
+        drone.fit_camera(near);
+        assert!(drone.shown_clip() == (start, end) && drone.view_scale() == view, "{near:?}");
+    }
+    drone.features.clip_start *= 3.0;
+    drone.fit_camera(Some(0.5 * close));
+    assert!((drone.shown_clip().0 / (1.5 * start) - 1.0).abs() < 1e-12, "pushed out: {:?}", drone.shown_clip());
 }

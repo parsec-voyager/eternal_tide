@@ -24,6 +24,9 @@ it, as long as loops stay seamless. The maps are flown live, so frame rate alway
 - **Nothing vanishes when flown into.** A piece stays drawn when the camera is close to it or inside it: seeing a
   solid's inside walls (or the near plane cutting it open) is right. Things go only past the clip end, into fog, or
   by the fine levels' sinking with distance. No view backface culling (it also hides the HUD).
+- **The drone is a point where it bumps into things** (the user's, 25 December): however big it's been made, it goes
+  through any gap and stops only at what it flies into, with nothing beside its way pushing it. The camera is drawn as
+  small as its place takes instead (`Drone::fit_camera()`), so no wall is cut open.
 - **Every motif can be reached from every other by scale.** With finer levels drawn on top, a dive shows the finest
   level covering the point, so every motif (black too) must be part of every level's drawing with some area, not
   only a background left over.

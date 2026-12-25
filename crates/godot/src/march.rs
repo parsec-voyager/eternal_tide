@@ -227,8 +227,7 @@ impl INode3D for ErMarch {
         if !std::mem::take(&mut self.drawn) {
             self.look();
         }
-        let shown = self.drone.shown();
-        self.closest = self.seen.as_ref().and_then(|seen| nearest(seen, shown.position, self.finest()));
+        self.measure_shown();
     }
 }
 
