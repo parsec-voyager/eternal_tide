@@ -5,9 +5,9 @@
 # (tools/ci_register.py), the design of maps made of copies of themselves checked (tools/copies_check.py), and flown:
 # tools/selection_check.py (Select Nearest, auto scale's Max Distance) on a scene it builds from Blender's startup
 # scene and the add-on's Add Drone, tools/checks/new_map_floor.py (Tile Selected Object's floor in place),
-# tools/checks/drone_again.py (a map after a second Add Drone) and tools/checks/moved_over.py (the selected object moved
-# over the drone). Most of the repo's checks (tools/checks, tools/keeping_up.sh) need recorded maps and flights kept on
-# the author's machine; they're not here.
+# tools/checks/drone_again.py (a map after a second Add Drone), tools/checks/recorded_flight.py (recordings and undo) and
+# tools/checks/moved_over.py (the selected object moved over the drone). Most of the repo's checks (tools/checks,
+# tools/keeping_up.sh) need recorded maps and flights kept on the author's machine; they're not here.
 name: add-on
 
 # (a change to its Markdown alone checks nothing)
@@ -116,6 +116,11 @@ jobs:
         run: |
           export BLENDER_USER_RESOURCES="$RUNNER_TEMP/profile"
           "$BLENDER" -b --python-exit-code 1 --python tools/checks/drone_again.py
+
+      - name: A recorded flight, undone, redone and undone in flight
+        run: |
+          export BLENDER_USER_RESOURCES="$RUNNER_TEMP/profile"
+          "$BLENDER" -b --python-exit-code 1 --python tools/checks/recorded_flight.py
 
       - name: The selected object moved over the drone
         run: python3 tools/checks/moved_over.py "$RUNNER_TEMP/profile"
