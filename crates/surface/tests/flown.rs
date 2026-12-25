@@ -138,9 +138,10 @@ fn a_drone_on_the_surface_builds_no_more_than_one_a_hair_over_it() {
 /// each time its trees lacked something, and a shape by a corner of n faces had 36 n^2 weights, nearly all of them 0.)
 #[test]
 fn round_and_dense_smooth_maps_take_seconds() {
-    let maps: [(&str, Mesh, &str); 3] = [
+    let maps: [(&str, Mesh, &str); 4] = [
         ("22,500 quads", sheet(150), "catmull_clark"),
         ("a cylinder of 128 sides", prism(&regular(128), false), "catmull_clark"),
+        ("a cylinder of 256 sides", prism(&regular(256), false), "catmull_clark"),
         ("a corner of 128 triangles", fan(128, false), "loop"),
     ];
     for (name, mesh, chart) in maps {
