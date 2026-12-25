@@ -53,8 +53,8 @@ A jump (a wrap, a loop, the host's own rescale) moves the pose a step ago with i
    step says where that took the step's start (`surface_start_moved`), so a surface moving over the drone stops it too.
    What's shown between the steps then goes from there, not from where the drone was in the world, past the surface now.
 6. **Tidal lock**: the drone turned about its camera by how much the way to its point (origin, or nearest point with
-   its Mesh setting, along its Split Axes) changed since the last step; not across a selection change or more than
-   `TIDAL_LOCK_MOST` (90 degrees), nor when its Mesh setting or Split Axes are switched (the way jumps then).
+   its To Surface, along its Split Axes) changed since the last step; not across a selection change or more than
+   `TIDAL_LOCK_MOST` (90 degrees), nor when its To Surface or Split Axes are switched (the way jumps then).
 7. Another selection: auto scale starts over. **Outside the scale's limits** (a click's config changed them): within
    them at once, looping if the scene loops, else held in place (the add-on's `fit_scale_range`).
 8. **Wrap**, before measuring too: back within the ranges by whole ranges, a jump; the selected object measured again.
@@ -90,7 +90,7 @@ A jump (a wrap, a loop, the host's own rescale) moves the pose a step ago with i
 14. **Lens clip**: the clip start moved by the control (Bounded: only toward a little short of the distance, auto
     scale's, along its Split Axes; never nearer than the lower bound; else the clip end with it).
 15. **Wrap** again. Then what the next step reads: where it ended (stop at surface), the way tidal lock keeps,
-    gravity's pull (its strength toward the origin, or the surface with its Mesh setting, along auto scale's Split
+    gravity's pull (its strength toward the origin, or the surface with its To Surface, along auto scale's Split
     Axes; negative pulls in).
 16. **Readouts**, every `READ_STEPS` (0.1 s): Altitude (the distance auto scale measures, or the height over Z = 0 with
     nothing selected), Speed (the path flown, jumps left out), Scale (the drone's in the world's meters) and Scale
@@ -123,7 +123,7 @@ wrap's or a loop's jump in it too), the drone stopped, auto scale, tidal lock an
   With Select Nearest (`select_nearest`), every 0.1 s the object whose surface is nearest the camera is selected as a
   click on it would be (its target, its config), once it's a tenth nearer than the selected one's surface; a pinned
   selection stays.
-- Measures as the add-on does: the selected object's own surface with the Mesh settings; a surface map always to its
+- Measures as the add-on does: the selected object's own surface with their To Surface; a surface map always to its
   surface, its origin the mesh's (a torus's center), the point below past float32's range.
 
 ## A float64 host

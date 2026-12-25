@@ -238,8 +238,8 @@
    {
     "id": "tidal_lock_mesh",
     "kind": "bool",
-    "name": "Tidal Lock Mesh",
-    "description": "Keep the closest point on the selected object's mesh at the same angle, instead of its origin. Follows the surface's curve, and doesn't turn over a flat floor, but over bumpy ground it turns with every bump.",
+    "name": "Tidal Lock Surface",
+    "description": "Keep the closest point on the selected object's surface at the same angle, instead of its origin. Follows its curve, and doesn't turn over a flat floor, but over bumpy ground it turns with every bump.",
     "default": false
    },
    {
@@ -287,14 +287,14 @@
     "id": "horizon",
     "kind": "bool",
     "name": "Horizon",
-    "description": "Draw a horizon line on the HUD, level with what's down: the selected object (its origin, or with Mesh, its closest surface point, along Auto Scale's Split Axes), or with nothing selected, the way the Drone's gravity pulls. Hidden in zero gravity with nothing selected.",
+    "description": "Draw a horizon line on the HUD, level with what's down: the selected object (its origin, or with To Surface, its closest surface point, along Auto Scale's Split Axes), or with nothing selected, the way the Drone's gravity pulls. Hidden in zero gravity with nothing selected.",
     "default": false
    },
    {
     "id": "horizon_mesh",
     "kind": "bool",
-    "name": "Horizon Mesh",
-    "description": "Level the horizon with the closest point on the selected object's mesh, instead of its origin. Follows the surface's curve, but on a faceted mesh (a low-poly sphere) it steps from face to face.",
+    "name": "Horizon Surface",
+    "description": "Level the horizon with the closest point on the selected object's surface, instead of its origin. Follows its curve, but on a faceted mesh (a low-poly sphere) it steps from face to face.",
     "default": false
    },
    {
@@ -314,8 +314,8 @@
    {
     "id": "gravity_mesh",
     "kind": "bool",
-    "name": "Gravity Mesh",
-    "description": "While flying with an object selected, the Drone's Gravity pulls toward it (negative pulls in): with Mesh, toward the closest point on its mesh, otherwise its origin, along Auto Scale's Split Axes. A sphere or surface map pulls to its ground. With nothing selected, it pulls along the Drone's Z axis as before",
+    "name": "Gravity Surface",
+    "description": "While flying with an object selected, the Drone's Gravity pulls toward it (negative pulls in): with To Surface, toward the closest point on its surface, otherwise its origin, along Auto Scale's Split Axes. A sphere or surface map pulls to its ground. With nothing selected, it pulls along the Drone's Z axis as before",
     "default": false
    },
    {

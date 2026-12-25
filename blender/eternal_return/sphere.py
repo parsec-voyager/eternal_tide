@@ -1208,7 +1208,7 @@ def map_vector(obj, world_vec):
 
 def surface_vector(obj, camera_world):
     """From a camera (world space) to the nearest point of the sphere straight below it (world space), without
-    cancellation: what auto scale measures to, with or without its Mesh setting (the map's object's origin is the
+    cancellation: what auto scale measures to, with or without its To Surface (the map's object's origin is the
     anchor's point, which moves, and the sphere's center can be any distance away), and the way down for tidal lock and
     the horizon. With 3D tiles, the drone's height alone, over the valley it's in (base_height()): measured to their
     nearest ground (ground_vector()), the drone slowed down for every mountain it came near, and crawled over their

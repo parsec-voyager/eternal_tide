@@ -80,8 +80,8 @@ away) and the Cantor cubes (factor 3, 8 corners, a cross of 3 slabs shrinking aw
 drawn as solid faces colored by direction (gems: +x magenta, -x violet, +y gold, -y orange, +z cyan, -z blue), the
 corners shading the value. In the game they've been maps made of copies of themselves since 25 December 2026 (`ErCopies`,
 `crates/engine/src/copies/cells.rs`); before that an engine of their own drew them (`crates/engine/src/fractal.rs`: a
-cube lattice, kept digits, every level built from the anchor exactly; `ErFractal`). Auto scale in mesh mode on all three
-axes, loop by the factor.
+cube lattice, kept digits, every level built from the anchor exactly; `ErFractal`). Auto scale to the surface on all
+three axes, loop by the factor.
 
 The Blender add-on has had them on the same engine since 24 December 2026, and they look there as they do in the game: its
 `copies.py` and `copies_look.py`, by the binding's `CopiesMap`. A `.blend` from before opens as one. The add-on's

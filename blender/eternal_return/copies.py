@@ -177,7 +177,7 @@ def drone_size(obj):
 
 def surface_vector(obj, camera_world):
     """From a camera (world space) to the nearest point of the nearest wall (world space; 0 on one): what auto scale
-    measures to, with or without its Mesh setting, as the map has no place of its own to measure to (its origin moves
+    measures to, with or without its To Surface, as the map has no place of its own to measure to (its origin moves
     with the drone)"""
     found = map_of(obj).measure(obj[STATE], map_point(obj, camera_world), FINEST * drone_size(obj))
     return world_vector(obj, (0.0, 0.0, 0.0) if found is None else np.array(found[1]) * found[0])

@@ -76,11 +76,11 @@ go of, so the test needs it off.)
   translucent settings panel. In Blender the HUD and Drone subpanels are closed by default.
 - A new feature's options in Blender's side panel go under their own toggle (`ui_features.feature_options()`:
   indented, greyed while off), never on the same row as other toggles. Auto Scale's options are never greyed.
-- The horizon's "down": the selected object (its origin, or with the Horizon's own Mesh switch its closest surface
+- The horizon's "down": the selected object (its origin, or with the Horizon's own To Surface its closest surface
   point), else the physics' gravity; latitude circles every 15 degrees and a zenith dot.
 - The velocity marker is on by default on every map; an X when flying backward.
 - Gravity: the drone's own Gravity input is the only strength; negative pulls toward the selected object (its own
-  Mesh switch).
+  To Surface).
 - The HUD in renders: both, switchable.
 - Orbit's and zoom's pivot on sphere and surface maps is the map's true center (the planet's core, the mesh's
   origin), not the crosshair's point. Where there's none to go about (an endless plane, or a map so deep that the center

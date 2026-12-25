@@ -135,7 +135,7 @@ func run() -> void:
 	check("orbit off again: the mark gone", not xr.pivot_layer.visible, xr.pivot_layer.visible)
 
 	# The marks where their points are: the drone grown till the map's center is NEAR room meters from the head (a
-	# torus to hold in the hand), orbit on. The pivot's mark and the horizon's down dot (without Horizon's Mesh: the
+	# torus to hold in the hand), orbit on. The pivot's mark and the horizon's down dot (without Horizon Surface: the
 	# center too) both stand at the center, in the room's meters: each eye sees them there. Infinitely far, as they
 	# were, each eye saw them the same way and so in another place on the shape (the user's screenshot).
 	ui.change("control_settings", "auto_scale", false)

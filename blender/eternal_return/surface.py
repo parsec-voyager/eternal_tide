@@ -169,7 +169,7 @@ def top_state(vertex):
 
 def surface_vector(obj, camera_world):
     """From a camera (world space) to the nearest point of the surface (world space): what auto scale measures to, with
-    or without its Mesh setting (the map's origin moves with the anchor, and the mesh is k^n times its size), and the
+    or without its To Surface (the map's origin moves with the anchor, and the mesh is k^n times its size), and the
     way down for tidal lock and the horizon"""
     return world_vector(obj, flown_of(obj).way_down(obj[STATE], map_point(obj, camera_world)))
 

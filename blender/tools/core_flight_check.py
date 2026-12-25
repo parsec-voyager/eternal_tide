@@ -117,7 +117,7 @@ for _name, (_dive, _end, _held, _turned) in TURNED.items():
         dict(MAPS[_dive][1]["sticks"][0], **_rest), *MAPS[_dive][1]["sticks"][1:], {"t": _end, "throttle": 0.6},
         {"t": _end + 0.5, "throttle": 0.0}, dict(_rest, t=_end + 2.0),
         dict({_key: 0.5 for _key in _rest}, t=_end + 2.1)]))
-# A dive on the torus from 3 units off, tidal lock on with its Mesh off once the map is clicked: it keeps the way to the
+# A dive on the torus from 3 units off, tidal lock on, not To Surface, once the map is clicked: it keeps the way to the
 # map's center, however far that is (tools/probes/settings_change.py), and doesn't turn the view when the center passes
 # out of zoom's and orbit's reach (some 40 levels down, at 8 s), nor when orbit is held from 11 s on and let go again
 MAPS["torus_orbit"] = (MAPS["darb_dive"][0], {

@@ -317,7 +317,7 @@
      "name": "Tidal Lock",
      "items": [
       {"group": "control_settings", "id": "tidal_lock", "scope": "map"},
-      {"group": "control_settings", "id": "tidal_lock_mesh", "scope": "map", "text": "To Mesh", "under": "tidal_lock"},
+      {"group": "control_settings", "id": "tidal_lock_mesh", "scope": "map", "text": "To Surface", "under": "tidal_lock"},
       {"group": "control_settings", "id": "tidal_lock_split_axes", "scope": "map", "text": "Split Axes", "under": "tidal_lock"},
       {"group": "control_settings", "id": "tidal_lock_x", "scope": "map", "text": "X", "under": "tidal_lock_split_axes"},
       {"group": "control_settings", "id": "tidal_lock_y", "scope": "map", "text": "Y", "under": "tidal_lock_split_axes"},
@@ -329,7 +329,7 @@
      "name": "Gravity",
      "items": [
       {"group": "drone_physics", "id": "gravity", "scope": "map"},
-      {"group": "control_settings", "id": "gravity_mesh", "scope": "map", "text": "To Mesh", "under": "drone_physics.gravity"}
+      {"group": "control_settings", "id": "gravity_mesh", "scope": "map", "text": "To Surface", "under": "drone_physics.gravity"}
      ]
     },
     {

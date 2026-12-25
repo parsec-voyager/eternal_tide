@@ -1365,7 +1365,7 @@ To Surface is for mesh objects there (`flight.evaluated_mesh()`): with a curve, 
 scale goes on measuring to its origin, on or off, without a word, and Select Nearest passes over it. Beside a round
 tube of radius 10 and thickness 1, 20 m from its middle, the nearest point is told as the middle, 20 m off; converted to
 a mesh (Object > Convert), as its near side, 9 m off. In the game the same tube is measured to its surface (a map's
-export makes every one of them a mesh). Tidal Lock's, the Horizon's and Gravity's To Mesh measure the same way.
+export makes every one of them a mesh). Tidal Lock's, the Horizon's and Gravity's To Surface measure the same way.
 Origin: found while the setting was renamed from Auto Scale Mesh, 25 December 2026 (there before the add-on moved here).
 Last checked: 2026-12-25, main 9a4b37f, Blender 5.2.3 in the cloud (the game's side read in the code, not flown).
 

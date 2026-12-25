@@ -211,8 +211,8 @@ BY_ITS_SURFACE = 1 << 32
 
 class Surroundings:
     """The selection as the add-on measures it, for the core's steps (its Surroundings): the selected object's origin,
-    the nearest point of its mesh (flight.get_closest_point_on_mesh(), as auto scale's, tidal lock's and gravity's Mesh
-    settings measure), its turn, and which object it is (its session id: a new selection starts auto scale over, and
+    the nearest point of its mesh (flight.get_closest_point_on_mesh(), as auto scale's, tidal lock's and gravity's To
+    Surface measure), its turn, and which object it is (its session id: a new selection starts auto scale over, and
     so does the same object once it's measured another way, its mesh disabled in flight or enabled again).
     Nothing while nothing is selected. A map measures itself (flight.get_selected_object_diff_vector()): a sphere or
     surface map (anchored: its module, sphere or surface) its center, the pivot zoom and orbit go about (the core takes
@@ -253,7 +253,7 @@ class Surroundings:
     def crossing(self, a, b):
         """Stop at surface's crossing of a step from a to b by the selected object's surface, the one auto scale
         measures to (the signed distances of its ends, in world units, or None): a map's always, a mesh's with auto
-        scale's Mesh setting. None for an Earth of 3D tiles with a floor over their ground, which floor() keeps the
+        scale's To Surface. None for an Earth of 3D tiles with a floor over their ground, which floor() keeps the
         drone off instead."""
         selected = self.selected
         if self.tiles_floor() or not isinstance(selected, bpy.types.Object):
@@ -267,7 +267,7 @@ class Surroundings:
 
     def passed(self, a, b):
         """Whether from a to b (world units) is through the surface stop at surface keeps the drone on its side of:
-        crossing()'s, or with auto scale's Mesh setting off and its Split Axes on one axis alone, the plane through the
+        crossing()'s, or with auto scale's To Surface off and its Split Axes on one axis alone, the plane through the
         object's origin that it measures to then (the core's own rule: stop_at_surface(), features.rs)"""
         if np.array_equal(a, b):
             return False
