@@ -121,9 +121,9 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   few pixels wide, which finds more (`--resolution 320x180`). The panel's lines leave them alone:
   `tests/blender_lines.gd --none`.
 - **The point below, a level's cells, or what of the floor is built, on a cells map:** random short dives over odd
-  shapes (`crates/surface/tests/random_dives.rs`: corners, seams and open edges on purpose, to 130 levels down, with a
-  check after every frame against plain searches of its own). Every run of the Rust tests makes 200, half a minute;
-  after such a change make some thousands of others (3 to 5 minutes a thousand on 4 cores):
+  shapes (`crates/surface/tests/random_dives.rs`: corners, seams, open edges and faces turned inside out on purpose, to
+  130 levels down, with a check after every frame against plain searches of its own). Every run of the Rust tests makes
+  200, half a minute; after such a change make some thousands of others (3 to 5 minutes a thousand on 4 cores):
   `DIVES="2000 on from 100000" cargo test --release -p eternal_return_surface --test random_dives`. One that fails says
   its seed, and `DIVES="1 on from <seed>"` makes it again. Each night GitHub makes 5,000 no run made before, on main
   (`.github/workflows/dives.yml`; `gh workflow run dives.yml --ref <branch>` for a branch, with
@@ -371,10 +371,13 @@ right after.
 
 ## The flight recorder
 
-The game logs every flight to `user://flights/<when>_<map>.jsonl`, from the pilot's first touch of a control; the last
-12 are kept. It records the drone's state 10 times a second (what `--replay-state` follows) and, each second, fps,
-the longest frame and where its time went (tick parts, the flight's step, process, render and GPU ms), the process's
-memory (`process_mb`), triangles and draw calls, and the map's stats line.
+The game logs every flight to `user://flights/<when>_<map>.jsonl`, from the pilot's first touch of a control in it (a
+map only looked at has none); the last 12 are kept. It records the drone's state 10 times a second (what
+`--replay-state` follows) and, each second, fps, the longest frame and where its time went (tick parts, the flight's
+step, process, render and GPU ms), the process's memory (`process_mb`), triangles and draw calls, and the map's stats
+line. That's 35 to 55 MB an hour. Past 64 MB the states come half as often, past 128 a quarter, so a game left running
+doesn't fill the disk. In the endless rooms a state says only what's new of the walls crossed since the line before
+(`crates/godot/src/rooms/told.rs`); fly.gd's replay reads it back whole.
 
 - `tools/flights.sh pull` copies the headset's flights (it must be awake) to `flights/quest/` and the Mac's to
   `flights/mac/` (git-ignored); `list`; `report [<flight>]` (`tools/flight_report.py`: `--all`, or `--around
@@ -867,3 +870,7 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   with both guards taken out of the core) -> `fast_at_what_you_see.gd` begins a quarter of a meter off, and
   `fast_approach_surface` flies a surface map. Before a test of a guard is called done, take the guard out and see it
   fail.
+- 12-25 every test's mesh had its faces wound alike: a face turned inside out, as a mesh modeled by hand can have, was
+  up to 5% of its side away from its neighbors on a smooth map (found by a code review) ->
+  `turned_faces_leave_the_surface_the_same` (crates/surface/tests/turned_faces.rs) and two more beside it, every fifth
+  of the random dives, and `turned()` in the add-on's `tools/checks/tile_shapes.py`.

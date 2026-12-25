@@ -59,18 +59,25 @@ SUN_BRIGHTNESS = 12.0
 GLOW = ((0.55, 0.003), (0.3, 0.03), (0.12, 0.25))
 
 
-def flying_shading():
-    """The shading of the view you fly in: the biggest 3D view looking through the scene's camera, else the biggest
-    3D view. None without a 3D view."""
-    views = []
+def flying_view(scene=None):
+    """The view you fly in: the biggest 3D view looking through the scene's camera, else the biggest 3D view, as (its
+    window, its area); with a scene, among the windows that show it. None without a 3D view."""
     window_manager = bpy.context.window_manager
-    for window in (window_manager.windows if window_manager else []):
-        for area in window.screen.areas:
-            if area.type == 'VIEW_3D':
-                space = area.spaces.active
-                through_camera = space.region_3d is not None and space.region_3d.view_perspective == 'CAMERA'
-                views.append((through_camera, area.width * area.height, space.shading.type))
-    return max(views)[2] if views else None
+    views = [(window, area) for window in (window_manager.windows if window_manager else [])
+             if scene is None or window.scene == scene
+             for area in window.screen.areas if area.type == 'VIEW_3D']
+
+    def best(view):
+        region = view[1].spaces.active.region_3d
+        return region is not None and region.view_perspective == 'CAMERA', view[1].width * view[1].height
+
+    return max(views, key=best, default=None)
+
+
+def flying_shading():
+    """The shading of the view you fly in (flying_view()), or None"""
+    view = flying_view()
+    return view[1].spaces.active.shading.type if view else None
 
 
 def update(*_args):

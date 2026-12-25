@@ -34,7 +34,6 @@ drone camera looks down at the floor selects it (select_floor_if_looking_at_it()
 
 The object's custom properties:
 - mandelbrot_c, mandelbrot_anchor, mandelbrot_scale: the mapping (see Mapping), written by every loop
-- mandelbrot_version: counts the mapping's writes, so an undo, which puts an older mapping back, is noticed
 - iterations, iterations_per_decade: the iteration limit under the drone, raised by iterations_per_decade for every
   factor of 10 of zoom; a pixel covering 10 times more of the set gets iterations_per_decade fewer
 - palette: "earth" (the set is land, the rest ocean, shallow near the coast and deep far from it) or "rainbow"
@@ -73,9 +72,10 @@ except ImportError:          # tests import it by itself
 CENTER = "mandelbrot_c"
 ANCHOR = "mandelbrot_anchor"
 SCALE = "mandelbrot_scale"
-VERSION = "mandelbrot_version"
 # On the scene: the name of the map's object, so drawing finds it without looking through every object
 SCENE_KEY = "mandelbrot_object"
+# In a scene where no floor has been found, one is looked for again this often (s): floor_in()
+LOOK_EVERY = 0.5
 CAMERA_NAME = "Drone_Camera"
 # The drone rig, which a click may select without having hit the map
 RIG_NAMES = {"Drone", "Drone_Camera", "clip_end"}
@@ -383,8 +383,8 @@ class Mapping:
     back: the core's MandelbrotPlace works it out"""
 
     def __init__(self, obj):
-        self.place = _native.MandelbrotPlace(obj[CENTER], tuple(obj[ANCHOR]), obj[SCALE])
-        self.version = obj.get(VERSION, 0)
+        self.written = written_as(obj)
+        self.place = _native.MandelbrotPlace(*self.written)
 
     @staticmethod
     def write_new(obj, center, units_per_meter, anchor=(0.0, 0.0)):
@@ -397,34 +397,60 @@ class Mapping:
         self.place = self.place.looped(k, pivot)
 
     def save(self, obj):
-        self.version = write_place(obj, self.place)
+        write_place(obj, self.place)
+        self.written = written_as(obj)
 
 
 def write_place(obj, place):
-    """A MandelbrotPlace as obj's properties. Returns their new version"""
+    """A MandelbrotPlace as obj's properties"""
     obj[CENTER], obj[ANCHOR], obj[SCALE] = place.texts()
-    obj[VERSION] = obj.get(VERSION, 0) + 1
-    return obj[VERSION]
+
+
+def written_as(obj):
+    """obj's properties a MandelbrotPlace is read from"""
+    return obj[CENTER], tuple(obj[ANCHOR]), obj[SCALE]
 
 
 # ----- the map's object and its mapping -----
 
-_mappings = {}       # object name -> Mapping, the one loops change and drawing reads
+_mappings = {}       # map object's session_uid -> Mapping, the one loops change and drawing reads
+_found = {}          # scene's session_uid -> (when it was last looked through, its floor's object's name or None)
 _floor = None        # the Floor drawing (its shaders and reference orbit), for one object
 
 
+def floor_in(scene):
+    """The scene's Mandelbrot floor object, hidden or not, or None: the one the scene names (SCENE_KEY), else the first
+    of its objects that is one. (Until 25 December 2026 only the scene's name counted: the floor was gone once its
+    object was renamed or its scene copied whole, and an appended one was never there.)"""
+    looked, last = _found.get(scene.session_uid, (-math.inf, None))
+    for name in (scene.get(SCENE_KEY), last):
+        obj = scene.objects.get(name) if name else None
+        if obj is not None and CENTER in obj:
+            if name != last:
+                _found[scene.session_uid] = looked, name
+            return obj
+    # (Asked several times a tick, and by every redraw. A floor that was there a moment ago is looked for at once: the
+    # loops of a flight have to follow it)
+    now = time.perf_counter()
+    if last is None and now - looked < LOOK_EVERY:
+        return None
+    obj = next((obj for obj in scene.objects if CENTER in obj), None)
+    _found[scene.session_uid] = now, obj.name if obj is not None else None
+    return obj
+
+
 def floor_object(scene):
-    """The scene's Mandelbrot floor object, or None: hidden or out of the view layer, it's as if it weren't there"""
-    name = scene.get(SCENE_KEY) if scene else None
-    obj = scene.objects.get(name) if name else None
-    return obj if obj is not None and CENTER in obj and obj.visible_get() else None
+    """The scene's Mandelbrot floor object (floor_in()), or None: hidden or out of the view layer, it's as if it weren't
+    there"""
+    obj = floor_in(scene) if scene else None
+    return obj if obj is not None and obj.visible_get() else None
 
 
 def mapping_of(obj):
-    """obj's Mapping, read again if its properties changed under it (an undo)"""
-    mapping = _mappings.get(obj.name)
-    if mapping is None or mapping.version != obj.get(VERSION, 0):
-        mapping = _mappings[obj.name] = Mapping(obj)
+    """obj's Mapping, read again if its properties changed under it (an undo, a script)"""
+    mapping = _mappings.get(obj.session_uid)
+    if mapping is None or mapping.written != written_as(obj):
+        mapping = _mappings[obj.session_uid] = Mapping(obj)
     return mapping
 
 
@@ -629,7 +655,7 @@ class Floor:
     """Draws one object's floor: shaders, the reference orbit and its search, the lower resolution pass"""
 
     def __init__(self, obj):
-        self.object_name = obj.name
+        self.object_uid = obj.session_uid
         self.shaders = {False: make_shader(False), True: make_shader(True)}
         self.composite_shader = make_composite_shader()
         positions, indices = ring_mesh()
@@ -805,7 +831,7 @@ class Floor:
 def floor_for(obj):
     """The Floor drawing obj, made on the first draw (it needs a GPU context)"""
     global _floor
-    if _floor is None or _floor.object_name != obj.name:
+    if _floor is None or _floor.object_uid != obj.session_uid:
         _floor = Floor(obj)
     return _floor
 
@@ -820,7 +846,7 @@ def draw_floor():
 
 def draw_info():
     obj = floor_object(bpy.context.scene)
-    if obj is not None and _floor is not None and _floor.object_name == obj.name:
+    if obj is not None and _floor is not None and _floor.object_uid == obj.session_uid:
         _floor.draw_info(obj)
 
 
@@ -841,6 +867,7 @@ def forget(_dummy=None):
     """After loading a file: another file's mappings and floor don't apply"""
     global _floor
     _mappings.clear()
+    _found.clear()
     _floor = None
 
 

@@ -1,5 +1,5 @@
 """Does Tile Selected Object lay shapes out as they are (layout.laid_out(), and an object's own faces)? By the repo's
-working copy of the add-on, about 35 s:
+working copy of the add-on, about 45 s:
 
     Blender -b --python-exit-code 1 --python tools/checks/tile_shapes.py
 
@@ -10,8 +10,12 @@ PYTHONPATH and --python-use-system-env do too).
   faces), its eye sockets are open, and at some counts two corners of a face land at one place.
 - mirrored(): an object with a negative scale, its own or its parent's, by each kind of tiles. Until 25 December 2026 it
   came out turned inside out, and the map's frames stood into it.
+- turned(): its own faces, some of them turned inside out: all out again, and a mesh that looks in left looking in.
+  Until 25 December 2026 a turned face's floor and frames stood into the shape, and by it a smooth surface had slits.
 - merged(): overlapping parts made one surface (Merge Parts), and a tiny object. Until 25 December 2026 QuadriFlow
   refused both, nearly always: it takes no edge shorter than 1e-4 units, and voxels round a curve have some.
+- few(): plain shapes in few tiles, and a strip one tile wide. Until 25 December 2026 QuadriFlow gave up on some, laid
+  three faces at an edge of others, and the strip, with no corner off its edges, failed with numpy's words.
 Prints TILE SHAPES lines as it starts and ends each, then TILE SHAPES PASS or FAIL. A layout that isn't back in a minute
 ends Blender with a traceback and no such last line: a FAIL too.
 """
@@ -106,6 +110,51 @@ def mirrored():
                       lambda: lay(obj), wrong_with)
 
 
+def turned():
+    """Its own faces, some turned inside out: wound as the most of each part are"""
+    for add in (bpy.ops.mesh.primitive_cube_add, bpy.ops.mesh.primitive_uv_sphere_add):
+        for inside_out in (False, True):
+            for which in ((0,), (1, 4)):
+                add()
+                obj = bpy.context.object
+                if inside_out:
+                    obj.data.flip_normals()
+                wanted = holds(obj.data)
+                for face in which:
+                    obj.data.polygons[face].flip()
+                obj.data.update()
+                check(f"{obj.name}, faces {which} turned{', the rest looking in' if inside_out else ''}",
+                      lambda: KINDS["its own faces"](obj),
+                      lambda mesh: [] if abs(holds(mesh) / wanted - 1.0) < 1e-6 else [f"it holds {holds(mesh):.2f}"])
+
+    # Two cubes, one of them looking in, a face of each turned: each as the most of its own
+    bpy.ops.mesh.primitive_cube_add(size=4.0)
+    outer = bpy.context.object
+    bpy.ops.mesh.primitive_cube_add(size=2.0)
+    bpy.context.object.data.flip_normals()
+    outer.select_set(True)
+    bpy.ops.object.join()
+    both = bpy.context.object
+    for face in (1, 8):
+        both.data.polygons[face].flip()
+    both.data.update()
+    check("a cube looking in inside another", lambda: KINDS["its own faces"](both),
+          lambda mesh: [] if abs(holds(mesh) - 56.0) < 0.1 else [f"they hold {holds(mesh):.2f}, not 56"])
+
+    # A band with one twist can't be wound alike
+    points = [(math.cos(t) * (3 + s * math.cos(t / 2)), math.sin(t) * (3 + s * math.cos(t / 2)), s * math.sin(t / 2))
+              for t in np.arange(8) * math.pi / 4 for s in (-1, 1)]
+    at = lambda i, side: 2 * i + side if i < 8 else 1 - side
+    band = bpy.data.meshes.new("band")
+    band.from_pydata(points, [], [(at(i, 0), at(i + 1, 0), at(i + 1, 1), at(i, 1)) for i in range(8)])
+    obj = bpy.data.objects.new("band", band)
+    bpy.context.collection.objects.link(obj)
+    bpy.context.view_layer.update()
+    same = [tuple(p.vertices) for p in band.polygons]
+    check("a twisted band", lambda: KINDS["its own faces"](obj),
+          lambda mesh: [] if [tuple(p.vertices) for p in mesh.polygons] == same else ["its faces were turned"])
+
+
 def merged():
     def whole(wanted):
         """One closed surface that holds so much"""
@@ -132,8 +181,47 @@ def merged():
     check("a ball 4 mm across", lambda: layout.laid_out(ball, 1000)[0], whole(4.0 / 3.0 * math.pi * 0.002 ** 3))
 
 
+def few():
+    def surface(count):
+        def wrong_with(mesh):
+            wrong = [] if layout.manifold(mesh) else ["three faces at an edge"]
+            return wrong + ([] if 0.5 < len(mesh.polygons) / count < 2.0 else [f"{len(mesh.polygons)} faces"])
+        return wrong_with
+
+    band = lambda: bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=1.0, depth=0.1, end_fill_type='NOTHING')
+    for name, add in (("a cone", bpy.ops.mesh.primitive_cone_add), ("a torus", bpy.ops.mesh.primitive_torus_add),
+                      ("a thin strip", band)):
+        add()
+        obj = bpy.context.object
+        for count in (50, 100):
+            for chart, triangles in (("catmull_clark", False), ("bilinear", False), ("loop", True), ("bilinear", True)):
+                check(f"{name} in {count} {'triangles' if triangles else 'quads'}, {chart}",
+                      lambda: layout.laid_out(obj, count, chart=chart, triangles=triangles)[0], surface(count))
+
+    # A shape it takes in no number of faces: said in the user's words, with nothing left behind
+    def refused(*_args):
+        raise RuntimeError("Error: QuadriFlow: Remeshing failed")
+
+    held, before = layout._laid, (len(bpy.data.objects), len(bpy.data.meshes))
+    layout._laid = refused
+    try:
+        layout.laid_out(obj, 50)
+        said = "nothing"
+    except ValueError as error:
+        said = str(error)
+    layout._laid = held
+    left = (len(bpy.data.objects), len(bpy.data.meshes)) != before
+    wrong = "Tile Count" not in said or obj.name not in said or left
+    global failed
+    failed += wrong
+    print(f"TILE SHAPES a shape that can't be laid out: {'FAILED: ' if wrong else 'ok, '}{said}"
+          f"{', and it left something' if left else ''}", flush=True)
+
+
 monkeys()
 mirrored()
+turned()
 merged()
+few()
 print(f"TILE SHAPES FAIL ({failed})" if failed else "TILE SHAPES PASS", flush=True)
 sys.exit(1 if failed else 0)

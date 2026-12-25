@@ -6,8 +6,9 @@
 # out for Tile Selected Object (tools/checks/tile_shapes.py), and flown:
 # tools/selection_check.py (Select Nearest, auto scale's Max Distance) on a scene it builds from Blender's startup
 # scene and the add-on's Add Drone, tools/checks/new_map_floor.py (Tile Selected Object's floor in place),
-# tools/checks/map_life.py (a map renamed, appended, deleted, removed), tools/checks/drone_again.py (a map after a
-# second Add Drone), tools/checks/recorded_flight.py (recordings and undo),
+# tools/checks/map_life.py (a map renamed, appended, deleted, removed), tools/checks/which_map.py (a sphere map or a
+# Mandelbrot floor made again, renamed, copied), tools/checks/drone_again.py (a map after a second Add Drone),
+# tools/checks/recorded_flight.py (recordings and undo),
 # tools/checks/flight_life.py (every way a flight ends, or can't start), tools/checks/moved_over.py (the selected
 # object moved over the drone) and tools/checks/same_start.py (the game's maps flown as the game flies them). Then what
 # the exporters write for the game: tools/checks/scene_export.py (a scene of any objects), tools/checks/map_size.py (a
@@ -115,7 +116,7 @@ jobs:
       - name: Flown (Select Nearest, Max Distance)
         run: python3 tools/selection_check.py "$RUNNER_TEMP/profile" "$RUNNER_TEMP/selection" --from-scratch
 
-      - name: Shapes laid out as they are (mirrored, merged, tiny)
+      - name: Shapes laid out as they are (mirrored, merged, tiny, in few tiles)
         run: |
           export BLENDER_USER_RESOURCES="$RUNNER_TEMP/profile"
           "$BLENDER" -b --python-exit-code 1 --python tools/checks/tile_shapes.py
@@ -134,6 +135,11 @@ jobs:
         run: |
           export BLENDER_USER_RESOURCES="$RUNNER_TEMP/profile"
           "$BLENDER" -b --python-exit-code 1 --python tools/checks/hidden_map.py
+
+      - name: A sphere map or a Mandelbrot floor flown as the file has it now
+        run: |
+          export BLENDER_USER_RESOURCES="$RUNNER_TEMP/profile"
+          "$BLENDER" -b --python-exit-code 1 --python tools/checks/which_map.py
 
       - name: A map after Add Drone again
         run: |

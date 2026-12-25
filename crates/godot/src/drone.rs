@@ -141,7 +141,7 @@ fn deadzone_band(flight: &Flight, axis: i64) -> Option<(f64, f64)> {
     Some((-deadzone, deadzone))
 }
 
-/// For link.gd: `ErFlight.blend(a, b, t)`
+/// For link.gd, `ErFlight.blend(a, b, t)`, and for fly.gd's replay, `ErFlight.whole(states, at)`
 #[derive(GodotClass)]
 #[class(base = Object, no_init)]
 pub struct ErFlight {}
@@ -152,6 +152,15 @@ impl ErFlight {
     #[func]
     fn blend(a: GString, b: GString, t: f64) -> GString {
         GString::from(blend_states(&a.to_string(), &b.to_string(), t.max(0.0)).as_str())
+    }
+
+    /// The state at a place in a flight's log as flight_state() told it (rooms::told::whole()); one that can't be made
+    /// whole as it stands there, which follow() then says is wrong
+    #[func]
+    fn whole(states: PackedStringArray, at: i64) -> GString {
+        let text = |k: usize| states.get(k).unwrap_or_default().to_string();
+        crate::rooms::told::whole(at.max(0) as usize, text)
+            .map_or_else(|_| states.get(at.max(0) as usize).unwrap_or_default(), |state| GString::from(state.as_str()))
     }
 }
 

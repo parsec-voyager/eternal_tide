@@ -349,6 +349,7 @@ def settle(obj, camera_world, start=True):
     clip_end = drone_clip_end() / float(np.linalg.norm(world_vector(obj, (1.0, 0.0, 0.0))))
     if clip_end <= 0.0:
         return
+    map_objects.find_missing(obj)
     if start:
         map_objects.repair(obj)
     from . import surface_substitution
