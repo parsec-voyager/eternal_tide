@@ -14,13 +14,16 @@
 //   planetAtlas  the tiles, a layer a slot, each T + 2 texels square (its T x T and a texel of its neighbors' all
 //                round), sRGB, rows from the south
 //   planetPages  the page table: PAGE x PAGE entries a level, the levels' squares one above the other, a tile's at its
-//                (column, row) mod PAGE: (slot, column, row, 1) if it's in, checked against the tile wanted
+//                (column, row) mod PAGE, PAGE_APART rows on for each PAGE columns: (slot, column, row, 1) if it's in,
+//                checked against the tile wanted
 //
 // Where it parts from the add-on's: the atlas is a texture array, a tile a layer (Godot updates a texture a layer at a
 // time), so a slot is a layer to fetch, not a square of one texture; and its tests' debug colors are left out.
 
 const int PAGE = 64;
+const int PAGE_APART = 10;
 const float POLE_GUARD = 0.05;
+const float LAT_GUARD = 1e-5;
 
 uniform sampler2DArray planetAtlas : filter_nearest, repeat_disable;
 uniform sampler2D planetPages : filter_nearest, repeat_disable;
@@ -53,7 +56,7 @@ bool planetLevel(int k, vec2 uv0, out vec3 color) {
 		local.y = 0.0;
 		r = 0;
 	}
-	vec4 page = texelFetch(planetPages, ivec2(c % PAGE, r % PAGE + PAGE * k), 0);
+	vec4 page = texelFetch(planetPages, ivec2(c % PAGE, (r + PAGE_APART * (c / PAGE)) % PAGE + PAGE * k), 0);
 	if (page.w < 0.5 || int(page.y + 0.5) != c || int(page.z + 0.5) != r) {
 		return false;
 	}
@@ -76,9 +79,12 @@ bool planetLevel(int k, vec2 uv0, out vec3 color) {
 // The level whose texels are a pixel across (minus the bias), fractional: from the pixel's steps dm1, dm2 (units, so
 // radians times N), their longitude and latitude, the bigger
 float planetLevelAt(vec3 nn, vec3 dm1, vec3 dm2) {
-	float rxy = max(length(nn.xy), POLE_GUARD);
+	float across = length(nn.xy);
+	float rxy = max(across, POLE_GUARD);
 	float lon1 = (nn.x * dm1.y - nn.y * dm1.x) / (rxy * rxy), lon2 = (nn.x * dm2.y - nn.y * dm2.x) / (rxy * rxy);
-	// Along the meridian, the step's part across the equator's plane over cos(lat)
+	// Along the meridian, the step's part across the equator's plane over cos(lat), its own: the latitudes aren't
+	// crowded at the poles
+	rxy = max(across, LAT_GUARD);
 	float lat1 = (dm1.z - nn.z * dot(nn, dm1)) / rxy, lat2 = (dm2.z - nn.z * dot(nn, dm2)) / rxy;
 	float F = max(max(abs(lon1), abs(lon2)), max(abs(lat1), abs(lat2)));
 	return uPlanet.y - log2(max(F, TINY)) - uPlanet.z;
