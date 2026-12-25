@@ -277,15 +277,17 @@ pub(crate) fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
         .unwrap_or_else(|| "a panic".into())
 }
 
+/// A polygon's normal, by all its corners (Newell's sum): a bar cut where it bends has corners along its side, its
+/// first three in a line or a hair the other way round, and by those alone it was dark, or lit from below
 pub(crate) fn polygon_normal(p: &[V3]) -> Vector3 {
     if p.len() < 3 {
         return Vector3::UP;
     }
-    let (a, b) = (
-        [p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]],
-        [p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2]],
-    );
-    let n = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    let mut n = [0.0; 3];
+    for k in 0..p.len() {
+        let [a, b] = [p[k], p[(k + 1) % p.len()]].map(|q| [0, 1, 2].map(|i| q[i] - p[0][i]));
+        n = [n[0] + a[1] * b[2] - a[2] * b[1], n[1] + a[2] * b[0] - a[0] * b[2], n[2] + a[0] * b[1] - a[1] * b[0]];
+    }
     let length = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
     if length > 0.0 {
         Vector3::new((n[0] / length) as f32, (n[1] / length) as f32, (n[2] / length) as f32)
@@ -314,6 +316,23 @@ pub(crate) fn array_mesh(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A bar cut where it bends, seen from above: whichever of its corners is first, and with one along its side a hair
+    /// inside the line or outside it
+    #[test]
+    fn a_corner_along_a_bars_side_leaves_its_normal() {
+        for off in [-1e-6, -1e-12, 0.0, 1e-12, 1e-6] {
+            let mut bar = vec![[0.0, 0.0, 0.0], [5.0, off, 0.0], [9.0, 0.0, 0.0], [9.0, 0.4, 0.0], [0.0, 0.4, 0.0]];
+            for first in 0..bar.len() {
+                assert!(
+                    polygon_normal(&bar).dot(Vector3::new(0.0, 0.0, 1.0)) > 0.999,
+                    "{off} off, from corner {first}"
+                );
+                bar.rotate_left(1);
+            }
+        }
+        assert_eq!(polygon_normal(&[[0.0; 3]; 4]), Vector3::UP);
+    }
 
     #[test]
     fn a_placing_is_checked_as_drawn() {
