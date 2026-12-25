@@ -37,6 +37,8 @@
 //!   drawn.
 //! - A level's first near cuts, where its build is drawn, are made within that budget a tick too, and the build drawn
 //!   till every face's is there: the sight may hold hundreds of the map's faces, each face its own cut and mesh.
+//! - Whole tiles may lie as flat as can be and the near cut they're due to give way to be too bent, so no build stands
+//!   in: here the tiles stay till it's there, down to the least over HOLD.
 
 use crate::map::Map;
 use crate::mesh_data::{MeshBuilder, MeshData};
@@ -1020,7 +1022,8 @@ impl SubPatches {
     /// need kept, each level as supertiles where its rung's faces' sides leave it room (else it's built as before) or
     /// cut near the foot, and the coarser levels under a bar that holds the view neither drawn nor built. `foot`: the
     /// foot's place (map units, today's); `sight`: map units; `full`: how many tiles out a level is drawn at most;
-    /// `outlines`: how far from the drone a level's tiles are outlined (map units; None: nowhere).
+    /// `outlines`: how far from the drone a level's tiles are outlined (map units; None: nowhere); `built`: whether a
+    /// level's build was drawn last tick; `serves`: whether it has one that needn't be made again.
     #[allow(clippy::too_many_arguments)]
     pub fn tick(
         &mut self,
@@ -1038,6 +1041,7 @@ impl SubPatches {
         full: f64,
         outlines: &dyn Fn(i64) -> Option<f64>,
         built: &dyn Fn(i64) -> bool,
+        serves: &dyn Fn(i64) -> bool,
     ) -> Result<Drawn, Stop> {
         // (what a bar may stray from the surface, of its distance: the map's)
         let flatness = map.constants.measures[0];
@@ -1088,6 +1092,8 @@ impl SubPatches {
                 .fold(1.0, f64::max)
                 .min(STRETCH_MOST)
         };
+        // (and a level due to be cut near whose tiles were drawn last tick: how far out they go, should that be too bent)
+        let mut stay: BTreeMap<i64, f64> = BTreeMap::new();
         for &(d, _shown, _coarse) in wanted {
             let u = unit(d);
             if !(u > 0.0 && u.is_finite()) {
@@ -1101,13 +1107,23 @@ impl SubPatches {
             } else {
                 SUPER_LEAST
             };
-            if across >= least * tile && d >= j {
+            let whole = across >= least * tile;
+            let stays = !whole
+                && across * HOLD >= SUPER_LEAST * tile
+                && !serves(d)
+                && self.rows.keys().any(|&(level, _)| level == d);
+            if (whole || stays) && d >= j {
                 let radius = (across * stretch(d - j) + tile).min(full);
-                ways.push((d, radius, true, u));
+                if whole {
+                    ways.push((d, radius, true, u));
+                } else {
+                    stay.insert(d, radius);
+                }
                 let need = radius * u + rule.pad * unit(d - j);
                 let at = needs.entry(d - j).or_insert(0.0);
                 *at = at.max(need);
-            } else if across < least * tile {
+            }
+            if !whole {
                 // (all told no more than STRETCH_MOST times the sight and a quarter: wider, a coarse level's cut was
                 // a mesh too big to make in a frame, 82 ms of the headset's climbing back up the smooth Penrose monkey)
                 let half = (NEAR_REACH * across * stretch(d)).min(STRETCH_MOST * NEAR_REACH * across);
@@ -1179,7 +1195,8 @@ impl SubPatches {
             Ok(most)
         };
         let mut covered = false;
-        for &(d, radius, supers, u) in &ways {
+        let mut ways = VecDeque::from(ways);
+        while let Some((d, radius, supers, u)) = ways.pop_front() {
             if covered {
                 out.unbuilt.insert(d);
                 continue;
@@ -1241,7 +1258,7 @@ impl SubPatches {
                 self.plan.insert(d, radius);
                 out.supers.push(d);
                 let _ = tight;
-                if stray <= SPARE * allowed && sag <= SPARE * sag_allowed {
+                if stray <= SPARE * allowed && sag <= SPARE * sag_allowed && !stay.contains_key(&d) {
                     out.unbuilt.insert(d);
                 }
                 continue;
@@ -1315,8 +1332,8 @@ impl SubPatches {
                     let held = placed_in(today, &cut.world, cut.levels).map_or(0.0, |(_, s)| s * cut.stray);
                     // (and within the limit, though its stray may be why it's cut again: taken as it is, the level was
                     // ruled too bent below, its cuts let go and nothing of it drawn that frame, and all of them made
-                    // anew the next, past any budget: 7 to 10 levels gone for a frame in 20 s of diving and climbing on
-                    // the Penrose torus. The code review of 25 December 2026)
+                    // anew the next, past any budget: 7 to 10 levels in 20 s of diving and climbing on the Penrose
+                    // torus, all with no bar in sight any more. The code review of 25 December 2026)
                     stray = stray.max(held.min(limit));
                     self.recut_put_off += 1;
                     continue;
@@ -1383,6 +1400,12 @@ impl SubPatches {
             if stray > limit {
                 if out.why.is_empty() {
                     out.why = format!(" ({d}: bent {stray:.2e} of {allowed:.2e} cut near)");
+                }
+                // (its tiles, flat till now, had room to spare, so no build stood in: they stay while it's made. A
+                // coarse level of 7,000 bars was drawn by nothing for that long, 1.5 s into a dive of the smooth Penrose
+                // monkey, and by the builders' pace another: 25 December 2026)
+                if let Some(&radius) = stay.get(&d) {
+                    ways.push_front((d, radius, true, u));
                 }
                 continue;
             }
