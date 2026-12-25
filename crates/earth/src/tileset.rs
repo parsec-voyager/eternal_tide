@@ -20,7 +20,8 @@
 //!
 //! Google: the root's request starts a session, whose id its children's links carry; it's the only request Google
 //! bills, made once a run (the loader keeps the root: a tileset made again, for the map flown again after another,
-//! starts in the same session), or again if the session expires.
+//! starts in the same session), or again if the session expires. What's loaded stays then, and the tree's links are asked
+//! for in the new session (InSession).
 //!
 //! All of it on the frame's thread but the loading: a selection walks a thousand or two of the tree's nodes, well
 //! under a millisecond here.
@@ -33,7 +34,7 @@ use crate::geo::{Globe, M4, V3, add, dot, length, sub, times, unit};
 use crate::ground::{TileMesh, line_meets_box, outside_box, segment_meets_box};
 use crate::loader::{Failed, Loaded, Loader};
 use crate::made_up::{Planet, ROOT, SOURCE};
-use crate::records::{GLB, JSON, NONE, Records, is_web};
+use crate::records::{GLB, JSON, NONE, Records, in_session, is_web, session_of};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::Instant;
 
@@ -79,8 +80,8 @@ const PREFETCH_LEVELS: f64 = 3.0;
 const AROUND: f64 = 1.25;
 /// The most holes a tile stands in for, clipped to their footprints
 pub const MAX_HOLES: usize = 8;
-/// Root requests again for a tileset whose session has expired: tile requests failing this many times in a row, the
-/// session at least SESSION_MIN seconds old
+/// A tileset's session has expired, and its root is asked for again: tile requests refused this many times in a row (once
+/// with none loaded), the session at least SESSION_MIN seconds old
 const SESSION_FAILURES: u32 = 24;
 const SESSION_MIN: f64 = 1800.0;
 /// loaded_around() keeps the loaded tiles near a point this long (s), while it moves (and the reach grows) less than
@@ -246,6 +247,29 @@ struct Kept {
     motion: Option<Moved>,
 }
 
+/// The session a tileset's tiles are asked for in, as Google's are: its root's request starts one, whose id the root's
+/// links carry
+#[derive(Default)]
+struct InSession {
+    /// Its id (none: the root isn't in yet, or its links carry none)
+    id: Option<String>,
+    /// How many there have been: an answer to what was asked for in an earlier one says nothing of this one
+    count: u32,
+    /// When its root came (Loader::session(): another tileset of the same may have renewed it since)
+    came: Option<Instant>,
+    /// The tiles refused in a row
+    refused: u32,
+    /// The next one's root is on its way
+    renewing: bool,
+    /// It took over from another with the tree as it was, and nothing has come in it yet
+    taken_over: bool,
+}
+
+/// The session a tileset's links carry
+fn session_in(records: &Records) -> Option<String> {
+    records.urls.iter().flatten().find_map(|url| session_of(url)).map(String::from)
+}
+
 /// The loaded tiles near a point (loaded_around()): when and where it was made, how wide, and the tiles, finest first
 struct Around {
     made: f64,
@@ -295,11 +319,10 @@ pub struct Tileset {
     eye: Option<V3>,
     /// Counts the tree's and the tiles' changes
     version: u64,
-    failures_in_a_row: u32,
+    session: InSession,
     /// When the soonest of the failed loads may be asked for again (s; infinite with none to come): a selection is
     /// made then, the view moved or not (selection())
     retry_next: f64,
-    session_started: f64,
     pub loaded: u64,
     pruned: u64,
     /// What went wrong last (None once tiles load again)
@@ -386,9 +409,8 @@ impl Tileset {
             stale: 0,
             eye: None,
             version: 0,
-            failures_in_a_row: 0,
+            session: InSession::default(),
             retry_next: f64::INFINITY,
-            session_started: 0.0,
             loaded: 0,
             pruned: 0,
             error_message,
@@ -405,7 +427,7 @@ impl Tileset {
         self.started.elapsed().as_secs_f64()
     }
 
-    /// The tree from nothing: the root's tileset requested again (with Google, a new session)
+    /// The tree from nothing: the root's tileset asked of the loader again (which keeps the session's)
     fn reset(&mut self) {
         self.generation += 1;
         self.nodes.clear();
@@ -424,9 +446,7 @@ impl Tileset {
         self.views.clear();
         self.around = None;
         self.ground_tile = None;
-        self.failures_in_a_row = 0;
-        // (the session's start: the kept root's, if the loader has one, so its expiry is told by its true age)
-        self.session_started = self.now() - self.loader.session_age(&self.root_url).unwrap_or(0.0);
+        self.session = InSession::default();
         // The root: a link to the root's tileset, a block of its own
         let root = self.allocate(1);
         let node = &mut self.nodes[root];
@@ -630,7 +650,7 @@ impl Tileset {
     pub fn take_results(&mut self, more: &mut dyn FnMut() -> bool, made: &mut dyn FnMut(usize, &Content)) -> usize {
         let mut taken = 0;
         while more() {
-            let Some(((generation, index, epoch), result)) = self.loader.result() else { break };
+            let Some(((generation, index, epoch, session), result)) = self.loader.result() else { break };
             taken += 1;
             if generation != self.generation {
                 continue; // asked for before a reset
@@ -641,6 +661,11 @@ impl Tileset {
             }
             let now = self.now();
             match result {
+                Err(_) if session != self.session.count => {
+                    // Asked for in the session before: again, in this one
+                    self.nodes[index].state = NEW;
+                    self.version += 1;
+                }
                 Err(Failed { message, status }) => {
                     let failures = self.retries.get(&index).map_or(0, |r| r.0) + 1;
                     let mut retry_at = now + RETRY_MAX.min(RETRY * 2f64.powi(failures as i32 - 1));
@@ -658,7 +683,7 @@ impl Tileset {
                     // threw every tile away and asked for the root again, the billed request. The code review of 19
                     // December 2026)
                     if status.is_some_and(|s| (400..500).contains(&s) && s != 429) && index != 0 {
-                        self.failures_in_a_row += 1;
+                        self.session.refused += 1;
                     }
                     if index == 0 {
                         // (a root that came whole and can't be read is kept for the run, loader.rs's KEPT_ROOTS: not
@@ -667,21 +692,30 @@ impl Tileset {
                     }
                     self.retries.insert(index, (failures, retry_at));
                     self.retry_next = self.retry_next.min(retry_at);
+                    if index == 0 && std::mem::take(&mut self.session.renewing) {
+                        continue; // (the tree stands: renew() asks for the next session's root again)
+                    }
                     self.nodes[index].state = FAILED;
-                    continue;
                 }
                 Ok(loaded) => {
-                    self.failures_in_a_row = 0;
+                    if index != 0 && session == self.session.count {
+                        (self.session.refused, self.session.taken_over) = (0, false);
+                    }
                     // Tiles load again: an earlier failure (Google sometimes refuses one, then serves it) is over
                     self.error_message = None;
                     self.retries.remove(&index);
                     match loaded {
+                        Loaded::Tileset(records, _) if self.session.renewing && index == 0 => self.take_over(&records),
                         Loaded::Tileset(records, root) => {
                             if self.nodes[index].kind != JSON || records.is_empty() {
                                 self.nodes[index].state = FAILED;
                                 self.retries.insert(index, (1, now + RETRY_MAX));
                                 self.retry_next = self.retry_next.min(now + RETRY_MAX);
                                 continue;
+                            }
+                            if index == 0 {
+                                self.session.id = session_in(&records);
+                                self.session.came = self.loader.session(&self.root_url).map(|s| s.came);
                             }
                             self.add_records(index, records);
                             self.nodes[index].state = READY;
@@ -711,14 +745,62 @@ impl Tileset {
                 }
             }
         }
-        if self.google && self.failures_in_a_row >= SESSION_FAILURES && self.now() - self.session_started > SESSION_MIN
-        {
-            // Google's session has expired: a new one, from the root (asked for again, not the one kept for the run)
-            self.loader.forget_session(&self.root_url);
-            self.drop_all();
-            self.reset();
-        }
+        self.renew();
         taken
+    }
+
+    /// Once the session has run out (its tiles refused: SESSION_FAILURES), the next one's root asked for: the billed request.
+    /// The tree and its tiles stay meanwhile (take_over()): thrown away for the new ones, the planet was gone for a moment
+    /// after three hours' flight, and as its coarsest tiles came back first, their ground hundreds of meters off, a drone
+    /// low over a town was lifted by as much (the code review of 25 December 2026)
+    fn renew(&mut self) {
+        // (with nothing loaded, one refusal tells: come back to after hours on other maps, there's the kept root's one link
+        // to ask for, and the wait between its tries grew to two minutes: 24 took over half an hour, the Earth blank)
+        let enough = if self.tiles.is_empty() { 1 } else { SESSION_FAILURES };
+        let waits = self.retries.get(&0).is_some_and(|root| self.now() < root.1);
+        let sessions = self.google || self.session.id.is_some();
+        if !sessions || self.session.refused < enough || self.session.renewing || waits {
+            return;
+        }
+        if self.session.taken_over {
+            // The tree's links aren't served in this session either (the planet's another edition by now): its own tree
+            return self.start_over();
+        }
+        // (one that another tileset has renewed since is taken over as it's kept, without a request)
+        if let Some(kept) = self.loader.session(&self.root_url).filter(|kept| Some(kept.came) == self.session.came) {
+            if kept.age <= SESSION_MIN {
+                return;
+            }
+            self.loader.forget_session(&self.root_url);
+        }
+        if self.tiles.is_empty() {
+            return self.start_over();
+        }
+        self.session.renewing = true;
+        self.in_flight += 1;
+        let key = (self.generation, 0, self.nodes[0].epoch, self.session.count);
+        self.loader.submit(key, self.root_url.clone(), JSON, None, false, self.nodes[0].error, true);
+    }
+
+    /// The next session's root is in: from now on the tree's links are asked for in it (request()), those the last one
+    /// refused at once
+    fn take_over(&mut self, root: &Records) {
+        let Some(id) = session_in(root) else { return self.start_over() };
+        let came = self.loader.session(&self.root_url).map(|s| s.came);
+        let count = self.session.count + 1;
+        self.session = InSession { id: Some(id), count, came, taken_over: true, ..InSession::default() };
+        for (index, _) in self.retries.drain() {
+            let node = &mut self.nodes[index];
+            if node.state == FAILED {
+                node.state = NEW;
+            }
+        }
+        self.retry_next = f64::INFINITY;
+    }
+
+    fn start_over(&mut self) {
+        self.drop_all();
+        self.reset();
     }
 
     /// Whether some view's latest selection still waits for a node. A view that stands still makes no more selections,
@@ -765,7 +847,8 @@ impl Tileset {
             let node = &self.nodes[index];
             let retry = node.state == FAILED && now >= self.retries.get(&index).map_or(0.0, |r| r.1);
             if node.state == NEW || retry {
-                let Some(url) = node.url.clone() else { continue };
+                let Some(url) = node.url.as_deref() else { continue };
+                let url = self.session.id.as_ref().map_or_else(|| url.to_string(), |id| in_session(url, id));
                 let (kind, add, error, epoch) = (node.kind, node.add, node.error, node.epoch);
                 self.nodes[index].state = QUEUED;
                 self.in_flight += 1;
@@ -773,7 +856,8 @@ impl Tileset {
                 self.allowance -= if kind == JSON { 2.0 } else { 1.0 };
                 // (row 0 is the root's link, reset()'s: its tileset is the one a session starts with)
                 let (root, transform) = (index == 0, self.transforms.get(&index).copied());
-                self.loader.submit((self.generation, index, epoch), url, kind, transform, add, error, root);
+                let key = (self.generation, index, epoch, self.session.count);
+                self.loader.submit(key, url, kind, transform, add, error, root);
             }
         }
         wanted.len()
