@@ -140,10 +140,17 @@ fn shape(dice: &mut Dice) -> (String, Mesh) {
     (name, mesh)
 }
 
-/// A shape's map, flat or smooth, split in two a level or in three
-fn map(dice: &mut Dice) -> (String, Surface) {
+/// A shape's map, flat or smooth, split in two a level or in three; every fifth seed's with some of the shape's faces
+/// turned inside out (by dice of its own: the other seeds are the dives they were before that)
+fn map(dice: &mut Dice, seed: u64) -> (String, Surface) {
+    let mut turns = (seed % 5 == 0).then(|| Dice::new(!seed));
     loop {
-        let (name, mesh) = shape(dice);
+        let (mut name, mut mesh) = shape(dice);
+        if let Some(turns) = &mut turns {
+            name += " turned";
+            let share = [0.1, 0.5][turns.below(2)];
+            mesh.1.iter_mut().filter(|_| turns.roll() < share).for_each(|face| face.reverse());
+        }
         let sides = |n: usize| mesh.1.iter().any(|f| f.len() == n);
         let smooth = dice.roll() < 0.5;
         let chart = match (smooth, sides(4), sides(3)) {
@@ -725,7 +732,7 @@ fn by_border(mesh: &eternal_return_engine::mesh::Mesh, f: usize, [i, j]: [&IBig;
 fn dive(seed: u64, ticks: usize) -> Result<(), String> {
     let mut dice = Dice::new(seed + 1);
     let dice = &mut dice;
-    let (name, map) = map(dice);
+    let (name, map) = map(dice, seed);
     let (text, f, uv, what) = start(&map, dice);
     let map = Arc::new(map);
     // (a little into the face)

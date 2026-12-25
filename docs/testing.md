@@ -121,9 +121,9 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   few pixels wide, which finds more (`--resolution 320x180`). The panel's lines leave them alone:
   `tests/blender_lines.gd --none`.
 - **The point below, a level's cells, or what of the floor is built, on a cells map:** random short dives over odd
-  shapes (`crates/surface/tests/random_dives.rs`: corners, seams and open edges on purpose, to 130 levels down, with a
-  check after every frame against plain searches of its own). Every run of the Rust tests makes 200, half a minute;
-  after such a change make some thousands of others (3 to 5 minutes a thousand on 4 cores):
+  shapes (`crates/surface/tests/random_dives.rs`: corners, seams, open edges and faces turned inside out on purpose, to
+  130 levels down, with a check after every frame against plain searches of its own). Every run of the Rust tests makes
+  200, half a minute; after such a change make some thousands of others (3 to 5 minutes a thousand on 4 cores):
   `DIVES="2000 on from 100000" cargo test --release -p eternal_return_surface --test random_dives`. One that fails says
   its seed, and `DIVES="1 on from <seed>"` makes it again. Each night GitHub makes 5,000 no run made before, on main
   (`.github/workflows/dives.yml`; `gh workflow run dives.yml --ref <branch>` for a branch, with
@@ -859,3 +859,7 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-25 the Easy controls were flown and the pilot's were flown, never one after the other round a globe: Angle and
   Horizon then leveled the view upside down (found by a code review) -> `after_easy_level_is_the_view_its_handed_over_with`
   (crates/flight/tests/level.rs).
+- 12-25 every test's mesh had its faces wound alike: a face turned inside out, as a mesh modeled by hand can have, was
+  up to 5% of its side away from its neighbors on a smooth map (found by a code review) ->
+  `turned_faces_leave_the_surface_the_same` (crates/surface/tests/turned_faces.rs) and two more beside it, every fifth
+  of the random dives, and `turned()` in the add-on's `tools/checks/tile_shapes.py`.

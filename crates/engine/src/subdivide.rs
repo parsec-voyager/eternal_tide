@@ -377,6 +377,21 @@ impl<N: Coordinate> LocalMesh<N> {
         all.into_iter().collect()
     }
 
+    /// Vertex x's neighbors along its faces' edges, as many as it has faces where its ring is whole: each face's next
+    /// corner after x, in the faces' order. Where faces are wound against each other (one of the mesh's turned inside
+    /// out) two of them have the same next corner, and those that are nobody's come after.
+    fn along(&self, x: usize) -> Vec<usize> {
+        let beside = |back: bool| {
+            self.faces(x).iter().map(move |t| {
+                let face = &self.loops[*t];
+                let (k, n) = (face.iter().position(|v| *v == x).unwrap_or(0), face.len());
+                face[(k + if back { n - 1 } else { 1 }) % n]
+            })
+        };
+        let mut seen = BTreeSet::new();
+        beside(false).chain(beside(true)).filter(|y| seen.insert(*y)).collect()
+    }
+
     /// Vertex x's point on the limit surface (its ring must be whole here). Quads: Catmull-Clark's
     /// (n^2 v + 4 sum of its edge neighbors + sum of its diagonal ones) / (n (n + 5)); triangles: Warren's
     /// (n v + sum of its neighbors) / (2 n), (2 v + sum) / 5 where three meet; on the boundary, its rim's cubic
@@ -408,13 +423,13 @@ impl<N: Coordinate> LocalMesh<N> {
                 .collect();
         }
         if kind == 4 {
-            // Each face's next corner after x (each edge once round a whole ring) and its far corner, as lists: where
-            // two quads meet on two edges, the corner beside one is two quads' far corner, counted twice
+            // Its neighbors along edges and each face's far corner, as lists: where two quads meet on two edges, the
+            // corner beside one is two quads' far corner, counted twice
             let mut terms = vec![(x, n * n)];
-            for t in self.faces(x) {
+            for (t, y) in self.faces(x).iter().zip(self.along(x)) {
                 let face = &self.loops[*t];
                 let k = face.iter().position(|v| *v == x).unwrap_or(0);
-                terms.push((face[(k + 1) % 4], 4));
+                terms.push((y, 4));
                 terms.push((face[(k + 2) % 4], 1));
             }
             over(self.sum(&terms), (n * (n + 5)) as u64)
@@ -499,11 +514,8 @@ impl<N: Coordinate> LocalMesh<N> {
             if quads {
                 // (Q + 2 R + (n - 3) P) / n, Q the faces' points' mean, R the edges' middles': over 4 n^2
                 let mut sums = self.sum(&[(x, 4 * k * (k - 3))]);
-                for t in self.faces(x) {
-                    let face = &self.loops[*t];
-                    let at = face.iter().position(|v| *v == x).unwrap_or(0);
-                    // (Each face's next corner after x: each edge once)
-                    sums = plus(plus(sums, &face_sum(*t)), &self.sum(&[(x, 4), (face[(at + 1) % 4], 4)]));
+                for (t, y) in self.faces(x).iter().zip(self.along(x)) {
+                    sums = plus(plus(sums, &face_sum(*t)), &self.sum(&[(x, 4), (y, 4)]));
                 }
                 add(Made::Vertex(x), weighted(sums, (4 * k * k) as u64), n);
             } else {
@@ -612,12 +624,11 @@ impl<N: Coordinate> LocalMesh<N> {
                 ));
                 continue;
             }
-            let (mut along, mut diagonal, mut kinds) = (Vec::new(), Vec::new(), BTreeSet::new());
+            let along = self.along(x).into_iter().map(|y| key_e(x, y)).collect();
+            let (mut diagonal, mut kinds) = (Vec::new(), BTreeSet::new());
             for &t in self.faces(x) {
-                let face = &loops[t];
-                let (k, n) = (face.iter().position(|v| *v == x).unwrap_or(0), face.len());
+                let n = loops[t].len();
                 kinds.insert(n);
-                along.push(key_e(x, face[(k + 1) % n]));
                 if n == 4 {
                     diagonal.push(Made::Face(t));
                 }
@@ -770,19 +781,23 @@ static MIXED_MASKS: std::sync::Mutex<Option<HashMap<Vec<usize>, Vec<RBig>>>> = s
 /// once for each arrangement of faces round a vertex (round it in order, from the turn whose sizes read least) on a
 /// fan of its own whose points are unit vectors (a row of the matrix each new vertex of its split)
 fn mixed_mask<N: Coordinate>(mesh: &LocalMesh<N>, x: usize) -> Option<(Vec<RBig>, Vec<usize>)> {
-    // The faces round x in order: each one's corner after x (its edge to the next face) and its diagonal
-    let mut after: HashMap<usize, (usize, usize, Option<usize>)> = HashMap::new();
+    // The faces round x in order, each from the edge it shares with the one before (the first from its corner before x,
+    // as most are wound; one turned inside out is gone through the other way) to the next one's, and its diagonal
+    let mut by_edge: HashMap<usize, Vec<(usize, usize, Option<usize>)>> = HashMap::new();
     for &t in mesh.faces(x) {
         let face = &mesh.loops[t];
         let (k, n) = (face.iter().position(|v| *v == x)?, face.len());
-        after.insert(face[(k + n - 1) % n], (t, face[(k + 1) % n], (n == 4).then(|| face[(k + 2) % 4])));
+        let (after, before) = (face[(k + 1) % n], face[(k + n - 1) % n]);
+        let diagonal = (n == 4).then(|| face[(k + 2) % 4]);
+        by_edge.entry(before).or_default().insert(0, (t, after, diagonal));
+        by_edge.entry(after).or_default().push((t, before, diagonal));
     }
     let mut ring: Vec<(usize, usize, Option<usize>)> = Vec::new();
-    let mut y = *after.keys().min()?;
-    for _ in 0..after.len() {
-        let (t, next, diagonal) = *after.get(&y)?;
+    let (mut y, mut last) = (*by_edge.keys().min()?, None);
+    for _ in mesh.faces(x) {
+        let (t, next, diagonal) = *by_edge.get(&y)?.iter().find(|(t, ..)| Some(*t) != last)?;
         ring.push((y, mesh.loops[t].len(), diagonal));
-        y = next;
+        (y, last) = (next, Some(t));
     }
     let sizes: Vec<usize> = ring.iter().map(|r| r.1).collect();
     let turned = |r: usize| -> Vec<usize> { sizes[r..].iter().chain(&sizes[..r]).copied().collect() };

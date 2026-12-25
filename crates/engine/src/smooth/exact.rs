@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::hash::map_with;
+use crate::supply::beyond_corners;
 
 /// A number the exact questions are asked in: a fraction, or `a + b sqrt 5` (a Penrose or girih point of a face).
 pub trait Number: Clone {
@@ -290,11 +291,11 @@ impl Kind {
     }
 }
 
-/// The affine map from a face's parameters to those of the face beyond its side k, whose side j that is: ((L, a
-/// 2 x 2), t), q = L p + t, exactly. The two joined as the regular lattice joins them: a quad's neighbor the square
-/// beside it, a triangle's the triangle completing a parallelogram; a triangle beside a quad stands on its side, as
-/// far out as the quad's other side is in.
-fn side_map(here: Kind, k: usize, there: Kind, j: usize) -> ([[RBig; 2]; 2], [RBig; 2]) {
+/// The affine map from a face's parameters to those of the face beyond its side k, whose side j that is (`against`:
+/// wound the other way than the first, [`Sides::against`]): ((L, a 2 x 2), t), q = L p + t, exactly. The two joined as
+/// the regular lattice joins them: a quad's neighbor the square beside it, a triangle's the triangle completing a
+/// parallelogram; a triangle beside a quad stands on its side, as far out as the quad's other side is in.
+fn side_map(here: Kind, k: usize, there: Kind, (j, against): (usize, bool)) -> ([[RBig; 2]; 2], [RBig; 2]) {
     let corners =
         |kind: Kind| -> Vec<[RBig; 2]> { kind.corners_whole().iter().map(|&(a, b)| [whole(a), whole(b)]).collect() };
     let (p, g) = (corners(here), corners(there));
@@ -315,7 +316,7 @@ fn side_map(here: Kind, k: usize, there: Kind, j: usize) -> ([[RBig; 2]; 2], [RB
     };
     // Columns: the side back (a - b) and out to the far corner (far - b), here; their images there
     let (f00, f10, f01, f11) = (&a[0] - &b[0], &a[1] - &b[1], &far[0] - &b[0], &far[1] - &b[1]);
-    let (g0, g1, g2) = (&g[j], &g[(j + 1) % n], &g[(j + 2) % n]);
+    let [g0, g1, g2] = beyond_corners(j, n, against).map(|c| &g[c]);
     let (h00, h10, h01, h11) = (&g1[0] - &g0[0], &g1[1] - &g0[1], &g2[0] - &g0[0], &g2[1] - &g0[1]);
     let det = &f00 * &f11 - &f01 * &f10;
     let (i00, i01, i10, i11) = (&f11 / &det, -&f01 / &det, -&f10 / &det, &f00 / &det);
@@ -450,7 +451,7 @@ impl Smooth {
             if j < 0 || j as usize >= self.kinds[g as usize].corners().len() {
                 return bad(format!("face {f}: no side of the face beyond its side {k}"));
             }
-            let (l, t) = side_map(kind, k, self.kinds[g as usize], j as usize);
+            let (l, t) = side_map(kind, k, self.kinds[g as usize], (j as usize, self.sides.against(f, k)));
             let moved = (
                 u.times(&l[0][0]).plus(&v.times(&l[0][1])).plus(&N::of(&t[0])),
                 u.times(&l[1][0]).plus(&v.times(&l[1][1])).plus(&N::of(&t[1])),

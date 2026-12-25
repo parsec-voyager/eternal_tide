@@ -437,6 +437,15 @@ pub struct Sides {
     pub beyond_side: Vec<[i64; 4]>,
 }
 
+impl Sides {
+    /// Whether the face beyond a side is wound the other way (one of the two turned inside out): the map to its
+    /// parameters turns them over
+    pub(crate) fn against(&self, face: usize, side: usize) -> bool {
+        let [[a, b, _], [c, d, _]] = self.map[face][side];
+        a * d - b * c < 0.0
+    }
+}
+
 /// Where a normal is taken near a face's extraordinary corners: each face's corners' (u, v) (padded to four with
 /// its last), its middle's, and how near each corner a point is moved off it (0: a regular corner, left alone). At
 /// an extraordinary vertex the surface has a normal, but its derivatives in a face's own (u, v) are 0 or unbounded
