@@ -22,7 +22,8 @@ parent, `use super::*` in the child, `pub(super)` on what crosses).
 
 The floor's tick and decisions:
 - `tick.rs`: the floor's tick measured (where the drone is in the floor's levels, up to the giant levels' edge).
-- `settle.rs`: the tick's decisions in flight (which finished builds to write, which drawn levels to keep).
+- `settle.rs`: the tick's decisions in flight (which finished builds to write, which drawn levels to keep, which
+  levels to build ahead of a dive, which builds to hold back for a new level).
 - `records.rs`: each level drawn and each finished build still to write.
 - `frames.rs`: the 3D frames' builds due in a tick (which levels, how many cells, round where, at what priority).
 - `motion.rs`: the drone over its surface, smoothed, for building ahead of it.

@@ -33,7 +33,16 @@ pub struct Tunables {
     /// for, however far aside of where it was built that is ([`Levels::cut_height`]): 0 never (the ticks
     /// recorded from the add-on's Python)
     pub aside_follow: f64,
+    /// How far ahead of a dive levels not showing yet are built ([`Levels::ahead_to`]): each whose bars will be wide
+    /// enough to draw within this many of a floor build's waits, and the ones coming before it. 0: the finest alone,
+    /// its build let go once a finer one is the finest (the ticks recorded from the add-on's Python)
+    pub ahead: f64,
 }
+
+/// How many levels past the finest a tick has the size of ([`Tick::shrink`]), so how many are built ahead at most:
+/// the hosts'. A dive of 4 heights a second comes to a new level every sixth of a second or so, and a build's wait is
+/// taken for half a second at most (motion.rs)
+pub const AHEAD_LEVELS: i64 = 4;
 
 /// The share of the drone's height a floor build's bars are cut for (the hosts' split_ahead), and of a part's distance
 /// from there it's cut for a drone at: what cut_height() goes by where a record doesn't say
@@ -76,8 +85,9 @@ pub struct Held {
 /// The tick: the drone's height and point below now and when a build asked for now lands (soon), the camera then,
 /// its velocity and speed, how far it flies in a build's wait (flown, in s of velocity), the map's descent rate and
 /// the floor's wait, the sight now and climbing ahead, the levels' radius in tiles, level r's tile and bars' width
-/// under the drone, the levels drawn (finest, plain, drawable), each level's size (shrink, from `first_level` on) and
-/// outline reach, the fade band, the least bars' width shown, and what a coarse and a plain build cost.
+/// under the drone, the levels drawn (finest, plain, drawable), each level's size (shrink, from `first_level` on, up to
+/// AHEAD_LEVELS past the finest) and outline reach, the fade band, the least bars' width shown, and what a coarse and a
+/// plain build cost.
 #[derive(Debug, Clone)]
 pub struct Tick {
     pub height: f64,
@@ -131,6 +141,30 @@ pub struct Decided {
     pub actions: Vec<Action>,
     pub wanted: Vec<(i64, f64, bool)>,
     pub covered: bool,
+}
+
+/// Which levels' builds asked for in a tick (`asked`: level, priority) not to hand to the workers yet: while a level
+/// has no build at all, asked for or under way (`under_way`, levels), `most` of those that have one (`built`) are
+/// renewed at a time, the most pressing first.
+///
+/// At a slow dive's start the three coarsest levels are due again in the same tick, half a second of the headset's
+/// processor or more each, just before a new level is wanted every sixth of a second: they took three builders of
+/// four, and every new level came in late, 1 to 3% of the picture in a frame. An old build is a little off till its
+/// turn comes; a missing one isn't there. (25 December 2026)
+pub fn renewals_held_back(
+    asked: &[(i64, f64)],
+    under_way: &[i64],
+    built: impl Fn(i64) -> bool,
+    most: usize,
+) -> Vec<i64> {
+    if asked.iter().map(|&(d, _)| d).chain(under_way.iter().copied()).all(&built) {
+        return Vec::new();
+    }
+    let mut waiting: Vec<(i64, f64)> =
+        asked.iter().copied().filter(|&(d, _)| built(d) && !under_way.contains(&d)).collect();
+    waiting.sort_by(|a, b| a.1.total_cmp(&b.1));
+    let renewing = under_way.iter().filter(|&&d| built(d)).count();
+    waiting.into_iter().skip(most.saturating_sub(renewing)).map(|(d, _)| d).collect()
 }
 
 /// Python's min and max of two floats: the first unless the second is less (more)
@@ -293,9 +327,37 @@ impl Levels<'_> {
         fade(&self.tick.fade, self.tick.px0 * self.shrink(d), self.tunables.fade_grain) * self.tunables.fade_steps
     }
 
+    /// How soon level d's bars are min_bar_px wide, as the drone comes down (s; 1 if it isn't coming down)
+    fn wide_in(&self, d: i64) -> f64 {
+        let (t, px) = (self.tick, self.tick.px0 * self.shrink(d));
+        if !(t.descent < 0.0 && 0.0 < px) {
+            return 1.0;
+        }
+        py_max((t.min_bar_px / px).ln() / -t.descent, 0.0)
+    }
+
+    /// The finest level whose build, not showing yet, is kept: with `ahead`, as fine as the tick has the size of
+    fn kept_to(&self) -> i64 {
+        let known = self.tick.first_level + self.tick.shrink.len() as i64 - 1;
+        if self.tunables.ahead > 0.0 { known.max(self.tick.finest) } else { self.tick.finest }
+    }
+
+    /// The finest level built ahead of need: the finest, and in a dive each whose bars will be wide enough to draw
+    /// within `ahead` of a build's waits. A dive comes to a new level every quarter of a second or sooner, and on the
+    /// headset's processor a build takes as long: with only the next one asked for ahead, it came in a third to half
+    /// shown, 1 to 3% of the picture in a frame.
+    fn ahead_to(&self) -> i64 {
+        let soon = self.tunables.ahead * self.tick.floor_wait;
+        let mut d = self.tick.finest;
+        while self.tick.descent < 0.0 && d < self.kept_to() && self.wide_in(d + 1) < soon {
+            d += 1;
+        }
+        d
+    }
+
     fn shown_of(&self, d: i64) -> Option<f64> {
         let t = self.tick;
-        if !(t.drawable <= d && d <= t.finest) {
+        if !(t.drawable <= d && d <= self.kept_to()) {
             return None;
         }
         if d < t.plain {
@@ -549,15 +611,21 @@ pub fn decide(
         }
         d -= 1;
     }
-    // The levels not wanted let go, and their builds still waiting (all but the finest's, built ahead of need below):
-    // diving, those of the levels left behind stayed in line, some 230 ten seconds into a fast dive
+    // The levels not wanted let go, and their builds still waiting (all but those built ahead of need below): diving,
+    // those of the levels left behind stayed in line, some 230 ten seconds into a fast dive. (With `ahead`, the ones
+    // between the finest shown and the finest too: a level is the finest for a loop's fall and shows at a third of the
+    // next one's, and its first build, still under way between the two on a slow processor, was thrown away when it
+    // was done and asked for all over again: each new level of a slow dive a build's time late. 25 December 2026)
+    let finest_wanted = wanted.keys().next_back().copied().unwrap_or(plain - 1);
+    let kept_to = levels.kept_to();
+    let early = |d: i64| d == finest || tunables.ahead > 0.0 && finest_wanted < d && d <= kept_to;
     let freed: Vec<i64> = levels.drawn.keys().copied().filter(|d| !wanted.contains_key(d)).collect();
     for d in freed {
         levels.drawn.remove(&d);
         actions.push(Action::Free { d });
     }
     for &d in jobs {
-        if !wanted.contains_key(&d) && d != finest {
+        if !wanted.contains_key(&d) && !early(d) {
             actions.push(Action::Cancel { d });
         }
     }
@@ -577,20 +645,20 @@ pub fn decide(
             }
         }
     }
-    // The next finer level built ahead of need, kept until it fades in (write_ready()): diving, a new level comes in
+    // The next finer levels built ahead of need, kept until they fade in (write_ready()): diving, a new level comes in
     // every quarter of a second or so, and asked for only once it showed, it came in half faded in (the Penrose
-    // sphere's dive: a level that should have been drawn half shown missing in two thirds of the ticks). Worth what it
+    // sphere's dive: a level that should have been drawn half shown missing in two thirds of the ticks). Worth what one
     // shows once it fades in (its first step), wanted once its bars are min_bar_px wide: diving, the drone's height
     // falls and its bars widen.
-    if plain <= finest && !wanted.contains_key(&finest) {
-        let ready = levels.ready.get(&finest).cloned();
-        if ready.as_ref().is_none_or(|record| levels.due(finest, record)) {
-            let px = tick.px0 * levels.shrink(finest);
-            let rate = tick.descent;
-            let needed_in =
-                if rate < 0.0 && 0.0 < px && px < tick.min_bar_px { (tick.min_bar_px / px).ln() / -rate } else { 1.0 };
-            let stake = levels.worth(finest, 1.0 / tunables.fade_steps, false).0;
-            levels.ask(&mut actions, finest, 0.0, false, (stake, py_max(needed_in, 0.0)));
+    let from = if tunables.ahead > 0.0 && tick.descent < 0.0 { plain.max(finest_wanted + 1) } else { finest };
+    for d in from..=levels.ahead_to() {
+        if d < plain || wanted.contains_key(&d) {
+            continue;
+        }
+        let ready = levels.ready.get(&d).cloned();
+        if ready.as_ref().is_none_or(|record| levels.due(d, record)) {
+            let stake = levels.worth(d, 1.0 / tunables.fade_steps, false).0;
+            levels.ask(&mut actions, d, 0.0, false, (stake, levels.wide_in(d)));
         }
     }
     Decided { actions, wanted: order, covered }
