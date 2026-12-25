@@ -42,6 +42,9 @@ LAYOUT_FACES = 1000
 VOXEL_SHARE = 1.0 / 256.0
 # ... and its vertices this share of its size apart or nearer welded first (welded())
 WELD_SHARE = 1e-6
+# QuadriFlow is given a shape at least this many units across, whatever its size (laid_out()): it refuses any mesh with
+# an edge shorter than 1e-4 units, and voxels round a curve leave a few that are under 1e-4 of the shape
+QUADS_SIZE = 1000.0
 # A hole up to this share of its size across is filled for a map that can't have an open edge (filled()); a wider one is
 # the shape's own (a bowl's, a tube's ends)
 HOLE_SHARE = 0.25
@@ -353,6 +356,10 @@ def world_mesh(obj, depsgraph):
     import bpy
     mesh = bpy.data.meshes.new_from_object(obj.evaluated_get(depsgraph), depsgraph=depsgraph)
     mesh.transform(obj.matrix_world)
+    if obj.matrix_world.determinant() < 0.0:
+        # (Mirrored, its faces come out turned round. Blender draws such an object the right way out: a map's floor and
+        # frames stand on the side its faces look to.)
+        mesh.flip_normals()
     return mesh
 
 
@@ -439,6 +446,7 @@ def laid_out(obj, faces=LAYOUT_FACES, chart="catmull_clark", merge=False, seed=0
     passes through them. Returns (the mesh, a dict of what was done: faces, corners by how many faces meet there other
     than a regular corner's, the fit's miss and rounds, whether voxels were used)."""
     import bpy
+    from mathutils import Matrix
     from mathutils.bvhtree import BVHTree
     depsgraph = bpy.context.evaluated_depsgraph_get()
     shape = world_mesh(obj, depsgraph)
@@ -454,10 +462,13 @@ def laid_out(obj, faces=LAYOUT_FACES, chart="catmull_clark", merge=False, seed=0
     work = bpy.data.objects.new("_er_layout", shape.copy())
     bpy.context.scene.collection.objects.link(work)
     try:
+        # (By a power of 2, so that every number of it stays the same but for its exponent)
+        bigger = 2.0 ** math.ceil(math.log2(QUADS_SIZE / size))
+        work.data.transform(Matrix.Scale(bigger, 4))
         voxels = merge or not manifold(shape)
         if voxels:
             remesh = work.modifiers.new("voxels", 'REMESH')
-            remesh.mode, remesh.voxel_size = 'VOXEL', VOXEL_SHARE * size
+            remesh.mode, remesh.voxel_size = 'VOXEL', VOXEL_SHARE * size * bigger
             whole = bpy.data.meshes.new_from_object(work.evaluated_get(bpy.context.evaluated_depsgraph_get()))
             work.modifiers.remove(remesh)
             old, work.data = work.data, whole
@@ -472,6 +483,7 @@ def laid_out(obj, faces=LAYOUT_FACES, chart="catmull_clark", merge=False, seed=0
         laid = work.data
         if 'FINISHED' not in result or not len(laid.polygons):
             raise ValueError(f"layout: QuadriFlow couldn't lay {obj.name} out ({result})")
+        laid.transform(Matrix.Scale(1.0 / bigger, 4))
         # Its corners onto the shape (the object's own, not the voxels'), then regularized there, an open edge's
         # corners kept on it
         tree = BVHTree.FromPolygons([tuple(p) for p in points.tolist()], [tuple(p.vertices) for p in shape.polygons])

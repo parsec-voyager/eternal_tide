@@ -1,0 +1,52 @@
+# Each night some thousands of random short dives over odd shapes that no run made before
+# (crates/surface/tests/random_dives.rs; every run of the Rust tests makes the same 200), on main as it is.
+#
+# One that fails says its seed in the log, on a line of its own: `DIVES="1 on from <seed>" cargo test --release
+# -p eternal_return_surface --test random_dives` makes it again anywhere, for as long as that file isn't changed.
+# GitHub mails a failed night to whoever last changed the hour below. By hand, with seeds of one's own:
+# gh workflow run dives.yml [--ref <branch>] [-f dives="5000 on from 100000"]
+
+name: dives
+
+on:
+  schedule:
+    - cron: "23 2 * * *"
+  # (a change to this file tries itself)
+  pull_request:
+    paths: [".github/workflows/dives.yml"]
+  workflow_dispatch:
+    inputs:
+      dives:
+        description: How many, and from which seed ("5000 on from 100000"); without it the night's own
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  dives:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+
+      - name: Build
+        run: cargo test --release --no-run -p eternal_return_surface --test random_dives
+
+      - name: Dive
+        env:
+          ASKED: ${{ inputs.dives }}
+        run: |
+          each=5000
+          export DIVES="${ASKED:-$each on from $(( $(date +%s) / 86400 * each ))}"
+          echo "DIVES=\"$DIVES\""
+          cargo test --release -p eternal_return_surface --test random_dives -- --nocapture
