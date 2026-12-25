@@ -46,10 +46,41 @@ def smooth_chart(sides):
     return "stam_loop"
 
 
+def wind_alike(bm):
+    """The faces of bm turned over that are wound against the rest of their part of it (turned inside out, as a mesh
+    modeled by hand can have some): a map's floor and frames stand on the side a face looks to. A part's faces are wound
+    in two ways then, and those with less area together are turned over. One wound alike stays as it is, looking in or
+    out, and so does one that can't be (a band with one twist)."""
+    if all(edge.is_contiguous or edge.is_boundary for edge in bm.edges):
+        return
+    against = {}
+    for first in bm.faces:
+        if first in against:
+            continue
+        against[first] = False
+        part, twisted = [first], False
+        for face in part:
+            for corner in face.loops:
+                beyond = corner.link_loop_radial_next
+                # (Two faces wound alike go along the edge they share opposite ways)
+                other = against[face] != (beyond.vert == corner.vert and beyond != corner)
+                if beyond.face not in against:
+                    against[beyond.face] = other
+                    part.append(beyond.face)
+                twisted |= against[beyond.face] != other
+        areas = [0.0, 0.0]
+        for face in part:
+            areas[against[face]] += face.calc_area()
+        if not twisted:
+            for face in part:
+                if against[face] == (areas[1] <= areas[0]):
+                    face.normal_flip()
+
+
 def own_faces(obj, depsgraph, rhombs=False):
     """obj's own faces (modifiers applied, in world coordinates) as a map's mesh, vertices and edges on no face left out
-    (the map's lattice is its faces'). rhombs: for corner_rhombs(), which cuts one at each corner: a face of more than 4
-    sides with a corner too wide for one is cut into triangles."""
+    (the map's lattice is its faces'), its faces wound alike. rhombs: for corner_rhombs(), which cuts one at each
+    corner: a face of more than 4 sides with a corner too wide for one is cut into triangles."""
     import bmesh
     mesh = layout.world_mesh(obj, depsgraph)
     bm = bmesh.new()
@@ -59,6 +90,7 @@ def own_faces(obj, depsgraph, rhombs=False):
     if rhombs:
         fits = lambda f: all(corner.is_convex and corner.calc_angle() < WIDEST_CORNER for corner in f.loops)
         bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4 and not fits(f)])
+    wind_alike(bm)
     bm.to_mesh(mesh)
     bm.free()
     mesh.update()

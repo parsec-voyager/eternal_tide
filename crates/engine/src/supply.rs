@@ -722,10 +722,22 @@ const MOST_SHAPE_LEVELS: usize = 64;
 const CORNER_NUDGE: f64 = 1.0 / 1024.0;
 const CROWDED_NUDGE: f64 = 1.0 / 16_777_216.0;
 
+/// The corners of the face of n corners beyond a side, its own side j, that are the side's end, its start, and the
+/// start's other neighbor there. (Two faces wound alike go along the side they share opposite ways.)
+pub(crate) fn beyond_corners(j: usize, n: usize, against: bool) -> [usize; 3] {
+    if against { [(j + 1) % n, j, (j + n - 1) % n] } else { [j, (j + 1) % n, (j + 2) % n] }
+}
+
 /// The affine map from a face's parameters to those of the face beyond its side k (corners p, in its loop's order),
-/// whose side j that is (its corners g): (L, a 2 x 2; t), q = L p + t. The two joined as the regular lattice joins
-/// them: a quad's neighbor the square beside it, a triangle's the triangle completing a parallelogram.
-pub fn side_map(p: &[(f64, f64)], k: usize, g: &[(f64, f64)], j: usize) -> ([[f64; 2]; 2], [f64; 2]) {
+/// whose side j that is (its corners g; `against`: wound the other way than the first, [`Sides::against`]): (L, a
+/// 2 x 2; t), q = L p + t. The two joined as the regular lattice joins them: a quad's neighbor the square beside it, a
+/// triangle's the triangle completing a parallelogram.
+pub fn side_map(
+    p: &[(f64, f64)],
+    k: usize,
+    g: &[(f64, f64)],
+    (j, against): (usize, bool),
+) -> ([[f64; 2]; 2], [f64; 2]) {
     let (m, n) = (p.len(), g.len());
     let (a, b) = (p[k], p[(k + 1) % m]);
     let out = if m == 4 {
@@ -738,7 +750,7 @@ pub fn side_map(p: &[(f64, f64)], k: usize, g: &[(f64, f64)], j: usize) -> ([[f6
     let far = if n == 4 { (a.0 + out.0, a.1 + out.1) } else { ((a.0 + b.0) * 0.5 + out.0, (a.1 + b.1) * 0.5 + out.1) };
     // Columns: the side back (a - b) and out to the far corner (far - b), here; their images there
     let (f00, f10, f01, f11) = (a.0 - b.0, a.1 - b.1, far.0 - b.0, far.1 - b.1);
-    let (g0, g1, g2) = (g[j], g[(j + 1) % n], g[(j + 2) % n]);
+    let [g0, g1, g2] = beyond_corners(j, n, against).map(|c| g[c]);
     let (h00, h10, h01, h11) = (g1.0 - g0.0, g1.1 - g0.1, g2.0 - g0.0, g2.1 - g0.1);
     let det = f00 * f11 - f01 * f10;
     let (i00, i01, i10, i11) = (f11 / det, -f01 / det, -f10 / det, f00 / det);
@@ -788,10 +800,11 @@ impl Supplier {
         }
         // Each face's sides as half-planes of its parameters, the face beyond each, which side of its that is, and
         // the map to its parameters
-        let mut place: HashMap<(usize, usize), (usize, usize)> = HashMap::new();
+        let edge = |a: usize, b: usize| (a.min(b), a.max(b));
+        let mut place: HashMap<(usize, usize), Vec<(usize, usize)>> = HashMap::new();
         for (f, face) in self.loops.iter().enumerate() {
             for k in 0..face.len() {
-                place.insert((face[k], face[(k + 1) % face.len()]), (f, k));
+                place.entry(edge(face[k], face[(k + 1) % face.len()])).or_default().push((f, k));
             }
         }
         let mut sides = Sides {
@@ -807,8 +820,10 @@ impl Supplier {
                 let (a, b) = (corners[k], corners[(k + 1) % m]);
                 sides.normal[f][k] = [b.1 - a.1, a.0 - b.0];
                 sides.point[f][k] = [a.0, a.1];
-                let Some(&(g, j)) = place.get(&(face[(k + 1) % m], face[k])) else { continue };
-                let (l, t) = side_map(corners, k, kinds[g].corners(), j);
+                let two = &place[&edge(face[k], face[(k + 1) % m])];
+                let Some(&(g, j)) = two.iter().find(|side| **side != (f, k)) else { continue };
+                // (a face turned inside out goes along the side the same way)
+                let (l, t) = side_map(corners, k, kinds[g].corners(), (j, self.loops[g][j] == face[k]));
                 (sides.beyond[f][k], sides.beyond_side[f][k]) = (g as i64, j as i64);
                 sides.map[f][k] = [[l[0][0], l[0][1], t[0]], [l[1][0], l[1][1], t[1]]];
             }
