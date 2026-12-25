@@ -837,6 +837,15 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   the ground, seen through the part that's cut -> `ground_near_edge.gd` (where the surface ends, against where the view
   begins), and `a_smooth_maps_own_surface_about_the_camera_however_deep` (cold_chart.rs) out to a thousand times the
   usual reach, over no corner of a cell: the corners are on the surface however coarse the cells are.
+- 12-25 no test held a key down, looked at a map without flying it, nor flew for longer than some minutes: a second of N
+  let go of all the flights kept, and an hour in the endless rooms logged half a gigabyte (found by a code review) ->
+  regress `flights_kept` and `rooms_log`, which flies 20 minutes in 2 s: a flight's physics alone, stepped by the test,
+  go that fast.
+- 12-25 a watcher was tested with one pilot, on one map after another of the pilot's: with two it flipped between them,
+  and with a map of its own it never came back (found by a code review) -> regress `pilots_followed`, whose pilots are
+  made up, a packet a frame each.
+- 12-25 the settings' file was tested whole, cut and empty, never with a value of another kind in it: one could stop the
+  game at its start (found by a code review) -> regress `profile_kinds`.
 - 12-25 the bulb's told distance was held to be no nearer than a step, never to be no further than a drone sized by it
   can use: halfway between two walls it was told thousands of times too far, and the drone stood still for good, 5 of 8
   dives between 50 and 117 decades down -> `a_drone_between_two_walls_can_move` (crates/engine/tests/march.rs). To see
