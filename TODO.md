@@ -616,6 +616,12 @@ Mac (24 December, without these shallow ones), 32 heights a second, frames a sec
 16 slow dives. The ten-minute soak beside main's: SOAK FAIL both, 57 and 96 frames over 60 ms, memory level. Its longest
 were rung cuts near the top (seven of its long frames, to 148 ms), which these mend: ten minutes in the cloud (with
 pull request 49's mend on too), seconds with over 15 ms of them 59 to 1. To do: the shallow ones on the Mac.
+Rung cuts near the top again from 24 December to the 25th (#131, not in 0.34.1): the slopes at a smooth map's corners
+exact since, each face with its root at a corner had the first pieces of its exact tree worked out in the tick, and the
+smooth Darb torus's coarsest level has 334. Its ten-minute soak in the headset: 121, 85 and 69 ms for 43 at most in
+0.34.1, and 78 in the Mac's slow dive. For a step of a 64th of a face or longer they're floats' again, the same to a
+ten-millionth (`Smooth::corner_frame()`). The soak's flight in the cloud, 100 s twice each on 43ca236: the longest
+frame's rungs 132 and 149 ms without it, 18 and 19 with it, 18 before #131. To do: once more in the headset.
 Another part of it was never the map's: the headset's HUD text (25 December). A new profile has the Engine Stats on, as
 these test dives do, and their some 30 lines were wrapped and drawn in one frame, ten times a second, and in every frame
 a stick moved a gimbal's dot: in the logs of 24 December's dives the slow frames have 6 to 8 ms between the scripts' end

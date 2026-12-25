@@ -685,6 +685,10 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   corner's surface is the same picture smaller at each halving, so a place at 50 halvings is the check for its like at
   900: compare the two pictures. Try corners 1 to 3 of a face too, where u or v is 1: a float there tells nothing under
   2^-53.
+- 12-25 the tests of a smooth map's corners held the slopes there to exact points and never looked at what they cost: made
+  exact, a coarse level's cost each of hundreds of faces the first pieces of its exact tree in one tick, 121 ms in the
+  headset (found by the release's soak) -> `a_level_of_few_cells_asks_for_no_exact_pieces_at_a_corner`
+  (smooth_corners.rs) counts what's asked for.
 - 12-24 no test, and no flight but one in Blender, had been both past 1,075 halvings and by a smooth map's corner of
   three to five faces: a step of the finest level there is under 2^-1074, 0 as a float, and the floor stopped with "a
   lattice with no step" -> `deep_by_corners.rs` (crates/surface): the floor by such corners at 1,100 halvings is the
