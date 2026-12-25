@@ -82,8 +82,9 @@ fn corners(tick: &Tick) -> usize {
 }
 
 /// Lens clip pushed out so many times the drone's height, a start has none of the levels whose bars are too thin to show
-/// from there on: its finest is the one a drone so far up has, or the next, and the others are as they were. (Blender's floor went on
-/// down to the drone's height, or to a tenth of the clip start: a tenth to a sixth of its polygons were cut away unseen.)
+/// from there on: its finest is the one a drone so far up has, or the next, and the others are as they were. (Blender's
+/// floor went on down to the drone's height, or to a tenth of the clip start: a tenth to a sixth of its polygons were
+/// cut away unseen.)
 #[test]
 fn no_level_is_built_that_the_clip_start_hides() {
     let low = 0.4 * 2f64.powi(-12);

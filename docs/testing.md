@@ -861,16 +861,16 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-25 the tests of `crates/surface` ran only where someone ran them by hand: `cargo nextest run`, GitHub's and the
   Mac's, takes the workspace's `default-members`, and that crate wasn't one -> it is, and `test_every_crates_tests_run`
   (python/tests/test_tools.py) holds every crate with tests to it.
+- 12-25 what's built was never counted with the clip start pushed out: the game's floor has gone by it since 12 December,
+  Blender's went on building the levels too fine to show from there on (found by a code review) ->
+  `no_level_is_built_that_the_clip_start_hides` (crates/surface/tests/flown.rs) and `test_surface_map`
+  (python/tests/test_engine.py).
 - 12-25 no test flew a scene map of its own (their files aren't in git), and none anywhere had an object parented to
   another: each was drawn far from where it's hit (found by a code review) -> regress `scene_places`, which makes up its
   maps.
 - 12-25 nothing ever changed Camera Tilt in the game, nor flew the same sticks in both programs: the setting turned
   nothing, or the drone instead of the camera, for as long as the game has had it (found by a code review) ->
   `crates/flight/tests/tilt.rs`, and `same_start.gd` with the add-on's `tools/checks/same_start.py`.
-- 12-25 what's built was never counted with the clip start pushed out: the game's floor has gone by it since 12 December,
-  Blender's went on building the levels too fine to show from there on (found by a code review) ->
-  `no_level_is_built_that_the_clip_start_hides` (crates/surface/tests/flown.rs) and `test_surface_map`
-  (python/tests/test_engine.py).
 - 12-25 the Easy controls were flown and the pilot's were flown, never one after the other round a globe: Angle and
   Horizon then leveled the view upside down (found by a code review) -> `after_easy_level_is_the_view_its_handed_over_with`
   (crates/flight/tests/level.rs).
