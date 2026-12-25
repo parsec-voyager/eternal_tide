@@ -208,7 +208,8 @@ impl Surface for View {
     fn nearer(&self) -> f64 {
         match self {
             View::Bulb(_) => bulb::NEARER,
-            View::Folds(_) | View::Steps(_) => 1.0,
+            View::Folds(_) => 1.0,
+            View::Steps(view) => view.formula.nearer(),
         }
     }
 }

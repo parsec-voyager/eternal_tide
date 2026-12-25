@@ -139,5 +139,16 @@ log buffer: `adb logcat -G 16M`.
   that's a share of the view's size, the two multiplied come out alike whatever the share: 0.64 of the view at a share
   of 0.7 and 0.88 at 0.5, the same scene. A share smaller than needed gives the rest of the view its pixels back and
   costs the picture none. `march_share.rs` goes by that: it holds the system's part over 0.8.
+- **A shader's uniforms over some 7 KB are slow.** Its GPU keeps 8 KB of them where it reads them at once, and Qualcomm's
+  best practices ask for 90% of that at most, all of a shader's blocks together. An array looked up by a number worked
+  out in the shader counts whole or not at all: over that size it's read from the memory the GPU shares with the rest,
+  and waited for, at each look. The Mandelbox's orbit had been (13 KB; 25 December 2026, by the compiler below, not timed
+  in the headset yet).
+- **Its GPU's compiler without a headset:** Mesa's Turnip compiles for the Quest 3's Adreno 740 on any Linux machine
+  (`-Dvulkan-drivers=freedreno -Dfreedreno-kmds=msm -Dtools=drm-shim`, run with its `libfreedreno_noop_drm_shim.so`
+  preloaded and `FD_GPU_ID=740`): a small program that makes a pipeline of the shader's SPIR-V reads its machine code by
+  `VK_KHR_pipeline_executable_properties`: the cycles of a
+  loop's round, its loads from memory, its registers. It isn't Qualcomm's own compiler, so it says which of two is the
+  cheaper and why, not what a frame takes.
 - The headset's settings change its frame rates (antialiasing above all): compare fps only between runs with the
   same settings ([testing.md](testing.md)).
