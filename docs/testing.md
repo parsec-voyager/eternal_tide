@@ -942,3 +942,8 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   straight side, a cylinder's end of 128 was cut to a hundred triangles and quads of all sizes, and a smooth one came
   out crumpled (found mending Blender's freeze on such cylinders) -> `round_faces_are_left_whole`
   (crates/surface/tests/polygons.rs), whose test of a level's frames by a corner of many faces has one of 128 now.
+- 12-25 no test's drone had come to lie exactly on a surface but at a flight's start: a free move longer than the drone's
+  height, as the tests that look from inside make one, ended there in place of going through, and the world looped 35
+  to 50 levels deeper in that frame. The third such move in a row had meshes too wide for a float, by the luck of a
+  height's last digit, on GitHub's Mac (`late_pipelines.gd`) -> `free_through.gd`, and
+  `a_polygon_past_a_floats_range_is_left_out` (crates/godot/src/mesh_data.rs).

@@ -251,9 +251,13 @@ func run() -> void:
 		if main.ui.tab_buttons[k].text == "Scaling":
 			main.ui.go_to_tab(k, false, false)
 	await frames(2)
+	# (as far as that takes: past its last setting the page goes round to its first, and in a window tall enough for all
+	# but that last one 30 steps ended back up, where nothing's to scroll: GitHub's Mac, 25 December 2026)
 	for _k in range(30):
 		main.ui.nav("down")
 		await frames(1)
+		if main.ui.page_scroll.scroll_vertical > 0:
+			break
 	check("far down the tab: the page has scrolled", main.ui.page_scroll.scroll_vertical > 0, main.ui.page_scroll.scroll_vertical)
 	var mark: Rect2 = main.ui.nav_mark.get_global_rect()
 	var shown: Rect2 = main.ui.page_scroll.get_global_rect()
