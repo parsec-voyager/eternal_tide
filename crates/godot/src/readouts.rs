@@ -147,6 +147,13 @@ impl ErSurfaceMap {
         frames::set_grid(chunks.max(1) as usize);
     }
 
+    /// Whether the maps of any kind loaded after draw Blender's cavity and outlines by their own materials
+    /// (edges::own(): main.gd's own_lines())
+    #[func]
+    fn set_own_lines(on: bool) {
+        crate::edges::set_own(on);
+    }
+
     /// How many of the frames' coarsest levels are kept whole, where they're small enough (1: the coarsest alone, as
     /// the add-on has it): the levels after it stand all over the body from the start, not only round the drone
     /// (a test's now: the panel's Whole Frame Levels till Piece Size, 16 December 2026, when one, the coarsest, became

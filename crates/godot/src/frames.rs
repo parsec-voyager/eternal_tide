@@ -289,7 +289,7 @@ pub struct Frames {
     slots: Vec<Slot>,
     /// Each solid's levels of detail (details()), the full one first, and the level objects' bins for them
     meshes: Vec<Vec<Detail>>,
-    /// Each solid's part under its ground (under_mesh()), drawn in place of every level of detail from under the
+    /// Each solid's part under its ground (under_ground()), drawn in place of every level of detail from under the
     /// surface
     under_meshes: Vec<Option<Gd<ArrayMesh>>>,
     /// Each solid's bounds, for its pieces' balls (view.rs: the pieces outside the view aren't sent to be drawn)
@@ -732,7 +732,8 @@ impl Frames {
     /// class, which the frames' warnings name
     pub fn new(map: &FramesMap, parent: &mut Gd<Node3D>, host: &'static str) -> Frames {
         let shaders = [SHADER.to_string(), under_shader(), inside::outside_shader()].map(|code| {
-            crate::kept_shader(&crate::material_code(&crate::numbered(&crate::looked(&code), PIECE_NUMBER)))
+            let code = crate::numbered(&crate::looked(&code), PIECE_NUMBER);
+            crate::kept_shader(&crate::material_code(&if map.lines { edged(&code) } else { code }))
         });
         // (the closed pieces' and the giant levels', both drawn from both sides till the first look)
         let [material, giants_material] = [0, 1].map(|_| {
@@ -744,7 +745,7 @@ impl Frames {
         // held that tick 49 to 52 ms in the headset, the triangles monkey's first climb, 18 December 2026)
         crate::warmed(&shaders[1]);
         crate::warmed(&shaders[2]);
-        let (meshes, under_meshes) = solid_meshes(&map.refs, map.bends());
+        let (meshes, under_meshes) = solid_meshes(&map.refs, map.bends(), map.lines);
         // (each solid's box: its full mesh's, the others' triangles being among its corners, and its part under the
         // ground's)
         let bounds = (meshes.iter().zip(&under_meshes))

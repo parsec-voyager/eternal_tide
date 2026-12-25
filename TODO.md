@@ -408,15 +408,18 @@ Last checked: 2026-12-24, this change on main 9776e87 in the cloud: `level_off` 
 with a bar missing (0.1 and 0.6% of the picture off). Without the rule the knot's is missing in 2 of 2 (4.0 to 4.1%); the
 monkey's was in 4 of 4 on f0184d6 and in 0 of 2 there, so the knot's flight is the one that tells.
 
-### [ ] A cells map's 3D frames only on the part of the mesh the drone is over
+### [ ] A level's 3D frames short on one side by some corners of a smooth map
 
-A monkey is three parts with no side in common: the head and the two eyes. Its floor's pattern is on all three at any
-depth (25 December), and so are the Penrose monkey's 3D frames. The triangles monkey's and the smooth monkey's stand on
-the part under the drone alone: their cells are found by a walk from face to face (`frames_ground.rs`), and that doesn't
-go on from the other parts' nearest points (`below.rs` `elsewhere()`), as the floor's does. Seen where an eye meets the
-head: frames on one side of the crease, the floor alone on the other.
-Origin: there since the frames were first built, found by the pictures of the floor's mend, 25 December 2026.
-Last checked: 2026-12-25, the triangles monkey 16 and 36 halvings down in the crease, in the cloud: still so.
+How many steps a walk goes on a face at most is told from the cells under the drone (`mesh.rs` `near_from()`,
+`most_steps()`). Where cells get shorter toward a corner, or are on the next face, it stops before the level's edge. Of
+150 random places by corners on each smooth monkey, a level or more lacked posts and beams at 3 on one and 12 on the
+other, mostly under a tenth of them, at four a fifth to a quarter; with four times as many steps they're there. (At a
+13th, on cells far longer than wide, it was four fifths: those are held back on purpose, `MOST_STEPS`.)
+A way: each face's steps told from its own cells where the walk comes to it, as another part's are; or the walk goes on
+while a grid's edge is within reach. The cost is to be measured by such corners.
+Origin: there since the frames were first built; found while the frames were put on a mesh's other parts, 25 December
+2026.
+Last checked: 2026-12-25, in the cloud, in the engine only.
 
 ### [~] Build-free floor: cells maps
 
@@ -1303,24 +1306,6 @@ gamepad's 100 newtons made it reachable); the Earth's told-past step by `deselec
 Last checked: 2026-12-21, 383010a: the Mac's regress `fast_approach` and `deselect_through` PASS (46 of 46, at 6d8f79e
 too); left as above (the add-on's Earth flown with streamed tiles).
 
-### [ ] A smooth map's floor and point below are slow by an open edge, and by a side between quads and triangles
-
-No piece there is ever regular, so each place is walked to down its own tree. Told by a test, 30 and 40 halvings down (a
-cloud machine, one thread): a first floor over an open edge of quads takes 5 to 6 s, over their corner 4 to 11 s, over a
-side between a quad and a triangle 20 to 23 s, over an open edge's corner of five triangles 8 to 11 s (42 to 126 s
-before a chart's question went on from what it was given, 25 December 2026). In the game, a flight started 28 halvings
-down over the triangles monkey's vertex 47, a corner on one of its open edges, was held at 41 for its levels: some 3 s
-of a builder's time each (cloud, before that too). The point below, a dive straight onto an open edge's corner of five
-triangles or more (that monkey's vertices 47 and 302): 8 to 30 ms a tick on average, up to 350 ms; 1 to 3 ms by its
-other rims, under 0.5 ms everywhere else.
-A way, for open edges: a piece on one whose corners are regular there is a polynomial like any other, with the row of
-points beyond the edge it hasn't (2b - a for quads, b + b' - a for triangles). Given to the trees as leaves
-(`supply.rs`), only the edge's uneven corners would be left without one.
-A rarer slip of the point below, seen only in jumps no flight makes: 33 halvings down by such a corner of five, 1 place
-in 30 has it 6% too far.
-Origin: the first is there since smooth maps with borders are; found mending the stop past 32 halvings, 25 December 2026.
-Last checked: 2026-12-25, in the cloud: the point below on main f3504a7, the floors on main 95f84fe with that change.
-
 ### [ ] A near face the floor's walk comes to only from far off is bare
 
 A floor's level goes from face to face across the sides in its window, and on from the nearest point of each other part
@@ -1608,16 +1593,19 @@ by the cells round the drone (63edc45) they stay, 0.3% at most, but the map's op
 frames a second on the Mac for 113, and looks clearly denser: the user's call, if ever wanted.
 Origin: the frames' lay-out's own (the add-on's), found by `xr_loops`, 10 December 2026.
 
-### [ ] Blender's outlines and cavity in the headset, and on the floor's bars
+### [~] Blender's cavity in the headset by default, and outlines on the floor's bars
 
-On the screen both are built (the panel's View tab, Lines; Cavity on, Outlines off: the user's pick, 23 December 2026).
-Not built, neither asked for:
+On the screen both lines are built (the panel's View tab, Lines; Cavity on, Outlines off: the user's pick, 23 December
+2026). In the headset the pieces' own materials draw them (`edges.rs`), on the 3D frames, the rooms and the scene maps,
+both off.
 
-- In the headset: its renderer has no picture of the normals, and reading the depth in the middle of its picture
-  breaks its pass in two. The way to try is each edge's distance kept in the pieces' own meshes, and the line drawn by
-  the piece's material: no second picture.
-- The floor's bars have no outlines where one level lies over another, as Blender's have: the levels are drawn over
-  one another by the stencil, after the solid things. Theirs would darken the fine levels most.
+- Left in the headset: its cost timed there (`tests/xr_lines.gd`, 8 minutes). The user's pick, 25 December 2026, is the
+  cavity alone, on by default if 72 frames a second hold with it: then `cavity`'s `headset_default` in
+  `godot/ui_layout.json` is true. If they don't, the first thing to try is no lines on pieces some 12 pixels wide.
+- Not built there: lines on the trees and the solid fractals, an outline's outer half (it's on what's behind the piece)
+  and outlines where one piece goes through another.
+- Not built, not asked for: the floor's bars have no outlines where one level lies over another, as Blender's have: the
+  levels are drawn over one another by the stencil, after the solid things. Theirs would darken the fine levels most.
 
 ### [ ] Should the frames count as ground for auto scale?
 

@@ -408,7 +408,7 @@ impl Smooth {
         if face >= self.len() {
             return bad(format!("face {face} of {}", self.len()));
         }
-        let depth = if self.border { depth } else { FLOAT_DEPTH };
+        let depth = if self.rough { depth } else { FLOAT_DEPTH };
         let mut found = [[0.0; 3]];
         if self.past_sides(face, u, v) {
             let (g, gu, gv, _) = self.relocated(face, u, v);
@@ -555,7 +555,7 @@ impl Smooth {
                 // tile's size past its piece is the surface's there to within the tile's size squared over the
                 // piece's); else exactly. The leaf and its expansion are the root's, whether a tile's points
                 // stay in it the tile's own.
-                let leaf = self.float_leaf(f, u0, v0, if self.border { COARSE_DEPTH } else { FLOAT_DEPTH })?;
+                let leaf = self.float_leaf(f, u0, v0, if self.rough { COARSE_DEPTH } else { FLOAT_DEPTH })?;
                 let q = leaf.sign / leaf.size;
                 let (s, w) = (q * (u0 - leaf.u0), q * (v0 - leaf.v0));
                 let within = match self.kinds[f] {

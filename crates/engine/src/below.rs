@@ -302,6 +302,17 @@ impl World {
         Ok(self.anchor.get_or_init(|| found))
     }
 
+    /// The world about the same place n cells across a face, fewer than this one's: its anchor the lattice point by this
+    /// one's, map units as many of its own units. With how big this one's map units are in its, and where this one's
+    /// anchor's point is (its map units).
+    pub(crate) fn coarser(&self, chart: &Chart, n: IBig) -> Result<(World, f64, V3), Stop> {
+        let [i, j] = [&self.u, &self.v].map(|x| x * &n / &self.n);
+        let share = quotient(&n, &self.n);
+        let own = World::new(n, self.rho, self.face, i, j);
+        let here = own.offset_at(chart, self.face, &self.u, &self.v, &self.n)?.map(|x| self.rho * x);
+        Ok((own, share, here))
+    }
+
     /// How many levels finer this world is than `was`, if it is the same anchor's point at another level (a loop, or
     /// several; under 0 coarser; 0 the same world), on faces that split k x k a level. A world's place in this one
     /// is then its place in `was` times k to that, as is its scale (see [`Places`]).
@@ -759,13 +770,9 @@ pub fn elsewhere(
             let (coarser, to, within) = if left == 0 {
                 (world, p, reach)
             } else {
-                // (the world as many bits coarser, its anchor the lattice point by this one's)
-                let n = &world.n >> left;
-                let [i, j] = [&world.u, &world.v].map(|x| x * &n / &world.n);
-                let share = quotient(&n, &world.n);
-                own = World::new(n, world.rho, world.face, i, j);
-                let here = own.offset_at(chart, world.face, &world.u, &world.v, &world.n)?;
-                (&own, [0, 1, 2].map(|k| world.rho * here[k] + share * p[k]), share * reach)
+                let (made, share, here) = world.coarser(chart, &world.n >> left)?;
+                own = made;
+                (&own, [0, 1, 2].map(|k| here[k] + share * p[k]), share * reach)
             };
             let (face, base, d, m) = &there;
             let scale = quotient(&coarser.n, m);

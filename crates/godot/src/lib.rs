@@ -13,6 +13,7 @@ mod built_levels;
 mod copies;
 mod drone;
 mod earth;
+mod edges;
 mod first_draws;
 mod floor_view;
 mod fractal;
@@ -490,7 +491,13 @@ impl INode3D for ErSurfaceMap {
         floor_view::read();
         let path = self.map_path.to_string();
         let map = match reloaded::taken_ahead(&path).unwrap_or_else(|| Map::load(&path)) {
-            Ok(map) => Arc::new(map),
+            Ok(mut map) => {
+                // (as the panel has them now: the file may have been read a while ago)
+                if let Some(frames) = &mut map.frames {
+                    frames.lines = edges::own();
+                }
+                Arc::new(map)
+            }
             Err(error) => {
                 drone::refused(&mut self.base_mut(), "ErSurfaceMap", &error);
                 return;
@@ -533,14 +540,16 @@ impl INode3D for ErSurfaceMap {
             whole.set_name("PlainWhole");
             near.set_name("PlainNear");
         }
+        let mut first_draws = first_draws::FirstDraws::default();
         if let Some(frames) = map.frames.as_ref() {
             let made = frames::Frames::new(frames, &mut self.base_mut(), "ErSurfaceMap");
-            shaders.extend(made.shaders().iter().cloned());
+            for shader in made.shaders() {
+                first_draws.add(&mut self.base_mut(), shader, frames.lines);
+            }
             self.frames = Some(made);
         }
-        let mut first_draws = first_draws::FirstDraws::default();
         for shader in &shaders {
-            first_draws.add(&mut self.base_mut(), shader);
+            first_draws.add(&mut self.base_mut(), shader, false);
         }
         self.first_draws = first_draws;
         self.kept = Arc::new(Levels::default());

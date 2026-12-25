@@ -99,6 +99,12 @@ er_sun_light={
 "value": 0.5
 }
 
+; Blender's cavity and outlines as the solid things' own materials draw them (edges.gdshaderinc), set by main.gd
+er_edge_lines={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 1)
+}
+
 ; The Earth's air (air.gdshaderinc), set by ErEarth every frame; er_air.w 0: no air (any other map)
 er_air={
 "type": "vec4",
