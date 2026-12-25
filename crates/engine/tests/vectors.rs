@@ -1165,6 +1165,7 @@ mod smooth_chart {
     use dashu::rational::RBig;
     use eternal_return_engine::numbers::Q5;
     use eternal_return_engine::smooth::{Kind, Need, Number, Patch, Sides, Smooth, Stop};
+    use eternal_return_engine::subdivide::Control;
     use eternal_return_engine::weights::Weights;
     use serde_json::Value;
 
@@ -1259,7 +1260,7 @@ mod smooth_chart {
                 let control = if shape["control"].is_null() {
                     None
                 } else {
-                    Some(ints(&shape["control"]).into_iter().map(|x| x as usize).collect())
+                    Some(ints(&shape["control"]).into_iter().map(|x| Control::At(x as usize)).collect())
                 };
                 chart.add_shape(shape["n"].as_u64().unwrap() as usize, control).unwrap();
             }
@@ -1500,7 +1501,7 @@ mod smooth_chart {
                 let control = if shape["control"].is_null() {
                     None
                 } else {
-                    Some(ints(&shape["control"]).into_iter().map(|x| x as usize).collect())
+                    Some(ints(&shape["control"]).into_iter().map(|x| Control::At(x as usize)).collect())
                 };
                 chart.add_shape(shape["n"].as_u64().unwrap() as usize, control).unwrap();
             }
@@ -1562,7 +1563,7 @@ mod smooth_chart {
         assert!(matches!(chart.evaluate(&[99], &[0.3], &[0.6], &[(0, 0)], None), Err(Stop::Bad(_))));
         assert!(matches!(chart.evaluate(&[0], &[0.3], &[], &[(0, 0)], None), Err(Stop::Bad(_))));
         assert!(matches!(chart.set_child(0, 0, None), Err(Stop::Bad(_))));
-        assert!(matches!(chart.add_shape(4, Some(vec![7])), Err(Stop::Bad(_))));
+        assert!(matches!(chart.add_shape(4, Some(vec![Control::At(7)])), Err(Stop::Bad(_))));
         // Third derivatives past a face's sides aren't worked out
         let torus = chart_of(cases.iter().find(|c| c["name"] == "torus of quads").unwrap());
         assert!(matches!(torus.evaluate(&[0], &[1.2], &[0.5], &[(2, 1)], None), Err(Stop::Bad(_))));

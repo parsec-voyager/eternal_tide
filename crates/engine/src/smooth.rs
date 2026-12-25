@@ -6,8 +6,9 @@
 //! part of the face) or split again, on toward the face's extraordinary corners forever. A point is found by walking
 //! down to the leaf that holds it. Right at an extraordinary corner there's no leaf: the patch beside it stands in,
 //! moved to meet the corner's limit point (a *corner leaf*); nearer one than the walk goes deep, the patch beside it
-//! does (a *stand-in*). By a border (between quads and triangles, or a mesh's open rim) no piece is ever regular: past
-//! a depth a piece is its corners' limit points' blend (a *rough leaf*).
+//! does (a *stand-in*). Along a mesh's open edge a piece is regular too, where its corners there have as many faces as
+//! half of a regular one's ([`Control`]). By a side between a quad and a triangle none ever is: past a depth a piece is
+//! its corners' limit points' blend (a *rough leaf*).
 //!
 //! What a node's points make is linear in them, so a node is a *shape* (its local mesh as a pattern, the same for
 //! every node alike anywhere) and its points; a child's points are the shape's matrix for it times the node's. The
@@ -21,6 +22,7 @@ use crate::chart::{Nearest, V3};
 use crate::hash::Map;
 use crate::numbers::{Q5, Small, bits_of, int_float, integer_ratio, ldexp, quotient};
 use crate::patch;
+use crate::subdivide::Control;
 use crate::weights::Weights;
 use dashu::base::{BitTest, UnsignedAbs};
 use dashu::integer::IBig;
@@ -210,8 +212,8 @@ enum Child {
 struct Shape {
     /// How many points a node of this shape has
     n: usize,
-    /// Its regular patch's control points (their numbers), or None if it isn't regular
-    control: Option<Vec<usize>>,
+    /// Its regular patch's control points (by their numbers), or None if it isn't regular
+    control: Option<Vec<Control>>,
     children: [Child; 4],
     /// Its corners' limit masks, once given
     limits: Option<Arc<Weights>>,
@@ -466,8 +468,12 @@ pub struct OffCorners {
 pub struct Smooth {
     /// One more than the patches' degree in either parameter
     pub order: usize,
-    /// Whether the surface has pieces no split makes regular (see the module's notes)
+    /// Whether the mesh has borders: open edges, or sides between quads and triangles
     pub border: bool,
+    /// Whether the surface has pieces no split makes regular (see the module's notes): along a side between a quad and a
+    /// triangle; along open edges too if its trees are given without their pieces there (as made, [`Smooth::new`], and
+    /// as the add-on's charts were: a [`crate::supply::Supplier`]'s has them)
+    pub rough: bool,
     pub kinds: Vec<Kind>,
     pub regular: Vec<bool>,
     /// Every face's patch's coefficients (order x order x 3 each; an irregular face's aren't looked at)
@@ -547,6 +553,7 @@ impl Smooth {
         Ok(Smooth {
             order,
             border,
+            rough: border,
             kinds,
             regular,
             patches,
@@ -601,8 +608,8 @@ impl Smooth {
 
     /// A new shape: how many points its nodes have, and its regular patch's control points if it's regular. Its
     /// number.
-    pub fn add_shape(&self, n: usize, control: Option<Vec<usize>>) -> Result<usize, Stop> {
-        if control.as_ref().is_some_and(|c| c.iter().any(|&x| x >= n)) {
+    pub fn add_shape(&self, n: usize, control: Option<Vec<Control>>) -> Result<usize, Stop> {
+        if control.as_ref().is_some_and(|c| c.iter().any(|c| c.points().any(|x| x >= n))) {
             return bad("a shape's control points aren't its own");
         }
         let mut trees = self.trees.write().unwrap();
@@ -788,13 +795,14 @@ impl Smooth {
                     ));
                 }
                 let n = self.order;
+                let points: Vec<V3> = control.iter().map(|c| c.of(&node.points)).collect();
                 let mut q = vec![0.0; n * n * 3];
                 for cell in 0..n * n {
-                    for (i, &x) in control.iter().enumerate() {
+                    for (i, point) in points.iter().enumerate() {
                         let weight = patch.m[cell * patch.controls + i];
                         if weight != 0.0 {
                             for k in 0..3 {
-                                q[cell * 3 + k] += weight * node.points[x][k];
+                                q[cell * 3 + k] += weight * point[k];
                             }
                         }
                     }
@@ -870,7 +878,7 @@ impl Smooth {
 
     /// The leaf for points in child c of the node down a path, which isn't regular, that deep down.
     fn fallback(&self, face: usize, path: Path, c: usize) -> Result<Arc<Leaf>, Stop> {
-        if self.border { self.rough_leaf(face, path.with(c)) } else { self.stand_in(face, path, c) }
+        if self.rough { self.rough_leaf(face, path.with(c)) } else { self.stand_in(face, path, c) }
     }
 
     /// For a point right at a face's corner, if it's an extraordinary vertex: the leaf beside it CORNER_DEPTH
@@ -891,7 +899,7 @@ impl Smooth {
             }
             let leaf = match self.leaf(face, path)? {
                 Some(leaf) => leaf,
-                None if self.border => self.rough_leaf(face, path)?,
+                None if self.rough => self.rough_leaf(face, path)?,
                 None => self.stand_in(face, path.parent().0, corner)?,
             };
             let (cu, cv) = kind.corners()[corner];
@@ -967,7 +975,7 @@ impl Smooth {
                 }
                 return Ok(leaf);
             }
-            if let (Some((extra, least)), true) = (corner, self.border) {
+            if let (Some((extra, least)), true) = (corner, self.rough) {
                 if let Some(k) = kind.corners().iter().position(|&c| c == (s, t)) {
                     for _ in 0..extra.max(least.saturating_sub(path.len as usize)) {
                         if self.leaf(face, path)?.is_some() {
@@ -1001,7 +1009,7 @@ impl Smooth {
         if self.regular[face] {
             return Ok(f64::INFINITY);
         }
-        let depth = if self.border { BORDER_DEPTH } else { FLOAT_DEPTH };
+        let depth = if self.rough { BORDER_DEPTH } else { FLOAT_DEPTH };
         let leaf = self.float_leaf(face, u, v, depth)?;
         if !leaf.proper {
             return Ok(0.0);
@@ -1054,7 +1062,7 @@ impl Smooth {
                 f,
                 u,
                 v,
-                if self.border { NORMAL_DEPTH } else { FLOAT_DEPTH },
+                if self.rough { NORMAL_DEPTH } else { FLOAT_DEPTH },
                 Some(CORNER_NORMAL),
             )?;
             let scale = leaf.sign / leaf.size;
@@ -1196,7 +1204,7 @@ impl Smooth {
         if let Some(face) = faces.iter().find(|&&f| f < 0 || f as usize >= self.len()) {
             return bad(format!("face {face} of {}", self.len()));
         }
-        let depth = if self.border { depth.unwrap_or(BORDER_DEPTH) } else { FLOAT_DEPTH };
+        let depth = if self.rough { depth.unwrap_or(BORDER_DEPTH) } else { FLOAT_DEPTH };
         let mut outs: Vec<Vec<f64>> = wanted.iter().map(|_| Vec::with_capacity(3 * faces.len())).collect();
         let mut found = vec![[0.0; 3]; wanted.len()];
         // A point past its face's sides is the surface's where it is, its derivatives back in its own face's
