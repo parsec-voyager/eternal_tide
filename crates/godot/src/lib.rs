@@ -1869,10 +1869,16 @@ impl ErSurfaceMap {
     }
 
     /// How much of free flight's move (map units) the pace lets it make in dt: as Features' approach_share() of a
-    /// flown one
+    /// flown one. All of it with no pace held, through the surface if it's longer than the height (a frame of a second,
+    /// a test's): held to the whole way there, it ended on the surface, the height only rounding, and the world looped
+    /// some 50 levels deeper in that frame, without end on a flat map, where the height was 0 (25 December 2026).
     fn pace_share(&self, moved: V3, dt: f64) -> f64 {
         let (Some(found), Some(map)) = (self.below.as_ref(), self.map.as_ref()) else { return 1.0 };
-        let most = -(-self.pace.rate(map.k as f64) * dt).exp_m1();
+        let rate = self.pace.rate(map.k as f64);
+        if rate == f64::INFINITY {
+            return 1.0;
+        }
+        let most = -(-rate * dt).exp_m1();
         let at = self.drone.pose.position;
         let way = [0, 1, 2].map(|i| map.rho * found.foot[i] - at[i]);
         let toward: f64 = (0..3).map(|i| moved[i] * way[i]).sum();
