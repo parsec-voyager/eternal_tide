@@ -57,13 +57,15 @@ REVIEWED = set("""
 """.split())
 # The permissions the game has a use for. Another is a plugin's, to look into before an upload
 USED = {
-    "android.permission.INTERNET": "the flight sent to spectators, off till it's switched on",
+    "android.permission.INTERNET": "the flight sent to spectators, off till it's switched on, and Earth's tiles",
     "org.khronos.openxr.permission.OPENXR": "VR itself (OpenXR's loader)",
     "org.khronos.openxr.permission.OPENXR_SYSTEM": "VR itself (OpenXR's loader)",
 }
 # Maps that aren't published, by what their files' names have in them (the user's word, 23 December 2026: Blender's
 # monkey stays in their own app and isn't published). vr_drone_simple has a small monkey in it
 UNPUBLISHED = re.compile("monkey|vr_drone_simple", re.I)
+# The app people download outside the store (quest_build.sh's DOWNLOAD=1)
+DOWNLOAD_APP = "org.eternaltide.flight.test"
 GIGABYTE = 1 << 30
 
 
@@ -184,6 +186,8 @@ def check(apk):
     signer = re.search(r"certificate DN: (.*)", signed.stdout)
     if signer and re.search(r"Android Debug|trial build", signer[1]):
         say("LOOK", "Packaging.2", f"a key for trying, not the store's ({signer[1]}): not a build to upload")
+    elif signer and "Eternal Tide download" in signer[1]:
+        say("LOOK", "Packaging.2", f"the download's key, not the store's ({signer[1]}): not a build to upload")
 
     # What it asks of the headset
     needs = [feature.get("name") for feature in manifest.all("uses-feature")
@@ -220,8 +224,12 @@ def check(apk):
                if f"lib/arm64-v8a/{name}" not in names]
     hold("the game", not missing, "the engine and its plugins are in it", f"not in it: {', '.join(missing)}")
     maps = sorted(name[len("assets/maps/"):-len(".json")] for name in names if re.match(r"assets/maps/.*\.json$", name))
-    hold("the game", bool(maps) and not any(name.endswith(".earth") for name in maps), f"maps: {', '.join(maps)}",
-         f"no map in it, or an Earth map, which asks for tiles with the user's own key: {', '.join(maps)}")
+    # (locked till the player puts in a Google key of their own, docs/google-key.md; whether a store may have it isn't
+    # settled, docs/quest-store.md)
+    downloaded = manifest.get("package") == DOWNLOAD_APP
+    earths = [name for name in maps if name.endswith(".earth") and not (downloaded and name == "google_earth.earth")]
+    hold("the game", bool(maps) and not earths, f"maps: {', '.join(maps)}",
+         f"no map in it, or an Earth map, which isn't for this build: {', '.join(maps)}")
     kept = [name for name in names if UNPUBLISHED.search(name)]
     hold("the game", not kept, "no map or picture that isn't to be published",
          f"Blender's monkey, which isn't to be published: {', '.join(kept)}")

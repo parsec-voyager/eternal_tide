@@ -3,7 +3,8 @@
 #
 # The project is copied first, only what git tracks with the extension and the maps named: nothing else of this
 # checkout's (other maps, a test's leftovers) can end up in a build. The maps are files of godot/maps/ as they're named
-# there (without .json too), or paths. Never an Earth map: its tiles are asked for with the user's own Google key.
+# there (without .json too), or paths. Of the Earth maps only google_earth: it's locked till the player puts in a Google
+# key of their own (docs/google-key.md), and no key is ever in a build.
 # Builds with the user's maps are made off GitHub: they aren't in git, and what GitHub keeps of a public repo's builds
 # anyone can download.
 #
@@ -14,6 +15,9 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 project=$work/godot
+# The game's version, as the menu shows it and the builds' files are named
+version=$(sed -n 's/^config\/version="\(.*\)"$/\1/p' "$root/godot/project.godot")
+[[ -n $version ]] || { echo "no config/version in godot/project.godot"; exit 1; }
 if [[ $(uname) == Darwin ]]; then
   own=libeternal_return_godot.dylib
   templates="$HOME/Library/Application Support/Godot/export_templates/$VERSION.stable"
@@ -59,10 +63,14 @@ fetch_templates() {
   rm "$archive"
 }
 
-# copy_game <map>...: the project's copy ($project): what git tracks, the licenses, and the maps named
+# copy_game <map>...: the project's copy ($project): what git tracks, the licenses, and the maps named. The commit is
+# written into it, for the menu to show beside the version
 copy_game() {
   mkdir -p "$project/maps"
   (cd "$root/godot" && git ls-files -z | tar -cf - --null -T -) | tar -xf - -C "$project"
+  sed -i.before "s/^config\/version=.*/&\\
+config\/build=\"$(build_commit)\"/" "$project/project.godot"
+  rm "$project/project.godot.before"
   local map file
   for map in "$@"; do
     file=$map
@@ -79,9 +87,14 @@ copy_game() {
   done
   # (the licenses, for the menu's Credits)
   cp "$root/THIRD_PARTY.txt" "$project/"
-  # (the start menu's picture of a map, worlds/<map>.jpg, goes with its map alone)
+  # (the start menu's picture of a map, worlds/<map>.jpg, goes with its map alone: <map>.json, or with its kind too,
+  # <map>.sphere.json; "Gem Galaxy" is Cantor Cubes' old name and "Google Earth" is Earth's file, ui.gd's RENAMED)
   for file in "$project"/worlds/*.jpg; do
-    [[ -f $project/maps/$(basename "$file" .jpg).json ]] || rm -f "$file" "$file.import"
+    map=$project/maps/$(basename "$file" .jpg)
+    compgen -G "$map.json" > /dev/null || compgen -G "$map.*.json" > /dev/null ||
+      { [[ $map == */cantor_cubes ]] && compgen -G "$project/maps/gem_galaxy.*json" > /dev/null; } ||
+      { [[ $map == */earth ]] && [[ -f $project/maps/google_earth.earth.json ]]; } ||
+      rm -f "$file" "$file.import"
   done
 }
 

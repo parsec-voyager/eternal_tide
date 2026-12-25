@@ -1,0 +1,26 @@
+# Newer versions of what the project is built from, once a month: one pull request for the workflows' actions, one for
+# the Rust crates. How they're merged: AGENTS.md, "Git". The Python package pins nothing.
+#
+# Alerts of a known hole in a dependency are a setting of the repo and come whenever there's one.
+
+version: 2
+updates:
+  # Actions of other authors are named by a commit, which nobody can change afterwards, as a tag can be (v2 moves with
+  # each release). The version stands behind it as a comment, and Dependabot renews both.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # Cargo.lock alone, so versions that Cargo.toml allows already: a move past those (godot 0.5 to 0.6) is work of its own
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: monthly
+    versioning-strategy: lockfile-only
+    groups:
+      crates:
+        patterns: ["*"]

@@ -29,6 +29,7 @@ engine useful for other kinds of flight too.
   (where things live), [docs/testing.md](docs/testing.md) (what to run for a change, the flight recorder, the test
   gaps), [docs/quest.md](docs/quest.md) (the headset's build, tests and measuring),
   [docs/quest-store.md](docs/quest-store.md) (the build for Meta's store, its rules and how the game stands on each),
+  [docs/game-release.md](docs/game-release.md) (the game's download: its version, its tag, how one is made),
   [docs/pc-vr.md](docs/pc-vr.md) (the desktop game in a PC's headset: how it starts, its controllers, what's untried),
   [docs/pitfalls.md](docs/pitfalls.md) (Godot's, Rust's, CI's and the shell's traps),
   [docs/earth.md](docs/earth.md) (Google's 3D tiles), [docs/design.md](docs/design.md) (the user's design
@@ -162,6 +163,16 @@ engine useful for other kinds of flight too.
     (`tools/group.sh start <numbers>`; docs/testing.md, "Finished changes in groups"), and each is then merged by itself.
   - One push for all of a round's mends. Main is merged into a branch for a conflict, or when it changed what the branch
     builds on, not to be up to date.
+- **What the builds are made with stays at one version** until someone raises it. A workflow names another author's
+  action by its commit, the version behind it as a comment (`owner/action@<40 digits> # v1.2.3`), never by a tag or a
+  branch: those can be moved, and what they'd run makes the files people install. `dtolnay/rust-toolchain`'s is a commit
+  of its `master` (its other branches' are thrown away in time), with `toolchain: stable`. maturin's version stands in
+  `wheels.yml` and `mac.yml`.
+- Dependabot opens at most two pull requests a month (`.github/dependabot.yml`), neither of which merges by itself:
+  - The crates in `Cargo.lock`. Its checks fail until `tools/third_party.py` has made `THIRD_PARTY.txt` again there. A
+    crate can change a result's last digits: the Mac's tests too before it merges (`mac.yml`, `what=all`).
+  - The workflows' actions. Before it merges, `mac_builds.yml` and `wheels.yml` by hand on its branch: a pull request
+    doesn't start the first, nor the second's builds as they ship.
 - Never register the Mac as a self-hosted runner (the repo is public). The repo sets its own commit identity; don't set
   a global one. Ask before changing a repo's visibility or deleting anything on GitHub.
 - A regression found: bisect with targeted runs, not full suites.
@@ -171,7 +182,7 @@ engine useful for other kinds of flight too.
   CI run makes the release from the Linux and Windows wheels. Then `tools/mac_wheel.sh vX.Y.Z` from the tag's checkout
   adds the Mac's (it waits for CI's release; maturin is in `~/.cargo/bin`). The add-on then takes the new wheels (its
   AGENTS.md). Add-on releases (tags `blender-vX.Y.Z`: a `v*` tag is the core's) are GitHub drafts the user publishes:
-  a public release is a build they have flown.
+  a public release is a build they have flown. So are the game's (`game-vX.Y.Z`: docs/game-release.md).
 
 ## The to-do list (TODO.md)
 
@@ -209,6 +220,10 @@ What to run for each kind of change, how the tests run, and every gap they've ha
   place, and `tools/mac_builds.sh test` runs GitHub's build of the Rust tests ([docs/testing.md](docs/testing.md),
   "Quick tests"). Main's are made after each merge, a branch's when they're asked for, 6 minutes before the Mac wants
   them: `gh workflow run mac_builds.yml --ref <branch>`.
+- GitHub's few Macs are kept for a change that could go otherwise on one (numbers the engine's held to there to the last
+  bit, shaders and the renderer, macOS's window, keys and sound, threads and closing), with only the tests it needs, and
+  for one full run on each release's commit: [docs/testing.md](docs/testing.md), "On GitHub's Macs". Every other change
+  merges on its own checks and its group's.
 - The Mac's extension built there: copy a new build in as `godot/bin/libeternal_return_godot.dylib.new`, then `mv` it
   over. Copied in place, Godot gets killed (Code Signature Invalid).
 - No compiles or other heavy work on the Mac while a battery, suite or timing test runs: they skew its times.

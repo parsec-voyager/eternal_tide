@@ -55,6 +55,10 @@ def applies(workflow, changed):
     return any(found and not found[0].startswith("!") for found in last)
 
 
+HEADSETS = tests_for.headset()
+HEADSET = {"name": "linux-x64, the headset's", "system": "linux-x64", "slow": "", "part": "", "headset": "1"}
+
+
 def machines(system, parts, slow=False):
     """The machines that share a system's tests (regress.sh's PART), each as the workflow's matrix has it."""
     name = f"{system}, the slow ones" if slow else system
@@ -67,6 +71,13 @@ def parts(tests):
     return min(3, math.ceil(len(tests) / 30))
 
 
+def shared_by(system, tests):
+    """The machines for these of the system's tests. The headset's have one of their own: a made-up headset is there."""
+    others = [test for test in tests if test not in HEADSETS]
+    own = [HEADSET] if system == HEADSET["system"] and len(others) < len(tests) else []
+    return machines(system, parts(others)) + own
+
+
 def main():
     event, named = sys.argv[1], os.environ.get("TESTS", "").split()
     if event == "workflows":
@@ -77,18 +88,18 @@ def main():
     systems, release, rust, tests, shared = ["windows-x64", "linux-x64"], "1", "1", [], []
     if named:
         release, rust, tests = "", "", named
-        shared = machines("windows-x64", parts(named)) + machines("linux-x64", parts(named))
+        shared = shared_by("windows-x64", named) + shared_by("linux-x64", named)
     elif event == "pull_request":
         changed = git("diff", "--name-only", "--no-renames", "HEAD^1", "HEAD").splitlines()
         release = "1" if any(one_of(file, RELEASE) for file in changed) else ""
         rust = "1" if any(one_of(file, RUST) for file in changed) else ""
         tests = tests_for.since("HEAD^1", "HEAD")
-        shared = machines("linux-x64", parts(tests))
+        shared = shared_by("linux-x64", tests)
         systems = systems if release else ["linux-x64"] if tests else []
     elif event == "push" and git("ls-remote", "origin", "refs/passed/" + git("rev-parse", "HEAD^{tree}").strip()):
         systems, release, rust = [], "", ""
     else:
-        shared = machines("windows-x64", 3) + machines("linux-x64", 3) + machines("linux-x64", 2, slow=True)
+        shared = machines("windows-x64", 3) + machines("linux-x64", 3) + machines("linux-x64", 2, slow=True) + [HEADSET]
     # (the workflow is in it: it says how the extension is built. The crates' tests aren't)
     files = [line for line in git("ls-tree", "-r", "HEAD").splitlines()
              if one_of(line.split("\t")[1], CODE + WORKFLOW[:1]) and not one_of(line, ["*\tcrates/*/tests/*"])]

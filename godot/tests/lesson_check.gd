@@ -1,6 +1,6 @@
 extends Node
 ## The first lesson flown through from the menu to the worlds' page (main.gd --test=res://tests/lesson_check.gd, on any
-## map, the smooth Darb torus among them; a test's own profile), by a made-up beginner who turns to what's marked no
+## map, knot_smooth among them; a test's own profile), by a made-up beginner who turns to what's marked no
 ## faster than a hand would and pushes: with the keyboard and its mouse, then a gamepad, then the Quest controllers (with
 ## no headset, a stand-in for xr.gd's). Each step comes in turn, the gates stay where they are while they're flown at,
 ## each is a smaller one, and flown through nearer a post than its middle (with the gamepad) it counts too; their words
@@ -18,7 +18,7 @@ const LONGEST := 90.0
 ## With the gamepad, how far beside a gate's middle the beginner flies through it (its opening's radii: its posts stand
 ## some 3 of them aside)
 const BESIDE := 2.0
-## The dive past the marks: worlds down, each half the size of the one over it (the ring's 2^134 units wide there: past
+## The dive past the marks: worlds down, each half the size of the one over it (the knot's 2^134 units wide there: past
 ## 2^128 Godot's floats are infinite)
 const DIVE := 128
 ## What a pilot has kept for the lesson's map: the lesson can't be done with either
@@ -188,8 +188,8 @@ func kept_settings() -> Dictionary:
 	return out
 
 
-## Its last step, the ring marked, with a dive on down past what Godot's floats hold and back out: the mark stays where
-## the ring is, as wide as it looks, and is always drawn (the errors and warnings: a drawing given no numbers)
+## Its last step, the knot marked, with a dive on down past what Godot's floats hold and back out: the mark stays where
+## the knot is, as wide as it looks, and is always drawn (the errors and warnings: a drawing given no numbers)
 func dived() -> void:
 	var lesson = main.lesson
 	lesson.guiding = ""
@@ -197,8 +197,8 @@ func dived() -> void:
 	lesson.step = main.Lesson.STEPS.find("back")
 	main.map.set_ease_dives(false)
 	await frames(2)
-	var from: Vector3 = lesson.ring
-	var reach: float = lesson.ring_reach
+	var from: Vector3 = lesson.knot
+	var reach: float = lesson.knot_reach
 	var high: float = main.map.height()
 	var time := 0.0
 	var deep := 0
@@ -209,10 +209,10 @@ func dived() -> void:
 		time += get_process_delta_time()
 		deep = loops()
 		if deep > DIVE / 2:
-			# (that far down the ring's all round the drone, and the drone moves no part of it)
-			var look: float = lesson.ring_reach / lesson.ring.length()
+			# (that far down the knot's all round the drone, and the drone moves no part of it)
+			var look: float = lesson.knot_reach / lesson.knot.length()
 			wide = Vector2(minf(wide.x, look), maxf(wide.y, look))
-	var farthest: float = lesson.ring.length()
+	var farthest: float = lesson.knot.length()
 	while loops() > 0 and time < LONGEST:
 		main.map.fly(main.map.height() * main.map.up(), get_process_delta_time())
 		await get_tree().process_frame
@@ -220,10 +220,10 @@ func dived() -> void:
 	main.map.fly((high - main.map.height()) * main.map.up(), get_process_delta_time())
 	await frames(2)
 	main.map.set_ease_dives(true)
-	check("the ring's mark kept %d worlds down (%s units off, %.4f to %.4f of that wide)" % [deep, String.num_scientific(farthest), wide.x, wide.y],
+	check("the knot's mark kept %d worlds down (%s units off, %.4f to %.4f of that wide)" % [deep, String.num_scientific(farthest), wide.x, wide.y],
 		deep >= DIVE and farthest > 1e14 and wide.x > 0.0 and wide.y < 1.001 * wide.x, [deep, farthest, wide, time])
-	check("and where it was, back out (off by %.4f of the ring, %.1f s in all)" % [lesson.ring.distance_to(from) / reach, time],
-		lesson.ring.distance_to(from) < 0.05 * reach and is_equal_approx(lesson.ring_reach, reach), [lesson.ring, from, lesson.ring_reach, reach])
+	check("and where it was, back out (off by %.4f of the knot, %.1f s in all)" % [lesson.knot.distance_to(from) / reach, time],
+		lesson.knot.distance_to(from) < 0.05 * reach and is_equal_approx(lesson.knot_reach, reach), [lesson.knot, from, lesson.knot_reach, reach])
 
 
 ## How many worlds down the map is, each half the size of the one over it (its stats' "n")

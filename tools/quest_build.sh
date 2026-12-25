@@ -1,7 +1,8 @@
 #!/bin/bash
-# quest_build.sh <out folder> <map> ...: the game for the Quest as Meta's store takes it, <out>/eternal-tide-quest.apk:
-# a release build with only the maps named (files of godot/maps/ as they're named there, or paths; it starts on the
-# first by name), then checked against the store's rules for an upload (quest_store_check.py). Nothing is uploaded.
+# quest_build.sh <out folder> <map> ...: the game for the Quest as Meta's store takes it,
+# <out>/eternal-tide-<version>-quest.apk: a release build with only the maps named (files of godot/maps/ as they're named
+# there, or paths; it starts on the first by name), then checked against the store's rules for an upload
+# (quest_store_check.py). Nothing is uploaded.
 #   tools/quest_build.sh /tmp/out darb_torus_smooth_frames knot_smooth plane_penrose_frames
 # The app flown and tested every day is another build: docs/quest.md's, a debug one with every map.
 #
@@ -13,6 +14,12 @@
 # GODOT_ANDROID_KEYSTORE_RELEASE_PATH, _USER (the key's alias) and _PASSWORD. Without them the build is signed with a
 # key made for it and thrown away, and is an app of its own, org.eternaltide.flight.check: it installs beside the one
 # the user flies and leaves that and its flights alone. Such a build is for trying, not for the store.
+#
+# DOWNLOAD=1: the one people download outside the store (docs/game-release.md), an app of its own too,
+# org.eternaltide.flight.test, so the store's can go beside it one day. A headset puts a new version over an old one, and
+# keeps its settings, only if both are signed with one key: DOWNLOAD_KEY (by default
+# ~/.config/eternal_tide/quest-download.keystore, its password in the file beside it), made here the first time. It's not
+# the store's, and stays off GitHub like it. Lost, a new one does, but people have to remove the old app first.
 #
 # It needs, in godot/bin/, this machine's own extension and the Quest's (docs/quest.md, "Building and installing"; or
 # GitHub's, `gh run download <run> -n godot-android-arm64 -D godot/bin/android/arm64`); a JDK (JAVA_HOME) and the
@@ -57,19 +64,33 @@ cat > "$android/res/xml/network_security_config.xml" <<'XML'
 </network-security-config>
 XML
 
-if [[ -n ${GODOT_ANDROID_KEYSTORE_RELEASE_PATH:-} ]]; then
-  trying=
-else
-  trying=1
+# A key for signing: new_key <keystore> <alias> <password> <bits> <whose it is>
+new_key() {
+  PASSWORD=$3 "$JAVA_HOME/bin/keytool" -genkeypair -keystore "$1" -alias "$2" -storepass:env PASSWORD \
+    -keypass:env PASSWORD -keyalg RSA -keysize "$4" -validity 10000 -dname "CN=$5" 2> /dev/null
+}
+unique= title=
+if [[ -n ${DOWNLOAD:-} ]]; then
+  unique=org.eternaltide.flight.test title="Eternal Tide (test version)"
+  key=${DOWNLOAD_KEY:-$HOME/.config/eternal_tide/quest-download.keystore}
+  if [[ ! -f $key ]]; then
+    mkdir -p "$(dirname "$key")"
+    (umask 077 && openssl rand -hex 24 > "$key.password")
+    (umask 077 && new_key "$key" download "$(cat "$key.password")" 4096 "Eternal Tide download")
+    echo "made the download's key: $key"
+  fi
+  export GODOT_ANDROID_KEYSTORE_RELEASE_PATH=$key GODOT_ANDROID_KEYSTORE_RELEASE_USER=download
+  GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=$(cat "$key.password")
+  export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD
+elif [[ -z ${GODOT_ANDROID_KEYSTORE_RELEASE_PATH:-} ]]; then
+  unique=org.eternaltide.flight.check title="Eternal Tide (store check)"
   export GODOT_ANDROID_KEYSTORE_RELEASE_PATH=$work/trying.keystore
   export GODOT_ANDROID_KEYSTORE_RELEASE_USER=trying GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=thrown-away
-  "$JAVA_HOME/bin/keytool" -genkeypair -keystore "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH" -alias trying \
-    -storepass thrown-away -keypass thrown-away -keyalg RSA -keysize 2048 -validity 365 \
-    -dname "CN=Eternal Tide trial build" 2> /dev/null
+  new_key "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH" trying thrown-away 2048 "Eternal Tide trial build"
 fi
 
 # What the store asks for that the daily build hasn't got (the rules, with their pages: docs/quest-store.md)
-TRYING=$trying python3 - "$project" <<'PY'
+UNIQUE=$unique TITLE=$title python3 - "$project" <<'PY'
 import os
 import re
 import sys
@@ -108,9 +129,9 @@ options = {
     # Each upload's has to be higher than the last's: the hour it was built
     "version/code": time.strftime("%y%m%d%H", time.gmtime()),
 }
-if os.environ["TRYING"]:
-    options["package/unique_name"] = '"org.eternaltide.flight.check"'
-    options["package/name"] = '"Eternal Tide (store check)"'
+if os.environ["UNIQUE"]:
+    options["package/unique_name"] = f'"{os.environ["UNIQUE"]}"'
+    options["package/name"] = f'"{os.environ["TITLE"]}"'
 change(presets, f"[{quest}.options]", options)
 change(f"{project}/project.godot", "[application]", {"boot_splash/image": '"res://icons/icon_512.png"'})
 # (on by default, and the plugin then asks for the permission to follow the eyes, which a Quest 3 or 3S can't do)
@@ -132,9 +153,10 @@ open(manifest, "w").write(text.replace("<application\n", """\
 """))
 PY
 
-apk=$out/eternal-tide-quest.apk
+name=eternal-tide-$version-quest
+apk=$out/$name.apk
 rm -f "$apk"
-export_game Quest "$apk" "$out/eternal-tide-quest.log" bin/$library $libraries
-[[ -s $apk ]] || { echo "FAIL: no build: $out/eternal-tide-quest.log"; exit 1; }
+export_game Quest "$apk" "$out/$name.log" bin/$library $libraries
+[[ -s $apk ]] || { echo "FAIL: no build: $out/$name.log"; exit 1; }
 echo "$apk, from $(build_commit)"
 python3 "$root/tools/quest_store_check.py" "$apk"

@@ -351,10 +351,11 @@ func _ready() -> void:
 	for file in DirAccess.get_files_at("res://maps"):
 		if file.ends_with(".json"):
 			maps.append("res://maps/" + file)
-	# (a build with only some of the maps, tools/desktop_build.sh's, may not have the one flown first: its own first then.
-	# A map asked for by name isn't changed for another)
+	# (a build with only some of the maps, tools/desktop_build.sh's, may not have the one flown first: the first its menu
+	# shows then. A map asked for by name isn't changed for another)
 	if not map_path in maps and not maps.is_empty() and not Array(Args.user()).any(func(a): return a.begins_with("--map=")):
-		map_path = maps[0]
+		map_path = Menu.first_world(maps)
+	print(Menu.version())
 	earth_key = EarthKey.new()
 	earth_key.start(self)
 	add_child(earth_key)
@@ -878,7 +879,7 @@ func log_flight(delta: float) -> void:
 		var settings := {}
 		for id in ["detail", "piece_px", "far_arches", "view_reach", "auto_resolution", "quest_foveation", "quest_antialiasing", "fog", "wind", "drone_sound"]:
 			settings[id] = ui.app(id)
-		flight_log.store_string(JSON.stringify({"h": {"map": map_path.get_file(), "when": flight_header, "headset": xr != null,
+		flight_log.store_string(JSON.stringify({"h": {"game": Menu.version(), "map": map_path.get_file(), "when": flight_header, "headset": xr != null,
 			"device": OS.get_model_name(), "app": settings,
 			"refresh": xr.refresh if xr != null else DisplayServer.screen_get_refresh_rate()}}) + "\n")
 		flight_header = ""

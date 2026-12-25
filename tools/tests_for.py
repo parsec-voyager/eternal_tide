@@ -1,8 +1,9 @@
 """The game's tests (tools/regress_tests.txt) that a change can break, by the files it changes: what a pull request's
-push flies on GitHub (what_to_run.py). A list of names for tools/regress.sh, of those marked @pc, for what this checkout
-has changed since a commit:
+push flies on GitHub (what_to_run.py). A list of names for tools/regress.sh, of those marked @pc and of the headset's
+that a made-up headset flies (@standin), for what this checkout has changed since a commit:
 
   tools/regress.sh /tmp/out public $(python3 tools/tests_for.py origin/main)
+  tools/regress.sh /tmp/out standin $(python3 tools/tests_for.py origin/main)
 
 A map's kind is in its name (sphere_cube.sphere.json; the surface maps have none), and each kind is drawn and flown by
 files of its own, listed here: a change to those alone flies the tests that open a map of that kind. So does one to a
@@ -84,6 +85,10 @@ SCRIPTS = {
         "paused_*", "piece_size_live", "spectator_*", "thumbnail"],
     "xr.gd": INTERFACE,
 }
+# What the headset's tests go through that not every test does: a change to one of these flies them all, and so does one
+# that flies every other test. (Their pictures are of where things are in each eye, not of how a map is drawn)
+HEADSET = ["godot/xr.gd", "godot/tests/remote_hands.gd", "tools/stand_in_headset.sh", "tools/start_check.sh"] + [
+    f"godot/{name}" for names in SCRIPTS for name in names.split()]
 
 
 def one_of(name, patterns):
@@ -104,6 +109,30 @@ def listed(text=None):
         tests[name] = Test(line, script[1] if script else name, {kind or "surface" for _, _, kind in maps},
                            "@pc=slow" in words)
     return tests
+
+
+def headset(text=None):
+    """The headset's tests that a made-up headset flies on GitHub: the name of each, and its line."""
+    lines = (LIST.read_text(encoding="utf-8") if text is None else text).splitlines()
+    split = [[part.strip() for part in line.split("|", 3)] for line in lines if line.count("|") > 2 and line[0] != "#"]
+    return {name: words for name, where, _, words in split if where == "standin" or "@standin" in words}
+
+
+def for_headset(files, before):
+    """The headset's tests for a change to these files: all of them or none, 8 minutes on a machine of their own."""
+    tests = headset()
+    texts = [(LIST.parent.parent / f"godot/tests/{test}.gd").read_text(encoding="utf-8") for test in tests]
+    for file in files:
+        name = file.rpartition("/")[2]
+        if file == "tools/regress_tests.txt":
+            found = tests != headset(before)
+        elif file.startswith("godot/tests/") and file.endswith(".gd"):
+            found = name.removesuffix(".gd") in tests or any(f"/{name}" in text for text in texts)
+        else:
+            found = one_of(file, HEADSET) or of_file(file, {}) is None
+        if found:
+            return list(tests)
+    return []
 
 
 def of_file(file, tests):
@@ -161,7 +190,8 @@ def since(commit, to=None):
     def git(*command):
         return subprocess.run(["git", *command], capture_output=True, text=True, check=True, cwd=LIST.parent).stdout
     files = git("diff", "--name-only", "--no-renames", commit, *([to] if to else []), "--", ":/").splitlines()
-    return chosen(files, git("show", f"{commit}:tools/regress_tests.txt"))
+    before = git("show", f"{commit}:tools/regress_tests.txt")
+    return chosen(files, before) + for_headset(files, before)
 
 
 if __name__ == "__main__":

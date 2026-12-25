@@ -105,6 +105,15 @@ Blender's MatCaps basic_bright and fullmetal: CC0-1.0
     https://www.blender.org
     game. By Blender's community, no notice asked for; named here with thanks
 
+The Google Maps logo: Google's trademark, not under this repo's license
+    https://developers.google.com/maps/documentation/tile/policies
+    game. Unchanged, as Google asks for beside its 3D tiles (Earth), and for nothing else
+
+The Blue Marble: public domain
+    https://visibleearth.nasa.gov/collection/1484/blue-marble
+    game: Earth's picture in the menu. By NASA's Earth Observatory, no notice asked for; named here
+    with thanks
+
 ====================================================================================================
 3. GODOT ENGINE 4.7.2-stable (official)
 ====================================================================================================

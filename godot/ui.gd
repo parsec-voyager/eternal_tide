@@ -1680,7 +1680,7 @@ func build_custom(item: Dictionary, accent: Color) -> Control:
 			# (a build without the Earth asks for none)
 			line.visible = earth_key.needed()
 			var key := pill("Google Key for Earth", accent)
-			key.tooltip_text = "The key Google gives the Earth's pictures for, your own: put it in, change it, or remove it"
+			key.tooltip_text = "Your own key, which Google gives Earth's pictures for: put it in, change it, or remove it"
 			key.pressed.connect(func() -> void: menu_wanted.emit("key"))
 			line.add_child(key)
 			return line
@@ -1899,7 +1899,7 @@ func build_maps() -> void:
 				for state in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color", "icon_hover_pressed_color"]:
 					card.add_theme_color_override(state, Color(0.4, 0.42, 0.5))
 				card.text += " (locked)"
-				card.tooltip_text = "Fly the Earth with your own Google key: this asks for it"
+				card.tooltip_text = "Fly over Earth with your own Google key: this asks for it"
 		card.set_pressed_no_signal(path == map_path)
 		card.pressed.connect(func() -> void:
 			card.set_pressed_no_signal(not earth_key.locked(path) or path == map_path)

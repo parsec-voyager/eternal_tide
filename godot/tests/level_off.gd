@@ -12,14 +12,24 @@ extends Node
 ## On res://maps/knot_smooth.json its own flight (level_off_knot.json): a dive, a rest, and the drone put 18.5 of its
 ## heights aside, looking down, the floor alone in the picture. A level built again only from 20 heights aside on left a
 ## wide bar missing there, 3.5% of the picture (24 December 2026).
+## On res://maps/knobs_triangles.json and knobs.json (vectors/maps/: flown in the place of the two above where those
+## aren't, regress.sh's `public`) a flight made up for each: a dive, a rest, and the drone put 18.5 heights aside one way
+## after another, a rest at each, the floor alone in the picture. With no level built again for being aside (settle.rs,
+## aside_follow at 0) a wide bar was missing there too, 17% and 10% of the picture.
 
 const Args := preload("res://args.gd")
-const FLIGHT := "res://tests/level_off_flight.json"
-const FLIGHT_KNOT := "res://tests/level_off_knot.json"
+## The flight of each map
+const FLIGHTS := {
+	"monkey_triangles_smooth.json": "res://tests/level_off_flight.json",
+	"knot_smooth.json": "res://tests/level_off_knot.json",
+	"knobs_triangles.json": "res://tests/level_off_knobs_triangles.json",
+	"knobs.json": "res://tests/level_off_knobs.json",
+}
 const SIZE := Vector2i(480, 270)
 const TIMES := 4
 const MOST := 0.03
-const MOST_KNOT := 0.015
+## (of the floor alone)
+const MOST_FLOOR := 0.015
 ## A pixel differs if one of its channels does by this much (of 255)
 const DIFFERS := 24
 ## A rest is over once nothing has been under way for this many frames, a load that never settles after this long (s)
@@ -28,7 +38,7 @@ const LONGEST := 60.0
 
 var main: Node
 var flight: Dictionary
-var knot := false
+var floor_only := false
 var view: SubViewport
 var eye: Camera3D
 
@@ -36,8 +46,11 @@ var eye: Camera3D
 func _ready() -> void:
 	main = get_parent()
 	process_priority = 5
-	knot = main.map_path.get_file() == "knot_smooth.json"
-	flight = JSON.parse_string(FileAccess.get_file_as_string(FLIGHT_KNOT if knot else FLIGHT))
+	var map: String = main.map_path.get_file()
+	floor_only = map != "monkey_triangles_smooth.json"
+	flight = JSON.parse_string(FileAccess.get_file_as_string(FLIGHTS[map]))
+	# (the game's own picture isn't looked at: drawn by a processor it'd take most of the test's time)
+	get_viewport().disable_3d = true
 	view = SubViewport.new()
 	view.size = SIZE
 	view.world_3d = get_viewport().world_3d
@@ -108,7 +121,7 @@ func picture(frame: Array) -> Image:
 	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	for i in range(3):
 		await place(frame)
-		if knot:
+		if floor_only:
 			floor_alone(main.map)
 	await RenderingServer.frame_post_draw
 	view.render_target_update_mode = SubViewport.UPDATE_DISABLED
@@ -157,6 +170,6 @@ func run() -> void:
 			flown.save_png(out.path_join("flown%d.png" % time))
 		shares.append(differing(flown, fresh))
 		print("flown %d: %.2f%% of the picture differs from the place come to fresh" % [time, 100.0 * shares[-1]])
-	var most := MOST_KNOT if knot else MOST
+	var most := MOST_FLOOR if floor_only else MOST
 	print("LEVEL OFF %s" % ("PASS" if shares.max() <= most else "FAIL: %.1f%% of the picture differs" % (100.0 * shares.max())))
 	get_tree().quit()

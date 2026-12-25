@@ -7,10 +7,10 @@ where three, five or more faces meet, hollows, and seams (tools/regress.sh's `pu
     knobs             a smooth body with three arms, of four-sided faces, corners of 3 and 5 (of the knot, the monkey)
     knobs_triangles   the same in triangles, corners of 4 to 9 (of the monkey in triangles)
 
-    python3.13 tools/curved_maps.py <the add-on's checkout> [out folder, vectors/maps]
+    python3.13 tools/curved_maps.py [out folder, vectors/maps]
 
-No Blender but its Python package: pip install bpy==5.2.0 PySDL2, and the core's wheel (the add-on's tools/fetch_wheels.sh
-puts it in eternal_return/wheels/). The sky, the fog and the clip are flat Penrose's.
+No Blender but its Python package: pip install bpy==5.2.0 PySDL2, and the core's wheel (blender/tools/fetch_wheels.sh
+puts it in blender/eternal_return/wheels/). The sky, the fog and the clip are flat Penrose's.
 """
 
 import json
@@ -83,8 +83,8 @@ MAPS = {
 
 
 def main():
-    addon = os.path.abspath(sys.argv[1])
-    out = os.path.abspath(sys.argv[2] if len(sys.argv) > 2 else os.path.join(REPO, "vectors", "maps"))
+    addon = os.path.join(REPO, "blender")
+    out = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(REPO, "vectors", "maps"))
     sys.path.insert(0, addon)
     with open(os.path.join(REPO, "vectors", "maps", "plane_penrose_frames.json")) as f:
         plane = json.load(f)

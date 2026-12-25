@@ -465,6 +465,7 @@ func list_page() -> void:
 	# (the Quest's own menu quits its apps)
 	if not headset or main.xr.pc:
 		quit_item = add_item(column, "Quit", quit)
+	column.add_child(words(version(), 15, DIM))
 	# What it's flown with, and the way to change it
 	var with := add_pill("Flying with %s" % device(main.ui.app("fly_with"))[1], show_page.bind("devices"))
 	if headset:
@@ -503,6 +504,13 @@ func quit() -> void:
 		return
 	quit_asked = QUIT_WAIT
 	quit_item.text = "Quit? Press again"
+
+
+## The game's version, and the commit a build is made from (tools/game_copy.sh writes it in; none in a checkout): what a
+## report of a fault has to say
+static func version() -> String:
+	var build: String = ProjectSettings.get_setting("application/config/build", "")
+	return "Version %s" % ProjectSettings.get_setting("application/config/version", "?") + (" (%s)" % build if build != "" else "")
 
 
 ## The worlds: each with its picture and its name, those worlds.json names first and in its order, any others there are by
@@ -562,6 +570,14 @@ func lock(card: Button) -> void:
 		part.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		over.add_child(part)
 	card.add_child(over)
+
+
+## The first world shown of the maps there are: what a build without the app's own first map opens on (main.gd)
+static func first_world(maps: Array) -> String:
+	for world in JSON.parse_string(FileAccess.get_file_as_string(WORLDS))["worlds"]:
+		if maps.has("res://maps/" + world["map"]):
+			return "res://maps/" + world["map"]
+	return maps[0]
 
 
 ## The worlds there are, in the order they're shown: [{path, name, picture}]

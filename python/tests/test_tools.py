@@ -219,6 +219,10 @@ def test_tests_for():
     assert "reload_map" in floor and "copies_fork" not in floor and "ui_fits" not in floor, floor
     assert "ui_fits" in panel and "copies_fork" not in panel, panel
     assert copies | floor | panel < everything
+    headset = [bool(tests_for.for_headset([file], tests_for.LIST.read_text(encoding="utf-8"))) for file in (
+        "godot/main.gd", "godot/xr.gd", "godot/tests/xr_panel.gd", "godot/tests/remote_hands.gd", "tools/start_check.sh",
+        "godot/tests/hud_clock.gd", "tools/regress_tests.txt", "crates/engine/src/copies/near.rs", "TODO.md")]
+    assert headset == [True] * 5 + [False] * 4, headset
     for names in (copies, floor, panel, chosen("godot/tests/hud_clock.gd")):
         assert "replay_smooth_sphere" in names, "a flight on each kind of map, whatever is chosen"
     assert chosen("a_new_file") == everything == chosen("TODO.md", "crates/godot/src/lib.rs")
@@ -238,7 +242,7 @@ def test_what_applies():
 
     assert applies("TODO.md", "docs/testing.md", "blender/README.md") == []
     assert applies("crates/engine/src/tick.rs") == ["game", "wheels"]
-    assert applies("godot/main.gd") == applies("tools/regress.sh") == ["game"]
+    assert applies("godot/main.gd") == applies("tools/regress.sh") == applies("tools/stand_in_headset.sh") == ["game"]
     assert applies("godot/fog.gdshaderinc") == ["game", "wheels"]
     assert applies("python/tests/test_tools.py") == ["wheels"]
     assert applies("blender/eternal_return/hud.py", "blender/README.md") == ["addon"]

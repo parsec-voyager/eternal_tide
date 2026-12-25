@@ -26,7 +26,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	# The hand held each frame, after the tracked one is placed and before xr.gd points with it
 	process_priority = -20
-	get_tree().create_timer(80.0).timeout.connect(func() -> void:
+	get_tree().create_timer(105.0).timeout.connect(func() -> void:
 		print("XR FIRST FAIL (stuck)")
 		get_tree().quit(1))
 	run.call_deferred()

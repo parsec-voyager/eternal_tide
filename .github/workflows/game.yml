@@ -28,7 +28,8 @@ on:
     paths: ["godot/**", "crates/**", "Cargo.*", "tools/*_build.sh", "tools/game_copy.sh", "tools/fetch_godot_addons.sh",
             "tools/quest_store_check.py", "tools/regress*", "tools/godot_test.sh", "tools/*_map.py", "vectors/maps/**",
             "docs/playing.txt", "THIRD_PARTY.txt", "tools/what_to_run.py", "tools/tests_for.py",
-            "tools/check_systems.sh", "tools/progress.sh", ".github/workflows/game.yml"]
+            "tools/check_systems.sh", "tools/progress.sh", "tools/stand_in_headset.sh", "tools/start_check.sh",
+            ".github/workflows/game.yml"]
   workflow_dispatch:
     inputs:
       tests: &tests
@@ -95,10 +96,12 @@ jobs:
         with:
           ref: ${{ inputs.commit }}
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
 
       # Saved from main only, as wheels.yml's
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
@@ -136,10 +139,12 @@ jobs:
           path: built
           key: extension-${{ matrix.platform }}-${{ needs.what.outputs.code }}
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         if: steps.built.outputs.cache-hit != 'true'
+        with:
+          toolchain: stable
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: steps.built.outputs.cache-hit != 'true'
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
@@ -187,8 +192,9 @@ jobs:
           path: built
           key: extension-android-arm64-${{ needs.what.outputs.code }}
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
+          toolchain: stable
           targets: aarch64-linux-android
 
       # ANDROID_NDK_HOME, which cargo-ndk reads first, is the image's default NDK (r27) until it's set here
@@ -203,7 +209,7 @@ jobs:
           echo "ANDROID_NDK_ROOT=$ndk" >> "$GITHUB_ENV"
 
       # Before cargo-ndk's install, so the cache keeps that too. Saved from main only, as the other extensions'
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
@@ -240,7 +246,8 @@ jobs:
     # are the repo's own. A push to a pull request flies those its change can break (tools/tests_for.py), on Linux alone.
     # All of them, on Windows too, and the slow ones, the floor's and the frames' pictures above all, are flown for a
     # group of pull requests (group.yml), on main, and wherever this is started by hand. Up to three machines share a
-    # system's: one alone takes 20 to 30 minutes for all of them.
+    # system's: one alone takes 20 to 30 minutes for all of them. The headset's own code is flown on one more, 14 tests
+    # (@standin in the list) in a headset made up by OpenXR's open runtime.
     name: tests (${{ matrix.name }})
     needs: [what, extension]
     if: needs.what.outputs.machines != '[]'
@@ -256,6 +263,7 @@ jobs:
     env:
       SLOW: ${{ matrix.slow }}
       PART: ${{ matrix.part }}
+      WHERE: ${{ matrix.headset && 'standin' || 'public' }}
       TESTS: ${{ needs.what.outputs.tests }}
       PYTHONUTF8: 1   # (Windows' Python reads files in an older alphabet unless told)
     steps:
@@ -275,6 +283,10 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -qy zsh xvfb mesa-vulkan-drivers
+
+      - name: The made-up headset
+        if: matrix.headset
+        run: sudo apt-get install -qy monado-service libopenxr1-monado libopenxr-loader1 xdotool imagemagick
 
       # zsh, for the MSYS2 that's on GitHub's Windows machines, and the same lavapipe (built for Windows by
       # mesa-dist-win). Told to Windows' Vulkan by the registry: run by an administrator, as here, it minds no variable
@@ -296,6 +308,7 @@ jobs:
 
       # (the pictures imported without the extension there: with it Godot 4.7.2 aborts as it ends the first import)
       - name: Godot, and the project's first import
+        id: godot
         shell: bash
         env:
           FILE: ${{ runner.os == 'Windows' && 'win64.exe' || 'linux.x86_64' }}
@@ -316,6 +329,10 @@ jobs:
         run: |
           [[ $OSTYPE == linux* ]] || { export PATH=/usr/bin:$PATH; GODOT=$(cygpath $GODOT); RUNNER_TEMP=$(cygpath $RUNNER_TEMP) }
           LANES=4 tools/regress_ci.sh $RUNNER_TEMP/regress ${=TESTS}
+
+      - name: What the game says where it can't run
+        if: ${{ matrix.headset && !inputs.tests && !cancelled() && steps.godot.outcome == 'success' }}
+        run: tools/start_check.sh $RUNNER_TEMP/regress/starts
 
       - uses: actions/upload-artifact@v7
         if: failure()
@@ -401,8 +418,9 @@ jobs:
       - name: Fly it
         timeout-minutes: 5
         run: |
-          7z x -bso0 "eternal-tide-${{ matrix.system }}.zip"   # (Windows has no unzip)
-          "./eternal-tide-${{ matrix.system }}/${{ matrix.program }}" --headless --log-file "$PWD/log.txt" -- --autopilot=8 || code=$?
+          name=$(basename eternal-tide-*-${{ matrix.system }}.zip .zip)
+          7z x -bso0 "$name.zip"   # (Windows has no unzip)
+          "./$name/${{ matrix.program }}" --headless --log-file "$PWD/log.txt" -- --autopilot=8 || code=$?
           cat log.txt
           [ "${code:-0}" = 0 ]
           if grep -E "^(SCRIPT )?ERROR|panicked" log.txt; then exit 1; fi
