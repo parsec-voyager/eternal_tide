@@ -8,7 +8,7 @@ bug counts as fixed, the test gaps) are in [the game's](../../docs/testing.md); 
 ## What to run for a change
 
 - **Every push that changes `blender/`:** the add-on's CI (compile, `tools/checks/defined_twice.py`, the manifest,
-  build, register, the selection check, the live bridge's check).
+  build, register, the selection check, the live bridge's check, the solid fractals' pictures).
 - **The live bridge or the Design panel:** `tools/install_test.sh <profile>`, then `python3 tools/bridge_check.py
   <profile> [<out>]`: the real command against a Blender with its window open, a minute, never the user's own Blender or
   bridge folder. It opens a window on the Mac's screen without taking the focus. The label `mac-addon` on a pull request
@@ -39,6 +39,10 @@ bug counts as fixed, the test gaps) are in [the game's](../../docs/testing.md); 
   `tools/core_flight_check.py <work> --baseline <a checkout of the commit before> [names]` (the core's flight, below):
   its scenarios, and the map dives when named (`darb_dive sphere_dive earth_dive gems_dive mandelbrot_dive
   mandelbrot_climb google_earth_dive`).
+- **The solid fractals** (`copies.py`, `copies_look.py`: Sierpinski, the Cantor cubes), or a core that changes how
+  they're drawn: `tools/checks/copies_drawn.py` (half a minute; on GitHub too, and on one of its Macs with the label
+  `mac-addon`): what the shaders draw against the engine's own rays, down to 400 doublings; the light against
+  Workbench's and EEVEE's of a mesh; an older file's map read, and the export against the map.
 - **The design of maps made of copies of themselves** (`tools/copies_design.py`, its preview and its export):
   `tools/copies_check.py` (on GitHub too), no map needed. After a change to the rules' format, its `--record` for the
   engine's own test.
@@ -65,8 +69,8 @@ bug counts as fixed, the test gaps) are in [the game's](../../docs/testing.md); 
 - **What a map is made of (`map_objects.py`), or how the add-on finds, renames, removes or repairs it:**
   `tools/checks/map_life.py` (45 s; in the CI too).
 - **Which maps a flight flies, draws or clicks:** `tools/checks/hidden_map.py` (25 s; in the CI too).
-- **How a sphere map's or a Mandelbrot floor's world is found and kept:** `tools/checks/which_map.py` (a few seconds;
-  in the CI too).
+- **How a sphere map's, a copies map's or a Mandelbrot floor's world is found and kept:** `tools/checks/which_map.py`
+  (a few seconds; in the CI too).
 - **Lens Clip:** `tools/checks/lens_clip_end.py` (a few seconds).
 - **Stop at surface, or what a flight does after Blender has evaluated a frame:** `tools/checks/moved_over.py` (a few
   seconds; in the CI too).
@@ -148,9 +152,9 @@ Gotchas:
 
 The core's flight (`crates/flight`, the same as Godot's) flies the drone through `eternal_return/core_flight.py`, once a
 frame (not per tick: 100 Hz ticks against 60 Hz frames juddered). A map's loops and recenters are the add-on's own
-decisions, the core's drone moved through `flight.rig_moved()`. It needs core 0.34.0 (before it, orbit
-deep on a map turned the drone about a center too far off). The add-on had a flight of its own until December 2026; its
-last commit is `OWN_FLIGHT` in `tools/core_flight_check.py`.
+decisions, the core's drone moved through `flight.rig_moved()`. It needs core 0.35.0 (`NEEDED`), which
+turns the camera by Camera Tilt. The add-on had a flight of its own until December 2026; its last commit is `OWN_FLIGHT`
+in `tools/core_flight_check.py`.
 
 - `tools/core_flight_check.py` flies the core's recorded scenarios (with TILTED, LONGER, MOVED and MORE:
   recordings, parented drones, Ground, a moving target, the camera's limits, Wrap, altitude), its map dives (when

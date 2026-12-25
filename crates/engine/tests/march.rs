@@ -202,6 +202,66 @@ fn the_sponge_keeps_its_digits_at_corners_and_edges() {
     }
 }
 
+/// What a ray meets half a pixel on is a wall's, in the color of the space it bounds, however close the camera is to it for
+/// how far it sees: float32 numbers told a wall three drones off from the solid behind it by where it lies in a cube a
+/// hundred thousand wide, and in every eighth frame of a dive all of it near the camera was gray (25 December 2026)
+#[test]
+fn the_sponges_walls_keep_their_color_up_close() {
+    const FAR: f64 = 50000.0;
+    let mut random = Random(161803);
+    for round in 0..600 {
+        // Before the wall of the whole sponge's own hole, at x = 1/3, and before its outer one, at x = -1
+        let deep = 6 + round % 14;
+        let digits = |from: f64, to: f64, random: &mut Random| {
+            let first = format!("{:.6}", from + (to - from) * random.float());
+            (0..deep + 6).fold(first, |all, _| all + &((10.0 * random.float()) as i64).to_string())
+        };
+        let hole = round % 2 == 0;
+        let wall = if hole { format!("0.{}", "3".repeat(deep + 40)) } else { "-1".to_string() };
+        let center = [wall, digits(-0.3, 0.3, &mut random), digits(-0.9, 0.9, &mut random)];
+        let size = 0.1f64.powi(deep as i32) * 3f64.powf(random.float());
+        let place = Place::new([&center[0], &center[1], &center[2]], size).unwrap();
+        let far = 10f64.powf(3.0 * random.float() - 1.0);
+        let view = View::new(&Kind::Folds, &place, [-far, 0.0, 0.0], 1.0, FAR);
+        let View::Folds(view) = view else { unreachable!() };
+        let drawn = view.drawn();
+        for _ in 0..40 {
+            let way = random.way();
+            let met = far / way[0].abs().max(1e-3);
+            let way = [way[0].abs().max(1e-3), way[1], way[2]];
+            if met * length(way) > 0.5 * FAR {
+                continue;
+            }
+            let p = way.map(|x| (1.0 - 0.5 * PIXEL) * met * x);
+            let told = drawn.cut(p.map(|x| x as f32), PIXEL * length(p));
+            assert_eq!(told, Some(if hole { 1 } else { 0 }), "1e-{deep}, {far:.2} off, at {p:?}");
+        }
+    }
+}
+
+#[test]
+fn the_sponges_holes_keep_their_colors_from_far_away() {
+    let mut random = Random(57721);
+    for round in 0..200 {
+        // Up to a thousand times its size away, or in it, the drone from much smaller than it to much bigger
+        let off = 10f64.powf(5.0 * random.float() - 2.0);
+        let center = random.way().map(|x| format!("{:.12}", off * x));
+        let place = Place::new([&center[0], &center[1], &center[2]], 1.0).unwrap();
+        let size = 10f64.powf(4.0 * random.float() - 2.0);
+        let view = View::new(&Kind::Folds, &place, [0.0; 3], size, 50000.0);
+        let View::Folds(view) = view else { unreachable!() };
+        for _ in 0..40 {
+            let there = [0; 3].map(|_| 2.4 * random.float() - 1.2);
+            let p: V3 = std::array::from_fn(|k| (there[k] - center[k].parse::<f64>().unwrap()) / size);
+            let (far, cut) = sponge_exactly(&place, p.map(|x| x * size), 8);
+            if far > 1e-4 {
+                let finest = 1e-4 / size;
+                assert_eq!(view.cut(p, finest), cut, "{round}: {off:.3} off, a unit {size:.3}, the level at {there:?}");
+            }
+        }
+    }
+}
+
 #[test]
 fn a_cube_of_the_sponge_is_the_sponge_again() {
     let whole = View::new(&Kind::Folds, &Place::new(["0", "0", "0"], 1.0).unwrap(), [0.0; 3], 1.0, 4.0);

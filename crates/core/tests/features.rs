@@ -1383,3 +1383,168 @@ fn a_flight_taken_over_never_stands_still() {
         assert!((moved - speed).abs() < 0.05 * speed, "frame {k} after: {moved}");
     }
 }
+
+/// A wall from x = 0 to x = 1 with a slit through it, open where -half < y < half, selected: a map whose camera is made to
+/// fit where the drone is (Surroundings::close(): CLOSE of its own meters)
+struct Slit {
+    half: f64,
+}
+
+const CLOSE: f64 = 0.23;
+
+impl Slit {
+    /// The nearest point of the wall's two parts
+    fn nearest(&self, p: [f64; 3]) -> [f64; 3] {
+        let x = p[0].clamp(0.0, 1.0);
+        let (over, under) = ([x, p[1].max(self.half), p[2]], [x, p[1].min(-self.half), p[2]]);
+        if distance(p, over) < distance(p, under) { over } else { under }
+    }
+}
+
+impl Surroundings for Slit {
+    fn measure(&mut self, p: [f64; 3]) -> Option<Target> {
+        let nearest = Some(self.nearest(p));
+        Some(Target { origin: [0.5, 0.0, 0.0], nearest, surface_only: true, rotation: NO_TURN, selection: 1 })
+    }
+
+    fn crossing(&mut self, a: [f64; 3], b: [f64; 3]) -> Option<(f64, f64)> {
+        // Where the way goes into either part: past its last near side, before its first far one
+        let into = |low: f64, high: f64| {
+            let (mut first, mut last) = (0.0_f64, 1.0_f64);
+            for (k, low, high) in [(0, 0.0, 1.0), (1, low, high)] {
+                let way = b[k] - a[k];
+                if way == 0.0 && (a[k] <= low || a[k] >= high) {
+                    return None;
+                }
+                if way != 0.0 {
+                    let (s, e) = ((low - a[k]) / way, (high - a[k]) / way);
+                    (first, last) = (first.max(s.min(e)), last.min(s.max(e)));
+                }
+            }
+            (first < last).then_some(first)
+        };
+        let met = into(self.half, 1e9).into_iter().chain(into(-1e9, -self.half)).reduce(f64::min)?;
+        let long = distance(a, b);
+        Some((met * long, (1.0 - met) * long))
+    }
+
+    fn close(&self) -> Option<f64> {
+        Some(CLOSE)
+    }
+}
+
+/// A drone in or before the slit, and what it flies by: a surface map's settings, with auto scale or not
+fn by_the_slit(at: [f64; 3], scale: f64, velocity: [f64; 3], auto_scale: bool) -> (Settings, Pose, DroneState) {
+    let s = Settings { auto_scale, auto_scale_mesh: true, bounded: true, default_clip_start: 0.1, ..vacuum() };
+    (s, Pose { position: at, scale, ..pose() }, DroneState { velocity, ..DroneState::default() })
+}
+
+#[test]
+fn a_drone_grown_between_two_walls_stays_where_it_is() {
+    // In a slit 0.02 wide, nearer one side: grown by hand from a thousandth of it to 50,000 times it, and shrunk again,
+    // it doesn't move, and its size is what the control made it (it was kept a share of its size off each wall: they
+    // threw it from one to the other, auto scale growing it for how far, and it was gone in a second)
+    let mut world = Slit { half: 0.01 };
+    for auto_scale in [true, false] {
+        let at = [0.5, 0.004, 0.0];
+        let (s, mut p, mut d) = by_the_slit(at, 1e-5, [0.0; 3], auto_scale);
+        let mut f = Features::new(1e-6, 1e4);
+        for (scale, wanted) in [(1e2, 1e3), (1.0, 1e3), (1e-2, 1e-5)] {
+            for _ in 0..400 {
+                f.frame(&mut p, &mut d, &Controls { scale, ..controls() }, &s, STEP, &mut world);
+            }
+            assert!(p.position == at && (p.scale / wanted - 1.0).abs() < 1e-6, "{auto_scale} {scale}: {p:?}");
+        }
+    }
+}
+
+#[test]
+fn a_drone_far_too_big_for_a_gap_flies_through_it() {
+    // A slit whose sides are 50 times nearer its middle than the drone was kept off them, flown at from 1 away by one 0.5,
+    // 5 and 20 units a meter, at 2 of its meters a second, to the side of the middle and a little aslant: out on the other
+    // side, as fast and as big as with no wall there
+    for auto_scale in [true, false] {
+        for scale in [0.5, 5.0, 20.0] {
+            let half = 0.02 * CLOSE * scale;
+            let (from, to) = ([-1.0, 0.1 * half, 0.0], [2.0, 0.1 * half, 0.0]);
+            let (s, mut p, mut d) = by_the_slit(from, scale, to, auto_scale && scale > 4.0);
+            let mut f = Features::new(0.1 * scale, 1e4);
+            while p.position[0] < 1.0 {
+                f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut Slit { half });
+                assert!(d.velocity == to && near(p.scale, scale), "{auto_scale} {scale}: {p:?} {d:?}");
+            }
+            let line = from[1] + (p.position[0] - from[0]) * to[1] / to[0];
+            assert!((p.position[1] - line).abs() < 1e-12, "{auto_scale} {scale}: {p:?}, not {line}");
+        }
+    }
+}
+
+#[test]
+fn a_drone_too_big_for_its_place_stops_at_what_it_flies_into() {
+    // Head on at the wall beside the slit, from 1 away at 10 and 1000 m/s, 10 units a meter (too big from 2.3): stopped
+    // short of it, still, its size as it was, and so it is up to 45 degrees aslant; more aslant, it goes on along the wall
+    // at the speed it has that way less what it lost into it, on over the slit too, and flown away again it's free
+    let off = 0.05 * CLOSE * 10.0;
+    for auto_scale in [true, false] {
+        for speed in [10.0, 1000.0] {
+            for aslant in [0.0, -0.5, -3.0] {
+                let (s, mut p, mut d) = by_the_slit([-1.0, 5.0, 0.0], 10.0, [speed, aslant * speed, 0.0], auto_scale);
+                let mut f = Features::new(1.0, 1e4);
+                let mut slit = Slit { half: 0.01 };
+                let mut far = 0.0;
+                for step in 1..=100 {
+                    f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut slit);
+                    // (what's along the way to the wall isn't rubbed: 0.885 of the 1 from the wall)
+                    let whole = aslant * speed * 10.0 * STEP * step as f64;
+                    let there = aslant * (1.0 - off).min(speed * 10.0 * STEP * step as f64);
+                    far = there + (whole - there) * (1.0 + 1.0 / aslant.min(-1.0));
+                    assert!(p.position[0] < -0.8 * off && near(p.scale, 10.0), "{auto_scale} {speed} {aslant}: {p:?}");
+                }
+                let what = format!("{auto_scale} {speed} {aslant}: {p:?} {d:?}");
+                assert!(p.position[0] >= -1.01 * off && d.velocity[0].abs() < 1e-9 * speed, "{what}");
+                assert!((p.position[1] - 5.0 - far).abs() < 1e-6 * (1.0 + far.abs()), "{what}, not {far} on");
+                assert!(near(d.velocity[1], (aslant + 1.0).min(0.0) * speed), "{what}");
+                d.velocity = [-10.0, 0.0, 0.0];
+                f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut slit);
+                assert!(near(d.velocity[0], -10.0) && p.position[0] < -1.0, "away again: {p:?} {d:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_drone_goes_into_no_place_a_hundred_times_too_narrow() {
+    // Along a slit it takes ten steps through: into one 50 times narrower than it's too big from and out again, and not
+    // into one 200 times narrower
+    for (half, through) in [(0.02 * CLOSE, true), (0.005 * CLOSE, false)] {
+        let (s, mut p, mut d) = by_the_slit([-0.05, 0.0, 0.0], 1.0, [10.0, 0.0, 0.0], true);
+        let mut f = Features::new(0.1, 1e4);
+        for _ in 0..20 {
+            f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut Slit { half });
+        }
+        let off = distance(p.position, Slit { half }.nearest(p.position)) / CLOSE;
+        assert!(
+            if through { p.position[0] > 1.0 } else { p.position[0] < 0.0 && (0.01..0.0112).contains(&off) },
+            "{p:?}"
+        );
+    }
+}
+
+#[test]
+fn a_drone_out_of_a_tight_place_is_in_step_from_where_it_fits() {
+    // At a wall, 100 times too big for where it is: flown away, it keeps its size till it's as far as it's big (CLOSE of
+    // its meters), and grows with its distance from there; back again, it shrinks to the size it had there, and keeps
+    // that however near it gets
+    let mut wall = Slit { half: 1e-9 };
+    let (s, mut p, mut d) = by_the_slit([-0.0023, 5.0, 0.0], 1.0, [-1.0, 0.0, 0.0], true);
+    let mut f = Features::new(0.1, 1e4);
+    for speed in [-1.0, 1.0] {
+        for _ in 0..200 {
+            d.velocity = [speed, 0.0, 0.0];
+            f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut wall);
+            let wanted = (-p.position[0] / CLOSE).max(1.0);
+            assert!((p.scale / wanted - 1.0).abs() < 0.02, "{p:?}: not {wanted}");
+        }
+        assert!(speed > 0.0 || p.scale > 10.0, "not flown out: {p:?}");
+    }
+}

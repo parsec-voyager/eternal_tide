@@ -331,8 +331,9 @@ pub struct ErSphere {
 /// What the drone flies over, for the core's features: the sphere, and whether it's selected
 struct Around<'a> {
     world: &'a Globe,
-    /// How near the sphere the drone may come (map units)
-    keep: f64,
+    /// How near the sphere the drone is too big for its place (Drone::close(): drone meters), and its size
+    close: f64,
+    size: f64,
     selected: bool,
 }
 
@@ -354,24 +355,31 @@ impl Surroundings for Around<'_> {
         })
     }
 
-    /// A step down through the sphere (the add-on's crossing()): the heights of its ends, the first over it and the
-    /// last not
+    /// A step into the sphere: the height of its start, and as far past the sphere as the rest of it is to what's before.
+    /// (By the heights of both its ends, as the add-on's crossing() has it, a step right through a small globe and out on
+    /// its other side went unseen.)
     fn crossing(&mut self, a: V3, b: V3) -> Option<(f64, f64)> {
-        let (s, e) = (self.world.height(a), self.world.height(b));
-        (s > 0.0 && e <= 0.0).then_some((s, e))
+        let met = self.world.ray_hit(a, [0, 1, 2].map(|i| b[i] - a[i]));
+        let height = self.world.height(a);
+        (met <= 1.0).then_some((height, height * (1.0 - met) / met))
     }
 
-    /// The drone no lower than keep over the sphere while it's selected (let go, the drone flies through it, as
-    /// through a surface map's floor): kept off a point straight under it, as far under the sphere as twice its
-    /// height and keep, by that much and keep (the sphere flat there, at the drone's size)
+    fn close(&self) -> Option<f64> {
+        self.selected.then_some(self.close)
+    }
+
+    /// The drone put over the sphere again while it's selected (zoomed through it, or let go of it and through; let go,
+    /// the drone flies through it, as through a surface map's floor), to where it's not too big: kept off a point
+    /// straight under it, as far under the sphere as twice its height and that, by that much more (the sphere flat
+    /// there, at the drone's size)
     fn floor(&mut self, p: V3) -> Option<(V3, f64)> {
-        if !self.selected {
+        let (h, d, keep) = (self.world.height(p), self.world.down(p), self.close * self.size);
+        if !self.selected || h > 0.0 {
             return None;
         }
-        let (h, d) = (self.world.height(p), self.world.down(p));
-        let under = 2.0 * h.abs() + self.keep;
+        let under = 2.0 * h.abs() + keep;
         let point = [0, 1, 2].map(|i| p[i] + (h + under) * d[i]);
-        point.iter().all(|x| x.is_finite()).then_some((point, under + self.keep))
+        point.iter().all(|x| x.is_finite()).then_some((point, under + keep))
     }
 }
 
@@ -436,8 +444,10 @@ impl INode3D for ErSphere {
         let began = Instant::now();
         self.keep_world();
         if let Some(world) = self.world.as_ref() {
+            let height = world.height(self.drone.shown().position);
+            self.drone.fit_camera(self.selected.on.then_some(height));
             // (how far from the surface, over it or under: the height's log under it was not a number, in the stats)
-            let h = world.height(self.drone.shown().position).abs().max(f64::MIN_POSITIVE);
+            let h = height.abs().max(f64::MIN_POSITIVE);
             self.zoom_log10 = world.n() as f64 * std::f64::consts::LOG10_2 + (world.rho() / h).log10();
         }
         self.tick_frames();
@@ -745,7 +755,7 @@ impl ErSphere {
             forward: self.drone.view(),
             // (the nearest the view draws anything, the clip start if lens clip has pushed it further than the
             // drone's height: the frames' detail goes by it)
-            h: world.height(camera).abs().max(1e-300).max(self.drone.features.clip_start),
+            h: world.height(camera).abs().max(1e-300).max(self.drone.shown_clip().0),
             clip_end: self.drone.features.clip_end,
             piece_cells: self.frames_host.piece_cells(),
             reach_most: self.frames_host.reach_most,
@@ -1017,7 +1027,8 @@ impl ErSphere {
         }
         self.selected.nearest(&mut self.live);
         let (Ok(flight), Some(world)) = (self.live.flight.as_ref(), self.world.as_ref()) else { return };
-        let mut around = Around { world, keep: self.drone.keep(), selected: self.selected.on };
+        let (close, size) = (self.drone.close(), self.drone.pose.scale);
+        let mut around = Around { world, close, size, selected: self.selected.on };
         self.drone.frame(flight, &flight.features, axes, &|name: &str| keys.get(name).copied(), dt, &mut around);
     }
 

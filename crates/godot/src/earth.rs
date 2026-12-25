@@ -783,6 +783,7 @@ impl ErEarth {
             // The drone's distance to the ground (searched again only as the drone moves): the Altitude readout's,
             // and what the tiles select the ground around the drone by
             self.altitude = self.ground.surface_distance(&mut tiles, self.drone.shown().position);
+            self.drone.fit_camera(self.altitude.filter(|_| self.selected.on));
             let around = self.altitude.map_or(0.0, |d| d.max(0.0));
             if tiles.selection(&view, around, self.motion) {
                 self.show(&tiles);
