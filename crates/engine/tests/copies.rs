@@ -1378,6 +1378,29 @@ fn a_place_is_saved_and_scaled_without_a_digit_lost() {
     }
 }
 
+/// A place told as a map's file has it (its center in decimals, its unit) is the same place, up to a float's range
+#[test]
+fn a_place_told_in_decimals_is_the_same_place() {
+    for seed in seeds(107) {
+        let mut random = Random(seed);
+        for (up, down) in [(0, 0), (3, 2), (0, 60), (25, 1)] {
+            let rules = Arc::new(if seed % 2 == 0 { dust(&mut random, up > 0) } else { jumble(&mut random, up > 0) });
+            let mut flown = perch(&rules, up, down, &mut random);
+            flown.rescale(4.0, random.way());
+            let says = format!("seed {seed}, {up} up and {down} down");
+            let (center, unit) = flown.place().told(&rules).unwrap();
+            let again = Place::new(&rules, center.each_ref().map(|x| x.as_str()), unit).unwrap();
+            let (off, by) = again.finds(&rules, flown.place());
+            assert!(length(off) < 1e-12 && by == 1.0, "{says}: {} map units off, {by} times as big", length(off));
+            // (so deep that the unit is no float: 2^-1200 of what it was)
+            for _ in 0..150 {
+                flown.rescale(256.0, [0.0; 3]);
+            }
+            assert!(flown.place().told(&rules).is_none(), "{says}");
+        }
+    }
+}
+
 /// The map's file changed under a flight: the drone's where it was in its branch, the branch as big about it
 #[test]
 fn a_place_is_kept_in_a_map_made_anew() {
@@ -1820,6 +1843,37 @@ fn dust(random: &mut Random, endless: bool) -> Rules {
     let cell = json!({"whole": {"shape": shape, "colors": colors, "pixels": pixels}, "copies": copies});
     let map = json!({"kinds": {"cell": cell}, "home": "cell", "endless": endless, "seed": 1 + random.below(1000)});
     Rules::from_settings(&map).unwrap()
+}
+
+/// What a shader is told of a lattice: the Cantor cubes', worked out by hand, each number a cube's side of 27 thirds of
+/// thirds, a bit where a copy may be by the first none, one, two and three levels, and one past the end
+#[test]
+fn a_shader_is_told_which_places_have_a_copy() {
+    let defines = |shape: &str, factor: usize, places: Vec<V3>| {
+        let copy = |at: &V3| {
+            json!({"id": format!("{at:?}"), "kind": "cell", "position": at, "turn": [1.0, 0.0, 0.0, 0.0],
+                "scale": 1.0 / factor as f64})
+        };
+        let colors = vec![[0.5; 3]; if shape == "cube" { 6 } else { 4 }];
+        let copies = places.iter().map(copy).collect::<Vec<_>>();
+        let cell = json!({"whole": {"shape": shape, "colors": colors}, "copies": copies});
+        let map = json!({"kinds": {"cell": cell}, "home": "cell", "endless": false, "seed": 1});
+        Rules::from_settings(&map).unwrap().kinds[0].whole.as_ref().unwrap().defines()
+    };
+    let corners = |far: f64| (0..8).map(|k| [4, 2, 1].map(|bit| if k & bit == 0 { -far } else { far })).collect();
+    let mut cantor: Vec<V3> = corners(1.0 / 3.0);
+    let sides = ["0xfffffff", "0xffc01ff", "0xf1c01c7", "0xd140145"].map(|x| format!("uvec3({x}u, {x}u, {x}u)"));
+    let sides = sides.join(", ");
+    let told = format!(
+        "#define KEPT 0x5140145\n#define FACTOR 3\n#define LEVELS 3\n#define CELLS 27\n#define UP {{ {sides} }}\n\
+         #define DOWN {{ {sides} }}\n"
+    );
+    assert_eq!(defines("cube", 3, cantor.clone()), told);
+    // One corner gone: its place is a gap no side tells of
+    cantor.pop();
+    assert_eq!(defines("cube", 3, cantor), told.replace("0x5140145", "0x1140145") + "#define HOLES\n");
+    let tetra = vec![[-0.25, -0.25, -0.25], [0.25, 0.25, -0.25], [0.25, -0.25, 0.25], [-0.25, 0.25, 0.25]];
+    assert_eq!(defines("tetra", 2, tetra), "#define KEPT 0xf\n");
 }
 
 /// Where a ray from the eye first meets a piece of a kind with a whole shape, everything in it looked at: its middle is

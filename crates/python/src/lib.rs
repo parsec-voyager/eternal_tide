@@ -22,6 +22,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 mod py_convert;
+mod py_copies;
 mod py_drone;
 mod py_earth;
 mod py_features;
@@ -31,6 +32,7 @@ mod py_map;
 mod py_sphere;
 
 use py_convert::*;
+use py_copies::*;
 use py_drone::*;
 use py_earth::*;
 use py_features::*;
@@ -44,10 +46,10 @@ use py_sphere::*;
 mod _native {
     #[pymodule_export]
     use super::{
-        EarthGround, EarthTiles, MandelbrotOrbit, MandelbrotPlace, PlanetTiles, PyCommands, PyDrone, PyDroneParams,
-        PyDroneState, PyFeatures, PyScene, PyStickSettings, PySticks, SphereFrames, SpherePlan, SphereWorld,
-        SurfaceMap, actual_rate, euler_xyz, face_topology, flight_mode_params, quat_from_euler_xyz, sphere_defines,
-        step, sticks_to_commands, surface_fitted, surface_map_file, surface_points,
+        CopiesMap, EarthGround, EarthTiles, MandelbrotOrbit, MandelbrotPlace, PlanetTiles, PyCommands, PyDrone,
+        PyDroneParams, PyDroneState, PyFeatures, PyScene, PyStickSettings, PySticks, SphereFrames, SpherePlan,
+        SphereWorld, SurfaceMap, actual_rate, euler_xyz, face_topology, flight_mode_params, quat_from_euler_xyz,
+        sphere_defines, step, sticks_to_commands, surface_fitted, surface_map_file, surface_points,
     };
 
     use pyo3::prelude::*;
