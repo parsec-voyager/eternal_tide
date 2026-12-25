@@ -1,6 +1,6 @@
-//! A substitution map's whole surface as the recorders write it (vectors/engine/map_<name>.json: the repo's
-//! tools/engine_maps.py), and a kept level's summary and hash as they work them out: what the tests of whole maps
-//! share (the kept levels' store, a level's build).
+//! A substitution map's whole surface as the recorders write it (vectors/engine/map_<name>.json: engine_maps.py, see
+//! spec/vectors.md), and a kept level's summary and hash as they work them out: what the tests of whole maps share (the
+//! kept levels' store, a level's build).
 
 #![allow(dead_code)]
 

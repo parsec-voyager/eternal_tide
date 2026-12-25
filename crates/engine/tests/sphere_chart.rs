@@ -1,7 +1,7 @@
 //! sphere_chart.json: the sphere maps' conformal charts (the cube's and the icosahedron's) against the add-on's own
-//! (its sphere_chart.py, recorded by tools/record_engine_sphere_chart.py): the constants and the exact helpers to
-//! the last bit, the series, the references' values, offsets forward and back, the walls, the charts and the folds
-//! within rounding.
+//! (its sphere_chart.py, recorded by record_engine_sphere_chart.py, see spec/vectors.md): the constants and the exact
+//! helpers to the last bit, the series, the references' values, offsets forward and back, the walls, the charts and the
+//! folds within rounding.
 
 mod common;
 

@@ -89,10 +89,8 @@ jobs:
         timeout-minutes: 30
         run: cargo nextest run --cargo-profile quick
 
-      - name: Python reference tests
-        run: |
-          ERC_IMPL=reference python -I python/tests/test_vectors.py
-          python -I python/tests/test_tools.py
+      - name: The tools' tests
+        run: python -I python/tests/test_tools.py
 
       # A pull request's is built as the tests are, by the quick profile and on Linux outside the manylinux image, in a
       # minute less: the code is the same, and nobody is sent it. Those of main and of a release are as they ship
@@ -104,13 +102,13 @@ jobs:
           manylinux: ${{ github.event_name == 'pull_request' && 'off' || matrix.manylinux || 'auto' }}
           args: ${{ github.event_name == 'pull_request' && '--profile quick' || '--release' }} --out target/wheels
 
-      # The test script imports the package from python/, so the wheel is unpacked over it: its __init__ and
-      # reference.py are this commit's own files, and its _native module is what gets tested.
+      # The test scripts import the package from python/, so the wheel is unpacked over it: its __init__ is this commit's
+      # own file, and its _native module is what gets tested.
       - name: Native wheel tests
         run: |
           ls target/wheels
           python -m zipfile -e target/wheels/eternal_return_core-*.whl python/
-          ERC_IMPL=native python -I python/tests/test_vectors.py
+          python -I python/tests/test_vectors.py
           python -I python/tests/test_engine.py
 
       - uses: actions/upload-artifact@v7

@@ -89,7 +89,7 @@ pub fn palette() -> Palette {
     }
 }
 
-/// The shader's defines for the stars (the numbers of the add-on's star_defines()); the colors linear.
+/// The shader's defines for the stars; the colors linear.
 #[derive(Clone, Debug, PartialEq)]
 pub struct StarDefines {
     pub star: f64,
@@ -514,7 +514,7 @@ pub trait Motif<W> {
     /// The color under every level, sRGB.
     fn base() -> Color;
 
-    /// What the shader is given of a level at the folded anchor (the add-on's level_data_exact()).
+    /// What the shader is given of a level at the folded anchor.
     fn level_data(world: &W, level: usize) -> Option<Self::Level>;
 
     /// The same measured from the domain's corner.
@@ -526,10 +526,10 @@ pub trait Motif<W> {
     /// tell their shader).
     fn level_rows(data: &Self::Level, kappa_anchor: f64, kappa_corner: f64, fine: bool) -> Vec<[f64; 4]>;
 
-    /// Whether a level is one color over the view (offsets up to `extent` units from the folded anchor), asked for
-    /// the extent rounded up to a power of 2 ([`view_bucket`], the add-on's uniform()). `cuts_offset`: the cut-outs
-    /// above a planet's handoff, not counted (only a motif that counts them, [`Motif::cuts`], is asked with any). None
-    /// for an extent that is no number, or past a float's range.
+    /// Whether a level is one color over the view (offsets up to `extent` units from the folded anchor), asked for the
+    /// extent rounded up to a power of 2 ([`view_bucket`]). `cuts_offset`: the cut-outs above a planet's handoff, not
+    /// counted (only a motif that counts them, [`Motif::cuts`], is asked with any). None for an extent that is no
+    /// number, or past a float's range.
     fn uniform(world: &W, level: usize, extent: f64, cuts_offset: u8) -> Option<Uniform>;
 
     /// How many times (mod 2) the folded anchor is cut out at the levels from the first to `level`: what the shader's
