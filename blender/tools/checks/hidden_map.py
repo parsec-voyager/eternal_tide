@@ -152,9 +152,10 @@ def flown(make, hide=None, active=False):
 def click(obj):
     """What a click takes with the map before the drone, as flight.FlightFeatures.click() asks: the active object"""
     scene, camera = bpy.context.scene, bpy.data.objects["Drone_Camera"]
-    at = obj.matrix_world.translation.copy() if obj.visible_get() else Vector()
+    # (0.5 under the surface of the spheres, whose origin is on it, their center toward -X)
+    at = (obj.matrix_world.translation.copy() if obj.visible_get() else Vector()) - Vector((0.5, 0.0, 0.0))
     select_nothing()
-    aim(at + Vector((0.0, -3.0, 2.0)), at)
+    aim(at + Vector((1.5, -3.0, 2.0)), at)
     mandelbrot.select_floor_if_looking_at_it(scene, camera)
     sphere.select_if_looking_at_it(scene, camera)
     return bpy.context.view_layer.objects.active
