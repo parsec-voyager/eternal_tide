@@ -769,8 +769,9 @@ struct Worst {
 
 /// What the drone flies over, for the core's features: the floor, the plane z = 0, and whether it's selected
 struct Around {
-    /// How near the floor the drone may come (world units)
-    keep: f64,
+    /// How near the floor the drone is too big for its place (Drone::close(): drone meters), and its size
+    close: f64,
+    size: f64,
     selected: bool,
 }
 
@@ -795,14 +796,20 @@ impl Surroundings for Around {
         (a[2] > 0.0 && b[2] <= 0.0).then_some((a[2], b[2]))
     }
 
-    /// The drone no lower than keep over the floor while it's selected (let go, the drone flies through it, as
-    /// through a surface map's floor): kept off a point far under where it is, by that much more
+    fn close(&self) -> Option<f64> {
+        self.selected.then_some(self.close)
+    }
+
+    /// The drone put over the floor again while it's selected (zoomed through it, or let go of it and through), to where
+    /// it's not too big (let go, the drone flies through it, as through a surface map's): kept off a point far under
+    /// where it is, by that much more
     fn floor(&mut self, p: V3) -> Option<(V3, f64)> {
-        if !self.selected {
+        if !self.selected || p[2] > 0.0 {
             return None;
         }
-        let under = 2.0 * p[2].abs() + self.keep;
-        Some(([p[0], p[1], -under], under + self.keep))
+        let keep = self.close * self.size;
+        let under = 2.0 * p[2].abs() + keep;
+        Some(([p[0], p[1], -under], under + keep))
     }
 }
 
@@ -874,6 +881,7 @@ impl INode3D for ErMandelbrot {
         let began = Instant::now();
         self.hold_over();
         self.keep_in_range();
+        self.drone.fit_camera(self.selected.on.then_some(self.drone.shown().position[2]));
         self.update_reference();
         self.show_look();
         self.draw();
@@ -1304,7 +1312,7 @@ impl ErMandelbrot {
     fn fly_frame(&mut self, axes: &[f64], keys: &BTreeMap<String, f64>, dt: f64) {
         self.selected.nearest(&mut self.live);
         let Ok(flight) = self.live.flight.as_ref() else { return };
-        let mut around = Around { keep: self.drone.keep(), selected: self.selected.on };
+        let mut around = Around { close: self.drone.close(), size: self.drone.pose.scale, selected: self.selected.on };
         self.drone.frame(flight, &flight.features, axes, &|name: &str| keys.get(name).copied(), dt, &mut around);
     }
 

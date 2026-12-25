@@ -53,9 +53,9 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 use std::time::Instant;
 
-/// The drone is kept off the beams by its lens clip (Drone::keep()), but no further than this share of how far the first
-/// room's middle is from them, however big the Camera control has made it: from about the middle's on, no place in the
-/// rooms is that far from every beam, and one beam threw it to the next, from room to room
+/// A drone carried into a beam is put out to where it's not too big for its place (Drone::close()), but no further than
+/// this share of how far the first room's middle is from the beams, however big it is: from about the middle's on, no
+/// place in the rooms is that far from every beam, and one beam threw it to the next, from room to room
 const KEPT_OFF: f64 = 0.25;
 /// The drone this far from the flat origin (map units) has the origin moved to it: its floats' digits
 const AWAY: f64 = 1.0e3;
@@ -103,7 +103,7 @@ struct Rooms {
     unit: f64,
     /// How far they're drawn (bend radii)
     reach: f64,
-    /// The most the drone is kept off the beams (map units): KEPT_OFF of the first room's middle's way to them
+    /// The most the drone is put out of the beams (map units): KEPT_OFF of the first room's middle's way to them
     most: f64,
     look: Look,
 }
@@ -141,7 +141,9 @@ impl Rooms {
 struct Around<'a> {
     rooms: &'a Rooms,
     flown: &'a mut Flown,
-    /// How near a beam the drone may come (map units)
+    /// How near a beam the drone is too big for its place (Drone::close(): drone meters), and as far as it's put out of
+    /// one it was carried into (map units)
+    close: f64,
     keep: f64,
     selected: bool,
     /// What zoom, orbit and tidal lock go about (None: the nearest beam)
@@ -162,7 +164,7 @@ impl Around<'_> {
 
 impl Surroundings for Around<'_> {
     /// None inside a beam, where a drone that let go of them may have flown: it flies free till it's out. (Orbit's round
-    /// through one goes on, by how deep in it is: no less than it may come near it, or auto scale would have nothing left
+    /// through one goes on, by how deep in it is: no less than it's put out of one, or auto scale would have nothing left
     /// to scale by.)
     fn measure(&mut self, p: V3) -> Option<Target> {
         let Surface { distance, way } = self.surface(p);
@@ -183,15 +185,34 @@ impl Surroundings for Around<'_> {
         })
     }
 
+    /// Whether the straight move from a to b meets a beam: how far along it from each end. (Orbit's round goes on
+    /// through them, and so does a drone in one.)
+    fn crossing(&mut self, a: V3, b: V3) -> Option<(f64, f64)> {
+        if !self.flown.outside || self.orbiting {
+            return None;
+        }
+        let (room, unit) = (&self.rooms.room, self.rooms.unit);
+        let mut from = self.flown.clone();
+        from.go(room, unit, a, false);
+        let way = [0, 1, 2].map(|k| b[k] - a[k]);
+        let far = way.iter().map(|x| x * x).sum::<f64>().sqrt();
+        if !(far > 0.0) {
+            return None;
+        }
+        let met = unit * self.rooms.beams.ray(room, &from.place, way.map(|x| x / far), far / unit, IN_SIGHT)?.0;
+        Some((met, far - met))
+    }
+
+    fn close(&self) -> Option<f64> {
+        (self.selected && !self.orbiting).then_some(self.close)
+    }
+
     fn floor(&mut self, p: V3) -> Option<(V3, f64)> {
         let Surface { distance, way } = self.surface(p);
-        if !self.flown.outside || self.orbiting || distance == 0.0 {
+        if !self.flown.outside || self.orbiting || distance >= 0.0 {
             return None;
         }
         let unit = self.rooms.unit;
-        if distance > 0.0 {
-            return Some(([0, 1, 2].map(|k| p[k] + unit * way[k]), self.keep));
-        }
         // Carried into one: put out through the nearest side (as from a point as deep again behind it, which is how the
         // core puts a drone off a surface it's outside of)
         Some(([0, 1, 2].map(|k| p[k] - unit * way[k]), 2.0 * unit * distance.abs() + self.keep))
@@ -364,20 +385,24 @@ impl ErRooms {
         self.flown.go(&rooms.room, rooms.unit, self.drone.pose.position, orbiting);
         self.shown = self.flown.clone();
         self.shown.go(&rooms.room, rooms.unit, self.drone.shown().position, orbiting);
-        self.closest = Some(rooms.beams.surface(&rooms.room, &self.shown.place));
+        let closest = rooms.beams.surface(&rooms.room, &self.shown.place);
+        self.closest = Some(closest);
+        self.drone.fit_camera((self.selected.on && !orbiting).then_some(rooms.unit * closest.distance));
     }
 
     /// A frame of dt: the drone flown by the raw axes and the keyboard's overrides (Drone::frame()) through the rooms
     fn fly_frame(&mut self, axes: &[f64], keys: &BTreeMap<String, f64>, dt: f64) {
         self.selected.nearest(&mut self.live);
         let (Ok(flight), Some(rooms)) = (self.live.flight.as_ref(), self.rooms.as_ref()) else { return };
-        let keep = self.drone.keep().min(rooms.most);
+        let close = self.drone.close();
+        let keep = (close * self.drone.pose.scale).min(rooms.most);
         // A picked point that's farther than anything's drawn is let go of
         let near = |mark: &Mark| rooms.away(mark, &self.flown.place) <= rooms.reach;
         self.picked = self.picked.take().filter(|mark| self.selected.on && near(mark));
         let about = self.picked.as_ref().or(self.held.as_ref());
         let orbiting = self.drone.pivot_from_camera().is_some();
-        let mut around = Around { rooms, flown: &mut self.flown, keep, selected: self.selected.on, about, orbiting };
+        let mut around =
+            Around { rooms, flown: &mut self.flown, close, keep, selected: self.selected.on, about, orbiting };
         self.drone.frame(flight, &flight.features, axes, &|name: &str| keys.get(name).copied(), dt, &mut around);
         // While orbit is on without one, the point it went round first stays the one
         let orbiting = self.drone.pivot_from_camera().is_some();

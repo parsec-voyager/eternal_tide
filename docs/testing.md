@@ -94,7 +94,9 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   headset (`cargo test -p eternal_return_godot march_share`), the picture there in both eyes all along while the
   share changes (`tests/xr_march_auto.gd` on the stand-in), and the real one's rate by `march_time.gd --auto`. The lens
   clip held out near them (the drone stays where it is), and over a sphere, the Mandelbrot floor and in the rooms:
-  `tests/fractal_lens_clip.gd`. That a click at the wall ahead selects it, and at the sky lets go: `tests/march_click.gd`.
+  `tests/fractal_lens_clip.gd`. The drone grown 200 times too big for where it is, on the same maps: still while it
+  grows, through a hole it's aimed along, stopped at the wall it's pushed at, the near plane short of the surface all
+  along: `tests/point_drone.gd`. That a click at the wall ahead selects it, and at the sky lets go: `tests/march_click.gd`.
   A test that dives at random has to pass with other random numbers too: another system's last digits make it another
   dive.
 - **The maps made of copies (`copies.rs`), and what's shared by every fractal (`place.rs`, `surface.rs`):** the
@@ -741,6 +743,9 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-25 a spectator was only ever sent what a pilot sends: a state with a world 100,000 levels down, or a packet said to
   be 4 GB, hung it or filled its memory, from anyone on the network (found by a code review) -> `follow_refused.gd`
   hands each kind of map worlds no flight comes to, `link_strangers.gd` the cable what isn't a pilot's.
+- 12-25 no test grew the drone bigger than the hole it was in: kept off every wall by its size, it was thrown from one to
+  the other and out of the sponge (found by the user) -> regress `point_sponge` and those beside it, and `features.rs`'s
+  `a_drone_grown_between_two_walls_stays_where_it_is`.
 - 12-24 `xr_shape_sky.gd` held every view to the display's rate at its start: the headset had the app at 90 Hz for its
   first half second, so four views at 72 were told slow (most likely: the rate it read was never said) -> it's read at
   each view, and said.
