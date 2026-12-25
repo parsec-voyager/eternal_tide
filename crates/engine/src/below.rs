@@ -72,15 +72,17 @@ const CELL_SHARE: f64 = 0.25;
 /// the two). The surface is drawn ten times this share of its distance behind the design at least (the host's
 /// PLAIN_BEHIND: a cell this far off the face stands several times as far in front of it seen along the surface).
 const FLAT: f64 = 0.002;
-/// A cell seen edge on (its plane through the base) counts as this share of its distance away, at least: along a
-/// sphere's horizon every cell is, and they'd be split without end
-const EDGE_ON: f64 = 1.0 / 32.0;
+/// A cell the base lies on (in its box and on its plane) counts as this share of how far its middle is away, at least:
+/// it would be split without end. (A 32nd till 25 December 2026, for the one under a camera over it too: a cell 10^7
+/// units wide, of a far reach, lay off the surface by as much as 1,250 units, a camera 6 over it. The near surface hid
+/// it, but for a view that begins further off than the ground, through which it was seen.)
+const ON_IT: f64 = 1.0 / 16384.0;
 /// A cell is never split for a bend under this share of its size (a float's rounding of its corners)
 const BEND_LEAST: f64 = 1e-9;
 /// A smooth chart's cells are its float points while a face is no more than 2^FLOAT_BITS cells across at the world's
 /// level: a float's rounding of a point, times that many units a mesh unit, is still thousands of times under a drone's
-/// meter there (1e-15 x 2^34 = 2e-5 units), and deeper the surface is flat across a cell of a quarter of the reach
-/// (its curve's rise goes as 2^-levels: under a thousandth of a unit by then), so its exact points do
+/// meter there (1e-15 x 2^34 = 2e-5 units), and deeper its exact points are asked for: the cells are fewer, the surface
+/// all but flat across one of a quarter of the reach (its curve's rise goes as 2^-levels)
 const FLOAT_BITS: usize = 34;
 /// A smooth cell's side may curve off its straight line by this share of FLAT only: beside a finer cell the gap
 /// between the two is that wide (a flat chart's sides are straight: none)

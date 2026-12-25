@@ -6,10 +6,11 @@
 
 use crate::map::{self, Map};
 use crate::mesh_data::{self, MeshData, Upload};
-use crate::{linear_uniform, panic_message, placeable, polygon_normal, rays, user_args};
+use crate::util::{after_levels, looked_floor, material_code};
+use crate::{kept_shader, linear_uniform, panic_message, placeable, polygon_normal, rays, user_args};
 use eternal_return_engine::below::{self, World, faces_within};
 use eternal_return_engine::chart::{Chart, V3};
-use godot::classes::{ArrayMesh, MeshInstance3D, ShaderMaterial};
+use godot::classes::{ArrayMesh, MeshInstance3D, Shader, ShaderMaterial};
 use godot::prelude::*;
 use std::sync::Arc;
 
@@ -92,6 +93,34 @@ pub(crate) fn floats_pushed(code: &str) -> String {
         1,
     )
 }
+
+/// floats_pushed()'s code for a view that begins past the ground under the drone (the lens clip pushed out): what's
+/// nearer than the view begins thrown away, by each pixel's depth before its push. The renderer cuts by the depth
+/// pushed, so 1 + push times nearer: the surface went on under the ground's near edge, where the levels are cut, a dark
+/// strip as tall as its push is big (an old one's in a dive is 2: from a third of the way), and dropped back the frame
+/// a new one came in.
+///
+/// Only where some of the ground is that near (place()): a shader that throws pixels away tests no depth before it
+/// runs, which the headset's GPU pays for on every pixel (frames/solids.rs's 2.3 ms).
+fn near_cut(code: &str) -> String {
+    let (vertex, pushed, fragment) = ("void vertex() {\n", "    POSITION.z /= ", "void fragment() {\n");
+    assert!([vertex, pushed, fragment].iter().all(|part| code.contains(part)), "a pushed floor shader");
+    code.replacen(vertex, &format!("varying flat float pushed;\n{vertex}"), 1)
+        .replacen(pushed, "    pushed = ", 1)
+        .replacen("\n}\nvoid fragment", "\n    POSITION.z /= pushed;\n}\nvoid fragment", 1)
+        .replacen(fragment, &format!("{fragment}    if (FRAGCOORD.z * pushed > 1.0) {{ discard; }}\n"), 1)
+}
+
+/// The shaders a surface is drawn with, first for its depth and then after the levels (lib.rs's surface_node()), each
+/// polygon pushed by what its own floats may be off (floats_pushed()); with `cut`, near_cut()'s
+pub(crate) fn shaders(cut: bool) -> [Gd<Shader>; 2] {
+    let pushed = |code: &str| if cut { near_cut(&floats_pushed(code)) } else { floats_pushed(code) };
+    [
+        kept_shader(&pushed(crate::PLAIN_DEPTH)),
+        kept_shader(&after_levels(&material_code(&looked_floor(&pushed(crate::SHADER))))),
+    ]
+}
+
 /// A step of flight stops this share of the surface's distance from where it was built about short of it as it's
 /// drawn (MapAround's crossing()): twice the share its cells may be off the chart's own surface by (the engine's FLAT)
 /// and a half more
@@ -125,8 +154,9 @@ pub(crate) struct PlainSurfaces {
 
 /// One of the map's own surfaces: its node, what it was last built for placed in the world now (None: none built yet,
 /// or lost), its builder and its build on its way to the renderer, when it was last asked for, how many times it
-/// has been swapped for a new build (the stats line: a picture's change in the frame one lands), and the push and color
-/// its materials were last given, with the node whose they are (another node's are given them again)
+/// has been swapped for a new build (the stats line: a picture's change in the frame one lands), and what its materials
+/// were last given, whether they cut what's nearer than the view begins (near_cut()), their push and their color, with
+/// the node whose they are (another node's are given them again)
 #[derive(Default)]
 pub(crate) struct PlainSurface {
     pub node: Option<Gd<MeshInstance3D>>,
@@ -137,7 +167,7 @@ pub(crate) struct PlainSurface {
     /// Out of date where the drone is now, as the last tick found it (tick()'s `stale`)
     stale: bool,
     pub swaps: u64,
-    given: Option<(InstanceId, [f64; 5], [f32; 4])>,
+    given: Option<(InstanceId, bool, [f64; 5], [f32; 4])>,
 }
 
 impl PlainSurfaces {
@@ -206,8 +236,10 @@ impl PlainSurfaces {
 
     /// Each placed about the camera (map units) and pushed behind the levels (`behind`: that share of its
     /// distance at least), in the giant level's color the drone is in (`tint`), or hidden where its
-    /// place is past a float's range
-    pub fn place(&mut self, camera: V3, height: f64, behind: f64, tint: [f32; 4]) {
+    /// place is past a float's range. The view begins at `clip_start` (map units), the drone's `height` over the
+    /// surface or nearer, or further with the lens clip pushed out.
+    pub fn place(&mut self, camera: V3, height: f64, clip_start: f64, behind: f64, tint: [f32; 4]) {
+        let cut = clip_start > height;
         // (each behind every level, and by as much as its floats may be off: see PLAIN_FLOATS; the whole one behind the
         // near one where that's drawn, NEAR_OVER)
         let (whole_at, near_at) = (self.whole.placed(camera), self.near.placed(camera));
@@ -223,16 +255,22 @@ impl PlainSurfaces {
             let floats = [scale as f64, at.length() as f64, surface.shown.as_ref().map_or(0.0, |shown| shown.reach)]
                 .map(|far| stepped_up(PLAIN_FLOATS * far / height));
             let pushes = [behind, over, floats[0], floats[1], floats[2]];
-            let give = Some((node.instance_id(), pushes, tint));
+            let give = Some((node.instance_id(), cut, pushes, tint));
             if surface.given == give {
                 continue;
             }
+            // (a node's materials are made uncut: surface_node())
+            let was_cut = surface.given.is_some_and(|(whose, was, ..)| whose == node.instance_id() && was);
             surface.given = give;
             if let Some(material) = node.get_material_override() {
                 let material = material.cast::<ShaderMaterial>();
                 // (its second drawing's too, after the levels: lib.rs's surface_node())
                 let after = material.get_next_pass().and_then(|next| next.try_cast::<ShaderMaterial>().ok());
-                for mut material in std::iter::once(material).chain(after) {
+                let recut = (cut != was_cut).then(|| shaders(cut));
+                for (pass, mut material) in std::iter::once(material).chain(after).enumerate() {
+                    if let Some(shaders) = recut.as_ref() {
+                        material.set_shader(&shaders[pass]);
+                    }
                     for (name, push) in PUSHES.into_iter().zip(pushes) {
                         material.set_shader_parameter(name, &push.to_variant());
                     }
@@ -609,6 +647,15 @@ mod tests {
         for name in PUSHES {
             assert!(seen.contains(&format!("uniform float {name} = 0.0;")), "{name}");
             assert!(depth.contains(&format!("uniform float {name} = 0.0;")), "{name}");
+        }
+        // ... and so they are for a view that begins past the ground, by as much as before, with what's nearer than the
+        // view thrown away in both; otherwise neither throws any pixel away (what that costs: near_cut())
+        let (seen_cut, depth_cut) = (near_cut(&seen), near_cut(&depth));
+        assert_eq!(placing(&seen_cut), placing(&depth_cut));
+        assert!(placing(&seen_cut).ends_with("push_base + push_floats * far));\n    POSITION.z /= pushed;"));
+        for (cut, whole) in [(&seen_cut, &seen), (&depth_cut, &depth)] {
+            assert!(cut.contains("void fragment() {\n    if (FRAGCOORD.z * pushed > 1.0) { discard; }\n"));
+            assert!(cut.contains("varying flat float pushed;") && !whole.contains("discard"));
         }
     }
 }

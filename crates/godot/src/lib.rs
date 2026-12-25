@@ -485,6 +485,10 @@ impl INode3D for ErSurfaceMap {
         self.drone.set_host_clip_start(self.host_clip_start);
         self.plain.whole.node = Some(self.surface_node(&map));
         self.plain.near.node = Some(self.surface_node(&map));
+        // (the ones they're drawn with once the lens clip is pushed out: compiled now, not in that flight's frame)
+        for shader in plain::shaders(true) {
+            warmed(&shader);
+        }
         // (named for a test's segments: tests/xr_gpu.gd's "plain surfaces hidden")
         if let (Some(whole), Some(near)) = (self.plain.whole.node.as_mut(), self.plain.near.node.as_mut()) {
             whole.set_name("PlainWhole");
@@ -986,9 +990,7 @@ impl ErSurfaceMap {
         // levels, where none of them is, lit and in the fog. Drawn once, lit and in the fog under every bar: 0.6 ms
         // of the headset's GPU a frame at the user's Penrose monkey's slow moment, 12.3 ms against 11.7, 17 December
         // 2026; the pictures the same)
-        // (each pushed by what its own polygons' floats may be off: plain.rs's floats_pushed())
-        let depth = kept_shader(&plain::floats_pushed(PLAIN_DEPTH));
-        let after = kept_shader(&after_levels(&material_code(&looked_floor(&plain::floats_pushed(SHADER)))));
+        let [depth, after] = plain::shaders(false);
         let mut colored = self.material(0.0, map.colors.floor);
         colored.set_shader(&after);
         // (after every floor level: theirs are 1 to 126, place()'s ranking. The two passes' depths the same to the bit,
@@ -1752,7 +1754,7 @@ impl ErSurfaceMap {
         };
         self.plain.tick(&around);
         self.part(3, part);
-        self.plain.place(camera, self.height, PLAIN_BEHIND, tint);
+        self.plain.place(camera, self.height, self.drone.features.clip_start, PLAIN_BEHIND, tint);
         // The 3D frames, standing on the floor's surface (not pushed)
         if let (Some(frames_map), Some(frames)) = (map.frames.as_ref(), self.frames.as_mut()) {
             frames.set_under(self.under);

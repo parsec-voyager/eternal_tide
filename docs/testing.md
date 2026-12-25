@@ -758,3 +758,8 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   still, and not a word of why; Esc only hid the mouse then -> `cant_fly.gd`. The exporters wrote such maps as well: a
   tree the engine refuses, a scene with no camera -> `copies_problem()` asked first (test_engine.py's
   `test_copies_map`), blender/tools/copies_check.py and ci_register.py.
+- 12-25 every picture was taken with the ground under the drone in view: with the lens clip pushed out past it, the map's
+  own surface went on under the ground's near edge, and past 2^34 cells to a smooth face lay up to 210 units off
+  the ground, seen through the part that's cut -> `ground_near_edge.gd` (where the surface ends, against where the view
+  begins), and `a_smooth_maps_own_surface_about_the_camera_however_deep` (cold_chart.rs) out to a thousand times the
+  usual reach, over no corner of a cell: the corners are on the surface however coarse the cells are.
