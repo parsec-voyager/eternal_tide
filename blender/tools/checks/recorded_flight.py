@@ -358,6 +358,9 @@ def undo_and_redo():
 def flown_again(case, back):
     """A flight started close to the map just made, as in a file just opened, taken back (back()), and another from the
     same place: it starts, and draws what the first did"""
+    # A flight's start builds the frames for 4 ms at most (parts.BUILD_BUDGET), its ticks the rest: how many levels it
+    # drew went by the machine
+    module("parts").settle.__defaults__ = (60.0, None, False)
     step("a map")
     module("surface").forget()
     pictures = []
