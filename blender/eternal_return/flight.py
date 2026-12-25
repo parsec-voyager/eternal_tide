@@ -212,23 +212,34 @@ def get_camera_matrix():
     return Matrix((drone_move @ camera_world_eval @ camera_move).tolist())
 
 
+# The kinds of object that aren't a mesh and that Blender makes one of to draw (tools/export_scene.py's MADE_MESHES)
+MADE_MESHES = {'CURVE', 'FONT', 'SURFACE', 'META'}
+
+
 def evaluated_mesh(obj):
-    """obj as Blender has worked it out, if it's a mesh object with something of it to measure to, else None: an object
+    """obj as Blender has worked it out, and its mesh, if there's something of it to measure to, else None: an object
     disabled in viewports (the monitor in the Outliner), itself or its collection, isn't worked out at all. (One hidden
-    by H or the eye is.) Until 25 December 2026 no flight started with one selected, and one in the air stopped."""
-    if obj.type != 'MESH':
+    by H or the eye is.) Until 25 December 2026 no flight started with one selected, and one in the air stopped.
+    A curve's, a text's, a NURBS surface's or a metaball's (MADE_MESHES) is the mesh Blender draws of it, as converted to
+    one: a curve with no thickness is its line, edges without faces. It's good until the next call for the same object
+    (a few microseconds each: its arrays aren't copied). Until 25 December 2026 these had none, and were measured to
+    their origin."""
+    if obj.type != 'MESH' and obj.type not in MADE_MESHES:
         return None
     found = obj.evaluated_get(bpy.context.view_layer.depsgraph)
-    return found if found.is_evaluated and found.data.vertices else None
+    if not found.is_evaluated:
+        return None
+    mesh = found.data if obj.type == 'MESH' else found.to_mesh()
+    return (found, mesh) if mesh is not None and mesh.vertices else None
 
 
 def mesh_crossing(obj, start_location, end_location):
     """If the move from start_location to end_location (world units, float64) crosses obj's mesh, the signed distances
     of its start and end from the face it crosses, in world units. Otherwise, or without a mesh, None."""
-    obj_eval = evaluated_mesh(obj)
-    if obj_eval is None or not obj_eval.data.polygons:
+    evaluated = evaluated_mesh(obj)
+    if evaluated is None or not evaluated[1].polygons:
         return None
-    mesh = obj_eval.data
+    obj_eval, mesh = evaluated
 
     # The ray cast finds the face, in the object's local space. Its float32 start and end can be millimeters off
     # far from the object's origin, so the ray reaches a little past the move at both ends.
@@ -673,7 +684,8 @@ class FlightFeatures:
         (its surface: get_selected_object_diff_vector() with mesh, as auto scale's To Surface measures) selected as a click
         on it selects it, its scaling target in its place and its scaling config applied, once it's NEAREST_MARGIN
         nearer than the selected object. The candidates are what a click could select (visible, selectable, not the
-        drone's); each is measured only while its bounding sphere is nearer than the nearest surface found yet (on 700
+        drone's), but for a curve with no thickness, a path that something follows, which only a click selects (the game
+        has none); each is measured only while its bounding sphere is nearer than the nearest surface found yet (on 700
         objects, 2 ms each look). A clicked object gives way to a nearer one likewise; Click Override's object stays
         selected."""
         settings = bpy.context.scene.control_settings
@@ -692,7 +704,7 @@ class FlightFeatures:
         for obj in bpy.context.view_layer.objects:
             if obj in skipped or obj.hide_select or not obj.visible_get():
                 continue
-            if obj.type == 'MESH':
+            if obj.type == 'MESH' or obj.type in MADE_MESHES:
                 # Its bounding box's sphere: a quarter the time of the box's own corners (2 ms for 700 objects)
                 box, matrix = obj.bound_box, obj.matrix_world
                 low, high = mathutils.Vector(box[0]), mathutils.Vector(box[6])
@@ -704,6 +716,10 @@ class FlightFeatures:
         for box, obj in candidates:
             if box > best_distance:
                 break
+            if obj.type in MADE_MESHES:
+                evaluated = evaluated_mesh(obj)
+                if evaluated is None or not evaluated[1].polygons:
+                    continue
             distance = self.get_selected_object_diff_vector(obj, mesh=True).length
             if distance < best_distance:
                 best, best_distance = obj, distance
@@ -859,17 +875,18 @@ class FlightFeatures:
         """Return the world-space point on selected_obj's surface closest to camera_location.
 
         The point can lie anywhere on a face or along an edge, not only on a vertex. Uses the evaluated mesh (modifiers
-        applied). Non-mesh objects, meshes without vertices and disabled ones (evaluated_mesh()) return their origin.
+        applied), a curve's or a text's too. Objects that have none, such as empties, and disabled ones
+        (evaluated_mesh()) return their origin.
         """
         if isinstance(selected_obj, mathutils.Vector):
             return selected_obj.copy()
 
         matrix_world = selected_obj.matrix_world
         origin = matrix_world.translation.copy()
-        obj_eval = evaluated_mesh(selected_obj)
-        if obj_eval is None:
+        evaluated = evaluated_mesh(selected_obj)
+        if evaluated is None:
             return origin
-        mesh = obj_eval.data
+        obj_eval, mesh = evaluated
 
         linear = matrix_world.to_3x3()
         if not mesh.polygons:

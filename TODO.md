@@ -1385,16 +1385,6 @@ looked for.
 Origin: between the two releases; found by the comparison before the release, 25 December 2026.
 Last checked: 2026-12-25, 7a8e516f, on the Mac.
 
-### [ ] In Blender, Auto Scale Surface measures a curve object to its origin
-
-To Surface is for mesh objects there (`flight.evaluated_mesh()`): with a curve, a text or a metaball selected, auto
-scale goes on measuring to its origin, on or off, without a word, and Select Nearest passes over it. Beside a round
-tube of radius 10 and thickness 1, 20 m from its middle, the nearest point is told as the middle, 20 m off; converted to
-a mesh (Object > Convert), as its near side, 9 m off. In the game the same tube is measured to its surface (a map's
-export makes every one of them a mesh). Tidal Lock's, the Horizon's and Gravity's To Surface measure the same way.
-Origin: found while the setting was renamed from Auto Scale Mesh, 25 December 2026 (there before the add-on moved here).
-Last checked: 2026-12-25, main 9a4b37f, Blender 5.2.3 in the cloud (the game's side read in the code, not flown).
-
 ### [ ] The code reviews of 17 and 18 December: their findings (read-only reviewers; each to check before fixing)
 
 Reviewed through d8b1ae8 (24 December). The next review comes due after 100 code commits since then, once these
