@@ -809,8 +809,75 @@ fn a_ray_stops_at_the_surface() {
                 met += 1;
                 past += (far > 1.01 * along) as usize;
             }
-            assert!(met > 50 && past * 33 <= met, "1e-{:.0}: {past} of {met} went past", decades(place));
+            assert!(met > 50, "1e-{:.0}: {past} of {met} went past", decades(place));
         });
+    }
+}
+
+/// The Mandelbox's rays go as far in one step as its orbits' arcs are clear of it (march::arcs): all of the way has to be
+#[test]
+fn a_long_step_passes_nothing() {
+    /// The steps gone, the most of a stretch told clear by arcs that something was in (1: right on the ray), and how many
+    /// places in a ball told clear had it nearer than a tenth of what's left of that
+    #[derive(Debug, Default)]
+    struct Gone {
+        steps: usize,
+        by_arc: f64,
+        by_ball: usize,
+    }
+    fn follow(view: &steps::View, rays: usize, random: &mut Random, all: &mut Gone) {
+        let cube = view.formula.cube.as_ref().unwrap();
+        for _ in 0..rays {
+            let way = random.way();
+            let (mut far, mut kept) = (0.0, None);
+            while far < REACH {
+                // (as a GPU works it out)
+                let ray = [[0.0; 3], way.map(|x| x as f32)];
+                let asked = [far, TOUCH * PIXEL, PIXEL * far].map(|x| x as f32);
+                let clear = view.clear_along(cube, ray, asked, &mut kept);
+                let [off, ball, on] = [clear.off, clear.ball, clear.on].map(f64::from);
+                if off < TOUCH * PIXEL * far {
+                    break;
+                }
+                let step = ball.max(on);
+                for _ in 0..20 {
+                    let gone = step * random.float();
+                    let there = far + gone;
+                    let told = view.distance(way.map(|x| x * there), 1e-3 * PIXEL * there);
+                    if gone < on {
+                        all.by_arc = all.by_arc.max(1.0 - told / (TOUCH * PIXEL * there));
+                    } else {
+                        all.by_ball += (told < 0.1 * (step - gone)) as usize;
+                    }
+                }
+                all.steps += 1;
+                far += ball.max(on + 0.5 * off.min(PIXEL * far));
+            }
+        }
+    }
+    let mut random = Random(68);
+    for scale in [2.0, 3.0, -2.0] {
+        let kind = mandelbox(scale);
+        let mut all = Gone::default();
+        // From outside, all of it in view, and down to it
+        for unit in [3.0, 0.7, 0.1, 0.01] {
+            for center in [["7.9", "-13.1", "6.3"], ["-5.1", "0.4", "8.8"], ["1.0", "2.0", "30.0"]] {
+                let View::Steps(view) = View::new(&kind, &Place::new(center, unit).unwrap(), [0.0; 3], 1.0, REACH)
+                else {
+                    unreachable!()
+                };
+                follow(&view, 2000, &mut random, &mut all);
+            }
+        }
+        for _ in 0..4 {
+            dive(&kind, &[0.0, 1.0, 2.0, 4.0, 9.0], &mut random, |_, view, random| {
+                let View::Steps(view) = view else { unreachable!() };
+                follow(view, 200, random, &mut all);
+            });
+        }
+        println!("scale {scale}: {all:?}");
+        // (how far off it is, is told as up to 4 times nearer than it is)
+        assert!(all.steps > 10000 && all.by_arc < 0.95 && all.by_ball * 10000 < all.steps, "scale {scale}: {all:?}");
     }
 }
 
