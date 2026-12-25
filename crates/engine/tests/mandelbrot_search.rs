@@ -179,6 +179,7 @@ fn a_flight_does_what_the_add_on_did() {
         let state = match change {
             Some(Handover::Replaced) => 'R',
             Some(Handover::Taken) => 'H',
+            Some(Handover::Spare) => panic!("frame {f}: a spare, and none was offered"),
             None if had_job && references.job.is_none() => 'D',
             None if !had_job && references.job.is_some() => 'F',
             None if references.search.is_some() => 'S',

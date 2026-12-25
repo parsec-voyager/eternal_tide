@@ -38,6 +38,11 @@ pub const SEARCH_ZOOM: f64 = 2.0;
 /// one further than REFERENCE_LIMIT is replaced at once: a pixel's offset from it, in float32, would blur the view
 pub const REFERENCE_REACH: f64 = 30.0;
 pub const REFERENCE_LIMIT: f64 = 200.0;
+/// A spare orbit, made ahead at the point below the drone once the reference is past REFERENCE_REACH, takes its place
+/// past SPARE_REACH, or this many bits before it runs out of them: a search has till then to find a longer-lived one,
+/// and a host the last quarter to make the spare's drawing (a tenth of a second at full throttle)
+const SPARE_REACH: f64 = 0.75 * REFERENCE_LIMIT;
+const SPARE_BITS: i64 = 4;
 /// Skip-ahead (bilinear approximation): a jump is taken while the orbit's offset from the reference is small enough
 /// that its square, the part a jump leaves out, is under SKIP_EPSILON of the rest (2^-22: as close as float32 rounding
 /// leaves plain iterations)
@@ -374,6 +379,8 @@ pub enum Handover {
     Replaced,
     /// A finished orbit taken: the search's find (or the reference again, with more iterations)
     Taken,
+    /// The spare taken ([`References::offer`]), just before the reference would have been replaced at once
+    Spare,
 }
 
 /// A floor's reference orbits: the one each pixel is drawn as an offset from, kept near the point below the drone; the
@@ -391,6 +398,11 @@ pub struct References {
     pub search: Option<Search>,
     /// Where the last search began (the c below the drone, the units a height), so a still drone doesn't keep searching
     pub searched: Option<(Fixed, f64)>,
+    /// A finished orbit from near the point below the drone, for when no search ends in time ([`References::offer`])
+    pub spare: Option<Orbit>,
+    /// The reference has to go, and there's no spare to take its place: a host that can iterate one away from the
+    /// frame's thread does ([`References::next_spare`])
+    pub spare_wanted: bool,
 }
 
 impl References {
@@ -419,6 +431,14 @@ impl References {
         let from_reference = below.minus_scaled(&reference.c, 0);
         let reach = from_reference[0].hypot(from_reference[1]) / units_per_height;
         let precision_left = reference.c.bits - needed_bits(units_per_height.log2());
+        if reach > SPARE_REACH || precision_left < ORBIT_MIN_MARGIN + SPARE_BITS {
+            let spare = self.spare.take().filter(|spare| lasts(spare, below, units_per_height));
+            if spare.is_some() {
+                self.reference = spare;
+                (self.job, self.search, self.searched, self.spare_wanted) = (None, None, None, false);
+                return Some(Handover::Spare);
+            }
+        }
         if reach > REFERENCE_LIMIT || precision_left < ORBIT_MIN_MARGIN {
             self.replace_now(below, units_per_height, max_iterations);
             return Some(Handover::Replaced);
@@ -426,13 +446,17 @@ impl References {
         // Too far, too short for the iterations the zoom needs now, or running low on bits: replaced as soon as the
         // next one is ready
         let length = reference.values.len();
-        self.job_needed = reach > REFERENCE_REACH
-            || precision_left < ORBIT_MARGIN / 2
-            || (!reference.escaped && length - 1 < max_iterations);
+        let running_out = reach > REFERENCE_REACH || precision_left < ORBIT_MARGIN / 2;
+        self.job_needed = running_out || (!reference.escaped && length - 1 < max_iterations);
+        self.spare_wanted =
+            running_out && !self.spare.as_ref().is_some_and(|spare| lasts(spare, below, units_per_height));
         if let Some(job) = self.job.as_mut() {
             if job.step(orbit_steps) {
                 let candidate = self.job.take().expect("the job");
-                if self.job_needed || candidate.values.len() >= length {
+                // (one the drone has long left, its search and orbit seconds old in a fast dive, would only have to go too)
+                let away = below.minus_scaled(&candidate.c, 0);
+                let near = away[0].hypot(away[1]) <= reach.max(REFERENCE_REACH) * units_per_height;
+                if near && (self.job_needed || candidate.values.len() >= length) {
                     self.reference = Some(candidate);
                     return Some(Handover::Taken);
                 }
@@ -464,13 +488,34 @@ impl References {
         None
     }
 
+    /// The orbit a host iterates away from the frame's thread while [`References::spare_wanted`], to the end
+    /// (`step(MAX_ITERATIONS + 1)`), and then [`References::offer`]s: at the point below the drone. Without one a dive
+    /// quicker than its searches (at full throttle past 1e45: 1.2 decades a second, a search 3 seconds) has its
+    /// reference replaced at once every 2 seconds, 15 to 50 ms of a frame each. The add-on offers none.
+    pub fn next_spare(below: &Fixed, units_per_height: f64, max_iterations: usize) -> Orbit {
+        Orbit::new(below, needed_bits(units_per_height.log2()) + ORBIT_MARGIN, max_iterations)
+    }
+
+    /// A finished [`References::next_spare`], kept till the reference is nearly as far, or as short of bits, as it may
+    /// be; used then unless a search has found one meanwhile that lasts
+    pub fn offer(&mut self, spare: Orbit) {
+        self.spare = Some(spare);
+    }
+
     /// A reference at the point below the drone, iterated all at once (there's nothing to draw by until it's there)
     fn replace_now(&mut self, below: &Fixed, units_per_height: f64, max_iterations: usize) {
         let mut orbit = Orbit::new(below, needed_bits(units_per_height.log2()) + ORBIT_MARGIN, max_iterations);
         orbit.step(MAX_ITERATIONS + 1);
         self.reference = Some(orbit);
-        (self.job, self.search, self.searched) = (None, None, None);
+        (self.job, self.search, self.searched, self.spare_wanted) = (None, None, None, false);
     }
+}
+
+/// Whether an orbit is near enough to the point below the drone, and has bits enough, to be the reference a while
+fn lasts(orbit: &Orbit, below: &Fixed, units_per_height: f64) -> bool {
+    let away = below.minus_scaled(&orbit.c, 0);
+    away[0].hypot(away[1]) <= REFERENCE_REACH * units_per_height
+        && orbit.c.bits - needed_bits(units_per_height.log2()) >= ORBIT_MARGIN / 2
 }
 
 /// Skip-ahead tables for a reference orbit, packed for a shader (skip_tables())
