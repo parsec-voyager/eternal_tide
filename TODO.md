@@ -1604,16 +1604,19 @@ by the cells round the drone (63edc45) they stay, 0.3% at most, but the map's op
 frames a second on the Mac for 113, and looks clearly denser: the user's call, if ever wanted.
 Origin: the frames' lay-out's own (the add-on's), found by `xr_loops`, 10 December 2026.
 
-### [ ] Blender's outlines and cavity in the headset, and on the floor's bars
+### [~] Blender's cavity in the headset by default, and outlines on the floor's bars
 
-On the screen both are built (the panel's View tab, Lines; Cavity on, Outlines off: the user's pick, 23 December 2026).
-Not built, neither asked for:
+On the screen both lines are built (the panel's View tab, Lines; Cavity on, Outlines off: the user's pick, 23 December
+2026). In the headset the pieces' own materials draw them (`edges.rs`), on the 3D frames, the rooms and the scene maps,
+both off.
 
-- In the headset: its renderer has no picture of the normals, and reading the depth in the middle of its picture
-  breaks its pass in two. The way to try is each edge's distance kept in the pieces' own meshes, and the line drawn by
-  the piece's material: no second picture.
-- The floor's bars have no outlines where one level lies over another, as Blender's have: the levels are drawn over
-  one another by the stencil, after the solid things. Theirs would darken the fine levels most.
+- Left in the headset: its cost timed there (`tests/xr_lines.gd`, 8 minutes). The user's pick, 25 December 2026, is the
+  cavity alone, on by default if 72 frames a second hold with it: then `cavity`'s `headset_default` in
+  `godot/ui_layout.json` is true. If they don't, the first thing to try is no lines on pieces some 12 pixels wide.
+- Not built there: lines on the trees and the solid fractals, an outline's outer half (it's on what's behind the piece)
+  and outlines where one piece goes through another.
+- Not built, not asked for: the floor's bars have no outlines where one level lies over another, as Blender's have: the
+  levels are drawn over one another by the stencil, after the solid things. Theirs would darken the fine levels most.
 
 ### [ ] Should the frames count as ground for auto scale?
 

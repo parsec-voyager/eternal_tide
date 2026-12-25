@@ -7,12 +7,14 @@ extends Node
 ## - on a map without outlines of its own (a scene's stand aside, so its picture without them isn't to be had): each
 ##   pixel the outlines change is 1, 2, 3 or 4 quarters of the way to black (Blender's: one for each neighbor of another
 ##   piece), and each the cavity changes is lighter or darker within Blender's limits (0.28 to 2 times).
-## With --rendering-method mobile (the headset's, which has neither) all five must be the same picture, and with
-## --none on a map that has none (the Cantor cubes and the Sierpinski on the copies' engine).
-## Then what they cost: the picture's GPU and CPU time (Godot's own) and the whole frame's, with neither, each and both,
-## taken in turns over ROUNDS rounds (--rounds=<n>) as fast as the machine draws, the medians printed. On a Mac the GPU's
-## reads 0 (Metal gives Godot no such time): the whole frames' tell there, and as they're never shorter than its screen's
-## (8.3 ms), --scale=2 draws the timed ones twice the size each way (a cost of four times the pixels then). --out=<folder>
+## With --rendering-method mobile (the headset's) the map's own materials draw them (main.gd's own_lines()), the map
+## made again in place each time they come or go: an outline is any part of a line there, for a pixel a side goes
+## through. On a map whose materials don't (a solid fractal's), all five must be the same picture, and with --none on
+## one that has none on the screen either (the Cantor cubes and the Sierpinski on the copies' engine). Then what they
+## cost: the picture's GPU and CPU time (Godot's own) and the whole frame's, with neither, each and both, taken in turns
+## over ROUNDS rounds (--rounds=<n>) as fast as the machine draws, the medians printed. On a Mac the GPU's reads 0
+## (Metal gives Godot no such time): the whole frames' tell there, and as they're never shorter than its screen's (8.3
+## ms), --scale=2 draws the timed ones twice the size each way (a cost of four times the pixels then). --out=<folder>
 ## saves the pictures.
 
 const Args := preload("res://args.gd")
@@ -20,12 +22,16 @@ const Args := preload("res://args.gd")
 ## Wait this long for the map's builds before looking (s), and this many frames after each change before a picture
 const SETTLE := 8.0
 const FRAMES := 12
+## The map's to be made again, for its materials to draw the lines or to stop, within this long (s)
+const REMADE := 40.0
 ## The least share of the picture with lines, for them to count as drawn
 const LEAST := 0.002
 ## How far a line's strength may be off Blender's, for the picture's 8 bits, and the least light that's judged by
 ## (linear: darker, a step of the 8 bits is too much of it)
 const OFF := 0.04
 const JUDGED := 0.08
+## ... and off it in the headset's renderer, whose picture has 10 bits of light, linear, in place of 16
+const OFF_MOBILE := 0.08
 ## The most of the judged pixels that may be off all the same (a dark color's rounding)
 const ALLOWED := 0.005
 ## Rounds of timing (unless told), and each look's share of one: so many frames, or so long (s) where they're slow; the first few of
@@ -41,6 +47,7 @@ var main
 var out := ""
 var rounds := ROUNDS
 var scale := 1.0
+var off := OFF
 var failed: Array[String] = []
 
 
@@ -68,6 +75,15 @@ func look(name: String) -> void:
 
 func picture(name: String, file: String) -> Image:
 	look(name)
+	# (the map made again in place, where its materials draw them: reload.gd)
+	var waited := 0.0
+	while (main.reload.again or main.reload.reading or main.reload.coming != null) and waited < REMADE:
+		waited += get_process_delta_time()
+		await get_tree().process_frame
+	if main.map.get_meta("own_lines", false) != main.own_lines(main.map_path):
+		check("%s: the map's made again in %.0f s" % [file, REMADE], false)
+	# (and with it the readouts are shown again)
+	main.show_text(false)
 	await frames(FRAMES)
 	var image := get_viewport().get_texture().get_image()
 	image.convert(Image.FORMAT_RGB8)
@@ -113,8 +129,12 @@ func quarters(strength: float) -> bool:
 	return strength < 0.75 + OFF and absf(strength * 4.0 - roundf(strength * 4.0)) < 4.0 * OFF
 
 
+func up_to_whole(strength: float) -> bool:
+	return strength < 1.0 + off
+
+
 func limits(strength: float) -> bool:
-	return strength > 0.28 - OFF and strength < 2.0 + OFF
+	return strength > 0.28 - off and strength < 2.0 + off
 
 
 func median(list: Array) -> float:
@@ -153,6 +173,8 @@ func cost() -> void:
 
 func run() -> void:
 	main.camera.autopilot = 0.0
+	if RenderingServer.get_current_rendering_method() == "mobile":
+		off = OFF_MOBILE
 	await get_tree().create_timer(SETTLE).timeout
 	while main.load_hold >= 0.0:
 		await get_tree().process_frame
@@ -164,21 +186,27 @@ func run() -> void:
 	main.ui.change("app", "cavity_valley", 1.0)
 	var plain := await picture("neither", "neither")
 	var cavity := await picture("cavity", "cavity")
+	var by_itself: bool = main.map.get_meta("own_lines", false)
 	var outlines := await picture("outlines", "outlines")
 	var both := await picture("both", "both")
 	var again := await picture("neither", "again")
 	check("neither again is the same picture", again.get_data() == plain.get_data())
-	if RenderingServer.get_current_rendering_method() != "forward_plus" or "--none" in Args.user():
+	if (RenderingServer.get_current_rendering_method() != "forward_plus" and not by_itself) or "--none" in Args.user():
 		for lined in [cavity, outlines, both]:
 			check("no lines with this renderer", lined.get_data() == plain.get_data())
 	else:
 		var own: bool = main.map.has_method("set_own_outlines")
 		var all := float(plain.get_width() * plain.get_height())
-		for row in [["cavity", cavity, limits], ["outlines", outlines, quarters], ["both", both, func(_strength: float) -> bool: return true]]:
+		for row in [["cavity", cavity, limits], ["outlines", outlines, up_to_whole if by_itself else quarters], ["both", both, func(_strength: float) -> bool: return true]]:
+			# (a scene's own outlines stay beside its materials', which they cover)
+			if by_itself and own and row[0] == "outlines":
+				continue
 			var found := changed(plain, row[1], row[2])
 			check("%s: lines in %.2f%% of the picture" % [row[0], 100.0 * found[0] / all], found[0] >= LEAST * all)
-			if not own or row[0] == "cavity":
+			if by_itself or not own or row[0] == "cavity":
 				check("%s: %d of the %d judged not as strong as Blender's" % [row[0], found[2], found[1]], found[2] <= ALLOWED * found[1])
-		await cost()
+		# (the materials' own are timed by two flights: each look would make the map again)
+		if not by_itself:
+			await cost()
 	print("PASS" if failed.is_empty() else "FAIL: %s" % ", ".join(failed))
 	get_tree().quit(0 if failed.is_empty() else 1)

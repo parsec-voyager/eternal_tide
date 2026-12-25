@@ -17,6 +17,7 @@
 
 use crate::drone::GodotDrone;
 use crate::drone::{self, Drone, godot_axes, map_axes, overrides};
+use crate::edges;
 use crate::map::{Configs, Live, Sky, color, configs, field, floats, sky};
 use eternal_return_core::Quat;
 use eternal_return_core::features::{Surroundings, Target};
@@ -96,6 +97,17 @@ void fragment() {
     FOG = fog.fog;
 }
 ";
+
+/// A scene of more triangles than this has none of the lines its material would draw by itself (edges.rs): finding
+/// their sides takes 3 s a million as it loads, and twice the memory of its corners
+const LINED_MOST: usize = 1_000_000;
+
+/// The objects' material with the lines at their edges drawn by itself (edges.rs), and where a rounded one turns
+fn edged(code: &str) -> String {
+    let at = "(MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz - EYE_OFFSET";
+    let code = edges::edged(code, at, "MODELVIEW_NORMAL_MATRIX * NORMAL", "MODELVIEW_NORMAL_MATRIX * $");
+    code.replacen("er_turn_y, 0.0);", "er_turn_y, flat_faces ? 0.0 : er_edge_round(NORMAL));", 1)
+}
 
 /// The outlines: each object's back faces drawn again a few pixels wider, unlit, a hair behind the object's own faces;
 /// the fog in them
@@ -574,6 +586,8 @@ impl ErScene {
         }
         let mut object_shader = Shader::new_gd();
         let code = if look.is_some() { looked_object() } else { OBJECT.to_string() };
+        let lines = edges::own() && self.triangles.as_ref().map_or(0, |t| t.len()) <= LINED_MOST;
+        let code = if lines { edged(&code) } else { code };
         object_shader.set_code(&crate::numbered(&crate::material_code(&code), "object_number"));
         let mut found = 0;
         let mut stack: Vec<Gd<Node>> = vec![root.clone()];
@@ -594,6 +608,9 @@ impl ErScene {
                 _ => continue,
             };
             let (at, c, flat) = entry;
+            if lines && let Some(shape) = mesh.get_mesh().and_then(|m| m.try_cast::<ArrayMesh>().ok()) {
+                mesh.set_mesh(&edges::object(&shape, flat));
+            }
             let mut material = ShaderMaterial::new_gd();
             material.set_shader(&object_shader);
             material.set_shader_parameter("object_color", &Color::from_rgba(c[0], c[1], c[2], c[3]).to_variant());

@@ -13,6 +13,7 @@
 //! with a normal, a default one if it's given none); the attribute buffer each corner's color (four bytes); the
 //! indices 16-bit up to 65,536 corners. check() holds it against Godot's own conversion.
 
+use crate::edges::Sides;
 use godot::classes::mesh::{ArrayFormat, PrimitiveType};
 use godot::classes::{ArrayMesh, Engine, Os, RenderingServer};
 use godot::prelude::*;
@@ -22,9 +23,13 @@ use std::sync::atomic::{AtomicU64, AtomicUsize};
 /// The most corners a surface has: as many as 16-bit indices reach (Godot's renderer takes them up to 65,536)
 pub const CHUNK: usize = 65536;
 
-/// What every surface here holds: positions, normals (and so tangents), colors and indices, in the current layout
-fn format() -> u64 {
-    (ArrayFormat::VERTEX | ArrayFormat::NORMAL | ArrayFormat::TANGENT | ArrayFormat::COLOR | ArrayFormat::INDEX).ord()
+/// What every surface here holds: positions, normals (and so tangents), colors and indices, in the current layout, and
+/// with `sided` each corner's face's sides (edges.rs)
+fn format(sided: bool) -> u64 {
+    let sides = if sided { crate::edges::format() } else { 0 };
+    sides
+        | (ArrayFormat::VERTEX | ArrayFormat::NORMAL | ArrayFormat::TANGENT | ArrayFormat::COLOR | ArrayFormat::INDEX)
+            .ord()
         | godot::classes::rendering_server::ArrayFormat::FLAG_FORMAT_CURRENT_VERSION.ord()
 }
 
@@ -34,6 +39,8 @@ pub struct MeshBuilder {
     positions: Vec<[f32; 3]>,
     normals: Vec<[u16; 4]>,
     colors: Vec<[u8; 4]>,
+    /// Each corner's face's sides' bytes (edges.rs), where the mesh's material draws the lines at them (sided())
+    sides: Option<Vec<[u8; 16]>>,
     indices: Vec<u16>,
     starts: Vec<(usize, usize)>,
     /// The most corners a surface is given
@@ -63,6 +70,7 @@ pub struct Surface {
     index: Vec<u8>,
     vertices: usize,
     indices: usize,
+    sided: bool,
     aabb: Aabb,
 }
 
@@ -130,6 +138,7 @@ impl MeshBuilder {
             positions: Vec::with_capacity(corners),
             normals: Vec::with_capacity(corners),
             colors: Vec::with_capacity(corners),
+            sides: None,
             indices: Vec::with_capacity(3 * corners),
             starts: vec![(0, 0)],
             chunk: CHUNK,
@@ -146,6 +155,29 @@ impl MeshBuilder {
     /// takes a tick's time by its surfaces' size
     pub fn chunked(corners: usize) -> MeshBuilder {
         MeshBuilder { chunk: corners.min(CHUNK), ..MeshBuilder::default() }
+    }
+
+    /// A builder of a mesh whose corners know their faces' sides (polygon_sided())
+    pub fn sided() -> MeshBuilder {
+        MeshBuilder { sides: Some(Vec::new()), ..MeshBuilder::default() }
+    }
+
+    /// A polygon with its corners' sides (sided())
+    pub fn polygon_sided(
+        &mut self,
+        corners: impl IntoIterator<Item = [f32; 3]>,
+        sides: &[Sides],
+        normal: Vector3,
+        color: Color,
+    ) {
+        self.polygon(corners, normal, color);
+        if let Some(all) = &mut self.sides {
+            all.extend(sides.iter().map(|side| {
+                let (off, past) = side.bytes();
+                std::array::from_fn(|i| if i < 8 { off[i] } else { past[i - 8] })
+            }));
+            all.resize(self.positions.len(), [0; 16]);
+        }
     }
 
     /// A polygon whose corners each have their own normal (a curved surface's, smooth across its facets)
@@ -198,6 +230,7 @@ impl MeshBuilder {
                 &self.positions[first..end],
                 &self.normals[first..end],
                 &self.colors[first..end],
+                self.sides.as_ref().map(|sides| &sides[first..end]),
                 &self.indices[first_index..end_index],
             ));
         }
@@ -222,7 +255,7 @@ impl MeshBuilder {
             list.sort_unstable();
             let corners: usize = list.iter().map(|&p| polygons[p as usize].1 as usize).sum();
             if !positions.is_empty() && positions.len() + corners > CHUNK {
-                surfaces.push(surface(&positions, &normals, &colors, &indices));
+                surfaces.push(surface(&positions, &normals, &colors, None, &indices));
                 positions.clear();
                 normals.clear();
                 colors.clear();
@@ -247,7 +280,7 @@ impl MeshBuilder {
             });
         }
         if !positions.is_empty() {
-            surfaces.push(surface(&positions, &normals, &colors, &indices));
+            surfaces.push(surface(&positions, &normals, &colors, None, &indices));
         }
         let own = surfaces.len();
         if both {
@@ -328,8 +361,15 @@ fn ball(list: &[u32], positions: &[[f32; 3]], polygons: &[(u32, u32)]) -> [f32; 
     [middle[0], middle[1], middle[2], far.sqrt() * 1.0001 + f32::MIN_POSITIVE]
 }
 
-/// A surface's bytes of its corners (their places, normals and tangents, colors) and its triangles' indices
-fn surface(positions: &[[f32; 3]], normals: &[[u16; 4]], colors: &[[u8; 4]], indices: &[u16]) -> Surface {
+/// A surface's bytes of its corners (their places, normals and tangents, colors, their faces' sides if they're given)
+/// and its triangles' indices
+fn surface(
+    positions: &[[f32; 3]],
+    normals: &[[u16; 4]],
+    colors: &[[u8; 4]],
+    sides: Option<&[[u8; 16]]>,
+    indices: &[u16],
+) -> Surface {
     let mut vertex = Vec::with_capacity(20 * positions.len());
     for x in positions.iter().flatten() {
         vertex.extend(x.to_le_bytes());
@@ -337,7 +377,10 @@ fn surface(positions: &[[f32; 3]], normals: &[[u16; 4]], colors: &[[u8; 4]], ind
     for x in normals.iter().flatten() {
         vertex.extend(x.to_le_bytes());
     }
-    let attribute: Vec<u8> = colors.iter().flatten().copied().collect();
+    let attribute: Vec<u8> = match sides {
+        None => colors.iter().flatten().copied().collect(),
+        Some(sides) => colors.iter().zip(sides).flat_map(|(c, s)| c.iter().chain(s)).copied().collect(),
+    };
     let index: Vec<u8> = indices.iter().flat_map(|i| i.to_le_bytes()).collect();
     // The bounds as Godot's conversion grows them, corner by corner
     let mut aabb = Aabb::new(Vector3::new(positions[0][0], positions[0][1], positions[0][2]), Vector3::ZERO);
@@ -347,7 +390,15 @@ fn surface(positions: &[[f32; 3]], normals: &[[u16; 4]], colors: &[[u8; 4]], ind
         let end = Vector3::new(end.x.max(p[0]), end.y.max(p[1]), end.z.max(p[2]));
         aabb = Aabb::new(begin, end - begin);
     }
-    Surface { vertex, attribute, index, vertices: positions.len(), indices: indices.len(), aabb }
+    Surface {
+        vertex,
+        attribute,
+        index,
+        vertices: positions.len(),
+        indices: indices.len(),
+        sided: sides.is_some(),
+        aabb,
+    }
 }
 
 impl Surface {
@@ -359,7 +410,7 @@ impl Surface {
     /// into Godot's arrays
     pub fn dictionary(&self) -> VarDictionary {
         let mut surface = VarDictionary::new();
-        surface.set("format", format() as i64);
+        surface.set("format", format(self.sided) as i64);
         surface.set("primitive", PrimitiveType::TRIANGLES.ord() as i64);
         surface.set("vertex_data", &PackedByteArray::from(self.vertex.as_slice()).to_variant());
         surface.set("vertex_count", self.vertices as i64);

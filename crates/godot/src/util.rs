@@ -96,7 +96,7 @@ pub(crate) fn material_code(code: &str) -> String {
 /// its renderer has no such picture.
 pub(crate) fn numbered(code: &str, number: &str) -> String {
     let headset = XrServer::singleton().find_interface("OpenXR").is_some_and(|openxr| openxr.is_initialized());
-    if headset || !code.contains("unshaded") {
+    if headset || crate::edges::own() || !code.contains("unshaded") {
         return code.to_string();
     }
     let at_corners = format!("varying flat float er_piece;\nvoid vertex() {{\n    er_piece = {number};");
@@ -300,14 +300,31 @@ pub(crate) fn array_mesh(
     colors: Vec<Color>,
     indices: Vec<i32>,
 ) -> Gd<ArrayMesh> {
+    sided_mesh(&vertices, &normals, &colors, None, &indices)
+}
+
+/// array_mesh() with each corner's face's sides, for a material that draws the lines at them (edges.rs)
+pub(crate) fn sided_mesh(
+    vertices: &[Vector3],
+    normals: &[Vector3],
+    colors: &[Color],
+    sides: Option<&[edges::Sides]>,
+    indices: &[i32],
+) -> Gd<ArrayMesh> {
     let mut arrays = VarArray::new();
     arrays.resize(ArrayType::MAX.ord() as usize, &Variant::nil());
-    arrays.set(ArrayType::VERTEX.ord() as usize, &PackedVector3Array::from(vertices.as_slice()).to_variant());
-    arrays.set(ArrayType::NORMAL.ord() as usize, &PackedVector3Array::from(normals.as_slice()).to_variant());
-    arrays.set(ArrayType::COLOR.ord() as usize, &PackedColorArray::from(colors.as_slice()).to_variant());
-    arrays.set(ArrayType::INDEX.ord() as usize, &PackedInt32Array::from(indices.as_slice()).to_variant());
+    arrays.set(ArrayType::VERTEX.ord() as usize, &PackedVector3Array::from(vertices).to_variant());
+    arrays.set(ArrayType::NORMAL.ord() as usize, &PackedVector3Array::from(normals).to_variant());
+    arrays.set(ArrayType::COLOR.ord() as usize, &PackedColorArray::from(colors).to_variant());
+    arrays.set(ArrayType::INDEX.ord() as usize, &PackedInt32Array::from(indices).to_variant());
     let mut mesh = ArrayMesh::new_gd();
-    mesh.add_surface_from_arrays(PrimitiveType::TRIANGLES, &arrays);
+    if let Some(sides) = sides {
+        edges::put(&mut arrays, sides);
+        let flags = godot::classes::mesh::ArrayFormat::from_ord(edges::format());
+        mesh.add_surface_from_arrays_ex(PrimitiveType::TRIANGLES, &arrays).flags(flags).done();
+    } else {
+        mesh.add_surface_from_arrays(PrimitiveType::TRIANGLES, &arrays);
+    }
     mesh
 }
 
