@@ -766,3 +766,8 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   dives between 50 and 117 decades down -> `a_drone_between_two_walls_can_move` (crates/engine/tests/march.rs). To see
   it flown, a dive has to go past 1e50 and look about when it gets no further: one that only goes the way it's told is
   caught between the estimate's own waves.
+- 12-25 no test was where two of a mesh's parts meet, deep down: past 24 halvings (a substitution map; some 20, a cells
+  map) the floor's pattern was on the part under the drone alone, and a monkey's head was bare beside its eye, or a
+  Penrose monkey's 3D frames gone altogether -> `where_two_shapes_cross_both_stay_however_deep`
+  (crates/engine/tests/near_cuts.rs) and `where_two_parts_cross_both_have_cells_however_deep` (cells.rs), down to 1,060
+  and 1,100 halvings, and `crossing_parts.gd` in the game, which puts a second part through a map's face.

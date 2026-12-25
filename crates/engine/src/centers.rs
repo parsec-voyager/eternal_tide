@@ -10,6 +10,7 @@
 //! The first face's (u, v) are exact; the others hold a float step, so they're the add-on's to its rounding (its
 //! least-squares is a library's SVD, this one the normal equations).
 
+use crate::below::Elsewhere;
 use crate::chart::{Chart, V3, least_squares};
 use crate::faces::Faces;
 use crate::keep::{Center, World, offset_of};
@@ -90,7 +91,9 @@ pub fn own(faces: &Faces, world: &World, under: &Under) -> Result<Centers, Stop>
 
 /// The point below (`under`: its face, its base of the world's level and its offset from it in level steps; `foot`:
 /// its place, map units from the world's anchor) as each face within `window` of it sees it. A smooth chart may
-/// stop at what it needs given: the call is made again then, from the start (nothing is kept between).
+/// stop at what it needs given: the call is made again then, from the start (nothing is kept between). No side leads to
+/// the mesh's other parts: `elsewhere` is the point of each nearest it ([`crate::below::elsewhere`]), seen from that
+/// part's faces on from there.
 pub fn centers(
     mesh: &Mesh,
     chart: &Chart,
@@ -99,6 +102,7 @@ pub fn centers(
     under: &Under,
     foot: V3,
     window: f64,
+    elsewhere: &[Elsewhere],
 ) -> Result<Centers, Stop> {
     let count = mesh.len().min(chart.len()).min(faces.frames.q_ev_y.len());
     if under.face >= count {
@@ -124,6 +128,14 @@ pub fn centers(
         }
     };
     let mut queue = VecDeque::from([under.face]);
+    for Elsewhere { at, off } in elsewhere.iter().filter(|there| there.at.face < count) {
+        let of = |base: &IBig, d: f64| Ok::<_, Stop>((RBig::from(base.clone()) + exact(d, "a part's point")?) / &two_n);
+        let g = at.face as i64;
+        found.uv.insert(g, (of(&at.base.0, at.d[0])?, of(&at.base.1, at.d[1])?));
+        extra.insert(g, *off);
+        found.order.push(g);
+        queue.push_back(at.face);
+    }
     while let Some(f) = queue.pop_front() {
         let (u, v) = found.uv[&(f as i64)].clone();
         let sides = mesh.sides(f);
