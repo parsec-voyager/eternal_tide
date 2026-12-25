@@ -398,7 +398,7 @@ def can_fly(report=None):
     if not physics.available():
         why = "Eternal Tide core not installed for this platform: can't fly"
     elif core_flight.native() is None:
-        why = "The installed Eternal Tide core has no flight for Blender (0.33.0 or later has): can't fly"
+        why = "The installed Eternal Tide core is too old for this add-on (it takes 0.35.0 or later): can't fly"
     if why is not None:
         if report is not None:
             report({'ERROR'}, why)
