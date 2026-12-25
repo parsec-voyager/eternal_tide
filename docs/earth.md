@@ -23,6 +23,8 @@ Google's Photorealistic 3D Tiles, flown on the Mac, in the Quest 3 and in Blende
 
 From `blender/`: `Blender -b ~/blender_tests/sphere/earth/google_earth.blend --python tools/export_earth.py --
 <this repo>/godot/maps google_earth`. `godot/maps` is git-ignored: maps are exported locally and go into the next APK.
+Another provider's address goes into the file without what can be a key (what follows its `?`, a name and password): if
+its tiles don't load without that, start the game with `--tiles=<the whole address>`.
 
 ## On other shapes
 
