@@ -320,7 +320,6 @@ def retop(obj, levels, clear=None):
         n += 1
     obj[STATE] = f"{n} 2 0 {I:x} {J:x}"
     forget()
-    parts.forget()
     return obj[STATE]
 
 
@@ -367,23 +366,38 @@ def settle(obj, camera_world, start=True):
 
 
 def forget(_dummy=None):
-    """After loading a file: another file's maps don't apply"""
+    """Nothing known of the maps, nor of what's drawn of them (their design and their 3D parts' too): each is read and
+    built again at its next settle. After loading a file, another file's maps don't apply. After an undo or a redo the
+    file's objects are others than those drawn in, some of them gone: until 25 December 2026, after an undo that went
+    back past a flight, no flight started till another file was loaded."""
     from . import surface_substitution
     _flown.clear()
     _floor_objects.clear()
     surface_substitution.forget()
+    parts.forget()
+
+
+# What it's forgotten after, by Blender's handler lists
+FORGET_AFTER = ("load_post", "undo_post", "redo_post")
+
+
+def is_forget(handler):
+    """Whether it's this module's forget(), from before a reload too"""
+    return getattr(handler, "__name__", "") == "forget" and getattr(handler, "__module__", "") == __name__
 
 
 def register():
     import bpy
     handler = bpy.app.handlers.persistent(forget)
-    if not any(getattr(h, "__name__", "") == "forget" and getattr(h, "__module__", "") == __name__
-               for h in bpy.app.handlers.load_post):
-        bpy.app.handlers.load_post.append(handler)
+    for name in FORGET_AFTER:
+        handlers = getattr(bpy.app.handlers, name)
+        if not any(map(is_forget, handlers)):
+            handlers.append(handler)
 
 
 def unregister():
     import bpy
-    for h in list(bpy.app.handlers.load_post):
-        if getattr(h, "__name__", "") == "forget" and getattr(h, "__module__", "") == __name__:
-            bpy.app.handlers.load_post.remove(h)
+    for name in FORGET_AFTER:
+        handlers = getattr(bpy.app.handlers, name)
+        for handler in filter(is_forget, list(handlers)):
+            handlers.remove(handler)

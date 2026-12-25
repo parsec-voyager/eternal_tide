@@ -71,7 +71,7 @@ def pieces_of(obj):
 
 
 def forget():
-    """After loading a file (surface.forget()): another file's levels don't apply"""
+    """Nothing known of what's drawn of any map's design (surface.forget())"""
     _drawn.clear()
     _colors.clear()
 

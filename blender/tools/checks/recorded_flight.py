@@ -1,4 +1,4 @@
-"""A recorded flight past the timeline's end, and through undo and redo, and a map made after one. 4 s, no window:
+"""A recorded flight past the timeline's end, and flights and maps through undo and redo. 6 s, no window:
 
     Blender -b --python-exit-code 1 --python tools/checks/recorded_flight.py
 
@@ -14,9 +14,11 @@ the timeline's end as Blender's does:
   next ones take them back; a redo in flight lands too (Blender crashed);
 - Tile Selected Object after a flight that's undone, and after a flight and another file: a whole map, its levels scaled
   about the camera the file has (until 25 December 2026 it failed: it took the flight's camera, which was gone, hid the
-  object and left half a map).
-Each time but there, the recording's replay (the camera Record Camera keyed) is held to where the flight had the camera
-on every frame.
+  object and left half a map);
+- a flight over a map after one over it undone, or redone: it starts, and draws what it does in a file just opened
+  (until 25 December 2026 it failed: it went on to draw in objects the undo had taken away).
+Each time but with the maps, the recording's replay (the camera Record Camera keyed) is held to where the flight had
+the camera on every frame.
 Prints a RECORDED FLIGHT line a case, then RECORDED FLIGHT PASS; an assertion fails otherwise."""
 import math
 import os
@@ -25,6 +27,7 @@ import tempfile
 from types import SimpleNamespace
 
 import bpy
+from mathutils import Matrix
 
 
 def module(name):
@@ -215,12 +218,45 @@ def tiled(case):
     assert all(driver.is_valid for driver in drivers), f"after {case}: a level's driver is off"
 
 
+def undo_and_redo():
+    """The last flight undone, Fly pressed with no controller there (it gets the maps ready, and stops), and redone"""
+    bpy.ops.ed.undo()
+    found, controls.get_controller = controls.get_controller, lambda report: None
+    assert bpy.ops.er.fly() == {'CANCELLED'}
+    controls.get_controller = found
+    bpy.ops.ed.redo()
+
+
+def flown_again(case, back):
+    """A flight started close to the map just made, as in a file just opened, taken back (back()), and another from the
+    same place: it starts, and draws what the first did"""
+    step("a map")
+    module("surface").forget()
+    pictures = []
+    for again in (False, True):
+        bpy.context.scene.drone_rig.drone.matrix_world = Matrix.Translation((16.9, 0.0, 0.0))
+        bpy.context.view_layer.update()
+        before = set(bpy.data.objects.keys())
+        fly(0)
+        land()
+        found = next(obj for obj in bpy.context.scene.objects if "surface_state" in obj)
+        pictures.append(sorted(len(obj.data.vertices) for obj in found.children if len(obj.data.vertices)))
+        if not again:
+            assert set(bpy.data.objects.keys()) - before, f"{case}: a flight made no level of its own to take back"
+            back()
+    print(f"RECORDED FLIGHT {case}: {len(pictures[1])} levels and floors drawn")
+    assert pictures[0] == pictures[1], f"{case}: drawn otherwise: {pictures}"
+
+
 bpy.context.scene.flight_options.record = False
 step("before the last flights")
 fly(5)
 land()
 bpy.ops.ed.undo()
 tiled("a flight undone")
+flown_again("another flight after one by a map undone", bpy.ops.ed.undo)
+bpy.ops.ed.undo()
+flown_again("another flight after one redone", undo_and_redo)
 
 fly(5)
 land()
