@@ -18,14 +18,17 @@ const HEIGHT: f64 = 5.0;
 
 /// The floor's levels drawn from HEIGHT map units over the place, `levels` halvings down: each one's corners
 fn drawn(data: Value, mesh: &Mesh, levels: usize) -> BTreeMap<i64, Vec<V3>> {
-    let corner = mesh.0[mesh.1[0][0]];
     let zeros = "0".repeat((levels - OFF) / 4);
-    let text = format!("{levels} 2 0 3{zeros} 5{zeros}");
+    drawn_at(data, mesh.0[mesh.1[0][0]], &format!("{levels} 2 0 3{zeros} 5{zeros}"))
+}
+
+/// ... from so high over the place a world's text says, by a corner
+fn drawn_at(data: Value, corner: V3, text: &str) -> BTreeMap<i64, Vec<V3>> {
     let look =
         Look { focal: 960.0, half_width: 0.05, outline: 0.2, radius: 4.0, min_bar_px: 6.0, fade: vec![1.5, 3.0] };
     let tick = Flown::new(Arc::new(made(data)))
         .tick(&Ask {
-            text: &text,
+            text,
             camera: corner.map(|x| HEIGHT * x / length(corner)),
             view: 1e3 * HEIGHT,
             window: 1.25,
@@ -36,7 +39,7 @@ fn drawn(data: Value, mesh: &Mesh, levels: usize) -> BTreeMap<i64, Vec<V3>> {
             workers: false,
             budget: 60.0,
         })
-        .unwrap_or_else(|why| panic!("{levels} halvings down: {why}"));
+        .unwrap_or_else(|why| panic!("{text}: {why}"));
     let found = tick.levels.unwrap();
     let of = |(d, _, laid): (i64, f64, Option<_>)| {
         let laid = laid.map_or_else(Vec::new, |laid: Laid| laid.vertices);
@@ -83,5 +86,38 @@ fn a_rules_floor_beside_a_corner_lies_on_the_surface_past_a_floats_range() {
         let size = corners.iter().copied().map(length).fold(0.0, f64::max);
         let high = corners.iter().map(|p| (0..3).map(|k| p[k] * up[k]).sum::<f64>().abs()).fold(0.0, f64::max);
         assert!(high < 1e-6 * size || corners.is_empty(), "level {d}, {size} wide, is {high} off the surface");
+    }
+}
+
+/// Right over a corner of three triangles the surface is the same every two halvings, a quarter as big for each: a map
+/// saved 600 down there has its floor where one 140 down has it. It took minutes to open: each of its floor's tiles was
+/// placed by a walk of 600 splits.
+#[test]
+fn a_floor_right_over_a_corner_is_the_same_far_down() {
+    let points = [[1.0, 1.0, 1.0], [1.0, -1.0, -1.0], [-1.0, 1.0, -1.0], [-1.0, -1.0, 1.0]];
+    let mesh: Mesh = (points.to_vec(), [[0, 1, 2], [0, 2, 3], [0, 3, 1], [1, 3, 2]].map(|f| f.to_vec()).to_vec());
+    let at = |levels: usize| drawn_at(cells(&mesh, "loop", "0 0 0 0 0", 2), points[0], &format!("{levels} 0 0 0 0"));
+    let (shallow, deep) = (at(140), at(600));
+    assert_eq!(shallow.keys().map(|d| d + 230).collect::<Vec<_>>(), deep.keys().copied().collect::<Vec<_>>());
+    let finest = *shallow.last_key_value().unwrap().0;
+    for (d, want) in shallow.iter().filter(|(_, want)| !want.is_empty()) {
+        let got = &deep[&(d + 230)];
+        // How far the corners are from the place, in order: the picture is turned about it from one depth to another
+        let far = |corners: &[V3]| {
+            let mut far: Vec<f64> = corners.iter().copied().map(length).collect();
+            far.sort_by(f64::total_cmp);
+            far
+        };
+        let (got, want) = (far(got), far(want));
+        let (wide, count) = (want[want.len() - 1], want.len());
+        assert!((got[got.len() - 1] / wide - 1.0).abs() < 1e-3, "level {d}: {wide} wide, {}", got[got.len() - 1]);
+        // (slivers at the coarser levels' edges come and go with a rounding, as they do from one depth to the next)
+        if *d <= finest - 6 {
+            assert!(got.len().abs_diff(count) * 10 < count, "level {d}: {count} corners, {}", got.len());
+            continue;
+        }
+        assert_eq!(got.len(), count, "level {d}'s corners");
+        let off = got.iter().zip(&want).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
+        assert!(off < 1e-5 * wide, "level {d}, {wide} wide: its corners are {off} off");
     }
 }

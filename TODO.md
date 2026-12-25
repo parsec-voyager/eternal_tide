@@ -1289,17 +1289,6 @@ gamepad's 100 newtons made it reachable); the Earth's told-past step by `deselec
 Last checked: 2026-12-21, 383010a: the Mac's regress `fast_approach` and `deselect_through` PASS (46 of 46, at 6d8f79e
 too); left as above (the add-on's Earth flown with streamed tiles).
 
-### [ ] A smooth map saved straight over a corner very deep down takes minutes to load
-
-Of other than four quads or six triangles, that is. The smooth Penrose monkey 600 halvings down over a corner of three
-faces had no floor after 100 s (cloud); 3 x 2^-52 of a side off it, it's there in 10 s. Each of its levels is cut on the
-frame's thread at the first tick, its tiles' places by the corner's exact patches in fractions brought to lowest terms
-(`cut_levels()`, `Smooth::offsets()`, `ExactLeaf::expansion()`). Flown to, a level is cut at a time and it isn't
-noticed. A way: past some 100 halvings by a corner the surface repeats itself, so a step there is the one 2^m further
-out times a fixed factor, in plain floats.
-Origin: the hunt in very deep dives, 24 December 2026; there before.
-Last checked: 2026-12-24, 9cccd26.
-
 ### [ ] A smooth map's floor and point below are slow by an open edge, and by a side between quads and triangles
 
 No piece there is ever regular, so each place is walked to down its own tree. Told by a test, 30 and 40 halvings down

@@ -64,15 +64,19 @@ fn power_by(corners: &[Vec<usize>], faces: &[(usize, usize)], edges: &[usize]) -
     if n < 3 || edges.len() != n || faces.iter().any(|&(f, _)| corners[f].len() != sides) {
         return None;
     }
-    // How big each split leaves the faces round the corner beside the last: half by a regular one, less by one of
-    // fewer (the second eigenvalue of the scheme's step there)
+    Some(-shrink_by(n, sides).log2() - 1.0)
+}
+
+/// How big each split of a subdivision's surface leaves the faces round a corner of `n` of them beside the last: half by
+/// a regular one, less by one of fewer (the second eigenvalue of the step there of Loop's scheme, for faces of three
+/// `sides`, or of Catmull and Clark's)
+pub fn shrink_by(n: usize, sides: usize) -> f64 {
     let turn = (std::f64::consts::TAU / n as f64).cos();
-    let shrink = if sides == 3 {
+    if sides == 3 {
         0.375 + 0.25 * turn
     } else {
         (5.0 + turn + (std::f64::consts::PI / n as f64).cos() * (2.0 * (9.0 + turn)).sqrt()) / 16.0
-    };
-    Some(-shrink.log2() - 1.0)
+    }
 }
 
 /// A lattice point, the same from every face it's on; ordered as the add-on's key tuples are (vertices, then edges,

@@ -8,6 +8,7 @@
 //!   points out on whichever the map has.
 
 use crate::numbers::{ExactPoint, Q5, Small, int_float, integer_ratio, quotient};
+use crate::smooth::steps::Wanted;
 use crate::smooth::{COARSE_DEPTH, Smooth, Stop};
 use dashu::integer::IBig;
 use dashu::rational::RBig;
@@ -655,10 +656,22 @@ impl Chart<'_> {
         }
     }
 
+    /// The nodes of a smooth chart's trees that a walk of many points comes to and hasn't (a flat one has none)
+    pub(crate) fn wanted(&self) -> Wanted {
+        match self {
+            Chart::Flat(_) => Wanted::default(),
+            Chart::Smooth(chart) => chart.wanted(),
+        }
+    }
+
     /// Face f's point at exact (u, v) in Q(sqrt 5), exactly.
     pub fn point_q5(&self, f: usize, u: &Q5, v: &Q5) -> Result<[Q5; 3], Stop> {
         match self {
             Chart::Flat(chart) => Ok(chart.point_q5(f, u, v)),
+            // (fractions, as they mostly are: a walk down a face's tree with no roots of 5 to carry)
+            Chart::Smooth(chart) if u.b.is_zero() && v.b.is_zero() => {
+                Ok(chart.exact_point(f, &u.a, &v.a)?.map(|x| Q5::new(x, RBig::ZERO)))
+            }
             Chart::Smooth(chart) => chart.exact_point(f, u, v),
         }
     }

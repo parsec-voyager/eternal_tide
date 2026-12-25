@@ -14,7 +14,7 @@ use crate::hash::Map;
 use crate::mesh::{Key, Mesh};
 use crate::numbers::{ExactPoint, int_float, ldexp, quotient};
 use crate::patch;
-use crate::smooth::{self, Stop};
+use crate::smooth::{self, Smooth, Stop};
 use dashu::base::{BitTest, Gcd, UnsignedAbs};
 use dashu::integer::IBig;
 use dashu::rational::{RBig, Relaxed};
@@ -51,8 +51,15 @@ const REBASE_PASSES: usize = 3;
 /// On a level the floats' search goes on, a nearest point this near a face's corner (its parameters) is taken for the
 /// corner's own: the other faces round it are looked at too
 const BY_VERTEX: f64 = 1e-6;
-/// How many bases' offsets a world keeps before it lets them all go
-const OFFSETS_KEPT: usize = 4096;
+/// A point of a level of more bits than this is told by the rings of the corner it's by, if it's by an extraordinary
+/// one (World::offset_by_corner()): on coarser ones the walk to it is short
+const CORNER_WALK_BITS: usize = 64;
+/// ... unless its offset is under this share of its way to the corner, or the anchor's: as many of its digits are lost
+/// between the two
+const CORNER_TOLD: f64 = 1.0 / 65536.0;
+/// How many bases' offsets a world keeps before it lets them all go (a few hundred bytes each deep down; a face's walk
+/// over a corner of three triangles asks for some 5,000: with 4,096 kept it found none of them when it was made again)
+const OFFSETS_KEPT: usize = 16384;
 
 /// The map's own surface about the camera (World::face_about()) is a face's lattice cells no more than this share of the
 /// reach across: a bent face (a quad whose corners aren't in one plane) is that much nearer its cells' flat quads
@@ -422,6 +429,9 @@ impl World {
             // wanted, and lowest terms were most of a surface build deep down: smooth.rs's Relaxed)
             Chart::Smooth(smooth) => {
                 let Exact::Fractions(anchor) = self.anchor(chart)? else { return bad("an anchor of another chart") };
+                if let Some(found) = self.offset_by_corner(smooth, anchor, (f, i, j, m), low)? {
+                    return Ok(found);
+                }
                 let point = smooth.exact_point_kept(f, i, j, m)?;
                 let n = Relaxed::from_parts(self.n.clone(), dashu::integer::UBig::ONE);
                 Ok([0, 1, 2].map(|k| {
@@ -438,6 +448,32 @@ impl World {
 }
 
 impl World {
+    /// World::offset_in() for a point deep down by an extraordinary corner, told by the corner's rings (smooth/rings.rs),
+    /// on a chart with the vertex fix: none of the splits down to it worked out, hundreds of them where the drone is over
+    /// the corner. None for any other point, and one too near the anchor's beside the way to the corner to be told in
+    /// floats
+    fn offset_by_corner(
+        &self,
+        smooth: &Smooth,
+        anchor: &[RBig; 3],
+        (f, i, j, m): (usize, &IBig, &IBig, &IBig),
+        low: usize,
+    ) -> Result<Option<V3>, Stop> {
+        if !smooth.vertex_fix || m.bit_len() <= CORNER_WALK_BITS {
+            return Ok(None);
+        }
+        let of = |x: &IBig, under: &IBig| RBig::from(x.clone()) / RBig::from(under.clone());
+        let (u, v, h) = (of(i, m), of(j, m), of(&(IBig::ONE << low), &self.n));
+        let Some((point, corner)) = smooth.off_corner_of(f, (&u, &v, &h))? else { return Ok(None) };
+        let from = [0, 1, 2].map(|k| {
+            let x = (&anchor[k] - &corner[k]) / &h;
+            quotient(x.numerator(), &IBig::from(x.denominator().clone()))
+        });
+        let offset = [0, 1, 2].map(|k| point[k] - from[k]);
+        let most = |x: V3| x.iter().fold(0.0f64, |most, x| most.max(x.abs()));
+        Ok((most(offset) >= CORNER_TOLD * most(point).max(most(from))).then_some(offset))
+    }
+
     /// An exact point's offset from the anchor's point (anchor(): passed in) in units 2^low times the world's (the
     /// mesh's times N), each coordinate rounded once (N's last `low` bits dropped: far under a rounding of a coordinate
     /// where any are asked for, N being past a float's range)
