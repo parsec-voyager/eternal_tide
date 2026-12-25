@@ -51,6 +51,8 @@ const CUTS: [Cut; LEVELS_OF_CONES] = [
 const LEVELS_OF_CONES: usize = 13;
 /// The levels from here on are for what comes to a point, the first of them the fourth level's
 const POINTED: usize = 7;
+/// The last level before those: for what's big beside how far off it is
+pub(super) const LARGE: usize = POINTED - 1;
 const FOURTH: usize = 3;
 /// The levels from here on are for what the eye may be inside of
 const INSIDE: usize = 10;
@@ -84,18 +86,31 @@ const EDGE: f64 = 0.8;
 /// The cones' levels, then the disks'
 pub(super) const LEVELS: usize = LEVELS_OF_CONES + DISK_CUTS.len();
 
-/// Which shader a level's drawn with: the cones', the disks' or what the eye may be inside of
-#[derive(Clone, Copy)]
+/// What a level's drawn as, a material each, in the order they're drawn: what's likely nearest first, as a GPU works
+/// out no pixel that's behind what's there already. What the eye may be inside of; the big cones; the small ones; the
+/// disks; those thinner than a pixel; and the biggest disks, which are the ground, behind all that stands on it
+#[derive(Clone, Copy, PartialEq)]
 pub(super) enum Look {
-    Cone,
-    Disk,
     Inside,
+    Cone,
+    Twig,
+    Disk,
+    Leaf,
+    Ground,
 }
+/// Their shaders
+pub(super) const SHADERS: [&str; 6] =
+    ["copies_inside", "copies", "copies_twig", "copies_disk", "copies_leaf", "copies_disk"];
+/// A disk's level is the ground's from this one on
+const GROUND: usize = 7;
 
 pub(super) fn look_of(level: usize) -> Look {
     match level.checked_sub(LEVELS_OF_CONES) {
-        None if level < INSIDE => Look::Cone,
-        Some(disk) if disk < DISK_INSIDE => Look::Disk,
+        None if level == LARGE => Look::Cone,
+        None if level < INSIDE => Look::Twig,
+        Some(disk) if matches!(DISK_CUTS[disk], DiskCut::Thin { .. }) => Look::Leaf,
+        Some(disk) if disk < GROUND => Look::Disk,
+        Some(disk) if disk < DISK_INSIDE => Look::Ground,
         _ => Look::Inside,
     }
 }

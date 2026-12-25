@@ -1727,9 +1727,18 @@ Last checked: 24 December.
   places, as above): by and in the lace 420,000 to 460,000 triangles in a typical view, 590,000 to 680,000 in one of ten
   and 1.1 million at most; among the trees 270,000 and 540,000 at most. With them (300 places): by the monkey puzzle
   890,000 to 1.05 million typically and 2.1 million at most, by the dragon tree 850,000 to 980,000 and 1.6 million, by
-  the lace 720,000 and 1.15 million, among the trees 540,000 and 1.1 million. That's past what the headset was timed at:
-  time it there. If it's too slow, 34 leaves a branch in place of 55, 27 in a tuft in place of 34 and smaller trees in
-  the tufts take off a quarter to a third.
+  the lace 720,000 and 1.15 million, among the trees 540,000 and 1.1 million. The game itself drew
+  1.88 million at most.
+- Timed in the headset with the two new trees, 24 December, held still: 72 fps in five views of eight, but 58 between
+  two of the monkey puzzle's cones (17.3 ms a frame) and 42 in the dragon tree's crown (23.6 ms, with fewer
+  triangles). The crown has twice as many leaves and twigs of a pixel or three in the view as the rest (63,000), and a
+  corner of each was worked out by a shader of some 1,750 steps, made for a trunk right beside the eye. Since then
+  what's small beside how far off it is has a short one (`copies_twig.gdshader`, `copies_leaf.gdshader`: 200 to 400
+  steps, by the stand-in for the headset's GPU: [docs/quest.md](docs/quest.md)), its fog is worked out at its corners,
+  and the nearest are drawn first, the ground last (in the crown 1.0 layers a pixel in place of 1.9). The picture's
+  the same. To time in the headset beside the old one. If it's still too slow: a ball at a cone's end is drawn whole
+  though half of it is in the cone (a third of the triangles), and then fewer leaves, 34 a branch in place of 55, 27
+  in a tuft in place of 34 and smaller trees in the tufts (a quarter to a third; that changes the look).
 - Nothing in a tree moves or changes shape as the drone comes nearer, only new twigs come in: flown at made-up trees
   step by step, everything drawn before is still there, where it was.
 - The two old maps, Cantor Cubes and Sierpinski, are on it too (`copies/cells.rs`, `copies_cells.gdshaderinc`;

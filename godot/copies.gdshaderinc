@@ -28,6 +28,8 @@ const float UNDER = 0.3;
 const vec2 ROUNDED = vec2(1.2, 2.4);
 // A solid is looked for in the view before its corners are worked out if its radius is under so many times its distance
 const float WIDE = 100.0;
+// What's this near the sun, as the cosine of how far from it, is in its glow's narrow middle
+const float BY_SUN = 0.95;
 // How many radians across what's drawn is at the least, and how far the view goes
 uniform float thin = 0.001;
 uniform float reach = 50000.0;
@@ -134,7 +136,7 @@ bool past_the_view(vec3 from, vec3 to, vec2 radii, mat4 projection) {
 }
 
 vec3 linear(float packed) {
-	uint bits = uint(packed + 0.5);
+	uint bits = uint(packed);
 	vec3 c = vec3(float(bits >> 16u), float((bits >> 8u) & 255u), float(bits & 255u)) / 255.0;
 	return mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, lessThanEqual(c, vec3(0.04045)));
 }
@@ -372,6 +374,10 @@ Corner er_corner(vec3 corner, mat4 told, vec4 more, mat4 view, mat4 inv_view, ma
 	made.at = mat3(view) * (drawn_unit * made.at) + eye_offset;
 	made.color = linear(more.y);
 	return made;
+}
+
+bool er_by_sun(vec3 from_eye) {
+	return dot(from_eye, er_sun_direction) > BY_SUN * length(from_eye) * length(er_sun_direction);
 }
 
 vec3 er_shown(vec3 at) {

@@ -198,7 +198,8 @@ keeps. It has none of the math of its own.
   `air.gdshaderinc`, `earth_sky.gdshader` and `stars.gdshaderinc` (the Earth), `air_shape.gdshaderinc` and
   `shape_sky.gdshader` (the Earth on another shape), `sky.gdshader`, `sphere*.gdshader*` (sphere maps),
   `march_*.gdshader*` (the solid fractals: a ray a pixel), `copies*.gdshader*` (trees: each solid's corners worked out
-  from its 16 numbers; branches, disks, and what the eye may be inside of each have a material; `copies_cube`,
+  from its 16 numbers; branches, disks, and what the eye may be inside of each have a material, and what's small beside
+  how far off it is, nearly all of a tree, two short ones, `copies_twig` and `copies_leaf`; `copies_cube`,
   `copies_tetra` and `copies_cells`: the Cantor cubes and the Sierpinski tetrahedron, a few triangles to find a piece
   and each pixel's ray followed on inside).
 - `lines.gd`: Blender's outlines and cavity on the screen's picture, a compute shader on the camera's compositor.
