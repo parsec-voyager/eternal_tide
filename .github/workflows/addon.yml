@@ -14,15 +14,13 @@ on:
   push:
     branches: [main]
     paths: ["blender/**", ".github/workflows/addon.yml", "!**.md"]
-  # (a draft runs nothing: AGENTS.md, "Git")
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths: ["blender/**", ".github/workflows/addon.yml", "!**.md"]
+  # (by checks.yml, for a pull request that changes one of these)
+  workflow_call:
   workflow_dispatch:
 
 # (as wheels.yml's: a pull request's new push takes the place of its run, main's runs are let finish)
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: add-on-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 defaults:
@@ -31,7 +29,6 @@ defaults:
 
 jobs:
   check:
-    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     env:
       BLENDER_VERSION: 5.2.2

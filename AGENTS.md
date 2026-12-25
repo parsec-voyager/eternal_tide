@@ -156,10 +156,22 @@ engine useful for other kinds of flight too.
     branch as often as you like: without a pull request nothing runs.
   - Work goes on after all? Make it a draft: a draft's pushes run nothing, and marking it ready runs the checks (`gh api
     -X POST repos/<owner>/<repo>/pulls/<n>/ccr/convert_to_draft` in a cloud session, and `ready_for_review`).
+  - Its checks are one run (`checks.yml`), those its change needs, and the last of them, "all checks", passes only when
+    every other has: that's the one to wait for. A pull request older than that rule has none until its next push.
   - Its checks green, it waits for its group: everything else is run once for three to five finished pull requests joined
     (`tools/group.sh start <numbers>`; docs/testing.md, "Finished changes in groups"), and each is then merged by itself.
   - One push for all of a round's mends. Main is merged into a branch for a conflict, or when it changed what the branch
     builds on, not to be up to date.
+- **What the builds are made with stays at one version** until someone raises it. A workflow names another author's
+  action by its commit, the version behind it as a comment (`owner/action@<40 digits> # v1.2.3`), never by a tag or a
+  branch: those can be moved, and what they'd run makes the files people install. `dtolnay/rust-toolchain`'s is a commit
+  of its `master` (its other branches' are thrown away in time), with `toolchain: stable`. maturin's version stands in
+  `wheels.yml` and `mac.yml`.
+- Dependabot opens at most two pull requests a month (`.github/dependabot.yml`), neither of which merges by itself:
+  - The crates in `Cargo.lock`. Its checks fail until `tools/third_party.py` has made `THIRD_PARTY.txt` again there. A
+    crate can change a result's last digits: the Mac's tests too before it merges (`mac.yml`, `what=all`).
+  - The workflows' actions. Before it merges, `mac_builds.yml` and `wheels.yml` by hand on its branch: a pull request
+    doesn't start the first, nor the second's builds as they ship.
 - Never register the Mac as a self-hosted runner (the repo is public). The repo sets its own commit identity; don't set
   a global one. Ask before changing a repo's visibility or deleting anything on GitHub.
 - A regression found: bisect with targeted runs, not full suites.
