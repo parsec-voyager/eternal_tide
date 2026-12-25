@@ -1,0 +1,133 @@
+#!/bin/zsh
+# regress_verdicts.sh [<folder>]: whether the runners of the game's tests tell a pass from what isn't one: regress.sh,
+# regress_ci.sh, godot_test.sh and soak.sh, tried in half a minute on a made-up Godot, on Linux or a Mac. It
+# passes, fails, crashes before its verdict and after it, says nothing, or hangs, by the test's name, and each has to
+# come out as what it is. (A flight that crashed right after its PASS was a pass, a name spelt wrong was dropped without
+# a word, and a soak that fell in its first minute passed too, on the log of the one before: 25 December 2026.)
+# A copy of the tools in a folder of its own, with a list of tests of its own. Exits with 1 if one comes out wrong.
+# regress_ci.sh runs it before the game's tests, on GitHub.
+set -u
+setopt null_glob
+here=${0:A:h}
+out=${1:-$(mktemp -d)}
+mkdir -p $out
+out=${out:A}
+rm -rf $out/repo $out/runs $out/home
+mkdir -p $out/repo/godot/tests $out/runs $out/home
+cp -R $here $out/repo/tools
+tools=$out/repo/tools
+mac=
+[[ $OSTYPE == darwin* ]] && mac=1
+# The flight's logs are looked for where a Mac's Godot leaves them, on either
+flights="$out/home/Library/Application Support/Godot/app_userdata/Eternal Tide Drone Sim/flights"
+mkdir -p $flights
+
+# ----- the made-up Godot: what it does goes by the test's name, or by $ER_DOES (a variable open hands on) -----
+app=$out/Godot.app
+mkdir -p $app/Contents/MacOS
+cat > $app/Contents/Info.plist <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict><key>CFBundleExecutable</key><string>Godot</string>
+<key>CFBundleIdentifier</key><string>org.eternaltide.madeup</string><key>CFBundlePackageType</key><string>APPL</string></dict></plist>
+PLIST
+cat > $app/Contents/MacOS/Godot <<'GODOT'
+#!/bin/zsh
+does=${ER_DOES:-}
+for word in "$@"; do
+  [[ $word == (--test=|)res://tests/*.gd ]] && [[ -z $does ]] && does=${${word##*/}%.gd}
+done
+closes() { print "ErTest: closed"; exit $1 }
+falls() { zmodload zsh/zselect; kill -SEGV $$; zselect -t 500 }
+round() { print "YOYO round $1: down to n 16 of 16 and back, the longest frame so far 20 ms, 0 over 50 ms" }
+flies() { print '{"s": '$1'}' >> "$ER_FLIGHTS/a_map.jsonl" }
+case $does in
+  passes*) print "MADE UP PASS"; closes 0 ;;
+  fails) print "MADE UP FAIL: a thing isn't so"; closes 1 ;;
+  falls_after) print "MADE UP PASS"; falls ;;
+  falls_before) print "MADE UP begun"; falls ;;
+  says_nothing) print "MADE UP begun"; closes 0 ;;
+  hangs_after) print "MADE UP PASS"; sleep 15 ;;
+  hangs) print "MADE UP begun"; print -u2 "ERROR: the thing it hangs on"; sleep 15 ;;
+  has_errors) print "MADE UP PASS"; print -u2 "ERROR: a thing of Godot's"; closes 0 ;;
+  soaks) round 1; flies 59; round 2; print "YOYO PASS: 0 long frames after the first round, the longest of the flight 20 ms"; closes 0 ;;
+  soak_falls) round 1; flies 20; round 2; falls ;;
+  soak_falls_at_once) falls ;;
+  *) print "no such thing: $does"; closes 1 ;;
+esac
+GODOT
+chmod +x $app/Contents/MacOS/Godot
+export GODOT=$app/Contents/MacOS/Godot GODOT_APP=$app ER_FLIGHTS=$flights
+# (no window's made up for it)
+[[ -n $mac ]] || export DISPLAY=${DISPLAY:-:0}
+
+wrong=0
+# What was said ($2) has each of these in it ($3 on, as they're written); is nothing, with none given
+so() {
+  local what=$1 said=$2 missing=() piece
+  shift 2
+  for piece in "$@"; do [[ $said == *"$piece"* ]] || missing+=("\"$piece\""); done
+  (( $# )) || [[ -z $said ]] || missing=("nothing said")
+  if (( ! $#missing )); then print "ok: $what"; else print -r -- "NOT: $what: no $missing in: $said"; wrong=1; fi
+}
+
+# ----- regress.sh -----
+{
+  for name in passes passes_beside fails falls_after falls_before says_nothing hangs_after hangs has_errors; do
+    print "$name | mac | $( [[ $name == hangs* ]] && print ${${mac:+6}:-1} || print 20) | $( [[ $name == *_beside ]] && print @beside)"
+  done
+  print "script_passes | mac | 20 | @test=passes"
+  print "passes_alone | mac | 20 | @script"
+  print "far_off | quest | 20 |"
+} > $tools/regress_tests.txt
+run() { ER_DOES= HOME=$out/home $tools/regress.sh $out/runs/$1 mac "${@:2}" > /dev/null 2>&1; code=$? }
+line() { grep "^regress $2[ :]" $out/runs/$1/summary.txt }
+run all
+so "a run with fails exits with 1" "exit $code" "exit 1"
+so "a pass is one" "$(line all passes)" "regress passes: PASS, "
+so "and one flown beside others" "$(line all passes_beside)" ": PASS, "
+so "or by another's script" "$(line all script_passes)" ": PASS, "
+so "or a script alone" "$(line all passes_alone)" ": PASS, "
+so "a fail is one, with its words" "$(line all fails)" ": FAIL (MADE UP FAIL: a thing isn't so), "
+so "a crash after the PASS is a FAIL" "$(line all falls_after)" ": FAIL (it said it had passed, and then: a crash"
+so "a crash before one is no verdict, and said" "$(line all falls_before)" ": NO VERDICT (a crash"
+so "nothing said is no verdict" "$(line all says_nothing)" ": NO VERDICT (it ended without one)"
+so "a hang after the PASS is a FAIL" "$(line all hangs_after)" ": FAIL (it said it had passed, and then: still running at its time limit"
+so "a hang is no verdict, with the errors before it" "$(line all hangs)" ": NO VERDICT (still running at its time limit" "s: ERROR: the thing it hangs on)"
+so "Godot's errors are a FAIL" "$(line all has_errors)" "regress has_errors errors: 1 of Godot's in its log FAIL"
+so "the headset's isn't flown here" "$(line all far_off)"
+so "and the run's end is said" "$(line all done)" "regress done: 5 pass, "
+run good passes script_passes
+so "a run where all pass exits with 0" "exit $code" "exit 0"
+run named passes pases far_off
+so "a name spelt wrong is a FAIL" "$(line named pases)" "regress pases: FAIL (no test of that name"
+so "one that's flown elsewhere is said" "$(line named not)" ": far_off"
+so "and the run exits with 1" "exit $code" "exit 1"
+
+# ----- godot_test.sh, regress_ci.sh -----
+$tools/godot_test.sh $out/runs/falls -- --test=res://tests/falls_after.gd > /dev/null 2>&1
+(( $? )) || so "godot_test.sh exits as the flight ended" "exit 0" "a crash's"
+so "godot_test.sh's log says how the flight ended" "$(tail -n 1 $out/runs/falls/log.txt)" "GODOT_TEST ENDED"
+# (without the tries in it, which are these)
+print '#!/bin/zsh\nprint tried' > $tools/regress_verdicts.sh
+ci() { ER_DOES= HOME=$out/home WHERE=mac GITHUB_STEP_SUMMARY=/dev/null $tools/regress_ci.sh $out/runs/$1 "${@:2}" > $out/runs/$1.txt 2>&1; code=$? }
+ci ci_good passes; so "on GitHub a run where all pass is green" "exit $code" "exit 0"
+ci ci_falls passes falls_after; so "a crash after the PASS is red" "exit $code" "exit 1"
+ci ci_misspelt passes pases; so "a name spelt wrong is red" "exit $code" "exit 1"
+cp $tools/regress.sh $tools/regress_whole.sh
+print '#!/bin/zsh\nprint "regress run: now\\nregress passes: PASS, 1 s" > $1/summary.txt' > $tools/regress.sh
+ci ci_cut passes; so "a run cut short is red" "exit $code: $(tail -n 1 $out/runs/ci_cut.txt)" "exit 1: the run was cut short"
+mv $tools/regress_whole.sh $tools/regress.sh
+
+# ----- soak.sh, its report a made-up one: its flight log is a line -----
+print 'print("  held (first quarter\x27s median to the last\x27s): mem 100 to 100 MB")' > $tools/flight_report.py
+soak() { said="$(ER_DOES=$1 HOME=$out/home $tools/soak.sh $out/runs/soak a_map 1 2>&1), exit $?" }
+soak soaks
+so "a soak that flies its minute passes" "$said" "SOAK PASS" "exit 0"
+soak soak_falls
+so "one that crashes after 20 s fails, and says when" "$said" "SOAK FAIL (a crash, after 20 s of its 60)" "exit 1"
+soak soak_falls_at_once
+so "one that crashes at once fails, not judged by the log of the one before" "$said" "NO FLIGHT LOG FAIL (a crash)" "exit 1"
+
+(( wrong )) && print "VERDICTS FAIL: their logs are in $out" || print "VERDICTS PASS"
+exit $wrong

@@ -4,7 +4,8 @@ Facts about particular maps: how they're made, what they're made of, and the les
 Blender in general is in [blender/docs/maps.md](../blender/docs/maps.md); the design rules are in
 [design.md](design.md). The Godot game's maps are exported from Blender into `godot/maps/` (git-ignored); on the Mac
 `fly <map>` flies one. A map exported again while it's flown there is loaded again in place, the drone where it was
-(`godot/reload.gd`; not in the headset, whose maps are packed in the app).
+(`godot/reload.gd`; not in the headset, whose maps are packed in the app). One that can't be opened says so over the
+view, with the reason (`godot/notice.gd`).
 
 ## Scene maps (a Blender scene of objects)
 

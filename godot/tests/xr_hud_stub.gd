@@ -1,9 +1,9 @@
 extends Node
 ## The headset's screen HUD drawn on the desktop from a made-up flight (main.gd --test=res://tests/xr_hud_stub.gd, in a
 ## window; OUT=<folder> in the environment): every thing it can show at once (the ring, crosshairs, gimbals with their
-## values and deadzones, the readouts, the top left's text, a map's credit line), with the sticks at --sticks (four
-## numbers, default 0.3,-0.5,0.8,-0.2), saved as <OUT>/screen_whole.png (to look at, and to hold against another
-## version's). And when it's drawn: once, not again while nothing changes, at once when a stick moves, and for a
+## values and deadzones, the readouts, the top left's text, a map's credit line, what keeps the game from flying), with
+## the sticks at --sticks (four numbers, default 0.3,-0.5,0.8,-0.2), saved as <OUT>/screen_whole.png (to look at, and to
+## hold against another version's). And when it's drawn: once, not again while nothing changes, at once when a stick moves, and for a
 ## changed text alone only after xr_screen.gd's TEXT_EVERY. Then a text as long as the Engine Stats in a dive: laid out a
 ## piece a frame, the last one shown till it's whole, the picture then the same as laid out at once (screen_long.png); and
 ## with its numbers changing every frame, how often a second the picture takes them.
@@ -29,8 +29,14 @@ class StubHud extends Node:
 	var show_fps := false
 
 
+class StubNotice extends Node:
+	func now() -> Array:
+		return ["No radio connected", "Connect it, or press the menu button to fly with something else.", ""]
+
+
 class StubMain extends Node:
 	var map: Node
+	var notice := StubNotice.new()
 	var camera: Node3D
 	var hud: Node
 	var readout: Label

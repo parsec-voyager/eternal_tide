@@ -94,6 +94,10 @@ unsafe impl ExtensionLibrary for EternalReturn {
             frames::let_go_solids();
             threads::wait_for_all();
         }
+        // A test flight's last word (tools/godot_test.sh): a Mac's `open` doesn't say how the app it opened ended
+        if stage == InitStage::Core && std::env::args().any(|a| a.starts_with("--out=")) {
+            println!("ErTest: closed");
+        }
     }
 
     fn on_stage_init(stage: InitStage) {
@@ -449,7 +453,7 @@ impl INode3D for ErSurfaceMap {
         let map = match reloaded::taken_ahead(&path).unwrap_or_else(|| Map::load(&path)) {
             Ok(map) => Arc::new(map),
             Err(error) => {
-                godot_error!("ErSurfaceMap: {error}");
+                drone::refused(&mut self.base_mut(), "ErSurfaceMap", &error);
                 return;
             }
         };
@@ -1010,7 +1014,7 @@ impl ErSurfaceMap {
                     godot_print!("ErSurfaceMap: the smooth chart ready in {:.2} s", began.elapsed().as_secs_f64())
                 }
                 Err(error) => {
-                    godot_error!("ErSurfaceMap: {error}");
+                    drone::refused(&mut self.base_mut(), "ErSurfaceMap", &error);
                     self.map = None;
                 }
             }

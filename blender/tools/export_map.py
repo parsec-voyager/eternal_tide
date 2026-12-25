@@ -72,7 +72,9 @@ def fractal_of(obj, fractal, endless):
         raise SystemExit(f"{obj.name}: its level objects draw nothing (no geometry nodes)")
     closed, middle = input_value(modifier, "Closed"), input_value(modifier, "Middle")
     camera_obj = export_common.start_camera()
-    camera = obj.matrix_world.inverted() @ camera_obj.matrix_world.translation if camera_obj is not None else None
+    if camera_obj is None:
+        raise SystemExit(f"{obj.name}: no camera in the scene, so no place to start from")
+    camera = obj.matrix_world.inverted() @ camera_obj.matrix_world.translation
     # The map selected (it's what's flown): its scaling config applied first, as the add-on does on a click
     export_common.apply_scaling_config(obj)
     return {
@@ -90,7 +92,7 @@ def fractal_of(obj, fractal, endless):
         "shapes": {"closed": shape_mesh(closed), "middle": shape_mesh(middle)},
         "reach": float(input_value(modifier, "Reach")),
         "accent": float(input_value(modifier, "Accent")),
-        "camera": None if camera is None else floats(camera),
+        "camera": floats(camera),
         "sky": export_common.sky(obj.matrix_world),
         "config": export_common.config_json(obj.get("scaling_config")),
         "configs": export_common.configs(obj.matrix_world),
@@ -123,6 +125,7 @@ def copies_of(home):
         "scene": export_common.scene_settings(),
         "rig": export_common.rig(home.matrix_world),
     }
+    copies_design.check(home.name, data)
     control = data["scene"].get("control_settings", {})
     if rules["endless"] and control.get("auto_scale_max_at_start"):
         print(f"EXPORT {home.name}: endless, and Max Distance From the Start is on: the drone grows no bigger than it "
