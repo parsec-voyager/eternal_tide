@@ -131,7 +131,8 @@ pub fn build(
     // face across the torus, for a build that draws the few tiles round the drone. Trimmed, it's built in 50 ms.)
     let exact = here.levels >= FLOAT_N && matches!(m.chart, Chart::Smooth(_));
     if level.window > m.overbuilt * keep && (level.tiles.len() > TRIM_MIN || exact) {
-        let seen = if here.levels >= FLOAT_N { Some(centers_for(m, &world, below, ask.foot, keep)?) } else { None };
+        let seen =
+            if here.levels >= FLOAT_N { Some(centers_for(m, here, &world, below, ask.foot, keep)?) } else { None };
         let none = BTreeMap::new();
         level.keep_near(
             rule,

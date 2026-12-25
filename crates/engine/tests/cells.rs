@@ -1,13 +1,17 @@
 //! A cells map's cells near a point ([`eternal_return_engine::cells`]) on a flat unit cube, against every cell of every
 //! face looked at one by one: the walk finds exactly the cells whose middle is within their radius of the window, in
 //! the middle of a face and by an edge (where it goes on into the face across it). (On real maps it's held against the
-//! add-on's own walk on recorded builds: its tools/checks/cells.py.) And on two cubes apart, a mesh of two parts.
+//! add-on's own walk on recorded builds: its tools/checks/cells.py.) And on two cubes apart, and two that
+//! cross, meshes of two parts.
 
 use dashu::integer::IBig;
-use eternal_return_engine::below::{Search, World, other_parts};
+use dashu::rational::RBig;
+use eternal_return_engine::below::{Search, World, below, elsewhere, other_parts};
 use eternal_return_engine::cells::{Ask, SQUARE, cells};
 use eternal_return_engine::chart::{Bilinear, Chart, V3};
+use eternal_return_engine::ground::grounds;
 use eternal_return_engine::mesh::Mesh;
+use eternal_return_engine::numbers::float_rational;
 
 fn cube() -> (Vec<V3>, Vec<Vec<usize>>) {
     let positions = (0..8).map(|v| [(v & 1) as f64, ((v >> 1) & 1) as f64, ((v >> 2) & 1) as f64]).collect();
@@ -164,4 +168,72 @@ fn a_mesh_of_two_parts_has_its_cells_on_both() {
     let wanted = brute_force(&positions, &faces, 8, 1024.0, anchor, center, window);
     assert!(wanted.iter().any(|c| c.0 >= 6));
     assert_eq!(got, wanted);
+}
+
+/// Where two parts of a mesh cross, a deep level's cells are on both: the other part's point nearest the drone is found
+/// exactly however deep the world, a level drawn with no build has its lattice there, and a build its cells. Nothing past
+/// 2^40 cells across a face was looked for on another part, and the patches were on the drone's alone (25 December 2026)
+#[test]
+fn where_two_parts_cross_both_have_cells_however_deep() {
+    // The unit cube and another a third of the way along x and y and half a side up: its side x = `across` goes through the
+    // first one's top
+    let across = 1.0 / 3.0;
+    let (mut positions, mut faces) = cube();
+    positions.extend(cube().0.iter().map(|p| [p[0] + across, p[1] + 0.25, p[2] + 0.5]));
+    faces.extend(cube().1.iter().map(|f| f.iter().map(|v| v + 8).collect::<Vec<_>>()));
+    let chart = Bilinear::new(&positions, &faces).unwrap();
+    let mesh = Mesh::new(faces.clone(), vec![1.0; 12], vec![1.0; 12], vec![0.0; 12]).unwrap();
+    let flat = Chart::Flat(&chart);
+    let middle =
+        faces.iter().map(|f| [0, 1, 2].map(|k| f.iter().map(|&v| positions[v][k]).sum::<f64>() / 4.0)).collect();
+    let search = Search { middle, radius: vec![0.5f64.sqrt(); 12], order: 0, patches: None };
+    // The first cube's top, and the second one's side
+    let on = |f: usize, k: usize, x: f64| faces[f].iter().all(|&v| positions[v][k] == x);
+    let top = (0..6).find(|&f| on(f, 2, 1.0)).unwrap();
+    let side = (6..12).find(|&f| on(f, 0, across)).unwrap();
+    let [corner, along_u, along_v] = [0, 1, 3].map(|c| positions[faces[top][c]]);
+    for halvings in [6, 20, 39, 60, 90, 200, 1100] {
+        // The world's anchor on the top within a cell of the side (a third of the way, in whole cells)
+        let n = IBig::ONE << halvings;
+        let place = [across, 0.5].map(|x| float_rational(x).unwrap() * RBig::from(n.clone()));
+        let way = |to: V3| {
+            let axis = (0..2).find(|&k| to[k] != corner[k]).unwrap();
+            let x = if to[axis] > corner[axis] { place[axis].clone() } else { RBig::from(n.clone()) - &place[axis] };
+            x.floor()
+        };
+        let world = World::new(n.clone(), 1.0, top, way(along_u), way(along_v));
+        let anchor = world.offset(&flat, side, &IBig::ZERO, &IBig::ZERO).unwrap();
+        let off = anchor[0].abs();
+        assert!(off <= 1.0 && anchor[0].is_finite(), "{halvings} halvings: the side is {off} cells from the anchor");
+        // A drone 3 cells over the top, 5 from the side
+        let p = [anchor[0] - 5.0, 0.0, 3.0];
+        let under = below(&mesh, &flat, &search, &world, p, None).unwrap();
+        assert_eq!(under.face, top);
+        let foot = under.foot;
+        let there = |reach: f64| elsewhere(&mesh, &flat, &search, &world, foot, reach, top).unwrap();
+        assert!(there(4.0).is_empty(), "{halvings} halvings: 5 cells off, within 4");
+        let found = there(8.0);
+        assert_eq!(found.len(), 1, "{halvings} halvings");
+        let at = &found[0].at;
+        assert_eq!(at.face, side);
+        assert!((found[0].off - 5.0).abs() < 1e-6, "{halvings} halvings: {} off for 5", found[0].off);
+        let apart = [0, 1, 2].map(|k| at.foot[k] - [anchor[0], foot[1], foot[2]][k]);
+        assert!(apart.iter().all(|x| x.abs() < 1e-6), "{halvings} halvings: {apart:?} from the point nearest");
+        // The levels' lattices on the side: each one's point nearest there on its plane, and a lattice point of it
+        let levels = halvings as i64;
+        let grounds = grounds(&mesh, &flat, &world, levels, 2, at, 100.0).unwrap();
+        assert_eq!(grounds[0].face, side);
+        for d in (levels - 5).max(0)..=levels + 3 {
+            let lattice = grounds[0].level(d);
+            assert!((lattice.origin[0] - anchor[0]).abs() < 1e-6, "{halvings} halvings, level {d}: {lattice:?}");
+            assert!(lattice.foot.iter().all(|x| x.abs() <= 0.5 + 1e-9));
+        }
+        // ... and a build's cells start there
+        let m = IBig::ONE << (halvings - 1);
+        let starts = other_parts(&mesh, &flat, &search, &world, foot, 8.0, top, &m).unwrap();
+        assert_eq!(starts.len(), 1, "{halvings} halvings");
+        let (f, i, j) = &starts[0];
+        let start = world.offset_at(&flat, *f, i, j, &m).unwrap();
+        assert!(*f == side && [0, 1, 2].iter().all(|&k| (start[k] - at.foot[k]).abs() <= 1.0 + 1e-6), "{start:?}");
+    }
 }
