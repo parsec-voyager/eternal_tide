@@ -94,7 +94,8 @@ func stalled() -> void:
 	while at + 4 <= read.size() and at + 4 + read.decode_u32(at) <= read.size():
 		states.append(read.slice(at + 4, at + 4 + read.decode_u32(at)).get_string_from_utf8())
 		at += 4 + read.decode_u32(at)
-	check(at == read.size() and states.size() > 100, "it reads %d whole states, %.1f MB, with nothing left over" % [states.size(), read.size() / 1e6])
+	# (as many as the system keeps between the two: some 70 on Windows)
+	check(at == read.size() and states.size() > 10 and states.size() < STATES, "it reads %d whole states of those %d, %.1f MB, with nothing left over" % [states.size(), STATES, read.size() / 1e6])
 	var last := 0
 	var whole := true
 	for text in states:
