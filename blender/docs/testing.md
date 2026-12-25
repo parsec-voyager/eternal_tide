@@ -64,6 +64,8 @@ bug counts as fixed, the test gaps) are in [the game's](../../docs/testing.md); 
 - **Drivers, or anything a build or edit script writes into maps' drivers:** `tools/checks/drivers_valid.py` on the
   maps, with the add-on and with `--factory-startup` (a driver that errors once is switched off for the session).
 - **How Tile Selected Object lays a shape out (layout.py):** `tools/checks/tile_shapes.py` (about 20 s).
+- **What an exported Earth map holds:** `tools/checks/earth_key.py` (a few seconds, asks nobody for tiles; in the CI
+  too).
 - A Blender-only look or feel issue may wait until the user flies Blender; when one turns up, it's a test gap like
   any other.
 
@@ -268,3 +270,5 @@ What the Blender harness missed, and the plug (one line each, from October to De
   `tools/checks/recorded_flight.py`.
 - 12-25 `target_moves` measured the drone against where its object had been a frame before, as the core does: the object
   was drawn over the drone in every frame of its move -> `tools/checks/moved_over.py`, against the frame as it's drawn.
+- 12-25 Earth maps were only ever exported with Google's tiles, whose key is kept apart: a tileset's address with a key
+  in it went into the map's file whole (found by a code review) -> `tools/checks/earth_key.py`.
