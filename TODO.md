@@ -1306,24 +1306,6 @@ gamepad's 100 newtons made it reachable); the Earth's told-past step by `deselec
 Last checked: 2026-12-21, 383010a: the Mac's regress `fast_approach` and `deselect_through` PASS (46 of 46, at 6d8f79e
 too); left as above (the add-on's Earth flown with streamed tiles).
 
-### [ ] A smooth map's floor and point below are slow by an open edge, and by a side between quads and triangles
-
-No piece there is ever regular, so each place is walked to down its own tree. Told by a test, 30 and 40 halvings down (a
-cloud machine, one thread): a first floor over an open edge of quads takes 5 to 6 s, over their corner 4 to 11 s, over a
-side between a quad and a triangle 20 to 23 s, over an open edge's corner of five triangles 8 to 11 s (42 to 126 s
-before a chart's question went on from what it was given, 25 December 2026). In the game, a flight started 28 halvings
-down over the triangles monkey's vertex 47, a corner on one of its open edges, was held at 41 for its levels: some 3 s
-of a builder's time each (cloud, before that too). The point below, a dive straight onto an open edge's corner of five
-triangles or more (that monkey's vertices 47 and 302): 8 to 30 ms a tick on average, up to 350 ms; 1 to 3 ms by its
-other rims, under 0.5 ms everywhere else.
-A way, for open edges: a piece on one whose corners are regular there is a polynomial like any other, with the row of
-points beyond the edge it hasn't (2b - a for quads, b + b' - a for triangles). Given to the trees as leaves
-(`supply.rs`), only the edge's uneven corners would be left without one.
-A rarer slip of the point below, seen only in jumps no flight makes: 33 halvings down by such a corner of five, 1 place
-in 30 has it 6% too far.
-Origin: the first is there since smooth maps with borders are; found mending the stop past 32 halvings, 25 December 2026.
-Last checked: 2026-12-25, in the cloud: the point below on main f3504a7, the floors on main 95f84fe with that change.
-
 ### [ ] A near face the floor's walk comes to only from far off is bare
 
 A floor's level goes from face to face across the sides in its window, and on from the nearest point of each other part

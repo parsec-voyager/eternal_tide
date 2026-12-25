@@ -911,6 +911,16 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   with both guards taken out of the core) -> `fast_at_what_you_see.gd` begins a quarter of a meter off, and
   `fast_approach_surface` flies a surface map. Before a test of a guard is called done, take the guard out and see it
   fail.
+- 12-25 what a floor and the point below cost along a smooth map's borders was held by nothing: no piece there was ever
+  regular, and each place was walked to down a tree of its own, up to a quarter of a second a floor along an open edge,
+  and seconds deep down by a side between quads and triangles -> `a_piece_on_an_open_edge_is_its_polynomial`
+  (crates/engine/tests/subdivide.rs): one is regular, exactly; and
+  `a_side_between_quads_and_triangles_is_told_by_a_few_shapes` (crates/engine/src/supply.rs): its pieces come from
+  their shapes' tables. Counts, not times: a test held to a time fails on a busy machine.
+- 12-25 the point below by an uneven corner of an open edge was only asked for from a few cameras straight along the
+  faces: past 32 halvings, from anywhere else, it was up to 25 times too far (found by random places, from a line in
+  TODO.md that called it rare) -> `over_any_place_by_an_open_edges_corner_the_point_below_is_no_further`
+  (crates/surface/tests/deep_by_borders.rs).
 - 12-25 every test's mesh had its faces wound alike: a face turned inside out, as a mesh modeled by hand can have, was
   up to 5% of its side away from its neighbors on a smooth map (found by a code review) ->
   `turned_faces_leave_the_surface_the_same` (crates/surface/tests/turned_faces.rs) and two more beside it, every fifth
