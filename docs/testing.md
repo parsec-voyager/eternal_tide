@@ -867,7 +867,7 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   review), and no test had a limit on what one tick may cut: 36 cuts at once on the knot, 58 ms of the Mac's frame
   (found by timing the lesson's world) -> the stats count both ("gone for a frame", "cuts so far of ... polygons") and
   `floor_in_dives.gd` holds them. What it cuts is only seen on `knot_smooth` (the maps in git cut a fifth as much), the
-  levels gone on `torus_penrose` too.
+  levels gone on `torus_penrose` too, and on the author's smooth Penrose monkey.
 - 12-25 the tests of `crates/surface` ran only where someone ran them by hand: `cargo nextest run`, GitHub's and the
   Mac's, takes the workspace's `default-members`, and that crate wasn't one -> it is, and `test_every_crates_tests_run`
   (python/tests/test_tools.py) holds every crate with tests to it.

@@ -4,7 +4,8 @@ extends Node
 ## No level goes for a frame: one that's wanted and was drawn, or lay under a bar that holds the view, the tick before is
 ## so in this one (the stats' "gone for a frame"). On a substitution map a level whose cut near the drone was put off for
 ## a tick was drawn by nothing in it, 7 to 10 times in 20 s on the Penrose torus (found by the code review of 25 December
-## 2026).
+## 2026), and on the smooth Penrose monkey one that had to be built once it was too near for tiles was drawn by nothing
+## for its build's time.
 ## And no tick cuts more than MOST polygons of a cells map's levels near the drone (the stats' "cuts so far"): in a dive
 ## the coarsest come to be cut together, each on every face about the foot, and all in one tick they were 8,000 polygons
 ## on the smooth knot, a frame of 58 ms on the user's Mac (25 December 2026; the maps in git cut no more than half that).

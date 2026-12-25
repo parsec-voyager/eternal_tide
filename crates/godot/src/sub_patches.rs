@@ -468,6 +468,8 @@ pub struct SubPatches {
     row_count: usize,
     rows_texture: Option<Gd<ImageTexture>>,
     near: BTreeMap<(i64, i64), NearCut>,
+    /// The levels the last tick would have cut near and found too bent for it: built
+    bent: BTreeSet<i64>,
     shader_code: String,
     /// The supertiles' shaders: their faces not cut at their sides', and those cut (unclipped(): no fragment thrown away)
     shaders: [Option<Gd<Shader>>; 2],
@@ -980,6 +982,11 @@ impl SubPatches {
         held.truncate(HELD_SETS);
     }
 
+    /// Whether level d's cuts near the foot have no bar in them
+    pub fn bare(&self, d: i64) -> bool {
+        self.near.range((d, i64::MIN)..=(d, i64::MAX)).all(|(_, cut)| cut.triangles == 0)
+    }
+
     /// Whether every mesh asked is made, and no cut waits for the rest of its level's
     pub fn settled(&self) -> bool {
         self.meshes.settled() && !self.near.values().any(|cut| cut.waiting)
@@ -1044,6 +1051,7 @@ impl SubPatches {
         let mut out = Drawn::default();
         self.sight_last = (sight, height);
         self.plan.clear();
+        let bent = std::mem::take(&mut self.bent);
         for near in self.near.values_mut() {
             near.used = false;
         }
@@ -1241,7 +1249,11 @@ impl SubPatches {
                 self.plan.insert(d, radius);
                 out.supers.push(d);
                 let _ = tight;
-                if stray <= SPARE * allowed && sag <= SPARE * sag_allowed {
+                // (built as well where the next coarser one was too bent to be cut near: this one comes to be cut near
+                // within a loop, however flat its tiles lie till then, and is likely as bent. Its build asked for only
+                // as it was ruled so, it was drawn by nothing till that was there: one level of the smooth Penrose
+                // monkey's first two seconds of a dive, 7,000 bars, 25 December 2026)
+                if stray <= SPARE * allowed && sag <= SPARE * sag_allowed && !bent.contains(&(d - 1)) {
                     out.unbuilt.insert(d);
                 }
                 continue;
@@ -1381,6 +1393,7 @@ impl SubPatches {
                 }
             }
             if stray > limit {
+                self.bent.insert(d);
                 if out.why.is_empty() {
                     out.why = format!(" ({d}: bent {stray:.2e} of {allowed:.2e} cut near)");
                 }
