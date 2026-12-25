@@ -31,10 +31,52 @@ import export_common  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PACKAGE = "eternal_return"
+# Auto scale's Max Distance, in the scene's settings and in a scaling config's "auto_scale_config"
+MAX_DISTANCE = "auto_scale_max_distance"
 
 
 def floats(a):
     return [float(x) for x in np.asarray(a, dtype=np.float64).ravel()]
+
+
+def size_of(obj):
+    """How big a map is in the scene: the scene's units that one of its own is, its object's scale. SystemExit for one
+    that's stretched or mirrored: a map file has the map as it is in its own axes, at one size"""
+    size, mirrored = copies_design.size_of(np.array(obj.matrix_world, dtype=np.float64)[:3, :3])
+    if size is None or mirrored:
+        what = "mirrored" if size else "stretched or skewed"
+        raise SystemExit(f"{obj.name}: not exported: it's {what} by its Scale, which a map in the game can't be. Give "
+                         "it one Scale over 0 for all three axes. (To stretch or mirror a tiled map, do that to the "
+                         "object it's made from, and tile it after)")
+    # (a turned object's axes are off by a float32's last digit: one that isn't scaled is 1)
+    return float(f"{size:.6g}")
+
+
+def flown_from(obj, camera):
+    """What the host flies any map with: the drone's camera where it starts (map units), the sky, the scaling configs in
+    flight (the map's own, applied again when a click selects it, and the scene's default), the scene's settings with
+    the map selected (it's what's flown: its scaling config applied first, as the add-on does on a click) and the rig.
+    The host has the map in its own units, so what's in the scene's is written in the map's: how big the drone is, the
+    meters a unit is and auto scale's Max Distance. (Its loops are a map's own, not the scale's limits, and it isn't
+    wrapped.) Until 25 December 2026 a map scaled by 2 after it was tiled was flown by a drone twice too big for it."""
+    size = size_of(obj)
+    export_common.apply_scaling_config(obj)
+    out = {
+        "camera": None if camera is None else floats(camera),
+        "sky": export_common.sky(obj.matrix_world),
+        "config": export_common.config_json(obj.get("scaling_config")),
+        "configs": export_common.configs(obj.matrix_world),
+        "scene": export_common.scene_settings(),
+        "rig": export_common.rig(obj.matrix_world),
+    }
+    out["rig"]["drone_scale"] /= size
+    out["scene"]["unit_scale"] *= size
+    configs = [config.get("auto_scale_config") for config in (out["config"], out["configs"]["default"]) if config]
+    for settings in [out["scene"]["control_settings"], *configs]:
+        distance = settings.get(MAX_DISTANCE) if isinstance(settings, dict) else None
+        if isinstance(distance, (int, float)):
+            settings[MAX_DISTANCE] = distance / size
+    return out
 
 
 def input_value(modifier, name):
@@ -75,8 +117,6 @@ def fractal_of(obj, fractal, endless):
     if camera_obj is None:
         raise SystemExit(f"{obj.name}: no camera in the scene, so no place to start from")
     camera = obj.matrix_world.inverted() @ camera_obj.matrix_world.translation
-    # The map selected (it's what's flown): its scaling config applied first, as the add-on does on a click
-    export_common.apply_scaling_config(obj)
     return {
         "format": 1,
         "kind": "fractal",
@@ -92,12 +132,7 @@ def fractal_of(obj, fractal, endless):
         "shapes": {"closed": shape_mesh(closed), "middle": shape_mesh(middle)},
         "reach": float(input_value(modifier, "Reach")),
         "accent": float(input_value(modifier, "Accent")),
-        "camera": floats(camera),
-        "sky": export_common.sky(obj.matrix_world),
-        "config": export_common.config_json(obj.get("scaling_config")),
-        "configs": export_common.configs(obj.matrix_world),
-        "scene": export_common.scene_settings(),
-        "rig": export_common.rig(obj.matrix_world),
+        **flown_from(obj, camera),
     }
 
 
@@ -108,8 +143,6 @@ def copies_of(home):
     if camera_obj is None:
         raise SystemExit(f"{home.name}: no camera in the scene, so no place to start from")
     rules = copies_design.rules_of(home)
-    # The map selected (it's what's flown): its scaling config applied first, as the add-on does on a click
-    export_common.apply_scaling_config(home)
     data = {
         "format": 1,
         "kind": "copies",
@@ -118,12 +151,7 @@ def copies_of(home):
         # The map's origin is the home piece's, and its unit the piece's
         "center": ["0", "0", "0"],
         "unit": 1.0,
-        "camera": floats(home.matrix_world.inverted() @ camera_obj.matrix_world.translation),
-        "sky": export_common.sky(home.matrix_world),
-        "config": export_common.config_json(home.get("scaling_config")),
-        "configs": export_common.configs(home.matrix_world),
-        "scene": export_common.scene_settings(),
-        "rig": export_common.rig(home.matrix_world),
+        **flown_from(home, home.matrix_world.inverted() @ camera_obj.matrix_world.translation),
     }
     copies_design.check(home.name, data)
     control = data["scene"].get("control_settings", {})
@@ -188,21 +216,13 @@ def main():
     floor_color, outline_color, share, palette, paints = ss.colors_of(obj)
     camera_obj = export_common.start_camera()
     camera = surface.map_point(obj, camera_obj.matrix_world.translation) if camera_obj is not None else None
-    # The map selected (it's what's flown): its scaling config applied first, as the add-on does on a click
-    export_common.apply_scaling_config(obj)
     data = {
         **given,
         "name": name,
-        "sky": export_common.sky(obj.matrix_world),
-        # Scaling configs in flight: the map's own (applied again when a click selects it) and the scene's default
-        "config": export_common.config_json(obj.get("scaling_config")),
-        "configs": export_common.configs(obj.matrix_world),
         "colors": {"floor": floats(floor_color), "outline": floats(outline_color), "share": float(share),
                    "palette": [floats(c) for c in palette],
                    "paints": None if paints is None else [None if p is None else [floats(c) for c in p] for p in paints]},
-        "camera": None if camera is None else floats(camera),
-        "scene": export_common.scene_settings(),
-        "rig": export_common.rig(obj.matrix_world),
+        **flown_from(obj, camera),
     }
     with open(out, "w") as f:
         json.dump(data, f)
