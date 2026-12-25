@@ -748,3 +748,8 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   the ground, seen through the part that's cut -> `ground_near_edge.gd` (where the surface ends, against where the view
   begins), and `a_smooth_maps_own_surface_about_the_camera_however_deep` (cold_chart.rs) out to a thousand times the
   usual reach, over no corner of a cell: the corners are on the surface however coarse the cells are.
+- 12-25 the bulb's told distance was held to be no nearer than a step, never to be no further than a drone sized by it
+  can use: halfway between two walls it was told thousands of times too far, and the drone stood still for good, 5 of 8
+  dives between 50 and 117 decades down -> `a_drone_between_two_walls_can_move` (crates/engine/tests/march.rs). To see
+  it flown, a dive has to go past 1e50 and look about when it gets no further: one that only goes the way it's told is
+  caught between the estimate's own waves.
