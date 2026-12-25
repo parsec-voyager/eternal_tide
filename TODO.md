@@ -1563,6 +1563,14 @@ is some 4 ms of the headset's GPU and a draw call 3 to 4 microseconds.
   indices 0.1 ms on the mean and half a ms in those few, for the 0.6 to 0.8 ms of its GPU (the draw calls') and 0.2 to
   0.3 of its processor saved in every frame. **To do:** a dive and a turn timed in the headset, with `--frames-grid=3`
   for the before; then the grid itself can go (`instances()`, `Bins`, the switch).
+- Built 25 December, in the cloud: a beam cut in two is 20 triangles for 28 (each side cut as the quad it is, not as
+  its two triangles: the same planes), and one whose bend shows nowhere the drone may come, half a pixel of a
+  headset's eye, is drawn uncut, 12 (`STRAIGHT` in `frames/layout.rs`): deep down every level's. In the view on
+  `knot_smooth`, 12 halvings of the drone's height down, 144,000 triangles of frames for 217,000, on `monkey_smooth`
+  about as much less; the pictures differ in 0.05% of their pixels or less, as two runs of one build do. And a level's
+  MultiMesh holds a quarter more than it's sent, not twice what's written, so a send is a third of the data: 40 to 50
+  kB a frame for 100 with the view turning 100 degrees a second, and the pieces are held against the view in 2.4 ns
+  each for 10. **To do:** timed in the headset, with the next item.
 - Designed, not built: far beams from a mesh without the sides that can't face the eye, the instance mirrored so the
   eye is always on the drawn side. Some 0.4 to 0.6 ms more, and only 50 to 60% of the beams qualify; less once the GPU
   drops the faces turned away.
@@ -1573,12 +1581,29 @@ Last checked: 2026-12-25, on b07295b, in the cloud (software drawing: counts and
 
 ### [ ] View Reach on by default; the icosahedron Sierpinski sphere at 72
 
-View Reach on by default once it fits (the user's call, 21 December: this item's work first), the icosahedron
-Sierpinski sphere from 67 to 72 frames a second (and with it Detail's way back toward 100%). Its slow ticks on a
-smooth map are gone on the Mac (19 December, `tests/dive_cost.gd` on `monkey_smooth`, the autopilot's dive at
-1280x720: 85 frames a second with it and without, no tick over 20 ms, the worst 4.6; 22 a second and 24 to 67 such
-ticks a dive on 10 December, before the frames' budget and the uploads' staging). In the headset its cost isn't
-measured; the default is the user's call.
+View Reach is to be on by default (the user's call, 21 December, and 25 December: "do 2"), once every map holds 72
+frames a second in the headset with it.
+- Built, the switch still off: with it on, what's built ahead has a ceiling of its own (`--pieces-ahead`: 30,000 pieces
+  in the headset, 80,000 on the screen). Under the one ceiling of 11,800, a headset's levels reached no further with
+  the switch on than off (the smooth knot's 9.4 cells for 9.0), and each was first built out to 4 cells for 9. Now the
+  frames round the drone are those without it and the levels go on 1.6 to 2.1 times as far (`tests/view_reach.gd`).
+- In the cloud at the headset's settings, 30,000: the frames' triangles in the view are 166,000 to 282,000 for 81,000
+  to 144,000 with it off (217,000 before the beams were made cheaper, the item above), some 0.3 to 0.6 ms of the
+  headset's GPU; turning the view costs the processor and sends what it did with it off before; the draw calls are
+  the same but for some ten.
+- Dives (16 heights a second, the builders 4.5 times slower): a level is built out ahead only while the builder has
+  the time for it beside the levels coming, one at a time, and the frames are behind no longer than with it off (the
+  smooth monkey 0.7 and 0.9 s of 15 for 1.0 to 1.3, the Penrose monkey 3.2 and 3.3 for 3.9 to 4.8).
+- The icosahedron Sierpinski sphere (62 to 67 frames a second in the user's flight of 18 December): at the same moment
+  of that flight 115,000 triangles in 43 draw calls for the 1.1 million in 374 it had then (the arches gone, what's
+  outside the view left out, a level's pieces in one chunk, the beams above), some 4 ms of the headset's GPU of the 13
+  it took. View Reach is for the surface maps: a sphere's levels are as they were.
+
+**To do:** in the headset, each map held, turned over and dived with it off and on at 30,000, 45,000 and 60,000, and
+that sphere's dive (`/mnt/project-files/view-reach/README.md`); on the Mac the same on the screen at 80,000. Then the
+default in `ui_layout.json`, and Detail's way back toward 100%. A map that can't hold 72 goes to the user first.
+Origin: the add-on's view reach, in the game since 10 December, off for its cost.
+Last checked: 2026-12-25, in the cloud (software drawing: counts and pictures, no frame rates).
 
 ## 4. The look
 
