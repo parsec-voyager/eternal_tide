@@ -48,6 +48,11 @@ const PARTS_PASSES: usize = 8;
 /// digits hold a thousandth of that)
 const PARTS_NEAR: f64 = 1024.0;
 const PARTS_TOLD: f64 = 1e-12;
+/// On a flat chart, a face beside the point below's is looked at only if the side or the corner they share is within so
+/// many heights of the point: past that the two would have to lie all but on each other for it to be nearer
+const BESIDE: f64 = 1000.0;
+/// ... and taken, in a walk from the last foot, if it's nearer by this share of the height (the surface crate's STICK)
+const DIP: f64 = 0.05;
 /// Gauss-Newton steps of the search for the face below
 const SEARCH_STEPS: usize = 4;
 /// A walk told to start further from the point than this many of the start's face's ball's radii starts from the
@@ -954,35 +959,21 @@ fn walked(
             best = Some(Looked { square, face: f, base, d: found.d, base_offset, place: x, straight });
         }
         let Some(&s) = found.past.first() else { break };
-        // Across the side the face's nearest point is furthest past, if there's a face there not yet looked at, from
-        // the level point of that side nearest where it crosses
+        // Across the side the face's nearest point is furthest past, if there's a face there not yet looked at
         let Some(g) = mesh.across(f, s) else { break };
         if visited[g] {
             break;
         }
-        let k = mesh.sides(f);
-        let d = found.d;
-        let (t_float, t0) = match (k, s) {
-            (4, 0) | (3, 0) => (d[0], ub.clone()),
-            (4, 1) | (3, 1) => (d[1], vb.clone()),
-            (4, 2) => (-d[0], n - &ub),
-            (4, _) => (-d[1], n - &vb),
-            _ => (-d[1], n - &vb),
-        };
-        let mut t = t0 + round_whole(t_float);
-        if t < IBig::ZERO {
-            t = IBig::ZERO;
-        }
-        if &t > n {
-            t = n.clone();
-        }
-        let (i, j) = Mesh::side_point(k, s, &t, n);
-        let key: Key = mesh.key(f, &i, &j, n);
-        let Some((gi, gj)) = mesh.param_in(&key, n, g) else { break };
+        let Some((gi, gj)) = across_from(mesh, n, f, (&ub, &vb), found.d, s, g) else { break };
         f = g;
         ub = gi;
         vb = gj;
         base_offset = world.offset(chart, f, &ub, &vb)?;
+    }
+    if chart.flat()
+        && let Some(at) = best.take()
+    {
+        best = Some(round_about(mesh, chart, world, q, at, visited, from_foot)?);
     }
     // On a chart with the vertex fix:
     // - Past 2^CORNER_BITS cells across a face, a point found from far off (REBASE_CELLS cells, or REBASE_UNITS units:
@@ -1128,6 +1119,83 @@ fn walked(
         _ => distance,
     };
     Ok(Below { face: f, base: (ub, vb), d, base_offset, foot, normal, height })
+}
+
+/// The level's point of a face's side s nearest a point of the face (d steps from its base), in the face across it, g
+fn across_from(
+    mesh: &Mesh,
+    n: &IBig,
+    f: usize,
+    (ub, vb): (&IBig, &IBig),
+    d: [f64; 2],
+    s: usize,
+    g: usize,
+) -> Option<(IBig, IBig)> {
+    let k = mesh.sides(f);
+    let (steps, from) = match (k, s) {
+        (_, 0) => (d[0], ub.clone()),
+        (_, 1) => (d[1], vb.clone()),
+        (4, 2) => (-d[0], n - ub),
+        _ => (-d[1], n - vb),
+    };
+    let t = (from + round_whole(steps)).clamp(IBig::ZERO, n.clone());
+    let (i, j) = Mesh::side_point(k, s, &t, n);
+    mesh.param_in(&mesh.key(f, &i, &j, n), n, g)
+}
+
+/// The nearest point a walk over a flat chart's faces found, or a nearer one of a face beside its own: the walk goes
+/// on only across the side it's furthest past, and ends where the point is straight over a face. By a corner where the
+/// faces fold up and down the next dip was nearer, up to 2.7 times; along an open mesh's rim the foot stayed on a corner
+/// till the drone was as far along as it was out; and a drone over a room's floor never saw its wall, and flew through
+/// it (the whole repo's review and crates/surface's random dives, 25 December 2026). Every face that shares a side or a
+/// corner with the point's is looked at from there, and then those beside a nearer one's.
+///
+/// From the last foot a nearer one is taken only by DIP: right between two dips, or two walls, the foot would go from
+/// one to the other and back tick after tick, and every build round it.
+fn round_about(
+    mesh: &Mesh,
+    chart: &Chart,
+    world: &World,
+    q: V3,
+    mut at: Looked,
+    mut visited: Vec<bool>,
+    from_foot: bool,
+) -> Result<Looked, Stop> {
+    let n = &world.n;
+    let hold = if from_foot { (1.0 - DIP).powi(2) } else { 1.0 };
+    let mut least = hold * at.square;
+    loop {
+        let f = at.face;
+        let sides = (0..mesh.sides(f)).filter_map(|s| {
+            let g = mesh.across(f, s)?;
+            let (i, j) = across_from(mesh, n, f, (&at.base.0, &at.base.1), at.d, s, g)?;
+            Some((g, i, j))
+        });
+        let corners = mesh.face_corners(f).iter().flat_map(|&v| mesh.params(&Key::Vertex(v), n));
+        let mut nearer = None;
+        for (g, i, j) in sides.chain(corners).collect::<Vec<_>>() {
+            if visited[g] {
+                continue;
+            }
+            let base_offset = world.offset(chart, g, &i, &j)?;
+            let r = [0, 1, 2].map(|k| q[k] - base_offset[k]);
+            if !(norm(r) <= BESIDE * at.square.sqrt()) {
+                continue;
+            }
+            visited[g] = true;
+            let found = nearest(chart, g, &i, &j, n, r)?;
+            let square = (0..3).map(|k| (found.place[k] - r[k]).powi(2)).sum();
+            if square < least {
+                least = square;
+                let (d, place, straight) = (found.d, found.place, found.straight);
+                nearer = Some(Looked { square, face: g, base: (i, j), d, base_offset, place, straight });
+            }
+        }
+        match nearer {
+            Some(found) => at = found,
+            None => return Ok(at),
+        }
+    }
 }
 
 #[cfg(test)]
