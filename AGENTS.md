@@ -35,10 +35,10 @@ engine useful for other kinds of flight too.
   [docs/earth.md](docs/earth.md) (Google's 3D tiles), [docs/design.md](docs/design.md) (the user's design
   rules), [docs/maps.md](docs/maps.md) (particular maps and their lessons), [docs/research.md](docs/research.md)
   (prior art, designs studied). Keep them current like this file: a fact learned the hard way goes there the same day.
-- Several agents and the user work here, all on `main`: look at `git status` and `git log` before starting, and
-  expect changes you didn't make. A tree that's unexpectedly clean may be the user's `git stash -u` to fly the last
-  commit: look in `git stash list` before assuming work is lost, and don't pop it unasked (work on in a `git
-  worktree` of the stash's commit until they say). Leave the tree flyable at each pause.
+- Several agents and the user work here, each on a branch of its own but the user's checkout on `main`: look at `git
+  status` and `git log` before starting, and expect changes you didn't make. A tree that's unexpectedly clean may be the
+  user's `git stash -u` to fly the last commit: look in `git stash list` before assuming work is lost, and don't pop it
+  unasked (work on in a `git worktree` of the stash's commit until they say). Leave the tree flyable at each pause.
 
 ## Flight and look
 
@@ -140,8 +140,9 @@ engine useful for other kinds of flight too.
   looks past it (GitHub's blame does).
 - The full suite waits for the user's word that they're stepping away (to bed, to work). Then: the suite, and every
   TODO.md item rechecked, in a pull request.
-- After a merge, watch `main`'s own CI to the end (`gh run watch <id> --exit-status`). It waits for the run in
-  progress there, and takes the place of one still waiting (`wheels.yml`'s `concurrency`). A job cancelled after some
+- After a merge that no group has tested, watch `main`'s own CI to the end (`gh run watch <id> --exit-status`; after a
+  group's, its run on `main` does next to nothing: what a group built is in the group's own run). It waits for the run
+  in progress there, and takes the place of one still waiting (`wheels.yml`'s `concurrency`). A job cancelled after some
   15 minutes with "not acquired by Runner" is GitHub's capacity, not the code: `gh run rerun <id> --failed`.
 - The suite: on the Mac `tools/regress.sh <out> mac`, `tools/mac_battery.sh <out>` and its pilots
   (`PILOTS_ONLY=1 tools/mac_battery.sh <out> <maps>`), and `tools/floor_repeat.sh` dives when the floor or the frames
