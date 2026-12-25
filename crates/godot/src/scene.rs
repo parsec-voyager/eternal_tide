@@ -105,8 +105,11 @@ const LINED_MOST: usize = 1_000_000;
 /// The objects' material with the lines at their edges drawn by itself (edges.rs), and where a rounded one turns
 fn edged(code: &str) -> String {
     let at = "(MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz - EYE_OFFSET";
-    let code = edges::edged(code, at, "MODELVIEW_NORMAL_MATRIX * NORMAL", "MODELVIEW_NORMAL_MATRIX * $");
-    code.replacen("er_turn_y, 0.0);", "er_turn_y, flat_faces ? 0.0 : er_edge_round(NORMAL));", 1)
+    // (an object may be stretched one way: each normal made a unit long by itself)
+    let own = "normalize(MODELVIEW_NORMAL_MATRIX * NORMAL)";
+    let turned = "normalize(MODELVIEW_NORMAL_MATRIX * $)";
+    let code = edges::edged(code, at, own, turned, "length(MODELVIEW_MATRIX[1].xyz)");
+    code.replacen("er_lit, 0.0);", "er_lit, flat_faces ? 0.0 : er_edge_round(NORMAL));", 1)
 }
 
 /// The outlines: each object's back faces drawn again a few pixels wider, unlit, a hair behind the object's own faces;

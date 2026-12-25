@@ -546,7 +546,7 @@ func app_changed(id: String, value: Variant) -> void:
 			show_lines()
 			if map != null:
 				fit_lines(map)
-				reload.again = own_lines(map_path) != map.get_meta("own_lines", false)
+				reload.again = own_lines(map_path) != map.get_meta("own_lines", 0)
 		"send_state", "spectator", "spectator_view", "spectator_fps", "spectator_fullscreen", "spectator_screen":
 			apply_link()
 		"wind", "wind_volume", "drone_sound", "drone_volume":
@@ -603,13 +603,15 @@ func picture_lines() -> bool:
 	return xr == null and RenderingServer.get_current_rendering_method() == "forward_plus"
 
 
-## Whether the map at path is to be made with the lines drawn by its things' own materials (the engine's edges.rs): in
-## the headset, whose renderer has no picture to draw them from, and where the map's kind has such materials. Not with
-## both of them off: its meshes and materials are then as if there were none, and cost nothing more.
-func own_lines(path: String) -> bool:
-	return RenderingServer.get_current_rendering_method() == "mobile" \
-		and kind_of(path) in ["ErSurfaceMap", "ErSphere", "ErRooms", "ErScene"] \
-		and (lines_on("cavity", null) or lines_on("outlines", null))
+## Which of the lines the map at path is to be made with, drawn by its things' own materials (the engine's edges.rs): in
+## the headset, whose renderer has no picture to draw them from, and where the map's kind has such materials. 0: none
+## (its meshes and materials are then as if there were no lines, and cost nothing more), 1: the cavity, 2: the outlines
+## too.
+func own_lines(path: String) -> int:
+	if RenderingServer.get_current_rendering_method() != "mobile" \
+			or not kind_of(path) in ["ErSurfaceMap", "ErSphere", "ErRooms", "ErScene"]:
+		return 0
+	return 2 if lines_on("outlines", null) else 1 if lines_on("cavity", null) else 0
 
 
 ## Whether the panel's Cavity or Outlines is drawn over a map's node (the one flown, or a new one of its file made ready:
