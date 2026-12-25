@@ -4,7 +4,6 @@
 
 use super::*;
 use dashu::integer::UBig;
-use std::collections::BTreeSet;
 
 impl Smooth {
     /// By a border between quads and triangles (no polynomial piece there): the surface about face f's point (U, V)
@@ -207,11 +206,12 @@ fn stride_of(e: &[f64], n: usize, step: f64, ratio: f64) -> f64 {
 impl Smooth {
     /// What's at a node of a face's exact tree: its leaf (None: a split).
     pub(super) fn exact_leaf(&self, face: usize, path: &[u8]) -> Result<Option<Arc<ExactPatch>>, Stop> {
-        match self.trees.read().unwrap().exact.get(&(face, path.to_vec())) {
-            Some(ExactNode::Leaf(patch)) => Ok(Some(patch.clone())),
-            Some(ExactNode::Split(_)) => Ok(None),
-            None => Err(Stop::Need(Need::Node(face, path.to_vec()))),
-        }
+        let key = (face, path.to_vec());
+        let leaf = |node: &ExactNode| match node {
+            ExactNode::Leaf(patch) => Some(patch.clone()),
+            ExactNode::Split(_) => None,
+        };
+        self.had(|trees| trees.exact.get(&key).map(leaf), || Need::Node(face, path.to_vec()))
     }
 
     /// An irregular face's points (U, V) + h (gi, gj) (exact base and step, small float offsets in steps) from its
@@ -246,19 +246,11 @@ impl Smooth {
         let four = four * &many;
         let mut stack: Vec<(Vec<u8>, Vec<usize>, RBig, RBig, RBig, ExactPlace)> =
             vec![(Vec::new(), rows, u.clone(), v.clone(), h * &many, ExactPlace::root())];
-        // The nodes the walk came to and hasn't, on a chart with the vertex fix: it goes on past them, for all the points
-        // need at once. A call is made again from its start for each need: right by a corner of three faces a cut of
-        // 160,000 tiles asked for 148, one at a time, a sixth of a second each.
-        let mut wanted = self.wanted();
         while let Some((path, rows, a_s, a_t, b, place)) = stack.pop() {
             if rows.is_empty() {
                 continue;
             }
-            let Some(found) = wanted.had(self.exact_leaf(face, &path))? else { continue };
-            if let Some(patch) = found {
-                if wanted.any() {
-                    continue;
-                }
+            if let Some(patch) = self.exact_leaf(face, &path)? {
                 // Expanded about a point of the leaf's own among these (the middle one asked, in whole steps)
                 let leaf = place.leaf(patch);
                 let middle = rows[rows.len() / 2];
@@ -308,20 +300,14 @@ impl Smooth {
                 let mut down = path.clone();
                 down.push(c as u8);
                 // (A child under h / 8: |B|, h over the node's size, past 4)
-                let near_vertex = if size > four {
-                    let Some(leaf) = wanted.had(self.exact_leaf(face, &down))? else { continue };
-                    leaf.is_none()
-                } else {
-                    false
-                };
-                if near_vertex {
+                if size > four && self.exact_leaf(face, &down)?.is_none() {
                     // Within h / 8 of an extraordinary vertex (at it, on a lattice): exactly, a point at a time
                     for row in sub {
                         let (gi, gj) = (gi[row], gj[row]);
                         let (mut at_u, mut at_v) = (u + h * of_float(gi)?, v + h * of_float(gj)?);
                         if self.vertex_fix {
                             // (one its offset's rounding off the vertex is the vertex: placed where it was, it walked
-                            // some fifty nodes of its face's tree down, each a round of the caller's)
+                            // some fifty nodes of its face's tree down)
                             let rounding = 8.0 * f64::EPSILON * gi.abs().max(gj.abs());
                             let near = |x: &RBig, end: i64| to_float(&((x - whole(end)) / h)).abs() <= rounding;
                             let ends = kind.corners_whole().iter().copied();
@@ -332,7 +318,7 @@ impl Smooth {
                                 }
                             }
                         }
-                        let Some(p) = wanted.had(self.exact_point(face, &at_u, &at_v))? else { continue };
+                        let p = self.exact_point(face, &at_u, &at_v)?;
                         out[row] = [0, 1, 2].map(|k| to_float(&((&p[k] - &s0[k]) / h)));
                     }
                     continue;
@@ -349,55 +335,7 @@ impl Smooth {
                 ));
             }
         }
-        wanted.all()?;
         Ok(out)
-    }
-
-    /// The nodes a walk of many points comes to and hasn't, to note as it goes on past them: none yet
-    pub(crate) fn wanted(&self) -> Wanted {
-        Wanted { many: self.vertex_fix, nodes: BTreeSet::new() }
-    }
-}
-
-/// The nodes of exact trees that a walk of many points came to and the chart hasn't: noted, the walk goes on past them,
-/// and they're asked for all at once, as each need has the whole call made again from its start
-#[derive(Default)]
-pub(crate) struct Wanted {
-    /// Whether whoever gives the chart its nodes knows such a need ([`Need::Nodes`]): on a chart with the vertex fix. On
-    /// any other the first node wanted stops the walk
-    many: bool,
-    nodes: BTreeSet<(usize, Vec<u8>)>,
-}
-
-impl Wanted {
-    /// What was found; None for a node the chart hasn't, noted
-    pub(crate) fn had<T>(&mut self, found: Result<T, Stop>) -> Result<Option<T>, Stop> {
-        match found {
-            Err(Stop::Need(Need::Node(face, path))) if self.many => {
-                self.nodes.insert((face, path));
-                Ok(None)
-            }
-            Err(Stop::Need(Need::Nodes(nodes))) if self.many => {
-                self.nodes.extend(nodes);
-                Ok(None)
-            }
-            // (another need, with nodes wanted before it: it's come to again once they're given)
-            Err(Stop::Need(_)) if !self.nodes.is_empty() => Ok(None),
-            found => found.map(Some),
-        }
-    }
-
-    pub(crate) fn any(&self) -> bool {
-        !self.nodes.is_empty()
-    }
-
-    /// The end of the walk: a stop for all that was wanted, if anything was
-    pub(crate) fn all(mut self) -> Result<(), Stop> {
-        match self.nodes.len() {
-            0 => Ok(()),
-            1 => Err(Stop::Need(self.nodes.pop_first().map(|(face, path)| Need::Node(face, path)).expect("one"))),
-            _ => Err(Stop::Need(Need::Nodes(self.nodes.into_iter().collect()))),
-        }
     }
 }
 
