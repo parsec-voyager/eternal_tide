@@ -302,6 +302,22 @@ impl Plain<'_> {
         long.iter().product::<f64>().powf(1.0 / long.len().max(1) as f64)
     }
 
+    /// ... and how big one is across its longest side: by a corner on an open edge a tile may be thousands of times
+    /// longer than that along the edge, and a level is drawn as far as its bars are wide enough to be seen
+    fn across(&self, at: &Spot, cells: f64) -> f64 {
+        let step = whole(cells * (FINE as f64).exp2());
+        let here = self.place(at);
+        // (its two sides, each whichever way stays on the face)
+        let sides = [(1, 0), (0, 1)].map(|(a, b)| {
+            let on =
+                [1, -1].map(|sign| (at.0, &at.1 + &step * IBig::from(a * sign), &at.2 + &step * IBig::from(b * sign)));
+            on.iter().find(|next| self.inside(next)).map(|on| less(self.place(on), here))
+        });
+        let [Some(a), Some(b)] = sides else { return self.tile(at, cells) };
+        let area = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+        length(area) / length(a).max(length(b)).max(length(less(a, b)))
+    }
+
     /// The point itself, and the nearest to it in every other face: down along its tangents again and again, till the
     /// lattice has no nearer one there
     fn all(&self, at: &Spot, from: V3) -> Vec<Spot> {
@@ -597,7 +613,7 @@ impl Host {
             // (a level's tiles are measured by the whole map's: on a stretched face they may be a few times these, and by
             // a corner of many faces many times: TODO.md, "The floor's pattern too coarse straight over a smooth map's
             // corner of many faces")
-            let reach = sight.min(self.look.radius * tile.min(2.0 * map.rho * cells));
+            let reach = sight.min(self.look.radius * plain.across(&spot, cells).min(2.0 * map.rho * cells));
             let away = length(less(middle, foot));
             if away + 0.4 * reach.min(window) > window || window < 0.15 * reach {
                 return Err(format!(
@@ -682,16 +698,6 @@ impl Host {
     }
 }
 
-/// Which of its face's sides a point is on (as Mesh::across() counts them)
-fn sides_at(sides: usize, i: &IBig, j: &IBig, n: &IBig) -> Vec<usize> {
-    let on = if sides == 4 {
-        vec![*j == IBig::ZERO, i == n, j == n, *i == IBig::ZERO]
-    } else {
-        vec![*j == IBig::ZERO, &(i + j) == n, *i == IBig::ZERO]
-    };
-    (0..sides).filter(|&s| on[s]).collect()
-}
-
 /// How far a point is from a level's mesh, drawn at a place and a scale
 fn nearest_polygon(laid: &Laid, middle: V3, scale: f64, q: V3) -> f64 {
     // (in the mesh's own units)
@@ -728,16 +734,20 @@ fn off_triangle(p: V3, a: V3, b: V3, c: V3) -> f64 {
     segment(a, b).min(segment(b, c)).min(segment(c, a))
 }
 
-/// A place to begin: a text, the point's face and place in it, and what it is. On a smooth map no more than 5 levels down
-/// by a corner with an open edge, or where quads meet triangles: deep down there levels are chosen far too fine (TODO.md,
-/// "Levels far too fine by a smooth map's corner on an open edge")
+/// A place to begin: a text, the point's face and place in it, and what it is
 fn start(map: &Surface, dice: &mut Dice) -> Begin {
-    let depth = [0, 1, 2, 5, 10, 20, 27, 33, 40, 60, 130][dice.below(11)];
-    let n = IBig::from(map.k).pow(depth);
+    let mut depth = [0, 1, 2, 5, 10, 20, 27, 33, 40, 60, 130][dice.below(11)];
+    let mut n = IBig::from(map.k).pow(depth);
     let f = dice.below(map.mesh.len());
+    let sides = map.mesh.sides(f);
+    // (Toward an open edge's corner of a single face the ways along the edge and off it come together to one, and past
+    // some 100 halvings floats have no digits left to tell them apart: TODO.md)
+    let single = |k: usize| map.mesh.corner_powers(f, k).is_some_and(|[least, most]| least != most && most > 0.99);
+    if depth > 60 && (0..sides).any(single) {
+        (depth, n) = (60, IBig::from(map.k).pow(60));
+    }
     let share = |x: f64| (&n * whole(x * 1e15)) / whole(1e15);
     let near = |dice: &mut Dice| IBig::from(dice.below(4)).min(n.clone());
-    let sides = map.mesh.sides(f);
     let (mut i, mut j, what) = match dice.below(5) {
         0 => (IBig::ZERO, IBig::ZERO, "a corner"),
         1 => (near(dice), near(dice), "by a corner"),
@@ -752,36 +762,9 @@ fn start(map: &Surface, dice: &mut Dice) -> Begin {
     for _ in 0..dice.below(sides) {
         (i, j) = if sides == 4 { (&n - j, i) } else { (&n - &i - &j, i) };
     }
-    if depth > 5 && matches!(map.chart(), Chart::Smooth(_)) && by_borders_corner(&map.mesh, f, [&i, &j], &n) {
-        return start(map, dice);
-    }
     let float = |x: &IBig| (x * whole(1e9) / &n).to_string().parse::<f64>().unwrap() / 1e9;
     let uv = [float(&i), float(&j)];
     (world_text(depth as i64, &map.mesh.key(f, &i, &j, &n)), f, uv, format!("{what}, {depth} down"))
-}
-
-/// Whether a point is within a few cells of a corner with an open edge or where quads meet triangles
-fn by_borders_corner(mesh: &eternal_return_engine::mesh::Mesh, f: usize, [i, j]: [&IBig; 2], n: &IBig) -> bool {
-    let few = IBig::from(8);
-    let snapped = |x: &IBig| {
-        if *x < few {
-            IBig::ZERO
-        } else if n - x < few {
-            n.clone()
-        } else {
-            x.clone()
-        }
-    };
-    let (i, mut j) = (snapped(i), snapped(j));
-    if mesh.sides(f) == 3 && n - &i - &j < few {
-        j = n - &i;
-    }
-    if ![&i, &j].iter().all(|x| **x == IBig::ZERO || *x == n) {
-        return false;
-    }
-    let border = |g: usize, s: usize| mesh.across(g, s).is_none_or(|h| mesh.sides(h) != mesh.sides(g));
-    let faces = mesh.params(&mesh.key(f, &i, &j, n), n);
-    faces.iter().any(|(g, a, b)| sides_at(mesh.sides(*g), a, b, n).into_iter().any(|s| border(*g, s)))
 }
 
 /// One dive, all a seed's own: why it failed, if it did. Every tenth is in a gap
