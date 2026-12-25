@@ -155,8 +155,7 @@ impl INode3D for ErCopies {
     fn process(&mut self, _delta: f64) {
         self.keep_in_range();
         self.pick();
-        let shown = self.drone.shown();
-        self.closest = self.flown.as_ref().and_then(|flown| nearest(flown, shown.position, self.finest()));
+        self.measure_shown();
     }
 }
 

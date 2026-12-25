@@ -1287,6 +1287,14 @@ lens clip made longer no longer lifts the drone (the floor by the lens at most a
 `--tilt`, `--tilt-after` and `--dive-for` fly along the ground, and a drone the ground rose over (a finer tile come in,
 meters higher in the mountains) is lifted before the frame is drawn (25 December: until then it was counted through
 only if kept under it).
+The drone is a point on every map that kept it off its surface by its size (the user's, 25 December: grown big in the
+Menger sponge, it bounced from wall to wall): the solid fractals, the trees, the rooms, the sphere maps and the
+Mandelbrot floor. Nearer than a near plane its own size would cut (0.23 of its meters, 2.3 in the headset), it keeps its
+size and only what it flies into stops it (the core's `bump()`), and the camera is drawn smaller to fit
+(`Drone::fit_camera()`, over the Earth too). `tests/point_drone.gd`. Straighter on than 45 degrees it stops at a wall,
+else it slides on; it doesn't stop in a hole over a hundred times too narrow (random pushes in the sponge found ever
+smaller ones). Surface maps, the scenes and Blender never kept it off by its size, and stay as they were. To see in the
+headset: a wall from nearer than 2.3 m, where the world now stays the size it was as the drone grows.
 The add-on's Earth the same (add-on 939f1b3: `Tileset.step_meets_ground()`, `sphere.rest_clip_reach()`), checked
 headless and by the same tile test; left, flown there with streamed tiles.
 Mended (19 December): `deselect_through.gd`'s Earth (the made-up tiles), selected, a step of 1.5 times the

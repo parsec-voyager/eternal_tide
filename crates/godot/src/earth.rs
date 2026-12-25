@@ -821,9 +821,7 @@ impl ErEarth {
             }
         }
         if let Some(view) = self.view() {
-            // The drone's distance to the ground (searched again only as the drone moves): the Altitude readout's,
-            // and what the tiles select the ground around the drone by
-            self.altitude = self.ground.surface_distance(&mut tiles, self.drone.shown().position);
+            self.measure(&mut tiles);
             let around = self.altitude.map_or(0.0, |d| d.max(0.0));
             if tiles.selection(&view, around, self.motion) {
                 self.show(&tiles);
@@ -834,10 +832,18 @@ impl ErEarth {
                     && let Some(out) = self.ground.floor_move(&mut tiles, self.drone.pose.position)
                 {
                     self.drone.moved(out);
+                    self.measure(&mut tiles);
                 }
             }
         }
         self.tiles = Some(tiles);
+    }
+
+    /// The drone's distance to the ground (searched again only as the drone moves): the Altitude readout's, what the tiles
+    /// select the ground around the drone by, and what its camera is made to fit
+    fn measure(&mut self, tiles: &mut Tileset) {
+        self.altitude = self.ground.surface_distance(tiles, self.drone.shown().position);
+        self.drone.fit_camera(self.altitude.filter(|_| self.selected.on));
     }
 
     /// The latest selection shown: its tiles visible, its stand-ins clipped to their holes, the rest hidden
