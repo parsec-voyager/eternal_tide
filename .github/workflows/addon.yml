@@ -113,7 +113,7 @@ jobs:
       - name: Flown (Select Nearest, Max Distance)
         run: python3 tools/selection_check.py "$RUNNER_TEMP/profile" "$RUNNER_TEMP/selection" --from-scratch
 
-      - name: Shapes laid out as they are (mirrored too)
+      - name: Shapes laid out as they are (mirrored, merged, tiny)
         run: |
           export BLENDER_USER_RESOURCES="$RUNNER_TEMP/profile"
           "$BLENDER" -b --python-exit-code 1 --python tools/checks/tile_shapes.py
