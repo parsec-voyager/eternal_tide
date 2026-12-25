@@ -1165,7 +1165,7 @@ impl Mesh {
         let (r_in, r_out) = self.reach(chart, m, center, radius, mean)?;
         // (on long thin cells the radius, in mean steps, is many of the short ones; not where cells only get smaller
         // away from center, by a corner of many faces: there it would be many times the usual points)
-        let long = (mean / least).max(LEAST_STEPS).min(MOST_STEPS);
+        let long = (mean / least).clamp(LEAST_STEPS, MOST_STEPS);
         let cap = (radius.ceil() * long).ceil() as i64 + 16;
         let inv_m = quotient(&IBig::ONE, m);
         let mut points: Vec<Point> = Vec::new();
