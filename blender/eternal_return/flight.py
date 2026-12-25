@@ -261,6 +261,21 @@ def move_world_origin(scene, location):
         flown.write(drone_obj, drone_camera)
 
 
+def make_room(scene):
+    """While the flight is recorded (Record, or Record Camera onto a camera), the timeline goes on past the frame it's
+    at: its End, and the preview range's if that's on, is moved a frame on once the flight is there, and stays there.
+    Playback starts over at the end, and until 25 December 2026 a flight longer than the timeline (10 s in a new file)
+    went on recording over its own start: the replay was neither lap's flight."""
+    options = scene.flight_options
+    if physics.recording is None and not (options.record_camera and scene.objects.get(options.record_obj)):
+        return
+    after = scene.frame_current + 1
+    if scene.frame_end < after:
+        scene.frame_end = after
+    if scene.use_preview_range and scene.frame_preview_end < after:
+        scene.frame_preview_end = after
+
+
 def fly_frame(scene):
     """Fly the core's drone (core_flight.current) into the new frame, before it's evaluated: the time since the last
     frame, by the controller's raw axes as the last tick read them, the selection measured as the add-on measures it,
@@ -274,9 +289,13 @@ def fly_frame(scene):
     readings) left the core's step for the next frame.
 
     Recording the inputs (Record), a frame is the recording's 1 / fps, as its replay steps them, and only one from the
-    frame before is flight: a jump of the timeline (playback starting over) isn't."""
+    frame before is flight: a jump of the timeline isn't."""
     flown, recording = core_flight.current, physics.recording
-    if flown is None or flown.frame_time is None or scene.frame_current == physics.frame:
+    if flown is None:
+        return
+    # (before the first tick too: frames may be played before it)
+    make_room(scene)
+    if flown.frame_time is None or scene.frame_current == physics.frame:
         return
     stepped = scene.frame_current == physics.frame + 1
     physics.frame = scene.frame_current
@@ -303,6 +322,31 @@ def fly_frame(scene):
     # The maps' own moves, before the frame is drawn: no frame shows the drone past a loop the map hasn't made yet
     flown.features.map_moves(on_map)
     flown.features.scale_lens_clip_objects()
+
+
+def stay_beside(scene):
+    """After every evaluation of the scene in flight, a frame's or one a hand's move of an object asked for: a drone the
+    selected object moved over is drawn on the side of it that it was on (core_flight.CoreDrone.stay_beside()). Blender
+    evaluates the scene once more before it draws where that moved the drone, and only then."""
+    flown = core_flight.current
+    if flown is not None and flown.frame_time is not None:
+        selected = selected_obj if selected_obj_bool else None
+        flown.stay_beside(drone_obj, core_flight.Surroundings(flown.features, selected, anchored_map(selected)))
+
+
+# What a flight has Blender call, by the handler list it's in (start_flight() to end_flight())
+FLIGHT_HANDLERS = (("frame_change_pre", fly_frame), ("frame_change_post", stay_beside),
+                   ("depsgraph_update_post", stay_beside))
+
+
+def set_flight_handlers(on):
+    """The flight's handlers put in Blender's lists, or taken out"""
+    for name, handler in FLIGHT_HANDLERS:
+        handlers = getattr(bpy.app.handlers, name)
+        if on and handler not in handlers:
+            handlers.append(handler)
+        elif not on and handler in handlers:
+            handlers.remove(handler)
 
 
 def rig_moved(s, offset):
@@ -334,6 +378,7 @@ def start_physics(context, report=None):
         return False
     scene = context.scene
     physics.take_over(drone_obj, scene, context.evaluated_depsgraph_get(), scene.flight_options.record)
+    make_room(scene)
     return True
 
 
@@ -1280,9 +1325,7 @@ class FlightFeatures:
         self._gamepad = gamepad.open_gamepad(controller)
         hud.gimbal_axes = gamepad.gimbal_axes(self._gamepad)
         background.hold_heap(True)
-
-        if fly_frame not in bpy.app.handlers.frame_change_pre:
-            bpy.app.handlers.frame_change_pre.append(fly_frame)
+        set_flight_handlers(True)
 
     def get_drone_objects(self, context):
         global drone_obj
@@ -1333,8 +1376,7 @@ class FlightFeatures:
 
         # The flight's frames end, and the drone stays where the flight left it, for the next flight to go on from
         # (physics.py)
-        if fly_frame in bpy.app.handlers.frame_change_pre:
-            bpy.app.handlers.frame_change_pre.remove(fly_frame)
+        set_flight_handlers(False)
         core_flight.stop()
         physics.stop()
         background.hold_heap(False)

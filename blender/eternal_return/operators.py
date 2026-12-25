@@ -74,6 +74,8 @@ class ER_OT_Fly(flight.FlightFeatures, bpy.types.Operator):
     _timer = None
     _sound = None
     _sync_mode = None
+    # Where the timeline ended before the flight (timeline_end())
+    _timeline_end = None
 
     def read_controls(self):
         """The controller's axes, and each control's raw value from them. Through the controls module, so the flight
@@ -96,6 +98,7 @@ class ER_OT_Fly(flight.FlightFeatures, bpy.types.Operator):
             window_manager.er_fly_modal_running = False
             return {'CANCELLED'}
 
+        self._timeline_end = timeline_end(context.scene)
         if not self.prepare_flight(context):
             return {'CANCELLED'}
 
@@ -121,11 +124,16 @@ class ER_OT_Fly(flight.FlightFeatures, bpy.types.Operator):
         self._timer = window_manager.event_timer_add(TICK_INTERVAL, window=context.window)
         window_manager.modal_handler_add(self)
         window_manager.er_fly_modal_running = True
+        global _flying
+        _flying = self
         return {'RUNNING_MODAL'}
 
     def modal(self, context, event):
+        # An undo landed it (land_before_undo())
+        if _flying is not self:
+            return {'CANCELLED', 'PASS_THROUGH'}
         if not context.window_manager.er_fly_modal_running or event.type == 'ESC':
-            self.cancel(context)
+            self.land(context)
             return {'CANCELLED'}
 
         if event.type == 'TIMER':
@@ -136,14 +144,26 @@ class ER_OT_Fly(flight.FlightFeatures, bpy.types.Operator):
                 # handler, SDL and the sound running
                 traceback.print_exc()
                 self.report({'ERROR'}, "The drone stopped after an error. See the system console for details.")
-                self.cancel(context)
+                self.land(context)
                 return {'CANCELLED'}
 
         # The pilot can still use Blender while flying
         return {'PASS_THROUGH'}
 
+    def land(self, context):
+        """Stop flying, and make the flight an undo step of its own: Ctrl+Z takes back the flight, recording and all,
+        and nothing before it, and redo brings it back. (Until 25 December 2026 a flight was in no step: Ctrl+Z after
+        landing deleted its recording for good, and took back what was done before the flight with it.)"""
+        self.cancel(context)
+        bpy.ops.ed.undo_push(message=self.bl_label)
+
     def cancel(self, context):
-        """Stop flying. Blender calls this too (when a file loads, say), so anything may be only partly set up."""
+        """Stop flying. Blender calls this too, when a file loads or it quits: by itself, or on a flight an undo has
+        just landed (land_before_undo())."""
+        global _flying
+        if _flying is not self:
+            return
+        _flying = None
         window_manager = context.window_manager
         window_manager.er_fly_modal_running = False
         if self._sync_mode is not None:
@@ -166,10 +186,43 @@ class ER_OT_Fly(flight.FlightFeatures, bpy.types.Operator):
             self._sound.stop()
             self._sound = None
 
+        said = "Landed."
         if context.scene.flight_options.record:
-            self.report({'INFO'}, "Landed. The flight's inputs are keyed on the Drone: play the timeline to replay it.")
-        else:
-            self.report({'INFO'}, "Landed.")
+            said += " The flight's inputs are keyed on the Drone: play the timeline to replay it."
+        # (flight.make_room())
+        end = timeline_end(context.scene)
+        if end != self._timeline_end:
+            said += f" It was longer than the timeline, which now ends at frame {end}."
+        self.report({'INFO'}, said)
+
+
+def timeline_end(scene):
+    """The last frame playback plays"""
+    return scene.frame_preview_end if scene.use_preview_range else scene.frame_end
+
+
+# The Fly operator while it flies, else None
+_flying = None
+
+
+@bpy.app.handlers.persistent
+def land_before_undo(_scene, _depsgraph=None):
+    """An undo while flying (Ctrl+Z, the Edit menu) lands the drone first. It puts other data in the place of the
+    file's, and the flight holds on to what was there: until 25 December 2026 a recorded one went on to write into its
+    freed keyframes, which crashed Blender. Landed, the flight is an undo step (ER_OT_Fly.land()), and one more is made
+    after it for the undo to take back: so Ctrl+Z in flight lands and loses nothing, and the next one takes back the
+    flight."""
+    if _flying is not None:
+        _flying.land(bpy.context)
+        bpy.ops.ed.undo_push(message="Land")
+
+
+@bpy.app.handlers.persistent
+def land_before_redo(_scene, _depsgraph=None):
+    """A redo while flying lands the drone likewise. The flight's step is the newest then, with nothing after it to
+    redo."""
+    if _flying is not None:
+        _flying.land(bpy.context)
 
 
 def is_drone(obj):
@@ -328,3 +381,17 @@ class ER_OT_LoadControls(bpy.types.Operator):
 
 
 OPERATORS = (ER_OT_Fly, ER_OT_AddToScene, ER_OT_BakeAnimation, ER_OT_StoreControls, ER_OT_LoadControls)
+
+HANDLERS = (("undo_pre", land_before_undo), ("redo_pre", land_before_redo))
+
+
+def register():
+    for handlers, handler in HANDLERS:
+        if handler not in getattr(bpy.app.handlers, handlers):
+            getattr(bpy.app.handlers, handlers).append(handler)
+
+
+def unregister():
+    for handlers, handler in HANDLERS:
+        if handler in getattr(bpy.app.handlers, handlers):
+            getattr(bpy.app.handlers, handlers).remove(handler)
