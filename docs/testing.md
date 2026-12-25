@@ -807,8 +807,8 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   anything, and `test_battery_gone` and `test_named` (python/tests/test_tools.py).
 - 12-25 no test opened a map that can't be opened, nor flew with the radio unplugged: an empty sky, or a view that stood
   still, and not a word of why; Esc only hid the mouse then -> `cant_fly.gd`. The exporters wrote such maps as well: a
-  tree the engine refuses, a scene with no camera -> `copies_problem()` asked first (test_engine.py's
-  `test_copies_map`), blender/tools/copies_check.py and ci_register.py.
+  tree the engine refuses, a scene with no camera or nothing to draw -> `copies_problem()` asked first
+  (test_engine.py's `test_copies_map`), blender/tools/copies_check.py, ci_register.py and scene_export.py.
 - 12-25 no tree had been flown through whose copies lie in each other: with three branches at 0.75 the game stood still in
   the crown, its memory filling (found by a code review) -> `a_crown_of_copies_in_each_other_is_flown_through`
   (crates/engine/tests/copies.rs), all a frame asks at each place of a way through.

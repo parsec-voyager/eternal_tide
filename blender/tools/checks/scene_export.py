@@ -8,6 +8,7 @@ scenes: an unselectable object, children of a turned and of an unevenly scaled o
 metaball; a collection's copies, mirrored too; copies on a mesh's faces and from geometry nodes; names
 that are one in Godot; hidden objects, and a curve and points without a surface.
 - Every object that's drawn is an entry of the map file with its triangles, and those that aren't are named.
+- A scene with nothing to draw isn't exported, and says why.
 - Each entry has one node of its own in the glTF, right under the scene, and it's drawn where the entry's triangles are
   (which the drone flies into and clicks), its faces and their normals turned the way Blender's are.
 Until 25 December 2026 an unselectable object was solid but not drawn, and everything but meshes was left out without a
@@ -200,6 +201,22 @@ def check(expected, missing, boxes):
     return entries
 
 
+def nothing_in(*words):
+    """The scene isn't exported: no file's left, and these words are in what's said"""
+    before = sys.argv
+    with tempfile.TemporaryDirectory() as folder:
+        try:
+            sys.argv = ["blender", "--", folder, "map"]
+            runpy.run_path(EXPORTER, run_name="__main__")
+        except SystemExit as refusal:
+            assert all(word in str(refusal) for word in words) and "Hidden" not in str(refusal), refusal
+            assert not os.listdir(folder), os.listdir(folder)
+            return
+        finally:
+            sys.argv = before
+    raise AssertionError(f"exported, with nothing to draw: {words}")
+
+
 # Meshes: which are there, where, and by which name
 new_scene()
 cube("Backdrop", (5.0, 0.0, 0.0), hide_select=True)
@@ -249,7 +266,14 @@ entries = check({"Ring": None, "Words": None, "Blob": None, "Scatter": 36, "Dots
                  "On faces": ((-0.5, 19.5, -0.5), (0.5, 20.5, 0.5))})
 assert np.allclose(entries["Kit copy"]["color"], GREEN), "copies take the color of what makes them, in Blender"
 
-# Nothing to draw at all
+# Nothing to draw at all: no map, which the game couldn't open, and what there is, named
 new_scene()
-check({}, (), {})
+nothing_in("no object")
+cube("Hidden", (0.0, 0.0, 0.0)).hide_set(True)
+nothing_in("no object")
+bpy.ops.curve.primitive_bezier_circle_add()
+named("Path", (30.0, 0.0, 0.0))
+bpy.ops.mesh.primitive_circle_add(fill_type='NOTHING')
+named("Hoop", (0.0, 0.0, 0.0))
+nothing_in("Path (curve)", "Hoop (a mesh without a face)")
 print("SCENE EXPORT PASS")
