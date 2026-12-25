@@ -151,6 +151,11 @@ const MAX_BANDS: usize = 8;
 /// by a gigabyte in a second, and the 8 GB Mac's memory compressor took the renderer's turn to 50 to 95 ms (20
 /// December 2026).
 const PLACE_BATCH: usize = 1 << 16;
+/// A bar, or a piece of one, whose middle is out of a plain level's window is drawn if it comes nearer the middle than
+/// this share of it: by a big tile, or a stretched one, a bar is as long as the window, and with its middle just out of
+/// it, it ended a third to nine tenths of the way out (till 25 December 2026). One that only just comes in is left out as
+/// ever, a few hundredths of the way out: every short bar at a fine level's edge would be one more to draw.
+const IN_WINDOW: f64 = 0.96;
 /// Halving pieces that stand off the surface: at most this many rounds, and this many times the pieces given
 /// (HALVED_LEAST at least).
 const HALVINGS: usize = 16;
@@ -194,6 +199,30 @@ pub fn away_from_way(p: V3, from: V3, to: V3) -> f64 {
     let along = (p[0] - from[0]) * way[0] + (p[1] - from[1]) * way[1] + (p[2] - from[2]) * way[2];
     let share = if long > 0.0 { (along / long).clamp(0.0, 1.0) } else { 0.0 };
     away(p, [from[0] + share * way[0], from[1] + share * way[1], from[2] + share * way[2]])
+}
+
+/// Whether a bar, or a piece of one, is drawn in a plain level (its corners' places, all but in a plane and convex): its
+/// middle is within the window of the level's, or some of it is well within ([`IN_WINDOW`])
+fn in_window(corners: &[V3], middle: V3, center: V3, window: f64) -> bool {
+    if away(middle, center) <= window {
+        return true;
+    }
+    let near = IN_WINDOW * window;
+    let sides = || (0..corners.len()).map(|k| (corners[k], corners[(k + 1) % corners.len()]));
+    if sides().any(|(from, to)| away_from_way(center, from, to) <= near) {
+        return true;
+    }
+    // (a bar so wide that the window is all inside it: the way straight down onto it)
+    let less = |a: V3, b: V3| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    let across = |a: V3, b: V3| [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    let up = sides().fold([0.0; 3], |up, (from, to)| {
+        let part = across(less(from, middle), less(to, middle));
+        [up[0] + part[0], up[1] + part[1], up[2] + part[2]]
+    });
+    let long = norm(up);
+    long > 0.0
+        && dot(less(center, middle), up).abs() <= near * long
+        && sides().all(|(from, to)| dot(across(less(to, from), less(center, from)), up) >= 0.0)
 }
 
 /// A tile's frame on the surface: the point p of its prototile is at `place + g0 p0 + g1 p1`, and further, with
@@ -388,8 +417,17 @@ fn cuts_along(polygon: &[[f64; 2]], spacing: f64, seen: [f64; 2], step: f64, spa
 }
 
 /// A bar this many times the view's box wide (the box's half width) or more is cut down to it by halves
-/// (`Job::cut_down`): one narrower is cut to the box as the flat polygon through its corners
+/// (`Job::cut_to_box`): one narrower is cut to the box at once
 const BOX_WIDE: f64 = 4.0;
+/// A bar is cut to the view's box as the flat polygon through its corners where the surface stands off that by no more
+/// than this share of the box's half width
+const FLAT_ENOUGH: f64 = 0.02;
+/// A bar that stands off the flat polygon through its corners by more than this share of its width goes so far round a
+/// bend that it's halved before it's cut to the view's box
+const ROUND: f64 = 0.1;
+/// ... and it's cut and halved so many times at most (a bar a million boxes wide takes some 20): then what's left of it
+/// is taken as it is
+const MOST_CUTS: usize = 256;
 
 /// A polygon of map points from a center with its level units carried along (five numbers a corner), cut to
 /// `sign x[axis] <= window` on each side of each axis (a box's six): cut in place, `spare` a buffer for it.
@@ -557,45 +595,119 @@ impl Job<'_> {
         Ok(())
     }
 
-    /// A bar far wider than the view's box (its corners `places` from the box's middle, map units; `polygon` in
-    /// level units) cut to the box: to a box a quarter of its width first, what's left put back on the surface, and
-    /// again until it's within BOX_WIDE boxes, then to the box itself. None if nothing of it is in the box.
-    fn cut_down(
+    /// How far the surface stands off the flat polygon through a bar's corners (their `places` from the box's middle), at
+    /// its middle and its sides'
+    fn bulge(&self, tile: usize, places: &[V3], polygon: &[[f64; 2]], center: V3) -> Result<f64, Stop> {
+        let n = polygon.len();
+        let share = 1.0 / most(n as f64, 1.0);
+        let mut ideal = vec![[0.0; 2]; n + 1];
+        let mut flat = vec![[0.0; 3]; n + 1];
+        for k in 0..n {
+            let next = (k + 1) % n;
+            for i in 0..2 {
+                ideal[k][i] = number((polygon[k][i] + polygon[next][i]) / 2.0);
+                ideal[n][i] += share * number(polygon[k][i]);
+            }
+            for i in 0..3 {
+                flat[k][i] = (places[k][i] + places[next][i]) / 2.0;
+                flat[n][i] += share * places[k][i];
+            }
+        }
+        let on = self.map(&[tile], &ideal, n + 1)?;
+        let off = |(p, q): (&V3, &V3)| away([p[0] - center[0], p[1] - center[1], p[2] - center[2]], *q);
+        Ok(number(on.iter().zip(&flat).map(off).fold(0.0, most)))
+    }
+
+    /// A bar cut to the view's box (its corners `places` from the box's middle, map units; `polygon` in level units;
+    /// whether its tile `bends` by enough to ask): as the flat polygon through its corners, and where the surface bulges
+    /// off that by more than FLAT_ENOUGH, to a box twice the bulge wider. A bar far wider than the box is cut to a box a
+    /// quarter of its own width first, what's left put back on the surface, and again until it's within BOX_WIDE boxes.
+    /// One that goes far round a bend (ROUND) is halved first, and what's drawn is all of it from the first to the last
+    /// of what's in the box. None if nothing of it is in the box.
+    fn cut_to_box(
         &self,
         tile: usize,
         places: &[V3],
         polygon: &[[f64; 2]],
+        bends: bool,
         view: &View,
     ) -> Result<Option<Vec<[f64; 2]>>, Stop> {
-        let mut mixed: Vec<[f64; 5]> =
-            places.iter().zip(polygon).map(|(p, q)| [p[0], p[1], p[2], q[0], q[1]]).collect();
         let mut spare = Vec::new();
-        loop {
+        // (each with how wide it was before its last cut)
+        let mut parts: Vec<(Vec<[f64; 5]>, f64)> =
+            vec![(places.iter().zip(polygon).map(|(p, q)| [p[0], p[1], p[2], q[0], q[1]]).collect(), f64::INFINITY)];
+        let (mut cuts, mut halved, mut kept): (usize, bool, Vec<Vec<[f64; 2]>>) = (0, false, Vec::new());
+        let ideal = |part: &[[f64; 5]]| -> Vec<[f64; 2]> { part.iter().map(|p| [p[3], p[4]]).collect() };
+        // Level units put on the surface, from the box's middle
+        let on = |flat: &[[f64; 2]]| -> Result<Vec<[f64; 5]>, Stop> {
+            let flat: Vec<[f64; 2]> = flat.iter().map(|p| p.map(number)).collect();
+            let mapped = self.map(&[tile], &flat, flat.len())?;
+            let c = view.center;
+            Ok(mapped.iter().zip(&flat).map(|(p, q)| [p[0] - c[0], p[1] - c[1], p[2] - c[2], q[0], q[1]]).collect())
+        };
+        while let Some((mut part, before)) = parts.pop() {
             let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
-            for p in &mixed {
+            for p in &part {
                 for k in 0..3 {
                     lo[k] = least(lo[k], p[k]);
                     hi[k] = most(hi[k], p[k]);
                 }
             }
             let wide = (0..3).map(|k| hi[k] - lo[k]).fold(0.0, most);
-            let last = !(wide > BOX_WIDE * view.window);
-            let window = if last { view.window } else { wide / BOX_WIDE };
-            clip_to_box(&mut mixed, window, &mut spare);
-            if mixed.len() < 3 {
-                return Ok(None);
+            let bulge = if bends {
+                let places: Vec<V3> = part.iter().map(|p| [p[0], p[1], p[2]]).collect();
+                self.bulge(tile, &places, &ideal(&part), view.center)?
+            } else {
+                0.0
+            };
+            let more = if bulge > FLAT_ENOUGH * view.window { 2.0 * bulge } else { 0.0 };
+            let reach = view.window + more;
+            if !(0..3).all(|k| hi[k] >= -reach && lo[k] <= reach) {
+                continue;
+            }
+            cuts += 1;
+            let enough = cuts >= MOST_CUTS;
+            if bulge > ROUND * wide && !enough {
+                halved = true;
+                let flat = ideal(&part);
+                let way = way_along(&flat);
+                let (from, to) = along(&flat, way);
+                let middle = (from + to) / 2.0;
+                for (way, middle) in [(way, middle), ([-way[0], -way[1]], -middle)] {
+                    let mut half = Vec::new();
+                    clip(&flat, way, middle, &mut half);
+                    if half.len() >= 3 {
+                        parts.push((on(&half)?, f64::INFINITY));
+                    }
+                }
+                continue;
+            }
+            // (one that bends is cut again while that makes it narrower: it bulges less, the box less wide)
+            let near = !(wide > BOX_WIDE * view.window);
+            let last = enough || near && !(more > 0.0 && wide < 0.9 * before);
+            clip_to_box(&mut part, if near || last { reach } else { wide / BOX_WIDE + more }, &mut spare);
+            if part.len() < 3 {
+                continue;
             }
             if last {
-                return Ok(Some(mixed.iter().map(|p| [p[3], p[4]]).collect()));
-            }
-            let flat: Vec<[f64; 2]> = mixed.iter().map(|p| [number(p[3]), number(p[4])]).collect();
-            let mapped = self.map(&[tile], &flat, flat.len())?;
-            for (p, on) in mixed.iter_mut().zip(mapped) {
-                for k in 0..3 {
-                    p[k] = on[k] - view.center[k];
-                }
+                kept.push(ideal(&part));
+            } else {
+                parts.push((on(&ideal(&part))?, wide));
             }
         }
+        if !halved {
+            return Ok(kept.pop());
+        }
+        // The bar from the first to the last of what's in the box, along it and across
+        let way = way_along(polygon);
+        let mut cut = polygon.to_vec();
+        for way in [way, [-way[0], -way[1]], [-way[1], way[0]], [way[1], -way[0]]] {
+            let end = kept.iter().map(|part| along(part, way).1).fold(f64::NEG_INFINITY, most);
+            let mut inner = Vec::new();
+            clip(&cut, way, end, &mut inner);
+            cut = inner;
+        }
+        Ok((!kept.is_empty() && cut.len() >= 3).then_some(cut))
     }
 
     /// Pieces' corners put on the surface, `batch` of them at a time (a piece's all in one batch). The pieces are those
@@ -1232,17 +1344,24 @@ pub fn level_bars(
                     let mut sizes: Vec<i64> = bars.counts.to_vec();
                     sizes.sort_unstable();
                     sizes.dedup();
+                    let mut places = Vec::new();
                     for size in sizes {
                         for (w, frame) in frames.iter().enumerate() {
                             if !good[w] {
                                 continue;
                             }
                             for p in (0..polygons).filter(|&p| bars.counts[p] == size) {
-                                if !(away(frame.point(middles[p], second), view.center) <= view.window) {
-                                    continue;
+                                let place = |k: usize| frame.point(corner(p * bars.width + k), second);
+                                let middle = frame.point(middles[p], second);
+                                if !(away(middle, view.center) <= view.window) {
+                                    places.clear();
+                                    places.extend((0..size as usize).map(place));
+                                    if !in_window(&places, middle, view.center, view.window) {
+                                        continue;
+                                    }
                                 }
                                 for k in 0..size as usize {
-                                    out.corners.extend_from_slice(&frame.point(corner(p * bars.width + k), second));
+                                    out.corners.extend_from_slice(&place(k));
                                 }
                                 out.sizes.push(size);
                                 out.codes.push(bars.codes[p]);
@@ -1326,19 +1445,27 @@ pub fn level_bars(
                         // through them, by more than the box is wide where the bar is hundreds of boxes across, and
                         // the bar the drone stood in was cut away whole. The smooth Penrose monkey's slow dive,
                         // 22 December 2026: a coarse level's bar holding the view gone for 3 loops, 15 to 16% of the
-                        // picture at once)
+                        // picture at once. And of one less wide that bends within the box
+                        // a part of its width went, or all of it)
                         let wide = (0..3).map(|k| hi[k] - lo[k]).fold(0.0, most);
-                        if wide > BOX_WIDE * view.window {
-                            if let Some(cut) = job.cut_down(piece.tile, &places, polygon, view)? {
-                                across.push(uncut.add(piece, cut));
+                        let mut size = 0.0;
+                        for (k, p) in polygon.iter().enumerate() {
+                            for q in &polygon[..k] {
+                                size = most(size, (p[0] - q[0]) * (p[0] - q[0]) + (p[1] - q[1]) * (p[1] - q[1]));
                             }
-                            continue;
                         }
-                        if !(0..3).all(|k| hi[k] >= -view.window && lo[k] <= view.window) {
+                        let bends = job.uneven(piece.tile) || bend[piece.j] * size / 2.0 > FLAT_ENOUGH * view.window;
+                        if !(bends || (0..3).all(|k| hi[k] >= -view.window && lo[k] <= view.window)) {
                             continue;
                         }
                         if (0..3).all(|k| lo[k] >= -view.window && hi[k] <= view.window) {
                             inside.push(*piece);
+                            continue;
+                        }
+                        if bends || wide > BOX_WIDE * view.window {
+                            if let Some(cut) = job.cut_to_box(piece.tile, &places, polygon, bends, view)? {
+                                across.push(uncut.add(piece, cut));
+                            }
                             continue;
                         }
                         mixed.clear();
@@ -1432,7 +1559,7 @@ pub fn level_bars(
                             middle = [middle[0] + p[0], middle[1] + p[1], middle[2] + p[2]];
                         }
                         middle = middle.map(|x| x / size as f64);
-                        if !view.boxed && !(away(middle, view.center) <= view.window) {
+                        if !view.boxed && !in_window(all.places(piece), middle, view.center, view.window) {
                             continue;
                         }
                         for p in all.places(piece) {
@@ -1581,30 +1708,26 @@ mod tests {
         assert!(out.sizes.is_empty() && out.left.is_empty());
     }
 
-    #[test]
-    fn a_bar_far_wider_than_the_box_that_the_surface_bulges_through_holds_it() {
-        // A saddle a unit wide (its corners a fifth of a unit over and under its middle by turns), one tile over all
-        // of it, its bar along the diagonal that rises to both ends: every corner of the bar 0.12 or more over the
-        // saddle's middle. A box a twentieth of a unit round that middle: the flat polygon through the bar's corners
-        // passes over it
-        let chart =
-            Bilinear::new(&[[0.0, 0.0, 0.2], [1.0, 0.0, -0.2], [1.0, 1.0, 0.2], [0.0, 1.0, -0.2]], &[vec![0, 1, 2, 3]])
-                .unwrap();
+    /// What's drawn in a box round a saddle's middle, `window` its half width: a unit wide, its corners `high` over and
+    /// under its middle by turns, one tile over all of it, its bar along the diagonal that rises to both ends
+    fn over_a_saddle(high: f64, window: f64) -> Plain {
+        let corners = [[0.0, 0.0, high], [1.0, 0.0, -high], [1.0, 1.0, high], [0.0, 1.0, -high]];
+        let chart = Bilinear::new(&corners, &[vec![0, 1, 2, 3]]).unwrap();
         let tiles = Tiles {
             face: &[0],
             kind: &[0],
             rot: &[0],
             mirror: &[0],
             rel: &[0.0, 0.0],
-            place: &[0.0, 0.0, 0.2],
+            place: &[0.0, 0.0, high],
             ur: &[0.0],
             vr: &[0.0],
             rest: &[],
             ev_x: &[0.0],
             ev_y: &[1.0],
             sigma: &[1.0],
-            sigma_hi: &[1.0],
-            twist: &[0.5],
+            sigma_hi: &[1.0f64.hypot(2.0 * high)],
+            twist: &[4.0 * high],
             uneven: &[],
             sides: None,
         };
@@ -1628,7 +1751,7 @@ mod tests {
         }];
         let view = View {
             center: [0.5, 0.5, 0.0],
-            window: 0.05,
+            window,
             boxed: true,
             cover_reach: Some(0.04),
             camera: Some([0.5, 0.5, 0.005]),
@@ -1644,25 +1767,64 @@ mod tests {
             push_least_sin: 0.017,
             split_ahead: 0.5,
         };
-        let out = level_bars(
-            &Chart::Flat(&chart),
-            &tiles,
-            &tables,
-            &Level { scale: 1.0, small: 1.0.into(), unit: None },
-            &bars,
-            None,
-            &view,
-            &measures,
-        )
-        .unwrap();
+        let level = Level { scale: 1.0, small: 1.0.into(), unit: None };
+        let out = level_bars(&Chart::Flat(&chart), &tiles, &tables, &level, &bars, None, &view, &measures).unwrap();
+        // (every corner on the surface)
+        for p in out.corners.chunks(3) {
+            assert!((p[2] - high * (2.0 * p[0] - 1.0) * (2.0 * p[1] - 1.0)).abs() < 1e-12, "{p:?}");
+        }
+        out
+    }
+
+    #[test]
+    fn a_bar_far_wider_than_the_box_that_the_surface_bulges_through_holds_it() {
+        // Every corner of the bar 0.12 or more over the saddle's middle, and a box a twentieth of a unit round that
+        // middle: the flat polygon through the bar's corners passes over it
+        let out = over_a_saddle(0.2, 0.05);
         // The bar is drawn in the box, and holds it
         assert!(!out.sizes.is_empty(), "nothing of the bar in the box");
         assert_eq!(out.cover, Some(3));
-        // ... every corner of it in the box and on the surface
+        // ... every corner of it in the box, or by it (cut square to the bar, which lies from corner to corner of it)
         for p in out.corners.chunks(3) {
-            assert!((0..3).all(|k| (p[k] - view.center[k]).abs() <= view.window + 1e-9), "{p:?}");
-            assert!((p[2] - 0.2 * (2.0 * p[0] - 1.0) * (2.0 * p[1] - 1.0)).abs() < 1e-12, "{p:?}");
+            let out = (0..3).map(|k| (p[k] - [0.5, 0.5, 0.0][k]).abs()).fold(0.0, f64::max);
+            assert!(out <= 0.05 * 2.25, "{p:?}");
         }
+    }
+
+    #[test]
+    fn a_bar_that_bends_within_the_box_is_drawn_to_its_sides() {
+        // A saddle as steep as it's wide, and a box a quarter of the bar's length round its middle: the flat polygon
+        // through the bar's corners passes over all of the box, and nothing was drawn. The bar is in the box within
+        // 0.25 of the middle along both x and y
+        let out = over_a_saddle(1.0, 0.26);
+        for (k, name) in ["x", "y"].iter().enumerate() {
+            let ways = || out.corners.iter().skip(k).step_by(3);
+            let (low, high) = (ways().copied().fold(f64::MAX, f64::min), ways().copied().fold(f64::MIN, f64::max));
+            assert!(low <= 0.25 && high >= 0.75, "along {name} the bar is drawn from {low} to {high}");
+            // (and no more than it has to be)
+            assert!(low > 0.05 && high < 0.95, "along {name} the bar is drawn from {low} to {high}");
+        }
+    }
+
+    #[test]
+    fn a_bar_that_comes_into_the_window_is_in_it() {
+        // Bars ten windows long and two wide, their middles five windows off to the side and less and less near the
+        // window's middle
+        let bar = |x: f64, y: f64, z: f64| {
+            let corners = [[x - 5.0, y - 1.0, z], [x + 5.0, y - 1.0, z], [x + 5.0, y + 1.0, z], [x - 5.0, y + 1.0, z]];
+            in_window(&corners, [x, y, z], [0.0; 3], 1.0)
+        };
+        // Its middle in the window; its end; its side; none but its inside
+        assert!(bar(0.5, 0.0, 0.0) && bar(5.5, 0.0, 0.0) && bar(4.0, 1.9, 0.0) && bar(4.0, 0.0, 0.9));
+        // A bar that only just comes in is out, by its end, its side or its inside, and so is one that doesn't
+        assert!(!bar(5.97, 0.0, 0.0) && !bar(4.0, 1.97, 0.0) && !bar(4.0, 0.0, 0.97) && !bar(7.0, 0.0, 0.0));
+        // (its middle within the window, it's drawn as ever, however little of it is)
+        assert!(in_window(
+            &[[0.99, -0.01, 0.0], [1.01, 0.0, 0.0], [0.99, 0.01, 0.0]],
+            [0.997, 0.0, 0.0],
+            [0.0; 3],
+            1.0
+        ));
     }
 
     #[test]

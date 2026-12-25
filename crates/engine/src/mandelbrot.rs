@@ -7,11 +7,15 @@
 //! units (complex units a meter) a mantissa and an exponent. A host draws each pixel as a reference point's orbit
 //! ([`Orbit`]) plus a small offset it iterates in floats, many iterations at a jump where [`skip_tables`] say it may.
 //! [`References`] keeps the reference near the point below the drone, iterating the next one and searching
-//! ([`Search`]) a chunk a frame.
+//! ([`Search`]) a chunk a frame; [`Drawing`] has a host draw by them with none of the long work on a frame.
 
 use crate::numbers::ldexp;
 use dashu::base::BitTest;
 use dashu::integer::IBig;
+use std::sync::Arc;
+
+mod drawing;
+pub use drawing::{Drawing, Made, Skips};
 
 /// Fixed point bits the center has beyond what the zoom needs (a pixel is about 1/1000 of the view under the drone)
 pub const CENTER_MARGIN: i64 = 80;
@@ -29,6 +33,10 @@ pub const MAX_ITERATIONS: usize = 50000;
 pub const SEARCH_CANDIDATES: usize = 64;
 pub const SEARCH_RADIUS: f64 = 8.0;
 pub const SEARCH_STEPS: usize = 250;
+/// The product of two numbers both under this is taken as 0 in the search: it's nothing beside the rest of a step, and
+/// often a subnormal number, which a PC's processor takes far longer over. Between zooms of 1e152 and 1e165 a frame's
+/// share of the search took 7 ms there, for 0.24 (25 December 2026).
+const MULTIPLIED_FROM: f64 = 1e-150;
 /// A new search for a better reference starts once the drone has moved SEARCH_MOVE heights or zoomed SEARCH_ZOOM times
 /// since the last (or at once, if the reference has to go): a dive changes the zoom by 10% every few frames, and a
 /// search every frame cost the add-on 3.6 ms of each
@@ -289,7 +297,16 @@ fn times(a: Complex, b: Complex) -> Complex {
 /// ai br)), so the search's candidates escape where the add-on's do, to the bit (one rounding a part fewer would
 /// change an escape count now and then, which candidate wins with it). A single instruction on the Mac and the Quest.
 fn times_fused(a: Complex, b: Complex) -> Complex {
-    [a[0].mul_add(b[0], -(a[1] * b[1])), a[0].mul_add(b[1], a[1] * b[0])]
+    // (y, as x multiplies it: by 0 where both are under MULTIPLIED_FROM. Not a choice of the product: the compiler works
+    // out both sides of one)
+    let by = |x: f64, y: f64| if x.abs().max(y.abs()) < MULTIPLIED_FROM { 0.0 } else { y };
+    [a[0].mul_add(by(a[0], b[0]), -(a[1] * by(a[1], b[1]))), a[0].mul_add(by(a[0], b[1]), a[1] * by(a[1], b[0]))]
+}
+
+/// |a|^2, its parts' squares as times_fused() takes a product
+fn squared(a: Complex) -> f64 {
+    let [re, im] = a.map(|x| if x.abs() < MULTIPLIED_FROM { 0.0 } else { x });
+    re * re + im * im
 }
 
 /// Looks for a better reference point, a few iterations a frame (the add-on's Search): the candidate in a disk round
@@ -356,10 +373,10 @@ impl Search {
                 self.m[i] += 1;
                 let reference = orbit[self.m[i].min(last)];
                 let z = [reference[0] + d[0], reference[1] + d[1]];
-                let r2 = z[0] * z[0] + z[1] * z[1];
+                let r2 = squared(z);
                 if r2 > 4.0 {
                     (self.count[i], self.alive[i], self.d[i]) = (self.n, false, d);
-                } else if r2 < d[0] * d[0] + d[1] * d[1] || self.m[i] >= last {
+                } else if r2 < squared(d) || self.m[i] >= last {
                     // Rebased: closer to 0 than to the reference orbit, or at its end
                     (self.d[i], self.m[i]) = (z, 0);
                 } else {
@@ -390,7 +407,7 @@ pub enum Handover {
 #[derive(Default)]
 pub struct References {
     /// The reference drawn by: a finished orbit
-    pub reference: Option<Orbit>,
+    pub reference: Option<Arc<Orbit>>,
     /// The next reference's orbit, being iterated
     pub job: Option<Orbit>,
     /// The reference can't stay, so the next is taken however long it lives
@@ -433,8 +450,8 @@ impl References {
         let precision_left = reference.c.bits - needed_bits(units_per_height.log2());
         if reach > SPARE_REACH || precision_left < ORBIT_MIN_MARGIN + SPARE_BITS {
             let spare = self.spare.take().filter(|spare| lasts(spare, below, units_per_height));
-            if spare.is_some() {
-                self.reference = spare;
+            if let Some(spare) = spare {
+                self.reference = Some(Arc::new(spare));
                 (self.job, self.search, self.searched, self.spare_wanted) = (None, None, None, false);
                 return Some(Handover::Spare);
             }
@@ -457,7 +474,7 @@ impl References {
                 let away = below.minus_scaled(&candidate.c, 0);
                 let near = away[0].hypot(away[1]) <= reach.max(REFERENCE_REACH) * units_per_height;
                 if near && (self.job_needed || candidate.values.len() >= length) {
-                    self.reference = Some(candidate);
+                    self.reference = Some(Arc::new(candidate));
                     return Some(Handover::Taken);
                 }
             }
@@ -491,7 +508,7 @@ impl References {
     /// The orbit a host iterates away from the frame's thread while [`References::spare_wanted`], to the end
     /// (`step(MAX_ITERATIONS + 1)`), and then [`References::offer`]s: at the point below the drone. Without one a dive
     /// quicker than its searches (at full throttle past 1e45: 1.2 decades a second, a search 3 seconds) has its
-    /// reference replaced at once every 2 seconds, 15 to 50 ms of a frame each. The add-on offers none.
+    /// reference replaced at once every 2 seconds, 15 to 50 ms of a frame each.
     pub fn next_spare(below: &Fixed, units_per_height: f64, max_iterations: usize) -> Orbit {
         Orbit::new(below, needed_bits(units_per_height.log2()) + ORBIT_MARGIN, max_iterations)
     }
@@ -506,7 +523,7 @@ impl References {
     fn replace_now(&mut self, below: &Fixed, units_per_height: f64, max_iterations: usize) {
         let mut orbit = Orbit::new(below, needed_bits(units_per_height.log2()) + ORBIT_MARGIN, max_iterations);
         orbit.step(MAX_ITERATIONS + 1);
-        self.reference = Some(orbit);
+        self.reference = Some(Arc::new(orbit));
         (self.job, self.search, self.searched, self.spare_wanted) = (None, None, None, false);
     }
 }

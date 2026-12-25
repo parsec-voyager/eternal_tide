@@ -48,7 +48,7 @@ reaches through it (sunk post feet, beam undersides, coarse levels' long beams c
 That look is kept; never hide frames from inside. Its rule: the cut on a frame never moves with distance (the floor
 never moves relative to the frames, and smaller and smaller frames appear as you get closer). Built in the geometry,
 not by a fragment discard (which cost the headset 2.3 ms a frame): each piece drawn up to its own ground from inside
-(`frames/solids.rs`'s `under_mesh()`, `cut_at_ground()`, `under_shader()`; `set_frames_cut(false)` to test without).
+(`frames/solids.rs`'s `under_ground()`, `cut_at_ground()`, `under_shader()`; `set_frames_cut(false)` to test without).
 Nothing based on the floor's depth works: the drawn surface is off the true one by more than a far frame's foot is
 deep. The inside look may be redesigned later (to show more of a frame from inside, sink the pieces deeper, a fixed
 share of their size).

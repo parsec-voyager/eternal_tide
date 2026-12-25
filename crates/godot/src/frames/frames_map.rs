@@ -9,7 +9,6 @@ use super::*;
 pub struct FramesMap {
     pub first: i64,
     pub build: f64,
-    pub ahead: f64,
     pub margin: f64,
     pub exact_from: f64,
     pub window: f64,
@@ -127,7 +126,6 @@ pub fn load(data: &Value) -> Result<Option<FramesMap>, String> {
     Ok(Some(FramesMap {
         first: number(s, "first_level")? as i64,
         build: number(s, "build")?,
-        ahead: number(s, "ahead")?,
         margin: number(s, "margin")?,
         exact_from: number(s, "exact_from")?,
         window: number(s, "window")?,

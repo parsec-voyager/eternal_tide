@@ -556,10 +556,9 @@ impl Host {
                 let to = |x: f64, step: f64| whole(x * r / step * (FINE as f64).exp2());
                 let spot =
                     plain.clipped((base.0, &base.1 + to(turn.cos(), steps[0]), &base.2 + to(turn.sin(), steps[1])));
-                let Some((q, half, bar)) = self.bar_at(&plain, &spot, d, dice) else { continue };
-                // (a big bar is drawn in pieces, and those whose middles are out of the window aren't: TODO.md, "The
-                // biggest bars end short of their level's edge")
-                if length(less(q, middle)) + half > reach {
+                let Some((q, bar)) = self.bar_at(&plain, &spot, d, dice) else { continue };
+                // (a bar that comes into the window by no more than a 25th of it may be left out: bars.rs's IN_WINDOW)
+                if length(less(q, middle)) > 0.95 * window {
                     continue;
                 }
                 let near = self.levels.get(&d).map_or(f64::INFINITY, |laid| nearest_polygon(laid, middle, scale, q));
@@ -590,8 +589,8 @@ impl Host {
         if matches!(self.map.chart(), Chart::Smooth(_)) { plain.tile(spot, 1e-5) } else { 0.0 }
     }
 
-    /// One of the bars of level d's cell a point is in: its middle, how far its corners are from that, and which it is
-    fn bar_at(&self, plain: &Plain, (f, i, j): &Spot, d: i64, dice: &mut Dice) -> Option<(V3, f64, (i64, usize))> {
+    /// A point of one of the bars of level d's cell a point is in, anywhere along it, and which bar it is
+    fn bar_at(&self, plain: &Plain, (f, i, j): &Spot, d: i64, dice: &mut Dice) -> Option<(V3, (i64, usize))> {
         let across = IBig::from(self.map.k).pow(usize::try_from(d).ok()?);
         let cell = |x: &IBig| ((x * &across) / &plain.m).min(&across - IBig::ONE);
         let (a, b) = (cell(i), cell(j));
@@ -617,9 +616,12 @@ impl Host {
             let found = self.map.asked(|| plain.world.offset_at(&self.map.chart(), *f, &x, &y, &(&across << 30)));
             found.unwrap()
         };
-        let middle = place([0, 1].map(|k| corners.iter().map(|c| c[k]).sum::<f64>() / count as f64));
-        let half = corners.iter().map(|c| length(less(place([c[0], c[1]]), middle))).fold(0.0, f64::max);
-        Some((middle, half, (kind, bar)))
+        // (from its middle toward a point of one of its sides: never right on its rim)
+        let middle = [0, 1].map(|k| corners.iter().map(|c| c[k]).sum::<f64>() / count as f64);
+        let (side, along, out) = (dice.below(count), dice.roll(), 0.98 * dice.roll().sqrt());
+        let rim = [0, 1].map(|k| corners[side][k] + along * (corners[(side + 1) % count][k] - corners[side][k]));
+        let q = place([0, 1].map(|k| middle[k] + out * (rim[k] - middle[k])));
+        Some((q, (kind, bar)))
     }
 }
 

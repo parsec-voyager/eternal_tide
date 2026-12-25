@@ -174,7 +174,7 @@ pub(super) struct LevelDone {
     pub(super) radius: f64,
     pub(super) foot: Option<V3>,
     pub(super) camera: Option<V3>,
-    pub(super) built: Result<(Made, Vec<Vec<f32>>), String>,
+    pub(super) built: Result<(Made, Vec<Laid>), String>,
     pub(super) limit: f64,
     pub(super) eye: f64,
     pub(super) ran: f64,
@@ -188,11 +188,11 @@ pub(super) struct Queue {
 }
 
 /// The level builder: its thread's jobs waiting (a queue the main thread can still change a job in: replace()) and
-/// answers, and the levels asked and not yet back
+/// answers, and the levels asked and not yet back, each with how far out (cells)
 pub(super) struct LevelBuilder {
     pub(super) queue: std::sync::Arc<(Mutex<Queue>, std::sync::Condvar)>,
     pub(super) done: std::sync::mpsc::Receiver<LevelDone>,
-    pub(super) asked: std::collections::BTreeSet<i64>,
+    pub(super) asked: BTreeMap<i64, f64>,
     /// When each level asked was (its wait, asked to taken, is what the next builds are led by: Motion::took())
     pub(super) since: BTreeMap<i64, Instant>,
     /// Where the camera was (map units) and in which world when each level was last asked
@@ -271,8 +271,8 @@ impl LevelBuilder {
                     let built = built.map(|mut made| {
                         // (in units an instance's 32-bit floats hold, however few faces are round the corner it's by)
                         made.pieces = made.pieces.held();
-                        let buffers = instances(&made.pieces, &job.choice, None);
-                        (made, buffers)
+                        let laid = lay(&made.pieces, &job.choice, None);
+                        (made, laid)
                     });
                     let (world, foot, camera) = match &job.on {
                         On::Surface { world, round: Round::Foot { foot, .. }, .. } => {
@@ -307,13 +307,7 @@ impl LevelBuilder {
             // (it ends as the queue's closed, after the build it's at)
             crate::threads::let_go(building);
         }
-        LevelBuilder {
-            queue,
-            done,
-            asked: std::collections::BTreeSet::new(),
-            since: BTreeMap::new(),
-            asked_at: BTreeMap::new(),
-        }
+        LevelBuilder { queue, done, asked: BTreeMap::new(), since: BTreeMap::new(), asked_at: BTreeMap::new() }
     }
 
     /// A job queued for the thread

@@ -124,12 +124,14 @@ impl Turning {
     }
 }
 
-/// A view in a level's own units: the eye, the four sides' inward normals, and what a piece is kept by: within
-/// `widen` of a side, or within the angle whose sine is `sine` of it as the eye sees it
+/// A view in a level's own units: the eye, the axes (right, up, back), its half angles' cosines and sines, across and
+/// up, and what a piece is kept by: within `widen` of a side, or within the angle whose sine is `sine` of it as the eye
+/// sees it
 #[derive(Clone, Copy)]
 pub(crate) struct Sides {
     eye: [f32; 3],
-    normals: [[f32; 3]; 4],
+    axes: [[f32; 3]; 3],
+    half: [(f32, f32); 2],
     sine: f32,
     widen: f32,
 }
@@ -138,31 +140,37 @@ impl Sides {
     /// The sides of a view from `eye` with `axes` (right, up, back: unit) and half angles `half`, widened by `margin`
     /// (rad) and `widen` (the level's units)
     pub(crate) fn new(eye: [f32; 3], axes: &[[f32; 3]; 3], half: [f32; 2], margin: f32, widen: f32) -> Sides {
-        let side = |axis: usize, sign: f32, half: f32| -> [f32; 3] {
-            let (sin, cos) = half.sin_cos();
-            std::array::from_fn(|i| sign * cos * axes[axis][i] - sin * axes[2][i])
-        };
-        Sides {
-            eye,
-            normals: [side(0, 1.0, half[0]), side(0, -1.0, half[0]), side(1, 1.0, half[1]), side(1, -1.0, half[1])],
-            sine: margin.sin(),
-            widen,
-        }
+        Sides { eye, axes: *axes, half: half.map(|h| (h.cos(), h.sin())), sine: margin.sin(), widen }
+    }
+
+    /// How far inside the side it's least inside a ball's middle is (outside: under 0), and how far it is from the eye:
+    /// the same for any margins (keeps()), so a piece is measured once for all of a choosing's
+    #[inline]
+    fn measure(&self, ball: &[f32; 4]) -> (f32, f32) {
+        let d = [ball[0] - self.eye[0], ball[1] - self.eye[1], ball[2] - self.eye[2]];
+        let [x, y, back] = self.axes.map(|a| a[0] * d[0] + a[1] * d[1] + a[2] * d[2]);
+        // (two sides at once, the one the middle is nearer: they're each other's mirror image)
+        let side = |along: f32, (cos, sin): (f32, f32)| -cos * along.abs() - sin * back;
+        let inside = side(x, self.half[0]).min(side(y, self.half[1]));
+        (inside, (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt())
+    }
+
+    /// Whether a ball so measured may show: no side has it wholly outside, the margins counted
+    #[inline]
+    fn keeps(&self, ball: &[f32; 4], (inside, away): (f32, f32)) -> bool {
+        inside >= -(ball[3] + self.widen + self.sine * away)
     }
 
     /// Whether a ball (its middle and radius) may show: no side has it wholly outside, the margins counted
     #[inline]
     pub(crate) fn holds(&self, ball: &[f32; 4]) -> bool {
-        let d = [ball[0] - self.eye[0], ball[1] - self.eye[1], ball[2] - self.eye[2]];
-        let reach = ball[3] + self.widen + self.sine * (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
-        self.normals.iter().all(|n| n[0] * d[0] + n[1] * d[1] + n[2] * d[2] >= -reach)
+        self.keeps(ball, self.measure(ball))
     }
 
     /// Whether a ball is wholly inside the view itself, no margin counted: everything in it shows
     #[inline]
     pub(super) fn within(&self, ball: &[f32; 4]) -> bool {
-        let d = [ball[0] - self.eye[0], ball[1] - self.eye[1], ball[2] - self.eye[2]];
-        self.normals.iter().all(|n| n[0] * d[0] + n[1] * d[1] + n[2] * d[2] >= ball[3])
+        self.measure(ball).0 >= ball[3]
     }
 }
 
@@ -286,6 +294,23 @@ fn around(balls: &[[f32; 4]]) -> [f32; 4] {
     [middle[0], middle[1], middle[2], radius]
 }
 
+/// A bin's pieces' balls (Bound::ball(): the level's units), in the order laid out, and the ball holding them all
+#[derive(Clone, Default)]
+pub(super) struct Balls {
+    pub(super) each: Vec<[f32; 4]>,
+    pub(super) all: [f32; 4],
+}
+
+impl Balls {
+    /// Of a bin's instances (instances()): none without its solid's bounds
+    pub(super) fn new(floats: &[f32], bound: Option<&Bound>) -> Balls {
+        let Some(bound) = bound.filter(|_| !floats.is_empty()) else { return Balls::default() };
+        let each: Vec<[f32; 4]> = floats.chunks_exact(INSTANCE_FLOATS).map(|instance| bound.ball(instance)).collect();
+        let all = around(&each);
+        Balls { each, all }
+    }
+}
+
 /// What a choosing allowed for: the view it was made for (the level's units) and its margins. It holds while the view
 /// has turned and moved, and its own margin grown, by no more than that.
 #[derive(Clone, Copy)]
@@ -341,16 +366,82 @@ pub(crate) fn local(lens: &Lens, placed: Transform3D, margin: f64, slack: f64) -
     (local.eye.iter().all(|x| x.is_finite()) && local.widen.is_finite()).then_some(local)
 }
 
+/// Some of a bin's pieces: whether each is one, in the order written, and how many are
+#[derive(Clone, Default)]
+pub(super) struct Kept {
+    each: Vec<bool>,
+    count: usize,
+}
+
+impl Kept {
+    /// None of so many
+    fn none(count: usize) -> Kept {
+        Kept { each: vec![false; count], count: 0 }
+    }
+}
+
+/// A bin's pieces against a view: whether each is in it, its margins counted, and whether it's in what a sending keeps
+#[derive(Default)]
+struct Chosen {
+    must: Vec<bool>,
+    may: Vec<bool>,
+}
+
+impl Chosen {
+    /// The pieces with these balls: `must` the view, `may` the same view with the margins a sending has. Eight at a time,
+    /// nothing in it that goes one way or the other by a piece, so the compiler does them four or eight at once: a
+    /// level built ahead (View Reach) is thousands, and one at a time they were 10 ns each in the cloud, three quarters
+    /// of what a turn cost.
+    fn choose(&mut self, balls: &[[f32; 4]], must: &Sides, may: &Sides) {
+        const LANES: usize = 8;
+        self.must.resize(balls.len(), false);
+        self.may.resize(balls.len(), false);
+        let (eights, rest) = balls.as_chunks::<LANES>();
+        let (musts, must_rest) = self.must.as_chunks_mut::<LANES>();
+        let (mays, may_rest) = self.may.as_chunks_mut::<LANES>();
+        for ((balls, musts), mays) in eights.iter().zip(musts).zip(mays) {
+            let (mut inside, mut away) = ([0.0; LANES], [0.0; LANES]);
+            for i in 0..LANES {
+                (inside[i], away[i]) = must.measure(&balls[i]);
+            }
+            *musts = std::array::from_fn(|i| must.keeps(&balls[i], (inside[i], away[i])));
+            *mays = std::array::from_fn(|i| may.keeps(&balls[i], (inside[i], away[i])));
+        }
+        for ((ball, must_be), may_be) in rest.iter().zip(must_rest).zip(may_rest) {
+            let measured = must.measure(ball);
+            (*must_be, *may_be) = (must.keeps(ball, measured), may.keeps(ball, measured));
+        }
+    }
+
+    /// How many are in the view, whether one of them isn't among those sent (`kept`; None: all of them were), and how
+    /// many of those sent a sending now wouldn't keep
+    fn against(&self, kept: Option<&Kept>) -> (usize, bool, usize) {
+        fn count(each: impl Iterator<Item = bool>) -> usize {
+            each.map(u32::from).sum::<u32>() as usize
+        }
+        let inside = count(self.must.iter().copied());
+        let Some(kept) = kept else { return (inside, false, count(self.may.iter().map(|may| !may))) };
+        let lacked = count(self.must.iter().zip(&kept.each).map(|(must, sent)| must & !sent));
+        let left = count(self.may.iter().zip(&kept.each).map(|(may, sent)| !may & sent));
+        (inside, lacked > 0, left)
+    }
+
+    /// The pieces to send (None: all)
+    fn kept(&self) -> Option<Kept> {
+        let count = self.may.iter().filter(|&&may| may).count();
+        (count < self.may.len()).then(|| Kept { each: self.may.clone(), count })
+    }
+}
+
 /// What a level object's chunks draw of what's written in them
 #[derive(Default)]
 pub(super) struct Seen {
-    /// Each bin's pieces' balls (the level's units), the ball holding them all, and their mean radius over the bins
-    balls: Vec<Vec<[f32; 4]>>,
-    all: Vec<[f32; 4]>,
+    /// Each bin's pieces' balls, and their mean radius over the bins
+    balls: Vec<Balls>,
     radius: f32,
-    /// The pieces each bin's MultiMesh has been sent, in the order written (None: all of them), and whether a write
-    /// waits to be sent (look() sends it: the pieces in the view alone)
-    kept: Vec<Option<Vec<u32>>>,
+    /// The pieces each bin's MultiMesh has been sent (None: all of them), and whether a write waits to be sent (look()
+    /// sends it: the pieces in the view alone)
+    kept: Vec<Option<Kept>>,
     waiting: Vec<bool>,
     any_waiting: bool,
     /// Whether each bin is to be drawn at all (write()'s and dress()'s say), and whether nothing of it is in the view
@@ -378,8 +469,7 @@ pub(super) struct Looked {
 impl Seen {
     pub(super) fn new(bins: usize) -> Seen {
         Seen {
-            balls: vec![Vec::new(); bins],
-            all: vec![[0.0; 4]; bins],
+            balls: vec![Balls::default(); bins],
             radius: 0.0,
             kept: vec![None; bins],
             waiting: vec![false; bins],
@@ -391,16 +481,11 @@ impl Seen {
         }
     }
 
-    /// A bin written anew: its pieces' balls from its instances; `waiting`, its instances not sent yet
-    pub(super) fn wrote(&mut self, b: usize, buffer: &[f32], bound: Option<&Bound>, waiting: bool) {
-        let balls = &mut self.balls[b];
-        balls.clear();
-        if let Some(bound) = bound {
-            balls.extend(buffer.chunks_exact(INSTANCE_FLOATS).map(|instance| bound.ball(instance)));
-        }
-        self.all[b] = around(balls);
+    /// A bin written anew: its pieces' balls; `waiting`, its instances not sent yet
+    pub(super) fn wrote(&mut self, b: usize, balls: Balls, waiting: bool) {
         self.kept[b] = None;
-        self.waiting[b] = waiting && !balls.is_empty();
+        self.waiting[b] = waiting && !balls.each.is_empty();
+        self.balls[b] = balls;
         self.any_waiting |= self.waiting[b];
         self.out[b] = false;
         self.last = None;
@@ -409,7 +494,7 @@ impl Seen {
 
     /// The level's bins all written: their pieces' mean radius
     pub(super) fn wrote_all(&mut self) {
-        let (sum, count) = (self.balls.iter().flatten())
+        let (sum, count) = (self.balls.iter().flat_map(|balls| &balls.each))
             .fold((0.0f64, 0usize), |(sum, count), ball| (sum + ball[3] as f64, count + 1));
         self.radius = if count > 0 { (sum / count as f64) as f32 } else { 0.0 };
     }
@@ -425,12 +510,12 @@ impl Seen {
 
     /// A bin's pieces' balls, in the order written, and the ball holding them all
     pub(super) fn balls(&self, b: usize) -> (&[[f32; 4]], &[f32; 4]) {
-        (&self.balls[b], &self.all[b])
+        (&self.balls[b].each, &self.balls[b].all)
     }
 
     /// How many of a bin's pieces its MultiMesh has been sent
     fn sent(&self, b: usize) -> usize {
-        self.kept[b].as_ref().map_or(self.balls[b].len(), Vec::len)
+        self.kept[b].as_ref().map_or(self.balls[b].each.len(), |kept| kept.count)
     }
 }
 
@@ -453,32 +538,39 @@ fn draw(slot: &mut Slot, b: usize) {
     }
 }
 
-/// A bin's MultiMesh sent the pieces `kept` of what's written in it (None: all), its capacity as it is
-pub(super) fn send(slot: &mut Slot, b: usize, kept: Option<Vec<u32>>, looked: &mut Looked) {
+/// How many instances a MultiMesh that holds `capacity` is to hold for `count` of them: what it holds while that's
+/// enough and not twice too many, as setting it makes its buffer anew; else a quarter more than are sent. The whole
+/// buffer goes to the GPU with every send, spare places and all: with room for twice what the level has, as before 25
+/// December 2026, four times what's in the view did, 100 kB a frame as the view turned.
+fn room(capacity: usize, count: usize) -> usize {
+    if count <= capacity && capacity <= 2 * count + 32 { capacity } else { (count + count / 4).next_multiple_of(16) }
+}
+
+/// A bin's MultiMesh sent the pieces `kept` of what's written in it (None: all)
+pub(super) fn send(slot: &mut Slot, b: usize, kept: Option<Kept>, looked: &mut Looked) {
     slot.seen.waiting[b] = false;
-    let capacity = slot.capacity[b];
     let Some(mut multimesh) = slot.chunks[b].get_multimesh() else { return };
-    if capacity == 0 || slot.sent[b].len() != capacity * INSTANCE_FLOATS {
-        slot.seen.kept[b] = None;
-        return;
+    let count = kept.as_ref().map_or(slot.counts[b], |kept| kept.count);
+    let capacity = room(slot.capacity[b], count);
+    if capacity != slot.capacity[b] {
+        multimesh.set_instance_count(capacity as i32);
+        slot.capacity[b] = capacity;
     }
-    match &kept {
-        None => {
-            multimesh.set_visible_instance_count(slot.counts[b] as i32);
-            multimesh.set_buffer(&slot.sent[b]);
-        }
-        Some(list) => {
-            let mut buffer = PackedFloat32Array::new();
-            buffer.resize(capacity * INSTANCE_FLOATS);
-            let (from, to) = (slot.sent[b].as_slice(), buffer.as_mut_slice());
-            for (n, &i) in list.iter().enumerate() {
-                let i = i as usize;
-                to[n * INSTANCE_FLOATS..(n + 1) * INSTANCE_FLOATS]
-                    .copy_from_slice(&from[i * INSTANCE_FLOATS..(i + 1) * INSTANCE_FLOATS]);
+    multimesh.set_visible_instance_count(count as i32);
+    if count > 0 {
+        let mut buffer = PackedFloat32Array::new();
+        buffer.resize(capacity * INSTANCE_FLOATS);
+        let (from, to) = (&slot.written[b], buffer.as_mut_slice());
+        match &kept {
+            None => to[..from.len()].copy_from_slice(from),
+            Some(kept) => {
+                let from = from.chunks_exact(INSTANCE_FLOATS).zip(&kept.each).filter(|(_, kept)| **kept);
+                for (to, (from, _)) in to.chunks_exact_mut(INSTANCE_FLOATS).zip(from) {
+                    to.copy_from_slice(from);
+                }
             }
-            multimesh.set_visible_instance_count(list.len() as i32);
-            multimesh.set_buffer(&buffer);
         }
+        multimesh.set_buffer(&buffer);
     }
     looked.sends += 1;
     looked.floats += capacity * INSTANCE_FLOATS;
@@ -498,8 +590,8 @@ pub(super) fn resend(slot: &mut Slot, b: usize) {
     }
 }
 
-/// How a level object is looked at: by a view; hidden (what's written and waiting is sent whole, the rest left as it
-/// is till it shows); or whole, everything written drawn (no view given)
+/// How a level object is looked at: by a view; hidden (left as it is till it shows: a level built before its time is
+/// sent then, its pieces in the view alone); or whole, everything written drawn (no view given)
 pub(super) enum Look<'a> {
     View(&'a Local),
     Hidden,
@@ -512,18 +604,21 @@ pub(super) fn look(slot: &mut Slot, by: Look, trims: &mut usize, looked: &mut Lo
     let bins = slot.chunks.len();
     let view = match by {
         Look::View(view) => view,
-        Look::Hidden | Look::Whole => {
-            let whole = matches!(by, Look::Whole);
-            // (a view chooses anew after either)
-            if slot.seen.any_waiting || (whole && (slot.seen.last.is_some() || slot.seen.partly())) {
+        // (a view chooses anew after either)
+        Look::Hidden => {
+            slot.seen.last = None;
+            return;
+        }
+        Look::Whole => {
+            if slot.seen.any_waiting || slot.seen.last.is_some() || slot.seen.partly() {
                 for b in 0..bins {
                     if slot.counts[b] == 0 {
                         continue;
                     }
-                    if slot.seen.waiting[b] || (whole && slot.seen.kept[b].is_some()) {
+                    if slot.seen.waiting[b] || slot.seen.kept[b].is_some() {
                         send(slot, b, None, looked);
                     }
-                    if whole && slot.seen.out[b] {
+                    if slot.seen.out[b] {
                         slot.seen.out[b] = false;
                         draw(slot, b);
                     }
@@ -550,80 +645,48 @@ pub(super) fn look(slot: &mut Slot, by: Look, trims: &mut usize, looked: &mut Lo
     looked.chosen += 1;
     let (margin, widen) = (view.margin + TURN as f32, view.widen + MOVE * slot.seen.radius);
     let must = Sides::new(view.eye, &view.axes, view.half, margin, widen);
-    let exact = Sides::new(view.eye, &view.axes, view.half, 0.0, 0.0);
     let may =
         Sides::new(view.eye, &view.axes, view.half, margin + TURN_SENT as f32, widen + MOVE_SENT * slot.seen.radius);
-    let chosen = |balls: &[[f32; 4]]| -> Option<Vec<u32>> {
-        let list: Vec<u32> = (0..balls.len() as u32).filter(|&i| may.holds(&balls[i as usize])).collect();
-        (list.len() < balls.len()).then_some(list)
-    };
+    let mut chosen = Chosen::default();
     for b in 0..bins {
         let count = slot.counts[b];
-        if count == 0 || slot.seen.balls[b].len() != count {
+        if count == 0 || slot.seen.balls[b].each.len() != count {
             continue;
         }
         let waiting = slot.seen.waiting[b];
         let was_out = slot.seen.out[b];
-        let all = slot.seen.all[b];
+        let all = slot.seen.balls[b].all;
         if !must.holds(&all) {
             // Nothing of it in the view: none of it drawn, and nothing sent till something is
             if waiting {
                 slot.seen.waiting[b] = false;
-                slot.seen.kept[b] = Some(Vec::new());
+                slot.seen.kept[b] = Some(Kept::none(count));
             }
             slot.seen.out[b] = true;
-        } else if exact.within(&all) {
+        } else if must.within(&all) {
             if waiting || slot.seen.kept[b].is_some() {
                 send(slot, b, None, looked);
             }
             slot.seen.out[b] = false;
         } else {
-            // A piece at a time: whether one in the view isn't among those sent, and how many are in it
-            let balls = &slot.seen.balls[b];
-            // (and how many of those sent are past even what a sending keeps: `left`)
-            let (mut need, mut inside, mut left) = (false, 0usize, 0usize);
-            match &slot.seen.kept[b] {
-                None => {
-                    for ball in balls {
-                        if must.holds(ball) {
-                            inside += 1;
-                        } else if !may.holds(ball) {
-                            left += 1;
-                        }
-                    }
-                }
-                Some(kept) => {
-                    let mut next = 0;
-                    for (i, ball) in balls.iter().enumerate() {
-                        while next < kept.len() && (kept[next] as usize) < i {
-                            next += 1;
-                        }
-                        let sent = next < kept.len() && kept[next] as usize == i;
-                        if must.holds(ball) {
-                            inside += 1;
-                            need |= !sent;
-                        } else if sent && !may.holds(ball) {
-                            left += 1;
-                        }
-                    }
-                }
-            }
+            // A piece at a time: whether one in the view isn't among those sent, how many are in it, and how many of
+            // those sent are past even what a sending keeps (`left`)
+            chosen.choose(&slot.seen.balls[b].each, &must, &may);
+            let (inside, need, left) = chosen.against(slot.seen.kept[b].as_ref());
             let sent = slot.seen.sent(b);
             if inside == 0 {
                 if waiting {
                     slot.seen.waiting[b] = false;
-                    slot.seen.kept[b] = Some(Vec::new());
+                    slot.seen.kept[b] = Some(Kept::none(count));
                 }
                 slot.seen.out[b] = true;
             } else if need || waiting {
-                let kept = chosen(balls);
-                send(slot, b, kept, looked);
+                send(slot, b, chosen.kept(), looked);
                 slot.seen.out[b] = false;
             } else {
                 // (an eighth of those sent have left the view: sent again without them, a few chunks a frame)
                 if *trims > 0 && left > 8 + sent / 8 {
-                    let kept = chosen(balls);
-                    send(slot, b, kept, looked);
+                    send(slot, b, chosen.kept(), looked);
                     *trims -= 1;
                 }
                 slot.seen.out[b] = false;
@@ -652,11 +715,11 @@ pub(super) fn missed(slot: &Slot, view: &Local) -> usize {
         if slot.counts[b] == 0 || !slot.seen.shown[b] {
             continue;
         }
-        let held = slot.seen.balls[b].iter().enumerate().filter(|(_, ball)| needed.holds(ball));
+        let held = slot.seen.balls[b].each.iter().enumerate().filter(|(_, ball)| needed.holds(ball));
         missed += match &slot.seen.kept[b] {
             _ if slot.seen.out[b] || slot.seen.waiting[b] => held.count(),
             None => 0,
-            Some(kept) => held.filter(|(i, _)| kept.binary_search(&(*i as u32)).is_err()).count(),
+            Some(kept) => held.filter(|(i, _)| !kept.each[*i]).count(),
         };
     }
     missed
@@ -752,14 +815,14 @@ pub(super) fn eye_missed(slot: &Slot, planes: &[[f64; 4]; 4]) -> (usize, usize) 
         if slot.counts[b] == 0 || !slot.seen.shown[b] {
             continue;
         }
-        for (i, ball) in slot.seen.balls[b].iter().enumerate() {
+        for (i, ball) in slot.seen.balls[b].each.iter().enumerate() {
             if !eye_reaches(planes, ball) {
                 continue;
             }
             held += 1;
             let drawn = !slot.seen.out[b]
                 && !slot.seen.waiting[b]
-                && slot.seen.kept[b].as_ref().is_none_or(|kept| kept.binary_search(&(i as u32)).is_ok());
+                && slot.seen.kept[b].as_ref().is_none_or(|kept| kept.each[i]);
             missed += usize::from(!drawn);
         }
     }
@@ -774,7 +837,7 @@ pub(super) fn count(slot: &Slot, looked: &mut Looked) {
         }
         looked.written += slot.counts[b];
         if !slot.seen.out[b] {
-            looked.drawn += slot.seen.kept[b].as_ref().map_or(slot.counts[b], Vec::len);
+            looked.drawn += slot.seen.sent(b);
         }
     }
 }
@@ -978,6 +1041,35 @@ mod tests {
             }
         }
         assert!(seen > 2000);
+    }
+
+    #[test]
+    fn pieces_chosen_eight_at_a_time_are_those_the_view_holds() {
+        let mut state = 12345u64;
+        let mut random = move || {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((state >> 33) as f64 / (1u64 << 31) as f64) as f32
+        };
+        let sides =
+            |margin: f64| Sides::new([0.1, -0.2, 0.3], &AXES, [degrees(50.0), degrees(40.0)], degrees(margin), 0.3);
+        let (must, may) = (sides(6.0), sides(12.0));
+        let mut chosen = Chosen::default();
+        // (fewer the second time than the first: nothing of the first left)
+        for count in [2005, 1003] {
+            let balls: Vec<[f32; 4]> =
+                (0..count).map(|_| [30.0 * (random() - 0.5), 30.0 * (random() - 0.5), random() - 9.0, 0.6]).collect();
+            chosen.choose(&balls, &must, &may);
+            let held = |sides: &Sides| balls.iter().map(|ball| sides.holds(ball)).collect::<Vec<bool>>();
+            assert_eq!((&chosen.must, &chosen.may), (&held(&must), &held(&may)));
+            let kept = chosen.kept().expect("some are outside");
+            let counts = [&chosen.must, &chosen.may].map(|each| each.iter().filter(|&&held| held).count());
+            assert!(0 < counts[0] && counts[0] < counts[1] && counts[1] < count);
+            assert_eq!((&kept.each, kept.count), (&chosen.may, counts[1]));
+            // Sent just those, all of them, or none
+            assert_eq!(chosen.against(Some(&kept)), (counts[0], false, 0));
+            assert_eq!(chosen.against(None), (counts[0], false, count - counts[1]));
+            assert_eq!(chosen.against(Some(&Kept::none(count))), (counts[0], true, 0));
+        }
     }
 
     #[test]

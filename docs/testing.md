@@ -910,9 +910,19 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   up to 5% of its side away from its neighbors on a smooth map (found by a code review) ->
   `turned_faces_leave_the_surface_the_same` (crates/surface/tests/turned_faces.rs) and two more beside it, every fifth
   of the random dives, and `turned()` in the add-on's `tools/checks/tile_shapes.py`.
+- 12-25 every test asked of a level's bars only those wholly within its window, or held them to the old add-on's, which
+  left out a bar whose middle was past it: by a tile as big as the window a bar ended a third to nine tenths of the way
+  out, and where the surface goes round a bend within a coarse level's box a wide bar was missing whole (found by the
+  random dives) -> they look for random points of every level's bars that come into the window, coarse levels' too
+  (`bar_at()` in crates/surface/tests/random_dives.rs: 70 dives of 800 failed), and three tests in bars.rs.
 - 12-25 no test's cells were more than a few times longer than wide: on ones over some 9 to 1 (a wall, a plank, a
   building's faces as they are) a level's posts and beams stopped short on two sides (found by a code review) ->
   `the_walk_goes_as_far_across_long_thin_cells` (crates/engine/tests/mesh.rs), from squares to 100 to 1.
+- 12-25 nothing said how long a frame of the Mandelbrot's dive takes in Blender, nor what a dive's long work was past
+  the game's own references: Blender iterated one all at once every 2 s, both hosts made the skip-ahead tables on the
+  frame's thread, and on a PC the search met subnormal numbers from 1e152 to 1e165, 25 times as slow (all three found
+  by timing whole dives) -> `a_dive_is_drawn_with_no_long_work` and `a_search_is_as_quick_where_squares_are_tiny`
+  (crates/engine/tests/mandelbrot.rs), which count the work or hold one time against another, never a clock alone.
 - 12-25 no test put the cube carpet's or the round gasket's plans deep over a cut-out's own edge, and the recorded ones
   held the engine to the add-on's fault there: from 42 halvings under a corner one side lost its color (found by a code
   review), and from some 100 the whole ground was drawn in the outline's near black (found on the way) ->

@@ -12,8 +12,8 @@ pub(super) const DETAIL_MERGE_ANGLE: f32 = 60.0;
 /// A beam's mesh is cut into this many lengths so the shader can bend it to follow the floor: two, its middle on the
 /// floor, each half a chord of the bend's parabola, off it by an eighth of the bend at most (a smooth knot's coarsest
 /// beams bend some 8% of their length: 1% off). Four cut every beam into some three times its triangles and took a
-/// dive on the knot from 50 frames a second to 38 on the Mac; two meshes a beam, cut and not (the cut only where its
-/// bend would show), doubled its draws and saved nothing
+/// dive on the knot from 50 frames a second to 38 on the Mac. Where its bend doesn't show the uncut one is drawn
+/// (Detail::straight: 12 triangles for 20)
 pub(super) const BEAM_LENGTHS: usize = 2;
 
 /// A corner of a face of a solid: its place, its normal and its color, and its face's sides, where they're known
@@ -75,10 +75,41 @@ fn between(a: &Sides, b: &Sides, t: f32) -> Sides {
     Sides { off: std::array::from_fn(|i| a.off[i] + (b.off[i] - a.off[i]) * t), past: a.past }
 }
 
-/// solid (a beam's, its x from post to post 0 to 1) cut at x = 1 / lengths, 2 / lengths, ...: each triangle across a
-/// cut split at it, its corners' normals and colors carried along, so the shader's bend (a parabola along x) bends the
-/// whole beam and not only its ends. With one length nothing is cut. Either way the corners are those its triangles
-/// use, each once.
+/// A solid's faces as polygons: two triangles in a row that are a flat, convex quad's halves as the quad (a side of a
+/// beam), any other by itself
+fn quads(solid: &Solid) -> Vec<Vec<Corner>> {
+    let turned = |t: [i32; 3]| [t, [t[1], t[2], t[0]], [t[2], t[0], t[1]]];
+    let quad = |one: [i32; 3], other: [i32; 3]| -> Option<Vec<Corner>> {
+        // (the edge they share is gone along one way by one and the other way by the other)
+        let shared = turned(one).into_iter().flat_map(|a| turned(other).map(|b| (a, b)));
+        let ([a, b, c], [_, _, d]) = shared.into_iter().find(|(a, b)| (a[0], a[2]) == (b[0], b[1]))?;
+        let quad = [a, b, c, d].map(|i| solid.corner(i));
+        let turns: [Vector3; 4] = std::array::from_fn(|i| {
+            let [p, q, r] = [quad[i].0, quad[(i + 1) % 4].0, quad[(i + 2) % 4].0];
+            (q - p).cross(r - q)
+        });
+        let flat = turns.iter().all(|turn| {
+            turn.dot(turns[0]) > 0.0 && turn.cross(turns[0]).length() <= 1e-4 * turn.length() * turns[0].length()
+        });
+        (flat && quad.iter().all(|p| (p.1, p.2) == (quad[0].1, quad[0].2))).then(|| quad.to_vec())
+    };
+    let mut triangles = solid.indices.as_chunks::<3>().0.iter().peekable();
+    let mut made = Vec::new();
+    while let Some(&one) = triangles.next() {
+        let both = triangles.peek().and_then(|&&other| quad(one, other));
+        if both.is_some() {
+            triangles.next();
+        }
+        made.push(both.unwrap_or_else(|| one.map(|i| solid.corner(i)).to_vec()));
+    }
+    made
+}
+
+/// solid (a beam's, its x from post to post 0 to 1) cut at x = 1 / lengths, 2 / lengths, ...: each face (quads())
+/// across a cut split at it, its corners' normals and colors carried along, so the shader's bend (a parabola along x)
+/// bends the whole beam and not only its ends. A side cut whole is a quad a length, 20 triangles for a beam cut in two;
+/// its two triangles cut one by one were 28, the same planes (until 25 December 2026). With one length nothing is cut.
+/// Either way the corners are those its triangles use, each once.
 fn cut_lengths(solid: &Solid, lengths: usize) -> Solid {
     let cuts: Vec<f32> = (1..lengths).map(|i| i as f32 / lengths as f32).collect();
     // A polygon's part on one side of x = at (keep: the side x >= at if above, else x <= at)
@@ -97,11 +128,10 @@ fn cut_lengths(solid: &Solid, lengths: usize) -> Solid {
         out
     };
     let mut cut = Shared::default();
-    for t in solid.indices.as_chunks::<3>().0 {
-        let tri: Vec<Corner> = t.iter().map(|&i| solid.corner(i)).collect();
+    for face in quads(solid) {
         let (lo, hi) =
-            tri.iter().fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), p| (lo.min(p.0.x), hi.max(p.0.x)));
-        // (each slab between two cuts, the first and the last open-ended; a triangle within one kept whole)
+            face.iter().fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), p| (lo.min(p.0.x), hi.max(p.0.x)));
+        // (each slab between two cuts, the first and the last open-ended; a face within one kept whole)
         let mut edges: Vec<f32> = vec![f32::NEG_INFINITY];
         edges.extend(cuts.iter().copied());
         edges.push(f32::INFINITY);
@@ -109,7 +139,7 @@ fn cut_lengths(solid: &Solid, lengths: usize) -> Solid {
             if hi <= slab[0] || lo >= slab[1] {
                 continue;
             }
-            let mut poly = tri.clone();
+            let mut poly = face.clone();
             if lo < slab[0] {
                 poly = clip(&poly, slab[0], true);
             }
@@ -146,10 +176,12 @@ pub(super) fn packed(mesh: &Gd<ArrayMesh>, lengths: usize, lines: bool) -> Gd<Ar
 }
 
 /// One of a solid's levels of detail: its mesh (the full solid's vertices, fewer triangles over them) and how far its
-/// surface is from the full one's at most (the solid's own units; 0 for the full one)
+/// surface is from the full one's at most (the solid's own units; 0 for the full one); straight, one that isn't cut on
+/// a map whose beams bend, for a beam whose bend doesn't show
 #[derive(Clone)]
 pub(super) struct Detail {
     pub(super) error: f64,
+    pub(super) straight: bool,
     pub(super) mesh: Gd<ArrayMesh>,
 }
 
@@ -159,7 +191,7 @@ pub(super) struct Detail {
 pub(super) fn details(solid: &Solid) -> Vec<Detail> {
     let full =
         crate::array_mesh(solid.corners.clone(), solid.normals.clone(), solid.colors.clone(), solid.indices.clone());
-    let mut made = vec![Detail { error: 0.0, mesh: full.clone() }];
+    let mut made = vec![Detail { error: 0.0, straight: false, mesh: full.clone() }];
     if solid.indices.len() < 3 {
         return made;
     }
@@ -180,7 +212,7 @@ pub(super) fn details(solid: &Solid) -> Vec<Detail> {
         with.set(ArrayType::INDEX.ord() as usize, &indices.to_variant());
         let mut mesh = ArrayMesh::new_gd();
         mesh.add_surface_from_arrays(PrimitiveType::TRIANGLES, &with);
-        made.push(Detail { error, mesh });
+        made.push(Detail { error, straight: false, mesh });
     }
     made
 }
@@ -202,13 +234,17 @@ pub(super) fn solid_meshes(solids: &[Solid], bends: bool, lines: bool) -> Meshes
         if let Some((_, _, meshes)) = made.as_ref().filter(|(of, how, _)| *how == [bends, lines] && of == solids) {
             return meshes.clone();
         }
-        // (a beam's levels of detail are cut across its length so the shader can bend it, where the map's bend at all: a
-        // cut beam has 130 triangles for a whole one's 112, 82 for 56 a little way off, and on flat faces the cut changed
-        // nothing seen)
+        // (a beam's levels of detail are cut across its length so the shader can bend it, where the map's bend at all,
+        // and each uncut too, after them, for the beams whose bend doesn't show)
         let lengths = |r: usize| if r % 2 == 1 && bends { BEAM_LENGTHS } else { 1 };
         let detailed = |(r, solid): (usize, &Solid)| {
-            let made = details(solid).into_iter();
-            made.map(|d| Detail { error: d.error, mesh: packed(&d.mesh, lengths(r), lines) }).collect()
+            let made = details(solid);
+            let all = |straight: bool, lengths: usize| {
+                let mesh = move |d: &Detail| packed(&d.mesh, lengths, lines);
+                made.iter().map(move |d| Detail { error: d.error, straight, mesh: mesh(d) })
+            };
+            let cut = all(false, lengths(r));
+            if lengths(r) > 1 { cut.chain(all(true, 1)).collect() } else { cut.collect() }
         };
         let under = |(r, solid): (usize, &Solid)| {
             let part = if lines { under_ground(&solid.sided()) } else { under_ground(solid) };
@@ -476,9 +512,30 @@ mod tests {
             assert!(corners[..i].iter().all(|b| a != b), "corner {i} twice: {a:?}");
             assert!(cut.indices.contains(&(i as i32)), "corner {i} is in no triangle");
         }
-        // The three plain sides: their 4 corners, 2 at the middle of their edges and 1 of their diagonal, 6 triangles
+        // The three plain sides: their 4 corners and 2 at the middle of their edges, 4 triangles
         let bottom = corners.iter().filter(|c| c.1.z < 0.0).count();
-        assert_eq!((bottom, areas(&cut).len()), (7, 4));
+        assert_eq!((bottom, areas(&cut).len()), (6, 4));
+        let down = |t: &[i32; 3]| cut.normals[t[0] as usize].z < 0.0;
+        assert_eq!(cut.indices.as_chunks::<3>().0.iter().filter(|t| down(t)).count(), 4);
+    }
+
+    #[test]
+    fn a_beam_is_cut_the_same_with_its_edges_known() {
+        let cut = cut_lengths(&beam().sided(), 2);
+        let faces = cut.indices.as_chunks::<3>().0;
+        for way in [Vector3::new(0.0, 0.0, -1.0), Vector3::new(0.0, -1.0, 0.0), Vector3::new(0.0, 1.0, 0.0)] {
+            assert_eq!(faces.iter().filter(|t| cut.normals[t[0] as usize] == way).count(), 4, "{way}");
+        }
+        // The bottom's corners, the cut's two among them: on one long edge, a whole width of the side past it (0.2, as
+        // its own) from the other
+        for i in (0..cut.corners.len()).filter(|&i| cut.normals[i].z < 0.0) {
+            for k in 0..2 {
+                let (past, off) = (cut.sides[i].past[k].expect("an edge"), cut.sides[i].off[k]);
+                let far = if past.y * cut.corners[i].y > 0.0 { 0.0 } else { 1.0 };
+                assert!((off - far).abs() < 1e-5, "{}: {off} from the side that looks {past}", cut.corners[i]);
+            }
+            assert_eq!(cut.sides[i].past[2..], [None; 2]);
+        }
     }
 
     #[test]

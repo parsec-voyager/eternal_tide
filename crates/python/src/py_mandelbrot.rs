@@ -3,7 +3,9 @@
 //! offset from, with its search and its skip-ahead tables.
 
 use super::*;
-use eternal_return_engine::mandelbrot::{CENTER_MARGIN, Fixed, Mapping, References, frexp, needed_bits, skip_tables};
+use eternal_return_engine::mandelbrot::{
+    CENTER_MARGIN, Drawing, Fixed, Mapping, ORBIT_STEPS, Orbit, Skips, frexp, needed_bits, skip_tables,
+};
 use eternal_return_engine::numbers::ldexp;
 
 /// The most bits a center is taken with, and the furthest its scale's exponent from 0: a zoom of 1e30000
@@ -120,17 +122,29 @@ impl MandelbrotPlace {
     }
 }
 
-/// A floor's reference orbit, kept near the point below the drone from frame to frame.
+/// A floor's reference orbit, kept near the point below the drone from frame to frame. What takes long of it (a
+/// reference for a dive quicker than its searches, skip-ahead tables) is worked out on threads of its own.
 #[pyclass(frozen, module = "eternal_return_core._native")]
 pub(crate) struct MandelbrotOrbit {
-    references: Mutex<References>,
+    held: Mutex<Held>,
+}
+
+/// The drawing, and the tables made for it that weren't taken yet
+#[derive(Default)]
+struct Held {
+    drawing: Drawing,
+    skips: Option<Skips>,
 }
 
 impl MandelbrotOrbit {
-    fn with<T>(&self, look: impl FnOnce(&mut References) -> T) -> PyResult<T> {
-        let mut held =
-            self.references.lock().map_err(|_| PyValueError::new_err("the orbit was left half worked out"))?;
+    fn with<T>(&self, look: impl FnOnce(&mut Held) -> T) -> PyResult<T> {
+        let mut held = self.held.lock().map_err(|_| PyValueError::new_err("the orbit was left half worked out"))?;
         Ok(look(&mut held))
+    }
+
+    /// With the orbit drawn by, if there's one yet
+    fn with_orbit<T>(&self, look: impl FnOnce(&Orbit) -> T) -> PyResult<Option<T>> {
+        self.with(|held| held.drawing.shown().map(|orbit| look(orbit)))
     }
 }
 
@@ -138,12 +152,14 @@ impl MandelbrotOrbit {
 impl MandelbrotOrbit {
     #[new]
     fn new() -> MandelbrotOrbit {
-        MandelbrotOrbit { references: Mutex::new(References::default()) }
+        MandelbrotOrbit { held: Mutex::default() }
     }
 
     /// A frame's share of the next orbit and the search for a longer-lived one: below, the map point under the drone,
-    /// at units_per_height complex units a drone height, each pixel given up to iterations. True where the orbit drawn
-    /// by is another one than before.
+    /// at units_per_height complex units a drone height, each pixel given up to iterations; with a reach, skip-ahead
+    /// tables for offsets up to that many drone heights are made ahead (tables()). True where the orbit drawn by is
+    /// another one than before.
+    #[pyo3(signature = (place, below, units_per_height, iterations, reach=None))]
     fn update(
         &self,
         py: Python<'_>,
@@ -151,19 +167,29 @@ impl MandelbrotOrbit {
         below: &Bound<'_, PyAny>,
         units_per_height: f64,
         iterations: usize,
+        reach: Option<f64>,
     ) -> PyResult<bool> {
         let below = place.mapping.c_at(point(below, "below")?);
         over_0(units_per_height, "units_per_height")?;
+        reach.map(|reach| over_0(reach, "reach")).transpose()?;
         if needed_bits(units_per_height.log2()) > MOST_BITS {
             return Err(PyValueError::new_err("a zoom past what a Mandelbrot floor holds"));
         }
-        py.detach(|| self.with(|held| held.update(&below, units_per_height, iterations).is_some()))
+        py.detach(|| {
+            self.with(|held| {
+                let before = held.drawing.shown().cloned();
+                let (_, made) = held.drawing.update(&below, units_per_height, iterations, ORBIT_STEPS, reach);
+                let Some(made) = made else { return false };
+                held.skips = made.skips;
+                !before.is_some_and(|before| Arc::ptr_eq(&before, &made.orbit))
+            })
+        })
     }
 
     /// How many values the orbit has (0 with none yet).
     #[getter]
     fn length(&self) -> PyResult<usize> {
-        self.with(|held| held.reference.as_ref().map_or(0, |orbit| orbit.values.len()))
+        Ok(self.with_orbit(|orbit| orbit.values.len())?.unwrap_or(0))
     }
 
     /// The orbit's values for a texture width texels wide, a complex number a texel, its last row filled up with 0s:
@@ -172,21 +198,34 @@ impl MandelbrotOrbit {
         if !(1..=1 << 16).contains(&width) {
             return Err(PyValueError::new_err(format!("width must be 1 to 65536, got {width}")));
         }
-        let values = self.with(|held| {
-            let orbit = held.reference.as_ref().map_or(&[][..], |orbit| &orbit.values);
-            let mut out = vec![[0f32; 2]; orbit.len().div_ceil(width) * width];
-            for (texel, z) in out.iter_mut().zip(orbit) {
+        let values = self.with_orbit(|orbit| {
+            let mut out = vec![[0f32; 2]; orbit.values.len().div_ceil(width) * width];
+            for (texel, z) in out.iter_mut().zip(&orbit.values) {
                 *texel = z.map(|x| x as f32);
             }
             out
         })?;
-        bytearray_of(py, values.as_flattened(), f32::to_ne_bytes)
+        bytearray_of(py, values.unwrap_or_default().as_flattened(), f32::to_ne_bytes)
     }
 
     /// The camera's c (over a map point) from the orbit's, in units of 2^exponent: (re, im). None with no orbit yet.
     fn offset(&self, place: &MandelbrotPlace, at: &Bound<'_, PyAny>, exponent: i64) -> PyResult<Option<(f64, f64)>> {
         let here = place.mapping.c_at(point(at, "point")?);
-        self.with(|held| held.reference.as_ref().map(|orbit| here.minus_scaled(&orbit.c, exponent).into()))
+        self.with_orbit(|orbit| here.minus_scaled(&orbit.c, exponent).into())
+    }
+
+    /// The skip-ahead tables update() has had made for the orbit drawn by since they were last asked for, or None (the
+    /// ones before still hold): (the c_max they're for, factors, log2 of their radii, single steps, the span levels are
+    /// packed by, levels, log2 of the biggest radius of a jump), as skip_tables() has them. No levels where the orbit is
+    /// too short for any.
+    #[allow(clippy::type_complexity)]
+    fn tables<'py>(
+        &self,
+        py: Python<'py>,
+    ) -> PyResult<Option<(f64, Bound<'py, PyByteArray>, Bound<'py, PyByteArray>, usize, usize, usize, f64)>> {
+        let Some(s) = self.with(|held| held.skips.take())? else { return Ok(None) };
+        let (ab, log_r) = (PyByteArray::new(py, &s.ab), PyByteArray::new(py, &s.log_r));
+        Ok(Some((s.c_max, ab, log_r, s.count, s.span, s.levels, s.max_log_r)))
     }
 
     /// Skip-ahead tables for the orbit, for pixels whose c is up to c_max from its own: (factors, four float32 an
@@ -198,8 +237,8 @@ impl MandelbrotOrbit {
         py: Python<'py>,
         c_max: f64,
     ) -> PyResult<Option<(Bound<'py, PyByteArray>, Bound<'py, PyByteArray>, usize, usize, usize, usize, f64)>> {
-        let tables = py.detach(|| self.with(|held| skip_tables(&held.reference.as_ref()?.values, c_max)))?;
-        let Some(t) = tables else { return Ok(None) };
+        let tables = py.detach(|| self.with_orbit(|orbit| skip_tables(&orbit.values, c_max)))?;
+        let Some(t) = tables.flatten() else { return Ok(None) };
         let (ab, log_r) = (bytearray_of(py, &t.ab, f32::to_ne_bytes)?, bytearray_of(py, &t.log_r, f32::to_ne_bytes)?);
         Ok(Some((ab, log_r, t.rows, t.count, t.span, t.levels, t.max_log_r)))
     }
