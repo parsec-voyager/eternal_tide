@@ -107,10 +107,14 @@ func measure(what: String, seconds := MEASURE) -> void:
 
 
 func trace(what: String, seconds: int, till_still: bool) -> void:
+	# (what's drawn in triangles has no share)
+	var shared: bool = main.map.has_method("resolution")
 	var still := 0
 	for second in seconds:
-		var before: float = main.map.resolution()
+		var before: float = main.map.resolution() if shared else 1.0
 		await measure("%s, %d s" % [what, second + 1], 1.0)
+		if not shared:
+			continue
 		var share: float = main.map.resolution()
 		print("XR MARCH     share %.3f" % share)
 		still = still + 1 if share == before else 0
