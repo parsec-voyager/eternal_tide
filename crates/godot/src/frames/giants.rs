@@ -3,6 +3,7 @@
 //! builds kept, and Giants (each tick: which are due, the windows asked, the faces written and placed).
 
 use super::*;
+use std::sync::Weak;
 
 /// A giant levels' window build asked of their thread: what the frames stand on, the world it's for (its levels and
 /// text), the camera (map units) then, the drone's height, the view's window and each level's (level, window, its
@@ -59,6 +60,15 @@ pub(super) struct GiantLevel {
     pub(super) made: mesh_giants::Level,
 }
 
+/// Where a build is in today's map, kept while the build stands: today's text it was worked out for, the offset and the
+/// scale
+pub(super) struct GiantPlace {
+    build: Weak<GiantBuild>,
+    text: String,
+    offset: V3,
+    scale: f64,
+}
+
 /// The giant levels as drawn: their builds' thread (asked one build at a time), each level's build, a node for each
 /// level with faces (under their container, made free when a level has none), where each build is in today's map, and
 /// the builds' numbers
@@ -73,7 +83,7 @@ pub(super) struct Giants {
     pub(super) free: Vec<Gd<MeshInstance3D>>,
     pub(super) container: Gd<Node3D>,
     pub(super) material: Gd<ShaderMaterial>,
-    pub(super) places: BTreeMap<u64, (String, V3, f64)>,
+    pub(super) places: BTreeMap<u64, GiantPlace>,
     pub(super) numbers: u64,
     pub(super) built: u64,
     pub(super) most_ms: f64,
@@ -81,8 +91,10 @@ pub(super) struct Giants {
     pub(super) unplaced: u64,
     /// The levels taken in and not yet written: their meshes' surfaces, laid out on the thread
     pub(super) landed: BTreeMap<i64, MeshData>,
-    /// The ticks so far: which share of the coarse giant levels is looked at this tick (tick())
-    pub(super) sweep: u64,
+    /// The giant levels known to be built, every one with frames (tick()): only those past its ends are looked for
+    pub(super) known: std::ops::Range<i64>,
+    /// The coarse giant level the next tick's share of them is looked at from (due())
+    pub(super) sweep: i64,
     /// The last tick's writes of their meshes (ms)
     pub write_ms: f64,
 }
@@ -260,16 +272,79 @@ impl Giants {
         landed
     }
 
-    /// Where a build's map is in today's (cached by today's text)
-    pub(super) fn place(&mut self, here: &Here, build: &GiantBuild) -> Option<(V3, f64)> {
-        if let Some((text, offset, scale)) = self.places.get(&build.number)
-            && text == here.text
+    /// Where a build's map is in today's (kept in `places`, by today's text)
+    fn place(places: &mut BTreeMap<u64, GiantPlace>, here: &Here, build: &Arc<GiantBuild>) -> Option<(V3, f64)> {
+        if let Some(place) = places.get(&build.number)
+            && place.text == here.text
         {
-            return Some((*offset, *scale));
+            return Some((place.offset, place.scale));
         }
         let (offset, scale) = here.place(build.world.as_ref(), build.levels, &build.text)?;
-        self.places.insert(build.number, (here.text.to_string(), offset, scale));
+        let place = GiantPlace { build: Arc::downgrade(build), text: here.text.to_string(), offset, scale };
+        places.insert(build.number, place);
         Some((offset, scale))
+    }
+
+    /// The giant levels to be built, coarsest first: those never built, and those the view will outgrow or whose faces
+    /// are too far from their build's camera, of the ones looked at this tick
+    fn due(
+        &mut self,
+        map: &FramesMap,
+        here: &Here,
+        giant: &std::ops::Range<i64>,
+        window: f64,
+        exact_from: f64,
+        growth: f64,
+    ) -> Vec<i64> {
+        let past = (giant.start..self.known.start).chain(self.known.end..giant.end);
+        let mut due: Vec<i64> = past.filter(|l| map.drawn(*l) && !self.exact.contains_key(l)).collect();
+        if due.is_empty() {
+            self.known = giant.clone();
+        }
+        // (the levels near the giant ones' end and those with faces looked at each tick, the coarser ones a share of
+        // them a tick in turn: a level GIANTS_NEAR coarser moves through its own cells 64 levels' growth as slowly
+        // (phi^64 on the Penrose plane), and a dive a thousand levels down walked them all, each build placed again in
+        // each new world, and compared every place kept with every level: 680,000 comparisons a tick at level 2,247,
+        // 16 December 2026)
+        let near = giant.end - GIANTS_NEAR;
+        let share = self.exact.len().div_ceil(GIANTS_SWEEP);
+        let turn = self.exact.range(self.sweep.min(near)..near).take(share).map(|(&level, _)| level);
+        let mut looked: Vec<i64> = turn.collect();
+        self.sweep = looked.last().filter(|_| looked.len() == share).map_or(i64::MIN, |last| last + 1);
+        looked.extend(self.nodes.range(..near).map(|(&level, _)| level));
+        looked.extend(self.exact.range(near..).map(|(&level, _)| level));
+        // (each build's place and the camera's distance from its middle worked out once: deep down the giant levels are
+        // hundreds, most of them of a build or two, and each level worked its build's out again, a share of the
+        // headset's frame that grew with the dive's depth)
+        let mut builds: std::collections::HashMap<u64, Option<(f64, f64)>> = std::collections::HashMap::new();
+        for level in looked {
+            let Some(GiantLevel { build, made: entry }) = self.exact.get(&level) else { continue };
+            let placed = *builds.entry(build.number).or_insert_with(|| {
+                Self::place(&mut self.places, here, build).map(|(offset, scale)| {
+                    let c = here.camera;
+                    let own = [0, 1, 2].map(|i| (c[i] - offset[i]) / scale - build.center[i]);
+                    (scale, (own[0] * own[0] + own[1] * own[1] + own[2] * own[2]).sqrt())
+                })
+            });
+            let Some((scale, distance)) = placed else {
+                due.push(level);
+                continue;
+            };
+            // (The view while it stays giant: until its cells are exact_from drone heights)
+            let grown = growth.min((entry.size * scale / (exact_from * here.h)).max(1.0));
+            // (Not ">": a NaN distance is due, as the add-on's "not <=")
+            #[allow(clippy::neg_cmp_op_on_partial_ord)]
+            let outgrown = !(distance + grown * here.clip_end / scale <= entry.reach);
+            #[allow(clippy::neg_cmp_op_on_partial_ord)]
+            let far =
+                entry.faces.is_some() && !(build.view.max(map.shell_step * distance) <= map.overbuilt * window / scale);
+            if outgrown || far {
+                due.push(level);
+            }
+        }
+        due.sort_unstable();
+        due.dedup();
+        due
     }
 
     /// The giant levels this tick: those no longer giant let go; those due (never built, a window the view will outgrow
@@ -289,69 +364,25 @@ impl Giants {
         descent: f64,
         landed: Vec<i64>,
     ) {
+        let giant = giant.start..giant.end.max(giant.start);
         let mut changed: Vec<i64> = landed;
-        let gone: Vec<i64> = self.exact.keys().copied().filter(|&l| !giant.contains(&l) || !map.drawn(l)).collect();
-        for level in gone {
+        // (every level kept has frames: no other is asked for)
+        let gone = self.exact.range(..giant.start).chain(self.exact.range(giant.end..));
+        for level in gone.map(|(&level, _)| level).collect::<Vec<i64>>() {
             self.exact.remove(&level);
             changed.push(level);
         }
+        // (one built stays till it's no longer giant, so what's known to be stays known: 1,750 levels down a dive on the
+        // Penrose plane every one of them was asked after three times a tick, 0.5 ms in the cloud, 25 December 2026)
+        let known = self.known.start.max(giant.start)..self.known.end.min(giant.end);
+        self.known = if known.is_empty() { giant.start..giant.start } else { known };
         let growth = (descent.max(0.0) * map.climb_lead).min(30.0).exp();
-        let mut due = Vec::new();
-        // (each build's place and the camera's distance from its middle worked out once: deep down the giant levels are
-        // hundreds, most of them of a build or two, and each level worked its build's out again, a share of the
-        // headset's frame that grew with the dive's depth)
-        let mut builds: std::collections::HashMap<u64, Option<(f64, f64)>> = std::collections::HashMap::new();
-        // (the levels near the giant ones' end, those with faces and those never built looked at each tick, the
-        // coarser ones a share of them a tick in turn: a level GIANTS_NEAR coarser moves through its own cells 64
-        // levels' growth as slowly (phi^64 on the Penrose plane), and a dive a thousand levels down walked them all,
-        // each build placed again in each new world, and compared every place kept with every level: 680,000
-        // comparisons a tick at level 2,247, 16 December 2026)
-        // (the coarse ones by their count among them, not their numbers: a map with frames every other level has them
-        // all of one parity, and half the turns looked at none)
-        self.sweep = self.sweep.wrapping_add(1);
-        let mut coarse = 0u64;
-        for level in giant.clone().filter(|&l| map.drawn(l)) {
-            let Some(number) = self.exact.get(&level).map(|giant| giant.build.number) else {
-                due.push(level);
-                continue;
-            };
-            if giant.end - level > GIANTS_NEAR && !self.nodes.contains_key(&level) {
-                coarse += 1;
-                if coarse % GIANTS_SWEEP as u64 != self.sweep % GIANTS_SWEEP as u64 {
-                    continue;
-                }
-            }
-            let placed = match builds.get(&number) {
-                Some(&placed) => placed,
-                None => {
-                    let build = self.exact[&level].build.clone();
-                    let placed = self.place(here, &build).map(|(offset, scale)| {
-                        let c = here.camera;
-                        let own = [0, 1, 2].map(|i| (c[i] - offset[i]) / scale - build.center[i]);
-                        (scale, (own[0] * own[0] + own[1] * own[1] + own[2] * own[2]).sqrt())
-                    });
-                    builds.insert(number, placed);
-                    placed
-                }
-            };
-            let Some((scale, distance)) = placed else {
-                due.push(level);
-                continue;
-            };
-            let GiantLevel { build, made: entry } = &self.exact[&level];
-            // (The view while it stays giant: until its cells are exact_from drone heights)
-            let grown = growth.min((entry.size * scale / (exact_from * here.h)).max(1.0));
-            // (Not ">": a NaN distance is due, as the add-on's "not <=")
-            #[allow(clippy::neg_cmp_op_on_partial_ord)]
-            let outgrown = !(distance + grown * here.clip_end / scale <= entry.reach);
-            #[allow(clippy::neg_cmp_op_on_partial_ord)]
-            let far =
-                entry.faces.is_some() && !(build.view.max(map.shell_step * distance) <= map.overbuilt * window / scale);
-            if outgrown || far {
-                due.push(level);
-            }
-        }
-        if !due.is_empty() && !self.pending && self.failures < GIANT_FAILURES {
+        let due = if self.pending || self.failures >= GIANT_FAILURES {
+            Vec::new()
+        } else {
+            self.due(map, here, &giant, window, exact_from, growth)
+        };
+        if !due.is_empty() {
             // Each level's window: LEVEL_CELLS of its cells or the view's window times views, whichever is less, never
             // less than the view's
             let views = (growth * growth).max(map.views_least).min(map.views_most);
@@ -409,11 +440,9 @@ impl Giants {
         }
         self.write_ms = 1000.0 * writing.elapsed().as_secs_f64();
         // Each placed where its build is in today's map, about the camera
-        let levels: Vec<i64> = self.nodes.keys().copied().collect();
-        for level in levels {
-            let Some(build) = self.exact.get(&level).map(|giant| giant.build.clone()) else { continue };
-            let placed = self.place(here, &build);
-            let Some(node) = self.nodes.get_mut(&level) else { continue };
+        for (level, node) in &mut self.nodes {
+            let Some(GiantLevel { build, .. }) = self.exact.get(level) else { continue };
+            let placed = Self::place(&mut self.places, here, build);
             // (as Godot's floats: one built many levels up, in a dive faster than its builds, is past their range here)
             let placed = placed.map(|(offset, scale)| {
                 let at = [0, 1, 2].map(|i| (offset[i] + scale * build.center[i] - here.camera[i]) as f32);
@@ -432,15 +461,14 @@ impl Giants {
             }
             self.unplaced += unplaced as u64;
         }
-        let live: std::collections::HashSet<u64> = self.exact.values().map(|giant| giant.build.number).collect();
-        self.places.retain(|number, _| live.contains(number));
+        self.places.retain(|_, place| place.build.strong_count() > 0);
     }
 }
 
 /// The giant levels this near their end looked at every tick, and the coarser ones one in GIANTS_SWEEP a tick
-/// (Giants::tick())
+/// (Giants::due())
 pub(super) const GIANTS_NEAR: i64 = 64;
-pub(super) const GIANTS_SWEEP: i64 = 16;
+pub(super) const GIANTS_SWEEP: usize = 16;
 
 /// A giant level's faces as a mesh's surface: each face (convex: a solid's side or cap triangle, cut to cubes) fanned
 /// from its first corner, its normal flat, its piece's color at the level's phase

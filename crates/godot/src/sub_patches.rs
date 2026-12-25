@@ -42,7 +42,7 @@
 
 use crate::map::Map;
 use crate::mesh_data::{MeshBuilder, MeshData};
-use crate::patches::{NEAR_COARSE, NEAR_REACH, Today};
+use crate::patches::{NEAR_COARSE, NEAR_REACH, Ordered, Ranks, Today, sized};
 use crate::rungs_ahead::{Ahead, Course, Cut, Job, Waiting};
 use crate::workers::Lane;
 use eternal_return_engine::below::{Below, World};
@@ -129,6 +129,8 @@ const INSTANCE: usize = 16;
 /// A row's texels (four floats each): where its face is from about the camera; its tangents and how many sides it's cut
 /// at; its curve and where it's from (from its root); up to four sides
 const ROW_TEXELS: usize = 10;
+/// ... and which of a row's floats is how many sides it's cut at (under 0: not shown)
+const SHOWN: usize = 7;
 
 /// The supertiles' material: the patches' (a face's color its level's for its bar's code, the share shown, the
 /// fog), a level's own. A supertile's row (`rows`: its level and face) says where its face is about
@@ -330,15 +332,12 @@ struct Filled {
     band: (f64, f64),
 }
 
-/// A coarse level's bars cut near the foot: their mesh (corners from the foot, map units of the world it was cut in),
-/// the foot (that world's map units), how far it reaches, how fine it's cut there, whether a bar holds the box, and
-/// its node
+/// A coarse level cut near the foot on one of its rung's faces: its bars there, if it has any, and what they serve
 struct NearCut {
-    mesh: Gd<ArrayMesh>,
-    triangles: usize,
+    /// (None: no bar of the level is in the box on that face, as on most: boxed, so that those are gone through quickly)
+    bars: Option<Box<NearBars>>,
     world: Arc<World>,
     levels: i64,
-    foot: V3,
     /// Where the drone's foot was as it was cut (map units of the world it was cut in): what it serves while near
     asked: V3,
     reach: f64,
@@ -348,14 +347,23 @@ struct NearCut {
     /// How far its model strays from the surface out to its box's corner (map units of the world it was cut in:
     /// sub_ground::local_stray())
     stray: f64,
+    /// Whether a bar of it holds the box
     cover: bool,
-    /// Whether its tiles near the drone were outlined as it was cut (--sub-debug)
-    outlined: bool,
-    node: Option<Gd<MeshInstance3D>>,
-    fresh: bool,
     used: bool,
     /// Kept but not drawn: others of its level's cuts are still to come (its build drawn meanwhile)
     waiting: bool,
+}
+
+/// A near cut's bars: their mesh (corners from the foot, map units of the world it was cut in), the foot (that world's
+/// map units) and their node
+struct NearBars {
+    mesh: Gd<ArrayMesh>,
+    triangles: usize,
+    foot: V3,
+    /// Whether its tiles near the drone were outlined as it was cut (--sub-debug)
+    outlined: bool,
+    node: Option<(Gd<MeshInstance3D>, Ordered)>,
+    fresh: bool,
     /// The face's model it was cut by (its corners the model's, from its foot)
     model: RungFace,
     /// Its level's root on that face, and where the point below is from it this tick, exactly (level units:
@@ -364,13 +372,27 @@ struct NearCut {
     below_at: Option<[f64; 2]>,
 }
 
-/// What a tick draws with no builds: the levels as supertiles and those cut near (each a face), the levels not to be
+impl NearCut {
+    /// Its node, taken from it
+    fn node(self) -> Option<(Gd<MeshInstance3D>, Ordered)> {
+        self.bars.and_then(|bars| bars.node)
+    }
+
+    /// Let go, its node with it
+    fn free(self) {
+        if let Some((mut node, _)) = self.node() {
+            node.queue_free();
+        }
+    }
+}
+
+/// What a tick draws with no builds: the levels as supertiles and those cut near, the levels not to be
 /// built (drawn so with room to spare, or under a bar that holds the view), and why the first one left to the builds
 /// is
 #[derive(Default)]
 pub struct Drawn {
     pub supers: Vec<i64>,
-    pub near: Vec<(i64, i64)>,
+    pub near: Vec<i64>,
     pub unbuilt: BTreeSet<i64>,
     pub why: String,
 }
@@ -459,12 +481,6 @@ pub struct SubPatches {
     /// The supertiles' nodes by level and mesh; the rows by level and face (their indices, those free and how many there
     /// have been); the rows' texels as last sent
     batches: BTreeMap<BatchKey, Batch>,
-    /// Each level's draw order this frame (render_priority), from the finest out, 1 up: lib.rs's one ranking of the whole
-    /// floor, its built levels with it. (Drawn by depth, before the stencil, it let the GPU drop what a finer level
-    /// hides before shading it: the user's Penrose monkey held at its slowest, in the headset, 12.4 to 10.8 ms a frame,
-    /// 16 December 2026; with every supertile's shader able to throw fragments away, before 72b406b, it had changed
-    /// nothing: the GPU can't drop what such a shader draws.)
-    pub rank: BTreeMap<i64, i32>,
     rows: BTreeMap<(i64, i64), Row>,
     free_rows: Vec<usize>,
     row_count: usize,
@@ -473,8 +489,11 @@ pub struct SubPatches {
     shader_code: String,
     /// The supertiles' shaders: their faces not cut at their sides', and those cut (unclipped(): no fragment thrown away)
     shaders: [Option<Gd<Shader>>; 2],
-    /// Each level's material, shared by its nodes: its settings set once a frame
-    materials: BTreeMap<(i64, bool), Gd<ShaderMaterial>>,
+    /// Each level's material, cut at its faces' sides or not, shared by its nodes: made as the first of them is, its
+    /// share shown (as last set) and draw order set as they change
+    materials: BTreeMap<(i64, bool), (Ordered, f64)>,
+    /// The face each level was ruled too bent to be cut near by last tick, if it was: asked first in the next
+    bent_at: BTreeMap<i64, i64>,
     /// The levels drawn as supertiles this tick, each with its radius (its own level units)
     plan: BTreeMap<i64, f64>,
     /// Triangles placed last; rungs cut so far (how many, the time they took, s); cuts near so far (the same)
@@ -510,6 +529,12 @@ pub struct SubPatches {
     units: (i64, BTreeMap<i64, f64>),
     /// How long a tile is where the drone is, beside what its face's sides say (tick::pinch(); None before a tick)
     pinch: Option<f64>,
+}
+
+/// A batch's instances as each row last had them written
+fn blocks(rows: &BTreeMap<(i64, i64), Row>, key: BatchKey) -> impl Iterator<Item = &[f32]> {
+    let level = rows.range((key.0, i64::MIN)..=(key.0, i64::MAX));
+    level.filter_map(move |(_, row)| row.blocks.get(&key).map(Vec::as_slice))
 }
 
 fn norm(a: V3) -> f64 {
@@ -554,24 +579,34 @@ fn past_window(rule: &Rule, chart: &Chart) -> f64 {
 /// Where a world's map is in today's, and how many times bigger its units are there (None if the chart can't say now,
 /// or it's past a float's range: a world kept from a thousand loops ago)
 fn placed_in(today: &Today, world: &Arc<World>, levels: i64) -> Option<(V3, f64)> {
-    let placed = if Arc::ptr_eq(world, today.world) { Some(([0.0; 3], 1.0)) } else { (today.place)(world, levels) };
-    placed.filter(|(offset, scale)| offset.iter().all(|x| x.is_finite()) && scale.is_finite() && *scale > 0.0)
+    today
+        .placed(world, levels)
+        .filter(|(offset, scale)| offset.iter().all(|x| x.is_finite()) && scale.is_finite() && *scale > 0.0)
 }
 
-/// Texels sent to the shader (rows of `width` texels of four floats), into the texture kept if they fit it, else a new
-/// one (Some(true): new)
-fn send_texels(texture: &mut Option<Gd<ImageTexture>>, width: usize, texels: &[f32]) -> Option<bool> {
-    let height = texels.len() / (4 * width);
-    let bytes: Vec<u8> = texels.iter().flat_map(|x| x.to_le_bytes()).collect();
-    let image = Image::create_from_data(
-        width as i32,
-        height as i32,
-        false,
-        Format::RGBAF,
-        &PackedByteArray::from(bytes.as_slice()),
-    )?;
+/// The rows' texels this frame (each its index, ROW_TEXELS of four floats), sent to the shader as a texture of so many
+/// rows, one with no texels not shown: into the texture kept if they fit it, else a new one (Some(true): new)
+fn send_rows(
+    texture: &mut Option<Gd<ImageTexture>>,
+    rows: usize,
+    texels: &[(usize, [f32; 4 * ROW_TEXELS])],
+) -> Option<bool> {
+    // (written where Godot takes them from: they went through two more copies till 25 December 2026)
+    let mut bytes = PackedByteArray::new();
+    bytes.resize(4 * 4 * ROW_TEXELS * rows);
+    let (each, _) = bytes.as_mut_slice().as_chunks_mut::<{ 4 * 4 * ROW_TEXELS }>();
+    for row in each.iter_mut() {
+        row[4 * SHOWN..4 * SHOWN + 4].copy_from_slice(&(-1.0f32).to_le_bytes());
+    }
+    for (index, t) in texels {
+        for (to, x) in each[*index].chunks_exact_mut(4).zip(t) {
+            to.copy_from_slice(&x.to_le_bytes());
+        }
+    }
+    let (width, height) = (ROW_TEXELS as i32, rows as i32);
+    let image = Image::create_from_data(width, height, false, Format::RGBAF, &bytes)?;
     match texture {
-        Some(texture) if texture.get_height() == height as i32 => {
+        Some(texture) if texture.get_height() == height => {
             texture.update(&image);
             Some(false)
         }
@@ -583,11 +618,11 @@ fn send_texels(texture: &mut Option<Gd<ImageTexture>>, width: usize, texels: &[f
 }
 
 impl SubPatches {
-    /// Level d's material, its nodes': made as it's first drawn, its colors and the floor's color (its share where the
-    /// level isn't shown), and the rows' texture
-    fn material(&mut self, map: &Map, d: i64, clipped: bool) -> Gd<ShaderMaterial> {
-        if let Some(material) = self.materials.get(&(d, clipped)) {
-            return material.clone();
+    /// Level d's material, its nodes': made as the first of them is, its colors and the floor's color (its share where the
+    /// level isn't shown), the rows' texture, its share shown and its draw order
+    fn material(&mut self, map: &Map, d: i64, clipped: bool, ranks: &Ranks) -> Gd<ShaderMaterial> {
+        if let Some((material, _)) = self.materials.get(&(d, clipped)) {
+            return material.material.clone();
         }
         let mut made = ShaderMaterial::new_gd();
         made.set_shader(&self.shader(clipped));
@@ -597,7 +632,11 @@ impl SubPatches {
         if let Some(rows) = self.rows_texture.as_ref() {
             made.set_shader_parameter("rows", &rows.to_variant());
         }
-        self.materials.insert((d, clipped), made.clone());
+        let shown = self.faded.get(&d).copied().unwrap_or(1.0);
+        made.set_shader_parameter("shown", &shown.to_variant());
+        let mut ordered = Ordered::new(made.clone());
+        ordered.order(ranks.of(d));
+        self.materials.insert((d, clipped), (ordered, shown));
         made
     }
 
@@ -1102,16 +1141,9 @@ impl SubPatches {
             let across = sight / u;
             // (a level cut near last frame drawn as supertiles again only past PATCH_BACK times the least, as a cells
             // map's patches: hovering where it's handed over, it went back and forth)
-            let least = if self.near.keys().any(|&(level, _)| level == d) {
-                crate::patches::PATCH_BACK * SUPER_LEAST
-            } else {
-                SUPER_LEAST
-            };
+            let least = if self.is_near(d) { crate::patches::PATCH_BACK * SUPER_LEAST } else { SUPER_LEAST };
             let whole = across >= least * tile;
-            let stays = !whole
-                && across * HOLD >= SUPER_LEAST * tile
-                && !serves(d)
-                && self.rows.keys().any(|&(level, _)| level == d);
+            let stays = !whole && across * HOLD >= SUPER_LEAST * tile && !serves(d) && self.is_whole(d);
             if (whole || stays) && d >= j {
                 let radius = (across * stretch(d - j) + tile).min(full);
                 if whole {
@@ -1212,18 +1244,7 @@ impl SubPatches {
             // The foot in the rung's world
             let there = [0, 1, 2].map(|a| (foot[a] - offset[a]) / scale);
             if supers {
-                // How much room the level has to its faces' sides (where tiles are cut to faces)
-                let room = |face: &RungFace| -> f64 {
-                    let at = sub_ground::from_root(face, there);
-                    face.sides
-                        .iter()
-                        .flatten()
-                        .map(|&(a, c)| (c - (a[0] * at[0] + a[1] * at[1])) * grown)
-                        .fold(f64::INFINITY, f64::min)
-                };
-                // (a face whose sides come in is cut at them as it's drawn: place())
-                let tight = kept_rung.rung.faces.iter().map(room).fold(f64::INFINITY, f64::min);
-                // ... its pieces under the drone flat enough: the faces within a tile of the foot, a piece as wide as
+                // Its pieces under the drone flat enough: the faces within a tile of the foot, a piece as wide as
                 // the motif's widest polygon (the level's units: the rung's over LAMBDA^j)
                 let by_foot = |face: &&RungFace| {
                     let at = sub_ground::from_root(face, there);
@@ -1236,7 +1257,7 @@ impl SubPatches {
                 let out_to = (radius + tile) / grown;
                 // (a face whose model is the surface's own, a flat chart's, is drawn bent as it is: none strays)
                 let allowed = crate::PATCH_FLAT * flatness * ((radius + tile) * u).max(near);
-                let held = if self.rows.keys().any(|&(level, _)| level == d) { HOLD } else { 1.0 };
+                let held = if self.is_whole(d) { HOLD } else { 1.0 };
                 let kept_rung = self.rungs.get_mut(&from).expect("kept");
                 let stray =
                     stray_of(kept_rung, self.fits_owed.entry(from).or_default(), there, out_to, scale, held * allowed)?;
@@ -1257,7 +1278,6 @@ impl SubPatches {
                 }
                 self.plan.insert(d, radius);
                 out.supers.push(d);
-                let _ = tight;
                 if stray <= SPARE * allowed && sag <= SPARE * sag_allowed && !stay.contains_key(&d) {
                     out.unbuilt.insert(d);
                 }
@@ -1269,11 +1289,18 @@ impl SubPatches {
             let corner = radius * std::f64::consts::SQRT_2;
             let allowed = crate::PATCH_FLAT * flatness * (corner * u).max(near);
             // (its cuts drawn last frame: those not used were let go in place())
-            let was_near = self.near.keys().any(|&(level, _)| level == d);
+            let was_near = self.is_near(d);
             let limit = if was_near { HOLD * allowed } else { allowed };
             let mut stray = 0.0f64;
             let mut fresh: Vec<(i64, RungFace, [f64; 2], f64, f64)> = Vec::new();
-            let faces: Vec<i64> = self.rungs[&from].rung.faces.iter().map(|face| face.face).collect();
+            let mut faces: Vec<i64> = self.rungs[&from].rung.faces.iter().map(|face| face.face).collect();
+            // (the face it was too bent by last tick first: it's likely to be again, and then no other is measured. A
+            // level that comes to be cut near only as the drone nears the surface was measured on every face before
+            // that one every tick till then: 150 faces and 2 ms a tick for a second and more of the smooth Penrose
+            // monkey's dive, in the cloud, 25 December 2026)
+            if let Some(first) = self.bent_at.remove(&d).and_then(|f| faces.iter().position(|&face| face == f)) {
+                faces[..=first].rotate_right(1);
+            }
             for &f in &faces {
                 let key = (d, f);
                 // (and while it strays by no more than a level drawn so may, HOLD: what it strays by is of the box it
@@ -1357,8 +1384,35 @@ impl SubPatches {
                 // (none of its box on the face, or the face nowhere near the foot: nothing of the level there)
                 let widest = STRETCH_MOST * std::f64::consts::SQRT_2 * radius * u / scale;
                 if sub_ground::clear_of(face, at, there, widest) || !sub_ground::reaches(face, at, radius) {
-                    if let Some(mut node) = self.near.remove(&key).and_then(|cut| cut.node) {
-                        node.queue_free();
+                    if let Some(cut) = self.near.remove(&key) {
+                        cut.free();
+                    }
+                    continue;
+                }
+                // (none of its tiles near the widest box it may be cut to: nothing of the level there, so nothing to
+                // measure, how far the surface strays there being nobody's matter, nor to cut. Where the sight holds
+                // hundreds of the map's faces, nearly all are such: of the smooth Penrose monkey's 1,362 of two levels
+                // some 1,355, measured and cut in one tick of each dive, 14 of its 20 ms in the cloud, and placed every
+                // frame while kept, 25 December 2026)
+                let most = STRETCH_MOST * NEAR_REACH * sight / u;
+                if !sub_ground::tiles_near(rule, &kept_rung.rung, face, at, most) {
+                    let (world, levels) = (kept_rung.world.clone(), kept_rung.levels);
+                    let cut = NearCut {
+                        bars: None,
+                        world,
+                        levels,
+                        asked: there,
+                        // (as far as one that couldn't reach the sight serves: that sight and a quarter)
+                        reach: 0.0,
+                        sight: sight / scale,
+                        fine: 0.0,
+                        stray: 0.0,
+                        cover: false,
+                        used: false,
+                        waiting: false,
+                    };
+                    if let Some(was) = self.near.insert(key, cut) {
+                        was.free();
                     }
                     continue;
                 }
@@ -1394,6 +1448,7 @@ impl SubPatches {
                 // dive's start on the smooth Penrose monkey, a few coarse levels of 25 faces each ruled so frame after
                 // frame, 29 to 35 ms a frame where it had been 18 to 21)
                 if stray > limit {
+                    self.bent_at.insert(d, f);
                     break;
                 }
             }
@@ -1440,8 +1495,8 @@ impl SubPatches {
                     fine_units / u,
                 );
                 let Some(found) = found else {
-                    if let Some(mut node) = self.near.remove(&key).and_then(|cut| cut.node) {
-                        node.queue_free();
+                    if let Some(cut) = self.near.remove(&key) {
+                        cut.free();
                     }
                     continue;
                 };
@@ -1462,31 +1517,38 @@ impl SubPatches {
                     mesh.polygon_shaded(corners, &normals, crate::patches::coded(code as i64));
                 }
                 let data = mesh.finish();
-                let node = self.near.remove(&key).and_then(|cut| cut.node);
+                let node = self.near.remove(&key).and_then(NearCut::node);
                 // (the cut's corners are from the foot's place on the face, in the rung's world)
                 let on = [0, 1, 2].map(|a| face.place[a] + base[a]);
                 let (world, levels) = (kept_rung.world.clone(), kept_rung.levels);
-                let cut = NearCut {
-                    mesh: data.mesh(),
-                    triangles: data.triangles(),
+                let mut cut = NearCut {
+                    bars: None,
                     world,
                     levels,
-                    foot: on,
                     asked: there,
                     sight: sight / scale,
                     reach: radius * narrowest(&model.frame),
                     fine: fine_units / scale,
                     stray: own,
                     cover: found.cover,
-                    outlined: reach >= 0.0,
-                    node,
-                    fresh: true,
                     used: false,
                     waiting: false,
-                    model,
-                    root: kept_rung.rung.level.roots.get(&f).cloned(),
-                    below_at: None,
                 };
+                if data.triangles() > 0 {
+                    cut.bars = Some(Box::new(NearBars {
+                        mesh: data.mesh(),
+                        triangles: data.triangles(),
+                        foot: on,
+                        outlined: reach >= 0.0,
+                        node,
+                        fresh: true,
+                        model,
+                        root: kept_rung.rung.level.roots.get(&f).cloned(),
+                        below_at: None,
+                    }));
+                } else if let Some((mut node, _)) = node {
+                    node.queue_free();
+                }
                 self.near.insert(key, cut);
                 // (its mesh's making with it: most of a cut's time in the headset)
                 self.near_cuts = (self.near_cuts.0 + 1, self.near_cuts.1 + began.elapsed().as_secs_f64());
@@ -1506,11 +1568,15 @@ impl SubPatches {
                 if let Some(cut) = self.near.get_mut(&key) {
                     cut.used = true;
                     cut.waiting = false;
-                    cut.below_at = cut.root.as_ref().and_then(|root| below_at.borrow_mut().at(rule, f, root, d));
+                    if let Some(bars) = cut.bars.as_mut() {
+                        bars.below_at = bars.root.as_ref().and_then(|root| below_at.borrow_mut().at(rule, f, root, d));
+                    }
                     held &= cut.cover;
                     drawn = true;
-                    out.near.push(key);
                 }
+            }
+            if drawn {
+                out.near.push(d);
             }
             covered = drawn && held;
             if drawn && stray <= SPARE * allowed {
@@ -1544,6 +1610,15 @@ impl SubPatches {
         Ok(out)
     }
 
+    /// Whether level d was cut near last tick, or drawn as supertiles
+    fn is_near(&self, d: i64) -> bool {
+        self.near.range((d, i64::MIN)..=(d, i64::MAX)).next().is_some()
+    }
+
+    fn is_whole(&self, d: i64) -> bool {
+        self.rows.range((d, i64::MIN)..=(d, i64::MAX)).next().is_some()
+    }
+
     /// The levels drawn this tick placed about the camera (map units, today's): each supertile node's instances
     /// written where its rung was cut again or the foot has moved on (`foot`: today's), the node moved; each near
     /// cut's node placed (`material` makes one: the built levels' material); the rest let go.
@@ -1559,6 +1634,7 @@ impl SubPatches {
         height: f64,
         near: f64,
         placed: &[Placed],
+        ranks: &Ranks,
         material: &dyn Fn(i64) -> Gd<ShaderMaterial>,
     ) {
         self.triangles = 0;
@@ -1578,7 +1654,6 @@ impl SubPatches {
         for row in self.rows.values_mut() {
             row.used = false;
         }
-        let rank = self.rank.clone();
         // Each row's texels this frame (its index, ROW_TEXELS of four floats), and the batches whose instances changed
         let mut texels: Vec<(usize, [f32; 4 * ROW_TEXELS])> = Vec::new();
         let mut dirty: BTreeSet<BatchKey> = BTreeSet::new();
@@ -1601,13 +1676,14 @@ impl SubPatches {
                     (u * tile / (PIECE * near)).log2().ceil().clamp(0.0, crate::patches::PATCH_SPLIT_MOST) as u32;
                 let by_foot = if split > 0 { BY_FOOT * tile } else { f64::INFINITY };
                 let (tiles, rel) = (Arc::clone(&kept_rung.rung.level.tiles), Arc::clone(&kept_rung.rung.level.rel));
-                // The level's material: its share shown and draw order, once a frame
+                // The level's material: its share shown and draw order
                 let shown = self.faded.get(&d).copied().unwrap_or(level.shown);
-                let priority = rank.get(&d).copied().unwrap_or(0);
-                for clipped in [false, true] {
-                    let mut material = self.material(map, d, clipped);
-                    material.set_shader_parameter("shown", &shown.to_variant());
-                    crate::patches::ordered(&mut material, priority);
+                for (_, (ordered, was)) in self.materials.range_mut((d, false)..=(d, true)) {
+                    ordered.order(ranks.of(d));
+                    if *was != shown {
+                        ordered.material.set_shader_parameter("shown", &shown.to_variant());
+                        *was = shown;
+                    }
                 }
                 // (the rung's faces read where they are, not copied: a copy a frame of every face's rows, up to 49,000
                 // of them, and where the Mac's memory was short that copy's allocating alone was 55 to 63 ms of a
@@ -1749,29 +1825,20 @@ impl SubPatches {
                     let shown = values().all(crate::drawn_within) || crate::placeable(&values().collect::<Vec<f32>>());
                     row.far =
                         if shown { (at[0] * at[0] + at[1] * at[1] + at[2] * at[2]).sqrt() } else { f32::INFINITY };
-                    let sides: Vec<[f32; 3]> = if clipped {
-                        face.sides
-                            .iter()
-                            .flatten()
-                            .take(4)
-                            .map(|&(a, c)| [a[0] as f32, a[1] as f32, (c * grown) as f32])
-                            .collect()
-                    } else {
-                        Vec::new()
-                    };
+                    let sides = face.sides.iter().flatten().take(if clipped { 4 } else { 0 });
                     let from_root = [(grown * was.from[0]) as f32, (grown * was.from[1]) as f32];
                     let mut t = [0.0f32; 4 * ROW_TEXELS];
                     let mut put = |texel: usize, xyz: [f32; 3], w: f32| {
                         t[4 * texel..4 * texel + 4].copy_from_slice(&[xyz[0], xyz[1], xyz[2], w])
                     };
                     put(0, at, 0.0);
-                    put(1, bent[0], if shown { sides.len() as f32 } else { -1.0 });
+                    put(1, bent[0], if shown { sides.clone().count() as f32 } else { -1.0 });
                     put(2, bent[1], from_root[0]);
                     put(3, bent[2], from_root[1]);
                     put(4, bent[3], 0.0);
                     put(5, bent[4], 0.0);
-                    for (k, side) in sides.iter().enumerate() {
-                        put(6 + k, *side, 0.0);
+                    for (k, &(a, c)) in sides.enumerate() {
+                        put(6 + k, [a[0] as f32, a[1] as f32, (c * grown) as f32], 0.0);
                     }
                     texels.push((row.index, t));
                 }
@@ -1813,15 +1880,18 @@ impl SubPatches {
         }
         // The batches whose instances changed: each written again whole, every row's instances of its mesh in turn
         for key in dirty {
-            let Some(supers) = self.materials.get(&(key.0, key.5)).cloned() else { continue };
+            if !drawn.contains(&key.0) {
+                continue;
+            }
             let Some((mesh, triangles, given)) = self.mesh(map, lane, (key.1, key.2, key.3, key.4)) else { continue };
-            let buffer: Vec<f32> = self
-                .rows
-                .range((key.0, i64::MIN)..=(key.0, i64::MAX))
-                .filter_map(|(_, row)| row.blocks.get(&key))
-                .flatten()
-                .copied()
-                .collect();
+            let count = blocks(&self.rows, key).map(<[f32]>::len).sum::<usize>() / INSTANCE;
+            if count == 0 {
+                if let Some(mut batch) = self.batches.remove(&key) {
+                    batch.node.queue_free();
+                }
+                continue;
+            }
+            let supers = self.material(map, key.0, key.5, ranks);
             let batch = self.batches.entry(key).or_insert_with(|| {
                 let mut multimesh = MultiMesh::new_gd();
                 multimesh.set_transform_format(TransformFormat::TRANSFORM_3D);
@@ -1835,67 +1905,58 @@ impl SubPatches {
                 parent.add_child(&node);
                 Batch { node, multimesh, triangles, mesh: given, capacity: 0, count: 0 }
             });
-            let count = buffer.len() / INSTANCE;
             // (room for twice as many, kept till it's four times too big: setting the count makes its buffers anew)
             if count > batch.capacity || 4 * count.max(8) < batch.capacity {
                 batch.capacity = (2 * count).max(16);
                 batch.multimesh.set_instance_count(batch.capacity as i32);
             }
             batch.multimesh.set_visible_instance_count(count as i32);
-            let mut sent = PackedFloat32Array::from(buffer.as_slice());
+            // (every row's written where Godot takes them from)
+            let mut sent = PackedFloat32Array::new();
             sent.resize(batch.capacity * INSTANCE);
+            let mut to = sent.as_mut_slice();
+            for block in blocks(&self.rows, key) {
+                let (here, rest) = to.split_at_mut(block.len());
+                here.copy_from_slice(block);
+                to = rest;
+            }
             batch.multimesh.set_buffer(&sent);
             self.sent += sent.len();
             batch.count = count;
         }
-        // (a level's let go with it, and a mesh it no longer has)
-        self.batches.retain(|_, batch| {
-            if batch.count == 0 {
-                batch.node.clone().queue_free();
-            }
-            batch.count > 0
-        });
         for batch in self.batches.values() {
             self.triangles += batch.triangles * batch.count;
             self.shown = (self.shown.0 + 1, self.shown.1 + batch.count);
         }
-        // The rows' and the levels' texels, sent (a row not drawn not shown)
-        let mut rows = vec![0.0f32; 4 * ROW_TEXELS * self.row_count.next_power_of_two().max(16)];
-        for r in 0..rows.len() / (4 * ROW_TEXELS) {
-            rows[4 * ROW_TEXELS * r + 7] = -1.0;
-        }
-        for (index, t) in &texels {
-            rows[4 * ROW_TEXELS * index..4 * ROW_TEXELS * (index + 1)].copy_from_slice(t);
-        }
-        // (a new texture given to every level's material; a level's new material is given it as it's made)
-        if send_texels(&mut self.rows_texture, ROW_TEXELS, &rows) == Some(true)
+        // The rows' texels, sent (a new texture given to every level's material; a level's new material is given it as
+        // it's made)
+        if send_rows(&mut self.rows_texture, self.row_count.next_power_of_two().max(16), &texels) == Some(true)
             && let Some(texture) = self.rows_texture.as_ref()
         {
-            for material in self.materials.values_mut() {
-                material.set_shader_parameter("rows", &texture.to_variant());
+            for (ordered, _) in self.materials.values_mut() {
+                ordered.material.set_shader_parameter("rows", &texture.to_variant());
             }
         }
         // The near cuts placed
         for ((d, _f), cut) in self.near.iter_mut().filter(|(_, cut)| cut.used) {
-            let node = cut.node.get_or_insert_with(|| {
+            let Some(bars) = cut.bars.as_mut() else { continue };
+            let (node, material) = bars.node.get_or_insert_with(|| {
                 let mut node = MeshInstance3D::new_alloc();
-                node.set_material_override(&material(*d));
+                let material = Ordered::new(material(*d));
+                node.set_material_override(&material.material);
                 parent.add_child(&node);
-                node
+                (node, material)
             });
-            if cut.fresh {
-                node.set_mesh(&cut.mesh);
-                cut.fresh = false;
+            if bars.fresh {
+                node.set_mesh(&bars.mesh);
+                bars.fresh = false;
             }
             // (one waiting for the rest of its level's: its node made, not shown)
             if cut.waiting {
                 node.set_visible(false);
                 continue;
             }
-            if let Some(material) = node.get_material_override() {
-                let mut material = material.cast::<ShaderMaterial>();
-                crate::patches::ordered(&mut material, rank.get(d).copied().unwrap_or(0));
-            }
+            material.order(ranks.of(*d));
             // (held to the point below where the drone is over its face: moved by what its model is off there. Taken
             // at its own foot, the model's tangents are its chart's to some five digits, and a cut kept while the drone
             // flies NEAR_COARSE heights on was off under it by that tilt times how far: a coarse level drawn over the
@@ -1906,23 +1967,22 @@ impl SubPatches {
             // up or down: by its own inverse it was held along the normal alone.)
             let placed = placed_in(today, &cut.world, cut.levels);
             let held = match placed {
-                Some((o, s)) if cut.model.face == self.over => {
+                Some((o, s)) if bars.model.face == self.over => {
                     let there = [0, 1, 2].map(|a| (foot[a] - o[a]) / s);
-                    let at = cut.below_at.unwrap_or_else(|| sub_ground::from_root(&cut.model, there));
-                    let on = cut.model.surface_at(at);
-                    [0, 1, 2].map(|a| o[a] + s * (cut.model.place[a] + on[a]) - foot[a])
+                    let at = bars.below_at.unwrap_or_else(|| sub_ground::from_root(&bars.model, there));
+                    let on = bars.model.surface_at(at);
+                    [0, 1, 2].map(|a| o[a] + s * (bars.model.place[a] + on[a]) - foot[a])
                 }
                 _ => [0.0; 3],
             };
             let held = if held.iter().all(|x| x.is_finite()) { held } else { [0.0; 3] };
             let at = placed
-                .map(|(o, s)| ([0, 1, 2].map(|a| (o[a] + s * cut.foot[a] - held[a] - camera[a]) as f32), s as f32));
+                .map(|(o, s)| ([0, 1, 2].map(|a| (o[a] + s * bars.foot[a] - held[a] - camera[a]) as f32), s as f32));
             match at.filter(|(at, s)| crate::placeable(&[at[0], at[1], at[2], *s])) {
                 Some((at, s)) => {
-                    node.set_position(Vector3::new(at[0], at[1], at[2]));
-                    node.set_scale(Vector3::splat(s));
+                    node.set_transform(sized(at, s));
                     node.set_visible(true);
-                    self.triangles += cut.triangles;
+                    self.triangles += bars.triangles;
                 }
                 None => node.set_visible(false),
             }
@@ -1930,7 +1990,7 @@ impl SubPatches {
         // The rest let go
         self.near.retain(|_, cut| {
             if !cut.used
-                && let Some(mut node) = cut.node.take()
+                && let Some((mut node, _)) = cut.bars.take().and_then(|bars| bars.node)
             {
                 node.queue_free();
             }
@@ -1955,7 +2015,9 @@ impl SubPatches {
             .iter()
             .map(|((d, f), cut)| {
                 let flag = |on: bool, mark: &'static str| if on { mark } else { "" };
-                format!("{d}/{f}:{}{}{}", cut.triangles, flag(cut.cover, "C"), flag(cut.outlined, "O"))
+                let (triangles, outlined) =
+                    cut.bars.as_ref().map_or((0, false), |bars| (bars.triangles, bars.outlined));
+                format!("{d}/{f}:{triangles}{}{}", flag(cut.cover, "C"), flag(outlined, "O"))
             })
             .collect();
         let levels: Vec<String> = self.placed_last.iter().map(|(d, (o, sh))| format!("{d}:o{o:.2}s{sh:.2}")).collect();
@@ -1976,13 +2038,16 @@ impl SubPatches {
         let mut out = Vec::new();
         for ((d, _), row) in &self.rows {
             if row.far.is_finite() && !row.blocks.is_empty() {
-                let priority = self.materials.get(&(*d, false)).map_or(0.0, |m| m.get_render_priority() as f64);
-                out.push((*d, priority, 1.0));
+                let material = self.materials.range((*d, false)..=(*d, true)).next();
+                let order = material.map_or(0, |(_, (ordered, _))| ordered.material.get_render_priority());
+                out.push((*d, order as f64, 1.0));
             }
         }
         for ((d, _), cut) in &self.near {
-            if let Some(node) = cut.node.as_ref().filter(|node| node.is_visible()) {
-                out.push((*d, crate::patches::order_of(node.get_material_override()), node.get_scale().x as f64));
+            let node = cut.bars.as_ref().and_then(|bars| bars.node.as_ref());
+            if let Some((node, _)) = node.filter(|(node, _)| node.is_visible()) {
+                let size = node.get_transform().basis.col_a().x as f64;
+                out.push((*d, crate::patches::order_of(node.get_material_override()), size));
             }
         }
         out
