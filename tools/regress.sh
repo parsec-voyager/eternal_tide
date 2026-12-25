@@ -187,6 +187,7 @@ fly() {
     [[ $word == @test=* ]] && { test=${word#@test=}; continue }
     [[ $word == @after=* ]] && { after=${word#@after=}; continue }
     [[ $word == @res=* ]] && { godot_args+=(--resolution ${word#@res=}); continue }
+    [[ $word == @mobile ]] && { godot_args+=(--rendering-method mobile); continue }
     [[ $word == @fps=* ]] && { godot_args+=(--fixed-fps ${word#@fps=}); continue }
     if [[ $word == @public=* ]]; then
       word=${word#@public=}

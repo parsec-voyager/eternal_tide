@@ -7,7 +7,7 @@ Keep Drone at Origin), is
 
     c = center + units * (p - anchor)
 
-Where the floor is in the complex plane is kept exactly, like an endless map's anchor (see endless.py), by the core
+Where the floor is in the complex plane is kept exactly, like a sphere map's anchor (see sphere.py), by the core
 (eternal_return_core's MandelbrotPlace): center in fixed point, with as many bits as the zoom needs, anchor a point of
 the floor near the drone, and units (complex units per meter) as a mantissa and an exponent. Every loop the drone makes,
 about whatever point, scales the floor's mapping by the loop factor about the same point (loop(), from
@@ -18,7 +18,8 @@ Drawing (a viewport draw handler, so in Solid and Rendered mode alike): each pix
 small offset. The GPU iterates, in float32, only how far the pixel's orbit is from the reference orbit (perturbation,
 with Zhuoran's rebasing), and the core iterates the reference orbit exactly (its MandelbrotOrbit), in fixed point with
 enough bits for the zoom, a chunk a frame. A search keeps looking for a longer-lived reference near the drone, iterating
-its candidates as offsets from the current reference.
+its candidates as offsets from the current reference. A dive quicker than its searches goes on by orbits the core
+iterates on a thread of its own, where it makes the skip-ahead tables (below) too: no frame waits for either.
 
 Deep down, a pixel's offset from the reference is far smaller than float32's smallest number, about 1e-38: the GPU gets
 the offsets in units of about the view's size instead (2^scaleExponent), and keeps each pixel's offset from the
@@ -34,7 +35,6 @@ drone camera looks down at the floor selects it (select_floor_if_looking_at_it()
 
 The object's custom properties:
 - mandelbrot_c, mandelbrot_anchor, mandelbrot_scale: the mapping (see Mapping), written by every loop
-- mandelbrot_version: counts the mapping's writes, so an undo, which puts an older mapping back, is noticed
 - iterations, iterations_per_decade: the iteration limit under the drone, raised by iterations_per_decade for every
   factor of 10 of zoom; a pixel covering 10 times more of the set gets iterations_per_decade fewer
 - palette: "earth" (the set is land, the rest ocean, shallow near the coast and deep far from it) or "rainbow"
@@ -73,9 +73,10 @@ except ImportError:          # tests import it by itself
 CENTER = "mandelbrot_c"
 ANCHOR = "mandelbrot_anchor"
 SCALE = "mandelbrot_scale"
-VERSION = "mandelbrot_version"
 # On the scene: the name of the map's object, so drawing finds it without looking through every object
 SCENE_KEY = "mandelbrot_object"
+# In a scene where no floor has been found, one is looked for again this often (s): floor_in()
+LOOK_EVERY = 0.5
 CAMERA_NAME = "Drone_Camera"
 # The drone rig, which a click may select without having hit the map
 RIG_NAMES = {"Drone", "Drone_Camera", "clip_end"}
@@ -383,8 +384,8 @@ class Mapping:
     back: the core's MandelbrotPlace works it out"""
 
     def __init__(self, obj):
-        self.place = _native.MandelbrotPlace(obj[CENTER], tuple(obj[ANCHOR]), obj[SCALE])
-        self.version = obj.get(VERSION, 0)
+        self.written = written_as(obj)
+        self.place = _native.MandelbrotPlace(*self.written)
 
     @staticmethod
     def write_new(obj, center, units_per_meter, anchor=(0.0, 0.0)):
@@ -397,34 +398,60 @@ class Mapping:
         self.place = self.place.looped(k, pivot)
 
     def save(self, obj):
-        self.version = write_place(obj, self.place)
+        write_place(obj, self.place)
+        self.written = written_as(obj)
 
 
 def write_place(obj, place):
-    """A MandelbrotPlace as obj's properties. Returns their new version"""
+    """A MandelbrotPlace as obj's properties"""
     obj[CENTER], obj[ANCHOR], obj[SCALE] = place.texts()
-    obj[VERSION] = obj.get(VERSION, 0) + 1
-    return obj[VERSION]
+
+
+def written_as(obj):
+    """obj's properties a MandelbrotPlace is read from"""
+    return obj[CENTER], tuple(obj[ANCHOR]), obj[SCALE]
 
 
 # ----- the map's object and its mapping -----
 
-_mappings = {}       # object name -> Mapping, the one loops change and drawing reads
+_mappings = {}       # map object's session_uid -> Mapping, the one loops change and drawing reads
+_found = {}          # scene's session_uid -> (when it was last looked through, its floor's object's name or None)
 _floor = None        # the Floor drawing (its shaders and reference orbit), for one object
 
 
+def floor_in(scene):
+    """The scene's Mandelbrot floor object, hidden or not, or None: the one the scene names (SCENE_KEY), else the first
+    of its objects that is one. (Until 25 December 2026 only the scene's name counted: the floor was gone once its
+    object was renamed or its scene copied whole, and an appended one was never there.)"""
+    looked, last = _found.get(scene.session_uid, (-math.inf, None))
+    for name in (scene.get(SCENE_KEY), last):
+        obj = scene.objects.get(name) if name else None
+        if obj is not None and CENTER in obj:
+            if name != last:
+                _found[scene.session_uid] = looked, name
+            return obj
+    # (Asked several times a tick, and by every redraw. A floor that was there a moment ago is looked for at once: the
+    # loops of a flight have to follow it)
+    now = time.perf_counter()
+    if last is None and now - looked < LOOK_EVERY:
+        return None
+    obj = next((obj for obj in scene.objects if CENTER in obj), None)
+    _found[scene.session_uid] = now, obj.name if obj is not None else None
+    return obj
+
+
 def floor_object(scene):
-    """The scene's Mandelbrot floor object, or None: hidden or out of the view layer, it's as if it weren't there"""
-    name = scene.get(SCENE_KEY) if scene else None
-    obj = scene.objects.get(name) if name else None
-    return obj if obj is not None and CENTER in obj and obj.visible_get() else None
+    """The scene's Mandelbrot floor object (floor_in()), or None: hidden or out of the view layer, it's as if it weren't
+    there"""
+    obj = floor_in(scene) if scene else None
+    return obj if obj is not None and obj.visible_get() else None
 
 
 def mapping_of(obj):
-    """obj's Mapping, read again if its properties changed under it (an undo)"""
-    mapping = _mappings.get(obj.name)
-    if mapping is None or mapping.version != obj.get(VERSION, 0):
-        mapping = _mappings[obj.name] = Mapping(obj)
+    """obj's Mapping, read again if its properties changed under it (an undo, a script)"""
+    mapping = _mappings.get(obj.session_uid)
+    if mapping is None or mapping.written != written_as(obj):
+        mapping = _mappings[obj.session_uid] = Mapping(obj)
     return mapping
 
 
@@ -470,6 +497,10 @@ def select_floor_if_looking_at_it(scene, camera):
 
 # ----- the reference orbit -----
 
+# Whether the core makes the skip-ahead tables ahead, on a thread of its own (MandelbrotOrbit.tables(), after 0.35.0)
+TABLES_AHEAD = hasattr(_native.MandelbrotOrbit, "tables")
+
+
 class Reference:
     """The reference orbit the core keeps near the drone (its MandelbrotOrbit), and its textures"""
 
@@ -480,13 +511,27 @@ class Reference:
 
     def forget_textures(self):
         self._texture = None
-        self.bla = None        # skip-ahead tables (the core's skip_tables()), for c_max at a units per height
+        self.bla = None        # skip-ahead tables (the core's), for c_max
 
-    def update(self, place, below, units_per_height, max_iterations):
-        """A frame's work on it, below the map point under the drone"""
-        if self.orbit.update(place, below, units_per_height, max_iterations):
+    def update(self, place, below, units_per_height, max_iterations, skip_ahead):
+        """A frame's work on it, below the map point under the drone: the next orbit's and, with skip_ahead, the
+        skip-ahead tables', for offsets up to BLA_NEAR heights at twice this view's scale. The tables are made again
+        once the view has zoomed a factor of 2 either way (zoomed in, they'd hold, but jump less than they could); an
+        orbit is drawn by once its tables are there."""
+        reach = 2.0 * BLA_NEAR
+        ahead = (reach if skip_ahead else None,) if TABLES_AHEAD else ()
+        if self.orbit.update(place, below, units_per_height, max_iterations, *ahead):
             self.length = self.orbit.length
             self.forget_textures()
+        if not TABLES_AHEAD:
+            if skip_ahead:
+                self.update_bla(units_per_height, reach)
+            return
+        tables = self.orbit.tables()
+        if tables is not None:
+            c_max, ab, log_r, count, span, levels, max_log_r = tables
+            self.bla = {"c_max": c_max, "ab": ab, "log_r": log_r, "count": count, "span": span, "levels": levels,
+                        "max_log_r": max_log_r, "textures": None}
 
     def texture(self):
         # Made where there's a GPU context, when first drawn
@@ -494,12 +539,11 @@ class Reference:
             self._texture = texture_of(self.orbit.values(ORBIT_WIDTH), ORBIT_WIDTH, 2)
         return self._texture
 
-    def update_bla(self, units_per_height):
-        """Skip-ahead tables for offsets up to BLA_NEAR heights at twice this view's scale, rebuilt once the view has
-        zoomed a factor of 2 either way (zoomed in, they'd hold, but jump less than they could)"""
+    def update_bla(self, units_per_height, reach):
+        """The tables by a core that doesn't make them ahead: here, in one piece (up to 10 ms past a zoom of 1e160)"""
         if self.bla is not None and 0.5 < units_per_height / self.bla["units_per_height"] < 2.0:
             return
-        c_max = 2.0 * BLA_NEAR * units_per_height
+        c_max = reach * units_per_height
         self.bla = {"units_per_height": units_per_height, "c_max": c_max, "levels": 0, "textures": None}
         tables = self.orbit.skip_tables(c_max)
         if tables is not None:
@@ -629,7 +673,7 @@ class Floor:
     """Draws one object's floor: shaders, the reference orbit and its search, the lower resolution pass"""
 
     def __init__(self, obj):
-        self.object_name = obj.name
+        self.object_uid = obj.session_uid
         self.shaders = {False: make_shader(False), True: make_shader(True)}
         self.composite_shader = make_composite_shader()
         positions, indices = ring_mesh()
@@ -666,9 +710,7 @@ class Floor:
         self.max_iterations = int(min(MAX_ITERATIONS, setting(obj, "iterations")
                                       + setting(obj, "iterations_per_decade") * max(self.zoom_log10, 0.0)))
         self.reference.update(mapping.place, (location.x + offset[0], location.y + offset[1]), units_per_height,
-                              self.max_iterations)
-        if setting(obj, "skip_ahead"):
-            self.reference.update_bla(units_per_height)
+                              self.max_iterations, bool(setting(obj, "skip_ahead")))
 
     # ----- resolution -----
 
@@ -805,7 +847,7 @@ class Floor:
 def floor_for(obj):
     """The Floor drawing obj, made on the first draw (it needs a GPU context)"""
     global _floor
-    if _floor is None or _floor.object_name != obj.name:
+    if _floor is None or _floor.object_uid != obj.session_uid:
         _floor = Floor(obj)
     return _floor
 
@@ -820,7 +862,7 @@ def draw_floor():
 
 def draw_info():
     obj = floor_object(bpy.context.scene)
-    if obj is not None and _floor is not None and _floor.object_name == obj.name:
+    if obj is not None and _floor is not None and _floor.object_uid == obj.session_uid:
         _floor.draw_info(obj)
 
 
@@ -841,6 +883,7 @@ def forget(_dummy=None):
     """After loading a file: another file's mappings and floor don't apply"""
     global _floor
     _mappings.clear()
+    _found.clear()
     _floor = None
 
 

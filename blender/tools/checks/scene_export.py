@@ -8,6 +8,7 @@ scenes: an unselectable object, children of a turned and of an unevenly scaled o
 metaball; a collection's copies, mirrored too; copies on a mesh's faces and from geometry nodes; names
 that are one in Godot; hidden objects, and a curve and points without a surface.
 - Every object that's drawn is an entry of the map file with its triangles, and those that aren't are named.
+- A scene with nothing to draw isn't exported, and says why.
 - Each entry has one node of its own in the glTF, right under the scene, and it's drawn where the entry's triangles are
   (which the drone flies into and clicks), its faces and their normals turned the way Blender's are.
 Until 25 December 2026 an unselectable object was solid but not drawn, and everything but meshes was left out without a
@@ -117,6 +118,7 @@ def read_glb(path):
     for number in tree["scenes"][0].get("nodes", ()):
         node = tree["nodes"][number]
         assert "children" not in node and node["name"] not in found, node["name"]
+        assert not set(node["name"]) & set('.:@/"%'), f"{node['name']}: Godot would call it something else"
         x, y, z, w = node.get("rotation", (0.0, 0.0, 0.0, 1.0))
         turn = np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
                          [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
@@ -137,10 +139,6 @@ def read_glb(path):
     # (Godot names the node over them so, and one of the same name otherwise)
     assert tree["scenes"][0]["name"] not in found
     return found
-
-
-def godot_name(name):
-    return "".join("_" if c in '.:@/"%' else c for c in name)
 
 
 def same_triangles(one, other):
@@ -181,9 +179,8 @@ def check(expected, missing, boxes):
     for name, count in expected.items():
         assert entries[name]["triangles"] == count or count is None and entries[name]["triangles"] > 0, \
             f"{name}: {entries[name]['triangles']} triangles"
-    drawn = {name: nodes.pop(godot_name(name)) for name in entries if entries[name]["triangles"] and name != "A_1"}
-    if "A_1" in entries:
-        drawn["A_1"] = nodes.pop("A_1_2")
+    drawn = {name: nodes.pop(entry["node"]) for name, entry in entries.items() if entry["triangles"]}
+    assert all(entry["node"] is None for entry in entries.values() if not entry["triangles"])
     assert not nodes, f"in the glTF alone: {sorted(nodes)}"
     for name, (corners, normals) in drawn.items():
         assert same_triangles(triangles[name], corners), f"{name} is drawn elsewhere than it's hit"
@@ -202,6 +199,22 @@ def check(expected, missing, boxes):
         assert name in named_out, f"{name} is left out without a word: {said}"
     assert missing or not named_out, named_out
     return entries
+
+
+def nothing_in(*words):
+    """The scene isn't exported: no file's left, and these words are in what's said"""
+    before = sys.argv
+    with tempfile.TemporaryDirectory() as folder:
+        try:
+            sys.argv = ["blender", "--", folder, "map"]
+            runpy.run_path(EXPORTER, run_name="__main__")
+        except SystemExit as refusal:
+            assert all(word in str(refusal) for word in words) and "Hidden" not in str(refusal), refusal
+            assert not os.listdir(folder), os.listdir(folder)
+            return
+        finally:
+            sys.argv = before
+    raise AssertionError(f"exported, with nothing to draw: {words}")
 
 
 # Meshes: which are there, where, and by which name
@@ -253,7 +266,14 @@ entries = check({"Ring": None, "Words": None, "Blob": None, "Scatter": 36, "Dots
                  "On faces": ((-0.5, 19.5, -0.5), (0.5, 20.5, 0.5))})
 assert np.allclose(entries["Kit copy"]["color"], GREEN), "copies take the color of what makes them, in Blender"
 
-# Nothing to draw at all
+# Nothing to draw at all: no map, which the game couldn't open, and what there is, named
 new_scene()
-check({}, (), {})
+nothing_in("no object")
+cube("Hidden", (0.0, 0.0, 0.0)).hide_set(True)
+nothing_in("no object")
+bpy.ops.curve.primitive_bezier_circle_add()
+named("Path", (30.0, 0.0, 0.0))
+bpy.ops.mesh.primitive_circle_add(fill_type='NOTHING')
+named("Hoop", (0.0, 0.0, 0.0))
+nothing_in("Path (curve)", "Hoop (a mesh without a face)")
 print("SCENE EXPORT PASS")

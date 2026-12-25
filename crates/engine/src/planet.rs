@@ -16,11 +16,19 @@ use crate::sphere_chart::V3;
 use std::collections::{HashMap, HashSet};
 use std::f64::consts::PI;
 
-/// The page table's entries per level each way: a level's tiles in view are never PAGE apart (a view spans a few).
+/// The page table's entries per level each way: a level's tiles in view aren't PAGE rows apart, nor columns (a view spans
+/// a few), but beside a pole, where it has every longitude in it.
 pub const PAGE: usize = 64;
+/// How many rows of the page table on a tile PAGE columns further is named: beside a pole a view has every column of a few
+/// rows, and each has an entry of its own so (a level of up to 384 columns, 10 rows of it).
+pub const PAGE_APART: usize = 10;
 /// Below this share of a pixel's footprint the poles' longitudes are measured as if this far from the pole (cos(lat)),
 /// so the poles' crowded texels don't pull the level to the coarsest.
 pub const POLE_GUARD: f64 = 0.05;
+/// The latitudes aren't crowded there: they're measured as they are, up to the pole itself (some 60 m of the Earth's).
+/// By POLE_GUARD as well, till 25 December 2026, the finest level was drawn there however far away it was seen from, and
+/// shimmered.
+pub const LAT_GUARD: f64 = 1e-5;
 /// The grid of rays [`view_tiles`] casts across the view, each way: a tile in view is a few of them across at the
 /// least (texels are about a pixel), but one of the next finer level, blended in, near the horizon may be fewer.
 pub const GRID: (usize, usize) = (65, 37);
@@ -174,7 +182,7 @@ pub fn view_tiles(
                 let across = dot(nn, dp);
                 let dm = [0, 1, 2].map(|r| (dp[r] - nn[r] * across) / (rho * l));
                 let lon = (nn[0] * dm[1] - nn[1] * dm[0]) / (guarded * guarded);
-                let lat = (dm[2] - nn[2] * dot(nn, dm)) / guarded;
+                let lat = (dm[2] - nn[2] * dot(nn, dm)) / rxy.max(LAT_GUARD);
                 footprint = footprint.max(lon.abs().max(lat.abs()));
             }
             let level = (n as f64 - footprint.max(1e-300).log2() - shift).clamp(0.0, finest as f64);
@@ -205,11 +213,44 @@ pub fn view_tiles(
     found.into_iter().map(|(k, r, c, _, _)| (k, r, c)).collect()
 }
 
+/// The tiles of a view's (coarse levels first, each level's from the view's middle out) that `slots` slots can hold
+/// beside level 0's: all of them, or where they're too many, as low over a pole, the finest level's furthest from the
+/// middle each give way to the tile of the level before that it's a part of, till they fit. So the ground there is a level
+/// coarser at the view's edge, and every tile asked for has a slot.
+pub fn fitting(grid: &Grid, tiles: Vec<Key>, slots: usize) -> Vec<Key> {
+    let most = slots.saturating_sub((grid.columns * grid.rows) as usize);
+    let mut left = tiles.iter().filter(|key| key.0 > 0).count();
+    if left <= most {
+        return tiles;
+    }
+    let mut levels: Vec<Vec<Key>> = vec![Vec::new(); grid.levels.max(1) as usize];
+    for key in tiles {
+        levels[key.0 as usize].push(key);
+    }
+    for k in (1..levels.len()).rev() {
+        let mut within: HashSet<Key> = levels[k - 1].iter().copied().collect();
+        let mut coarser = Vec::new();
+        while left > most
+            && let Some((_, r, c)) = levels[k].pop()
+        {
+            left -= 1;
+            let key = (k as i64 - 1, r / 2, c / 2);
+            if within.insert(key) {
+                coarser.push(key);
+                left += usize::from(k > 1);
+            }
+        }
+        // (before that level's own, which are given up first in their turn: no place gets much coarser than another)
+        levels[k - 1].splice(0..0, coarser.into_iter().rev());
+    }
+    levels.concat()
+}
+
 /// Which tile is in which of the atlas's slots and the page table the shader finds them by (the add-on's Planet,
 /// without its GPU): level 0's tiles pinned, always in (the shader falls back to them), the rest least recently used,
 /// a tile in view never given up for another. The page table: PAGE x PAGE entries a level, a tile's at (column, row)
-/// mod PAGE in its level's square (the level's squares one above the other), each (slot, column, row, 1), or zeros;
-/// the shader checks the column and row against the tile it wants.
+/// mod PAGE in its level's square (the level's squares one above the other), PAGE_APART rows on for each PAGE columns,
+/// each (slot, column, row, 1), or zeros; the shader checks the column and row against the tile it wants.
 #[derive(Clone, Debug)]
 pub struct Slots {
     pub grid: Grid,
@@ -260,12 +301,20 @@ impl Slots {
         self.slot_of.len()
     }
 
-    /// A new frame, whose view needs these tiles: those in are marked used now.
+    /// A new frame, whose view needs these tiles: those in are marked used now, and the page table names them. (One whose
+    /// entry a tile PAGE columns on has taken over since is in all the same, so it's never asked for again: flown 60 degrees
+    /// round the planet and back, the ground stayed blurred. The code review of 25 December 2026)
     pub fn touch(&mut self, needed: &[Key]) {
         self.frame += 1;
-        for key in needed {
-            if let Some(slot) = self.slot_of.get(key) {
-                self.last_used[*slot] = self.frame;
+        let within: Vec<(Key, usize)> = needed.iter().filter_map(|key| Some((*key, *self.slot_of.get(key)?))).collect();
+        for (_, slot) in &within {
+            self.last_used[*slot] = self.frame;
+        }
+        for (key, slot) in within {
+            let [named, .., taken] = self.page[self.entry(key)];
+            // (not from one this view needs as well)
+            if taken < 0.5 || self.last_used[named as usize] != self.frame {
+                self.name(key, slot);
             }
         }
     }
@@ -273,7 +322,16 @@ impl Slots {
     /// The page table's entry of a tile (its index in [`Slots::pages`]).
     fn entry(&self, key: Key) -> usize {
         let (k, r, c) = key;
-        (r.rem_euclid(PAGE as i64) as usize + PAGE * k as usize) * PAGE + c.rem_euclid(PAGE as i64) as usize
+        let page = PAGE as i64;
+        let row = (r + PAGE_APART as i64 * c.div_euclid(page)).rem_euclid(page);
+        (row as usize + PAGE * k as usize) * PAGE + c.rem_euclid(page) as usize
+    }
+
+    /// The page table's entry of a tile made its own.
+    fn name(&mut self, key: Key, slot: usize) {
+        let at = self.entry(key);
+        self.page[at] = [slot as f32, key.2 as f32, key.1 as f32, 1.0];
+        self.changed = true;
     }
 
     /// A slot for a new tile: an empty one, else the least recently used tile's (the lowest slot of those used as long
@@ -309,13 +367,11 @@ impl Slots {
             return None;
         }
         let slot = self.free_slot(needed)?;
-        let at = self.entry(key);
-        self.page[at] = [slot as f32, key.2 as f32, key.1 as f32, 1.0];
+        self.name(key, slot);
         self.slot_of.insert(key, slot);
         self.key_of[slot] = Some(key);
         self.last_used[slot] = self.frame;
         self.loads += 1;
-        self.changed = true;
         Some(slot)
     }
 
@@ -355,6 +411,96 @@ mod tests {
         let at = ((10 + PAGE * 3) * PAGE) + 22;
         assert_eq!(slots.pages()[at], [18.0, 22.0, 10.0, 1.0]);
         assert!(!slots.changed);
+    }
+
+    #[test]
+    fn a_tile_come_back_to_is_found() {
+        let (here, there) = ((6, 90, 10), (6, 90 - PAGE_APART as i64, 10 + PAGE as i64));
+        // A view of these tiles: the column the entry they share names then, and whether the table changed
+        let view = |slots: &mut Slots, keys: &[Key]| {
+            slots.touch(keys);
+            let needed = keys.iter().copied().collect();
+            for key in keys {
+                slots.place(*key, &needed);
+            }
+            let (changed, at) = (slots.changed, slots.entry(here));
+            let [_, column, _, taken] = slots.pages()[at];
+            ((taken > 0.5).then_some(column as i64), changed)
+        };
+        let mut slots = Slots::new(EARTH, 20).unwrap();
+        assert_eq!(view(&mut slots, &[here]), (Some(here.2), true));
+        assert_eq!(view(&mut slots, &[there]), (Some(there.2), true));
+        // Both are in: the entry is that of the one in view, with nothing placed again, and stays as it is with the view
+        assert_eq!(view(&mut slots, &[here]), (Some(here.2), true));
+        assert_eq!(view(&mut slots, &[here]), (Some(here.2), false));
+        // Beside a pole both may be in view: it doesn't go to and fro
+        assert_eq!(view(&mut slots, &[there, here]), (Some(here.2), false));
+        assert_eq!(view(&mut slots, &[there]), (Some(there.2), true));
+        assert_eq!(slots.loads, 2);
+        // The other one given up meanwhile
+        for column in 100..120 {
+            view(&mut slots, &[(5, 40, column), there]);
+        }
+        assert!(!slots.has(&here));
+        assert_eq!(view(&mut slots, &[there]), (Some(there.2), false));
+    }
+
+    /// A view of 1280 x 720 pixels from so many km over a latitude, looking so many degrees under the horizon to the
+    /// north: the tiles it needs
+    fn seen_from(latitude: f64, km: f64, look: f64) -> Vec<Key> {
+        let ((s, c), (down, ahead)) = (latitude.to_radians().sin_cos(), look.to_radians().sin_cos());
+        let (up, north, east) = ([c, 0.0, s], [-s, 0.0, c], [0.0, 1.0, 0.0]);
+        let tall = 30.0f64.to_radians().tan();
+        let rays = [
+            east.map(|x| x * tall * 1280.0 / 720.0),
+            [0, 1, 2].map(|i| (north[i] * down + up[i] * ahead) * tall),
+            [0, 1, 2].map(|i| north[i] * ahead - up[i] * down),
+        ];
+        let camera = up.map(|x| x * km / 6371.0);
+        view_tiles(&EARTH, camera, up, 1.0, 1.0, 0, &rays, [2.0 / 1280.0, 2.0 / 720.0], 0.5, GRID)
+    }
+
+    #[test]
+    fn a_pole_is_seen_as_the_rest() {
+        const SLOTS: usize = 324;
+        let mut most = 0;
+        for look in [89.9, 50.0, 25.0] {
+            for km in [3000.0, 1000.0, 600.0, 300.0, 150.0, 100.0, 60.0, 30.0, 15.0, 10.0, 5.0, 3.0, 1.0] {
+                let finest = |tiles: &[Key]| tiles.last().unwrap().0;
+                let elsewhere = finest(&seen_from(0.0, km, look));
+                for latitude in [90.0, 89.5, 88.0, 86.0] {
+                    let at = format!("{km} km over latitude {latitude}, {look} degrees down");
+                    let needed = seen_from(latitude, km, look);
+                    // No finer tiles than over the equator from as high up
+                    assert!(finest(&needed) <= elsewhere, "{at}: level {}, not {elsewhere}", finest(&needed));
+                    most = most.max(needed.len());
+                    let tiles = fitting(&EARTH, needed.clone(), SLOTS);
+                    if needed.len() <= SLOTS - 18 {
+                        assert_eq!(tiles, needed, "{at}");
+                    }
+                    assert!(tiles.windows(2).all(|w| w[0].0 <= w[1].0), "{at}: coarse levels first");
+                    // Every tile goes in and is found in the page table
+                    let mut slots = Slots::new(EARTH, SLOTS).unwrap();
+                    for key in slots.pinned() {
+                        slots.place(key, &HashSet::new());
+                    }
+                    let wanted: HashSet<Key> = tiles.iter().copied().collect();
+                    for key in &tiles {
+                        assert!(slots.has(key) || slots.place(*key, &wanted).is_some(), "{at}: no slot for {key:?}");
+                    }
+                    for key in &tiles {
+                        let [_, column, row, taken] = slots.page[slots.entry(*key)];
+                        let named = (taken > 0.5).then_some((column as i64, row as i64));
+                        assert_eq!(named, Some((key.2, key.1)), "{at}: {key:?} isn't found");
+                    }
+                    // What had no room is there a level coarser, two at the most
+                    let there = |(k, r, c): Key| (0..3).any(|n| wanted.contains(&(k - n, r >> n, c >> n)));
+                    assert!(needed.into_iter().all(there), "{at}: ground without its tiles");
+                }
+            }
+        }
+        // (the views do ask for more than there's room for)
+        assert!(most > SLOTS, "{most}");
     }
 
     #[test]

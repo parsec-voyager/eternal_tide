@@ -14,6 +14,7 @@ use eternal_return_engine::chart::{Chart, V3};
 use eternal_return_engine::ground::ground;
 use eternal_return_engine::mesh_giants::{Here, stretch_under};
 use eternal_return_engine::numbers::quotient;
+use eternal_return_engine::smooth::{Need, Stop};
 use std::collections::BTreeMap;
 use sub_map::{SubMap, sub_map};
 
@@ -143,6 +144,7 @@ fn a_corner_of_three_faces_has_its_stretch_a_thousand_halvings_off() {
         let here = Here {
             mesh: &map.mesh,
             chart: &chart,
+            search: None,
             world: &world,
             levels,
             k: 2,
@@ -159,4 +161,51 @@ fn a_corner_of_three_faces_has_its_stretch_a_thousand_halvings_off() {
         let ratio = (b / a).log2();
         assert!((ratio + 900.0).abs() < 1e-6, "900 halvings nearer the stretch is 2^{ratio} of what it was");
     }
+}
+
+/// Right at a corner, for a level of few cells a side, the slopes are taken in floats (`Smooth::orders()`): the same as
+/// the exact ones, and with none of the face's exact pieces asked for. The smooth Darb torus's coarsest level has the
+/// roots of all its 334 faces there, and with their exact pieces cut in the tick it came in that tick was 57 to 109 ms
+/// (25 December 2026)
+fn few_cells_by_the_corners_of(name: &str, numbers: &[usize]) {
+    let map = sub_map(name);
+    let Chart::Smooth(smooth) = map.chart() else { panic!("{name}: a flat map") };
+    let mut exact = 0;
+    for (sides, f, k) in corners(&map, numbers) {
+        let (cu, cv) = match (map.mesh.sides(f), k) {
+            (_, 0) => (0, 0),
+            (_, 1) => (1, 0),
+            (3, _) | (_, 3) => (0, 1),
+            _ => (1, 1),
+        };
+        for cells in [1i64, 2, 3, 7, 32, 64, 65, 4096] {
+            let what = format!("{name}, a corner of {sides} faces, {cells} cells a side");
+            let (u, v, step) = (RBig::from(cu), RBig::from(cv), RBig::ONE / RBig::from(cells));
+            let mut nodes = 0;
+            let found = map.asked(|| {
+                let found = smooth.orders(f, &u, &v, &step);
+                nodes += matches!(found, Err(Stop::Need(Need::Node(..)))) as usize;
+                found
+            });
+            let found = found.unwrap();
+            if cells <= 64 {
+                assert_eq!(nodes, 0, "{what}: exact pieces asked for");
+            }
+            exact += nodes;
+            let (i, j, m) = (IBig::from(cu * cells), IBig::from(cv * cells), IBig::from(cells));
+            let (a, b, _) = map.asked(|| smooth.frame(f, &i, &j, &m)).unwrap();
+            for (got, want) in found.first.into_iter().zip([a, b]) {
+                let off = norm([0, 1, 2].map(|x| got[x] - want[x])) / norm(want);
+                assert!(off < 1e-6, "{what}: {got:?} is {off:e} of itself off the exact {want:?}");
+            }
+            assert!(found.second == [[0.0; 3]; 3] && found.third.iter().flatten().all(|x| x.is_infinite()), "{what}");
+        }
+    }
+    assert!(exact > 0, "{name}: no exact pieces asked for where there are more cells either");
+}
+
+#[test]
+fn a_level_of_few_cells_asks_for_no_exact_pieces_at_a_corner() {
+    few_cells_by_the_corners_of("darb_torus_smooth", &[3, 5, 8, 14]);
+    few_cells_by_the_corners_of("monkey_penrose", &[3, 5]);
 }

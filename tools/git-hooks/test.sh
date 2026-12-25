@@ -32,7 +32,7 @@ setup() {  # a fresh origin and clone at $tmp/$1, with or without a TODO.md
   git init -q --bare $tmp/$1.git
   git clone -q $tmp/$1.git $tmp/$1 2>/dev/null
   cd $tmp/$1
-  git config user.name t; git config user.email t@t; git config core.hooksPath $here
+  git config user.name t; git config user.email t@users.noreply.github.com; git config core.hooksPath $here
   [[ $2 == todo ]] && todo $today
   print one > a.txt; git add -A; git commit -qm one; git push -q origin HEAD:main 2>/dev/null
   git branch -q -u origin/main
@@ -70,6 +70,57 @@ print "key = \"$key\"" > c.txt; git add c.txt; git commit -qm key; push TODO_CHE
 check "a Google API key is refused" refused "$out" $rc
 git reset -q --hard HEAD~1
 
+# The other keys' forms, put together here as the Google one is
+for name key2 in \
+  "GitHub token" ghp_${(l:36::a1:)} "fine-grained GitHub token" github_pat_${(l:40::a1:)} \
+  "key of Anthropic's" sk-ant-api03-${(l:30::a1:)} "Slack token" xoxb-${(l:24::1:)} "key of Amazon's" AKIA${(l:16::Q7:)} \
+  "web token" eyJ${(l:20::hb:)}.eyJ${(l:20::ci:)} "private key" "-----BEGIN OPENSSH PRIV""ATE KEY-----"; do
+  print -r -- "it = $key2" > c.txt; git add c.txt; git commit -qm key; push TODO_CHECKED=1
+  check "a $name is refused" refused "$out" $rc
+  git reset -q --hard HEAD~1
+done
+print -r -- "\"floats\": \"xx${${(l:20::Q7:)}/#????/AkiA}+/yy\"" > c.txt; git add c.txt; git commit -qm floats; push TODO_CHECKED=1
+check "... but not packed numbers that look like one but for their small letters" pass "$out" $rc
+print 'mine = "/Us''ers/janedoe/x"' > c.txt; git add c.txt; git commit -qm home; push TODO_CHECKED=1
+check "a home folder on a Mac is refused" refused "$out" $rc
+print 'theirs = "/Users/runner/x", "/Users/you/x"' > c.txt; git commit -qa --amend -m home; push TODO_CHECKED=1
+check "... but not GitHub's own, or a made-up one" pass "$out" $rc
+
+# Who made a commit, a file's name, a binary file's bytes
+git commit -q --allow-empty -m mine --author "Jane <jane@example.org>"; push TODO_CHECKED=1
+check "an author's own address is refused" refused "$out" $rc
+[[ $out == *"by: Jane <jane@example.org>"* ]] || { print "FAIL  ... showing whose: $out"; failed+=1 }
+git reset -q --hard HEAD~1
+print plain > plain.txt; git add plain.txt; git commit -qm plain; push TODO_CHECKED=1
+git mv plain.txt secret@example.org.txt; git commit -qm renamed; push TODO_CHECKED=1
+check "a private name given to a file, nothing in it changed, is refused" refused "$out" $rc
+git reset -q --hard HEAD~1
+print x > release.keystore; git add release.keystore; git commit -qm store; push TODO_CHECKED=1
+check "a keystore is refused by its name" refused "$out" $rc
+git reset -q --hard HEAD~1
+binary() {  # a file of bytes no text has, with a text in it, packed by the command given; pushed
+  { printf '\x01\x00\xff\xfe'; printf '%s' "$1"; printf '\x00\x02' } | ${@[2,-1]} > thing.blend
+  git add thing.blend; git commit -qm thing; push TODO_CHECKED=1
+}
+binary "from /maps/secret@example.org/x.png" cat
+check "a private detail in a binary file is refused" refused "$out" $rc
+[[ $out == *"thing.blend: "*"secret@example.org"* ]] || { print "FAIL  ... showing where: $out"; failed+=1 }
+git reset -q --hard HEAD~1
+binary "from /maps/secret@example.org/x.png" gzip -c
+check "... in one packed by gzip" refused "$out" $rc
+[[ $out == *"secret@example.org"* ]] || { print "FAIL  ... unpacked: $out"; failed+=1 }
+git reset -q --hard HEAD~1
+printf '\x28\xb5\x2f\xfd\x00 not what it says' > thing.blend; git add thing.blend; git commit -qm thing; push TODO_CHECKED=1
+check "a packed file that can't be unpacked is refused, not taken for clean" refused "$out" $rc
+git reset -q --hard HEAD~1
+binary "nothing of anyone's" cat; check "a clean binary file passes" pass "$out" $rc
+print -l '' 'secret@example\.org' 'half(open' > .git/info/private_patterns
+print clean > c.txt; git add c.txt; git commit -qm clean; push TODO_CHECKED=1
+check "a pattern that is no regex is refused, not taken for one that finds nothing" refused "$out" $rc
+[[ $out == *"line 3 of"* ]] || { print "FAIL  ... naming its line: $out"; failed+=1 }
+print 'secret@example\.org' > .git/info/private_patterns; push TODO_CHECKED=1
+check "... mended, it passes" pass "$out" $rc
+
 # Where else a push can carry one: a message, a merge commit's own lines, the commits a forced push puts in
 shows() { [[ $out == *"$1"* ]] || { print "FAIL  ... showing the line: $out"; failed+=1 } }
 print two > c.txt; git add c.txt; git commit -qm "found it" -m "the key is $key"; push TODO_CHECKED=1
@@ -98,9 +149,18 @@ print "k = $key" >> both.txt; git commit -qam known; push TODO_CHECKED=1 PRIVATE
 git checkout -q -B late HEAD~1; print -l late {1..9} > both.txt; git commit -qam late
 git merge -q --no-ff -m merged origin/main > /dev/null; push TODO_CHECKED=1
 check "a merge isn't refused for a line the remote's branch has already, in a file both changed" pass "$out" $rc
+branch() { out=$(git push -q origin HEAD:refs/heads/early 2>&1); rc=$? }
+git checkout -q -B early known~2; print early > early.txt; git add early.txt; git commit -qm early; branch
+git merge -q --no-ff -m "main brought in" origin/main > /dev/null; branch
+check "a branch pushed before, main merged into it, isn't refused for a line that's out on main already" pass "$out" $rc
+git merge-base --is-ancestor known origin/early || { print "FAIL  ... with main's line in it"; failed+=1 }
+print "k = $key" > early.txt; git commit -qam leak; branch
+check "... but it is for one of its own" refused "$out" $rc
+shows "early.txt: k = $key"
+[[ $out != *"both.txt"* ]] || { print "FAIL  ... and for that alone: $out"; failed+=1 }
 unfetched() {  # another clone moves the branch `shared` on, unfetched here; then this clone's push is forced over it
   rm -rf $tmp/other; git clone -q $tmp/game.git $tmp/other 2>/dev/null
-  (cd $tmp/other; git config user.name t; git config user.email t@t; print $RANDOM$RANDOM > other.txt
+  (cd $tmp/other; git config user.name t; git config user.email t@users.noreply.github.com; print $RANDOM$RANDOM > other.txt
     git add other.txt; git commit -qm other; git push -q -f origin HEAD:refs/heads/shared 2>/dev/null)
   out=$(git push -q --force origin HEAD:refs/heads/shared 2>&1); rc=$?
 }
@@ -113,6 +173,15 @@ git checkout -q -B broken origin/main; print broken > broken.txt; git add broken
 blob=$(git rev-parse HEAD:broken.txt); rm -f .git/objects/${blob[1,2]}/${blob[3,-1]}
 out=$(print "refs/heads/broken $(git rev-parse HEAD) refs/heads/broken ${(l:40::0:)}" | $here/pre-push origin o 2>&1)
 rc=$?; check "commits git can't read are refused, not taken for clean" refused "$out" $rc
+
+git clone -q $tmp/game.git $tmp/looked 2>/dev/null; cd $tmp/looked
+out=$($here/pre-push --history 2>&1); rc=$?
+check "the whole history looked through finds what was let through on purpose" refused "$out" $rc
+[[ $out == *"$pd-someone"* && $out == *"k = $key"* ]] || { print "FAIL  ... each of them: $out"; failed+=1 }
+git init -q $tmp/clean; cd $tmp/clean; git config user.name t; git config user.email t@users.noreply.github.com
+print one > a.txt; git add a.txt; git commit -qm one; out=$($here/pre-push --history 2>&1); rc=$?
+check "... and nothing in a clean one" pass "$out" $rc
+[[ $out == *"nothing private found in 1 commits"* ]] || { print "FAIL  ... saying so: $out"; failed+=1 }
 
 setup addon
 print 'two' >> a.txt; git commit -qam two; push

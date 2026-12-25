@@ -420,6 +420,7 @@ def settle(obj, camera_world, budget=BUILD_BUDGET, view=None, flying=False):
     settings = obj.get(PROPERTY)
     if settings is None:
         return
+    map_objects.find_missing(obj)
     round_ = sphere.is_sphere(obj)
     if round_ and not flying:
         # (a surface map's by surface.settle())

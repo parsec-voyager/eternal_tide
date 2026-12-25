@@ -28,13 +28,32 @@ fi
 # A script's opening comment, up to its `set`, for one run without what it needs
 usage() { sed -n '2,/^set /{/^set /d;s/^# \{0,1\}//;p;}' "$0"; exit 2; }
 
+# The Rust code of this checkout, as it lies here, by the name its extension has in it (crates/godot/build.rs works out
+# the same): every file of crates/ but the tests, the Python binding and a system's own (.DS_Store)
+code_name() {
+  local file
+  (cd "$root"
+    { printf '%s\n' Cargo.toml Cargo.lock
+      find crates -type f ! -path 'crates/python/*' ! -path 'crates/*/tests/*' ! -name '.*' | LC_ALL=C sort; } |
+      while IFS= read -r file; do echo "$file"; cat "$file"; done | cksum | sed 's/ /-/')
+}
+
 # The files of godot/bin/ a build needs. This machine's own extension is always one ($own): without it the scripts
-# that name its classes don't parse
+# that name its classes don't parse. Those that go into the build have to be built from this checkout's Rust code: git
+# doesn't track the folder, so an old one there would go out under this commit's name without a word
 need_extension() {
-  local needed
+  local needed from code
   for needed in "$own" "$@"; do
     [[ -f $root/godot/bin/$needed ]] ||
       { echo "no godot/bin/$needed: build it, or take GitHub's (see $(basename "$0")'s head)"; exit 1; }
+  done
+  code="eternal_tide_code=$(code_name);"
+  for needed in "$@"; do
+    from=$(LC_ALL=C grep -a -o 'eternal_tide_code=[0-9-]*;' "$root/godot/bin/$needed" | head -n 1) || true
+    [[ $from == "$code" ]] && continue
+    echo "godot/bin/$needed isn't built from the Rust code of this checkout (${from:-an old one: nothing in it}, and here" \
+      "it's $code): build it again, or take GitHub's of this very code (see $(basename "$0")'s head)"
+    exit 1
   done
 }
 

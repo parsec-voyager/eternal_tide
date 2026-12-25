@@ -33,19 +33,30 @@ impl Bins {
 }
 
 /// What a level's pieces' levels of detail are chosen by (instances()): each kind's levels of detail's errors (its
-/// level color's solid's, the full one's 0 first), how far a piece's corners reach from where its distance is measured
+/// level color's solid's, the full one's 0 first) and whether it has each of them uncut too, after them (straight: a
+/// map's beams that bend), how far a piece's corners reach from where its distance is measured
 /// (its sizes), the angle an error may fill (radians, 0: every piece in full), how far from the point the level is
 /// built round the camera may come before the level is built again (roam(): its cells), and how low over the surface
-/// the eye may come before it's laid out again (its cells: half the drone's height at the lay-out)
+/// the eye may come before it's laid out again (its cells: half the drone's height at the lay-out); and each kind's
+/// solid's bounds and its levels of detail's meshes' boxes, for what's worked out of its instances (Laid)
 #[derive(Clone)]
 pub(super) struct Choice {
     pub(super) errors: [Vec<f64>; 2],
+    pub(super) straight: [bool; 2],
+    pub(super) bounds: [Option<Bound>; 2],
+    pub(super) boxes: [Vec<Aabb>; 2],
     pub(super) reach: [f64; 2],
     pub(super) limit: f64,
     pub(super) roam: f64,
     pub(super) eye: f64,
     pub(super) bins: Bins,
 }
+
+/// The angle (radians) a bent beam may be off on the screen and be drawn straight, half a pixel of a headset's eye,
+/// and the nearest an eye is taken to come to one (its own lengths): a bend under a four-thousandth of its length is
+/// drawn straight wherever the drone is
+pub(super) const STRAIGHT: f64 = 0.5 / PIXELS_A_RADIAN;
+pub(super) const STRAIGHT_NEAR: f64 = 0.5;
 
 /// The most level objects the frames make (the map's "count" at first, more as more levels are wanted at once)
 pub(super) const SLOTS_MOST: usize = 64;
@@ -78,7 +89,7 @@ pub(super) fn new_slot(parent: &mut Gd<Node3D>, bins: Bins, materials: [&Gd<Shad
         chunks,
         counts: vec![0; bins],
         capacity: vec![0; bins],
-        sent: vec![PackedFloat32Array::new(); bins],
+        written: vec![Vec::new(); bins],
         seen: Seen::new(bins),
         open: false,
         open_for: 0,
@@ -103,13 +114,12 @@ pub(super) struct Slot {
     /// was built round)
     pub(super) node: Gd<Node3D>,
     pub(super) chunks: Vec<Gd<MultiMeshInstance3D>>,
-    /// The pieces written in each bin (write()), and how many its MultiMesh holds (some spare: setting the count makes
-    /// its buffers anew, and a level is written again every few frames in a dive)
+    /// The pieces written in each bin (write()), and how many its MultiMesh holds (view::room(): some more than it was
+    /// last sent, as setting the count makes its buffers anew)
     pub(super) counts: Vec<usize>,
     pub(super) capacity: Vec<usize>,
-    /// Each bin's instances as last written (Godot's own array, shared with nothing: kept, not copied), for remesh()
-    /// and for the view's choosing among them
-    pub(super) sent: Vec<PackedFloat32Array>,
+    /// Each bin's instances as last written, for the view's choosing among them (send())
+    pub(super) written: Vec<Vec<f32>>,
     /// What its chunks draw of that: the pieces in the view (view.rs)
     pub(super) seen: Seen,
     /// Whether its closed pieces are drawn from both sides too, an eye inside one, and for how many looks yet (inside.rs)
@@ -144,7 +154,7 @@ pub(super) fn clear(slot: &mut Slot) {
         chunk.set_visible(false);
         (*count, *capacity) = (0, 0);
     }
-    slot.sent.fill(PackedFloat32Array::new());
+    slot.written.fill(Vec::new());
     slot.seen.clear();
     slot.node.set_visible(false);
 }
@@ -165,7 +175,7 @@ pub(super) fn roam(tick: &due::Tick, worker: bool, level: i64) -> f64 {
 /// each solid's levels of detail), each kind's reach, the angle an error may fill and how far the drone may roam
 /// (cells)
 pub(super) fn choice(
-    meshes: &[Vec<Detail>],
+    (meshes, bounds): (&[Vec<Detail>], &[Bound]),
     bins: Bins,
     map: &FramesMap,
     level: i64,
@@ -174,9 +184,40 @@ pub(super) fn choice(
     eye: f64,
 ) -> Choice {
     let solids = map.phase(level) * 2;
-    let errors =
-        [0, 1].map(|kind| meshes.get(solids + kind).map_or(Vec::new(), |d| d.iter().map(|d| d.error).collect()));
-    Choice { errors, reach: map.reaches, limit, roam, eye, bins }
+    let details = [0, 1].map(|kind| meshes.get(solids + kind).map_or(&[][..], |d| &d[..]));
+    Choice {
+        errors: details.map(|d| d.iter().filter(|d| !d.straight).map(|d| d.error).collect()),
+        straight: details.map(|d| d.iter().any(|d| d.straight)),
+        bounds: [0, 1].map(|kind| bounds.get(solids + kind).copied()),
+        boxes: details.map(|d| d.iter().map(|d| d.mesh.get_aabb()).collect()),
+        reach: map.reaches,
+        limit,
+        roam,
+        eye,
+        bins,
+    }
+}
+
+/// A bin's instances laid out: their floats, and what's worked out of them one by one, on the level builder's thread
+/// with them (a level built ahead (View Reach) is thousands: some 70 ns each, five times that on a headset): their
+/// balls (view.rs), and the box they're all in, in the bin's level of detail's mesh (whole_box())
+#[derive(Clone, Default)]
+pub(super) struct Laid {
+    pub(super) floats: Vec<f32>,
+    pub(super) balls: view::Balls,
+    pub(super) whole: Aabb,
+}
+
+/// A level's pieces laid out: its instances (instances()) with what write() needs of them
+pub(super) fn lay(pieces: &Pieces, choice: &Choice, about: Option<V3>) -> Vec<Laid> {
+    let lay = |(b, floats): (usize, Vec<f32>)| {
+        let (kind, detail) = choice.bins.of(b);
+        let balls = view::Balls::new(&floats, choice.bounds[kind].as_ref());
+        let mesh = choice.boxes[kind].get(detail).copied().unwrap_or_default();
+        let whole = if floats.is_empty() { Aabb::default() } else { view::whole_box(&floats, mesh) };
+        Laid { floats, balls, whole }
+    };
+    instances(pieces, choice, about).into_iter().enumerate().map(lay).collect()
 }
 
 /// A level's pieces as its slot's instances: its posts' and its beams', each its place and its frame times its size, in
@@ -193,6 +234,9 @@ pub(super) fn choice(
 /// level kept whole is never built again, so its pieces are laid out again about the drone as it moves
 /// (Frames::tick(): chosen once, about where the drone was when the map loaded, a whole level's arches stood in
 /// their plainest solids wherever else the drone flew up to them: the user's screenshot, 7 December 2026).
+///
+/// And a beam whose bend shows nowhere the drone may be (STRAIGHT) is one of the solid's that aren't cut for it, 12
+/// triangles for 20: deep down every level's, and higher up those further off.
 pub(super) fn instances(pieces: &Pieces, choice: &Choice, about: Option<V3>) -> Vec<Vec<f32>> {
     let (from, up) = (pieces.center.0, pieces.center.1);
     let near = about.unwrap_or(from);
@@ -220,7 +264,9 @@ pub(super) fn instances(pieces: &Pieces, choice: &Choice, about: Option<V3>) -> 
     let mut buffers: Vec<Vec<f32>> = vec![Vec::new(); bins.len()];
     for (n, &kind) in pieces.kinds.iter().enumerate() {
         let (f, s, p, kind) = (pieces.frames[n], pieces.sizes[n], pieces.places[n], kind as usize);
-        let detail = if choice.limit > 0.0 {
+        let bend = pieces.bends.get(n).copied().unwrap_or(0.0);
+        let mut detail = 0;
+        if choice.limit > 0.0 || choice.straight[kind] {
             let d = pieces.distance_points.get(n).unwrap_or(&p);
             // (along the surface past where the drone may roam, and up to the eye's least height, each less the
             // piece's own reach toward it: a level's pieces seen from the drone's height, its finest some 32 of its
@@ -229,13 +275,18 @@ pub(super) fn instances(pieces: &Pieces, choice: &Choice, about: Option<V3>) -> 
             let reach = choice.reach[kind] * s;
             let along =
                 ((d[0] - near[0]).powi(2) + (d[1] - near[1]).powi(2) + (d[2] - near[2]).powi(2)).sqrt() - roam - reach;
-            let up = if eye.is_finite() { eye - reach } else { 0.0 };
+            // (with every piece in full nothing is laid out again as the eye comes lower: along the surface only)
+            let up = if eye.is_finite() && choice.limit > 0.0 { eye - reach } else { 0.0 };
             let away = if up > 0.0 { (along.max(0.0).powi(2) + up * up).sqrt() } else { along };
-            // (the full solid's error is 0: in full wherever the camera may come nearer than that)
-            choice.errors[kind].iter().rposition(|&error| error * s <= choice.limit * away).unwrap_or(0)
-        } else {
-            0
-        };
+            let errors = &choice.errors[kind];
+            if choice.limit > 0.0 {
+                // (the full solid's error is 0: in full wherever the camera may come nearer than that)
+                detail = errors.iter().rposition(|&error| error * s <= choice.limit * away).unwrap_or(0);
+            }
+            if choice.straight[kind] && bend.abs() * s <= STRAIGHT * away.max(STRAIGHT_NEAR * s) {
+                detail += errors.len();
+            }
+        }
         let buffer = &mut buffers[bins.at(kind, detail, bin(plan[n].0) * grid + bin(plan[n].1))];
         // A 3 x 4 transform row by row: the frame's row times the size, then the place's coordinate; then its custom
         // data, its bend to follow the floor (the shader's) and its number among the level's pieces (0 to 1: solids.rs's
@@ -244,12 +295,12 @@ pub(super) fn instances(pieces: &Pieces, choice: &Choice, about: Option<V3>) -> 
             buffer.extend([(f[3 * r] * s) as f32, (f[3 * r + 1] * s) as f32, (f[3 * r + 2] * s) as f32, p[r] as f32]);
         }
         let number = (0.618034 * n as f64).fract() as f32;
-        buffer.extend([pieces.bends.get(n).copied().unwrap_or(0.0) as f32, number, 0.0, 0.0]);
+        buffer.extend([bend as f32, number, 0.0, 0.0]);
     }
     buffers
 }
 
-/// A level's instances (instances()) written into its slot, each bin's in its kind's level of detail's mesh, an empty
+/// A level's instances (lay()) written into its slot, each bin's in its kind's level of detail's mesh, an empty
 /// one hidden (a MultiMesh of no instances with a mesh is still drawn, an object and a draw call each: with the levels
 /// of detail on, a plane's empty bins were some 30 more); solids the level color's posts' among meshes (its beams'
 /// next), limit the angle they were laid out for; under the solids' parts under the ground, from under the surface
@@ -257,12 +308,11 @@ pub(super) fn write(
     slot: &mut Slot,
     meshes: &[Vec<Detail>],
     bins: Bins,
-    buffers: &[Vec<f32>],
+    laid: Vec<Laid>,
     solids: usize,
     limit: f64,
     eye: f64,
     under: Option<&[Option<Gd<ArrayMesh>>]>,
-    bounds: &[Bound],
     wait: bool,
 ) {
     slot.solids = solids;
@@ -271,8 +321,9 @@ pub(super) fn write(
     // (laid out about the point built round, unless the caller says otherwise after)
     slot.laid = None;
     slot.laid_off = 0.0;
-    for (b, (chunk, buffer)) in slot.chunks.iter_mut().zip(buffers).enumerate() {
-        let count = buffer.len() / INSTANCE_FLOATS;
+    for (b, Laid { floats, balls, whole }) in laid.into_iter().enumerate().take(slot.chunks.len()) {
+        let chunk = &mut slot.chunks[b];
+        let count = floats.len() / INSTANCE_FLOATS;
         if count == 0 && slot.counts[b] == 0 {
             continue;
         }
@@ -300,7 +351,8 @@ pub(super) fn write(
             } else {
                 multimesh.set_visible_instance_count(0);
             }
-            slot.seen.wrote(b, &[], None, false);
+            slot.written[b] = Vec::new();
+            slot.seen.wrote(b, view::Balls::default(), false);
             slot.seen.shown[b] = false;
             chunk.set_visible(false);
             continue;
@@ -310,26 +362,19 @@ pub(super) fn write(
             multimesh.set_mesh(mesh);
             slot.capacity[b] = 0;
         }
-        // (room for twice as many, kept till it's four times too big)
-        if count > slot.capacity[b] || 4 * count.max(8) < slot.capacity[b] {
-            slot.capacity[b] = (2 * count).max(16);
-            multimesh.set_instance_count(slot.capacity[b] as i32);
-        }
-        let mut sent = PackedFloat32Array::from(buffer.as_slice());
-        sent.resize(slot.capacity[b] * INSTANCE_FLOATS);
-        // (with a view to come this frame, Frames::look() sends them: the pieces in the view alone)
-        if !wait {
-            multimesh.set_visible_instance_count(count as i32);
-            multimesh.set_buffer(&sent);
-        }
-        slot.sent[b] = sent;
         // Its box said as Godot would work it out from everything written (with spare places, at the level's
         // origin): Godot orders what it draws by the boxes, so a box that changed with the pieces sent would change
         // which of two faces in one place is drawn (a pixel here and there). And Godot needn't work it out each send.
-        multimesh.set_custom_aabb(view::whole_box(buffer, mesh.get_aabb()));
-        slot.seen.wrote(b, buffer, bounds.get(solids + kind), wait);
+        let whole = if under.is_some() { view::whole_box(&floats, mesh.get_aabb()) } else { whole };
+        multimesh.set_custom_aabb(whole);
+        slot.written[b] = floats;
+        slot.seen.wrote(b, balls, wait);
         slot.seen.shown[b] = shown;
         chunk.set_visible(shown);
+        // (with a view to come this frame, Frames::look() sends them: the pieces in the view alone)
+        if !wait {
+            view::send(slot, b, None, &mut view::Looked::default());
+        }
     }
     slot.seen.wrote_all();
 }
@@ -345,8 +390,7 @@ pub(super) fn remesh(slot: &mut Slot, b: usize, mesh: &Gd<ArrayMesh>) {
     }
     multimesh.set_instance_count(0);
     multimesh.set_mesh(mesh);
-    multimesh.set_instance_count(slot.capacity[b] as i32);
-    let written = &slot.sent[b].as_slice()[..(slot.counts[b] * INSTANCE_FLOATS).min(slot.sent[b].len())];
-    multimesh.set_custom_aabb(view::whole_box(written, mesh.get_aabb()));
+    slot.capacity[b] = 0;
+    multimesh.set_custom_aabb(view::whole_box(&slot.written[b], mesh.get_aabb()));
     view::resend(slot, b);
 }

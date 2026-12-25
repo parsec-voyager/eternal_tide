@@ -17,6 +17,7 @@
 
 use crate::drone::GodotDrone;
 use crate::drone::{self, Drone, godot_axes, map_axes, overrides};
+use crate::edges;
 use crate::map::{Configs, Live, Sky, color, configs, field, floats, sky};
 use eternal_return_core::Quat;
 use eternal_return_core::features::{Surroundings, Target};
@@ -96,6 +97,17 @@ void fragment() {
     FOG = fog.fog;
 }
 ";
+
+/// A scene of more triangles than this has none of the lines its material would draw by itself (edges.rs): finding
+/// their sides takes 3 s a million as it loads, and twice the memory of its corners
+const LINED_MOST: usize = 1_000_000;
+
+/// The objects' material with the lines at their edges drawn by itself (edges.rs), and where a rounded one turns
+fn edged(code: &str) -> String {
+    let at = "(MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz - EYE_OFFSET";
+    let code = edges::edged(code, at, "MODELVIEW_NORMAL_MATRIX * NORMAL", "MODELVIEW_NORMAL_MATRIX * $");
+    code.replacen("er_turn_y, 0.0);", "er_turn_y, flat_faces ? 0.0 : er_edge_round(NORMAL));", 1)
+}
 
 /// The outlines: each object's back faces drawn again a few pixels wider, unlit, a hair behind the object's own faces;
 /// the fog in them
@@ -254,10 +266,44 @@ impl INode3D for ErScene {
     }
 }
 
-/// A Godot node's name for an exported object's (Godot's importer turns the characters a node name can't have, as
-/// Blender's ".001", into "_")
+/// A Godot node's name for an object of a map exported until 25 December 2026, which doesn't say its node (Godot's
+/// importer turns the characters a node name can't have, as Blender's ".001", into "_")
 fn node_name(name: &str) -> String {
     name.chars().map(|c| if matches!(c, '.' | ':' | '@' | '/' | '"' | '%') { '_' } else { c }).collect()
+}
+
+/// The nodes among these that hang in another object's taken out of it, right under the scene's root, where they stand:
+/// each object's place is the world's (process()), in its parent's node it would be put there from the parent's own.
+/// (Maps exported until 25 December 2026 have an object that's parented to another in the other's node.)
+fn unparented(root: &Gd<Node>, objects: &mut [(Gd<Node3D>, V3)]) {
+    let nested: Vec<(usize, Transform3D)> = objects
+        .iter()
+        .enumerate()
+        .filter_map(|(k, (node, _))| {
+            let (mut place, mut above) = (node.get_transform(), node.get_parent()?);
+            if above == *root {
+                return None;
+            }
+            while above != *root {
+                if let Ok(parent) = above.clone().try_cast::<Node3D>() {
+                    place = parent.get_transform() * place;
+                }
+                above = above.get_parent()?;
+            }
+            Some((k, place))
+        })
+        .collect();
+    let mut root = root.clone();
+    for (k, place) in nested {
+        let node = &mut objects[k].0;
+        if let Some(mut parent) = node.get_parent() {
+            // (its owner is the scene it was read as part of, for saving it, which it's no more)
+            node.set_owner(Gd::null_arg());
+            parent.remove_child(&*node);
+            root.add_child(&*node);
+            node.set_transform(place);
+        }
+    }
 }
 
 /// The angle (degrees) under which a mesh's corners at one place count as one for its levels of detail (Godot's
@@ -449,14 +495,15 @@ impl ErScene {
         let scale = self.live.flight.as_ref().map_or(1.0, |f| f.drone_scale);
         self.drone = Drone::new(self.live.flight.as_ref().ok(), camera, scale);
         self.drone.set_host_clip_start(self.host_clip_start);
-        // The objects: their places and colors by their Godot names
+        // The objects: their places and colors by their nodes' names
         let mut wanted: BTreeMap<String, (V3, [f32; 4], bool)> = BTreeMap::new();
         let objects = field(&data, "objects")?.as_object().ok_or("objects: not a table")?;
         for (name, entry) in objects {
             let at: V3 =
                 floats(entry, "location")?.try_into().map_err(|_| format!("{name}: a location not three numbers"))?;
             let flat = entry.get("flat").and_then(|f| f.as_bool()).unwrap_or(false);
-            wanted.insert(node_name(name), (at, color(field(entry, "color")?)?, flat));
+            let node = entry.get("node").and_then(|n| n.as_str()).map_or_else(|| node_name(name), String::from);
+            wanted.insert(node, (at, color(field(entry, "color")?)?, flat));
         }
         // Each triangle's object, the objects' triangles in turn as the file has them
         let mut target_names = Vec::new();
@@ -539,9 +586,11 @@ impl ErScene {
         }
         let mut object_shader = Shader::new_gd();
         let code = if look.is_some() { looked_object() } else { OBJECT.to_string() };
+        let lines = edges::own() && self.triangles.as_ref().map_or(0, |t| t.len()) <= LINED_MOST;
+        let code = if lines { edged(&code) } else { code };
         object_shader.set_code(&crate::numbered(&crate::material_code(&code), "object_number"));
         let mut found = 0;
-        let mut stack: Vec<Gd<Node>> = vec![root];
+        let mut stack: Vec<Gd<Node>> = vec![root.clone()];
         while let Some(node) = stack.pop() {
             for child in node.get_children().iter_shared() {
                 stack.push(child);
@@ -559,6 +608,9 @@ impl ErScene {
                 _ => continue,
             };
             let (at, c, flat) = entry;
+            if lines && let Some(shape) = mesh.get_mesh().and_then(|m| m.try_cast::<ArrayMesh>().ok()) {
+                mesh.set_mesh(&edges::object(&shape, flat));
+            }
             let mut material = ShaderMaterial::new_gd();
             material.set_shader(&object_shader);
             material.set_shader_parameter("object_color", &Color::from_rgba(c[0], c[1], c[2], c[3]).to_variant());
@@ -578,6 +630,7 @@ impl ErScene {
             self.objects.push((placed, at));
             found += 1;
         }
+        unparented(&root, &mut self.objects);
         godot_print!(
             "ErScene: {} ({found} objects of {}, {} triangles; the meshes {} in {:.1} s)",
             self.name,

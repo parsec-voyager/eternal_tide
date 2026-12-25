@@ -147,6 +147,13 @@ impl ErSurfaceMap {
         frames::set_grid(chunks.max(1) as usize);
     }
 
+    /// Whether the maps of any kind loaded after draw Blender's cavity and outlines by their own materials
+    /// (edges::own(): main.gd's own_lines())
+    #[func]
+    fn set_own_lines(on: bool) {
+        crate::edges::set_own(on);
+    }
+
     /// How many of the frames' coarsest levels are kept whole, where they're small enough (1: the coarsest alone, as
     /// the add-on has it): the levels after it stand all over the body from the start, not only round the drone
     /// (a test's now: the panel's Whole Frame Levels till Piece Size, 16 December 2026, when one, the coarsest, became
@@ -300,7 +307,7 @@ impl ErSurfaceMap {
             .budget
             .map_or(String::new(), |ms| format!(", paced to {:.1} levels a second (budget {ms} ms)", self.pace.most));
         GString::from(format!(
-            "n {} ({} loops, {} recenters), height {:.3e}, {selection}, levels {} (finest {:?}, placed {}{faint}, {wanted_note}), to write {}, builds waiting {} under way {} uploading {} ({} corners), tick {:.2} ms (below {:.2}, decide {:.2}, finish {:.2}, surface {:.2}, world {:.2}, writes {:.2}, ground {:.2}){frames}{hidden}{paced}",
+            "n {} ({} loops, {} recenters), height {:.3e}, {selection}, levels {} (finest {:?}, placed {}{faint}, {wanted_note}, {} gone for a frame), to write {}, builds waiting {} under way {} uploading {} ({} corners), tick {:.2} ms (below {:.2}, decide {:.2}, finish {:.2}, surface {:.2}, world {:.2}, writes {:.2}, ground {:.2}){frames}{hidden}{paced}",
             self.levels,
             self.loops,
             self.recenters,
@@ -308,6 +315,7 @@ impl ErSurfaceMap {
             levels.len(),
             levels.last(),
             self.placed,
+            self.levels_gone,
             ready.len(),
             waiting,
             running,

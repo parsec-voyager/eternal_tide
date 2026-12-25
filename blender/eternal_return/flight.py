@@ -9,9 +9,8 @@ import functools
 
 import bpy
 from . import scaling_settings
+from . import copies
 from . import core_flight
-from . import endless
-from . import fractal
 from . import horizon
 from . import hud
 from . import mandelbrot
@@ -19,6 +18,7 @@ from . import map_objects
 from . import odometer
 from . import parts
 from . import physics
+from . import solid_sky
 from . import sphere
 from . import surface
 from . import velocity
@@ -124,22 +124,30 @@ def held_selection():
 
 
 def anchored_map(obj):
-    """sphere.py or surface.py if obj is one of their maps, else None: maps anchored at a point of a lattice drawn on a
-    surface (a sphere's, or any mesh's faces), which loop about the anchor's point by powers of 2, keep the drone near
-    it, and are measured to their surface, mesh mode or not"""
+    """sphere.py, surface.py or copies.py if obj is one of their maps, else None: maps whose place in their own world is
+    exact however deep, anchored at a point of a lattice drawn on a surface (a sphere's, or any mesh's faces) or in a
+    piece of a solid fractal. They loop about that point, their object's origin, keep the drone near it, and are
+    measured to their surface, mesh mode or not"""
     if not isinstance(obj, bpy.types.Object):
         return None
     if sphere.is_sphere(obj):
         return sphere
     if surface.is_surface(obj):
         return surface
+    if copies.is_copies(obj):
+        return copies
     return None
 
 
+def anchored_maps(scene):
+    """Every map of the scene that's one of those (anchored_map())"""
+    return sphere.sphere_objects(scene) + surface.surface_objects(scene) + copies.copies_objects(scene)
+
+
 def loops_go_deeper(obj, scene):
-    """Whether a loop about obj goes deeper into the same world, which only a self-similar one does: an endless map
-    (fractals too), a sphere or surface map (substitution floors too), or the scene's Mandelbrot floor, which loops
-    with the drone whatever is selected. Their loops relabel the world's meters (see odometer.py), so the HUD's Scale
+    """Whether a loop about obj goes deeper into the same world, which only a self-similar one does: a sphere,
+    surface or copies map (anchored_map(); substitution floors too), or the scene's Mandelbrot floor, which loops with
+    the drone whatever is selected. Their loops relabel the world's meters (see odometer.py), so the HUD's Scale
     keeps going down as the drone dives. A loop about any other object (a plain mesh, vr_drone_simple's) only makes the
     drone the loop factor bigger next to the same mesh: there the drone's true scale is its Blender scale, and flying
     back out it reads its normal size again, not the loops' 64^-n."""
@@ -147,7 +155,7 @@ def loops_go_deeper(obj, scene):
         return True
     if not isinstance(obj, bpy.types.Object):
         return False
-    return anchored_map(obj) is not None or endless.is_endless(obj)
+    return anchored_map(obj) is not None
 
 
 def scaling_config_text(text):
@@ -204,15 +212,23 @@ def get_camera_matrix():
     return Matrix((drone_move @ camera_world_eval @ camera_move).tolist())
 
 
+def evaluated_mesh(obj):
+    """obj as Blender has worked it out, if it's a mesh object with something of it to measure to, else None: an object
+    disabled in viewports (the monitor in the Outliner), itself or its collection, isn't worked out at all. (One hidden
+    by H or the eye is.) Until 25 December 2026 no flight started with one selected, and one in the air stopped."""
+    if obj.type != 'MESH':
+        return None
+    found = obj.evaluated_get(bpy.context.view_layer.depsgraph)
+    return found if found.is_evaluated and found.data.vertices else None
+
+
 def mesh_crossing(obj, start_location, end_location):
     """If the move from start_location to end_location (world units, float64) crosses obj's mesh, the signed distances
     of its start and end from the face it crosses, in world units. Otherwise, or without a mesh, None."""
-    if obj.type != 'MESH':
+    obj_eval = evaluated_mesh(obj)
+    if obj_eval is None or not obj_eval.data.polygons:
         return None
-    obj_eval = obj.evaluated_get(bpy.context.view_layer.depsgraph)
     mesh = obj_eval.data
-    if not mesh.polygons:
-        return None
 
     # The ray cast finds the face, in the object's local space. Its float32 start and end can be millimeters off
     # far from the object's origin, so the ray reaches a little past the move at both ends.
@@ -469,7 +485,7 @@ class FlightFeatures:
 
         # The Earth's valley level around the drone, which auto scale measures its height over (the core, through
         # Surroundings: sphere.surface_vector())
-        for obj in self.sphere_maps():
+        for obj in self.flown_maps():
             if sphere.is_sphere(obj):
                 sphere.follow_base(obj, get_camera_matrix().translation)
 
@@ -550,11 +566,11 @@ class FlightFeatures:
         core's drone (rig_moved()). With a map whose world loops selected, or anything over a Mandelbrot floor (on_map:
         core_flight.host_loops(); the core's scene loop is off there), its loops once the drone's scale is past the
         limits (loop_to_limits(): the core's float64 flight is never held at them, as Godot's host flies a map); then
-        the recenters of endless, sphere and surface maps (recenter_endless())."""
+        their recenters (recenter_maps())."""
         before = get_camera_matrix()
         if on_map:
             self.loop_to_limits()
-        self.recenter_endless()
+        self.recenter_maps()
         # (or this frame is drawn with the maps' levels still where the drone had them before the move, a loop's size
         # off: the next tick, which settles them too, comes after it)
         if get_camera_matrix() != before:
@@ -578,7 +594,7 @@ class FlightFeatures:
         if not (settings.loop and loop_factor > 1.0 and selected is not None):
             least, most = min_scale, self._max_scale
         elif anchored is None:
-            # An endless map, or anything over a Mandelbrot floor: it loops at any scale, both ways
+            # Anything over a Mandelbrot floor: it loops at any scale, both ways
             return None
         else:
             least = most = None
@@ -614,9 +630,10 @@ class FlightFeatures:
                     bpy.ops.object.mode_set(mode='OBJECT')
                 self.click_center_of_viewport(context)
                 # A Mandelbrot floor's plane isn't drawn (the floor is, in its place), so the click can't hit it, and a
-                # sphere map is drawn on no mesh at all
+                # sphere or copies map is drawn on no mesh at all
                 mandelbrot.select_floor_if_looking_at_it(bpy.context.scene, drone_camera)
                 sphere.select_if_looking_at_it(bpy.context.scene, drone_camera)
+                copies.select_if_looking_at_it(bpy.context.scene, drone_camera)
 
                 selected_obj = self.get_selected_object()
 
@@ -668,19 +685,14 @@ class FlightFeatures:
             return
         self._nearest_at = now
         camera = get_camera_matrix().translation
-        # The sphere and surface maps are measured to their surface in any case (their meshes aren't it); the drone's
-        # parts never
-        scene = bpy.context.scene
-        anchored = set(sphere.sphere_objects(scene) + surface.surface_objects(scene))
+        # The maps are measured to their surface in any case (their meshes aren't it); the drone's parts never
+        anchored = set(anchored_maps(bpy.context.scene))
         skipped = anchored | {drone_obj, drone_camera, clip_end_obj}
         candidates = [(0.0, obj) for obj in anchored if not obj.hide_select and obj.visible_get()]
         for obj in bpy.context.view_layer.objects:
             if obj in skipped or obj.hide_select or not obj.visible_get():
                 continue
-            if fractal.is_fractal(obj):
-                # An endless fractal's shapes are drawn around the drone, whatever its own mesh
-                candidates.append((0.0, obj))
-            elif obj.type == 'MESH':
+            if obj.type == 'MESH':
                 # Its bounding box's sphere: a quarter the time of the box's own corners (2 ms for 700 objects)
                 box, matrix = obj.bound_box, obj.matrix_world
                 low, high = mathutils.Vector(box[0]), mathutils.Vector(box[6])
@@ -745,23 +757,16 @@ class FlightFeatures:
             self.select_nothing()
 
     def select_center(self, context):
-        for area in bpy.context.screen.areas:
-            if area.type == 'VIEW_3D':
-                region = next((r for r in area.regions if r.type == 'WINDOW'), None)
-
-                center_x = int(region.width / 2)
-                center_y = int(region.height / 2)
-
-                override = context.copy()
-                override['area'] = area
-                override['region'] = region
-
-                print(f"Viewport center: ({center_x}, {center_y})")
-
-                with context.temp_override(**override):
-                    bpy.ops.view3d.select(location=(center_x, center_y), deselect_all=True)
-
-                break
+        """A click in the middle of the view that's flown in. (Until 25 December 2026 it was the window's first 3D view,
+        which with two of them could be the other one.)"""
+        view = solid_sky.flying_view(context.scene)
+        if view is None:
+            return
+        window, area = view
+        # (the last: a quad view's perspective is)
+        region = [region for region in area.regions if region.type == 'WINDOW'][-1]
+        with context.temp_override(window=window, area=area, region=region):
+            bpy.ops.view3d.select(location=(region.width // 2, region.height // 2), deselect_all=True)
 
     def get_selected_object(self):
         selected_obj_name = bpy.context.scene.control_settings.selected_obj
@@ -833,11 +838,8 @@ class FlightFeatures:
             # A sphere map has no origin to measure to (its object's origin is the anchor's point, which moves, and its
             # center can be any distance away), mesh mode or not: the nearest point of its surface, straight below,
             # which is also the way to its center for tidal lock and the horizon. A surface map's likewise (its mesh is
-            # 2^n times its size).
+            # 2^n times its size), and a copies map's nearest wall.
             obj_location = camera_location + mathutils.Vector(anchored.surface_vector(selected_obj, camera_location))
-        elif mesh and isinstance(selected_obj, bpy.types.Object) and fractal.is_fractal(selected_obj):
-            # An endless fractal has no mesh of its own: the closest point on the shapes it draws around the drone
-            obj_location = fractal.closest_point(selected_obj, camera_location)
         elif mesh and not self.is_drone_part(selected_obj):
             obj_location = self.get_closest_point_on_mesh(selected_obj, camera_location)
         elif isinstance(selected_obj, mathutils.Vector):
@@ -857,20 +859,17 @@ class FlightFeatures:
         """Return the world-space point on selected_obj's surface closest to camera_location.
 
         The point can lie anywhere on a face or along an edge, not only on a vertex. Uses the evaluated mesh (modifiers
-        applied). Non-mesh objects and meshes without vertices return their origin.
+        applied). Non-mesh objects, meshes without vertices and disabled ones (evaluated_mesh()) return their origin.
         """
         if isinstance(selected_obj, mathutils.Vector):
             return selected_obj.copy()
 
         matrix_world = selected_obj.matrix_world
         origin = matrix_world.translation.copy()
-        if selected_obj.type != 'MESH':
+        obj_eval = evaluated_mesh(selected_obj)
+        if obj_eval is None:
             return origin
-
-        obj_eval = selected_obj.evaluated_get(bpy.context.view_layer.depsgraph)
         mesh = obj_eval.data
-        if not mesh.vertices:
-            return origin
 
         linear = matrix_world.to_3x3()
         if not mesh.polygons:
@@ -1018,7 +1017,7 @@ class FlightFeatures:
         ground between clicks, or None"""
         if selected_obj_bool:
             return selected_obj
-        return next(iter(self.sphere_maps()), None)
+        return next(iter(self.flown_maps()), None)
 
     def get_unit_log2(self):
         """log2 of the meters a Blender unit is in the world the drone flies through: the Earth's, if there's one in
@@ -1057,6 +1056,7 @@ class FlightFeatures:
         return math.log10(height) + unit * math.log10(2.0), sign
 
     mesh_crossing = staticmethod(mesh_crossing)
+    evaluated_mesh = staticmethod(evaluated_mesh)
 
     def loop_to_limits(self):
         """On a map whose world loops (map_moves()): the drone's scale looped back within min_scale and max_scale, once
@@ -1093,8 +1093,7 @@ class FlightFeatures:
                 factor = 1.0
         if factor != 1.0:
             self.loop_scale(factor)
-            # A loop changes the map too, like an endless map's anchor, which its drivers read, and that's stale until
-            # the depsgraph updates
+            # (what's been read of the drone since is stale until the depsgraph updates)
             bpy.context.view_layer.update()
 
     def loop_scale(self, loop_factor):
@@ -1103,24 +1102,18 @@ class FlightFeatures:
         # A sphere map loops about its object's origin, the anchor's point, by a power of 2 (sphere.loop_factor()): N
         # and the anchor scale with the drone, exactly. A climb first moves the anchor to the coarser lattice under the
         # drone, and the drone back by the move of the map's origin.
-        # A surface map, the same about its anchor's point on the mesh.
+        # A surface map, the same about its anchor's point on the mesh; a copies map about its origin, which stays.
         anchored = anchored_map(selected_obj)
         if anchored is not None:
             move = anchored.loop(selected_obj, loop_factor, get_camera_matrix().translation)
             if move is not None:
                 move_drone([-x for x in move])
             self.scale_about(loop_factor, selected_obj.matrix_world.translation)
-            odometer.relabel(bpy.context.scene, loop_factor)       # a sphere or surface map: loops_go_deeper()
+            odometer.relabel(bpy.context.scene, loop_factor)       # such a map: loops_go_deeper()
             return
 
-        # Loop around the point auto scale measures to: the closest surface point in mesh mode, otherwise the origin.
-        # An endless map is the same after a loop about its origin wherever the drone is, since its anchor scales about
-        # it too, exactly (see endless.py), so it's always that. About an endless fractal's closest point (mesh mode),
-        # the anchor wouldn't have scaled with the drone.
-        if endless.is_endless(selected_obj):
-            loop_origin = selected_obj.matrix_world.translation.copy()
-        else:
-            loop_origin = get_camera_matrix().translation + self.get_selected_object_diff_vector(selected_obj)
+        # Loop around the point auto scale measures to: the closest surface point in mesh mode, otherwise the origin
+        loop_origin = get_camera_matrix().translation + self.get_selected_object_diff_vector(selected_obj)
 
         self.scale_about(loop_factor, loop_origin)
         if loops_go_deeper(selected_obj, bpy.context.scene):
@@ -1130,92 +1123,41 @@ class FlightFeatures:
         # with the drone, about the same point (see mandelbrot.py)
         mandelbrot.loop(bpy.context.scene, loop_factor, loop_origin)
 
-        # An endless map's anchor (where its origin is in the endless lattice) scales with the loop too, exactly, and
-        # the drone takes what's left over scaling it down
-        if endless.is_endless(selected_obj):
-            remainder = endless.scale_anchor(selected_obj, loop_factor, get_camera_matrix().translation)
-            if remainder:
-                self.move_drone_in(selected_obj, remainder)
-            self.refresh_fractals(get_camera_matrix().translation)
-
     def scale_about(self, factor, origin):
         """The drone, its camera and clip planes scaled by factor about origin (a world point), in float64"""
         rig_moved(factor, np.array(origin, dtype=np.float64) * (1.0 - factor))
 
-    def move_drone_in(self, obj, offset):
-        """Move the drone by offset along an endless map's anchored axes (see endless.along_axes()), in obj's units"""
-        move_drone(obj.matrix_world.to_3x3() @ endless.along_axes(obj, offset))
-
-    def endless_maps(self):
-        """The endless maps to keep the drone near the origin of: the selected object if it's one, or with nothing
-        selected, every one in the scene (flying through a map without its config held)"""
-        if selected_obj_bool:
-            return [selected_obj] if endless.is_endless(selected_obj) else []
-        return [obj for obj in bpy.context.scene.objects if endless.is_endless(obj)]
-
-    def recenter_endless(self):
-        """Keep the drone within a step of an endless map's origin, so its location never gets big enough for float32
-        rounding to show: once it's further, move it back by whole steps and add them to the map's anchor, which keeps
-        where it really is exactly (see endless.py). Like a wrap, but the map follows along, so it can grow without
-        end."""
+    def recenter_maps(self):
+        """Keep the drone near the origin of the maps it flies, so its location never gets big enough for float32
+        rounding to show: once it's further, the map's own place moves under the drone, which is kept exactly, and the
+        drone back by the move of the map's origin (sphere.recenter_move(), surface.recenter_move(),
+        copies.recenter_move()). Like a wrap, but the map follows along, so it can go on without end."""
         recentered = False
-        for obj in self.endless_maps():
-            camera_before = get_camera_matrix().translation
-            steps = endless.recenter_steps(obj, camera_before)
-            if any(steps):
-                step = float(obj[endless.PROPERTY]["step"])
-                endless.shift_anchor(obj, steps)
-                self.move_drone_in(obj, [-s * step for s in steps])
-                recentered = True
-                if fractal.is_fractal(obj):
-                    move = obj.matrix_world.to_3x3() @ endless.along_axes(obj, [-s * step for s in steps])
-                    fractal.refresh(obj, camera_before + move)
-        # A sphere or surface map moves its anchor to the lattice point under the drone, and the drone back by the move
-        # of the map's origin (sphere.recenter_move(), surface.recenter_move())
-        for obj in self.sphere_maps():
+        for obj in self.flown_maps():
             move = anchored_map(obj).recenter_move(obj, get_camera_matrix().translation)
             if move is not None:
                 move_drone([-x for x in move])
                 recentered = True
         if recentered:
-            # The maps' anchors, which their drivers read, are stale until the depsgraph updates
+            # (what's been read of the drone since is stale until the depsgraph updates)
             bpy.context.view_layer.update()
 
-    def sphere_maps(self):
-        """The sphere and surface maps to keep the drone near the anchor of: the selected object if it's one, or with
-        nothing selected, every one in view"""
+    def flown_maps(self):
+        """The maps to keep the drone near the origin of: the selected object if it's one, or with nothing selected,
+        every one in view (flying through a map without its config held)"""
         if selected_obj_bool:
             return [selected_obj] if anchored_map(selected_obj) is not None else []
-        scene = bpy.context.scene
-        return [obj for obj in sphere.sphere_objects(scene) + surface.surface_objects(scene)
-                if map_objects.in_view(obj)]
+        return [obj for obj in anchored_maps(bpy.context.scene) if map_objects.in_view(obj)]
 
     def settle_maps(self):
         """The maps brought round the camera where it is now, at the tick's end and after a map's own move (map_moves()):
-        the endless fractals' level objects (refresh_fractals()), and the sphere and surface maps' levels
-        (settle_parts())"""
+        the surface maps' floors settled round it (surface.settle()), and the sphere and surface maps' 3D parts built,
+        placed and sunk (parts.settle())"""
         camera_matrix = get_camera_matrix()
-        self.refresh_fractals(camera_matrix.translation, camera_matrix)
-        self.settle_parts(camera_matrix)
-
-    def settle_parts(self, camera_matrix):
-        """The surface maps' floors settled round the camera (surface.settle()), and the sphere and surface maps' 3D
-        parts built, placed and sunk (parts.settle())"""
-        for obj in self.sphere_maps():
+        for obj in self.flown_maps():
             surface.settle(obj, camera_matrix.translation, start=False)
             if parts.is_parts(obj):
                 parts.settle(obj, camera_matrix.translation, view=camera_matrix.to_3x3(), flying=True)
-
-    def refresh_fractals(self, camera_location, camera_matrix=None):
-        """Bring the endless fractals' level objects up to date for the drone camera at camera_location (see
-        fractal.refresh()): the selected one, or every one with nothing selected, like recenter_endless(). At the end of
-        the tick, with the camera's world matrix, also put what changed in place, and after a loop the eye with it
-        (fractal.settle()); otherwise the eye moves once a frame (fractal.follow_eyes())."""
-        for obj in self.endless_maps():
-            if fractal.is_fractal(obj):
-                fractal.refresh(obj, camera_location)
-                if camera_matrix is not None:
-                    fractal.settle(obj, camera_matrix)
 
     def get_pivot_vector(self, pivot):
         """From the drone camera to the point zoom and orbit scale and turn the drone about (world units, float64) with
@@ -1309,17 +1251,12 @@ class FlightFeatures:
         if not start_physics(context, self.report):
             return False
 
-        # Endless maps make up their random digits now, rather than in a hitch on the first loop. (The maps are found
-        # first: a map put right at its settle loses objects (map_objects.repair()), and Blender crashes if they're
-        # gone from under a loop over the scene's.)
-        maps = [obj for obj in context.scene.objects if endless.is_endless(obj) or fractal.is_fractal(obj)
-                or surface.is_surface(obj) or parts.is_parts(obj)]
+        # (one made another way than by opening its file: appended, a script's)
+        copies.adopt_all()
+        # (The maps are found first: a map put right at its settle loses objects (map_objects.repair()), and Blender
+        # crashes if they're gone from under a loop over the scene's.)
+        maps = [obj for obj in context.scene.objects if surface.is_surface(obj) or parts.is_parts(obj)]
         for obj in maps:
-            if endless.is_endless(obj):
-                endless.prepare(obj, drone_camera.matrix_world.translation)
-            if fractal.is_fractal(obj):
-                fractal.settle(obj, drone_camera.matrix_world)
-                fractal.follow(obj, drone_camera.matrix_world)
             try:
                 surface.settle(obj, drone_camera.matrix_world.translation)
                 if parts.is_parts(obj):

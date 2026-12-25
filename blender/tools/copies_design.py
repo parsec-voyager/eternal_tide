@@ -6,7 +6,8 @@ A kind of piece is a collection, by its name. In it:
 - One object that isn't an empty, the piece itself: where it is and how it's turned are the piece's own axes (its size
   too, one for all three). What the piece is made of is thick lines, the engine's rounded cones: a curve object with a
   bevel (its depth times each point's radius, Alt S), or a mesh of bare edges with a "radius" at each point, or neither,
-  with limbs alone:
+  with limbs alone. A mesh of edges may have modifiers of its own above these two (Mirror, Array); a curve none, nor a
+  taper, a bevel cut short or one by an object: what the game can't be told is refused, never left out.
 - Limbs, a modifier: a straight limb from the piece's origin to each of its copies, live. Thickness is a limb's radius
   where it starts as a share of its length; at its end it's as thick as what goes on from there.
 - An empty for each smaller copy (in a collection of their own inside the kind's: "<kind> copies"). Its place, turn,
@@ -26,6 +27,7 @@ Writes the preview anew, after a "holds" or a kind has changed, and saves the fi
 refresh(bpy.data.objects["<home object>"]) from its Python console or the bridge.
 """
 
+import contextlib
 import json
 import math
 import os
@@ -194,17 +196,23 @@ def material_color(material):
     return srgb(material.diffuse_color) if material is not None else None
 
 
+def size_of(axes):
+    """The size of an object by its axes (its matrix's first three columns, 3 x 3), and whether it's mirrored. No size
+    (None) for one that's stretched, skewed or flat: it has more than one"""
+    determinant = float(np.linalg.det(axes))
+    size = abs(determinant) ** (1 / 3)
+    square = axes.T @ axes / size ** 2 if size > 0 else np.zeros((3, 3))
+    return size if np.abs(square - np.eye(3)).max() <= UNEVEN else None, determinant < 0
+
+
 def copy_of(name, m, size, kinds, empty):
     """A copy as the rules have it: a point x of it is at position + scale turn x in its holder, x mirrored in its
     own X first with "mirror" on"""
     axes = m[:3, :3]
-    determinant = float(np.linalg.det(axes))
-    scale = abs(determinant) ** (1 / 3)
-    square = axes.T @ axes / scale ** 2 if scale > 0 else np.zeros((3, 3))
-    if np.abs(square - np.eye(3)).max() > UNEVEN:
+    scale, mirror = size_of(axes)
+    if scale is None:
         raise SystemExit(f"{name}: stretched or skewed: a copy has one size for all three axes")
     rotation = axes / scale
-    mirror = determinant < 0
     if mirror:
         rotation = rotation @ np.diag([-1.0, 1.0, 1.0])
     out = {"id": re.sub(r"[/:]", " ", name), "kind": kinds[0] if len(kinds) == 1 else kinds,
@@ -248,9 +256,67 @@ def spline_points(spline, depth):
     return points + points[:1] if spline.use_cyclic_u else points
 
 
+def own_modifiers(body):
+    """A piece's modifiers besides Limbs and Copies, those that show, in two lists: above both of these, and the rest"""
+    ours = [modifier_of(body, role) for role in (LIMBS, COPIES)]
+    above, below, passed = [], [], False
+    for modifier in body.modifiers:
+        if modifier in ours:
+            passed = True
+        elif modifier.show_viewport:
+            (below if passed else above).append(modifier)
+    return above, below
+
+
+def curve_told_whole(body):
+    """SystemExit for a curve whose bevel Blender draws otherwise than along its points, each as thick as its radius"""
+    curve, keys = body.data, body.data.shape_keys
+    keyed = keys is not None and (not keys.use_relative or any(k.value and not k.mute for k in keys.key_blocks[1:]))
+    found = [f"the modifier {modifier.name}" for modifiers in own_modifiers(body) for modifier in modifiers]
+    found += [name for name, on in (
+        ("Taper Object", curve.taper_object is not None),
+        ("a bevel by an object or a profile", curve.bevel_mode != 'ROUND'),
+        ("Bevel Start and End", (curve.bevel_factor_start, curve.bevel_factor_end) != (0.0, 1.0)),
+        ("Extrude", curve.extrude != 0.0), ("Offset", curve.offset != 0.0),
+        ("shape keys", keyed)) if on]
+    if found:
+        raise SystemExit(f"{body.name}: a curve with {' and '.join(found)}: the game draws it along its points, each "
+                         "as thick as the bevel's depth times its radius (Alt S). Do the same with its points in "
+                         "Edit Mode, or take it off")
+
+
+@contextlib.contextmanager
+def edges_of(body):
+    """The mesh of a piece that's one, as its own modifiers and its shape keys leave it to Limbs"""
+    above, below = own_modifiers(body)
+    if below:
+        raise SystemExit(f"{body.name}: the modifier {below[0].name} is below Limbs or Copies, so it changes what they "
+                         "draw, which the game can't: move it above them")
+    if not above and body.data.shape_keys is None:
+        yield body.data
+        return
+    alone = body.copy()
+    try:
+        for modifier in [modifier_of(alone, role) for role in (LIMBS, COPIES)]:
+            if modifier is not None:
+                alone.modifiers.remove(modifier)
+        bpy.context.scene.collection.objects.link(alone)
+        alone.hide_viewport = False
+        bpy.context.view_layer.update()
+        found = alone.evaluated_get(bpy.context.view_layer.depsgraph)
+        geometry = found.evaluated_geometry()
+        if geometry.instances_pointcloud() is not None or geometry.curves is not None:
+            raise SystemExit(f"{body.name}: the modifier {above[-1].name} makes instances or curves: a piece is of "
+                             "edges (Realize Instances, or Curve to Mesh, at its end)")
+        yield found.data
+    finally:
+        bpy.data.objects.remove(alone)
+
+
 def body_solids(body):
     """What a piece's own object is made of, as rounded cones"""
     if body.type == 'CURVE':
+        curve_told_whole(body)
         solids = []
         for spline in body.data.splines:
             points = spline_points(spline, body.data.bevel_depth)
@@ -263,17 +329,18 @@ def body_solids(body):
         return solids
     if body.type != 'MESH':
         raise SystemExit(f"{body.name}: a piece is a curve or a mesh of edges, not {body.type.lower()}")
-    if len(body.data.polygons):
-        raise SystemExit(f"{body.name}: a mesh with faces: the engine's pieces are of thick lines, so far (a curve "
-                         f'with a bevel, or edges with a "{RADIUS}" at each point)')
-    if not len(body.data.edges):
-        return []
-    radius = body.data.attributes.get(RADIUS)
-    if radius is None or radius.domain != 'POINT' or radius.data_type != 'FLOAT':
-        raise SystemExit(f'{body.name}: edges without a "{RADIUS}" (an attribute: a float at each point)')
-    at = [np.array(v.co) for v in body.data.vertices]
-    return [cone(at[a], at[b], (radius.data[a].value, radius.data[b].value)) for a, b in
-            (edge.vertices for edge in body.data.edges)]
+    with edges_of(body) as mesh:
+        if len(mesh.polygons):
+            raise SystemExit(f"{body.name}: a mesh with faces: the engine's pieces are of thick lines, so far (a "
+                             f'curve with a bevel, or edges with a "{RADIUS}" at each point)')
+        if not len(mesh.edges):
+            return []
+        radius = mesh.attributes.get(RADIUS)
+        if radius is None or radius.domain != 'POINT' or radius.data_type != 'FLOAT':
+            raise SystemExit(f'{body.name}: edges without a "{RADIUS}" (an attribute: a float at each point)')
+        at = [np.array(v.co) for v in mesh.vertices]
+        return [cone(at[a], at[b], (radius.data[a].value, radius.data[b].value)) for a, b in
+                (edge.vertices for edge in mesh.edges)]
 
 
 def limb_ends(kind, kinds):

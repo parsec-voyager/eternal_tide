@@ -122,7 +122,7 @@ func flown(world: Dictionary, way: String) -> void:
 func run() -> void:
 	await loaded()
 	main.ui.first_start = false
-	Pads.made.assign([RADIO])
+	Pads.made = {RADIO: ["Made-up radio", false]}
 	for axis in range(8):
 		move(axis, 0.2)
 		move(axis, 0.0)
@@ -144,6 +144,6 @@ func run() -> void:
 		if only.is_empty() or main.ui.name_of(world["path"]) in only:
 			for way in WAYS:
 				await flown(world, way)
-	Pads.made.clear()
+	Pads.made = null
 	print("BY HAND %s" % ("PASS" if failures == 0 else "FAIL"))
 	get_tree().quit(1 if failures > 0 else 0)

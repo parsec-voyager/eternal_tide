@@ -6,13 +6,16 @@
 # out for Tile Selected Object (tools/checks/tile_shapes.py), and flown:
 # tools/selection_check.py (Select Nearest, auto scale's Max Distance) on a scene it builds from Blender's startup
 # scene and the add-on's Add Drone, tools/checks/new_map_floor.py (Tile Selected Object's floor in place),
-# tools/checks/map_life.py (a map renamed, appended, deleted, removed), tools/checks/drone_again.py (a map after a
-# second Add Drone), tools/checks/recorded_flight.py (recordings and undo),
+# tools/checks/map_life.py (a map renamed, appended, deleted, removed), tools/checks/which_map.py (a sphere map, a
+# copies map or a Mandelbrot floor made again, renamed, copied), tools/checks/drone_again.py (a map after a second Add Drone),
+# tools/checks/recorded_flight.py (recordings and undo),
 # tools/checks/flight_life.py (every way a flight ends, or can't start), tools/checks/moved_over.py (the selected
-# object moved over the drone) and tools/checks/same_start.py (the game's maps flown as the game flies them). Then the
-# map-making scripts:
-# tools/checks/earth_key.py (no key in an exported Earth map), tools/checks/planet_again.py (a planet made again) and
-# tools/checks/rebuilt_map.py (the user's changes to a map that's built again).
+# object moved over the drone) and tools/checks/same_start.py (the game's maps flown as the game flies them). Then what
+# the exporters write for the game: tools/checks/scene_export.py (a scene of any objects), tools/checks/map_size.py (a
+# map scaled after it was made) and tools/checks/earth_key.py (no key in an exported Earth map). Then the map-making
+# scripts: tools/checks/planet_again.py (a planet made again) and tools/checks/rebuilt_map.py (the user's changes to a
+# map that's built again). Last, the maps made of copies the engine draws (Sierpinski, Cantor Cubes) are held against the
+# engine's own rays, and their light against Blender's of a mesh (tools/checks/copies_drawn.py).
 # Most of the repo's checks (tools/checks, tools/keeping_up.sh) need recorded maps and flights kept on the author's
 # machine; they're not here.
 name: add-on
@@ -114,7 +117,7 @@ jobs:
       - name: Flown (Select Nearest, Max Distance)
         run: python3 tools/selection_check.py "$RUNNER_TEMP/profile" "$RUNNER_TEMP/selection" --from-scratch
 
-      - name: Shapes laid out as they are (mirrored, merged, tiny)
+      - name: Shapes laid out as they are (mirrored, merged, tiny, in few tiles)
         run: |
           export BLENDER_USER_RESOURCES="$RUNNER_TEMP/profile"
           "$BLENDER" -b --python-exit-code 1 --python tools/checks/tile_shapes.py
@@ -133,6 +136,11 @@ jobs:
         run: |
           export BLENDER_USER_RESOURCES="$RUNNER_TEMP/profile"
           "$BLENDER" -b --python-exit-code 1 --python tools/checks/hidden_map.py
+
+      - name: A sphere map or a Mandelbrot floor flown as the file has it now
+        run: |
+          export BLENDER_USER_RESOURCES="$RUNNER_TEMP/profile"
+          "$BLENDER" -b --python-exit-code 1 --python tools/checks/which_map.py
 
       - name: A map after Add Drone again
         run: |
@@ -162,6 +170,11 @@ jobs:
           export BLENDER_USER_RESOURCES="$RUNNER_TEMP/profile"
           "$BLENDER" -b --python-exit-code 1 --python tools/checks/scene_export.py
 
+      - name: A map scaled after it was made, exported for a drone of its size
+        run: |
+          export BLENDER_USER_RESOURCES="$RUNNER_TEMP/profile"
+          "$BLENDER" -b --python-exit-code 1 --python tools/checks/map_size.py
+
       - name: No key in an exported Earth map
         run: |
           export BLENDER_USER_RESOURCES="$RUNNER_TEMP/profile"
@@ -175,3 +188,10 @@ jobs:
         run: |
           export BLENDER_USER_RESOURCES="$RUNNER_TEMP/profile"
           "$BLENDER" -b --python-exit-code 1 --python tools/checks/rebuilt_map.py
+
+      # Drawn in software, with no window
+      - name: Maps made of copies, as they're drawn
+        run: |
+          export BLENDER_USER_RESOURCES="$RUNNER_TEMP/profile"
+          "$BLENDER" -b --gpu-backend vulkan --factory-startup --addons bl_ext.user_default.eternal_return \
+            --python-exit-code 1 --python tools/checks/copies_drawn.py

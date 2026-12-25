@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::hash::map_with;
+use crate::supply::beyond_corners;
 
 /// A number the exact questions are asked in: a fraction, or `a + b sqrt 5` (a Penrose or girih point of a face).
 pub trait Number: Clone {
@@ -290,11 +291,11 @@ impl Kind {
     }
 }
 
-/// The affine map from a face's parameters to those of the face beyond its side k, whose side j that is: ((L, a
-/// 2 x 2), t), q = L p + t, exactly. The two joined as the regular lattice joins them: a quad's neighbor the square
-/// beside it, a triangle's the triangle completing a parallelogram; a triangle beside a quad stands on its side, as
-/// far out as the quad's other side is in.
-fn side_map(here: Kind, k: usize, there: Kind, j: usize) -> ([[RBig; 2]; 2], [RBig; 2]) {
+/// The affine map from a face's parameters to those of the face beyond its side k, whose side j that is (`against`:
+/// wound the other way than the first, [`Sides::against`]): ((L, a 2 x 2), t), q = L p + t, exactly. The two joined as
+/// the regular lattice joins them: a quad's neighbor the square beside it, a triangle's the triangle completing a
+/// parallelogram; a triangle beside a quad stands on its side, as far out as the quad's other side is in.
+fn side_map(here: Kind, k: usize, there: Kind, (j, against): (usize, bool)) -> ([[RBig; 2]; 2], [RBig; 2]) {
     let corners =
         |kind: Kind| -> Vec<[RBig; 2]> { kind.corners_whole().iter().map(|&(a, b)| [whole(a), whole(b)]).collect() };
     let (p, g) = (corners(here), corners(there));
@@ -315,7 +316,7 @@ fn side_map(here: Kind, k: usize, there: Kind, j: usize) -> ([[RBig; 2]; 2], [RB
     };
     // Columns: the side back (a - b) and out to the far corner (far - b), here; their images there
     let (f00, f10, f01, f11) = (&a[0] - &b[0], &a[1] - &b[1], &far[0] - &b[0], &far[1] - &b[1]);
-    let (g0, g1, g2) = (&g[j], &g[(j + 1) % n], &g[(j + 2) % n]);
+    let [g0, g1, g2] = beyond_corners(j, n, against).map(|c| &g[c]);
     let (h00, h10, h01, h11) = (&g1[0] - &g0[0], &g1[1] - &g0[1], &g2[0] - &g0[0], &g2[1] - &g0[1]);
     let det = &f00 * &f11 - &f01 * &f10;
     let (i00, i01, i10, i11) = (&f11 / &det, -&f01 / &det, -&f10 / &det, &f00 / &det);
@@ -450,7 +451,7 @@ impl Smooth {
             if j < 0 || j as usize >= self.kinds[g as usize].corners().len() {
                 return bad(format!("face {f}: no side of the face beyond its side {k}"));
             }
-            let (l, t) = side_map(kind, k, self.kinds[g as usize], j as usize);
+            let (l, t) = side_map(kind, k, self.kinds[g as usize], (j as usize, self.sides.against(f, k)));
             let moved = (
                 u.times(&l[0][0]).plus(&v.times(&l[0][1])).plus(&N::of(&t[0])),
                 u.times(&l[1][0]).plus(&v.times(&l[1][1])).plus(&N::of(&t[1])),
@@ -476,7 +477,7 @@ impl Smooth {
         }
         // A split puts a vertex at every multiple of its pieces' size: by a border a point a whole number over 2^k
         // is a corner by k levels down or in a regular piece before; any other may walk along a border for ever
-        let deepest = if self.border { u.den_bits().max(v.den_bits()) + 64 } else { EXACT_DEPTH };
+        let deepest = if self.rough { u.den_bits().max(v.den_bits()) + 64 } else { EXACT_DEPTH };
         let same = |a: &N, b: &N| !a.less(b) && !b.less(a);
         let (two, children) = (whole(2), kind.children());
         let (mut path, mut s, mut t) = (Vec::new(), u.clone(), v.clone());
@@ -487,7 +488,7 @@ impl Smooth {
             match node {
                 ExactNode::Leaf(patch) => return Ok((Some(place.leaf(patch)), None)),
                 ExactNode::Split(corner) => {
-                    if self.border {
+                    if self.rough {
                         for (k, &(cs, ct)) in kind.corners_whole().iter().enumerate() {
                             if same(&s, &N::of(&whole(cs))) && same(&t, &N::of(&whole(ct))) {
                                 let key = (face, path.clone(), k);
@@ -511,7 +512,7 @@ impl Smooth {
             t = t.times(&two).minus(&N::of(&ov)).times(&turn);
             path.push(c as u8);
         }
-        if self.border {
+        if self.rough {
             return bad(format!(
                 "face {face}: no exact point there: near a border between quads and triangles, only at halves, quarters, ... of the face"
             ));
@@ -618,6 +619,36 @@ impl Smooth {
         Ok((at(1, 0), at(0, 1), at(1, 1).map(|x| x * scale)))
     }
 
+    /// [`Smooth::frame_at`]'s first two at an extraordinary corner of a face for steps `h` of [`LONG_STEP`] or longer:
+    /// half such a step in from the corner floats are as good as exact, so it's the same piece's, carried to the corner
+    /// the same, in floats. None anywhere else, for a shorter step, or by a border where floats have no regular piece
+    /// there. (A substitution map's coarsest level has every face in sight's root at its corner. Exactly, each took a
+    /// third of a millisecond, nearly all of it to work out the first pieces of the face's exact tree: 187 faces were
+    /// 84 ms in the tick the smooth Darb torus's slow dive cut the level in, 25 December 2026.)
+    fn corner_frame(&self, face: usize, u: &RBig, v: &RBig, h: &RBig) -> Result<Option<[V3; 2]>, Stop> {
+        let step = to_float(h);
+        let kind = self.kinds[face];
+        let corner = kind.corners_whole().iter().position(|&(cu, cv)| *u == whole(cu) && *v == whole(cv));
+        let Some(corner) = corner.filter(|_| (LONG_STEP..=1.0).contains(&step) && !self.regular[face]) else {
+            return Ok(None);
+        };
+        if self.root(face)?.1[corner] {
+            return Ok(None);
+        }
+        let (cu, cv) = kind.corners()[corner];
+        // (toward the face's middle, from 0 up and from 1 down)
+        let inward = |c: f64| (c - 0.5 * step).abs();
+        let leaf =
+            self.float_leaf(face, inward(cu), inward(cv), if self.rough { BORDER_DEPTH } else { FLOAT_DEPTH })?;
+        if !leaf.proper {
+            return Ok(None);
+        }
+        let scale = leaf.sign / leaf.size;
+        let (s, t) = ((cu - leaf.u0) * scale, (cv - leaf.v0) * scale);
+        let along = |a: usize, b: usize| patch::value(&leaf.q, self.order, s, t, a, b).map(|x| x * scale);
+        Ok(Some([along(1, 0), along(0, 1)]))
+    }
+
     /// Whether floats are too coarse for a face's derivatives at (u, v) ([`Smooth::evaluate`]): closer by one of its
     /// extraordinary corners than [`BLUR`]. (Regular corners aren't told apart from none, nor is any corner of a chart
     /// not told where they are: [`Smooth::off_corners`].)
@@ -636,6 +667,9 @@ impl Smooth {
             return bad(format!("face {face} of {}, or steps of no length", self.len()));
         }
         let (u, v) = self.kinds[face].clamp_exactly(u, v);
+        if let Some(first) = self.corner_frame(face, &u, &v, h)? {
+            return Ok(Orders { first, second: [[0.0; 3]; 3], third: [[f64::INFINITY; 3]; 4] });
+        }
         let leaf = if self.regular[face] { None } else { self.exact_at(face, &u, &v)?.0 };
         let Some(leaf) = leaf else {
             let (a, b, _twist) = self.frame_at(face, &u, &v, h)?;
@@ -661,6 +695,12 @@ impl Smooth {
 /// close it's still good to one part in 4,000; at 3e-8 it was rounding alone, and a level's cells laid out by it stood
 /// up out of the floor like a wall (24 December 2026).
 const BLUR: f64 = 1.0 / 1_048_576.0;
+
+/// The least step of a face's parameters whose frame at an extraordinary corner is taken in floats
+/// ([`Smooth::corner_frame`]): they're good there to a ten-millionth of itself at the worst corner of the smooth Darb
+/// torus, one of three faces, to 10^-11 at all others tried, and lose a digit each halving or so on. (A finer level is
+/// in view on a few faces round a corner, not on hundreds.)
+const LONG_STEP: f64 = 1.0 / 64.0;
 
 /// A surface's derivatives at a point of a face, over a step of its parameters ([`Smooth::orders`]): along u and along
 /// v; u twice, u and v, v twice; and the four third ones, u thrice first

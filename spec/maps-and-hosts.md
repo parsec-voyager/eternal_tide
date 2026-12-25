@@ -17,11 +17,11 @@ One JSON file a map. The host picks its reader by the file name's suffix (`godot
 |---|---|---|---|
 | `.json` (none of the below) | surface map | `ErSurfaceMap`, `crates/godot/src/map.rs:Map::load` | add-on `tools/export_map.py` |
 | `.sphere.json` | sphere map | `ErSphere`, `crates/godot/src/sphere.rs:ErSphere::load` | core `tools/sphere_map.py` (by hand, flight from an exported surface map) |
-| `.fractal.json` | the Sierpinski tetrahedron or the Cantor cubes, in an older form | `ErCopies`, read as a `.copies.json` (`crates/engine/src/copies/digits.rs:copies_map`) | add-on `tools/export_map.py:fractal_of` |
+| `.fractal.json` | the Sierpinski tetrahedron or the Cantor cubes, in an older form | `ErCopies`, read as a `.copies.json` (`crates/engine/src/copies/digits.rs:copies_map`) | none any more (the add-on's, until 24 December 2026) |
 | `.mandelbrot.json` | Mandelbrot floor | `ErMandelbrot`, `crates/godot/src/mandelbrot.rs:ErMandelbrot::load` | core `tools/mandelbrot_map.py` (by hand) |
 | `.march.json` | solid fractal | `ErMarch`, `crates/godot/src/march.rs:ErMarch::load` | core `tools/march_map.py` (by hand) |
 | `.rooms.json` | endless rooms | `ErRooms`, `crates/godot/src/rooms.rs:ErRooms::load` | core `tools/rooms_map.py` (by hand, flight from an exported surface map) |
-| `.copies.json` | map made of copies of itself (a tree) | `ErCopies`, `crates/godot/src/copies.rs:ErCopies::load` | add-on `export_map.py:copies_of`; core `tools/copies_map.py` (by hand) |
+| `.copies.json` | map made of copies of itself (a tree, a solid fractal) | `ErCopies`, `crates/godot/src/copies.rs:ErCopies::load` | add-on `export_map.py:copies_of`, `fractal_of`; core `tools/copies_map.py` (by hand) |
 | `.earth.json` | Earth of 3D tiles | `ErEarth`, `crates/godot/src/earth.rs:ErEarth::load` | add-on `tools/export_earth.py` |
 | `.scene.json` | scene of objects | `ErScene`, `crates/godot/src/scene.rs` (`load`) | add-on `tools/export_scene.py` |
 
@@ -52,6 +52,13 @@ Written by `tools/export_common.py` (add-on), from the add-on's `flight_settings
 The exporters apply the selected object's scaling config to the settings before writing them
 (`export_common.py:apply_scaling_config`), so `scene` is the flight as it starts.
 
+A map's units are its object's own: one of them is as many of the scene's as the object's scale.
+`export_map.py:flown_from` writes `rig.drone_scale`, `scene.unit_scale` and `auto_scale_max_distance` (in the settings,
+`config` and `configs.default`) in the map's units, and refuses a stretched, skewed or mirrored object. What stays in
+the scene's goes into the map's by `configs` (below), or is no use to a map (`wrap_range`, `min_scale`, `max_scale`).
+In maps exported before 25 December 2026 those three are in the scene's units too: the same, unless the object was
+scaled.
+
 `scene` (`flight_settings.py:scene_settings`): the groups `control_settings`, `control_axes`, `stick_rates`,
 `drone_physics`, `drone_hud` (`SETTINGS_GROUPS`), each every property of the add-on's PropertyGroup by its identifier
 (numbers, booleans, strings for enums, lists for vectors), and `unit_scale` (meters a unit; the Earth's export sets 1).
@@ -80,7 +87,7 @@ the add-on's defaults (`Live::fill`, from `godot/settings_schema.json`, written 
 
 | Field | Type | Meaning | Default |
 |---|---|---|---|
-| `drone_scale` | number | world units a drone meter at the start | 1 (also for 0 or less) |
+| `drone_scale` | number | the map's units a drone meter at the start | 1 (also for 0 or less) |
 | `clip` | [start, end] | the camera's clip planes, drone meters | [0.1, 10000] |
 | `lens` | {`lens` mm, `sensor` mm, `fit` text, `aspect`} | the field of view (`scene.rs:field_of_view`) | none; `fit` AUTO, `aspect` 16/9 |
 | `camera_rotation` | quaternion | the camera's turn in the map's axes at the start | none (drone unturned) |
@@ -158,8 +165,8 @@ The drone starts at `camera`, sized `DRONE_HEIGHT` (10) of its meters under its 
 ### The digit fractals' older form (`<name>.fractal.json`)
 
 Read by `crates/engine/src/copies/digits.rs:copies_map` (`crates/engine/src/fractal.rs:Fractal::from_settings`) as a map
-made of copies, below; written by the add-on's `tools/export_map.py:fractal_of`. `horizon`, `pool`, `reach`, `accent`
-and how the cells open (`open`, `middle`, `bud`) say nothing any more.
+made of copies, below; written by the add-on until 24 December 2026, which exports a `.copies.json` since. `horizon`,
+`pool`, `reach`, `accent` and how the cells open (`open`, `middle`, `bud`) say nothing any more.
 
 | Field | Type | Meaning | Required |
 |---|---|---|---|
@@ -255,9 +262,10 @@ in these rooms, and the scale's limits hold without a loop (`Live::set_hold_limi
 ### Map made of copies of itself (`<name>.copies.json`)
 
 `copies.rs:ErCopies::load`; written by the add-on's `tools/export_map.py` from a design in Blender
-(`tools/copies_design.py` there), and by `tools/copies_map.py`. A tree is a branch with smaller copies of the tree at
-its tip, and those with theirs: the file has each kind of piece once, and where it holds which others. A map point p is
-at `center` + `unit` p of the home piece, so a map can start any number of digits down.
+(`tools/copies_design.py` there) or a solid fractal's object (`copies.py`, which keeps `rules`, `center` and `unit` on
+it in this very form), and by `tools/copies_map.py`. A tree is a branch with smaller copies of the tree at its tip, and
+those with theirs: the file has each kind of piece once, and where it holds which others. A map point p is at `center` +
+`unit` p of the home piece, so a map can start any number of digits down.
 
 | Field | Type | Meaning | Required (default) |
 |---|---|---|---|
@@ -317,7 +325,8 @@ The `earth` table becomes a settings group `earth` (`tiles_error`, `tiles_motion
 ### Scene of objects (`<name>.scene.json`)
 
 `scene.rs` (`ErScene`'s load); written by `tools/export_scene.py` beside `<name>.glb` (the meshes, no materials: what's
-in view that has a surface, an object's copies of others joined in one with it, each a node right under the scene) and
+in view that has a surface, an object's copies of others joined in one with it, each a node right under the scene; until
+25 December 2026 a parented object's in its parent's, which the load takes out of it) and
 `<name>.triangles` (every triangle, 9 little-endian f64 each, world units, objects in `order`).
 
 | Field | Type | Meaning | Required |
@@ -325,7 +334,7 @@ in view that has a surface, an object's copies of others joined in one with it, 
 | `name` | text | | yes |
 | `colors` | {`outline`, `background`} | RGBA | yes |
 | `camera` | [x, y, z] | the start, world units | yes |
-| `objects` | table: name to {`location`, `color`, `triangles`, `rotation`, `size`, `flat`, `config`, `target`, `level`} | each object's origin (required), color (sRGB RGBA, required), its count of triangles (required for objects in `order`), rotation (default identity), size (default 0), flat shading (default false), scaling config (or null), the object a click on it selects instead (or null) | yes |
+| `objects` | table: name to {`location`, `color`, `triangles`, `node`, `rotation`, `size`, `flat`, `config`, `target`, `level`} | each object's origin (required), color (sRGB RGBA, required), its count of triangles (required for objects in `order`), its node's name in the glTF (null with nothing to draw; default, for a map exported until 25 December 2026: its own name, with `_` for `.:@/"%`), rotation (default identity), size (default 0), flat shading (default false), scaling config (or null), the object a click on it selects instead (or null) | yes |
 | `order` | list of names | the objects in the triangles file's order | yes |
 | `triangles`, `glb` | text | the files beside it | yes |
 | `selected` | text or null | selected at the start, after a pinned `selected_obj` | no |

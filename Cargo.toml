@@ -21,7 +21,7 @@ needless_range_loop = "allow"
 version = "0.35.0"
 license = "MIT"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.94"
 
 [profile.release]
 # The binding's per-call cost is mostly FFI overhead; LTO lets the small physics functions inline into it.

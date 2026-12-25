@@ -22,6 +22,11 @@ Found from headset flight logs in December 2026. The code's comments carry the d
   It came from a mesh cache with no bound: any cache of GPU meshes needs one.
 - **`MultiMesh.set_mesh` with instances set** reads the instances back from the GPU. Empty the multimesh first
   (instance count 0), set the mesh, then write the instances again.
+- **A shader's first draw.** A material made with a shader compiles it, but its pipeline comes at its first draw, and
+  the frame waits: 0.1 to 0.35 s in the headset the first times after an install, 2 to 20 ms once the system has kept
+  it (so a second run on the same build shows nothing). In the headset the renderer makes four ahead as a surface is
+  added and still another at the draw, so only drawing it helps: `first_draws.rs`. The flight log's `pipelines` count
+  them; `tests/late_pipelines.gd` fails on one after the first picture.
 - **The Mac's memory compressor.** The 8 GB MacBook Air runs with about 60 MB free and 2 to 3 GB in its compressor;
   a swing of about 1 GB in a second (the engine's builds' working memory at a dive's bottom) made it compress 120 to
   170 thousand pages a second, and the renderer's turn took 40 to 95 ms. The Mac's GPU time reads 0, so the log
@@ -62,6 +67,9 @@ depth, then their children by name, for the map tick's callees. The headset's pr
 - An unshaded material's `ROUGHNESS` says which piece a pixel is of (`util.rs`'s `numbered()`), for the panel's Cavity
   and Outlines (`lines.gd`), read back from Godot's picture of the normals: never write it for anything else. A
   new solid material goes through `numbered()`, or its pieces have no outlines between them.
+- In the headset the lines are drawn by the materials themselves (`edges.rs`): a new solid mesh needs its corners' sides
+  (`edges::sides()`, `put()`) and its shader `edges::edged()`, both or neither, by `edges::own()` as its map is made. A
+  shader with the lines on a mesh without the sides draws all of it as one line.
 - A compositor effect's `get_cam_projection()` (Godot 4.7) is the lens as the card has it, not as `Projection`'s docs
   and `Camera3D` do: y down the picture, the depth 1 at the clip start and 0 at its end.
 - `FRONT_FACING` and a material drawn from both sides: Godot has already turned a back face's `NORMAL` toward the

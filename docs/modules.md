@@ -91,7 +91,8 @@ Others: `rooms.rs` (endless rooms, flat or in curved space: which room the drone
 round it, the nearest beam; `rooms/beams.rs`: the beams' surface, measured and as triangles, and the first one a ray
 meets; `rooms/sight.rs`: the rooms in view from a place; `rooms/marks.rs`: points kept as the drone flies on, for a
 click, orbit and the way home), `fractal.rs` (endless digit fractals), `mandelbrot.rs` (the Mandelbrot floor's exact
-numbers), `hash.rs` (the engine's fast hash).
+numbers; `mandelbrot/drawing.rs`: the reference orbit and skip-ahead tables a floor is drawn from, the next ones made on
+threads of their own), `hash.rs` (the engine's fast hash).
 
 ## crates/surface (a surface map flown, whoever draws it)
 
@@ -144,6 +145,10 @@ Surface maps (`ErSurfaceMap`):
 - `pace.rs`: a dive's pace held to what the frames can take (Ease Fast Dives).
 - `view_share.rs`: how many of its pixels a screen's view is drawn in, by what the graphics card keeps up with (any
   map's; `godot/resolution.gd` sets it).
+- `first_draws.rs`: a surface map's shaders drawn once with its first picture, so no later frame waits for their
+  pipelines.
+- `edges.rs`: Blender's cavity and outlines in the headset: each mesh's corners know how far their flat face's sides
+  are and how the faces past them look, and the material draws the lines from that.
 - `low_pass.rs`: a floor drawn through a lower-resolution pass (auto resolution). `march_low.rs`: the solid fractals'
   own, both of a headset's eyes in one picture, and the coarser pass before it that its rays start from;
   `march_share.rs`: how big that picture is in a headset, by what it keeps up with.
@@ -152,11 +157,11 @@ Surface maps (`ErSurfaceMap`):
 Other map kinds: `sphere.rs` (`ErSphere`; `sphere/globe.rs`, `sphere/passes.rs`), `planet.rs` (a sphere map's planet
 tiles), `fractal.rs` (`ErFractal`, the digit fractals' older drawing: no map is flown on it any more), `mandelbrot.rs`
 (`ErMandelbrot`), `march.rs` (`ErMarch`, the solid fractals), `rooms.rs` (`ErRooms`: endless rooms; `rooms/look.rs`, its
-drawing, to move onto the tree engine's), `copies.rs` (`ErCopies`, maps made of copies of themselves; `copies/batch.rs`:
-what's drawn, picked on a thread of its own; `copies/view.rs`: what of that is outside the view and isn't drawn;
-`copies/mesh.rs`: a solid's levels of detail; `copies/cells.rs`: the pieces a ray is followed into), `solid.rs` (what
-the solid fractals and those have alike: selection, the height, a follower), `earth.rs` (`ErEarth`), `scene.rs`
-(`ErScene`: a Blender scene of objects).
+drawing, to move onto the tree engine's; `rooms/told.rs`: the walls crossed as a flight's log has them), `copies.rs`
+(`ErCopies`, maps made of copies of themselves; `copies/batch.rs`: what's drawn, picked on a thread of its own;
+`copies/view.rs`: what of that is outside the view and isn't drawn; `copies/mesh.rs`: a solid's levels of detail;
+`copies/cells.rs`: the pieces a ray is followed into), `solid.rs` (what the solid fractals and those have alike:
+selection, the height, a follower), `earth.rs` (`ErEarth`), `scene.rs` (`ErScene`: a Blender scene of objects).
 
 The rest: `drone.rs` (the drone's Godot side; the flight functions every map class has), `syphon.rs` (Syphon out on
 the Mac), `window.rs` (test windows kept behind), `process.rs` (the process's memory for the flight log),
@@ -186,7 +191,9 @@ what comes back is what changed of what's drawn, as the arrays Blender keeps. It
   pause under the headset's own menu. `xr_screen.gd`: the picture of its HUD's shapes and text, the text laid out a piece
   a frame.
 - `ui.gd`: the settings panel, from `ui_layout.json`; profiles. `hud.gd`: the screen's HUD.
-- `gamepad.gd`, `bindings.gd`, `pads.gd`: controllers and their bindings. `easy.gd`: the Easy controls, one hand
+- `gamepad.gd`, `bindings.gd`, `pads.gd`: controllers and their bindings. `helm.gd`: who has the controls: which device
+  flies, what a flight goes on with while the panel or a menu has it, and whose a press is; whatever reads a controller
+  asks it. `easy.gd`: the Easy controls, one hand
   pushing and the other looking, on every device (the engine's side: `look.rs` in crates/flight).
 - `menu.gd`: the start menu and the pause menu, over a live world; `worlds.json` and `worlds/` name and picture the
   worlds it lists. `lesson.gd`: the first lesson, through three of the knot's gates
@@ -211,4 +218,5 @@ what comes back is what changed of what's drawn, as the arrays Blender keeps. It
   `copies_cube`, `copies_tetra` and `copies_cells`: the Cantor cubes and the Sierpinski tetrahedron, a few triangles to
   find a piece and each pixel's ray followed on inside).
 - `lines.gd`: Blender's outlines and cavity on the screen's picture, a compute shader on the camera's compositor.
+  `edges.gdshaderinc`: the same in the headset, drawn by the solid things' own materials (`edges.rs`).
 - `tests/`: about 190 test scripts; [testing.md](testing.md) says which to run when.

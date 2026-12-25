@@ -255,8 +255,8 @@ def is_endless(obj):
 def retop(obj, levels, clear=None):
     """Make up levels levels above an endless plane's top: each time, the face (the top cell) becomes one of the k x k
     cells of a cell k times its size, a digit along each side, so the world goes a level deeper (n + 1) and the anchor's
-    whole numbers shift by where the old top is in the new: the same place, the same units, nothing on screen moves
-    (endless.py's digit stack, as the surface's anchor). A triangle top becomes one of the new one's upright triangles
+    whole numbers shift by where the old top is in the new: the same place, the same units, nothing on screen moves.
+    A triangle top becomes one of the new one's upright triangles
     where one keeps the anchor's point in from its sides, else one turned half round (which turns the lattice under it:
     the same triangles, but its up cells are the new top's down ones, colored so; a top made up at a corner of the old
     one is never in from the sides at k = 2 in an upright one, and every level after kept the anchor at a corner, the
@@ -346,13 +346,16 @@ def settle(obj, camera_world, start=True):
     whole), and on the engine's worker threads in flight (surface_substitution.settle())"""
     if not is_surface(obj):
         return
-    clip_end = drone_clip_end() / float(np.linalg.norm(world_vector(obj, (1.0, 0.0, 0.0))))
-    if clip_end <= 0.0:
+    # The drone camera's clip in map units: nothing nearer or further is drawn
+    size = float(np.linalg.norm(world_vector(obj, (1.0, 0.0, 0.0))))
+    clip = sphere.drone_clip_start() / size, drone_clip_end() / size
+    if clip[1] <= 0.0:
         return
+    map_objects.find_missing(obj)
     if start:
         map_objects.repair(obj)
     from . import surface_substitution
-    surface_substitution.settle(obj, map_point(obj, camera_world), clip_end, start)
+    surface_substitution.settle(obj, map_point(obj, camera_world), clip, start)
 
 
 def forget():

@@ -100,7 +100,7 @@ use eternal_return_core::features::{Surroundings, Target};
 use eternal_return_engine::chart::V3;
 use eternal_return_engine::motion::Motion;
 use eternal_return_engine::numbers::ldexp;
-use eternal_return_engine::planet::{GRID, Handoff, Key, planet_rows, view_tiles};
+use eternal_return_engine::planet::{GRID, Handoff, Key, fitting, planet_rows, view_tiles};
 use eternal_return_engine::settle::Tunables;
 use eternal_return_engine::sphere_ico::{self as ico, IcoPlan, IcoStars, IcoWorld};
 use eternal_return_engine::sphere_plan::{CubeStars, Frame, MAX_LEVELS, Plan, clamp32, level_buffer, sphere_rows};
@@ -619,6 +619,7 @@ impl ErSphere {
             frames_map.first = frames_map.first.max(1);
             // (a giant level's beams bent as the instanced levels' are: map.rs's)
             frames_map.giant.shape.bend = Some(eternal_return_engine::pieces::Bend::Curve);
+            frames_map.lines = crate::edges::own();
             let tunables = crate::map::tunables(field(&data, "constants")?)?;
             let mut root = Node3D::new_alloc();
             root.set_name("frames");
@@ -750,6 +751,7 @@ impl ErSphere {
             reach_most: self.frames_host.reach_most,
             reach: false,
             most: self.frames_host.pieces_most,
+            ahead_most: 0.0,
             lod: self.frames_host.lod,
             whole: 1,
         };

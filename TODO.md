@@ -408,15 +408,18 @@ Last checked: 2026-12-24, this change on main 9776e87 in the cloud: `level_off` 
 with a bar missing (0.1 and 0.6% of the picture off). Without the rule the knot's is missing in 2 of 2 (4.0 to 4.1%); the
 monkey's was in 4 of 4 on f0184d6 and in 0 of 2 there, so the knot's flight is the one that tells.
 
-### [ ] A cells map's 3D frames only on the part of the mesh the drone is over
+### [ ] A level's 3D frames short on one side by some corners of a smooth map
 
-A monkey is three parts with no side in common: the head and the two eyes. Its floor's pattern is on all three at any
-depth (25 December), and so are the Penrose monkey's 3D frames. The triangles monkey's and the smooth monkey's stand on
-the part under the drone alone: their cells are found by a walk from face to face (`frames_ground.rs`), and that doesn't
-go on from the other parts' nearest points (`below.rs` `elsewhere()`), as the floor's does. Seen where an eye meets the
-head: frames on one side of the crease, the floor alone on the other.
-Origin: there since the frames were first built, found by the pictures of the floor's mend, 25 December 2026.
-Last checked: 2026-12-25, the triangles monkey 16 and 36 halvings down in the crease, in the cloud: still so.
+How many steps a walk goes on a face at most is told from the cells under the drone (`mesh.rs` `near_from()`,
+`most_steps()`). Where cells get shorter toward a corner, or are on the next face, it stops before the level's edge. Of
+150 random places by corners on each smooth monkey, a level or more lacked posts and beams at 3 on one and 12 on the
+other, mostly under a tenth of them, at four a fifth to a quarter; with four times as many steps they're there. (At a
+13th, on cells far longer than wide, it was four fifths: those are held back on purpose, `MOST_STEPS`.)
+A way: each face's steps told from its own cells where the walk comes to it, as another part's are; or the walk goes on
+while a grid's edge is within reach. The cost is to be measured by such corners.
+Origin: there since the frames were first built; found while the frames were put on a mesh's other parts, 25 December
+2026.
+Last checked: 2026-12-25, in the cloud, in the engine only.
 
 ### [~] Build-free floor: cells maps
 
@@ -437,6 +440,13 @@ Left:
   dives each since; 21 December's suite the smooth monkey 1 of 8, 4.9%), the triangles monkey 3 of 8 (20 and 21
   December).
 - The coarse levels cut again every few levels of a dive: 0.3 to 0.7 ms of a tick.
+- The first cuts of the levels too bent for a patch, since 25 December within the substitution floor's budget
+  (`NEAR_RECUT_BUDGET`, 2 ms a tick), each level drawn as it was, by its build or its patch, till its cuts are all there
+  (`Patches::decide()`): cut near from that day on, the knot's four coarsest came to it in one tick, on nine faces each,
+  36 cuts, a frame of 58 ms in the Mac's slow dive and 55 in the headset's. In the cloud 66 and 72 ms to 17, the tick's
+  most 7,800 polygons to 1,400, and no jump over 1% of the picture in five dives each way. And a cut takes half as long:
+  a bar all past a side of its box or face is left out before it's cut (`Cutter::add()`). To do: the same dive on the
+  Mac and in the headset.
 - The user's eye on their own fast dives, the knot's among them (the pattern missing in some frames that the user saw
   on 9 December, on the floor built then; the headset's battery on `knot_smooth`, 20 December: 0 of 649 fast-dive
   frames with under half the pattern, held still 0 changes, every level drawn in order).
@@ -540,6 +550,13 @@ Left:
   what of them starts there is the look.
 - Built only (`--built-floor`), 1 change of 11% in 3 dives: the floor color to a coarse level's red as the coarsest
   level was let go.
+- Levels gone for a frame, mended 25 December (`floor_in_dives.gd`, 28 s of dives and a climb). A near cut that strayed
+  too far, its new one put off by the tick's budget, was still counted against its level, and the whole level was let go,
+  to be cut anew the next tick (found by a code review): 25 times on the Penrose monkey, 2 to 4 on the Penrose torus. None
+  was to be seen, it turned out the same day: the cuts were from many loops back, all their bars 5 sights off and more by
+  then (they're not counted now). One was, on the Penrose monkey, 1.5 s into a dive: a coarse level of 7,000 bars that lay
+  flat as tiles till it was due to be cut near was too bent for that, and only then was built, drawn by nothing till its
+  build was there. Its tiles stay till then: 0 in 18 flights, the builders kept busy; 1 in two flights of three without.
 Origin: the Penrose monkey's changes found by the repeated slow dives, 14 December (on the build-free floor of 12
 December; the built floor wasn't dived that way then); the 2^36 frame by the headset battery's dive, 14 December; the
 built-only change by the dives' first seconds, 14 December.
@@ -581,8 +598,8 @@ torus with no pops); the headset still to come.
 ### [~] The headset's main thread in fast dives
 
 The plane's fast dive in the headset (12 December) was bound by the main thread (97% of its core; the app has cores
-3 to 5 of the six). Decided then (the user's): no new threads; the main thread's own work cut first, then A1 for the
-GPU, more cores looked at only if fast dives are still bound by the CPU after that. Done: places kept instead of
+3 to 5 of the six). Decided then (the user's): no new threads; the main thread's own work cut first, then the
+GPU's, more cores looked at only if fast dives are still bound by the CPU after that. Done: places kept instead of
 worked out again, the giant levels' builds placed once a tick, a floor node a level and mesh (the user's Darb sphere
 1,003 draw calls to 28 to 54, 33 to 37 frames a second to 64 to 72). Since: 49 to 54 frames a second in that dive,
 the main thread 90%, the GPU 13 of its 13.9 ms.
@@ -616,6 +633,12 @@ Mac (24 December, without these shallow ones), 32 heights a second, frames a sec
 16 slow dives. The ten-minute soak beside main's: SOAK FAIL both, 57 and 96 frames over 60 ms, memory level. Its longest
 were rung cuts near the top (seven of its long frames, to 148 ms), which these mend: ten minutes in the cloud (with
 pull request 49's mend on too), seconds with over 15 ms of them 59 to 1. To do: the shallow ones on the Mac.
+Rung cuts near the top again from 24 December to the 25th (#131, not in 0.34.1): the slopes at a smooth map's corners
+exact since, each face with its root at a corner had the first pieces of its exact tree worked out in the tick, and the
+smooth Darb torus's coarsest level has 334. Its ten-minute soak in the headset: 121, 85 and 69 ms for 43 at most in
+0.34.1, and 78 in the Mac's slow dive. For a step of a 64th of a face or longer they're floats' again, the same to a
+ten-millionth (`Smooth::corner_frame()`). The soak's flight in the cloud, 100 s twice each on 43ca236: the longest
+frame's rungs 132 and 149 ms without it, 18 and 19 with it, 18 before #131. To do: once more in the headset.
 Another part of it was never the map's: the headset's HUD text (25 December). A new profile has the Engine Stats on, as
 these test dives do, and their some 30 lines were wrapped and drawn in one frame, ten times a second, and in every frame
 a stick moved a gimbal's dot: in the logs of 24 December's dives the slow frames have 6 to 8 ms between the scripts' end
@@ -948,14 +971,14 @@ Again that night, after it (47 degrees at the start): SOAK FAIL, 35 frames over 
 cuts listing a big parent's every child: mended since, above), the display at 90 Hz and half rate 178 s (the heat).
 The soak again in the headset says.
 
-A1 closed (16 December, the user: their own flights the finish line, not the 16x test dive; the returns small now).
-Their six recent flights' busiest 120 s replayed in the headset at 2x: Earth 72.0, the smooth knot 71.8, the
+The GPU's work closed (16 December, the user: their own flights the finish line, not the 16x test dive; the returns
+small now). Their six recent flights' busiest 120 s replayed in the headset at 2x: Earth 72.0, the smooth knot 71.8, the
 strapwork torus 71.6, ico triangles 71.2, the smooth Darb torus 70.9 (1 second or none under 65 each); the Penrose
 monkey 62.3 to 68.6 (18 of 117 under 65) by 72b406b and 5849da8. Their flights of 16 December evening (2b34ad4, the
 headset hot from a suite): the strapwork torus 71.2 (12 of 297 under 65), the smooth Darb torus 71.6 (1 of 100), the
 smooth monkey 69.1 at 72 Hz (124 of 699 under 65; 203 s at 90 Hz, the thermal guard). Taken up only where the user's
-flights show them, in this order (those that draw less or change the look only after every bug, the user's order of
-21 December):
+flights show them, in this order (those that draw less or change the look only after every bug, the user's order of 21
+December):
 - The stencil floor's price at the Penrose monkey's slow seconds (17 December, the user's choice, kept: their other
   flights' frame rates the same): 11.5 ms of GPU a frame against 10.8 with the levels pushed apart in depth, 68
   frames a second against 71 at the held moment, 65.9 against 67.8 over the flight's busiest minute (a level that
@@ -987,11 +1010,11 @@ level (`xr.gd` perform(): it had flown with the GPU at 456 MHz of 640), and Godo
 heavy moment, is measured (`tests/xr_gpu.gd`, `tools/gpu_segments.py`). What's left is the triangles: the smooth
 monkey's 2.45 million under the headset's settings (`tests/draw_counts.gd`) are the floor and the plain surface 0.96,
 the two levels of frames kept whole 0.63, the other frames 1.03. Finer culling chunks save 3 to 5% (not worth it):
-section 2's plan, A1.
+section 2's work.
 The headset's thermal guard: run hot, it puts the display at 90 Hz and holds the app to 45 till it cools ("thermal
 state 2", "+fps2"; asking for 72 again does nothing; `flight_report.py` names it). The user's Penrose monkey flight
 of 14 December spent 343 of 562 s so, flown minutes after a 2.5 h headset battery: let it cool after a battery
-before handing it back. Running cooler is A1's.
+before handing it back.
 
 Long frames that aren't the scripts' (looked into 19 December). The flight log now cuts every frame in four: its
 scripts, from them to the drawing (Godot's own work after the nodes: a canvas redrawn, nodes freed), the renderer's
@@ -1010,8 +1033,8 @@ What the 30 to 57 ms frames were:
 - The app's first seconds: one wait of 23 to 57 ms at second 3 (the user's Inferno torus flight's 90 ms was there
   too), half a second after the headset's shell ends its own launch transition (its pictures remade, its
   performance levels set: the headset's log). Once a launch, the headset's.
-- A pipeline compiled at a draw: 1 at the first patches (n 8) and 1 at ~12 s on the triangles monkey, in seconds
-  bound by the GPU anyway; 6 in the first second (the load). Not seen to hold a frame; the log counts them now.
+- A pipeline compiled at a draw: a long frame the first times after an install (0.1 to 0.35 s; `docs/pitfalls.md`),
+  mended for the surface maps (`first_draws.rs`).
 
 The headset's dynamic resolution (found 19 December, behind the Earth's sky standing beside the globe): the vendors
 plugin's `xr/openxr/extensions/meta/dynamic_resolution` is on by default, and the headset's system has each eye drawn
@@ -1278,24 +1301,6 @@ gamepad's 100 newtons made it reachable); the Earth's told-past step by `deselec
 Last checked: 2026-12-21, 383010a: the Mac's regress `fast_approach` and `deselect_through` PASS (46 of 46, at 6d8f79e
 too); left as above (the add-on's Earth flown with streamed tiles).
 
-### [ ] A smooth map's floor and point below are slow by an open edge, and by a side between quads and triangles
-
-No piece there is ever regular, so each place is walked to down its own tree. Told by a test, 30 and 40 halvings down (a
-cloud machine, one thread): a first floor over an open edge of quads takes 5 to 6 s, over their corner 4 to 11 s, over a
-side between a quad and a triangle 20 to 23 s, over an open edge's corner of five triangles 8 to 11 s (42 to 126 s
-before a chart's question went on from what it was given, 25 December 2026). In the game, a flight started 28 halvings
-down over the triangles monkey's vertex 47, a corner on one of its open edges, was held at 41 for its levels: some 3 s
-of a builder's time each (cloud, before that too). The point below, a dive straight onto an open edge's corner of five
-triangles or more (that monkey's vertices 47 and 302): 8 to 30 ms a tick on average, up to 350 ms; 1 to 3 ms by its
-other rims, under 0.5 ms everywhere else.
-A way, for open edges: a piece on one whose corners are regular there is a polynomial like any other, with the row of
-points beyond the edge it hasn't (2b - a for quads, b + b' - a for triangles). Given to the trees as leaves
-(`supply.rs`), only the edge's uneven corners would be left without one.
-A rarer slip of the point below, seen only in jumps no flight makes: 33 halvings down by such a corner of five, 1 place
-in 30 has it 6% too far.
-Origin: the first is there since smooth maps with borders are; found mending the stop past 32 halvings, 25 December 2026.
-Last checked: 2026-12-25, in the cloud: the point below on main f3504a7, the floors on main 95f84fe with that change.
-
 ### [ ] A near face the floor's walk comes to only from far off is bare
 
 A floor's level goes from face to face across the sides in its window, and on from the nearest point of each other part
@@ -1330,15 +1335,6 @@ Origin: there since smooth maps with borders are; found by the random dives, 25 
 levels there.
 Last checked: 2026-12-25, main b560d36, in the cloud, in the engine only.
 
-### [ ] The biggest bars end short of their level's edge
-
-A bar longer than the window its level is drawn in is cut into pieces, and a piece whose middle is out of the window is
-left out, though its near half is in it (`bars.rs`, at the end of `level_bars()`): by a big tile, or a stretched one,
-such a bar ends at a third to nine tenths of the way out. Told by the random dives, not looked for in a picture.
-A way: leave out only what's wholly past the window. The recorded builds hold the engine to the present rule.
-Origin: the Python add-on's rule, from the first floors on; found by the random dives, 25 December 2026.
-Last checked: 2026-12-25, main b560d36, in the cloud, in the engine only.
-
 ### [ ] The point below too far, high over a map
 
 On smooth maps, within some six levels of the top, where the drone is about as high as the surface curves, once in a
@@ -1355,15 +1351,13 @@ looked at again.
 Origin: there since the point below is walked to; found by the random dives, 25 December 2026.
 Last checked: 2026-12-25, main b560d36 with the mends of that day, in the cloud, in the engine only.
 
-### [ ] A round face of more than 72 sides is cut lopsidedly
+### [ ] The Knot's fast dives end with some 8% more memory than in 0.34.1
 
-A face with a corner wider than 175 degrees is cut there before it's tiled (`WIDEST`, crates/surface/src/polygons.rs),
-for corners in the middle of a straight side. A regular face of over 72 sides has only such corners: a cylinder's cap of
-128 comes out as parts of 94, 15, 10 and 7 corners, so its tiles aren't alike round its middle, and it takes longer to
-make (256 sides in Blender: 10 s in place of 8). Left whole where each corner turns by half a regular one's share or
-more, both were mended in a try; it changes how such a cap looks, so it waits for a yes.
-Origin: there since faces of five and more sides are flown; found mending Blender's freeze on them, 25 December 2026.
-Last checked: 2026-12-25, main 95f84fe, in the cloud.
+On the user's Mac, four flights each by turns, at the dive's end: 1,177, 1,086, 1,320 and 1,273 MB with core 0.35.0
+(7a8e516f), 1,060, 1,116, 1,150 and 1,149 with 0.34.1. The smooth Darb torus holds about 12% less. The cause hasn't been
+looked for.
+Origin: between the two releases; found by the comparison before the release, 25 December 2026.
+Last checked: 2026-12-25, 7a8e516f, on the Mac.
 
 ### [ ] The code reviews of 17 and 18 December: their findings (read-only reviewers; each to check before fixing)
 
@@ -1400,7 +1394,7 @@ The line numbers below are as of 17 to 19 December: nearly every file they name 
 December), so each finding is found again in the code before it's checked.
 
 The third round, 21 December (Astra, read-only, at 2fca796: what the rounds before hadn't reached, the engine's
-`fractal.rs`, the tests no list runs, the Python tools; the changes since 52a26f8 still wait for the next review).
+`fractal.rs`, the tests no list runs, the Python tools).
 "Seen" is found again in the code or reproduced on 21 December; the rest is the reviewer's, to check before fixing.
 - Looked into and left (22 December): the fractal's closest point (`fractal.rs`, `search()`) opens cells finer than the
   levels drawn, but no flight gets there with the clip start at its 0.1 drone m. On the Cantor cubes and the Sierpinski,
@@ -1427,8 +1421,9 @@ Bugs, the scripts:
   on, 72 fps: the icosahedron Sierpinski sphere.)
 
 Bugs, the sphere, planet and the other map classes (the first five re-read by the reviewer, the rest as reported):
-- A planet's decoded tile with no free slot is dropped and decoded again (`planet.rs:320`). No view gets there:
-  the planet test's 24 views want 6 to 42 tiles at once of the atlas's 324 (18 December). Left as it is.
+- A planet's decoded tile with no free slot is dropped and decoded again. Views within 3 degrees of a pole did get
+  there, for good (up to 596 tiles of the atlas's 324): since 25 December they ask for what fits (`planet::fitting()`),
+  and no view of `a_pole_is_seen_as_the_rest` leaves a tile without a slot.
 
 Each frame's work that needn't be, the headset first (to measure before and after):
 - The floor's own, waiting for the floor and frames work under way to settle: a supertile level's two materials written
@@ -1549,6 +1544,14 @@ is some 4 ms of the headset's GPU and a draw call 3 to 4 microseconds.
   indices 0.1 ms on the mean and half a ms in those few, for the 0.6 to 0.8 ms of its GPU (the draw calls') and 0.2 to
   0.3 of its processor saved in every frame. **To do:** a dive and a turn timed in the headset, with `--frames-grid=3`
   for the before; then the grid itself can go (`instances()`, `Bins`, the switch).
+- Built 25 December, in the cloud: a beam cut in two is 20 triangles for 28 (each side cut as the quad it is, not as
+  its two triangles: the same planes), and one whose bend shows nowhere the drone may come, half a pixel of a
+  headset's eye, is drawn uncut, 12 (`STRAIGHT` in `frames/layout.rs`): deep down every level's. In the view on
+  `knot_smooth`, 12 halvings of the drone's height down, 144,000 triangles of frames for 217,000, on `monkey_smooth`
+  about as much less; the pictures differ in 0.05% of their pixels or less, as two runs of one build do. And a level's
+  MultiMesh holds a quarter more than it's sent, not twice what's written, so a send is a third of the data: 40 to 50
+  kB a frame for 100 with the view turning 100 degrees a second, and the pieces are held against the view in 2.4 ns
+  each for 10. **To do:** timed in the headset, with the next item.
 - Designed, not built: far beams from a mesh without the sides that can't face the eye, the instance mirrored so the
   eye is always on the drawn side. Some 0.4 to 0.6 ms more, and only 50 to 60% of the beams qualify; less once the GPU
   drops the faces turned away.
@@ -1559,12 +1562,29 @@ Last checked: 2026-12-25, on b07295b, in the cloud (software drawing: counts and
 
 ### [ ] View Reach on by default; the icosahedron Sierpinski sphere at 72
 
-View Reach on by default once it fits (the user's call, 21 December: this item's work first), the icosahedron
-Sierpinski sphere from 67 to 72 frames a second (Detail's way back toward 100% is A1's step 4). Its slow ticks on a
-smooth map are gone on the Mac (19 December, `tests/dive_cost.gd` on `monkey_smooth`, the autopilot's dive at
-1280x720: 85 frames a second with it and without, no tick over 20 ms, the worst 4.6; 22 a second and 24 to 67 such
-ticks a dive on 10 December, before the frames' budget and the uploads' staging). In the headset its cost isn't
-measured; the default is the user's call.
+View Reach is to be on by default (the user's call, 21 December, and 25 December: "do 2"), once every map holds 72
+frames a second in the headset with it.
+- Built, the switch still off: with it on, what's built ahead has a ceiling of its own (`--pieces-ahead`: 30,000 pieces
+  in the headset, 80,000 on the screen). Under the one ceiling of 11,800, a headset's levels reached no further with
+  the switch on than off (the smooth knot's 9.4 cells for 9.0), and each was first built out to 4 cells for 9. Now the
+  frames round the drone are those without it and the levels go on 1.6 to 2.1 times as far (`tests/view_reach.gd`).
+- In the cloud at the headset's settings, 30,000: the frames' triangles in the view are 166,000 to 282,000 for 81,000
+  to 144,000 with it off (217,000 before the beams were made cheaper, the item above), some 0.3 to 0.6 ms of the
+  headset's GPU; turning the view costs the processor and sends what it did with it off before; the draw calls are
+  the same but for some ten.
+- Dives (16 heights a second, the builders 4.5 times slower): a level is built out ahead only while the builder has
+  the time for it beside the levels coming, one at a time, and the frames are behind no longer than with it off (the
+  smooth monkey 0.7 and 0.9 s of 15 for 1.0 to 1.3, the Penrose monkey 3.2 and 3.3 for 3.9 to 4.8).
+- The icosahedron Sierpinski sphere (62 to 67 frames a second in the user's flight of 18 December): at the same moment
+  of that flight 115,000 triangles in 43 draw calls for the 1.1 million in 374 it had then (the arches gone, what's
+  outside the view left out, a level's pieces in one chunk, the beams above), some 4 ms of the headset's GPU of the 13
+  it took. View Reach is for the surface maps: a sphere's levels are as they were.
+
+**To do:** in the headset, each map held, turned over and dived with it off and on at 30,000, 45,000 and 60,000, and
+that sphere's dive (`/mnt/project-files/view-reach/README.md`); on the Mac the same on the screen at 80,000. Then the
+default in `ui_layout.json`, and Detail's way back toward 100%. A map that can't hold 72 goes to the user first.
+Origin: the add-on's view reach, in the game since 10 December, off for its cost.
+Last checked: 2026-12-25, in the cloud (software drawing: counts and pictures, no frame rates).
 
 ## 4. The look
 
@@ -1577,16 +1597,19 @@ by the cells round the drone (63edc45) they stay, 0.3% at most, but the map's op
 frames a second on the Mac for 113, and looks clearly denser: the user's call, if ever wanted.
 Origin: the frames' lay-out's own (the add-on's), found by `xr_loops`, 10 December 2026.
 
-### [ ] Blender's outlines and cavity in the headset, and on the floor's bars
+### [~] Blender's cavity in the headset by default, and outlines on the floor's bars
 
-On the screen both are built (the panel's View tab, Lines; Cavity on, Outlines off: the user's pick, 23 December 2026).
-Not built, neither asked for:
+On the screen both lines are built (the panel's View tab, Lines; Cavity on, Outlines off: the user's pick, 23 December
+2026). In the headset the pieces' own materials draw them (`edges.rs`), on the 3D frames, the rooms and the scene maps,
+both off.
 
-- In the headset: its renderer has no picture of the normals, and reading the depth in the middle of its picture
-  breaks its pass in two. The way to try is each edge's distance kept in the pieces' own meshes, and the line drawn by
-  the piece's material: no second picture.
-- The floor's bars have no outlines where one level lies over another, as Blender's have: the levels are drawn over
-  one another by the stencil, after the solid things. Theirs would darken the fine levels most.
+- Left in the headset: its cost timed there (`tests/xr_lines.gd`, 8 minutes). The user's pick, 25 December 2026, is the
+  cavity alone, on by default if 72 frames a second hold with it: then `cavity`'s `headset_default` in
+  `godot/ui_layout.json` is true. If they don't, the first thing to try is no lines on pieces some 12 pixels wide.
+- Not built there: lines on the trees and the solid fractals, an outline's outer half (it's on what's behind the piece)
+  and outlines where one piece goes through another.
+- Not built, not asked for: the floor's bars have no outlines where one level lies over another, as Blender's have: the
+  levels are drawn over one another by the stencil, after the solid things. Theirs would darken the fine levels most.
 
 ### [ ] Should the frames count as ground for auto scale?
 
@@ -1661,10 +1684,10 @@ The user, 13 December: "i want the generality and dont want to limit myself, a f
 example ... i ultimately want this to replace the existing fractal engine". A fractal as a set of copies of itself
 (an iterated function system): each copy its parent turned, scaled and moved, any number of them, each with its own
 ratio, overlapping or not. Written once in the engine and drawn by both hosts. Today's digit fractals
-(`crates/engine/src/fractal.rs`, the add-on's `fractal.py`: the Sierpinski tetrahedron and the Cantor cubes) are the
-special case of copies on a cube lattice, never turned, scaled by a whole factor (2 or 3). So this replaces them:
-those two maps rebuilt on it and flown against the old ones till they fly the same (they won't open up as they do now:
-"Nothing morphs", below), then the digit fractals deleted from the engine, both hosts and the map export.
+(`crates/engine/src/fractal.rs`, and until 24 December the add-on's `fractal.py`: the Sierpinski tetrahedron and the
+Cantor cubes) are the special case of copies on a cube lattice, never turned, scaled by a whole factor (2 or 3). So this
+replaces them: those two maps rebuilt on it and flown against the old ones till they fly the same (they won't open up as
+they do now: "Nothing morphs", below), then the digit fractals deleted from the engine, both hosts and the map export.
 
 What it keeps from the digit fractals: endless both ways (a dive goes down into a copy; a climb makes up the bigger
 piece the current one is a copy of, by a seed, as the made-up digits do now), more detail the nearer a piece is in its
@@ -2013,42 +2036,15 @@ Godot already calls the engine; this makes Blender call it too, so each feature 
 
 ### [~] Each Python module deleted once its Rust version has flown
 
-Each Python module deleted once its Rust version has flown in Blender.
-- The sphere maps (22 December): the add-on's own math, about 3,500 lines (`sphere_chart.py`, `sphere_exact.py`,
-  `parts_ico.py` and most of `sphere.py`, `sphere_ico.py`, `sphere_sierpinski.py`, `parts_sphere.py`, `planet.py`),
-  replaced by the engine's through the binding (`py_sphere.rs`). In the cloud, against the version before: 336 pictures
-  the same to the last bit (both layouts and motifs, over a planet and not, down to 2^1100), 9 flights with frames the
-  same path, loops and pieces, a frame's ticks 11 ms in the middle where they were 20 and 47 at worst where they were
-  305 (the averages of the 9). Left: the core's release with it, the add-on's wheels, a run on the Mac.
-- The Earth's 3D tiles (22 December): the add-on's loader (a Blender of its own), selection and ground, about 2,700
-  lines of `tiles3d.py` and `sphere.py`, replaced by `crates/earth` through the binding (`py_earth.rs`). In the cloud,
-  on a made-up Earth, against the version before: 48 pictures the same (the untextured ones to the last bit, the
-  textured to a rounding), 1,920 measures of the ground within 32 nanometers, 9 flights on the same path (6 of 43 to
-  217 km with the valley level fixed, half a millimeter apart at most; 3 where it eases by the clock, under 3 m apart,
-  as two flights of one version are). With tiles streaming, a frame's ticks 1.5 ms in the middle where they were 3.9,
-  the draws' slowest hundredth 18 ms where it was 28. On the Mac (23 December) the same paths too, within 0.4 mm, and
-  ticks of 0.4 ms where they were 1.1. No longer read: Draco, PNG and WebP tiles, which Google's aren't (the view says
-  so). Left: the add-on's half on core 0.33.0, a flight on the Mac over Google's tiles in a window.
-- The surface maps (22 December): their floors, 3D frames, giant levels, loops, recenters, point below and builds, some
-  14,000 lines of the add-on (most of `surface.py`, `surface_substitution.py`, `parts.py` and `background.py`; all of
-  `subdivision.py`, `parts_substitution.py`, `substitution.py`, `schedule.py`, `build_process.py`, `motif.py` and
-  others), replaced by `crates/surface`, one call a tick through the binding (`py_map.rs`'s SurfaceMap; SphereFrames
-  for a sphere's). In the cloud, against the version before, every build made in its tick: 59 flights over 25 maps on
-  the same path with the same loops, levels and pieces, the meshes the same to a float's last digits. (A last digit
-  apart in the drone's place grows eightfold a loop by 8: two flights that differ by one drift apart some ten loops on.)
-  On the smooth Penrose sphere and Darb-i Imam torus a few bars by corners where other than four quads meet are cut
-  finer, at most 3 sight lines in 1,000 another color. At real time the old version fell up to 35 levels behind the
-  drone where the new keeps up. Left: a run on the Mac of pull request 52, the core's release with it, the
-  add-on's half.
-- The Mandelbrot floor's exact numbers (22 December): where it is in the complex plane, the reference orbit, its search
-  and skip-ahead tables, some 340 lines of `mandelbrot.py`, replaced by the engine's `mandelbrot.rs` through
-  `py_mandelbrot.rs`; the shaders and settings stay. Four made-up flights of 5,000 to 43,000 frames, down to a zoom of
-  1e290 and over 700 loops, old against new: every place saved, orbit and offset the same to the last bit, the tables
-  to their last digit; 0.4 ms a frame for 3.2. The dive and climb of `tools/core_flight_check.py` the same frame for
-  frame, twenty pictures of a dive to 1e10 pixel for pixel. Left: as above.
-- Left in Python: the digit fractals (`fractal.py`), until the general fractal engine takes them.
-- Once that's out, five functions of the engine that only the old Python called, and only their own tests call now:
+The sphere maps, the Earth's tiles, the surface maps and the Mandelbrot floor's numbers are the engine's in the add-on
+since core 0.33.0 and 0.34.0 (24 December), and the Sierpinski and the Cantor cubes since 0.35.0, their Python deleted.
+Neither of those two is drawn in a final render (F12), nor in Rendered with the overlays off. Left:
+- Five functions of the engine that only the old Python called, and only their own tests call now, to delete:
   `tiling::split_near`, `tiling::clip_half_planes`, `keep::from_point`, `near::lattice_given`, `Records::set_drawn`.
+- `build_point_line_plane.py --endless`, a hall with no biggest level. It calls parts of the add-on that went as
+  the surface maps moved, so it stops with an error: out with it, or an endless plane of `surface.py`'s in its place.
+
+Last checked: 2026-12-25, on 7a8e516f, by reading.
 
 ## 7. Housekeeping
 
@@ -2124,12 +2120,6 @@ each second):
 - Direct3D 12 in place of Vulkan on Windows: never tried.
 
 ## 8. Later ideas
-
-### [~] Faces of five or more sides taken as they are (the add-on's half)
-
-The engine takes them (23 December: a four-sided tile at each corner, `crates/surface/src/polygons.rs`). Left: the
-Blender add-on's Tile Selected Object, whose Own Faces and Penrose still cut them into triangles. Its change is written
-and checked, on top of the add-on's half of the surface maps, and goes out after it, on a core release that has this.
 
 ### [ ] More controls than the radio's switches
 

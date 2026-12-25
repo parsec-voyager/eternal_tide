@@ -140,10 +140,17 @@ fn shape(dice: &mut Dice) -> (String, Mesh) {
     (name, mesh)
 }
 
-/// A shape's map, flat or smooth, split in two a level or in three
-fn map(dice: &mut Dice) -> (String, Surface) {
+/// A shape's map, flat or smooth, split in two a level or in three; every fifth seed's with some of the shape's faces
+/// turned inside out (by dice of its own: the other seeds are the dives they were before that)
+fn map(dice: &mut Dice, seed: u64) -> (String, Surface) {
+    let mut turns = (seed % 5 == 0).then(|| Dice::new(!seed));
     loop {
-        let (name, mesh) = shape(dice);
+        let (mut name, mut mesh) = shape(dice);
+        if let Some(turns) = &mut turns {
+            name += " turned";
+            let share = [0.1, 0.5][turns.below(2)];
+            mesh.1.iter_mut().filter(|_| turns.roll() < share).for_each(|face| face.reverse());
+        }
         let sides = |n: usize| mesh.1.iter().any(|f| f.len() == n);
         let smooth = dice.roll() < 0.5;
         let chart = match (smooth, sides(4), sides(3)) {
@@ -549,10 +556,9 @@ impl Host {
                 let to = |x: f64, step: f64| whole(x * r / step * (FINE as f64).exp2());
                 let spot =
                     plain.clipped((base.0, &base.1 + to(turn.cos(), steps[0]), &base.2 + to(turn.sin(), steps[1])));
-                let Some((q, half, bar)) = self.bar_at(&plain, &spot, d, dice) else { continue };
-                // (a big bar is drawn in pieces, and those whose middles are out of the window aren't: TODO.md, "The
-                // biggest bars end short of their level's edge")
-                if length(less(q, middle)) + half > reach {
+                let Some((q, bar)) = self.bar_at(&plain, &spot, d, dice) else { continue };
+                // (a bar that comes into the window by no more than a 25th of it may be left out: bars.rs's IN_WINDOW)
+                if length(less(q, middle)) > 0.95 * window {
                     continue;
                 }
                 let near = self.levels.get(&d).map_or(f64::INFINITY, |laid| nearest_polygon(laid, middle, scale, q));
@@ -583,8 +589,8 @@ impl Host {
         if matches!(self.map.chart(), Chart::Smooth(_)) { plain.tile(spot, 1e-5) } else { 0.0 }
     }
 
-    /// One of the bars of level d's cell a point is in: its middle, how far its corners are from that, and which it is
-    fn bar_at(&self, plain: &Plain, (f, i, j): &Spot, d: i64, dice: &mut Dice) -> Option<(V3, f64, (i64, usize))> {
+    /// A point of one of the bars of level d's cell a point is in, anywhere along it, and which bar it is
+    fn bar_at(&self, plain: &Plain, (f, i, j): &Spot, d: i64, dice: &mut Dice) -> Option<(V3, (i64, usize))> {
         let across = IBig::from(self.map.k).pow(usize::try_from(d).ok()?);
         let cell = |x: &IBig| ((x * &across) / &plain.m).min(&across - IBig::ONE);
         let (a, b) = (cell(i), cell(j));
@@ -610,9 +616,12 @@ impl Host {
             let found = self.map.asked(|| plain.world.offset_at(&self.map.chart(), *f, &x, &y, &(&across << 30)));
             found.unwrap()
         };
-        let middle = place([0, 1].map(|k| corners.iter().map(|c| c[k]).sum::<f64>() / count as f64));
-        let half = corners.iter().map(|c| length(less(place([c[0], c[1]]), middle))).fold(0.0, f64::max);
-        Some((middle, half, (kind, bar)))
+        // (from its middle toward a point of one of its sides: never right on its rim)
+        let middle = [0, 1].map(|k| corners.iter().map(|c| c[k]).sum::<f64>() / count as f64);
+        let (side, along, out) = (dice.below(count), dice.roll(), 0.98 * dice.roll().sqrt());
+        let rim = [0, 1].map(|k| corners[side][k] + along * (corners[(side + 1) % count][k] - corners[side][k]));
+        let q = place([0, 1].map(|k| middle[k] + out * (rim[k] - middle[k])));
+        Some((q, (kind, bar)))
     }
 }
 
@@ -663,9 +672,8 @@ fn off_triangle(p: V3, a: V3, b: V3, c: V3) -> f64 {
 }
 
 /// A place to begin: a text, the point's face and place in it, and what it is. On a smooth map no more than 5 levels down
-/// by a corner with an open edge, or by a side or a corner where quads meet triangles: floors there take seconds each,
-/// and deep down such a corner's levels are chosen far too fine (TODO.md, "A smooth map's floor and point below are slow
-/// by an open edge" and "Levels far too fine by a smooth map's corner on an open edge")
+/// by a corner with an open edge, or where quads meet triangles: deep down there levels are chosen far too fine (TODO.md,
+/// "Levels far too fine by a smooth map's corner on an open edge")
 fn start(map: &Surface, dice: &mut Dice) -> (String, usize, [f64; 2], String) {
     let depth = [0, 1, 2, 5, 10, 20, 27, 33, 40, 60, 130][dice.below(11)];
     let n = IBig::from(map.k).pow(depth);
@@ -687,7 +695,7 @@ fn start(map: &Surface, dice: &mut Dice) -> (String, usize, [f64; 2], String) {
     for _ in 0..dice.below(sides) {
         (i, j) = if sides == 4 { (&n - j, i) } else { (&n - &i - &j, i) };
     }
-    if depth > 5 && matches!(map.chart(), Chart::Smooth(_)) && by_border(&map.mesh, f, [&i, &j], &n) {
+    if depth > 5 && matches!(map.chart(), Chart::Smooth(_)) && by_borders_corner(&map.mesh, f, [&i, &j], &n) {
         return start(map, dice);
     }
     let float = |x: &IBig| (x * whole(1e9) / &n).to_string().parse::<f64>().unwrap() / 1e9;
@@ -695,9 +703,8 @@ fn start(map: &Surface, dice: &mut Dice) -> (String, usize, [f64; 2], String) {
     (world_text(depth as i64, &map.mesh.key(f, &i, &j, &n)), f, uv, format!("{what}, {depth} down"))
 }
 
-/// Whether a point is within a few cells of a corner with an open edge or where quads meet triangles, or of a side
-/// between those
-fn by_border(mesh: &eternal_return_engine::mesh::Mesh, f: usize, [i, j]: [&IBig; 2], n: &IBig) -> bool {
+/// Whether a point is within a few cells of a corner with an open edge or where quads meet triangles
+fn by_borders_corner(mesh: &eternal_return_engine::mesh::Mesh, f: usize, [i, j]: [&IBig; 2], n: &IBig) -> bool {
     let few = IBig::from(8);
     let snapped = |x: &IBig| {
         if *x < few {
@@ -712,20 +719,19 @@ fn by_border(mesh: &eternal_return_engine::mesh::Mesh, f: usize, [i, j]: [&IBig;
     if mesh.sides(f) == 3 && n - &i - &j < few {
         j = n - &i;
     }
-    let corner = [&i, &j].iter().all(|x| **x == IBig::ZERO || *x == n);
-    mesh.params(&mesh.key(f, &i, &j, n), n).iter().any(|(g, a, b)| {
-        sides_at(mesh.sides(*g), a, b, n).into_iter().any(|s| match mesh.across(*g, s) {
-            None => corner,
-            Some(h) => mesh.sides(h) != mesh.sides(*g),
-        })
-    })
+    if ![&i, &j].iter().all(|x| **x == IBig::ZERO || *x == n) {
+        return false;
+    }
+    let border = |g: usize, s: usize| mesh.across(g, s).is_none_or(|h| mesh.sides(h) != mesh.sides(g));
+    let faces = mesh.params(&mesh.key(f, &i, &j, n), n);
+    faces.iter().any(|(g, a, b)| sides_at(mesh.sides(*g), a, b, n).into_iter().any(|s| border(*g, s)))
 }
 
 /// One dive, all a seed's own: why it failed, if it did
 fn dive(seed: u64, ticks: usize) -> Result<(), String> {
     let mut dice = Dice::new(seed + 1);
     let dice = &mut dice;
-    let (name, map) = map(dice);
+    let (name, map) = map(dice, seed);
     let (text, f, uv, what) = start(&map, dice);
     let map = Arc::new(map);
     // (a little into the face)

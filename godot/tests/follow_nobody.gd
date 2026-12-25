@@ -131,7 +131,7 @@ func run() -> void:
 	var on := button("Fly here instead")
 	await click(on.get_global_transform_with_canvas() * (on.size / 2.0))
 	await flies("mouse, a click")
-	Pads.made.assign([RADIO])
+	Pads.made = {RADIO: ["Made-up radio", false]}
 	main.ui.change("app", "fly_with", "joypad")
 	var axis: int = main.map.click_axis()
 	check("the map's click is on an axis of the radio's", axis >= 0, axis)
@@ -153,7 +153,7 @@ func run() -> void:
 	move(axis, -1.0)
 	await flies("radio, its click")
 	# A world picked in the menu's list, and the lesson: flown here, each loaded once
-	Pads.made.clear()
+	Pads.made = null
 	main.ui.change("app", "fly_with", "keyboard")
 	main.ui.change("app", "spectator", true)
 	await frames(3)

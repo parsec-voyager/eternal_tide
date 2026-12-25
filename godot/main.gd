@@ -16,6 +16,7 @@ extends Node3D
 const Args := preload("res://args.gd")
 const Lines := preload("res://lines.gd")
 const Pads := preload("res://pads.gd")
+const Helm := preload("res://helm.gd")
 const Menu := preload("res://menu.gd")
 const Lesson := preload("res://lesson.gd")
 const Notice := preload("res://notice.gd")
@@ -78,6 +79,8 @@ var hold_environment: Environment
 var sound: Node
 ## A gamepad's flight by the panel's Gamepad bindings, and what flies (gamepad.gd)
 var gamepad: Node
+## Who has the controls (helm.gd)
+var helm: RefCounted
 ## The Easy controls, and whether they're what flies (easy.gd)
 var easy: Node
 ## The view's resolution on a screen, lowered while the graphics card can't keep up (resolution.gd): none in the headset
@@ -101,6 +104,11 @@ var render_scale := 1.0
 ## the headset's what Most Pieces 24 at Detail 70% gave, the screen's some twice what it drew with none
 const PIECES_MOST_HEADSET := 11.8
 const PIECES_MOST_SCREEN := 40.0
+## The same with View Reach on, what's built ahead of the drone counted too (thousands): the headset's to be told by it
+## (TODO.md), with twice the reach or so on most maps and, in the cloud, the triangles in the view of 11.8 without it
+## before the beams were cheaper; the screen's twice what it draws without
+const PIECES_AHEAD_HEADSET := 30.0
+const PIECES_AHEAD_SCREEN := 80.0
 ## The furthest a level of the frames is built in the headset, its cells (14 x Detail 70%: the reach it had before Piece
 ## Size; its builds over twice as long further out, the smooth Darb torus's frames 7.5 s behind in a fast dive)
 const REACH_MOST_HEADSET := 9.8
@@ -127,7 +135,8 @@ var record: FileAccess
 ## announce themselves on the network, and down the headset's cable) or --send-state=<host> (to that machine too);
 ## a --spectator's, taking the pilot's states in (not a --replay-state's: its states are the file's)
 var link: Node
-var map_asked := ""
+## The pilot's map that isn't among this machine's: said once, not each frame
+var map_missing := ""
 ## The spectator view while this run follows a pilot (spectator.gd), and the view a pilot asks its spectators for
 ## (bindings.gd's Spectators' View button steps it)
 var spectating: Node
@@ -149,9 +158,19 @@ var record_flushed := 0.0
 ## tests' own dives flew clean.
 const FLIGHTS_KEPT := 12
 const FLIGHT_STATE := 0.1
+## A log this big (bytes: over an hour of most maps, whose states are a kilobyte or two) has its states half as often
+## from there on, at twice that a quarter as often, and so on: one left running for a day stays a few times that. (It
+## grew by up to 55 MB an hour for as long as the game ran.) A test's smaller
+var flight_full := 1 << 26
+## A map whose states grow as it's flown logs only what's new of one (ErRooms.logged_state()), but one of so many whole,
+## which the ones after it are read back by
+const FLIGHT_WHOLE := 100
+## Where the flights are kept (a test's own: its flights would let go of the pilot's)
+var flights := "user://flights"
 var flight_log: FileAccess
 var flight_flown := 0.0
 var flight_state_at := -1.0
+var flight_states := 0
 var flight_second := 0.0
 var flight_frames := 0
 var flight_worst := 0.0
@@ -351,7 +370,8 @@ func _ready() -> void:
 		map_path = Menu.first_world(maps)
 	print(Menu.version())
 	for device in Pads.connected():
-		print("controller %d: %s" % [device, Input.get_joy_name(device)])
+		print("controller %d: %s" % [device, Pads.name_of(device)])
+	helm = Helm.new(self)
 	camera = Camera3D.new()
 	camera.set_script(load("res://fly.gd"))
 	add_child(camera)
@@ -359,6 +379,7 @@ func _ready() -> void:
 	ui = CanvasLayer.new()
 	ui.set_script(load("res://ui.gd"))
 	ui.map_paths = maps
+	ui.helm = helm
 	add_child(ui)
 	ui.app_changed.connect(app_changed)
 	ui.map_chosen.connect(load_map)
@@ -525,6 +546,7 @@ func app_changed(id: String, value: Variant) -> void:
 			show_lines()
 			if map != null:
 				fit_lines(map)
+				reload.again = own_lines(map_path) != map.get_meta("own_lines", false)
 		"send_state", "spectator", "spectator_view", "spectator_fps", "spectator_fullscreen", "spectator_screen":
 			apply_link()
 		"wind", "wind_volume", "drone_sound", "drone_volume":
@@ -539,10 +561,14 @@ func app_changed(id: String, value: Variant) -> void:
 
 ## The panel's Cavity and Outlines: Blender's Solid view's lines, put on the view's picture once everything in it is
 ## drawn (lines.gd). Both off, there's nothing on the view's compositor, and the renderer makes no picture of the normals.
+## The headset's renderer has no such picture: there the materials draw them (own_lines()), told how strong here.
 func show_lines() -> void:
 	var cavity := lines_on("cavity", map)
 	var outlines := lines_on("outlines", map)
-	if not cavity and not outlines:
+	# (a pixel's reach: some 0.08 degrees across in the headset, about what a line has on the Mac's screen)
+	RenderingServer.global_shader_parameter_set("er_edge_lines", Vector4(float(ui.app("cavity_ridge")) if cavity else 0.0,
+		float(ui.app("cavity_valley")) if cavity else 0.0, 1.0 if outlines else 0.0, 1.0))
+	if not picture_lines() or (not cavity and not outlines):
 		# (another's is left alone: tests/eye_pictures.gd's)
 		if lines != null:
 			lines = null
@@ -562,23 +588,36 @@ func show_lines() -> void:
 
 ## A map's node told of the lines, where it has something of its own to do for them
 func fit_lines(node: Node3D) -> void:
-	# A scene map's own outlines (its objects' back faces drawn wider, black), which stand aside for Blender's
+	# A scene map's own outlines (its objects' back faces drawn wider, black), which stand aside for Blender's, not for
+	# those of its materials' (own_lines()): they've only an outline's inner half
 	if node.has_method("set_own_outlines"):
-		node.set_own_outlines(not lines_on("outlines", node))
+		node.set_own_outlines(not (picture_lines() and lines_on("outlines", node)))
 	# A solid fractal's pixels, which way they face and how far off they are (march_lined.gdshaderinc)
 	if node.has_method("set_lined"):
-		node.set_lined(lines_on("cavity", node) or lines_on("outlines", node))
+		node.set_lined(picture_lines() and (lines_on("cavity", node) or lines_on("outlines", node)))
+
+
+## Whether the lines can be drawn from the view's whole picture (lines.gd): by the screen's renderer, which has one of
+## the normals and depths. (Headless Godot says it's that one too, with no device to draw on: lines_on().)
+func picture_lines() -> bool:
+	return xr == null and RenderingServer.get_current_rendering_method() == "forward_plus"
+
+
+## Whether the map at path is to be made with the lines drawn by its things' own materials (the engine's edges.rs): in
+## the headset, whose renderer has no picture to draw them from, and where the map's kind has such materials. Not with
+## both of them off: its meshes and materials are then as if there were none, and cost nothing more.
+func own_lines(path: String) -> bool:
+	return RenderingServer.get_current_rendering_method() == "mobile" \
+		and kind_of(path) in ["ErSurfaceMap", "ErSphere", "ErRooms", "ErScene"] \
+		and (lines_on("cavity", null) or lines_on("outlines", null))
 
 
 ## Whether the panel's Cavity or Outlines is drawn over a map's node (the one flown, or a new one of its file made ready:
-## reload.gd): on the screen's renderer only (the headset's has no picture of the normals), and not over the Earth, whose
-## tiles have no edges to draw (the add-on's Earth has neither in Blender), nor on a map with nothing that takes a line
-## (the Cantor cubes: ErCopies.has_lines()), where they'd cost a frame all the same: every pixel's normal and depth drawn
-## first and then looked at
+## reload.gd): not over the Earth, whose tiles have no edges to draw (the add-on's Earth has neither in Blender), nor on
+## a map with nothing that takes a line (the Cantor cubes: ErCopies.has_lines()), where they'd cost a frame all the
+## same: every pixel's normal and depth drawn first and then looked at
 func lines_on(id: String, node: Node3D) -> bool:
-	# (headless Godot says it's the screen's renderer too, with no device to draw on)
-	return xr == null and RenderingServer.get_current_rendering_method() == "forward_plus" \
-		and RenderingServer.get_rendering_device() != null and bool(ui.app(id)) \
+	return RenderingServer.get_rendering_device() != null and bool(ui.app(id)) \
 		and not map_path.ends_with(".earth.json") \
 		and not (node != null and node.has_method("has_lines") and not node.has_lines())
 
@@ -653,7 +692,10 @@ func make_map(path: String, beside: Node3D = null) -> Node3D:
 	for argument in Args.user():
 		if argument.begins_with("--frames-grid="):
 			ClassDB.class_call_static("ErSurfaceMap", "set_frames_grid", int(argument.trim_prefix("--frames-grid=")))
+	var own := own_lines(path)
+	ClassDB.class_call_static("ErSurfaceMap", "set_own_lines", own)
 	var node: Node3D = ClassDB.instantiate(kind_of(path))
+	node.set_meta("own_lines", own)
 	node.map_path = path
 	if beside != null and node.has_method("made_beside"):
 		node.made_beside(beside)
@@ -763,8 +805,8 @@ func fit_map(node: Node3D) -> void:
 			if argument.begins_with("--detail="):
 				detail = float(argument.trim_prefix("--detail="))
 		node.set_detail(detail / 100.0)
-	# And its View Reach: a Penrose, Darb-i Imam or smooth map's frames as far as the camera sees them
-	# (a test's --view-reach in place of the panel's)
+	# And its View Reach: a surface map's frames built out ahead of the drone too (a test's --view-reach in place of the
+	# panel's)
 	if node.has_method("set_view_reach"):
 		node.set_view_reach(bool(ui.app("view_reach")) or "--view-reach" in Args.user())
 	# And its frames' Piece Size: a piece drawn while it's that many pixels of a headset's eye or more, each level out
@@ -785,14 +827,20 @@ func fit_map(node: Node3D) -> void:
 		# on a smooth map yet)
 		# (a test's --reach-most=<cells> in its place: the headset's frames flown on the Mac)
 		var reach_most := REACH_MOST_HEADSET if standalone else 0.0
+		# (and with View Reach on, a ceiling of its own for what's built ahead: a test's --pieces-ahead=<thousands>)
+		var pieces_ahead := PIECES_AHEAD_HEADSET if standalone else PIECES_AHEAD_SCREEN
 		for argument in Args.user():
 			if argument.begins_with("--pieces-most="):
 				most = float(argument.trim_prefix("--pieces-most="))
 			elif argument.begins_with("--reach-most="):
 				reach_most = float(argument.trim_prefix("--reach-most="))
+			elif argument.begins_with("--pieces-ahead="):
+				pieces_ahead = float(argument.trim_prefix("--pieces-ahead="))
 		if node.has_method("set_frames_reach_most"):
 			node.set_frames_reach_most(reach_most)
 		node.set_pieces_most(most)
+		if node.has_method("set_pieces_ahead"):
+			node.set_pieces_ahead(pieces_ahead)
 	# And their Plainer Far Frames (a test's --frames-lod=<pixels> in its place: the error a coarser solid may show)
 	if node.has_method("set_far_arches"):
 		node.set_far_arches(bool(ui.app("far_arches")))
@@ -810,16 +858,21 @@ func fit_map(node: Node3D) -> void:
 
 ## A new flight's log (see flight_log) made ready: the file itself is made when the pilot first touches a control
 ## (begin_flight_log()), so an app left idle (a test's plain restart of it, the headset on a table) logs no flight and
-## pushes none out. (Not when the drone first moves: auto scale sizes it at once on its own.)
+## pushes none out. (Not when the drone first moves: auto scale sizes it at once on its own.) Each flight's own first
+## touch: a map only looked at logs none either. (Once a control had been touched every map shown after it had a log, and
+## stepping through 12 of them with N let go of all the pilot's flights kept.)
 func start_flight_log() -> void:
 	# (the last flight's held second written as it is, its late readings or not)
 	write_held(true)
 	gpu_late = []
 	flight_log = null
+	if camera != null:
+		camera.untouched()
 	flight_wanted = Args.user().has("--flight-log") or (not testing and spectating == null and camera != null and not camera.spectator)
 	flight_wanted = flight_wanted and map != null and map.has_method("flight_state")
 	flight_flown = 0.0
 	flight_state_at = -1.0
+	flight_states = 0
 	flight_second = 0.0
 	flight_frames = 0
 	flight_worst = 0.0
@@ -835,18 +888,19 @@ func start_flight_log() -> void:
 ## runner takes away again: each one made with 12 kept let go of the pilot's oldest flight, pulled or not, the review
 ## of 18 December 2026.)
 func begin_flight_log() -> void:
-	DirAccess.make_dir_recursive_absolute("user://flights")
-	var kept: Array = Array(DirAccess.get_files_at("user://flights")).filter(func(f): return f.ends_with(".jsonl"))
+	DirAccess.make_dir_recursive_absolute(flights)
+	var kept: Array = Array(DirAccess.get_files_at(flights)).filter(func(f): return f.ends_with(".jsonl"))
 	kept.sort()
 	while kept.size() >= FLIGHTS_KEPT and not Args.user().has("--flight-log"):
-		DirAccess.remove_absolute("user://flights".path_join(kept.pop_front()))
+		DirAccess.remove_absolute(flights.path_join(kept.pop_front()))
 	var when := Time.get_datetime_string_from_system().replace("-", "").replace(":", "").replace("T", "-")
-	flight_log = FileAccess.open("user://flights/%s_%s.jsonl" % [when, map_path.get_file().get_basename()], FileAccess.WRITE)
+	flight_log = FileAccess.open(flights.path_join("%s_%s.jsonl" % [when, map_path.get_file().get_basename()]), FileAccess.WRITE)
 	flight_header = when
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 
 
-## The frame written to the flight's log: its state every FLIGHT_STATE s, its numbers every second
+## The frame written to the flight's log: its state every FLIGHT_STATE s (less often in a big one: flight_full), its
+## numbers every second
 func log_flight(delta: float) -> void:
 	# (the header with the first frame: the headset's side is up by then, and says its display's rate)
 	if flight_header != "":
@@ -911,9 +965,11 @@ func log_flight(delta: float) -> void:
 		var next := []
 		flight_worst_cost["gpu_next"] = next
 		gpu_late.append([next, GPU_LATE])
-	if flight_flown - flight_state_at >= FLIGHT_STATE:
+	if flight_flown - flight_state_at >= FLIGHT_STATE * pow(2.0, flight_log.get_position() / flight_full):
 		flight_state_at = flight_flown
-		flight_log.store_string("{\"t\":%s,\"state\":%s}\n" % [flight_flown, map.flight_state()])
+		var state: String = map.logged_state(flight_states % FLIGHT_WHOLE == 0) if map.has_method("logged_state") else map.flight_state()
+		flight_states += 1
+		flight_log.store_string("{\"t\":%s,\"state\":%s}\n" % [flight_flown, state])
 		flight_log.store_string("{\"o\":%s,\"own\":%s}\n" % [flight_flown, own_line()])
 	if flight_flown - flight_second >= 1.0:
 		var process_mb := ErProcess.memory_mb()
@@ -1116,7 +1172,7 @@ func menu_from_panel(page: String) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and event.keycode == KEY_F1:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F1:
 		ui.change("app", "text", not bool(ui.app("text")))
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and not busy() and lesson != null:
 		leave_lesson()
@@ -1129,7 +1185,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and busy() and xr != null:
 		# (what's open is in a picture of its own for the headset, where the window's keys don't go)
 		menu_button()
-	elif event is InputEventKey and event.pressed and event.keycode == KEY_N and not maps.is_empty():
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_N and not maps.is_empty():
+		# (a press a map: held, its repeats went through 30 maps a second)
 		load_map(maps[(maps.find(map_path) + 1) % maps.size()])
 
 
@@ -1181,6 +1238,7 @@ func apply_link(leaving := false) -> void:
 			link.start_spectator()
 			link.raw = "--link-raw" in Args.user()
 			link.loaded = map_path.get_file()
+			map_missing = ""
 			camera.link = link
 			camera.spectator = true
 			camera.following = ""
@@ -1313,14 +1371,15 @@ func _process(delta: float) -> void:
 			if recorded - record_flushed >= 1.0:
 				record_flushed = recorded
 				record.flush()
-	# A spectator on another map than its pilot's loads the pilot's, if it has it (asked for once a map)
+	# A spectator on another map than its pilot's loads the pilot's, if it has it: whenever it is, one of its own picked
+	# meanwhile or not. (Asked for once a map, one that had flown its own never came back to the pilot's)
 	if link != null and not link.pilot and link.map_file != "" and link.map_file != map_path.get_file() \
-			and link.map_file != map_asked:
-		map_asked = link.map_file
+			and link.map_file != map_missing:
 		var path: String = "res://maps/".path_join(link.map_file)
 		if FileAccess.file_exists(path):
 			load_map(path)
 			return
+		map_missing = link.map_file
 		push_warning("link: the pilot's map %s isn't among this machine's" % link.map_file)
 	# A map with no picture yet gets one of its view a few seconds in (not a headless run's: it draws nothing; nor one
 	# that can't be opened, which is no world to open the app on next time either)
@@ -1349,13 +1408,13 @@ func show_readout() -> void:
 
 ## The Engine Stats: the map's name, the controller and what the map says of itself
 func engine_stats() -> String:
-	var pads := Pads.connected()
+	var pad: int = helm.joypad()
 	var line := "no controller"
-	if not pads.is_empty():
+	if pad >= 0:
 		var axes := []
 		for a in range(8):
-			axes.append("%d:%+.2f" % [a, Pads.position(pads[0], a)])
-		line = "%s   %s" % [Input.get_joy_name(pads[0]), "  ".join(axes)]
+			axes.append("%d:%+.2f" % [a, Pads.position(pad, a)])
+		line = "%s   %s" % [Pads.name_of(pad), "  ".join(axes)]
 		for stick in ["throttle", "yaw", "pitch", "roll"]:
 			line += "\n%s on axis %d" % [stick, map.stick_axis(stick)] if stick == "throttle" else ", %s on %d" % [stick, map.stick_axis(stick)]
 	# (and how much of its resolution the view is drawn at, while that isn't all of it)

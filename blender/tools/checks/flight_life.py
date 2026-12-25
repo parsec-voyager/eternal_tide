@@ -10,7 +10,9 @@ the real Fly operator (hand_flown.py), what a flight sets up (left()) compared w
 - every way not to start: no drone, no controller (the file as it was too, the Drone's recording with it), settings the
   core can't fly by, and an error in each step of the start (until 25 December 2026 each left what came before it).
 And what ended flights so: with an audio device that can't play the sound picked, and beside an object scaled to nothing
-with auto scale to its mesh, the drone flies. Record turned on in flight keys nothing, and landing doesn't say it did.
+with auto scale to its mesh, the drone flies. So it does with an object selected that's disabled in viewports, before
+the flight or during it (until 25 December 2026 an error), its size going on from what it was. Record turned on in
+flight keys nothing, and landing doesn't say it did.
 Prints a FLIGHT LIFE line a case, then FLIGHT LIFE PASS; an assertion fails otherwise."""
 import contextlib
 import gc
@@ -20,13 +22,14 @@ import tempfile
 from types import SimpleNamespace
 
 import bpy
+from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hand_flown  # noqa: E402
 from hand_flown import airborne, controls, fly, flying, gamepad, land, landed, module, opened  # noqa: E402
 
-background, core_flight, endless, flight, physics, registration, sound, velocity = (
-    module(name) for name in ("background", "core_flight", "endless", "flight", "physics", "registration", "sound",
+background, copies, core_flight, flight, physics, registration, sound, velocity = (
+    module(name) for name in ("background", "copies", "core_flight", "flight", "physics", "registration", "sound",
                               "velocity"))
 playing = []                 # the sounds playing
 said = []                    # what a flight has said as it ended
@@ -244,7 +247,7 @@ with nothing_left("settings the core can't fly by"):
     refused = SimpleNamespace(error="refused by the check")
     with replaced(core_flight, "native", lambda: SimpleNamespace(Scene=lambda *_args, **_settings: refused)):
         no_start("settings the core can't fly by")
-for owner, name in ((gamepad, "open_gamepad"), (physics, "take_over"), (endless, "is_endless"),
+for owner, name in ((gamepad, "open_gamepad"), (physics, "take_over"), (copies, "adopt_all"),
                     (background, "hold_heap"), (flight, "set_flight_handlers"), (sound, "PropellerSound"),
                     (airborne, "start_playback")):
     with nothing_left(f"an error in {name}()"):
@@ -283,4 +286,37 @@ for scale in ((1.0, 1.0, 0.0), (0.0, 0.0, 0.0)):
         cube.select_set(True)
         bpy.context.view_layer.objects.active = cube
         far(f"scale {scale}")
+
+
+def disabled(obj, off):
+    obj.hide_viewport = off
+
+
+def collection_disabled(obj, off):
+    obj.users_collection[0].hide_viewport = off
+
+
+for case, disable in (("disabled in viewports", disabled), ("in a collection that is", collection_disabled)):
+    new_file()
+    scene, cube = bpy.context.scene, bpy.data.objects["Cube"]
+    settings, drone, camera = scene.control_settings, scene.drone_rig.drone, scene.drone_rig.camera
+    settings.auto_scale = settings.auto_scale_mesh = settings.stop_at_surface = True
+    settings.auto_scale_max_at_start = False
+    scene.drone_physics.gravity = 0.0
+    bpy.context.view_layer.objects.active = cube
+    with nothing_left(f"an object {case}, selected"):
+        # In flight: still, 1 from the cube's side and 11 from its middle, what it's measured to while it's disabled
+        cube.scale = (10.0, 10.0, 10.0)
+        drone.matrix_world.translation += Vector((11.0, 0.0, 0.0)) - camera.matrix_world.translation
+        bpy.context.view_layer.update()
+        with replaced(controls, "read_axes", lambda _controller: [0.0] * 16):
+            fly(2)
+            for off in (True, False):
+                disable(cube, off)
+                hand_flown.play(2)
+                size = drone.matrix_world.median_scale
+                assert abs(size - 1.0) < 1e-3, f"{case} in flight ({off}): the drone is {size} times as big at once"
+            land()
+        disable(cube, True)
+        far(f"{case} before the flight")
 print("FLIGHT LIFE PASS")

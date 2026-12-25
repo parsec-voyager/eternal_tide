@@ -37,7 +37,8 @@ NONE = ["*.md", "*.uid", "docs/*", "crates/*/tests/*", "crates/python/*", "pytho
 ALWAYS = ["replay_smooth*", "same_start", "xr_maps_*", "ui_maps"]
 # The panel, the menus and the controls, whatever the map
 INTERFACE = ["ui_*", "menu_*", "pad_*", "bindings_check", "hud_clock", "xr_hud_stub", "pointed_throttle",
-             "easy_controls", "sound_check", "profile_*", "link_switch", "cant_fly", "pressed_as_it_loads"]
+             "easy_controls", "sound_check", "profile_*", "link_*", "pilots_followed", "cant_fly", "pressed_as_it_loads",
+             "who_flies", "loop_shown"]
 # A kind of map's own files: measured on 24 December 2026, by which functions of the Rust code each test runs. The first
 # line that has a file counts, so a file that two kinds share stands above those of one
 KINDS = [
@@ -68,15 +69,15 @@ KINDS = [
         "near*", "patch.rs", "records.rs", "rule.rs", "rule_giants.rs", "smooth*", "sub_*", "subdivide.rs", "supply*",
         "tick.rs", "tiling.rs")]
      + [f"crates/godot/src/{name}.rs" for name in (
-         "built_levels", "floor_view", "meshes", "pace", "patches", "plain", "rays", "readouts", "rungs_ahead",
-         "sub_patches", "warmer")]
+         "built_levels", "first_draws", "floor_view", "meshes", "pace", "patches", "plain", "rays", "readouts",
+         "rungs_ahead", "sub_patches", "warmer")]
      + ["crates/surface/*", "tools/curved_maps.py"], "surface earth"),
 ]
 # A kind's older files, by what ends their names
 OLDER = {"fractal": "copies"}
 # The scripts that few tests do more with than load them
 SCRIPTS = {
-    "bindings.gd gamepad.gd pads.gd": INTERFACE,
+    "bindings.gd gamepad.gd helm.gd pads.gd": INTERFACE,
     "easy.gd": INTERFACE,
     "hud.gd": INTERFACE + ["attribution_wrap", "earth_synthetic", "fast_approach", "follow_refused", "orbit_height",
                           "spectator_*", "thumbnail"],

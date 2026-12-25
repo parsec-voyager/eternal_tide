@@ -6,15 +6,16 @@ the camera, so a tiny one stays steady beside one 10^15 times its size) and size
 the host then shades its faces flat itself, so the coarser levels of detail it makes keep the facets), the colors (each object's own Object
 color, which the scene keeps; one without, Blender's default white, takes the palette's color for its size's power of
 two, cycling as the drone flies through the scales: the strapwork maps' paints), each object's scaling config and
-scaling target (a click applies the one and selects the other, as the add-on does), the background, where the camera starts and the scene's flight (tools/export_common.py), and a file of every
-triangle in world units (f64: the nearest geometry, auto scale's and gravity's, is found among them), each object's in turn
-(order, and each object's count of them).
+scaling target (a click applies the one and selects the other, as the add-on does), its node in the glTF, the
+background, where the camera starts and the scene's flight (tools/export_common.py), and a file of every triangle in
+world units (f64: the nearest geometry, auto scale's and gravity's, is found among them), each object's in turn (order,
+and each object's count of them).
     Blender -b <scene.blend> --python tools/export_scene.py -- <folder> [<name>] [--start x,y,z --look x,y,z]
         [--drone-scale s] [--auto-scale]
 Writes <name>.scene.json, <name>.glb and <name>.triangles in the folder (the name: the file's, by default). The drone's
 rig (its Drone and camera and what hangs on them) and hidden objects are left out, and so is what has no surface, which
-it names (a curve without thickness, hair, points, volumes, Grease Pencil). A scene without a drone's camera
-isn't exported, unless --start and --look say where to begin. --start and --look (world units)
+it names (a curve without thickness, hair, points, volumes, Grease Pencil). A scene with nothing left to draw isn't
+exported, and neither is one without a drone's camera, unless --start and --look say where to begin. --start and --look (world units)
 start the drone there looking at that point, in place of where the scene's camera is, the object whose origin is
 nearest that point selected (auto scale measures to it); without them, what the add-on's flight would start with (the
 scene's Selected Object, else the active object). --drone-scale: the drone's size at the start (world units a
@@ -198,8 +199,9 @@ def joined(drawn, origin):
 
 
 def node_names(names):
-    """A name of its own for each object's glTF node: the object's, with _ for what a node's name can't have in Godot
-    (so the game looks for it), and a number if another's is the same then"""
+    """A name of its own for each object's glTF node: the object's, with _ for what a node's name can't have in Godot,
+    and a number if another's is the same then. (A game from before the map's file said an object's node, on 25 December
+    2026, looks for the name without the number.)"""
     out, taken = [], set()
     for name in names:
         plain = node = "".join("_" if c in '.:@/"%' else c for c in name)
@@ -279,6 +281,12 @@ def main():
                          "give --start and --look")
     depsgraph = bpy.context.evaluated_depsgraph_get()
     objects, without = in_view(scene, depsgraph)
+    if not any(drawn for _o, drawn in objects):
+        # (written, it's a map that the game can't open)
+        without += [f"{o.name} (a mesh without a face)" for o, _drawn in objects]
+        raise SystemExit(f"{name}: not exported, with nothing in it to draw: " + (
+            f"what's in view has no surface: {', '.join(without)}" if without else
+            "no object is in view but the drone's own"))
     entries, triangles, made, by_name = {}, [], [], {}
     for o, drawn in objects:
         evaluated = o.evaluated_get(depsgraph)
@@ -304,11 +312,13 @@ def main():
         target = o.get("scaling_target")
         entries[entry] = {"location": list(world.translation), "rotation": list(world.to_quaternion()), "size": size,
                           "level": level, "color": object_color(o, level),
-                          "triangles": sum(len(t) for _c, t in corners),
+                          "triangles": sum(len(t) for _c, t in corners), "node": None,
                           "flat": bool(drawn) and all(d.shape.flat for d in drawn),
                           "config": export_common.config_json(o.get("scaling_config")),
                           "target": target.name if isinstance(target, bpy.types.Object) else None}
     names = node_names(entry for entry, _evaluated, _mesh, _place in made)
+    for node, (entry, *_shown) in zip(names, made):
+        entries[entry]["node"] = node
     glb = os.path.join(folder, name + ".glb")
     write_glb(glb, [(node, mesh or bpy.data.meshes.new_from_object(evaluated, depsgraph=depsgraph), place)
                     for node, (_entry, evaluated, mesh, place) in zip(names, made)])
