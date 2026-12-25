@@ -1,13 +1,15 @@
 //! A surface map's 3D frames level, built round one of its lattice points, in one call: the lattice point nearest the
 //! point below the drone ([`lattice_point`]), the level's lattice near it ([`Mesh::near`]), the pieces laid out on it
 //! ([`lay_out`]: a post on each inner point, a beam or arch on each edge between them), and the point's place in the
-//! map, exactly from the world's anchor. Each piece comes out in the level's own units (the mesh's times M) from the
-//! point built round, so a host draws a level as instances placed by one transform, whatever the map's depth.
+//! map, exactly from the world's anchor. A mesh's other parts within reach have theirs too ([`starts`]): the monkey's
+//! eyes meet its head in a crease with no side in common. Each piece comes out in the level's own units (the mesh's
+//! times M) from the point built round, so a host draws a level as instances placed by one transform, whatever the
+//! map's depth.
 
-use crate::below::{Below, World, cell_place, nearest_point_exact};
+use crate::below::{Below, Search, World, cell_place, nearest_point_exact, other_parts};
 use crate::chart::{Bilinear, Chart, V3};
 use crate::layout::{BadLayout, Solids, lay_out};
-use crate::mesh::{Mesh, Whole};
+use crate::mesh::{Mesh, Start, Whole};
 use crate::numbers::ldexp;
 use crate::smooth::Stop;
 use dashu::integer::IBig;
@@ -90,15 +92,50 @@ pub fn is_whole(mesh: &Mesh, m: &IBig, global_points: f64) -> bool {
     mesh.len() as f64 * m * m <= global_points
 }
 
+/// Where a level's pieces round a lattice point (center: [`lattice_point`]) out to radius cells go on, on the mesh's
+/// other parts: at the lattice point nearest center's nearest on each. Without these the monkey's frames stood on one
+/// side of the crease where an eye meets the head (25 December 2026).
+#[allow(clippy::too_many_arguments)]
+pub fn starts(
+    mesh: &Mesh,
+    chart: &Chart,
+    search: &Search,
+    world: &World,
+    levels: i64,
+    k: i64,
+    level: i64,
+    center: &(usize, IBig, IBig, IBig),
+    radius: f64,
+) -> Result<Vec<Start>, Stop> {
+    if mesh.part_count() < 2 {
+        return Ok(Vec::new());
+    }
+    let (f, i, j, m) = center;
+    let origin = world.offset_at(chart, *f, i, j, m)?;
+    // (the level's own unit in the world's)
+    let unit = (k as f64).powf((levels - level) as f64);
+    let cell = mesh.cell_at(chart, m, &mesh.key(*f, i, j, m))?;
+    let at = origin.map(|x| world.rho * x);
+    let mut starts = Vec::new();
+    for (g, a, b) in other_parts(mesh, chart, search, world, at, world.rho * radius * cell * unit, *f, m)? {
+        let offset = world.offset_at(chart, g, &a, &b, m)?;
+        let place = [0, 1, 2].map(|c| (offset[c] - origin[c]) / unit);
+        starts.push(Start { face: g, point: (a, b), place });
+    }
+    Ok(starts)
+}
+
 /// Level `level`'s pieces round its lattice point (face, I, J of M across: [`lattice_point`]) out to radius cells
 /// (infinite: the whole level), in a world of so many levels, k x k a level; posts if `posts`, beams if `beams`, laid
 /// out for the solids. A level kept whole ([`is_whole`]) is given its whole lattice ([`Mesh::whole`], made once) and its
 /// points are picked from it, as the add-on's are, every island and every point within reach in a straight line;
-/// another's are found by walking the faces from the point.
+/// another's are found by walking the faces from the point, and with a search ([`starts`]) from the point's nearest
+/// on every other part.
 #[allow(clippy::too_many_arguments)]
 pub fn build(
     mesh: &Mesh,
     chart: &Chart,
+    search: Option<&Search>,
     world: &World,
     levels: i64,
     k: i64,
@@ -110,7 +147,12 @@ pub fn build(
     beams: bool,
     whole: Option<&Whole>,
 ) -> Result<Pieces, Stop> {
-    laid(mesh, chart, world, levels, k, level, center, radius, solids, posts, beams, whole).map(|(pieces, _)| pieces)
+    let starts = match (search, whole) {
+        (Some(search), None) => self::starts(mesh, chart, search, world, levels, k, level, center, radius)?,
+        _ => Vec::new(),
+    };
+    laid(mesh, chart, world, levels, k, level, center, radius, solids, posts, beams, whole, false, &starts)
+        .map(|(pieces, _)| pieces)
 }
 
 /// The lattice a level's pieces were laid out on ([`build`]): its points (their keys: Near::key()), its inner points'
@@ -137,7 +179,7 @@ impl Laid {
     }
 }
 
-/// [`build`], with the lattice it laid the pieces out on
+/// [`build`], with the lattice it laid the pieces out on; its other parts walked from starts, unless it's kept whole
 #[allow(clippy::too_many_arguments)]
 pub fn laid(
     mesh: &Mesh,
@@ -152,13 +194,15 @@ pub fn laid(
     posts: bool,
     beams: bool,
     whole: Option<&Whole>,
+    other: bool,
+    starts: &[Start],
 ) -> Result<(Pieces, Laid), Stop> {
     let (f, i, j, m) = center;
     let key = mesh.key(*f, i, j, m);
     let reach = if radius.is_finite() { radius } else { WHOLE_RADIUS };
     let near = match whole {
         Some(whole) => whole.near(mesh, chart, m, &key, reach)?,
-        None => mesh.near(chart, m, &key, reach)?,
+        None => mesh.near_from(chart, m, &key, reach, other, starts)?,
     };
     let inner: Vec<usize> = near.inner.iter().enumerate().filter(|(_, inside)| **inside).map(|(r, _)| r).collect();
     let edges: Vec<[usize; 2]> = near.edges.iter().map(|e| [e[0].max(0) as usize, e[1].max(0) as usize]).collect();

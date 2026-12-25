@@ -105,6 +105,7 @@ fn mesh_pieces_match_the_add_on() {
             let p = mesh_pieces::build(
                 &mesh,
                 &chart,
+                None,
                 &world,
                 levels,
                 k,

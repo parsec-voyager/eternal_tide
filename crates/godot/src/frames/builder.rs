@@ -144,6 +144,7 @@ impl LevelJob {
                     mesh_pieces::build(
                         &map.mesh,
                         &chart,
+                        Some(&map.search),
                         world,
                         self.levels,
                         map.k,

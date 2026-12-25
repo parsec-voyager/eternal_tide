@@ -144,6 +144,7 @@ fn a_corner_of_three_faces_has_its_stretch_a_thousand_halvings_off() {
         let here = Here {
             mesh: &map.mesh,
             chart: &chart,
+            search: None,
             world: &world,
             levels,
             k: 2,
