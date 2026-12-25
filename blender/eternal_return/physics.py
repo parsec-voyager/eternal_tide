@@ -232,9 +232,9 @@ def reset(drone_obj):
 def stop():
     """End a flight. The mesh stays as the flight left it, for the next one."""
     global state, frame, recording
-    if recording is not None:
-        recording.finish()
-    state = frame = recording = None
+    ended, state, frame, recording = recording, None, None, None
+    if ended is not None:
+        ended.finish()
 
 
 def stick_settings(scene):

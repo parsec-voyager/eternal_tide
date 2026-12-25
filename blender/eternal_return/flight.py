@@ -1,13 +1,14 @@
-"""Flying the drone: everything the Fly operator (operators.ER_OT_Fly) does each tick and at the start and end of a
-flight, as the FlightFeatures mixin the operator is made from, and the flight's state, as module globals (the Drone, its
-camera, the selected object, the controls as the last tick read them). The core flies the drone, a frame at a time
-(fly_frame(), core_flight.py); what's here is the add-on's own part of a flight: the selection, the maps' loops and
-recenters, Keep Drone at Origin, Record Camera and the HUD. The operator itself only runs the modal timer, reads the
-controller and plays the sound; the flight harness (tools/flight_sim.py) runs these methods without it."""
+"""Flying the drone: everything the Fly operator (operators.ER_OT_Fly) does each tick, and to get the drone and the maps
+ready for a flight, as the FlightFeatures mixin the operator is made from, and what it flies with, as module globals
+(the Drone, its camera, the selected object, the controls as the last tick read them). The core flies the drone, a frame
+at a time (fly_frame(), core_flight.py); what's here is the add-on's own part of a flight: the selection, the maps'
+loops and recenters, Keep Drone at Origin, Record Camera and the HUD. The flight itself, from Fly to landing, is
+airborne.Flight's. The operator only reads the controller and plays the sound; the flight harness (tools/flight_sim.py)
+runs these methods without it."""
+import functools
+
 import bpy
-import sdl2
 from . import scaling_settings
-from . import background
 from . import core_flight
 from . import endless
 from . import fractal
@@ -87,8 +88,6 @@ SCALING_CONFIG_DEGREES = {"wrap_rotation", "auto_scale_rotation", "tidal_lock_ro
 SCALING_CONFIG_NULLABLE = {"wrap_pivot": "wrap_custom_pivot"}
 
 dict_controls = {}
-record_start_frame = 0
-record_end_frame = 250
 
 drone_obj = None
 drone_camera = None
@@ -204,7 +203,11 @@ def mesh_crossing(obj, start_location, end_location):
     # The ray cast finds the face, in the object's local space. Its float32 start and end can be millimeters off
     # far from the object's origin, so the ray reaches a little past the move at both ends.
     matrix = np.array(obj.matrix_world, dtype=np.float64)
-    to_local = np.linalg.inv(matrix)
+    try:
+        to_local = np.linalg.inv(matrix)
+    except np.linalg.LinAlgError:
+        # Scaled to 0 on an axis: no face has an outside to come from
+        return None
     local_start = (to_local @ np.append(start_location, 1.0))[:3]
     local_flight = (to_local @ np.append(end_location, 1.0))[:3] - local_start
     local_length = np.linalg.norm(local_flight)
@@ -254,6 +257,22 @@ def make_room(scene):
         scene.frame_preview_end = after
 
 
+def ends_the_flight(handler):
+    """handler, one of the flight's (FLIGHT_HANDLERS), its error kept for the flight's next tick to raise, which lands
+    the drone and says so. Blender only prints a handler's error, and calls it again at the next frame: until 25
+    December 2026 the drone stood still without a word, the flight still on."""
+    @functools.wraps(handler)
+    def kept(scene):
+        flown = core_flight.current
+        if flown is not None and flown.failed is None:
+            try:
+                handler(scene)
+            except Exception as error:
+                flown.failed = error
+    return kept
+
+
+@ends_the_flight
 def fly_frame(scene):
     """Fly the core's drone (core_flight.current) into the new frame, before it's evaluated: the time since the last
     frame, by the controller's raw axes as the last tick read them, the selection measured as the add-on measures it,
@@ -302,6 +321,7 @@ def fly_frame(scene):
     flown.features.scale_lens_clip_objects()
 
 
+@ends_the_flight
 def stay_beside(scene):
     """After every evaluation of the scene in flight, a frame's or one a hand's move of an object asked for: a drone the
     selected object moved over is drawn on the side of it that it was on (core_flight.CoreDrone.stay_beside()). Blender
@@ -312,7 +332,7 @@ def stay_beside(scene):
         flown.stay_beside(drone_obj, core_flight.Surroundings(flown.features, selected, anchored_map(selected)))
 
 
-# What a flight has Blender call, by the handler list it's in (start_flight() to end_flight())
+# What a flight has Blender call, by the handler list it's in (airborne.Flight)
 FLIGHT_HANDLERS = (("frame_change_pre", fly_frame), ("frame_change_post", stay_beside),
                    ("depsgraph_update_post", stay_beside))
 
@@ -341,10 +361,9 @@ def move_drone(move):
     rig_moved(1.0, move)
 
 
-def start_physics(context, report=None):
-    """Get the drone's physics ready for a flight, at its start (execute(), and the flight harness): the drone goes on
-    from where the last flight or replay left it (physics.py), recorded from there with Record on. Returns False, after
-    reporting it, when the core isn't installed for this platform, or is too old to fly by."""
+def can_fly(report=None):
+    """Whether there's a core to fly by: False, after reporting it, when it isn't installed for this platform, or is
+    too old"""
     why = None
     if not physics.available():
         why = "Eternal Tide core not installed for this platform: can't fly"
@@ -354,6 +373,15 @@ def start_physics(context, report=None):
         if report is not None:
             report({'ERROR'}, why)
         return False
+    return True
+
+
+def start_physics(context, report=None):
+    """Get the drone's physics ready for a flight, at its start (prepare_flight(), and the flight harness): the drone
+    goes on from where the last flight or replay left it (physics.py), recorded from there with Record on. Returns
+    False if it can't (can_fly())."""
+    if not can_fly(report):
+        return False
     scene = context.scene
     physics.take_over(drone_obj, scene, context.evaluated_depsgraph_get(), scene.flight_options.record)
     make_room(scene)
@@ -362,7 +390,6 @@ def start_physics(context, report=None):
 
 class FlightFeatures:
     """What the Fly operator does while flying, as methods of the operator (operators.ER_OT_Fly)"""
-    _gamepad = None
     _click_bool = True
     _max_scale = scaling_settings.DEFAULT_MAX_SCALE
     _world_bvh = None
@@ -394,6 +421,8 @@ class FlightFeatures:
         self.keep_scale_limits(scene.control_settings)
 
         flown = core_flight.current
+        if flown.failed is not None:
+            raise flown.failed
         if flown.frame_time is None:
             self.start_clock(scene)
         flown.ride(drone_obj)
@@ -560,7 +589,7 @@ class FlightFeatures:
 
     def drone_ui(self, context, controller_axes):
         """Read the sticks' positions for the HUD's gimbals (hud.py), drawn with the next redraw"""
-        hud.set_axes(gamepad.read_gimbal_inputs(controller_axes, self._gamepad))
+        hud.set_axes(gamepad.read_gimbal_inputs(controller_axes, self._flight.gamepad))
 
     def click(self, context):
         if dict_controls["click"] > 0.0:
@@ -1236,17 +1265,18 @@ class FlightFeatures:
                 record_obj.data.keyframe_insert(data_path="clip_start", frame=current_frame)
                 record_obj.data.keyframe_insert(data_path="clip_end", frame=current_frame)
 
-    def prepare_flight(self, context):
-        """Everything to do before a flight opens the controller: find the drone and its camera, get the physics ready
-        (start_physics()), the maps ready for where the drone starts, and the core's drone made there
-        (start_core_flight()). False, after reporting why, if it can't fly."""
+    def find_drone(self, context):
+        """Find the drone and its camera for a flight: False, after saying so, if the scene has none"""
         self.get_drone_objects(context)
         self.reset_objects()
-
-        # Report error if no drone object
         if drone_obj is None or drone_camera is None:
             self.report({'ERROR'}, "Click Add Drone first")
             return False
+        return True
+
+    def prepare_flight(self, context):
+        """Get the drone found (find_drone()) ready to fly: the physics (start_physics()), the maps for where it starts,
+        and the core's drone made there (start_core_flight()). False, after reporting why, if it can't fly."""
         world_origin.adopt_left_keys(context.scene)
 
         # The selection as a tick leaves it, for the core's first Scene and the first tick
@@ -1272,27 +1302,7 @@ class FlightFeatures:
         self._earths = [obj for obj in sphere.sphere_objects(context.scene) if sphere.meters_log2(obj) is not None]
 
         self.keep_scale_limits(context.scene.control_settings)
-        if not self.start_core_flight(context):
-            self.abandon_flight(context)
-            return False
-
-        # Store first frame
-        global record_start_frame
-        record_start_frame = bpy.context.scene.frame_current
-        return True
-
-    def abandon_flight(self, context):
-        """A flight prepare_flight() got ready for stops before it started: no controller"""
-        core_flight.stop()
-        physics.stop()
-
-    def start_flight(self, context, controller):
-        """The flight starts, with the controller open: the HUD's gimbals read a gamepad's sticks as SDL maps them, and
-        the drone flies on at every frame change (fly_frame())"""
-        self._gamepad = gamepad.open_gamepad(controller)
-        hud.gimbal_axes = gamepad.gimbal_axes(self._gamepad)
-        background.hold_heap(True)
-        set_flight_handlers(True)
+        return self.start_core_flight(context)
 
     def get_drone_objects(self, context):
         global drone_obj
@@ -1326,37 +1336,6 @@ class FlightFeatures:
         self._earths = ()
         self._host_readings = (None, {})
         core_flight.stop()
-
-    def end_flight(self, context):
-        """The flight ends, before the controller closes: the HUD's flight marks go, the drone stays where the flight
-        left it, and a recorded flight goes back to its first frame, ready to replay"""
-        # Nothing measures the horizon once flying stops, and the drone may be moved anywhere. The velocity marker would
-        # go on showing the flight's last velocity.
-        horizon.set_level()
-        horizon.set_pivot()
-        velocity.set_shown(False)
-
-        # Store end frame
-        global record_end_frame
-        record_end_frame = bpy.context.scene.frame_current
-
-        # The flight's frames end, and the drone stays where the flight left it, for the next flight to go on from
-        # (physics.py)
-        set_flight_handlers(False)
-        core_flight.stop()
-        physics.stop()
-        background.hold_heap(False)
-        for key in STICKS:
-            dict_controls[key] = 0.0
-
-        # A recorded flight goes back to its first frame, ready to replay
-        if context.scene.flight_options.record:
-            bpy.context.scene.frame_current = record_start_frame
-            physics.replay(context.scene)
-
-        if self._gamepad:
-            sdl2.SDL_GameControllerClose(self._gamepad)
-            self._gamepad = None
 
 
 def scale_about_camera(factors):

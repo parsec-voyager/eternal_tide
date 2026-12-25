@@ -2,6 +2,7 @@
 panels.py), the scene attributes the settings are kept under, and the add-on's own modules' handlers and draw handlers."""
 import bpy
 
+from . import airborne
 from . import bridge
 from . import controls
 from . import design
@@ -51,7 +52,7 @@ def register():
     physics.register()
     hud.register()
     hud_render.register()
-    operators.register()
+    airborne.register()
 
     for name, group in SCENE_GROUPS.items():
         setattr(bpy.types.Scene, name, bpy.props.PointerProperty(type=group))
@@ -68,6 +69,8 @@ def register():
 
 
 def unregister():
+    # (first: a flight in the air lands)
+    airborne.unregister()
     for module in reversed(MODULES):
         module.unregister()
 
@@ -78,7 +81,6 @@ def unregister():
     for name in reversed(SCENE_GROUPS):
         delattr(bpy.types.Scene, name)
 
-    operators.unregister()
     hud_render.unregister()
     hud.unregister()
     physics.unregister()
