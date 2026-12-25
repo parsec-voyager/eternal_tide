@@ -149,7 +149,8 @@ Other map kinds: `sphere.rs` (`ErSphere`; `sphere/globe.rs`, `sphere/passes.rs`)
 tiles), `fractal.rs` (`ErFractal`), `mandelbrot.rs` (`ErMandelbrot`), `march.rs` (`ErMarch`, the solid
 fractals), `rooms.rs` (`ErRooms`: endless rooms; `rooms/look.rs`, its drawing, to move onto the tree engine's),
 `copies.rs` (`ErCopies`, maps made of copies of themselves; `copies/batch.rs`: what's drawn, picked on a thread of its
-own; `copies/mesh.rs`: a solid's levels of detail; `copies/cells.rs`: the pieces a ray is followed into), `solid.rs`
+own; `copies/view.rs`: what of that is outside the view and isn't drawn; `copies/mesh.rs`: a solid's levels of detail;
+`copies/cells.rs`: the pieces a ray is followed into), `solid.rs`
 (what the solid fractals and those have alike: selection, the height, a follower), `earth.rs` (`ErEarth`), `scene.rs`
 (`ErScene`: a Blender scene of objects).
 
@@ -200,8 +201,8 @@ what comes back is what changed of what's drawn, as the arrays Blender keeps. It
   `shape_sky.gdshader` (the Earth on another shape), `sky.gdshader`, `sphere*.gdshader*` (sphere maps),
   `march_*.gdshader*` (the solid fractals: a ray a pixel), `copies*.gdshader*` (trees: each solid's corners worked out
   from its 16 numbers; branches, disks, and what the eye may be inside of each have a material, and what's small beside
-  how far off it is, nearly all of a tree, two short ones, `copies_twig` and `copies_leaf`; `copies_cube`,
-  `copies_tetra` and `copies_cells`: the Cantor cubes and the Sierpinski tetrahedron, a few triangles to find a piece
-  and each pixel's ray followed on inside).
+  how far off it is, nearly all of a tree, three short ones, `copies_twig`, `copies_line` and `copies_leaf`;
+  `copies_cube`, `copies_tetra` and `copies_cells`: the Cantor cubes and the Sierpinski tetrahedron, a few triangles to
+  find a piece and each pixel's ray followed on inside).
 - `lines.gd`: Blender's outlines and cavity on the screen's picture, a compute shader on the camera's compositor.
 - `tests/`: about 190 test scripts; [testing.md](testing.md) says which to run when.

@@ -285,11 +285,10 @@ pub struct Frames {
     /// And its faces, for whether an eye is inside a piece (inside.rs)
     faces: Vec<inside::Faces>,
     /// Whether the host says where the eyes are every frame (look()): a write then waits for it. The ticks since it
-    /// last did, the view it gave then and when (for how fast it turns), and what the looks have done.
+    /// last did, how fast the view turns, and what the looks have done.
     looking: bool,
     unlooked: u32,
-    looked_at: Option<([[f32; 3]; 3], Instant)>,
-    turning: f64,
+    turning: view::Turning,
     pub view: ViewStats,
     bins: Bins,
     boundary: Option<i64>,
@@ -780,8 +779,7 @@ impl Frames {
             faces: map.refs.iter().map(inside::Faces::new).collect(),
             looking: false,
             unlooked: 0,
-            looked_at: None,
-            turning: 0.0,
+            turning: view::Turning::default(),
             view: ViewStats::default(),
             bins,
             boundary: None,
@@ -888,21 +886,7 @@ impl Frames {
         self.looking = true;
         self.unlooked = 0;
         let lens = view::lens(eyes);
-        // How fast the view turns (rad a second, the faster of the last two frames'): its margin grows with it
-        let mut margin = view::MARGIN;
-        if let Some(lens) = &lens {
-            let axes = lens.axes.map(|a| a.map(|x| x as f32));
-            let now = Instant::now();
-            let turning = match self.looked_at {
-                Some((last, at)) => view::turned(&axes, &last) as f64 / now.duration_since(at).as_secs_f64().max(1e-3),
-                None => f64::INFINITY,
-            };
-            margin += (view::LEAD * turning.max(self.turning)).min(view::LEAD_MOST);
-            self.turning = turning;
-            self.looked_at = Some((axes, now));
-        } else {
-            self.looked_at = None;
-        }
+        let margin = self.turning.margin(lens.as_ref());
         let mut looked = view::Looked::default();
         let mut trims = view::TRIMS;
         let mut checking = 0.0;
