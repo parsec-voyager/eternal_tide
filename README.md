@@ -38,8 +38,8 @@ add-on exports are flown.
 - **Maps and hosts:** the map files a host loads, and what a host gives the core and gets back
   ([spec/maps-and-hosts.md](spec/maps-and-hosts.md)).
 
-The endless-map engine is moving here too, a build at a time (`crates/engine`): what a map shows at the drone's
-scale (its floors and frames at every level), worked out as flat arrays for the host to draw. In it now:
+The endless-map engine is here too (`crates/engine`): what a map shows at the drone's scale (its floors and frames at
+every level), worked out as flat arrays for the host to draw. In it:
 - **Tiling:** convex polygons cut by half planes (`tiling::clip_half_planes`), and cut near the camera for depth
   precision (`tiling::split_near`, padded; `tiling::split_near_flat`, each polygon's corners in a row).
 - **Charts:** the shape a mesh's faces stand for, in floats and exactly (`chart::Bilinear`: flat and twisted faces).
@@ -83,8 +83,10 @@ scale (its floors and frames at every level), worked out as flat arrays for the 
   pixel (`march`: the Menger sponge, the Mandelbulb and the Mandelbox, a first trial), and shapes made of copies of
   themselves (`copies`: trees whose branches end in trees).
 
-The Blender add-on flies all of these by it, but the digit fractals, which it still works out in Python
-([TODO.md](TODO.md), "Blender on the Rust engine").
+In the game all of these fly. The Blender add-on flies the surface maps, the spheres and their planets, the Earth, the
+Mandelbrot floor and whole scenes by the same engine, and the digit fractals by Python of its own still
+([TODO.md](TODO.md), "Blender on the Rust engine"). The solid fractals and the shapes made of copies fly in the game
+alone; the add-on is where a tree is designed and exported.
 
 ## Layout
 
@@ -135,12 +137,14 @@ For someone else's computer (Windows, Linux or a Mac), a zip to unpack and play,
 tools/desktop_build.sh windows <out folder> plane_penrose_frames      (or linux, or mac)
 ```
 
-GitHub builds the extension for Windows and Linux after each merge and starts the game on each
-([.github/workflows/game.yml](.github/workflows/game.yml)); the script's head says how to use its extensions. The Mac's
-is built on a Mac. How to start and fly it, for whoever gets it: [docs/playing.txt](docs/playing.txt).
+GitHub builds the extension for Windows and Linux and starts the game on each
+([.github/workflows/game.yml](.github/workflows/game.yml)), for several finished pull requests together or, if they
+weren't tried so, after the merge; the script's head says how to use its extensions. The Mac's it builds too, on Linux
+(`tools/mac_builds.sh fetch` puts it in place). How to start and fly it, for whoever gets it:
+[docs/playing.txt](docs/playing.txt).
 
 For the Quest as Meta's store takes it, a release build checked against the store's rules for an upload
-([docs/quest-store.md](docs/quest-store.md)); GitHub makes and checks one after each merge too:
+([docs/quest-store.md](docs/quest-store.md)); GitHub makes and checks one whenever it builds the others:
 
 ```
 tools/quest_build.sh <out folder> plane_penrose_frames
@@ -165,8 +169,9 @@ artifacts, and a `v*` tag publishes them as a release. The Mac's wheel (macos-ar
 `tools/mac_wheel.sh`, which attaches it to that release.
 
 The game's own workflow ([game.yml](.github/workflows/game.yml)) builds the Godot extension for the Quest
-(android-arm64) after each merge, and in a pull request checks that the code and the tests compile for it, so a break
-that's Android's alone shows there before it does in the headset; the Quest app flown every day is built on the Mac.
+(android-arm64) with the other systems', and in a pull request checks that the code and the tests compile for it, so a
+break that's Android's alone shows there before it does in the headset; the Quest app flown every day is built on the
+Mac.
 
 ## License
 

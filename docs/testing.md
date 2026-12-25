@@ -283,15 +283,17 @@ PC, or one anywhere, shows before the merge and without a Mac.
 - A push flies them on Linux, and only those its change can break: a change to the endless rooms alone flies no tree,
   one to `main.gd` flies all (`tools/tests_for.py`, which has the rules; `python3 tools/tests_for.py origin/main` names
   them for the checkout you're in). Up to three machines share them, some 8 minutes. A draft's push flies none.
-- All of them, on Windows too, and the slow ones, fly on `main` after each merge and when they're started by hand: `gh
-  workflow run game.yml --ref <branch>`, or with `-f tests="ui_keys arch_pop"` only those named, on Linux and Windows.
+- All of them, on Windows too, and the slow ones, fly for a group (below), on `main` after a merge that no group has
+  tested, and when they're started by hand: `gh workflow run game.yml --ref <branch>`, or with `-f tests="ui_keys
+  arch_pop"` only those named, on Linux and Windows.
 - A new kind of map, or a part of the game split out of another: give it its line in `tools/tests_for.py`. Until then a
   change to it flies everything.
 - Before the merge everything is flown once, for a group of finished changes together ("Finished changes in groups",
   below).
 - What's made as it ships (the extension for Windows and for the Quest, the exported games, the Quest's app) is made
-  after the merge, by hand, and in a pull request that changes how it's made (`tools/what_to_run.py`). In every other
-  one the code and its tests are only compiled for Windows and the Quest ("the game's Rust code").
+  with those: for a group, after a merge without one, by hand, and in a pull request that changes how it's made
+  (`tools/what_to_run.py`). In every other one the code and its tests are only compiled for Windows and the Quest ("the
+  game's Rust code").
 - They have no graphics chip. The game is drawn by the processor (Vulkan by Mesa's lavapipe), 2 to 20 pictures a second:
   every shader is compiled and every picture is right, but nothing there is timed. (All but right: where two triangles
   meet, a picture drawn over the whole view has its diagonal, a block of 4 by 2 pixels whose first one is the other
