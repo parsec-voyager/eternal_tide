@@ -18,87 +18,102 @@ vec3 offset_at(int start, vec3 p) {
 	return vec3(dot(starts[start], at), dot(starts[start + 1], at), dot(starts[start + 2], at));
 }
 
-float step_from(vec3 p, float fine) {
+// How far a point's orbit got by offsets from the camera's: at that one's round i, off it by d, a view unit stretched so
+// much; what its rounds add to the point's color
+struct Went {
+	int i;
+	vec3 d;
+	float stretched;
+	float tone;
+};
+
+// A point's rounds by its offset, for as long as that's finer than a float of the point's own tells
+Went went_from(vec3 p, float fine) {
 	int start = start_of(p);
-	vec3 d = offset_at(start, p);
-	int i = int(starts[start + 3].x);
-	float stretched = starts[start + 3].y;
+	vec4 from = starts[start + 3];
+	Went went = Went(int(from.x), offset_at(start, p), from.y, from.z);
 	vec3 own = unit * p;
-	vec3 z;
-	float r;
-	float by;
-	float its;
-	while (true) {
-		z = orbit_at(i) + d;
-		r = length(z);
-		if (r > BAILOUT) {
-			return from_first && i == 0 ? (r - WITHIN) / unit : left(r) / stretched;
-		}
-		if (stretched * fine > TOLD) {
-			return 0.0;
-		}
-		if (i + 1 >= orbit_length) {
+	while (went.i + 1 < orbit_length && went.stretched * fine <= PLAIN) {
+		if (!GROWS && length(orbit_at(went.i) + went.d) > BAILOUT) {
 			break;
 		}
-		round_from(i, d, own, by, its);
-		stretched = stretched * by + GROWN * unit;
-		i++;
+		float by;
+		float its;
+		round_from(went.i, went.d, own, by, its);
+		went.stretched = went.stretched * by + GROWN * unit;
+		went.tone += its;
+		went.i++;
 	}
-	vec3 c = at_camera + own;
-	for (int after = 0; after < MOST_AFTER; after++) {
-		round_plain(z, c, by, its);
-		stretched = stretched * by + GROWN * unit;
-		r = length(z);
-		if (r > BAILOUT) {
-			return left(r) / stretched;
+	return went;
+}
+
+// The rest of them on its own, and how far the fractal is by where it ends: as soon as it's out of the cube that orbits
+// which never leave stay in, if these steps have one (steps::Cube), or once it's far out
+float step_on(Went went, vec3 p, float fine, bool soon) {
+	vec3 z = orbit_at(went.i) + went.d;
+	vec3 c = at_camera + unit * p;
+	vec3 middle = SHARE * c;
+	float stretched = went.stretched;
+	soon = soon && CUBED;
+	for (int i = went.i; i < orbit_length + MOST_AFTER; i++) {
+		if (soon) {
+			vec3 off = abs(z - middle);
+			float past = max(off.x, max(off.y, off.z)) - HALF;
+			if (past > CLEAR) {
+				return CAREFUL * past / stretched;
+			}
+		} else if (dot(z, z) > BAILOUT * BAILOUT) {
+			float r = length(z);
+			return !GROWS && from_first && i == 0 ? (r - WITHIN) / unit : left(r) / stretched;
 		}
 		if (stretched * fine > TOLD) {
-			return 0.0;
+			break;
 		}
+		float by;
+		float its;
+		round_plain(z, c, by, its);
+		stretched = stretched * by + GROWN * unit;
 	}
 	return 0.0;
+}
+
+float step_from(vec3 p, float fine) {
+	return step_on(went_from(p, fine), p, fine, true);
 }
 
 // Which way the surface faces is told by how the distance changes over this many pixels about the point: over 14,000 pixels
 // of 5 views' (2026-12-22) the light on one was off by 0.093 from the mean of 25 rays through it, and by 0.17 told by the
 // orbit's own derivative, which is one point's of a pixel full of knobs, and shook 3.7 times as much as the view moved
 const float ABOUT = 2.0;
-// How many times as far as it's clear a ray steps, and the share of a pixel it takes for one
+// How many times as far as it's clear a ray steps
 const float RELAX = 1.5;
-const float NEARER = 1.0;
+
+// (by orbits followed far out: the cube's flat sides would show as flat light)
+float step_to(vec3 p, float fine) {
+	return step_on(went_from(p, fine), p, fine, false);
+}
 
 vec3 surface(vec3 p, float pixel, out vec3 normal) {
 	vec2 e = vec2(1.0, -1.0);
 	float h = 0.577 * ABOUT * pixel;
 	float fine = ABOUT * pixel;
-	normal = e.xyy * step_from(p + h * e.xyy, fine) + e.yyx * step_from(p + h * e.yyx, fine)
-			+ e.yxy * step_from(p + h * e.yxy, fine) + e.xxx * step_from(p + h * e.xxx, fine);
+	normal = e.xyy * step_to(p + h * e.xyy, fine) + e.yyx * step_to(p + h * e.yyx, fine)
+			+ e.yxy * step_to(p + h * e.yxy, fine) + e.xxx * step_to(p + h * e.xxx, fine);
 	float size = length(normal);
 	normal = size > 0.0 ? normal / size : -normalize(p);
 	// The color its orbit adds up to, a round's fading out as a pixel comes to cover a share of what it tells apart
-	int start = start_of(p);
-	vec3 d = offset_at(start, p);
-	int i = int(starts[start + 3].x);
-	float stretched = starts[start + 3].y;
-	float tone = starts[start + 3].z;
-	vec3 own = unit * p;
-	vec3 z = orbit_at(i) + d;
-	bool plain = false;
-	for (int round_ = 0; round_ < MOST_ROUNDS; round_++) {
+	Went went = went_from(p, pixel);
+	float tone = went.tone;
+	vec3 z = orbit_at(went.i) + went.d;
+	float stretched = went.stretched;
+	for (int i = went.i; i < orbit_length + MOST_AFTER; i++) {
 		float seen = 1.0 - smoothstep(0.1, 1.0, stretched * pixel);
-		if (length(z) > BAILOUT || seen <= 0.0) {
+		if (dot(z, z) > BAILOUT * BAILOUT || seen <= 0.0) {
 			break;
 		}
 		float by;
 		float its;
-		if (!plain && i + 1 < orbit_length) {
-			round_from(i, d, own, by, its);
-			i++;
-			z = orbit_at(i) + d;
-		} else {
-			plain = true;
-			round_plain(z, at_camera + own, by, its);
-		}
+		round_plain(z, at_camera + unit * p, by, its);
 		tone += seen * its;
 		stretched = stretched * by + GROWN * unit;
 	}

@@ -240,7 +240,9 @@ PC, or one anywhere, shows before the merge and without a Mac.
   after the merge, by hand, and in a pull request that changes how it's made (`tools/what_to_run.py`). In every other
   one the code and its tests are only compiled for Windows and the Quest ("the game's Rust code").
 - They have no graphics chip. The game is drawn by the processor (Vulkan by Mesa's lavapipe), 2 to 20 pictures a second:
-  every shader is compiled and every picture is right, but nothing there is timed.
+  every shader is compiled and every picture is right, but nothing there is timed. (All but right: where two triangles
+  meet, a picture drawn over the whole view has its diagonal, a block of 4 by 2 pixels whose first one is the other
+  triangle's can lose a color of the sun's light, red specks a pixel or three big. lavapipe's fault, not the shader's.)
 - `@pc=headless` flies a test without drawing at all, at 72 frames a second, for one that looks at no picture: it's
   steady and quick there. `@pc=beside` the same, four at once.
 - `@pc=slow` are the slow ones, the floor's and the frames' pictures above all: Linux machines of their own fly them
