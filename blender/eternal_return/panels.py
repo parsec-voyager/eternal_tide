@@ -1,12 +1,13 @@
 """The side panel (the 3D view's N sidebar, Eternal Tide tab): Add Drone and the Fly toggle, then the HUD and
-Drone subpanels (ui_features.py), Maps (Tile Selected Object, tile_object.py), Design (the open map's settings,
-design.py), Agents (the live bridge, bridge.py), Controls, Record and Extras."""
+Drone subpanels (ui_features.py), Maps (Tile Selected Object and Remove Map, tile_object.py), Design (the open map's
+settings, design.py), Agents (the live bridge, bridge.py), Controls, Record and Extras."""
 import bpy
 
 from . import bridge
 from . import controls
 from . import design
 from . import flight
+from . import map_objects
 from . import sound
 from . import tile_object
 from . import ui_features
@@ -235,14 +236,15 @@ class ER_PT_UI_Extras(SubPanel, bpy.types.Panel):
 
 
 class ER_PT_UI_Maps(SubPanel, bpy.types.Panel):
-    """Maps Subpanel: the selected object made an endless map (tile_object.py)"""
+    """Maps Subpanel: the selected object made an endless map, and a map taken away again (tile_object.py)"""
     bl_label = "Maps"
     bl_idname = "ER_PT_UI_Maps"
 
     def draw(self, context):
         layout = self.layout
         layout.operator(tile_object.ER_OT_TileObject.bl_idname, icon='MOD_REMESH')
-        if not tile_object.tileable(context.active_object):
+        layout.operator(tile_object.ER_OT_RemoveMap.bl_idname, icon='TRASH')
+        if not tile_object.tileable(context.active_object) and map_objects.map_of(context.active_object) is None:
             layout.label(text="Select an object to tile")
 
 

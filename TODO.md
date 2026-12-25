@@ -1885,8 +1885,8 @@ Last checked: 22 December.
 - The sponge and the bulb stay on their own code: as lists they look the same and go as deep, but cost about 2 to 3 times
   the frame (`march.rs`). An equation typed in could come later, on the same arithmetic (docs/research.md).
 - To do if it goes on: the picture's edges smoothed (each pixel is one ray, so they crawl); its depth written, for
-  anything drawn among it; a gap of the bulb's too thin for the drone told from a wall (five minutes into a dive, 1e-74,
-  among sheets thinner than itself, it stood still).
+  anything drawn among it. In some places deep down the bulb is told over 100 times nearer than what's seen of it (the
+  estimate's own waves, 25 December), so auto scale makes the drone small there and it's slow to get on.
 
 ### [~] A hyperbolic map, as a separate place to fly: endless rooms in curved space
 

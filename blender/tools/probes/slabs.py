@@ -38,7 +38,7 @@ def frame(t, number, m, scene):
     surface = importlib.import_module(package + ".surface")
     ss = importlib.import_module(package + ".surface_substitution")
     obj = next(iter(surface.surface_objects(scene)), None)
-    drawn = ss._drawn.get(obj.name) if obj is not None else None
+    drawn = ss._drawn.get(obj.session_uid) if obj is not None else None
     if drawn is None:
         return
     levels = {level_obj.name: d for d, (level_obj, _shown) in drawn.levels.items() if level_obj is not None}

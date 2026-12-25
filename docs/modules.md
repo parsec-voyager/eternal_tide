@@ -167,9 +167,9 @@ Its own README, AGENTS.md and docs say what's where; each module's opening comme
 
 `eternal_return_core._native`: `lib.rs`, with `py_flight.rs` (physics and rates), `py_features.rs`, `py_drone.rs` (the
 shared flight), `py_map.rs` (a surface map flown, `SurfaceMap`, and a sphere map's 3D frames, `SphereFrames`:
-`crates/surface`'s), `py_copies.rs` (a solid fractal made of copies of itself, `CopiesMap`), `py_mandelbrot.rs` (a
-Mandelbrot floor's place and reference orbit), `py_sphere.rs` (sphere maps' worlds, floors and planets), `py_earth.rs`
-(their 3D tiles) and `py_convert.rs`. The add-on hands over what a map is made of and, each tick, where the drone is;
+`crates/surface`'s), `py_copies.rs` (a solid fractal made of copies of itself, `CopiesMap`, and why the game wouldn't
+open such a map, `copies_problem`), `py_mandelbrot.rs` (a Mandelbrot floor's place and reference orbit), `py_sphere.rs`
+(sphere maps' worlds, floors and planets), `py_earth.rs` (their 3D tiles) and `py_convert.rs`. The add-on hands over what a map is made of and, each tick, where the drone is;
 what comes back is what changed of what's drawn, as the arrays Blender keeps. It has none of the math of its own.
 
 ## godot/ (the game's scripts)
@@ -188,6 +188,8 @@ what comes back is what changed of what's drawn, as the arrays Blender keeps. It
 - `menu.gd`: the start menu and the pause menu, over a live world; `worlds.json` and `worlds/` name and picture the
   worlds it lists. `lesson.gd`: the first lesson, through three of the knot's gates
   (`ErSurfaceMap.gates()`, `frames/gates.rs`).
+- `notice.gd`: what keeps the game from flying, said over the view: a map that can't be opened, a radio or gamepad that
+  isn't connected.
 - `sound.gd`: the wind and the Drone Sound (the panel's Sound tab), there only while one is on; `sounds/`: their loops,
   the wind made by `tools/make_wind.py`, the drone's by the add-on's `tools/make_sounds.py`.
 - `resolution.gd`: the view's resolution on a screen, lowered while the graphics card can't keep up (the panel's Auto

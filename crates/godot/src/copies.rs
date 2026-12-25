@@ -151,7 +151,7 @@ impl INode3D for ErCopies {
 
     fn ready(&mut self) {
         if let Err(error) = self.load() {
-            godot_error!("ErCopies: {error}");
+            drone::refused(&mut self.base_mut(), "ErCopies", &error);
         }
     }
 

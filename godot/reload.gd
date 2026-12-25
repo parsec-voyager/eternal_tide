@@ -36,6 +36,9 @@ var ticks := 0
 var changes := 0
 ## How many times a map has been loaded again in place (a test's)
 var reloads := 0
+## Why the file as it is now can't be flown, while the map flown is the one from before it changed ("": it is as the file
+## has it): said over the view (notice.gd)
+var problem := ""
 
 
 func _ready() -> void:
@@ -58,6 +61,7 @@ func drop() -> void:
 		ClassDB.class_call_static("ErSurfaceMap", "read_ahead", "")
 	seen = ""
 	steady = 0.0
+	problem = ""
 
 
 func _process(delta: float) -> void:
@@ -101,6 +105,7 @@ func begin(now: String) -> void:
 	if not coming.loaded():
 		keep("its file can't be read")
 		return
+	problem = ""
 	changes = main.ui.changes
 	main.ui.dress(coming)
 	main.fit_map(coming)
@@ -109,7 +114,9 @@ func begin(now: String) -> void:
 ## The map flown kept, the changed file left alone till it changes again
 func keep(why: String) -> void:
 	print("RELOAD %s: kept as it was: %s" % [main.map_path.get_file(), why])
+	var said: String = coming.problem()
 	drop()
+	problem = said if said != "" else why
 
 
 ## A frame of the new node's on its way: the flight followed, and taken over once all it wants is in

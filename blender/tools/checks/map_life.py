@@ -1,0 +1,518 @@
+"""The life of a map made by Tile Selected Object: made, renamed, appended, duplicated, saved, undone, deleted, removed.
+Is it one whole map at each step, and is nothing of it left after? 20 s, no window:
+
+    Blender -b --python-exit-code 1 --python tools/checks/map_life.py [-- <a case's function>]
+
+(the add-on installed by tools/install_test.sh <profile>, Blender run with BLENDER_USER_RESOURCES=<profile>). Each case
+starts from Blender's startup scene with a drone.
+- One whole map (whole()): one floor, frames and levels drawn, all named for it, their drivers running.
+- Nothing left (file()): the objects, meshes, collections and texts, what's hidden, and the selection as before.
+Until 25 December 2026 a renamed or appended map had its old picture beside it for good, a deleted one left its frames
+standing, unselectable, and a tiling that failed late left the object hidden and half a map.
+Prints a MAP LIFE line a case, then MAP LIFE PASS; an assertion fails otherwise."""
+import contextlib
+import os
+import sys
+import tempfile
+
+import bpy
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import hand_flown  # noqa: E402
+from hand_flown import module  # noqa: E402
+
+map_objects, parts, surface, tile_object = (module(name) for name in
+                                            ("map_objects", "parts", "surface", "tile_object"))
+FOLDER = tempfile.TemporaryDirectory()
+# (all that's to be drawn is, however slow the machine)
+parts.settle.__defaults__ = (60.0, None, False)
+
+
+def new_file():
+    """Blender's startup scene (its Cube selected) with a drone"""
+    bpy.ops.wm.read_homefile(use_factory_startup=True)
+    bpy.ops.er.add_to_scene()
+    bpy.data.objects["Drone"].location = (0.0, -10.0, 0.0)
+    cube = select(bpy.data.objects["Cube"])
+    bpy.ops.ed.undo_push(message="a new file")
+    return cube
+
+
+def select(*objects):
+    for obj in bpy.context.view_layer.objects:
+        obj.select_set(obj in objects)
+    bpy.context.view_layer.objects.active = objects[0]
+    bpy.context.view_layer.update()
+    return objects[0]
+
+
+def tile(obj=None, **settings):
+    """The selected object, or obj, tiled by the button: its map"""
+    if obj is not None:
+        select(obj)
+    assert bpy.ops.er.tile_object('EXEC_DEFAULT', True, **{"tiles": 100, **settings}) == {'FINISHED'}
+    return bpy.context.object
+
+
+def settle(obj):
+    """obj as a flight's start leaves it"""
+    eye = bpy.data.objects["Drone_Camera"].matrix_world.translation
+    surface.settle(obj, eye)
+    parts.settle(obj, eye)
+    bpy.context.view_layer.update()
+
+
+def drawn():
+    """What of any map is drawn, seen or not"""
+    return [obj for obj in bpy.data.objects if map_objects.is_drawn(obj) and obj.users_collection
+            and len(obj.data.vertices)]
+
+
+def whole(obj, maps=1, collections=1):
+    """Whether obj is one whole map, and the file has so many, and so many collections of the user's"""
+    mine = {kind: [child for child in obj.children if kind in child] for kind in map_objects.KINDS}
+    assert len(mine[map_objects.FLOOR]) == 1, f"{obj.name} has {len(mine[map_objects.FLOOR])} floors"
+    seen = {kind: [child for child in found if len(child.data.vertices)] for kind, found in mine.items()}
+    for kind in (map_objects.FLOOR, map_objects.DESIGN, map_objects.FRAMES):
+        assert seen[kind], f"{obj.name}: nothing drawn of {kind}"
+    count = parts.setting(obj[parts.PROPERTY], "count")
+    assert len(mine[map_objects.FRAMES]) == count, f"{obj.name}: {len(mine[map_objects.FRAMES])} frames, not {count}"
+    surface.flown_of(obj)
+    for kind, found in mine.items():
+        for child in found:
+            assert child[kind] == obj.name and child.name.startswith(obj.name), \
+                f"{child.name} is named for {child[kind]}, not {obj.name}"
+            assert child["scaling_target"] == obj, child.name
+            curves = child.animation_data.drivers if child.animation_data else ()
+            assert all(curve.driver.is_valid for curve in curves), f"{child.name}'s drivers are off"
+    pieces = {parts.pieces_instanced(child) for child in mine[map_objects.FRAMES]}
+    assert len(pieces) == 1 and None not in pieces, f"{obj.name}'s frames instance {pieces}"
+    groups = {child.modifiers[parts.MODIFIER].node_group for child in mine[map_objects.FRAMES]}
+    assert groups == {parts.node_group()}, f"{obj.name}'s frames are instanced by {groups}"
+    assert len(bpy.data.collections) == collections + maps, [c.name for c in bpy.data.collections]
+    found = {child.parent for child in drawn()}
+    assert len(found) == maps and obj in found, f"drawn: {found}"
+
+
+def file():
+    """The file, as far as a map changes it"""
+    layer = bpy.context.view_layer
+    return {"objects": {obj.name: (obj.hide_render, obj.hide_viewport, obj.name in layer.objects and obj.hide_get(),
+                                   tuple(sorted(c.name for c in obj.users_collection)),
+                                   tuple(round(x, 5) for x in obj.matrix_world.translation))
+                        for obj in bpy.data.objects},
+            "meshes": {mesh.name for mesh in bpy.data.meshes if mesh.users},
+            "collections": {collection.name for collection in bpy.data.collections},
+            "texts": {text.name for text in bpy.data.texts} - {"default_config"},
+            "selected": ({obj.name for obj in bpy.context.selected_objects},
+                         layer.objects.active.name if layer.objects.active else None)}
+
+
+def same(before, but=()):
+    after = file()
+    for what in before:
+        if what not in but:
+            assert after[what] == before[what], f"{what}: {before[what]}\n  now {after[what]}"
+
+
+def said(case):
+    print(f"MAP LIFE {case}: as it should be")
+
+
+def refused(**settings):
+    """What Tile Selected Object says when it fails"""
+    try:
+        bpy.ops.er.tile_object('EXEC_DEFAULT', True, tiles=100, **settings)
+    except RuntimeError as error:
+        return str(error)
+    raise AssertionError(f"{settings}: tiled")
+
+
+@contextlib.contextmanager
+def failing(owner, name, error):
+    """owner's name raising error once it has done its work"""
+    works = getattr(owner, name)
+
+    def fails(*values, **named):
+        works(*values, **named)
+        raise error
+
+    setattr(owner, name, fails)
+    try:
+        yield
+    finally:
+        setattr(owner, name, works)
+
+
+def saved_and_opened(name="map.blend"):
+    path = os.path.join(FOLDER.name, name)
+    bpy.ops.wm.save_as_mainfile(filepath=path)
+    bpy.ops.wm.open_mainfile(filepath=path)
+    return path
+
+
+def undone(steps=1):
+    for _ in range(steps):
+        assert bpy.ops.ed.undo() == {'FINISHED'}
+    bpy.context.view_layer.update()
+
+
+def made_and_removed():
+    new_file()
+    before = file()
+    obj = tile()
+    whole(obj)
+    assert bpy.data.objects["Cube"].hide_get() and bpy.data.objects["Cube"].hide_render
+    # (picked by its floor, as a click in the view does)
+    select(next(child for child in obj.children if map_objects.FLOOR in child))
+    assert bpy.ops.er.remove_map('EXEC_DEFAULT', True) == {'FINISHED'}
+    same(before)
+    undone()
+    settle(bpy.data.objects["Cube Map"])
+    whole(bpy.data.objects["Cube Map"])
+    said("tiled, removed, and the removal undone")
+
+
+def fails_halfway():
+    for owner, name, error in ((surface, "settle", RuntimeError("made to fail by the check")),
+                               (parts, "settle", ValueError("made to fail by the check")),
+                               (tile_object, "show_map", RuntimeError("made to fail by the check"))):
+        new_file()
+        before = file()
+        with failing(owner, name, error):
+            assert "made to fail" in refused()
+        same(before)
+    # (the engine, before anything is in the scene)
+    new_file()
+    before = file()
+    with failing(surface, "flown_of", ValueError("made to fail by the check")):
+        assert "made to fail" in refused()
+        assert "made to fail" in refused(factor=3), "made flat, it's refused too"
+    same(before)
+    whole(tile())
+    said("a tiling that fails late")
+
+
+def open_edges():
+    """Smooth surfaces that the engine can't split so: flat faces in their place"""
+    for shape in ("plane", "monkey"):
+        for settings in ({"floor": "penrose"}, {"factor": 3}, {"factor": 5}):
+            if shape == "monkey" and settings.get("factor") == 5:
+                continue
+            new_file()
+            bpy.data.objects["Drone"].location = (0.0, -1.0, 3.0)
+            if shape == "plane":
+                bpy.ops.mesh.primitive_plane_add(size=4)
+            else:
+                bpy.ops.mesh.primitive_monkey_add(size=4)
+            obj = tile(layout_kind='FACES' if shape == "monkey" else 'QUADS', tiles=900, **settings)
+            assert obj[surface.PROPERTY]["chart"] == "bilinear", f"{shape}, {settings}: smooth"
+            settle(obj)
+            whole(obj)
+            hand_flown.fly(10)
+            hand_flown.land()
+    said("open edges with a Penrose floor or Split 3")
+
+
+def collections():
+    """An object in two collections, the first of them one where a map would be hidden, or couldn't be selected"""
+    for case in ("excluded", "hidden", "another scene's", "a hidden one's child"):
+        cube = new_file()
+        first = bpy.data.collections.new("A first")
+        above = bpy.context.scene.collection
+        if case == "another scene's":
+            above = bpy.data.scenes.new("Other").collection
+        elif case == "a hidden one's child":
+            above = bpy.data.collections.new("Above")
+            bpy.context.scene.collection.children.link(above)
+        above.children.link(first)
+        first.objects.link(cube)
+        assert cube.users_collection[0] == first, "it isn't the first"
+        layer = bpy.context.view_layer.layer_collection
+        if case == "excluded":
+            layer.children[first.name].exclude = True
+        elif case == "hidden":
+            layer.children[first.name].hide_viewport = True
+        elif case == "a hidden one's child":
+            above.hide_viewport = True
+        select(cube)
+        obj = tile()
+        assert [c.name for c in obj.users_collection] == ["Collection"], f"{case}: in {obj.users_collection}"
+        assert obj.visible_get() and obj.select_get(), case
+    said("an object in a collection out of sight")
+
+    cube = new_file()
+    path = os.path.join(FOLDER.name, "library.blend")
+    bpy.data.libraries.write(path, set(cube.users_collection))
+    new_file()
+    with bpy.data.libraries.load(path, link=True) as (_there, here):
+        here.collections = ["Collection"]
+    bpy.context.scene.collection.children.link(here.collections[0])
+    linked = here.collections[0].objects["Cube"]
+    obj = tile(linked)
+    # (what's set on a linked object isn't saved: it renders, and the button says so)
+    assert linked.library is not None and linked.hide_get() and not linked.hide_render
+    assert obj.users_collection[0] == bpy.context.scene.collection
+    assert bpy.ops.er.remove_map('EXEC_DEFAULT', True) == {'FINISHED'} and not linked.hide_get()
+    said("an object of a linked library")
+
+
+def renamed():
+    new_file()
+    obj = tile()
+    obj.name = "Another"
+    count = len(bpy.data.objects)
+    settle(obj)
+    whole(obj)
+    assert len(bpy.data.objects) == count, f"{count} objects, now {len(bpy.data.objects)}"
+    hand_flown.fly(20)
+    obj.name = "A third"
+    hand_flown.play(20)
+    hand_flown.land()
+    settle(obj)
+    whole(obj)
+    saved_and_opened()
+    obj = bpy.data.objects["A third"]
+    settle(obj)
+    whole(obj)
+    before = file()
+    select(obj)
+    assert bpy.ops.er.remove_map('EXEC_DEFAULT', True) == {'FINISHED'}
+    assert not drawn() and bpy.context.object.name == "Cube" and bpy.context.object.visible_get()
+    assert not [text for text in before["texts"] if text in bpy.data.texts and "config" in text]
+    said("renamed, in flight too, saved and opened")
+
+
+def two_pictures():
+    """A map as the add-on left one that was renamed, until 25 December 2026: the picture of its old name, and all of
+    another of its new one, instancing pieces of their own"""
+    new_file()
+    obj = tile()
+    old = [child for child in obj.children if map_objects.is_drawn(child)]
+    pieces = parts.pieces_instanced(next(child for child in old if map_objects.FRAMES in child))
+    collection = bpy.data.collections.new("Another.parts")
+    for piece in pieces.objects:
+        collection.objects.link(piece.copy())
+    collection["stamp"] = pieces["stamp"]
+    obj.name = "Another"
+    for child in old:
+        copy = child.copy()
+        copy.data = child.data.copy()
+        copy.name = obj.name + child.name.removeprefix("Cube Map")
+        obj.users_collection[0].objects.link(copy)
+        kind = next(kind for kind in map_objects.KINDS if kind in child)
+        copy[kind] = obj.name
+        if kind == map_objects.FRAMES:
+            parts.instance_pieces(copy, collection)
+    saved_and_opened()
+    obj = bpy.data.objects["Another"]
+    assert len([child for child in obj.children if map_objects.FLOOR in child]) == 2
+    hand_flown.fly(5)
+    hand_flown.land()
+    whole(obj)
+    said("a file with a renamed map's old picture in it")
+
+
+def appended(older=False):
+    """older: maps from before 25 December 2026, which don't name the objects they were made of"""
+    def tiled():
+        new_file()
+        obj = tile()
+        if older:
+            del obj[map_objects.ORIGINAL]
+
+    tiled()
+    path = saved_and_opened("library.blend")
+    tiled()
+    with bpy.data.libraries.load(path, link=False) as (_there, here):
+        here.collections = ["Collection"]
+    bpy.context.scene.collection.children.link(here.collections[0])
+    first = bpy.data.objects["Cube Map"]
+    second = next(obj for obj in here.collections[0].objects if surface.is_surface(obj))
+    for _ in range(2):
+        for obj in (first, second):
+            settle(obj)
+    for obj in (first, second):
+        whole(obj, maps=2, collections=2)
+    select(second)
+    assert bpy.ops.er.remove_map('EXEC_DEFAULT', True) == {'FINISHED'}
+    assert bpy.context.object.name == "Cube.001", bpy.context.object.name
+    assert bpy.data.objects["Cube"].hide_get(), "the other map's Cube is shown"
+    settle(first)
+    whole(first, collections=2)
+    if not older:
+        appended(older=True)
+        said("appended beside one of its name, and removed")
+
+
+def duplicated():
+    """The map's object alone, and with all that's drawn of it"""
+    for children in (False, True):
+        new_file()
+        first = tile()
+        select(first, *(first.children if children else ()))
+        for child in first.children if children else ():
+            child.hide_select = False
+            child.select_set(True)
+        assert bpy.ops.object.duplicate() == {'FINISHED'}
+        second = next(obj for obj in bpy.context.selected_objects if surface.is_surface(obj))
+        assert second != first
+        second.location.x += 5.0
+        for obj in (first, second, first):
+            settle(obj)
+        # (two maps that instance the same pieces have one collection of them, till one's are changed)
+        whole(first, maps=2, collections=0 if children else 1)
+        first[parts.PROPERTY]["pieces"][0]["high"] *= 2.0
+        map_objects.forget()
+        for obj in (first, second):
+            settle(obj)
+        whole(first, maps=2)
+        select(first)
+        assert bpy.ops.er.remove_map('EXEC_DEFAULT', True) == {'FINISHED'}
+        assert bpy.data.objects["Cube"].hide_get(), "the Cube's other map draws it still"
+        assert second[map_objects.CONFIG] is not None, "the other map's config is gone"
+        settle(second)
+        whole(second)
+        select(second)
+        assert bpy.ops.er.remove_map('EXEC_DEFAULT', True) == {'FINISHED'}
+        assert not drawn() and bpy.data.objects["Cube"].visible_get()
+        assert not any(map_objects.SOURCE in obj or "Map" in obj.name for obj in bpy.data.objects)
+    said("duplicated, and each removed")
+
+
+def deleted():
+    for case in ("the map", "everything", "it and its children"):
+        new_file()
+        before = file()
+        obj = tile()
+        lamp = bpy.data.objects["Light"]
+        if case == "the map":
+            # (the user's own, parented to the map: it stays where it is)
+            obj.rotation_euler.z = 1.0
+            lamp.parent = obj
+            bpy.context.view_layer.update()
+            place = lamp.matrix_world.translation.copy()
+        bpy.ops.ed.undo_push(message="a map")
+        select(obj)
+        if case == "everything":
+            bpy.ops.object.select_all(action='SELECT')
+        elif case == "it and its children":
+            for child in obj.children:
+                child.hide_select = False
+                child.select_set(True)
+        assert bpy.ops.object.delete('EXEC_DEFAULT', True) == {'FINISHED'}
+        bpy.context.view_layer.update()
+        for again in range(2):
+            assert not drawn(), f"{case}, {again}: {[obj.name for obj in drawn()]}"
+            cube = bpy.data.objects["Cube"]
+            assert cube.visible_get() and not cube.hide_render, f"{case}: the Cube is hidden"
+            after = file()
+            assert set(after["objects"]) <= set(before["objects"]), set(after["objects"]) - set(before["objects"])
+            assert after["collections"] == before["collections"] and after["texts"] == before["texts"], after
+            if case == "the map":
+                lamp = bpy.data.objects["Light"]
+                assert (lamp.matrix_world.translation - place).length < 1e-4 and lamp.parent is None, "the light moved"
+            if again == 0:
+                undone()
+                obj = bpy.data.objects["Cube Map"]
+                settle(obj)
+                whole(obj)
+                assert bpy.data.objects["Cube"].hide_get()
+                assert bpy.ops.ed.redo() == {'FINISHED'}
+                bpy.context.view_layer.update()
+    said("deleted by hand, undone and redone")
+
+
+def deleted_before():
+    """A file saved after a map was deleted by hand, until 25 December 2026: its frames still stand"""
+    new_file()
+    obj = tile()
+    map_objects.unregister()
+    try:
+        select(obj)
+        bpy.ops.object.delete()
+        path = os.path.join(FOLDER.name, "deleted.blend")
+        bpy.ops.wm.save_as_mainfile(filepath=path)
+        assert drawn()
+    finally:
+        map_objects.register()
+    bpy.ops.wm.open_mainfile(filepath=path)
+    bpy.context.view_layer.update()
+    assert not drawn() and "Cube Map Source" not in bpy.data.objects
+    assert bpy.data.objects["Cube"].hide_get(), "opening a file has shown an object"
+    said("a file with a deleted map's frames in it")
+
+
+def made_before():
+    """A map from before 25 December 2026, which doesn't name the object it was made of, its frames instanced by an
+    older node group; and one whose object is gone"""
+    new_file()
+    obj = tile()
+    del obj[map_objects.ORIGINAL]
+    bpy.data.node_groups[parts.NODE_GROUP][parts.VERSION_KEY] = 1
+    saved_and_opened()
+    obj = bpy.data.objects["Cube Map"]
+    obj.name = "Another"
+    settle(obj)
+    whole(obj)
+    select(obj)
+    assert bpy.ops.er.remove_map('EXEC_DEFAULT', True) == {'FINISHED'}
+    assert bpy.data.objects["Cube"].visible_get() and bpy.context.object.name == "Cube"
+
+    new_file()
+    obj = tile()
+    cube = bpy.data.objects["Cube"]
+    cube.hide_set(False)
+    select(cube)
+    bpy.ops.object.delete()
+    bpy.context.view_layer.update()
+    saved_and_opened()
+    assert "Cube" not in bpy.data.objects, "the deleted Cube is saved with the map"
+    obj = bpy.data.objects["Cube Map"]
+    settle(obj)
+    whole(obj)
+    select(obj)
+    assert bpy.ops.er.remove_map('EXEC_DEFAULT', True) == {'FINISHED'} and not drawn()
+    said("an older map, and one whose object is gone")
+
+
+def in_flight():
+    new_file()
+    obj = tile()
+    hand_flown.fly(20)
+    assert not bpy.ops.er.remove_map.poll() and not bpy.ops.er.tile_object.poll()
+    # (as X leaves it while the timeline plays: the next frame is what Blender works it out in)
+    for collection in obj.users_collection:
+        collection.objects.unlink(obj)
+    hand_flown.play(1)
+    assert not drawn(), "still drawn after a frame"
+    hand_flown.play(20)
+    hand_flown.land()
+    hand_flown.fly(5)
+    hand_flown.land()
+    said("deleted in flight")
+
+    # A map the engine refuses, as a tiling that failed halfway left it, until 25 December 2026
+    new_file()
+    bpy.ops.mesh.primitive_plane_add(size=4)
+    obj = tile()
+    obj[surface.PROPERTY]["factor"] = 3
+    try:
+        bpy.ops.er.fly()
+    except RuntimeError as error:
+        assert "Plane Map" in str(error) and "Remove Map" in str(error), error
+    else:
+        raise AssertionError("it flies")
+    select(obj)
+    assert bpy.ops.er.remove_map('EXEC_DEFAULT', True) == {'FINISHED'}
+    hand_flown.fly(5)
+    hand_flown.land()
+    said("a map that can't be flown")
+
+
+CASES = (made_and_removed, fails_halfway, open_edges, collections, renamed, two_pictures, appended, duplicated, deleted,
+         deleted_before, made_before, in_flight)
+with FOLDER:
+    for case in [case for case in CASES if case.__name__ == sys.argv[-1]] or CASES:
+        case()
+print("MAP LIFE PASS")
