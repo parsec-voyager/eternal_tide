@@ -51,7 +51,7 @@ class Errors extends Logger:
 			error_type: int, _script_backtraces: Array) -> void:
 		var text := "%s %s:%d %s %s" % [function, file, line, code, rationale]
 		if error_type != Logger.ERROR_TYPE_WARNING or text.contains("ErSurfaceMap") or text.contains("ErEarth") \
-				or text.contains("ErMandelbrot") or text.contains("ErSphere") or text.contains("ErFractal"):
+				or text.contains("ErMandelbrot") or text.contains("ErSphere") or text.contains("ErCopies"):
 			lock.lock()
 			found.append(text)
 			lock.unlock()
@@ -255,7 +255,7 @@ func fractal_sky() -> int:
 func map_check() -> void:
 	var map = main.map
 	steering = {}
-	var fractal: bool = map.get_class() == "ErFractal"
+	var fractal: bool = map.get_class() == "ErCopies"
 	var waited := 0.0
 	while waited < LOAD_LIMIT and not (map.has_method("has_flight") and map.has_flight() and map.height() > 0.0 and map.up() != Vector3.ZERO):
 		waited += await frame()

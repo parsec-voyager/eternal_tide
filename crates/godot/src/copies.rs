@@ -19,9 +19,9 @@
 //! The flight measures by the same pieces, exactly, and a click's ray meets what's drawn. Selection, the horizon, a
 //! follower (the spectator view): the solid module's.
 //!
-//! Off unless asked for: no map in the list is one. tools/copies_map.py writes them (<name>.copies.json), and a digit
-//! fractal's file (<name>.fractal.json) under such a name is read as one (the engine's copies/digits.rs): its kind has
-//! no solids, only copies on a lattice, and copies/cells.rs says how those are drawn.
+//! tools/copies_map.py writes them (<name>.copies.json), and the add-on's exporter. The Sierpinski tetrahedron's and the
+//! Cantor cubes' files from before 25 December 2026 (<name>.fractal.json) are read as such maps too (the engine's
+//! copies/digits.rs): their kind has no solids, only copies on a lattice, and copies/cells.rs says how those are drawn.
 
 mod batch;
 mod cells;
@@ -249,6 +249,11 @@ impl ErCopies {
         RenderingServer::singleton().connect("frame_pre_draw", &draw);
         godot_print!("ErCopies: {} (a map unit {unit:e} of it, drone x{:.3e})", self.name, far / DRONE_HEIGHT);
         Ok(())
+    }
+
+    /// Whether anything of the map is solid, not the kinds drawn whole alone, which are dust (cells.rs)
+    fn has_solids(&self) -> bool {
+        self.flown.as_ref().is_some_and(|flown| flown.rules.kinds.iter().any(|kind| !kind.solids.is_empty()))
     }
 
     /// The flight measures as fine as the drone's shown
@@ -485,7 +490,7 @@ impl ErCopies {
     /// (NO_LINES in copies_cells.gdshaderinc)
     #[func]
     fn has_lines(&self) -> bool {
-        self.flown.as_ref().is_some_and(|flown| flown.rules.kinds.iter().any(|kind| !kind.solids.is_empty()))
+        self.has_solids()
     }
 
     /// How many times the world has been scaled down to the drone, by the loops' factor (up: under 0)

@@ -14,8 +14,10 @@
   {"map": "plane_2x2_strapwork.json", "name": "The Woven Plain"},
   {"map": "sphere_cube_sierpinski.sphere.json", "name": "The Carpet Globe"},
   {"map": "mandelbrot.mandelbrot.json", "name": "The Mandelbrot Set"},
+  {"map": "sierpinski.copies.json", "name": "The Pyramid"},
   {"map": "sierpinski.fractal.json", "name": "The Pyramid"},
   {"map": "menger.march.json", "name": "The Menger Sponge"},
+  {"map": "cantor_cubes.copies.json", "name": "Cantor Cubes"},
   {"map": "cantor_cubes.fractal.json", "name": "Cantor Cubes"},
   {"map": "gem_galaxy.fractal.json", "name": "Cantor Cubes"}
  ]
