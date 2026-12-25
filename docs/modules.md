@@ -178,7 +178,8 @@ what comes back is what changed of what's drawn, as the arrays Blender keeps. It
   sky and fog.
 - `fly.gd`: the camera's flight (the camera stays at the origin and the map is drawn about it), autopilot, replay.
 - `xr.gd`: the headset (OpenXR): the rig, the controllers, the layered HUD and panel, performance levels, the
-  pause under the headset's own menu.
+  pause under the headset's own menu. `xr_screen.gd`: the picture of its HUD's shapes and text, the text laid out a piece
+  a frame.
 - `ui.gd`: the settings panel, from `ui_layout.json`; profiles. `hud.gd`: the screen's HUD.
 - `gamepad.gd`, `bindings.gd`, `pads.gd`: controllers and their bindings. `easy.gd`: the Easy controls, one hand
   pushing and the other looking, on every device (the engine's side: `look.rs` in crates/flight).
