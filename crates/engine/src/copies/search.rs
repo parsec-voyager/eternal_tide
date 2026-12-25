@@ -124,6 +124,9 @@ impl Near {
     pub fn nearest(&self, rules: &Rules, p: V3, finest: f64, eased: bool) -> Nearest {
         let by = less(p, self.eye);
         let mut best = Nearest { distance: f64::INFINITY, way: [1.0, 0.0, 0.0], piece: 0.0, limited: false };
+        if self.crowded {
+            return Nearest { distance: 0.0, piece: f64::INFINITY, limited: true, ..best };
+        }
         for limb in &self.limbs {
             let (away, out) = limb.away(by);
             best.wall(away, 0.0, limb.piece, || out);
@@ -194,7 +197,9 @@ impl Near {
         };
         self.limbs.iter().for_each(|limb| take(limb.away([0.0; 3]).0));
         let mut left: Vec<(Name, f64, V3)> = self.twigs.iter().map(|twig| (twig.name, twig.size, twig.x)).collect();
-        while let Some((name, size, x)) = left.pop() {
+        let mut looked = 0;
+        while let Some((name, size, x)) = left.pop().filter(|_| looked < MOST) {
+            looked += 1;
             let kind = &rules.kinds[name.kind];
             // (what the eye is least deep in is that thick, and the ball about it)
             if !(length(less(x, kind.center)) <= kind.radius && kind.radius * size >= least) {
@@ -212,6 +217,9 @@ impl Near {
     /// How far along the line it first meets something (None: nothing in here, by its end), and whether the search came
     /// to its limit (then it's clear up to there)
     pub fn first(&self, rules: &Rules, line: &Line) -> (Option<f64>, bool) {
+        if self.crowded {
+            return (Some(line.from), true);
+        }
         let by = less(line.a, self.eye);
         let mut first = f64::INFINITY;
         for limb in &self.limbs {
