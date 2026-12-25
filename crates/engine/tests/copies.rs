@@ -1,14 +1,13 @@
 //! The maps made of copies of themselves (copies.rs): their pieces' places against whole numbers and fractions, however
 //! deep, and the search for the nearest surface against every piece looked at.
 
-use dashu::base::{BitTest, SquareRoot, UnsignedAbs};
+use dashu::base::{BitTest, DivRemEuclid, SquareRoot, UnsignedAbs};
 use dashu::integer::IBig;
 use dashu::rational::RBig;
 use eternal_return_engine::chart::V3;
 use eternal_return_engine::copies::cells::{Cell, PLAIN_WALL, Shape};
 use eternal_return_engine::copies::digits::copies_map;
 use eternal_return_engine::copies::{Address, Ask, Flown, M3, Place, Rules, Shown, Solid, pick};
-use eternal_return_engine::fractal::{Cells, Fractal, Lattice, parse_anchor};
 use eternal_return_engine::march::{self, Seen};
 use eternal_return_engine::numbers::{float_rational, quotient};
 use eternal_return_engine::place::{Place as Point, Wide};
@@ -2209,6 +2208,69 @@ fn dust_is_as_far_as_its_nearest_speck() {
     }
 }
 
+/// A digit fractal by its own rule, to hold its copies map against: space in cells, each split in `factor` along each
+/// axis over and over, and a cell is there if its place in its parent, and each bigger one's in its own, is a kept one
+struct Digits {
+    factor: i64,
+    kept: Vec<[i64; 3]>,
+    cell: f64,
+    /// Where the map's origin is on the lattice
+    origin: [RBig; 3],
+}
+
+impl Digits {
+    fn of(map: &Value) -> Digits {
+        let settings = &map["endless"];
+        let whole = |x: f64| RBig::from(IBig::from(x as i64));
+        let steps = map["anchor"].as_str().unwrap().split(' ').map(|x| i64::from_str_radix(&x[2..], 16).unwrap());
+        let origin = steps.map(|x| RBig::from(IBig::from(x)) * whole(settings["step"].as_f64().unwrap()));
+        Digits {
+            factor: settings["factor"].as_i64().unwrap(),
+            kept: serde_json::from_value(settings["fractal"]["kept"].clone()).unwrap(),
+            cell: settings["fractal"]["cell"].as_f64().unwrap(),
+            origin: origin.collect::<Vec<_>>().try_into().unwrap(),
+        }
+    }
+
+    /// A cell's size so many levels under the biggest drawn alone (bigger ones: under 0), exactly
+    fn size(&self, level: i64) -> RBig {
+        let split = RBig::from(IBig::from(self.factor).pow(level.unsigned_abs() as usize));
+        let cell = RBig::from(IBig::from(self.cell as i64));
+        if level < 0 { cell * split } else { cell / split }
+    }
+
+    /// The cell of a level that holds the map's origin
+    fn home(&self, level: i64) -> [IBig; 3] {
+        let size = self.size(level);
+        self.origin.each_ref().map(|at| (at.clone() / &size).floor())
+    }
+
+    /// A cell's middle from the map's origin
+    fn middle(&self, level: i64, cell: &[IBig; 3]) -> [f64; 3] {
+        let (size, half) = (self.size(level), RBig::from_parts(IBig::ONE, 2u8.into()));
+        std::array::from_fn(|k| {
+            let from = (RBig::from(cell[k].clone()) + &half) * &size - &self.origin[k];
+            quotient(from.numerator(), &IBig::from(from.denominator().clone()))
+        })
+    }
+
+    /// Whether a cell is there. (Far enough up its place is 0 or -1 along each axis, and its parent's the same)
+    fn alive(&self, cell: &[IBig; 3]) -> bool {
+        let factor = IBig::from(self.factor);
+        let mut cell = cell.clone();
+        loop {
+            let split = cell.each_ref().map(|x| x.div_rem_euclid(&factor));
+            if !self.kept.iter().any(|kept| (0..3).all(|k| split[k].1 == IBig::from(kept[k]).unsigned_abs())) {
+                return false;
+            }
+            if cell.iter().all(|x| *x == IBig::ZERO || *x == IBig::NEG_ONE) {
+                return true;
+            }
+            cell = split.map(|(above, _)| above);
+        }
+    }
+}
+
 /// A digit fractal's file as it is, and as a copies map: the same cells are there, as far down as one cares to look
 #[test]
 fn a_digit_fractals_map_is_the_same_fractal_as_copies() {
@@ -2231,9 +2293,7 @@ fn a_digit_fractals_map_is_the_same_fractal_as_copies() {
         "tints": (0..6).map(|k| [0.1 * k as f64; 3]).collect::<Vec<_>>(),
     });
     for (name, map, shape) in [("sierpinski", sierpinski, Shape::Tetra), ("cubes", cubes, Shape::Cube)] {
-        let fractal = Arc::new(Fractal::from_settings(&map["endless"]).unwrap());
-        let anchor = parse_anchor(map["anchor"].as_str().unwrap()).unwrap();
-        let lattice = Lattice::new(fractal.clone(), anchor);
+        let digits = Digits::of(&map);
         let copies = copies_map(&map).unwrap();
         let rules = Arc::new(Rules::from_settings(&copies["rules"]).unwrap());
         assert_eq!(rules.kinds[rules.home].whole.as_ref().unwrap().shape, shape);
@@ -2244,26 +2304,22 @@ fn a_digit_fractals_map_is_the_same_fractal_as_copies() {
         let (mut there, mut empty) = (0, 0);
         for look in 0..300 {
             // A cell of some level about the view, one that's there or beside one
-            let mut level = lattice.top_level(fractal.window);
-            let about = |level: i64| lattice.top(level, [0.0; 3], 0.5 * lattice.size_f(level));
-            while about(level).is_empty() {
+            let mut level = -12;
+            while !digits.alive(&digits.home(level)) {
                 level -= 1;
             }
-            let mut cells = about(level);
-            for _ in 0..random.below(12) {
-                let one = random.below(cells.len());
-                let one = Cells { cells: vec![cells.cells[one]], digits: vec![cells.digits[one]], ..Cells::default() };
-                (cells, level) = (lattice.children(level, &one), level + 1);
+            let mut cell = digits.home(level);
+            for _ in 0..random.below(18) {
+                let kept = digits.kept[random.below(digits.kept.len())];
+                (cell, level) = (std::array::from_fn(|k| &cell[k] * digits.factor + kept[k]), level + 1);
             }
-            let mut index = cells.cells[random.below(cells.len())];
             if look % 3 > 0 {
-                index = index.map(|k| k + random.below(3) as i64 - 1);
+                cell = cell.map(|k| k + random.below(3) as i64 - 1);
             }
-            let size = lattice.size_f(level);
-            let base = lattice.base_index(level);
-            let alive = lattice.alive(&std::array::from_fn(|k| base[k].clone() + IBig::from(index[k])));
+            let size = digits.cell * (digits.factor as f64).powi(-level as i32);
+            let alive = digits.alive(&cell);
             // Whether anything of the copies' is by its middle
-            let step = flown.step(lattice.center(level, index), 1e-3 * size);
+            let step = flown.step(digits.middle(level, &cell), 1e-3 * size);
             if alive {
                 there += 1
             } else {
@@ -2272,7 +2328,7 @@ fn a_digit_fractals_map_is_the_same_fractal_as_copies() {
             // (from its middle a cell that's there has a corner of a third 0.29 away, or an edge of a half
             // tetrahedron 0.36; an empty one has nothing nearer than its sides, half of it away)
             let told = step < 0.45 * size;
-            assert_eq!(alive, told, "{name}, look {look}, level {level}, {index:?}: {step} in a cell of {size}");
+            assert_eq!(alive, told, "{name}, look {look}, level {level}, {cell:?}: {step} in a cell of {size}");
         }
         assert!(there > 50 && empty > 50, "{name}: {there} there, {empty} not");
     }

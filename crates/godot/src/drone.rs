@@ -188,7 +188,7 @@ pub fn refused(node: &mut Gd<Node3D>, class: &str, error: &str) {
     node.set_meta(PROBLEM, &error.to_variant());
 }
 
-/// The flight #[func]s every map class has alike (ErSurfaceMap, ErSphere, ErEarth, ErFractal, ErMandelbrot, ErScene),
+/// The flight #[func]s every map class has alike (ErSurfaceMap, ErSphere, ErEarth, ErMandelbrot, ErScene),
 /// written once as a second #[godot_api] block of the class's: each class has a `live` (map::Live), a `drone` and a
 /// `host_clip_start`, a follow_state(), a placing(), and GodotDrone and godot's prelude in scope where it's called. (Six
 /// copies of each had been edited one by one: the code review of 16 December 2026.) $center is where the map's center is

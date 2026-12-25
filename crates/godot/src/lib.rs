@@ -16,7 +16,6 @@ mod earth;
 mod edges;
 mod first_draws;
 mod floor_view;
-mod fractal;
 mod frames;
 mod low_pass;
 mod mandelbrot;
@@ -248,15 +247,32 @@ fn patches_on() -> bool {
     !*OFF.get_or_init(|| user_args().iter().any(|a| a == "--built-floor"))
 }
 
-/// Whether a level is drawn with no build this tick, or under a bar that holds the view (the stats line's count of
-/// the rest)
-fn self_drawn(
-    patches: &[PatchLevel],
-    near: &[(i64, usize)],
-    unbuilt: &std::collections::BTreeSet<i64>,
-    d: i64,
-) -> bool {
-    patches.iter().any(|level| level.d == d) || near.iter().any(|level| level.0 == d) || unbuilt.contains(&d)
+/// What the floor wanted drawn last tick, and how it's drawn, for the stats line (readouts.rs's wants()): put into words
+/// only when that's asked for (each tick, 14 to 36 us of it in the cloud, 25 December 2026)
+#[derive(Default)]
+struct Wants {
+    /// Its fine levels (the plain ones, fading in), its coarse ones (whole bars, out to where one holds the view): the
+    /// first and the last; and whether one does (9 December 2026: the knot's floor pattern missing in a screenshot:
+    /// which levels were wanted then)
+    fine: Option<(i64, i64)>,
+    coarse: Option<(i64, i64)>,
+    covered: bool,
+    /// The levels with no builds, as patches (their most halvings, by the point and further out) or cut near the drone,
+    /// on how many faces
+    patches: usize,
+    split: Option<(u32, u32)>,
+    near: usize,
+    faces: usize,
+    /// Those left to the builds, and why the first of them is: too near a side of its face, or the surface too bent
+    /// across it
+    left: usize,
+    why: String,
+}
+
+/// How many levels these are, each one's together
+fn levels_of(levels: impl Iterator<Item = i64>) -> usize {
+    let mut last = None;
+    levels.filter(|&d| last.replace(d) != Some(d)).count()
 }
 
 #[derive(GodotClass)]
@@ -359,7 +375,7 @@ pub struct ErSurfaceMap {
     levels_in: Vec<(i64, bool)>,
     levels_gone: usize,
     /// What the floor's last tick wanted drawn, for the stats line
-    wanted_note: String,
+    wants: Wants,
     stopped: &'static str,
     spent: f64,
     /// The tick's parts' time (s): the point below, the floor's decisions, its finish, the surface, the world, the
@@ -454,7 +470,7 @@ impl INode3D for ErSurfaceMap {
             floor_in: false,
             levels_in: Vec::new(),
             levels_gone: 0,
-            wanted_note: String::new(),
+            wants: Wants::default(),
             stopped: "",
             spent: 0.0,
             parts: [0.0; 8],
@@ -1361,11 +1377,7 @@ impl ErSurfaceMap {
         if let (Some(sub), Some(of), true) = (sub.as_ref(), rule_map.as_ref(), patches_on()) {
             let sight = s.window * self.drone.features.clip_end;
             let full = (s.radius * self.detail).ceil().max(2.0);
-            let today = patches::Today {
-                world: &world,
-                levels: self.levels,
-                place: &|other, levels| map.place(&world, self.levels, other, levels).ok(),
-            };
+            let today = patches::Today::new(&map, &world, self.levels);
             let mut subs = std::mem::take(&mut self.sub_patches);
             let height = self.height;
             // (how far a level's outlines reach from the drone, if the drone is that near: a build's)
@@ -1520,81 +1532,6 @@ impl ErSurfaceMap {
         }
         self.to_write = decided.wanted.iter().any(|w| self.ready.contains_key(&w.0));
         self.part(5, acting);
-        // What the floor wants drawn, for the stats line: its fine levels (the plain ones, fading in), its coarse ones
-        // (whole bars, out to where one holds the view) and whether one does (9 December 2026: the knot's floor
-        // pattern missing in a screenshot: which levels were wanted then)
-        {
-            let range = |coarse: bool| {
-                let mut ds = decided.wanted.iter().filter(|w| w.2 == coarse).map(|w| w.0);
-                let first = ds.next();
-                first
-                    .map(|a| ds.fold((a, a), |(lo, hi), d| (lo.min(d), hi.max(d))))
-                    .map_or(String::from("-"), |(lo, hi)| format!("{lo}..{hi}"))
-            };
-            // (and how it's drawn: the levels with no builds, as patches or cut near the drone, and those left to the
-            // builds, why the first of them is: too near a side of its face, or the surface too bent across it)
-            let sub_level = |d: i64| sub_drawn.supers.contains(&d) || sub_drawn.near.iter().any(|level| level.0 == d);
-            let left = decided
-                .wanted
-                .iter()
-                .filter(|w| !self_drawn(&patch_levels, &near_levels, &unbuilt, w.0) && !sub_level(w.0))
-                .count();
-            self.wanted_note = format!(
-                "wants fine {} coarse {}{}, {} as patches (split {}) {} cut near on {} faces ({} triangles; {} cuts so far of {} polygons, {:.2} ms each{}) {} built{}",
-                range(false),
-                range(true),
-                if decided.covered { " covered" } else { "" },
-                patch_levels
-                    .iter()
-                    .map(|level| level.d)
-                    .chain(sub_drawn.supers.iter().copied())
-                    .collect::<std::collections::BTreeSet<_>>()
-                    .len(),
-                patch_levels.iter().map(|level| format!("{}/{}", level.split, level.far)).max().unwrap_or_default(),
-                near_levels
-                    .iter()
-                    .map(|level| level.0)
-                    .chain(sub_drawn.near.iter().map(|level| level.0))
-                    .collect::<std::collections::BTreeSet<_>>()
-                    .len(),
-                faces_near,
-                self.patches.triangles + self.sub_patches.triangles,
-                self.patches.cut.0,
-                self.patches.cut.2,
-                1000.0 * self.patches.cut.1 / self.patches.cut.0.max(1) as f64,
-                if map.rule_floor.is_some() {
-                    let (rungs, near) = (self.sub_patches.rung_cuts, self.sub_patches.near_cuts);
-                    format!(
-                        "; rungs {} cut, {:.2} ms each, {} from placed children, {} more cut ahead; near {} cut, {:.2} ms each (new {}, outgrown {}, fine {}, stray {}; {} put off); placing {:.2} ms, {} nodes of {} supertiles shown, {}k floats sent",
-                        rungs.0,
-                        1000.0 * rungs.1 / rungs.0.max(1) as f64,
-                        self.sub_patches.rung_reused,
-                        self.sub_patches.rung_ahead,
-                        near.0,
-                        1000.0 * near.1 / near.0.max(1) as f64,
-                        self.sub_patches.recut[0],
-                        self.sub_patches.recut[1],
-                        self.sub_patches.recut[2],
-                        self.sub_patches.recut[3],
-                        self.sub_patches.recut_put_off,
-                        1000.0 * self.sub_patches.placing,
-                        self.sub_patches.shown.0,
-                        self.sub_patches.shown.1,
-                        self.sub_patches.sent / 1000
-                    )
-                } else {
-                    format!(", {} put off", self.patches.put_off)
-                },
-                left,
-                left_why
-            );
-            // (the run's arguments read once: each tick they were a GDScript call, 4% of the headset's main thread)
-            static SUB_DEBUG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-            if *SUB_DEBUG.get_or_init(|| user_args().iter().any(|a| a == "--sub-debug")) {
-                self.wanted_note.push_str(&self.sub_patches.debug());
-                self.wanted_note.push_str(&format!(" [records {}]", self.floor.floor.records.debug()));
-            }
-        }
         let part = std::time::Instant::now();
         let done = match map.asked(|| match sub.as_ref() {
             Some(sub) => self.floor.finish(sub, &kept, &decided.wanted, decided.covered),
@@ -1629,8 +1566,7 @@ impl ErSurfaceMap {
         //
         // The levels drawn as patches take their places in the one order, and their builds, if they have any, aren't
         // drawn.
-        let sub_levels: Vec<i64> =
-            sub_drawn.supers.iter().copied().chain(sub_drawn.near.iter().map(|level| level.0)).collect();
+        let sub_levels: Vec<i64> = sub_drawn.supers.iter().chain(&sub_drawn.near).copied().collect();
         self.patched = patch_levels
             .iter()
             .map(|level| level.d)
@@ -1658,23 +1594,29 @@ impl ErSurfaceMap {
                 .map(|level| (level.0, self.patched.contains(&level.0)))
                 .filter(|&(d, unbuilt)| unbuilt || records.is_drawn(d)),
         );
-        let mut order: Vec<i64> = done
-            .pushed
-            .iter()
-            .copied()
-            .filter(|d| !self.patched.contains(d))
-            .chain(patch_levels.iter().map(|level| level.d))
-            .chain(near_levels.iter().map(|level| level.0))
-            .chain(sub_levels.iter().copied())
-            .collect();
-        order.sort_unstable_by(|a, b| b.cmp(a));
-        order.dedup();
-        // (each one's draw order, 1 up from the finest, the built levels with the rest: what puts a finer level over a
-        // coarser one, each drawn where none before it was. A substitution map's ranked only its supertiles once, its
-        // built levels drawn first at 0: the code review of 16 December 2026. Past 126 levels drawn at once, which no
-        // map comes near, the coarsest would share the last place.)
-        let priority: BTreeMap<i64, i32> =
-            order.iter().enumerate().map(|(k, d)| (*d, (1 + k as i32).min(126))).collect();
+        let range = |coarse: bool| {
+            let mut levels = decided.wanted.iter().filter(|w| w.2 == coarse).map(|w| w.0);
+            let first = levels.next()?;
+            Some(levels.fold((first, first), |(lo, hi), d| (lo.min(d), hi.max(d))))
+        };
+        self.wants = Wants {
+            fine: range(false),
+            coarse: range(true),
+            covered: decided.covered,
+            patches: levels_of(patch_levels.iter().map(|level| level.d)) + sub_drawn.supers.len(),
+            split: patch_levels.iter().map(|level| (level.split, level.far)).max(),
+            near: levels_of(near_levels.iter().map(|level| level.0)) + sub_drawn.near.len(),
+            faces: faces_near,
+            left: decided.wanted.iter().filter(|w| !self.patched.contains(&w.0)).count(),
+            why: left_why,
+        };
+        let built = done.pushed.iter().copied().filter(|d| !self.patched.contains(d));
+        let ranks = patches::Ranks::new(
+            built
+                .chain(patch_levels.iter().map(|level| level.d))
+                .chain(near_levels.iter().map(|level| level.0))
+                .chain(sub_levels.iter().copied()),
+        );
         let shown: Vec<i64> = done.places.iter().map(|(d, _, _)| *d).filter(|d| !self.patched.contains(d)).collect();
         for (d, node) in self.nodes.iter_mut() {
             if !shown.contains(d) {
@@ -1741,10 +1683,9 @@ impl ErSurfaceMap {
                 near_levels.iter().map(|&(d, face)| patches::PlacedNear { d, face }).collect();
             let part = std::time::Instant::now();
             let mut patches = std::mem::take(&mut self.patches);
-            patches.rank = priority.clone();
             // (the floors' meshes are made on the builds' workers: meshes.rs)
             let lane = self.workers.as_ref().map(|workers| workers.lane());
-            patches.place(&mut self.base_mut(), &map, lane.as_ref(), &placed);
+            patches.place(&mut self.base_mut(), &map, lane.as_ref(), &placed, &ranks);
             // (a level's node is made when it's first cut, with the built levels' material)
             let (shader, floor) = (self.shader.clone().expect("made at ready"), map.colors.floor);
             let material = |d: i64| {
@@ -1755,14 +1696,13 @@ impl ErSurfaceMap {
                 material.set_shader_parameter("table", &patches::color_table(&map, d));
                 material
             };
-            patches.place_near(&mut self.base_mut(), camera, &near, &material);
+            patches.place_near(&mut self.base_mut(), camera, &near, &ranks, &material);
             self.patches = patches;
             // A substitution map's (sub_patches.rs)
             let mut subs = std::mem::take(&mut self.sub_patches);
-            subs.rank = priority.clone();
             if map.rule_floor.is_some() {
                 let shown = |d: i64| decided.wanted.iter().find(|w| w.0 == d).map_or(1.0, |w| w.1);
-                let mut levels: Vec<i64> = sub_levels.clone();
+                let mut levels = sub_levels;
                 levels.sort_unstable();
                 levels.dedup();
                 // (outlined where the drone is within a level's outlines' reach, if it's that near, as a build's:
@@ -1781,12 +1721,7 @@ impl ErSurfaceMap {
                         sub_patches::Placed { d, shown: shown(d), outline_within }
                     })
                     .collect();
-                let (here_levels, height) = (self.levels, self.height);
-                let today = patches::Today {
-                    world: &world,
-                    levels: here_levels,
-                    place: &|other, levels| map.place(&world, here_levels, other, levels).ok(),
-                };
+                let today = patches::Today::new(&map, &world, self.levels);
                 subs.place(
                     &mut self.base_mut(),
                     &map,
@@ -1797,6 +1732,7 @@ impl ErSurfaceMap {
                     height,
                     nearest,
                     &placed,
+                    &ranks,
                     &material,
                 );
             }
@@ -1820,7 +1756,7 @@ impl ErSurfaceMap {
                 node.set_scale(Vector3::splat(scale));
                 node.set_visible(true);
                 if let Some(material) = node.get_material_override() {
-                    patches::ordered(&mut material.cast::<ShaderMaterial>(), priority.get(d).copied().unwrap_or(0));
+                    patches::Ordered::new(material.cast::<ShaderMaterial>()).order(ranks.of(*d));
                 }
             }
         }

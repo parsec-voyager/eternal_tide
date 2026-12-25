@@ -79,9 +79,9 @@ every level), worked out as flat arrays for the host to draw. In it:
   (`sub_ground`).
 - **Sphere maps:** the cube's and the icosahedron's charts, worlds, plans, frames' pieces and giant levels
   (`sphere_*`), and a planet's tiles (`planet`).
-- **Fractals:** the endless digit fractals (`fractal`), the Mandelbrot floor (`mandelbrot`), the solid ones drawn a ray a
-  pixel (`march`: the Menger sponge, the Mandelbulb and the Mandelbox, a first trial), and shapes made of copies of
-  themselves (`copies`: trees whose branches end in trees).
+- **Fractals:** the Mandelbrot floor (`mandelbrot`), the solid ones drawn a ray a pixel (`march`: the Menger sponge, the
+  Mandelbulb and the Mandelbox, a first trial), and shapes made of copies of themselves (`copies`: trees whose branches
+  end in trees, the Sierpinski tetrahedron, the Cantor cubes).
 
 In the game all of these fly. The Blender add-on flies the surface maps, the spheres and their planets, the Earth, the
 Mandelbrot floor, the Sierpinski tetrahedron, the Cantor cubes and whole scenes by the same engine. The solid fractals

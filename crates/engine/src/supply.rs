@@ -636,9 +636,17 @@ impl Supplier {
     /// headset's lowest rose 13 MB a minute), each a mesh of whole numbers that grow a bit a level down. A node let
     /// go is worked out again from the nearest one kept above it, as it was the first time: in that replay 836 of
     /// 8,336 nodes were worked out again, the nodes' work 1,860 ms in all against 1,852 with every one kept.
+    ///
+    /// The old ones are freed on a thread of their own: 403 nodes' whole numbers took a builder 68 ms in the cloud, the
+    /// frame's questions waiting for it (dives and climbs over the smooth Darb torus, once in 84 s, 25 December 2026).
     fn turn(&mut self) {
         if self.nodes.len() > self.exact_kept {
-            self.old_nodes = std::mem::take(&mut self.nodes);
+            let old = std::mem::replace(&mut self.old_nodes, std::mem::take(&mut self.nodes));
+            if !old.is_empty() {
+                // (no thread to be had: freed here)
+                let freeing = std::thread::Builder::new().name("er nodes let go".into());
+                crate::threads::let_go(freeing.spawn(move || drop(old)));
+            }
         }
     }
 

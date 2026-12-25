@@ -41,10 +41,11 @@ use eternal_return_engine::sub_floor::Drawing;
 use eternal_return_engine::sub_pieces::{self, Labels};
 use eternal_return_engine::supply::Supplier;
 use eternal_return_engine::tick::Pinched;
+use eternal_return_engine::turns::{Turn, Turns};
 use serde_json::Value;
 use std::cell::Cell;
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// A build still waiting is handed in again round its new middle only once that has moved this share of its reach,
@@ -266,11 +267,12 @@ pub struct AskedTally {
 }
 
 /// How a thread's question of a smooth chart is given what it lacks: with what's likely to be asked for next or not
-/// (Surface::asked()), and the time it's left off at, if it's to be, and the gives it has at least
-/// (Surface::asked_within())
+/// (Surface::asked()), in the supplier's next turn or not (the frame's own), and the time it's left off at, if it's
+/// to be, and the gives it has at least (Surface::asked_within())
 #[derive(Clone, Copy)]
 struct Asking {
     ahead: bool,
+    first: bool,
     until: Option<Instant>,
     least: usize,
 }
@@ -305,13 +307,14 @@ const PLACES_KEPT: usize = 2048;
 const PLACES_UNASKED: u64 = 64;
 
 /// What works out a smooth map's chart's trees from the mesh (eternal_return_engine::supply) as points are asked of the
-/// chart, for one question at a time
+/// chart, for one question at a time, the frame's the next whenever it has one
 #[derive(Debug)]
-struct Gives(Mutex<Supplier>);
+struct Gives(Turns<Supplier>);
 
 impl Gives {
-    fn supplier(&self) -> MutexGuard<'_, Supplier> {
-        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    /// The supplier, in the frame's turn (`first`) or a builder's
+    fn supplier(&self, first: bool) -> Turn<'_, Supplier> {
+        if first { self.0.first() } else { self.0.after() }
     }
 }
 
@@ -325,7 +328,7 @@ impl Giver for Gives {
         asking.least = asking.least.saturating_sub(1);
         ASKING.set(Some(asking));
         let began = Instant::now();
-        let mut supplier = self.supplier();
+        let mut supplier = self.supplier(asking.first);
         let mut locked = began.elapsed().as_secs_f64();
         let mut ahead = if asking.ahead {
             supplier.give_ahead_from(chart, &need)?
@@ -334,12 +337,12 @@ impl Giver for Gives {
             None
         };
         drop(supplier);
-        // (what's ahead of an exact node given a split at a time, the supplier let go between them: a question of
-        // the frame's waited 37 ms behind a give ahead held whole, the headset's soak of 20 December 2026)
+        // (what's ahead of an exact node given a split at a time, a turn each: a question of the frame's waited 37 ms
+        // behind a give ahead held whole, the headset's soak of 20 December 2026)
         if let Some(ahead) = ahead.as_mut() {
             loop {
                 let asked = Instant::now();
-                let mut supplier = self.supplier();
+                let mut supplier = self.supplier(asking.first);
                 locked += asked.elapsed().as_secs_f64();
                 if !supplier.give_ahead_step(chart, ahead) {
                     break;
@@ -368,13 +371,14 @@ impl SmoothChart {
         let mut chart = supplier.chart().map_err(|e| format!("the smooth chart: {e:?}"))?;
         // (nearest points near extraordinary corners searched the robust way)
         chart.vertex_fix = true;
-        let gives = Arc::new(Gives(Mutex::new(supplier)));
+        let gives = Arc::new(Gives(Turns::new(supplier)));
         chart.giver = Some(gives.clone());
         Ok(SmoothChart { chart, gives })
     }
 
-    pub(crate) fn supplier(&self) -> MutexGuard<'_, Supplier> {
-        self.gives.supplier()
+    /// The supplier, in a builder's turn: after the frame's
+    pub(crate) fn supplier(&self) -> Turn<'_, Supplier> {
+        self.gives.supplier(false)
     }
 
     /// Each face's corners' points on the surface, a vertex's worked out once, exactly, and rounded
@@ -398,7 +402,7 @@ impl SmoothChart {
 
     /// A question of the chart asked, its trees given what it lacks as it comes to it ([`Surface::asked`])
     pub(crate) fn asked<T>(&self, ahead: bool, ask: impl FnOnce() -> Result<T, Stop>) -> Result<T, Stop> {
-        asking(Asking { ahead, until: None, least: 0 }, ask)
+        asking(Asking { ahead, first: false, until: None, least: 0 }, ask)
     }
 }
 
@@ -695,7 +699,7 @@ impl Surface {
         ask: impl FnOnce() -> Result<T, Stop>,
     ) -> Result<T, Stop> {
         // (left off after two gives at least, however long the supplier was waited for)
-        asking(Asking { ahead, until, least: 2 }, ask)
+        asking(Asking { ahead, first: !self.ahead(), until, least: 2 }, ask)
     }
 
     /// A smooth map's float trees given whole, before anything asks the chart a question, as the add-on's chart has
