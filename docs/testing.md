@@ -698,6 +698,9 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-25 no two copies of the game had been open at once on one settings' file: each saved all of them as it had found
   them, and so undid what had been changed in the other (found by a code review) -> `profile_two.gd` opens a second copy
   between two changes of its own.
+- 12-25 a spectator had never stopped reading for as long as the cable's stream takes to fill, a minute or so: the
+  pilot's game stood still till it read again (found by a code review) -> `link_stalled.gd` sends 20 MB to one that
+  reads nothing.
 - 12-24 `xr_shape_sky.gd` held every view to the display's rate at its start: the headset had the app at 90 Hz for its
   first half second, so four views at 72 were told slow (most likely: the rate it read was never said) -> it's read at
   each view, and said.
