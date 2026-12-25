@@ -1,4 +1,4 @@
-"""A recorded flight past the timeline's end, and through undo and redo. 4 s, no window:
+"""A recorded flight past the timeline's end, and through undo and redo, and a map made after one. 4 s, no window:
 
     Blender -b --python-exit-code 1 --python tools/checks/recorded_flight.py
 
@@ -11,12 +11,17 @@ the timeline's end as Blender's does:
 - an undo after landing takes back the flight and nothing before it, and redo brings it back (until 25 December 2026
   the recording was gone for good, and what was done before the flight was taken back with it);
 - an undo in flight, after a setting changed in flight, lands the drone and keeps the flight and the setting, and the
-  next ones take them back; a redo in flight lands too (Blender crashed).
-Each time, the recording's replay (the camera Record Camera keyed) is held to where the flight had the camera on every
-frame.
+  next ones take them back; a redo in flight lands too (Blender crashed);
+- Tile Selected Object after a flight that's undone, and after a flight and another file: a whole map, its levels scaled
+  about the camera the file has (until 25 December 2026 it failed: it took the flight's camera, which was gone, hid the
+  object and left half a map).
+Each time but there, the recording's replay (the camera Record Camera keyed) is held to where the flight had the camera
+on every frame.
 Prints a RECORDED FLIGHT line a case, then RECORDED FLIGHT PASS; an assertion fails otherwise."""
 import math
+import os
 import sys
+import tempfile
 from types import SimpleNamespace
 
 import bpy
@@ -193,4 +198,35 @@ bpy.ops.ed.redo()
 assert not flying() and operator.modal(bpy.context, TIMER) == {'CANCELLED', 'PASS_THROUGH'}, "a redo leaves it flying"
 recorded("a redo in flight", 30)
 
+
+def tiled(case):
+    """Tile Selected Object, pressed on a new sphere"""
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=3.0, location=(20.0, 0.0, 0.0))
+    ball = bpy.context.object
+    bpy.context.view_layer.update()
+    assert bpy.ops.er.tile_object(tiles=200) == {'FINISHED'}
+    camera = bpy.context.scene.drone_rig.camera
+    pushed = [obj for obj in bpy.context.object.children if "sub_push" in obj]
+    drivers = [curve.driver for obj in pushed for curve in obj.animation_data.drivers]
+    aimed = [variable.targets[0].id for driver in drivers for variable in driver.variables if variable.name in "xyz"]
+    print(f"RECORDED FLIGHT a map after {case}: {len(pushed)} levels, {len(drivers)} drivers")
+    assert ball.hide_get() and len(pushed) > 1 and len(drivers) == 6 * len(pushed), f"after {case}: half a map"
+    assert len(aimed) == 3 * len(pushed) and set(aimed) == {camera}, f"after {case}: its levels follow another camera"
+    assert all(driver.is_valid for driver in drivers), f"after {case}: a level's driver is off"
+
+
+bpy.context.scene.flight_options.record = False
+step("before the last flights")
+fly(5)
+land()
+bpy.ops.ed.undo()
+tiled("a flight undone")
+
+fly(5)
+land()
+with tempfile.TemporaryDirectory() as folder:
+    saved = os.path.join(folder, "flown.blend")
+    bpy.ops.wm.save_as_mainfile(filepath=saved)
+    bpy.ops.wm.open_mainfile(filepath=saved)
+tiled("a flight and another file")
 print("RECORDED FLIGHT PASS")
