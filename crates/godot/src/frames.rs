@@ -414,20 +414,26 @@ const CUT_STEP: f64 = 1.090_507_732_665_257_7;
 const CUT_ROOM: f64 = 0.5;
 /// The most steps cut: a sixteenth of the reach
 const CUT_MOST: i32 = 32;
+/// The most of the ceiling the whole levels' pieces take from the others'. A level kept whole doesn't shrink with the
+/// budget, and on a mesh of 4,000 faces the first alone was the headset's ceiling (on one of 13,000 a screen's): nothing was
+/// left, and every other level was cut to a sixteenth of its reach, hardly a frame near the drone till the first turned
+/// giant, 12 loops down (the code review of 25 December 2026). So there more is drawn than the ceiling, by half of it at the
+/// most: the far frames stay, as the user wants them, "always visible"
+const WHOLE_MOST: f64 = 0.5;
 /// Where the budget starts a map's levels (cells, under a ceiling): what Detail 70% gave them in the headset before
 /// Piece Size (14 x 0.7), grown back from as the budget finds room
 const START_REACH: f64 = 9.8;
 
 /// The budget's cut (steps of CUT_STEP less reach) from cut, for most pieces drawn at most (0: no budget), when the
-/// levels built out to their reach would draw fixed pieces whatever their reach (those kept whole) and growing
-/// pieces more that go with its square: the fewest steps that keep under most if it's over, and back toward none only
-/// with CUT_ROOM of a step to spare
+/// levels built out to their reach would draw fixed pieces whatever their reach (those kept whole, WHOLE_MOST of most at the
+/// most) and growing pieces more that go with its square: the fewest steps that keep under most if it's over, and back
+/// toward none only with CUT_ROOM of a step to spare
 fn budget_cut(cut: i32, most: f64, fixed: f64, growing: f64) -> i32 {
     if !(most > 0.0 && growing > 0.0) {
         return 0;
     }
-    // (the reach that would draw most, in steps; under none if it's over 1, infinite if the whole levels are over)
-    let share = ((most - fixed).max(0.0) / growing).sqrt();
+    // (the reach that would draw most, in steps; under none if it's over 1)
+    let share = ((most - fixed.min(WHOLE_MOST * most)) / growing).sqrt();
     let steps = -share.ln() / CUT_STEP.ln();
     let over = steps.ceil().clamp(0.0, CUT_MOST as f64) as i32;
     let room = (steps + CUT_ROOM).ceil().clamp(0.0, CUT_MOST as f64) as i32;
@@ -1904,5 +1910,29 @@ mod tests {
         assert!(!held(Some(EARLY_HORIZON + 0.1), 0.0));
         assert!(!held(None, -10.5));
         assert!(!held(Some(0.0), 0.3));
+    }
+
+    /// What's drawn of the levels that shrink, after a cut from none
+    fn drawn(most: f64, fixed: f64, growing: f64) -> f64 {
+        growing * CUT_STEP.powi(-2 * budget_cut(0, most, fixed, growing))
+    }
+
+    /// The ceiling holds with a coarsest level that leaves the others room, and one that wouldn't leaves them half of it
+    #[test]
+    fn the_whole_levels_leave_the_others_room() {
+        let most = 11_800.0;
+        for growing in [100.0f64, 9_000.0, 20_000.0, 60_000.0, 300_000.0] {
+            for fixed in [0.0, 2_706.0, 5_900.0] {
+                let left = growing.min(most - fixed);
+                let drawn = drawn(most, fixed, growing);
+                assert!(drawn <= left * 1.0001 && drawn >= left * 0.8, "{drawn} of {growing} beside {fixed}");
+            }
+            // (tori of 4,032 and of 14,080 quads: a sixteenth of the reach, a 256th of these, till 25 December 2026)
+            for fixed in [12_096.0, 42_240.0] {
+                let drawn = drawn(most, fixed, growing);
+                assert!(drawn >= growing.min(most / 2.0) * 0.8, "{drawn} of {growing} beside {fixed}");
+            }
+        }
+        assert_eq!(budget_cut(5, 0.0, 12_096.0, 9_000.0), 0, "no ceiling");
     }
 }
