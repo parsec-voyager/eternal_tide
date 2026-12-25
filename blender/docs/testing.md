@@ -293,6 +293,9 @@ What the Blender harness missed, and the plug (one line each, from October to De
   each flight's start draws again anyway (found by a code review) -> `tools/checks/map_life.py`.
 - 12-25 every map flown past was one in view: a hidden one pulled the drone back to it every few meters (found by a
   code review) -> `tools/checks/hidden_map.py`.
+- 12-25 a click in flight was only ever tried with one 3D view and one map: with two views it could be made in the other
+  one, and of two spheres in a line it took the first in the file (found by a code review) ->
+  `tools/checks/hud_view.py`, `tools/checks/hidden_map.py`.
 - 12-25 only shapes with no scale, or a plain one, were ever tiled: a mirrored object's map was inside out, its frames
   standing into the shape (found by a code review) -> `tools/checks/tile_shapes.py`.
 - 12-25 Merge Parts was only ever tried on straight cubes and text: nearly any curved or turned shape was refused, and

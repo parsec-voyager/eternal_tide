@@ -19,6 +19,7 @@ from . import map_objects
 from . import odometer
 from . import parts
 from . import physics
+from . import solid_sky
 from . import sphere
 from . import surface
 from . import velocity
@@ -753,23 +754,16 @@ class FlightFeatures:
             self.select_nothing()
 
     def select_center(self, context):
-        for area in bpy.context.screen.areas:
-            if area.type == 'VIEW_3D':
-                region = next((r for r in area.regions if r.type == 'WINDOW'), None)
-
-                center_x = int(region.width / 2)
-                center_y = int(region.height / 2)
-
-                override = context.copy()
-                override['area'] = area
-                override['region'] = region
-
-                print(f"Viewport center: ({center_x}, {center_y})")
-
-                with context.temp_override(**override):
-                    bpy.ops.view3d.select(location=(center_x, center_y), deselect_all=True)
-
-                break
+        """A click in the middle of the view that's flown in. (Until 25 December 2026 it was the window's first 3D view,
+        which with two of them could be the other one.)"""
+        view = solid_sky.flying_view(context.scene)
+        if view is None:
+            return
+        window, area = view
+        # (the last: a quad view's perspective is)
+        region = [region for region in area.regions if region.type == 'WINDOW'][-1]
+        with context.temp_override(window=window, area=area, region=region):
+            bpy.ops.view3d.select(location=(region.width // 2, region.height // 2), deselect_all=True)
 
     def get_selected_object(self):
         selected_obj_name = bpy.context.scene.control_settings.selected_obj
