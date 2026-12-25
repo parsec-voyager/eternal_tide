@@ -44,7 +44,7 @@ The plan is JSON:
                                       it has seen the switch released, so key click 0 at t=0 and 1 just after.
     "track": true                     keep the drone on course for look_at all flight, a perfect pilot: each tick it's
                                       moved sideways back onto the line from look_at along the camera's view, which
-                                      moves along with every loop, wrap and endless recenter. Diving at one point, any
+                                      moves along with every loop, wrap and map's recenter. Diving at one point, any
                                       aiming error grows by the loop factor every loop, so held sticks miss it within a
                                       dozen. (Re-aiming the camera at it instead fought the drone's momentum and spun.)
                                       The biggest move, against the distance to look_at, is logged at the end.
@@ -112,8 +112,8 @@ def parse_args():
     parser.add_argument("--out")
     parser.add_argument("--every", type=int, default=1, help="render every Nth frame")
     parser.add_argument("--seed", type=int, default=None,
-                        help="seed Python's random numbers, so a map's random choices (like an endless map's made-up "
-                             "digits) are the same every run")
+                        help="seed Python's random numbers, so a map's random choices (like an endless plane's "
+                             "made-up top) are the same every run")
     parser.add_argument("--size", default="640x360")
     parser.add_argument("--addon", choices=("installed", "working"), default="installed",
                         help="fly the installed extension (what Blender loads) or the repo's working copy")
@@ -217,10 +217,9 @@ def aim(m, origin, location, target):
 
 
 def exact_points(start):
-    """A plan's points may be exact, each coordinate a string like "-585/8" or "1/3": a point of an endless fractal,
+    """A plan's points may be exact, each coordinate a string like "-585/8" or "1/3": a point of a solid fractal,
     which a float can't hold (a ternary digit isn't a binary fraction), for "track" to dive at forever. Kept exact (as
-    <key>_exact) for tracking, and as floats for everything else. A number is taken as the decimal it's written as, like
-    endless.exact()."""
+    <key>_exact) for tracking, and as floats for everything else. A number is taken as the decimal it's written as."""
     for key in ("location", "click_at", "look_at"):
         if key in start and any(isinstance(c, str) for c in start[key]):
             start[key + "_exact"] = [Fraction(c) if isinstance(c, str) else Fraction(repr(float(c))) for c in start[key]]
@@ -383,16 +382,9 @@ def make_operator(m, events, clock, snap, click_select=None, moved=None, out=Non
     raw_snap = snap
 
     def snap():
-        """The view as the add-on leaves it at the end of the tick: an endless fractal's level objects and eye are only
-        put in place then (its fractal.settle()), and a sphere or surface map's floor and 3D parts (surface.settle(),
-        parts.settle(): after a loop they're still the size they were, the whole torus 8 times too small), so a render
-        just after a loop, mid-tick, has to do it first"""
-        if hasattr(getattr(m, "fractal", None), "settle"):
-            bpy.context.view_layer.update()
-            for obj in bpy.context.scene.objects:
-                if m.fractal.is_fractal(obj):
-                    m.fractal.settle(obj, m.drone_camera.matrix_world)
-                    m.fractal.follow(obj, m.drone_camera.matrix_world)
+        """The view as the add-on leaves it at the end of the tick: a sphere or surface map's floor and 3D parts are
+        only put in place then (surface.settle(), parts.settle(): after a loop they're still the size they were, the
+        whole torus 8 times too small), so a render just after a loop, mid-tick, has to do it first"""
         if hasattr(m, "surface") and hasattr(m, "sphere"):
             bpy.context.view_layer.update()
             camera = m.drone_camera.matrix_world
@@ -408,10 +400,8 @@ def make_operator(m, events, clock, snap, click_select=None, moved=None, out=Non
         return raw_snap()
 
     def anchors(op):
-        """The sphere and surface maps' anchors, which a recenter moves (their state text)"""
-        if not hasattr(op, "sphere_maps"):
-            return {}
-        return {obj.name: obj.get(m.anchored_map(obj).STATE) for obj in op.sphere_maps()}
+        """Where the flown maps are in their worlds, which a recenter moves (their state text)"""
+        return {obj.name: obj.get(m.anchored_map(obj).STATE) for obj in op.flown_maps()}
 
     # The operator's own methods and its mixins' (flight.FlightFeatures), not bpy's
     methods = {}
@@ -422,6 +412,18 @@ def make_operator(m, events, clock, snap, click_select=None, moved=None, out=Non
     Fly.report = lambda self, kind, message: events.append((clock.t, "REPORT", f"{kind} {message}"))
     Fly.click_center_of_viewport = ray_cast_select(m, click_select)
 
+    # How far a copies map's origin moved at its last recenter, exactly (map units), by its object's name
+    shifts = {}
+    original_move = m.copies.recenter_move
+
+    def recenter_move(obj, camera_world):
+        at = m.copies.map_point(obj, camera_world)
+        move = original_move(obj, camera_world)
+        if move is not None:
+            shifts[obj.name] = at
+        return move
+
+    m.copies.recenter_move = recenter_move
     original_loop_scale = Fly.loop_scale
     log_core_jumps(m, Fly, events, clock, moved)
 
@@ -440,15 +442,10 @@ def make_operator(m, events, clock, snap, click_select=None, moved=None, out=Non
         if out and os.environ.get("SAVE_LOOP_STATES"):
             bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out, "loop_state.blend"), copy=True)
         before, camera = snap(), m.drone_camera.matrix_world.translation.copy()
-        endless_map = m.selected_obj if getattr(m, "endless", None) and m.endless.is_endless(m.selected_obj) else None
-        anchor = m.endless.get_anchor(endless_map) if endless_map else None
         result = original_loop_scale(self, loop_factor)
         bpy.context.view_layer.update()
-        tell(loop_factor, camera, anchor_before=anchor)
-        text = f"x{loop_factor:g}"
-        if endless_map:
-            text += f" (anchor {endless_map[m.endless.ANCHOR]}, horizon {endless_map.get(m.endless.HORIZON)})"
-        seam("LOOP", text, before, snap())
+        tell(loop_factor, camera)
+        seam("LOOP", f"x{loop_factor:g}", before, snap())
         if out and os.environ.get("SAVE_LOOP_STATES") and events[-1][1] == "SEAM":
             os.replace(os.path.join(out, "loop_state.blend"), os.path.join(out, f"seam_{clock.t:07.3f}_state.blend"))
         return result
@@ -458,67 +455,51 @@ def make_operator(m, events, clock, snap, click_select=None, moved=None, out=Non
     if timing:
         def loop_scale(self, loop_factor):
             camera = camera_now()
-            endless_map = m.selected_obj if getattr(m, "endless", None) and m.endless.is_endless(m.selected_obj) else None
-            anchor = m.endless.get_anchor(endless_map) if endless_map else None
             result = original_loop_scale(self, loop_factor)
-            tell(loop_factor, camera, anchor_before=anchor)
+            tell(loop_factor, camera)
             events.append((clock.t, "LOOP", f"x{loop_factor:g}, seam not measured (--timing)"))
             return result
 
         Fly.loop_scale = loop_scale
-        original_recenter = Fly.recenter_endless
+        original_recenter = Fly.recenter_maps
 
-        def recenter_endless(self):
+        def recenter_maps(self):
             camera = camera_now()
-            steps = [m.endless.recenter_steps(obj, camera) for obj in self.endless_maps()]
             held = anchors(self)
+            shifts.clear()
             result = original_recenter(self)
-            step = next((s for s in steps if any(s)), None)
-            if step is not None:
-                tell(1.0, camera, steps=step)
-                events.append((clock.t, "WRAP", f"endless recenter by {steps} steps, seam not measured (--timing)"))
-            elif held and anchors(self) != held:
-                tell(1.0, camera)
+            if held and anchors(self) != held:
+                tell(1.0, camera, shifts=dict(shifts))
                 events.append((clock.t, "WRAP", "anchor recenter, seam not measured (--timing)"))
             return result
 
-        Fly.recenter_endless = recenter_endless
+        Fly.recenter_maps = recenter_maps
         return Fly()
 
-    # An endless map moves the drone back toward its origin and its anchor with it, a wrap of its own: its seam is
-    # measured the same way, only when it happens, since snap() renders
-    original_recenter = Fly.recenter_endless
+    original_recenter = Fly.recenter_maps
 
-    def recenter_endless(self):
+    def recenter_maps(self):
+        # A map moves its anchor under the drone and the drone back by as much: a recenter can't be foreseen cheaply, so
+        # the view before it is the map as it was, moved with the drone (the pop check had each one as a pop of the
+        # whole map). Measured as a seam, like the loops, only when it happens, since snap() renders.
         bpy.context.view_layer.update()
-        camera = m.drone_camera.matrix_world.translation
-        steps = [m.endless.recenter_steps(obj, camera) for obj in self.endless_maps()]
-        if not any(any(s) for s in steps):
-            # A sphere or surface map moves its anchor under the drone and the drone back by as much: a recenter
-            # can't be foreseen cheaply, so the view before it is the map as it was, moved with the drone (the
-            # pop check had each one as a pop of the whole map). Measured as a seam, like the others.
-            held = anchors(self)
-            if not held or snap_world is None:
-                return original_recenter(self)
-            old_world, start = world_snapshot(m, bpy.context.scene), camera.copy()
-            result = original_recenter(self)
-            if anchors(self) == held:
-                return result
-            bpy.context.view_layer.update()
-            shift = m.drone_camera.matrix_world.translation - start
-            before = snap_world((({name: Matrix.Translation(shift) @ matrix
-                                   for name, matrix in old_world[0].items()}), *old_world[1:]))
-            tell(1.0, start)
-            seam("WRAP", f"anchor recenter by {tuple(round(c, 3) for c in shift)}", before, snap())
-            return result
-        before, start = snap(), camera.copy()
+        held = anchors(self)
+        if not held or snap_world is None:
+            return original_recenter(self)
+        old_world, start = world_snapshot(m, bpy.context.scene), m.drone_camera.matrix_world.translation.copy()
+        shifts.clear()
         result = original_recenter(self)
+        if anchors(self) == held:
+            return result
         bpy.context.view_layer.update()
-        tell(1.0, start, steps=next(s for s in steps if any(s)))
-        seam("WRAP", f"endless recenter by {steps} steps", before, snap())
+        shift = m.drone_camera.matrix_world.translation - start
+        before = snap_world((({name: Matrix.Translation(shift) @ matrix
+                               for name, matrix in old_world[0].items()}), *old_world[1:]))
+        tell(1.0, start, shifts=dict(shifts))
+        seam("WRAP", f"anchor recenter by {tuple(round(c, 3) for c in shift)}", before, snap())
         return result
 
-    Fly.recenter_endless = recenter_endless
+    Fly.recenter_maps = recenter_maps
 
     return Fly()
 
@@ -530,13 +511,7 @@ def start_flight(m, op, clock, keep_state=False):
     context = bpy.context
     op.get_drone_objects(context)
     op.reset_objects()
-    if getattr(m, "endless", None) and hasattr(m.endless, "prepare"):
-        for obj in context.scene.objects:
-            if m.endless.is_endless(obj):
-                m.endless.prepare(obj, m.drone_camera.matrix_world.translation)
-            if hasattr(m.fractal, "settle") and m.fractal.is_fractal(obj):
-                m.fractal.settle(obj, m.drone_camera.matrix_world)
-                m.fractal.follow(obj, m.drone_camera.matrix_world)
+    m.copies.adopt_all()
     if m.start_physics(context) is False:
         raise RuntimeError("the add-on can't fly: no Eternal Tide core")
     if m.physics.is_flying() and not keep_state:
@@ -560,11 +535,6 @@ def start_flight(m, op, clock, keep_state=False):
     if hasattr(background, "hold_heap"):
         background.hold_heap(True)
     m.set_flight_handlers(True)
-    # The add-on's own handlers, the flown copy's only: endless fractals' eyes follow the camera once a frame
-    if hasattr(getattr(m, "fractal", None), "follow_eyes"):
-        for handler in [h for h in bpy.app.handlers.frame_change_pre if getattr(h, "__name__", "") == "follow_eyes"]:
-            bpy.app.handlers.frame_change_pre.remove(handler)
-        bpy.app.handlers.frame_change_pre.append(m.fractal.follow_eyes)
     context.window_manager.er_fly_modal_running = True
     op._earths = [obj for obj in m.sphere.sphere_objects(context.scene) if m.sphere.meters_log2(obj) is not None]
 
@@ -628,11 +598,6 @@ def world_snapshot(m, scene, exclude=()):
     eye = offset + m.drone_camera.matrix_world.translation
     for obj in scene.objects:
         if obj in drone_parts:
-            continue
-        # An endless fractal's level objects (fractal.py) are rebuilt with new points as the drone flies, and moved to
-        # match: their old matrix with their new points was a jumble, every rebuild a fake pop. What they draw follows
-        # the map's eye, which is put back instead.
-        if "fractal_pool" in obj:
             continue
         matrices[obj.name] = Matrix.Translation(offset) @ obj.matrix_world
         tokens[obj.name] = mesh_token(obj)
@@ -711,14 +676,8 @@ def render_with_world(m, scene, snapshot, path):
                 pushed = scaled_about(eye, pushes[obj.name]) if obj.name in pushes else Matrix()
                 obj.matrix_world = Matrix.Translation(-offset) @ pushed @ matrices[obj.name]
         bpy.context.view_layer.update()
-    # Rendering runs the frame change handlers again, and an endless fractal's (the add-on's fractal.follow_eyes()) would
-    # move its eye, put back with the map, to the camera: every fractal flight read 0.00% map change
-    eyes = [h for h in bpy.app.handlers.frame_change_pre if getattr(h, "__name__", "") == "follow_eyes"]
-    for handler in eyes:
-        bpy.app.handlers.frame_change_pre.remove(handler)
     scene.render.filepath = path
     bpy.ops.render.render(write_still=True)
-    bpy.app.handlers.frame_change_pre.extend(eyes)
     for obj in objects:
         obj.matrix_basis = saved_basis[obj.name]
     for (name, modifier, identifier), value in saved_inputs.items():
@@ -840,16 +799,8 @@ def replay(args):
 
     events, rows, changes, map_changes = [], [], [], {}
     previous = None              # (camera matrix, scale, root positions, image, world)
-    # An endless fractal's eye follows the drone camera (the add-on's fractal.follow_eyes()): here, the recording
-    fractals = [obj for obj in scene.objects if hasattr(getattr(m, "fractal", None), "follow") and m.fractal.is_fractal(obj)]
-    for handler in [h for h in bpy.app.handlers.frame_change_pre if getattr(h, "__name__", "") == "follow_eyes"]:
-        bpy.app.handlers.frame_change_pre.remove(handler)
     for frame in range(first, last + 1, args.every):
         scene.frame_set(frame)
-        if fractals:
-            for obj in fractals:
-                m.fractal.follow(obj, recorded.matrix_world)
-            bpy.context.view_layer.update()
         bpy.context.view_layer.update()
         t = (frame - first) / fps
         matrix = recorded.matrix_world.copy()
@@ -976,30 +927,13 @@ def main():
     # camera by loops, wraps and recenters (the same scaling and shift turns where it was looking into where it looks)
     tracked = {}
 
-    def moved(scale, before, after, anchor_before=None, steps=None):
+    def moved(scale, before, after, shifts=None):
         if "exact" in tracked:
-            # An endless map: the point from the map's origin, moved exactly as the add-on moves the drone (endless.py):
-            # scaled about the origin by the loop's power of the factor, by a climbing loop's remainder, and back by a
-            # recenter's steps. Following the camera in float32 instead, its rounding grew 3 times with every loop,
-            # and 8 loops on it was steering the drone off the point. (Random digits the add-on makes up move where
-            # the origin is in the lattice, not the drone or the point.)
-            settings = tracked["map"]["endless"]
-            factor, step = int(settings["factor"]), Fraction(repr(float(settings["step"])))
-            axes = [int(axis) for axis in settings.get("axes", (0, 1))]
-            point = list(tracked["exact"])
-            if steps is not None:
-                for axis, moved_steps in zip(axes, steps):
-                    point[axis] -= moved_steps * step
-            elif scale != 1.0:
-                power = round(math.log(scale) / math.log(factor))
-                if power > 0:
-                    point = [c * factor ** power for c in point]
-                else:
-                    divisor = factor ** -power
-                    point = [c / divisor for c in point]
-                    for axis, a in zip(axes, anchor_before):
-                        point[axis] += (a % divisor) * step / divisor
-            tracked["exact"] = point
+            # A solid fractal: the point from the map's origin, moved exactly as the map is (copies.py): scaled about
+            # the origin by a loop, and back by how far a recenter moved it. Following the camera in float32 instead,
+            # its rounding grew with every loop, and 8 loops on it was steering the drone off the point.
+            shift = (shifts or {}).get(tracked["map"].name, (0.0, 0.0, 0.0))
+            tracked["exact"] = [(c - Fraction(float(x))) * Fraction(scale) for c, x in zip(tracked["exact"], shift)]
         elif "point" in tracked:
             to_local = start_origin(plan["start"]).inverted()
             tracked["point"] = scale * (tracked["point"] - to_local @ before) + to_local @ after
@@ -1040,6 +974,11 @@ def main():
 
     start = plan.get("start", {})
     turn_after_click = "click_at" in start and "look_at" in start
+    relative = scene.objects.get(start.get("relative_to", ""))
+    if "look_at" in start and m.copies.is_copies(relative):
+        # (from the first tick on: a map far from the drone moves its origin to it at once)
+        tracked["map"] = relative
+        tracked["exact"] = start.get("look_at_exact") or [Fraction(repr(float(c))) for c in start["look_at"]]
     probes = []
     for path in args.probe:
         probe = types.ModuleType("probe")
@@ -1067,7 +1006,8 @@ def main():
                 # The origin may have moved, so aim from where the camera is now
                 origin = start_origin(start)
                 here = origin.inverted() @ m.drone_camera.matrix_world.translation
-                aim(m, origin, here, start["look_at"])
+                look_at = [float(c) for c in tracked["exact"]] if "exact" in tracked else start["look_at"]
+                aim(m, origin, here, look_at)
                 # The core's drone made again where the harness turned the rig (as a flight starting there), else the
                 # core's pose undid the turn
                 start_core_flight(op)
@@ -1075,12 +1015,7 @@ def main():
                 turn_after_click = False
                 events.append((clock.t, "TURN", "the harness turned the camera to look_at (not a jump cut)"))
                 if start.get("track"):
-                    tracked["point"] = Vector(start["look_at"])
-                    relative = bpy.context.scene.objects.get(start.get("relative_to", ""))
-                    if relative is not None and "endless" in relative:
-                        tracked["map"] = relative
-                        tracked["exact"] = (start.get("look_at_exact")
-                                            or [Fraction(repr(float(c))) for c in start["look_at"]])
+                    tracked["point"] = Vector(look_at)
             elif "point" in tracked:
                 if "exact" in tracked:
                     tracked["point"] = Vector([float(c) for c in tracked["exact"]])

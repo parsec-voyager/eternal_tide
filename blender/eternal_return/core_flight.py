@@ -1,5 +1,5 @@
 """The drone flown by the core's flight, the one Godot's host flies (the eternal_return_flight crate, the binding's
-Scene and Drone): over scenes of plain objects, sphere, surface and endless maps (fractals among them), a Mandelbrot
+Scene and Drone): over scenes of plain objects, sphere, surface and copies maps (the solid fractals), a Mandelbrot
 floor and an Earth of 3D tiles, recorded (Record) or not, the Drone parented or not.
 
 What the core does, a frame at a time (flight.fly_frame(): its fixed 0.01 s steps, the pose shown between the last two
@@ -16,11 +16,11 @@ The panel's Reset Scale and Reset Locations, pressed mid-flight, move the core's
 On a map, the map's own moves are the add-on's, as Godot's host keeps its maps' worlds: the core's Scene is made as a
 surface map's (its scene loop off: the map's world loops, not the scene's), and after each of its frames
 (flight.FlightFeatures.map_moves()) the add-on decides the map's loops (loop_to_limits(): the drone's scale against the
-limits, the map's loop() or endless.scale_anchor()) and recenters (recenter_endless()), the drone's part of each given
+limits, the map's loop()) and recenters (recenter_maps()), the drone's part of each given
 to the core's drone as a relabel (Drone.rescale(): relabel()). A Mandelbrot floor is such a world too, whatever is
 selected (host_loops()): its mapping follows every loop (mandelbrot.loop()), so the add-on loops, about the point below,
 and the core's drone is relabeled with it. The core measures the map through the add-on (Surroundings): a sphere's or
-surface map's center and the nearest point of its surface (always its surface), an endless fractal's nearest shape, the
+surface map's center and the nearest point of its surface (always its surface), a copies map's nearest wall, the
 map's or mesh's crossing of a step for stop at surface, and the floor (the core's floor hook), which the drone glides
 along: an Earth of 3D tiles' over their ground (sphere.floor_move()), and the Drone panel's Ground; the tiles' valley
 level (sphere.follow_base()) is followed at the ticks. Off a map, the core keeps the add-on's scale limits, looping or
@@ -52,9 +52,8 @@ import bpy
 import numpy as np
 from mathutils import Euler, Matrix, Vector
 
-from . import endless
+from . import copies
 from . import flight_settings
-from . import fractal
 from . import mandelbrot
 from . import physics
 from . import scaling_settings
@@ -88,10 +87,10 @@ def native():
 
 
 def is_map(selected):
-    """Whether the selection is a map whose world loops (a sphere, surface or endless map, fractals among them): the
+    """Whether the selection is a map whose world loops (a sphere, surface or copies map, flight.anchored_map()): the
     core's Scene for it is a surface map's, its scene loop off, and the map's loops are the add-on's"""
     return isinstance(selected, bpy.types.Object) and (sphere.is_sphere(selected) or surface.is_surface(selected)
-                                                      or endless.is_endless(selected))
+                                                      or copies.is_copies(selected))
 
 
 def host_loops(scene, selected):
@@ -157,9 +156,9 @@ PIVOT_REACH = 1e12
 
 
 def map_center(anchored, selected, camera, reach=PIVOT_REACH):
-    """From a camera (world space) to a sphere or surface map's center (anchored, its module; world units, float64), a
-    planet's or a torus's, or None where there's none to go about: over an endless plane, whose mesh's origin is a corner
-    of a top cell made up hundreds of levels above it, and on a map so deep that its center is past reach"""
+    """From a camera (world space) to a map's center (anchored, its module; world units, float64), a planet's or a
+    torus's, or None where there's none to go about: in a copies map, over an endless plane, whose mesh's origin is a
+    corner of a top cell made up hundreds of levels above it, and on a map so deep that its center is past reach"""
     if anchored is surface and surface.is_endless(selected):
         return None
     center = np.array(anchored.center_vector(selected, camera), dtype=np.float64)
@@ -220,8 +219,7 @@ class Surroundings:
     Nothing while nothing is selected. A map measures itself (flight.get_selected_object_diff_vector()): a sphere or
     surface map (anchored: its module, sphere or surface) its center, the pivot zoom and orbit go about (the core takes
     the point below where that's too far off: map_pivot()), and the nearest point of its surface, which it's always
-    measured to; an endless fractal, which has no mesh of its own, the nearest point of the shapes it draws round the
-    drone."""
+    measured to; a copies map, which has no center, the nearest point of its nearest wall for both."""
 
     def __init__(self, features, selected, anchored=None):
         self.features = features
@@ -241,23 +239,24 @@ class Surroundings:
             # In float64 from the drone: a sphere's center can be millions of drone sizes away
             camera = np.array(p, dtype=np.float64)
             below = np.array(anchored.surface_vector(selected, camera), dtype=np.float64)
+            if anchored is copies and not below.any():
+                # Right on a wall, nothing to measure to, as in the game: the drone keeps its size for the step
+                return None
             center = map_center(anchored, selected, camera, math.inf)
             center = below if center is None else center
             return (tuple((camera + center).tolist()), tuple((camera + below).tolist()), True,
                     tuple(world.to_quaternion()), selected.session_uid)
         nearest = None
-        if fractal.is_fractal(selected):
-            nearest = tuple(fractal.closest_point(selected, Vector(p)))
-        elif self.features.evaluated_mesh(selected) is not None:
+        if self.features.evaluated_mesh(selected) is not None:
             nearest = tuple(self.features.get_closest_point_on_mesh(selected, Vector(p)))
         return (tuple(world.translation), nearest, False, tuple(world.to_quaternion()),
                 selected.session_uid + (0 if nearest is None else BY_ITS_SURFACE))
 
     def crossing(self, a, b):
         """Stop at surface's crossing of a step from a to b by the selected object's surface, the one auto scale
-        measures to (the signed distances of its ends, in world units, or None): a sphere's or surface map's always, an
-        endless fractal's or a mesh's with auto scale's Mesh setting. None for an Earth of 3D tiles with a floor over
-        their ground, which floor() keeps the drone off instead."""
+        measures to (the signed distances of its ends, in world units, or None): a map's always, a mesh's with auto
+        scale's Mesh setting. None for an Earth of 3D tiles with a floor over their ground, which floor() keeps the
+        drone off instead."""
         selected = self.selected
         if self.tiles_floor() or not isinstance(selected, bpy.types.Object):
             return None
@@ -266,8 +265,6 @@ class Surroundings:
             return self.anchored.crossing(selected, a, b)
         if not bpy.context.scene.control_settings.auto_scale_mesh:
             return None
-        if fractal.is_fractal(selected):
-            return fractal.crossing(selected, Vector(a), Vector(b))
         return self.features.mesh_crossing(selected, a, b)
 
     def passed(self, a, b):

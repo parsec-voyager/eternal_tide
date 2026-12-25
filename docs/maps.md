@@ -79,11 +79,14 @@ nine faces. `tools/curved_maps.py` makes them with the Blender add-on's own "Til
 away) and the Cantor cubes (factor 3, 8 corners, a cross of 3 slabs shrinking away until the cube splits into 8),
 drawn as solid faces colored by direction (gems: +x magenta, -x violet, +y gold, -y orange, +z cyan, -z blue), the
 corners shading the value. In the game they've been maps made of copies of themselves since 25 December 2026 (`ErCopies`,
-`crates/engine/src/copies/cells.rs`); before that, and in Blender still, an engine of their own drew them
-(`crates/engine/src/fractal.rs`: a cube lattice, kept digits, every level built from the anchor exactly; `ErFractal`; the
-add-on's `fractal.py`). Built in Blender by the add-on's
-`tools/map_builds/build_fractal.py -- <out> --shape sierpinski|gems`, exported as `*.fractal.json`. Auto scale in mesh
-mode on all three axes, loop by the factor.
+`crates/engine/src/copies/cells.rs`); before that an engine of their own drew them (`crates/engine/src/fractal.rs`: a
+cube lattice, kept digits, every level built from the anchor exactly; `ErFractal`). Auto scale in mesh mode on all three
+axes, loop by the factor.
+
+The Blender add-on has had them on the same engine since 24 December 2026, and they look there as they do in the game: its
+`copies.py` and `copies_look.py`, by the binding's `CopiesMap`. A `.blend` from before opens as one. The add-on's
+`tools/map_builds/build_fractal.py -- <out> --shape sierpinski|gems` builds one, and its `tools/export_map.py` writes it
+as a `*.copies.json` (until that day, a `*.fractal.json`).
 
 The Cantor cubes were the gem galaxy until 23 December 2026. Files made before keep `gem_galaxy` in their names (the
 map, its recording, its flights), and the game shows such a map under its new name, with the settings and the picture

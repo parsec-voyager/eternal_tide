@@ -84,9 +84,8 @@ every level), worked out as flat arrays for the host to draw. In it:
   themselves (`copies`: trees whose branches end in trees).
 
 In the game all of these fly. The Blender add-on flies the surface maps, the spheres and their planets, the Earth, the
-Mandelbrot floor and whole scenes by the same engine, and the digit fractals by Python of its own still
-([TODO.md](TODO.md), "Blender on the Rust engine"). The solid fractals and the shapes made of copies fly in the game
-alone; the add-on is where a tree is designed and exported.
+Mandelbrot floor, the Sierpinski tetrahedron, the Cantor cubes and whole scenes by the same engine. The solid fractals
+and the other shapes made of copies fly in the game alone; the add-on is where a tree is designed and exported.
 
 ## Layout
 

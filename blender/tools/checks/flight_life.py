@@ -28,8 +28,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hand_flown  # noqa: E402
 from hand_flown import airborne, controls, fly, flying, gamepad, land, landed, module, opened  # noqa: E402
 
-background, core_flight, endless, flight, physics, registration, sound, velocity = (
-    module(name) for name in ("background", "core_flight", "endless", "flight", "physics", "registration", "sound",
+background, copies, core_flight, flight, physics, registration, sound, velocity = (
+    module(name) for name in ("background", "copies", "core_flight", "flight", "physics", "registration", "sound",
                               "velocity"))
 playing = []                 # the sounds playing
 said = []                    # what a flight has said as it ended
@@ -247,7 +247,7 @@ with nothing_left("settings the core can't fly by"):
     refused = SimpleNamespace(error="refused by the check")
     with replaced(core_flight, "native", lambda: SimpleNamespace(Scene=lambda *_args, **_settings: refused)):
         no_start("settings the core can't fly by")
-for owner, name in ((gamepad, "open_gamepad"), (physics, "take_over"), (endless, "is_endless"),
+for owner, name in ((gamepad, "open_gamepad"), (physics, "take_over"), (copies, "adopt_all"),
                     (background, "hold_heap"), (flight, "set_flight_handlers"), (sound, "PropellerSound"),
                     (airborne, "start_playback")):
     with nothing_left(f"an error in {name}()"):
