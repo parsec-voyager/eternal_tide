@@ -11,7 +11,7 @@ This is the first version of Eternal Tide to download, and an early test version
 
 Unzip it, open READ ME.txt, and start with the first lesson: about 3 minutes. Fly with a keyboard and mouse, a gamepad, an RC radio by USB, or the Quest's controllers. The file named "Source code" is the program's text, not the game.
 
-**The first start takes an extra step**, because the game isn't signed with Microsoft or registered with Apple. Windows says it protected your PC: More info, then Run anyway. (If Smart App Control is on, Windows 11 may not offer that.) A Mac blocks it once: System Settings, Privacy & Security, Open Anyway. The Quest takes a free developer account with Meta and a computer. [The steps for each](https://github.com/parsec-voyager/eternal_tide/blob/game-v0.1.0/docs/playing.txt).
+**The first start takes an extra step**, because the game isn't signed with Microsoft or registered with Apple. Windows says it protected your PC: More info, then Run anyway. (If Smart App Control is on, Windows 11 may not offer that.) A Mac blocks it once: System Settings, Privacy & Security, Open Anyway, and it asks for your password. The Quest takes a free developer account with Meta and a computer. [The steps for each](https://github.com/parsec-voyager/eternal_tide/blob/game-v0.1.0/docs/playing.txt).
 
 ## What hasn't been tried yet
 

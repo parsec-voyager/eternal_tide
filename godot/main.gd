@@ -1112,6 +1112,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		leave_lesson()
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and not busy() and camera.flies():
 		menu.open()
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and not busy() and menu.alone():
+		menu.open("following")
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and busy() and xr != null:
 		# (what's open is in a picture of its own for the headset, where the window's keys don't go)
 		menu_button()
@@ -1129,8 +1131,9 @@ func follows() -> bool:
 ## (--send-state, --send-state=<host> for a machine named outright, or the panel's Send to Spectators), a spectator
 ## that follows one (--spectator or the panel's Follow a Pilot; --no-link: a spectator given its states by a test or a
 ## file, tests/follow_check.gd's, which takes none in and keeps its window as it is). Following wins over sending.
-## Leaving the spectator view, the map is loaded again: its node has given its flight up for the pilot's.
-func apply_link() -> void:
+## Leaving the spectator view, the map is loaded again: its node has given its flight up for the pilot's (but not when
+## another's about to be: leaving, stop_following()'s).
+func apply_link(leaving := false) -> void:
 	var host := ""
 	var drop := 0.0
 	var sends: bool = ui.app("send_state")
@@ -1176,9 +1179,21 @@ func apply_link() -> void:
 		if has == 2 and not "--spectator" in Args.user():
 			camera.spectator = false
 			camera.following = ""
-			load_map(map_path)
+			if not leaving:
+				load_map(map_path)
 	elif spectating != null:
 		spectating.settings()
+
+
+## Follow a Pilot off, for a flight of this app's own on a map that's loaded next: a world or the lesson picked in the
+## start menu (menu.gd's leave()). Not when it was asked for as the app was started
+func stop_following() -> void:
+	if not camera.spectator or "--spectator" in Args.user():
+		return
+	ui.profile["app"]["spectator"] = false
+	apply_link(true)
+	ui.save()
+	ui.refresh()
 
 
 ## What the map is drawn at now: 1 / the viewer's size (the drone's times its camera's own, the Camera control's).
