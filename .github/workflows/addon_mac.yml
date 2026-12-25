@@ -1,5 +1,6 @@
-# The live bridge's check (tools/bridge_check.py) on one of GitHub's own Macs, in a real window: what addon.yml does on
-# Linux with a made-up screen. The engine's and the game's Mac tests are mac.yml's, with a label of their own.
+# The live bridge's check (tools/bridge_check.py) on one of GitHub's own Macs, in a real window, and the maps made of
+# copies as Metal draws them (tools/checks/copies_drawn.py): what addon.yml does on Linux with a made-up screen, drawn in
+# software. The engine's and the game's Mac tests are mac.yml's, with a label of their own.
 # Not for every push: a Mac takes from seconds to 20 minutes to come, and sometimes none
 # does (the job is then cancelled, "not acquired by Runner": run it again). To start it:
 #   - on a pull request, the label `mac-addon` (taken off and put on again for another run)
@@ -26,7 +27,7 @@ defaults:
 
 jobs:
   mac:
-    name: the live bridge on a Mac
+    name: the add-on on a Mac
     if: github.event_name != 'pull_request' || github.event.label.name == 'mac-addon'
     runs-on: xcode-27
     timeout-minutes: 40
@@ -69,3 +70,11 @@ jobs:
           tools/install_test.sh $RUNNER_TEMP/profile
           python3 tools/bridge_check.py $RUNNER_TEMP/profile $RUNNER_TEMP/bridge \
             || { tail -n 40 $RUNNER_TEMP/bridge/blender.log; exit 1 }
+
+      - name: Maps made of copies, as they're drawn
+        if: ${{ !cancelled() }}
+        run: |
+          export BLENDER_USER_RESOURCES=$RUNNER_TEMP/profile
+          export BLENDER=/Applications/Blender.app/Contents/MacOS/Blender
+          $BLENDER -b --factory-startup --addons bl_ext.user_default.eternal_return --python-exit-code 1 \
+            --python tools/checks/copies_drawn.py

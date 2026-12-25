@@ -4,7 +4,7 @@ Blender's does? A few seconds, no window:
     Blender -b --python-exit-code 1 --python tools/checks/map_size.py
 
 (the add-on installed by tools/install_test.sh <profile>, Blender run with BLENDER_USER_RESOURCES=<profile>). A tiled
-torus and a tree, each moved and turned:
+torus, a tree and the Sierpinski, each moved and turned:
 - The scene's camera another than the drone's, as in a new file: the flight starts from the drone's all the same. (Until
   25 December 2026 a tree's started from the other, turned as the drone's is.)
 - The whole scene made 2.5 times as big, map, drone, camera and distances: it's the same flight, so the same file, but
@@ -15,6 +15,7 @@ Until 25 December 2026 the drone was exported at its size in the scene, whatever
 the game's drone was twice too big, and the rest was dropped without a word.
 Prints a MAP SIZE line a map, then MAP SIZE PASS; an assertion fails otherwise."""
 import contextlib
+import importlib
 import io
 import json
 import math
@@ -29,6 +30,9 @@ from mathutils import Euler, Matrix
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 import copies_design  # noqa: E402
+
+copies = importlib.import_module("bl_ext.user_default.eternal_return.copies")
+SIERPINSKI = os.path.join(TOOLS, os.pardir, os.pardir, "vectors", "maps", "sierpinski.fractal.json")
 
 BIG = 2.5
 FAR = 40.0
@@ -75,6 +79,14 @@ def make_tree():
     return body
 
 
+def make_sierpinski():
+    obj = bpy.data.objects.new("Sierpinski", None)
+    bpy.context.scene.collection.objects.link(obj)
+    with open(SIERPINSKI) as file:
+        copies.set_map(obj, file.read())
+    return obj
+
+
 def default_config(distance):
     """The scene's default config (applied as the drone lets go), with this Max Distance"""
     text = bpy.data.texts.get("default_config") or bpy.data.texts.new("default_config")
@@ -87,7 +99,8 @@ def default_config(distance):
 def exported(folder):
     """The open scene's map file, and what the exporter said if it refused"""
     bpy.context.view_layer.update()
-    out = os.path.join(folder, "map.copies.json" if copies_design.homes() else "map.json")
+    of_copies = copies_design.homes() or copies.copies_objects(bpy.context.scene)
+    out = os.path.join(folder, "map.copies.json" if of_copies else "map.json")
     if os.path.exists(out):
         os.remove(out)
     sys.argv = ["blender", "--", out]
@@ -184,4 +197,5 @@ def check(name, make, folder):
 with tempfile.TemporaryDirectory() as folder:
     check("torus", make_torus, folder)
     check("tree", make_tree, folder)
+    check("sierpinski", make_sierpinski, folder)
 print("MAP SIZE PASS")

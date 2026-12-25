@@ -29,7 +29,7 @@ mountains as anywhere. A floor over their ground, just beyond the drone camera's
 a meter up at the least ("tiles_least"), holds the drone off it: flown into it, it glides along it. Dives stop where
 tiles have no more detail in any case (tiles3d.DEEPEST_UNIT).
 
-The world is kept in two parts, like an endless map's (endless.py): N = 2^n units from the cube's center to a face, and
+The world is kept in two parts: N = 2^n units from the cube's center to a face, and
 the anchor A, a whole point of the cube's surface, both exact whole numbers that grow without limit; and everything
 else in map units around A's point on the sphere, the map's origin, in floats that stay within the view. The sphere's
 radius is R = rho N (rho, map units per unit, a setting), its center at -R n(A) in map coordinates, which are the
@@ -1129,8 +1129,8 @@ def ground_of(obj, floor=None):
 
 _grounds = {}        # map object's session_uid -> ground_of()'s
 
-# What the core's floor_move() takes after the point: nothing; until core 0.35.0 how far the lens clip reaches, which its
-# floor was a share of (a floor in meters is that share of a meter)
+# What the core's floor_move() takes after the point: nothing; in core 0.35.0 and before how far the lens clip reaches,
+# which its floor was a share of (a floor in meters is that share of a meter)
 FLOOR_REACH = () if hasattr(getattr(tiling._native, "EarthGround", None), "least") else (1.0,)
 # The most of the floor that's the lens clip's, a share of the drone's height over the valley level: auto scale grows the
 # drone as the floor lifts it, and the clip with it, so one that reached as far as the drone is high would lift it for ever
@@ -1233,8 +1233,8 @@ def surface_vector(obj, camera_world):
 
 
 def base_height(obj, world, p):
-    """How far map point p is over the valley level (follow_base()), in map units, at least "tiles_least" (10 meters until
-    core 0.35.0): the height auto scale measures with 3D tiles (surface_vector())"""
+    """How far map point p is over the valley level (follow_base()), in map units, at least "tiles_least" (10 meters in
+    core 0.35.0 and before): the height auto scale measures with 3D tiles (surface_vector())"""
     return ground_of(obj).base_height(meters_of(obj, world, p)) * map_scale(world)
 
 

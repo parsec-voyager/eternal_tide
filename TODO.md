@@ -1352,6 +1352,14 @@ looked at again.
 Origin: there since the point below is walked to; found by the random dives, 25 December 2026.
 Last checked: 2026-12-25, main b560d36 with the mends of that day, in the cloud, in the engine only.
 
+### [ ] The Knot's fast dives end with some 8% more memory than in 0.34.1
+
+On the user's Mac, four flights each by turns, at the dive's end: 1,177, 1,086, 1,320 and 1,273 MB with core 0.35.0
+(7a8e516f), 1,060, 1,116, 1,150 and 1,149 with 0.34.1. The smooth Darb torus holds about 12% less. The cause hasn't been
+looked for.
+Origin: between the two releases; found by the comparison before the release, 25 December 2026.
+Last checked: 2026-12-25, 7a8e516f, on the Mac.
+
 ### [ ] The code reviews of 17 and 18 December: their findings (read-only reviewers; each to check before fixing)
 
 Reviewed through d8b1ae8 (24 December). The next review comes due after 100 code commits since then, once these
@@ -1685,10 +1693,10 @@ The user, 13 December: "i want the generality and dont want to limit myself, a f
 example ... i ultimately want this to replace the existing fractal engine". A fractal as a set of copies of itself
 (an iterated function system): each copy its parent turned, scaled and moved, any number of them, each with its own
 ratio, overlapping or not. Written once in the engine and drawn by both hosts. Today's digit fractals
-(`crates/engine/src/fractal.rs`, the add-on's `fractal.py`: the Sierpinski tetrahedron and the Cantor cubes) are the
-special case of copies on a cube lattice, never turned, scaled by a whole factor (2 or 3). So this replaces them:
-those two maps rebuilt on it and flown against the old ones till they fly the same (they won't open up as they do now:
-"Nothing morphs", below), then the digit fractals deleted from the engine, both hosts and the map export.
+(`crates/engine/src/fractal.rs`, and until 24 December the add-on's `fractal.py`: the Sierpinski tetrahedron and the
+Cantor cubes) are the special case of copies on a cube lattice, never turned, scaled by a whole factor (2 or 3). So this
+replaces them: those two maps rebuilt on it and flown against the old ones till they fly the same (they won't open up as
+they do now: "Nothing morphs", below), then the digit fractals deleted from the engine, both hosts and the map export.
 
 What it keeps from the digit fractals: endless both ways (a dive goes down into a copy; a climb makes up the bigger
 piece the current one is a copy of, by a seed, as the made-up digits do now), more detail the nearer a piece is in its
@@ -1947,6 +1955,12 @@ Last checked: 22 December.
   at the light one's size, three times the pixels, till its system has shrunk it a second or two later (its log's
   `SF=0.89` with `App=291ms`, then `SF=0.50`). That's the bulb's long frame; the sponge's 101 to 116 ms look like two such
   in a row, not made sure of. At 0.5 it should be a fifth of that. Nothing done about it.
+- The sponge's big walls no longer turn gray for a frame (25 December, seen by the user in the headset with a large
+  drone). A wall's color is that of the level that cut the space before it, and for a space bigger than the view that was
+  told by where the point lies across a cube some 100,000 drone units wide, where a float32 can't tell a point half a
+  pixel before a wall 3 units off from one behind it. Now it's told by how far the cube's faces are from the camera. In a
+  logged flight at 3.5 drone units from the walls, 27 of 120 frames had 2% or more of the picture gray, up to 25%, and
+  at 6 to 13 units none; with it none at all, every other pixel as before.
 - With the panel's Cavity or Outlines on (the screen's), the fractal's own picture keeps each pixel's normal beside its
   light, and that's laid over the view as a solid thing: no ray is marched twice. In the cloud (23 December) that adds
   some 4 ms of software drawing at 640 by 360 whatever the fractal, 5% or so of a near Mandelbulb's frame. The picture
@@ -2038,13 +2052,14 @@ Godot already calls the engine; this makes Blender call it too, so each feature 
 ### [~] Each Python module deleted once its Rust version has flown
 
 The sphere maps, the Earth's tiles, the surface maps and the Mandelbrot floor's numbers are the engine's in the add-on
-since core 0.33.0 and 0.34.0 (24 December), their Python deleted. Left:
-- The digit fractals (`fractal.py`, the Sierpinski and the Cantor cubes), on the general fractal engine: written, waits
-  for core 0.35.0.
+since core 0.33.0 and 0.34.0 (24 December), and the Sierpinski and the Cantor cubes since 0.35.0, their Python deleted.
+Neither of those two is drawn in a final render (F12), nor in Rendered with the overlays off. Left:
 - Five functions of the engine that only the old Python called, and only their own tests call now, to delete:
   `tiling::split_near`, `tiling::clip_half_planes`, `keep::from_point`, `near::lattice_given`, `Records::set_drawn`.
+- `build_point_line_plane.py --endless`, a hall with no biggest level. It calls parts of the add-on that went as
+  the surface maps moved, so it stops with an error: out with it, or an endless plane of `surface.py`'s in its place.
 
-Last checked: 2026-12-25, on 18bf45f7, by reading.
+Last checked: 2026-12-25, on 7a8e516f, by reading.
 
 ## 7. Housekeeping
 

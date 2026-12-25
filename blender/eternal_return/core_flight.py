@@ -1,5 +1,5 @@
 """The drone flown by the core's flight, the one Godot's host flies (the eternal_return_flight crate, the binding's
-Scene and Drone): over scenes of plain objects, sphere, surface and endless maps (fractals among them), a Mandelbrot
+Scene and Drone): over scenes of plain objects, sphere, surface and copies maps (the solid fractals), a Mandelbrot
 floor and an Earth of 3D tiles, recorded (Record) or not, the Drone parented or not.
 
 What the core does, a frame at a time (flight.fly_frame(): its fixed 0.01 s steps, the pose shown between the last two
@@ -16,11 +16,11 @@ The panel's Reset Scale and Reset Locations, pressed mid-flight, move the core's
 On a map, the map's own moves are the add-on's, as Godot's host keeps its maps' worlds: the core's Scene is made as a
 surface map's (its scene loop off: the map's world loops, not the scene's), and after each of its frames
 (flight.FlightFeatures.map_moves()) the add-on decides the map's loops (loop_to_limits(): the drone's scale against the
-limits, the map's loop() or endless.scale_anchor()) and recenters (recenter_endless()), the drone's part of each given
+limits, the map's loop()) and recenters (recenter_maps()), the drone's part of each given
 to the core's drone as a relabel (Drone.rescale(): relabel()). A Mandelbrot floor is such a world too, whatever is
 selected (host_loops()): its mapping follows every loop (mandelbrot.loop()), so the add-on loops, about the point below,
 and the core's drone is relabeled with it. The core measures the map through the add-on (Surroundings): a sphere's or
-surface map's center and the nearest point of its surface (always its surface), an endless fractal's nearest shape, the
+surface map's center and the nearest point of its surface (always its surface), a copies map's nearest wall, the
 map's or mesh's crossing of a step for stop at surface, and the floor (the core's floor hook), which the drone glides
 along: an Earth of 3D tiles' over their ground (sphere.floor_move()), and the Drone panel's Ground; the tiles' valley
 level (sphere.follow_base()) is followed at the ticks. Off a map, the core keeps the add-on's scale limits, looping or
@@ -52,9 +52,8 @@ import bpy
 import numpy as np
 from mathutils import Euler, Matrix, Vector
 
-from . import endless
+from . import copies
 from . import flight_settings
-from . import fractal
 from . import mandelbrot
 from . import physics
 from . import scaling_settings
@@ -79,19 +78,23 @@ UNBOUNDED = 1e300
 # fps): writing them out to compare takes 0.4 ms, most of a frame's flight by the core
 SETTINGS_EVERY = 6
 
+# The least core whose flight the add-on flies by: the camera's turn in the drone's state, its tilt in the rig, and the
+# limits held on a map
+NEEDED = (0, 35)
+
 
 def native():
-    """The core's binding with the flight in it (Scene, Drone), a parented drone's rides and what a recording keys
-    (Drone.carry(), Drone.flown: 0.33.0), or None if the installed core is older than that"""
+    """The core's binding with the flight in it (Scene, Drone), or None if the installed core is older than NEEDED"""
     module = NATIVE if NATIVE is not None else getattr(physics.core, "_native", None)
-    return module if hasattr(getattr(module, "Drone", None), "flown") else None
+    version = getattr(module, "__version__", "0.0")
+    return module if tuple(int(part) for part in version.split(".")[:2]) >= NEEDED else None
 
 
 def is_map(selected):
-    """Whether the selection is a map whose world loops (a sphere, surface or endless map, fractals among them): the
+    """Whether the selection is a map whose world loops (a sphere, surface or copies map, flight.anchored_map()): the
     core's Scene for it is a surface map's, its scene loop off, and the map's loops are the add-on's"""
     return isinstance(selected, bpy.types.Object) and (sphere.is_sphere(selected) or surface.is_surface(selected)
-                                                      or endless.is_endless(selected))
+                                                      or copies.is_copies(selected))
 
 
 def host_loops(scene, selected):
@@ -139,15 +142,9 @@ def size_of(matrix):
 
 def wrap_pivot(surroundings):
     """Where Wrap's ranges are measured from with no Pivot set, where that isn't what the core takes, else None. The
-    core's is the selection's origin, right for an object, whose own it is. A sphere or surface map's there is its
-    center, which zoom and orbit go about (Surroundings.measure()): as far off as the map is deep, 1e60 units over an
-    endless plane, and the drone, wrapped to there, had no place left in the map, its camera at NaN. So a map's is its
-    object, the anchor's point, near the drone. With nothing selected the core's is the origin of the coordinates as
-    they are, elsewhere once Keep Drone at Origin has moved the world: so it's the world's first."""
-    selected = surroundings.selected
-    if selected is None:
-        return tuple(-x for x in bpy.context.scene.drone_rig.world_offset)
-    return tuple(selected.matrix_world.translation) if surroundings.anchored is not None else None
+    core's is the selection's origin (a map whose world loops has no wrap). With nothing selected it's the origin of the
+    coordinates as they are, elsewhere once Keep Drone at Origin has moved the world: so it's the world's first."""
+    return tuple(-x for x in bpy.context.scene.drone_rig.world_offset) if surroundings.selected is None else None
 
 
 # How far off (world units) a map's center may be for zoom and orbit to go about it (map_pivot()), the core's own
@@ -157,9 +154,9 @@ PIVOT_REACH = 1e12
 
 
 def map_center(anchored, selected, camera, reach=PIVOT_REACH):
-    """From a camera (world space) to a sphere or surface map's center (anchored, its module; world units, float64), a
-    planet's or a torus's, or None where there's none to go about: over an endless plane, whose mesh's origin is a corner
-    of a top cell made up hundreds of levels above it, and on a map so deep that its center is past reach"""
+    """From a camera (world space) to a map's center (anchored, its module; world units, float64), a planet's or a
+    torus's, or None where there's none to go about: in a copies map, over an endless plane, whose mesh's origin is a
+    corner of a top cell made up hundreds of levels above it, and on a map so deep that its center is past reach"""
     if anchored is surface and surface.is_endless(selected):
         return None
     center = np.array(anchored.center_vector(selected, camera), dtype=np.float64)
@@ -220,8 +217,7 @@ class Surroundings:
     Nothing while nothing is selected. A map measures itself (flight.get_selected_object_diff_vector()): a sphere or
     surface map (anchored: its module, sphere or surface) its center, the pivot zoom and orbit go about (the core takes
     the point below where that's too far off: map_pivot()), and the nearest point of its surface, which it's always
-    measured to; an endless fractal, which has no mesh of its own, the nearest point of the shapes it draws round the
-    drone."""
+    measured to; a copies map, which has no center, the nearest point of its nearest wall for both."""
 
     def __init__(self, features, selected, anchored=None):
         self.features = features
@@ -241,23 +237,24 @@ class Surroundings:
             # In float64 from the drone: a sphere's center can be millions of drone sizes away
             camera = np.array(p, dtype=np.float64)
             below = np.array(anchored.surface_vector(selected, camera), dtype=np.float64)
+            if anchored is copies and not below.any():
+                # Right on a wall, nothing to measure to, as in the game: the drone keeps its size for the step
+                return None
             center = map_center(anchored, selected, camera, math.inf)
             center = below if center is None else center
             return (tuple((camera + center).tolist()), tuple((camera + below).tolist()), True,
                     tuple(world.to_quaternion()), selected.session_uid)
         nearest = None
-        if fractal.is_fractal(selected):
-            nearest = tuple(fractal.closest_point(selected, Vector(p)))
-        elif self.features.evaluated_mesh(selected) is not None:
+        if self.features.evaluated_mesh(selected) is not None:
             nearest = tuple(self.features.get_closest_point_on_mesh(selected, Vector(p)))
         return (tuple(world.translation), nearest, False, tuple(world.to_quaternion()),
                 selected.session_uid + (0 if nearest is None else BY_ITS_SURFACE))
 
     def crossing(self, a, b):
         """Stop at surface's crossing of a step from a to b by the selected object's surface, the one auto scale
-        measures to (the signed distances of its ends, in world units, or None): a sphere's or surface map's always, an
-        endless fractal's or a mesh's with auto scale's Mesh setting. None for an Earth of 3D tiles with a floor over
-        their ground, which floor() keeps the drone off instead."""
+        measures to (the signed distances of its ends, in world units, or None): a map's always, a mesh's with auto
+        scale's Mesh setting. None for an Earth of 3D tiles with a floor over their ground, which floor() keeps the
+        drone off instead."""
         selected = self.selected
         if self.tiles_floor() or not isinstance(selected, bpy.types.Object):
             return None
@@ -266,8 +263,6 @@ class Surroundings:
             return self.anchored.crossing(selected, a, b)
         if not bpy.context.scene.control_settings.auto_scale_mesh:
             return None
-        if fractal.is_fractal(selected):
-            return fractal.crossing(selected, Vector(a), Vector(b))
         return self.features.mesh_crossing(selected, a, b)
 
     def passed(self, a, b):
@@ -323,8 +318,8 @@ class Surroundings:
 class CoreDrone:
     """The core's drone, flown on the add-on's rig (current): its Scene, made from the scene's settings as the
     exporters write them (flight_settings.py) and made again whenever they change (a click's scaling config, the
-    panel), its Drone, and how the rig carries the drone (the camera's turn and place on the drone, the turn following
-    Camera Tilt). features is the Fly operator (its measures of the selection)."""
+    panel), its Drone, and how the rig carries the drone (the camera's place on the drone; its turn, which follows
+    Camera Tilt, is the core's). features is the Fly operator (its measures of the selection)."""
 
     def __init__(self, module, features, drone_obj, drone_camera, camera_matrix):
         self.native = module
@@ -370,19 +365,19 @@ class CoreDrone:
         camera = camera_matrix.translation
 
         # The camera on the drone: its turn (the triangle's own and the camera's on it; Camera Tilt) and its place on
-        # the triangle (drone meters, the drone's axes: none on a rig Add Drone built), measured once, at the start,
-        # with the Camera Tilt it was measured at: a change of the tilt turns it from there (tilted())
+        # the triangle (drone meters, the drone's axes: none on a rig Add Drone built), measured once, at the start
         view = camera_matrix.to_3x3().normalized().to_quaternion()
-        self.on_drone = physics.quaternion_multiply(physics.conjugate(turn), tuple(view))
         self.offset = physics.rotation_matrix(turn).T @ np.array(camera - triangle, dtype=np.float64) / s
         self.tilt = scene.drone_physics.camera_tilt
-        self.measured = (self.on_drone, self.tilt)
 
         # The rig the core's Scene is made with, as the exporters write it, but the camera's turns as measured here
-        # (the exporter's assume the triangle at rest on the Drone object), its turn on the drone following the tilt
+        # (the exporter's assume the triangle at rest on the Drone object), with the Camera Tilt they were measured at:
+        # a change of the tilt turns the camera from there, in the core as by the rig's tilt driver
+        # (rig.drive_camera_tilt()), and only turns it: the drone flies on
         self.rig = flight_settings.rig(Matrix.Identity(4))
-        self.rig["camera"] = list(self.on_drone)
+        self.rig["camera"] = list(physics.quaternion_multiply(physics.conjugate(turn), tuple(view)))
         self.rig["camera_rotation"] = list(view)
+        self.rig["camera_tilt"] = self.tilt
         self.key = None
         self.scene = None
         self.error = None
@@ -431,34 +426,27 @@ class CoreDrone:
 
         hold, on such a map, is where the add-on can't loop it now (flight.FlightFeatures.held_limits(): Loop off, a
         sphere's globe, 3D tiles past their detail, the surface out of sight): (the least scale to hold the drone at,
-        the most), each None where the add-on loops instead, or None for neither. The core's Live keeps no limits on a
-        surface map (its loops at them are the host's), so there the Scene is made as a scene's, its loop off and its
-        limits held (hold_limits), a side the add-on loops at left unbounded (0, or UNBOUNDED). Without it, Loop turned
-        off on sphere_cube with the scale control held down, the drone went on shrinking past the config's 0.125 (2e-4
-        at 4 s, 1.6e-7 at 8 s), past Blender's float32.
+        the most), each None where the add-on loops instead, or None for neither. There the core holds the limits
+        (hold_limits), a side the add-on loops at left unbounded (0, or UNBOUNDED). Without it, Loop turned off on
+        sphere_cube with the scale control held down, the drone went on shrinking past the config's 0.125 (2e-4 at 4 s,
+        1.6e-7 at 8 s), past Blender's float32.
 
         Camera Tilt is looked at every frame (a float read): the rig's tilt driver turns the camera Blender draws at
-        the frame's evaluation, so the core's camera on the drone (the Scene's rig, on_drone) turns the same frame, not
-        up to SETTINGS_EVERY later."""
+        the frame's evaluation, so the core's camera on the drone turns the same frame, not up to SETTINGS_EVERY
+        later."""
         self.unchecked += 1
         scene = bpy.context.scene
         tilt = scene.drone_physics.camera_tilt
         if (not self.stale and self.unchecked < SETTINGS_EVERY and surface == self.surface and hold == self.hold
                 and tilt == self.tilt):
             return self.scene
-        self.stale, self.unchecked, self.surface, self.hold = False, 0, surface, hold
-        if tilt != self.tilt:
-            # (The tilt is in the settings too, so the key below changes with it: the Scene is made with this rig)
-            self.tilt, self.on_drone = tilt, self.tilted(tilt)
-            self.rig["camera"] = list(self.on_drone)
+        self.stale, self.unchecked, self.surface, self.hold, self.tilt = False, 0, surface, hold, tilt
         settings = flight_settings.scene_settings()
         control_settings = settings["control_settings"]
         held = not surface or hold is not None
         if surface and held:
-            # (The add-on's loops, not the core's; the limits held_limits() gives, max_scale's in place of the
-            # setting's at a map's top)
+            # (The limits held_limits() gives, max_scale's in place of the setting's at a map's top)
             least, most = hold
-            control_settings["loop"] = False
             control_settings["min_scale"] = control_settings["min_scale"] if least is None else least
             control_settings["max_scale"] = control_settings["max_scale"] if most is None else most
         if held:
@@ -478,8 +466,7 @@ class CoreDrone:
             control_settings["min_scale"] *= self.parent_scale * (1.0 - ROUNDING)
             control_settings["max_scale"] *= self.parent_scale * (1.0 + ROUNDING)
         settings = json.dumps(settings)
-        surface = surface and not held
-        key = (settings, offset, surface)
+        key = (settings, offset, surface, held)
         if key == self.key:
             return self.scene
         self.key = key
@@ -493,16 +480,6 @@ class CoreDrone:
         unit = scene.unit_settings.scale_length
         self.unit_log2 = math.log2(unit) if unit > 0.0 else 0.0
         return made
-
-    def tilted(self, tilt):
-        """The camera's turn on the drone at Camera Tilt tilt (radians), from the one measured at the start: the rig's
-        tilt driver (rig.drive_camera_tilt()) sets the camera's X rotation to 90 degrees and the tilt, the first of its
-        XYZ Euler's turns (before Y's, Z's and any delta rotation's), so a change of the tilt turns the camera about
-        its own X by as much. Only its turn: its place on the triangle stays, and with it the core's pose (the camera's
-        place and the drone's turn), so the drone flies on while the camera tilts."""
-        on_drone, measured_at = self.measured
-        half = 0.5 * (tilt - measured_at)
-        return physics.quaternion_multiply(on_drone, (math.cos(half), math.sin(half), 0.0, 0.0))
 
     def frame(self, axes, dt, surroundings, surface, hold=None, controls=None):
         """A frame of dt seconds flown by the controller's raw axes, the selection measured through surroundings; with
@@ -706,11 +683,12 @@ class CoreDrone:
         position = tuple(x + aside for x, aside in zip(position, self.aside))
         s, camera_scale = float(state["scale"]), float(state["camera_scale"])
         clip, velocity = floats("clip"), floats("velocity")
+        on_drone = floats("camera")
         # (The camera's turn on the drone too: a Camera Tilt change at rest moves nothing of the drone's, but the
         # camera's matrix below, what flight.get_camera_matrix() gives, must turn with it. Left out, it kept the old
         # tilt for good: 0.52 rad off every frame after a 90 -> 60 degree change, the drone hovering at zero gravity.)
         local = self.local if physics.recording is not None else None
-        written = (position, turn, frame, s, camera_scale, clip, velocity, self.on_drone, local, self.parent_scale)
+        written = (position, turn, frame, s, camera_scale, clip, velocity, on_drone, local, self.parent_scale)
         if written == self.written:
             return
         self.written = written
@@ -746,7 +724,7 @@ class CoreDrone:
 
         # The camera's world matrix as the core has it: what the depsgraph will make of the rig, worked out now
         camera = np.identity(4)
-        camera[:3, :3] = physics.rotation_matrix(physics.quaternion_multiply(turn, self.on_drone)) * (s * camera_scale)
+        camera[:3, :3] = physics.rotation_matrix(physics.quaternion_multiply(turn, on_drone)) * (s * camera_scale)
         camera[:3, 3] = position
         self.camera_matrix = Matrix(camera.tolist())
 

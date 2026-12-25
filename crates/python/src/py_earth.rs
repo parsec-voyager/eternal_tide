@@ -171,7 +171,7 @@ impl EarthGround {
     }
 
     /// The map's settings: the lowest valley level, how far round the valley's looked for, the floor (meters over the
-    /// ground; until 0.35.0 a share of the lens clip's reach, given to floor_of() and floor_move() with it)
+    /// ground; in 0.35.0 and before a share of the lens clip's reach, given to floor_of() and floor_move() with it)
     fn set(&mut self, base: f64, valley: f64, floor: f64) {
         self.ground.settings = Settings { base, valley, floor };
     }

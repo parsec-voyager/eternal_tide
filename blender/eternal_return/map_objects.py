@@ -77,9 +77,10 @@ def find_missing(obj):
 
 
 def in_view(obj):
-    """Whether a sphere or surface map is there to be flown: its object is in view, or something that's drawn of it.
-    One that's hidden (H, the eye or the screen in the Outliner) or out of the view layer is as if it weren't in the
-    scene. (Its object alone may be hidden, for its axes: what's drawn of the map isn't then.)"""
+    """Whether a map (flight.anchored_map()) is there to be flown: its object is in view, or something that's drawn of
+    it. One that's hidden (H, the eye or the screen in the Outliner) or out of the view layer is as if it weren't in the
+    scene. (A map's object alone may be hidden, for its axes: what's drawn of the map isn't then. A solid fractal has no
+    other object.)"""
     return obj.visible_get() or any(child.visible_get() for kind in KINDS for child in children(obj, kind))
 
 

@@ -1,5 +1,5 @@
-"""Is a sphere map or a Mandelbrot floor flown and drawn as the file has it now, whatever it was a moment ago? A few
-seconds, no window:
+"""Is a sphere map, a Mandelbrot floor or a copies map flown and drawn as the file has it now, whatever it was a moment
+ago? A few seconds, no window:
 
     Blender -b --python-exit-code 1 --python tools/checks/which_map.py
 
@@ -7,7 +7,7 @@ seconds, no window:
 keeps each map's world as the engine has it. Here, in the open file:
 - deleted and made again under the same name somewhere else, as a script over the live bridge does, the map is where it
   was made, and a loop goes on from there; a sphere's radius changed is the radius flown round; and an undo takes a loop
-  back;
+  back (a copies map, which came after, alike);
 - a floor is found with its object renamed, in a whole copy of its scene, where each scene's floor loops by itself, and
   appended to another file. A scene without one isn't looked through again at every call.
 Until 25 December 2026 a map was known by its object's name: one made again went on as the old one, and the next loop
@@ -20,8 +20,10 @@ import tempfile
 import bpy
 import numpy as np
 
-mandelbrot, sphere = (next(found for key, found in sys.modules.items() if key.endswith("eternal_return." + name))
-                      for name in ("mandelbrot", "sphere"))
+copies, mandelbrot, sphere = (next(found for key, found in sys.modules.items()
+                                   if key.endswith("eternal_return." + name))
+                              for name in ("copies", "mandelbrot", "sphere"))
+MAPS = os.path.join(os.path.dirname(os.path.abspath(__file__)), *[os.pardir] * 3, "vectors", "maps")
 CAMERA = (2.0, 0.3, 0.2)
 
 
@@ -52,6 +54,15 @@ def make_floor(center=complex(-0.75, 0.125), units=0.1, name="Mandelbrot"):
     return obj
 
 
+def make_copies(name="sierpinski"):
+    obj = bpy.data.objects.new("Copies", None)
+    bpy.context.scene.collection.objects.link(obj)
+    with open(os.path.join(MAPS, name + ".fractal.json")) as file:
+        copies.set_map(obj, file.read())
+    bpy.context.view_layer.update()
+    return obj
+
+
 def height(obj):
     return float(np.linalg.norm(sphere.surface_vector(obj, np.array(CAMERA))))
 
@@ -60,6 +71,9 @@ def loop(obj):
     if sphere.STATE in obj:
         assert sphere.loop(obj, 8.0, CAMERA) is not False
         return obj[sphere.STATE]
+    if copies.is_copies(obj):
+        copies.loop(obj, 8.0, CAMERA)
+        return obj[copies.STATE]
     mandelbrot.loop(bpy.context.scene, 8.0, (0.5, 0.25))
     return obj[mandelbrot.SCALE]
 
@@ -96,7 +110,21 @@ mandelbrot.forget()
 assert obj.name == "Mandelbrot" and now == mandelbrot.mapping_of(obj).place.texts(), f"made again: {now}"
 said("a floor made again under its name")
 
-for make in (make_sphere, make_floor):
+new_file()
+places = []
+for state in (None, "looped"):
+    # (one that's its own copy eight times over, looped or not: the wall under the drone tells which)
+    obj = make_copies()
+    if state is not None:
+        loop(obj)
+    places.append((obj[copies.STATE], tuple(copies.surface_vector(obj, np.array(CAMERA)))))
+    bpy.data.objects.remove(obj)
+obj = make_copies()
+assert obj.name == "Copies" and places[0] != places[1]
+assert (obj[copies.STATE], tuple(copies.surface_vector(obj, np.array(CAMERA)))) == places[0]
+said("a copies map made again under its name")
+
+for make in (make_sphere, make_floor, make_copies):
     new_file()
     obj = make()
     before = [str(value) for value in obj.values()]
@@ -109,7 +137,7 @@ for make in (make_sphere, make_floor):
     obj = bpy.data.objects[name]
     if make is make_sphere:
         assert sphere.world_of(obj).text() == obj[sphere.STATE] == "0 1 0 0"
-    else:
+    elif make is make_floor:
         mapping = mandelbrot.mapping_of(obj)
         assert mapping.written == mandelbrot.written_as(obj) == mandelbrot.written_as(make_floor(name="Another"))
 said("a loop undone")
