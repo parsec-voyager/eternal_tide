@@ -20,9 +20,9 @@
 //! ORBIT_BUDGET of the frame's thread, and handed over as a
 //! float texture a complex number a texel. A search keeps looking for a longer-lived reference near the drone,
 //! SEARCH_STEPS a frame, iterating its candidates as offsets from the current reference (the engine's References: the
-//! add-on's, frame for frame). A reference taken is drawn by a few frames later, once its texture and skip-ahead tables
-//! are made, a piece a frame (the add-on makes them all in the frame it's taken: a few milliseconds of a long orbit's);
-//! the one before is drawn until then, the same picture.
+//! add-on's, frame for frame). A reference taken is drawn by a few frames later, once its skip-ahead tables are worked
+//! out, on a thread of their own (the engine's Drawing), and their textures and the orbit's made, one a frame; the one
+//! before is drawn until then, the same picture.
 //!
 //! The map's colors, its settings as the add-on's: palette "earth" (the set is land, the rest ocean, shallow near the
 //! coast and deep far from it) or "rainbow" (bands of color by iteration count, color_density cycles an iteration,
@@ -67,8 +67,8 @@ use dashu::integer::IBig;
 use eternal_return_core::features::{Surroundings, Target};
 use eternal_return_engine::chart::V3;
 use eternal_return_engine::mandelbrot::{
-    CENTER_MARGIN, Fixed, Handover, MAX_ITERATIONS, Mapping, ORBIT_STEPS, Orbit, References, SKIP_WIDTH, SkipTables,
-    decimal, frexp, skip_tables,
+    CENTER_MARGIN, Drawing, Fixed, Handover, MAX_ITERATIONS, Made, Mapping, ORBIT_STEPS, Orbit, SKIP_WIDTH, Skips,
+    decimal, frexp,
 };
 use eternal_return_engine::numbers::ldexp;
 use eternal_return_engine::place::MOST_BITS;
@@ -85,7 +85,7 @@ use godot::prelude::*;
 use serde_json::Value;
 use std::cell::OnceCell;
 use std::collections::BTreeMap;
-use std::thread::JoinHandle;
+use std::sync::Arc;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 /// The reference orbit is a texture this many texels wide, one complex number a texel
@@ -462,41 +462,16 @@ struct Look {
 
 // ----- reference orbits -----
 
-/// A reference orbit as the GPU draws by it: its exact c and length (the engine's reference may have moved on to the
-/// next while the next's textures are made), its values' texture, and its skip-ahead tables, with the tables for another
-/// scale being made
+/// A reference orbit as the GPU draws by it: its values' texture and its skip-ahead tables, unless it goes without
 struct Drawn {
-    c: Fixed,
-    length: usize,
+    orbit: Arc<Orbit>,
     texture: Option<Gd<ImageTexture>>,
     skip: Option<Skip>,
-    making: Option<Making>,
 }
 
-/// Skip-ahead tables being made a piece a frame (worked out, their factors' texture, their radii's), drawn by once
-/// whole: each piece of a long orbit's takes up to a millisecond or so, all of them at once a few
-struct Making {
-    log2_units_per_height: f64,
-    c_max: f64,
-    tables: Option<Option<SkipTables>>,
-    ab: Option<Option<Gd<ImageTexture>>>,
-}
-
-/// What a call of Drawn::update_skip() did
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Tables {
-    /// Nothing: the tables are for this scale (or near enough)
-    Kept,
-    /// A piece made, more to come
-    Making,
-    /// The last piece made: the new tables are drawn by from now
-    Made,
-}
-
-/// A reference's skip-ahead tables (the engine's skip_tables()) as textures: for offsets of c up to c_max, made at a
-/// view's scale. No levels where the orbit is too short for any, or past float64's range.
+/// A reference's skip-ahead tables (the engine's Skips) as textures. No levels where the orbit is too short for any, or
+/// past float64's range.
 struct Skip {
-    log2_units_per_height: f64,
     c_max: f64,
     levels: usize,
     count: usize,
@@ -506,80 +481,65 @@ struct Skip {
     log_r: Option<Gd<ImageTexture>>,
 }
 
-/// Floats as a texture, width across
-fn float_texture(values: &[f32], width: usize, format: Format) -> Option<Gd<ImageTexture>> {
+/// What's drawn by next (the engine's Made: another reference, or tables for another scale), its textures made one a
+/// frame, up to a millisecond each of a long orbit's: its orbit's (the one there, for the same orbit), the tables'
+/// factors', their radii's. The reference and tables before are drawn by until it's whole.
+struct Next {
+    made: Made,
+    texture: Option<Option<Gd<ImageTexture>>>,
+    ab: Option<Option<Gd<ImageTexture>>>,
+}
+
+/// Floats, by their bytes, as a texture, width across
+fn float_texture(bytes: &[u8], width: usize, format: Format) -> Option<Gd<ImageTexture>> {
     let channels = match format {
         Format::RF => 1,
         Format::RGF => 2,
         _ => 4,
     };
-    let bytes: Vec<u8> = values.iter().flat_map(|x| x.to_le_bytes()).collect();
-    let rows = values.len() / (channels * width);
-    Image::create_from_data(width as i32, rows as i32, false, format, &PackedByteArray::from(bytes.as_slice()))
+    let rows = bytes.len() / (4 * channels * width);
+    Image::create_from_data(width as i32, rows as i32, false, format, &PackedByteArray::from(bytes))
         .and_then(|image| ImageTexture::create_from_image(&image))
 }
 
-impl Drawn {
-    fn new(orbit: &Orbit) -> Drawn {
-        let rows = orbit.values.len().div_ceil(ORBIT_WIDTH);
-        let mut values: Vec<f32> = orbit.values.iter().flat_map(|z| [z[0] as f32, z[1] as f32]).collect();
-        values.resize(2 * rows * ORBIT_WIDTH, 0.0);
-        let texture = float_texture(&values, ORBIT_WIDTH, Format::RGF);
-        Drawn { c: orbit.c.clone(), length: orbit.values.len(), texture, skip: None, making: None }
+/// An orbit's values as a texture, a complex number a texel, its last row filled up with 0s
+fn orbit_texture(orbit: &Orbit) -> Option<Gd<ImageTexture>> {
+    let mut bytes: Vec<u8> = orbit.values.iter().flatten().flat_map(|&x| (x as f32).to_ne_bytes()).collect();
+    bytes.resize(orbit.values.len().div_ceil(ORBIT_WIDTH) * ORBIT_WIDTH * 8, 0);
+    float_texture(&bytes, ORBIT_WIDTH, Format::RGF)
+}
+
+impl Next {
+    /// Drawn by after there, if that's the same orbit's: then its texture is there already
+    fn new(made: Made, there: Option<&Drawn>) -> Next {
+        let texture = there.filter(|there| Arc::ptr_eq(&there.orbit, &made.orbit)).map(|there| there.texture.clone());
+        Next { made, texture, ab: None }
     }
 
-    /// Skip-ahead tables for the orbit (its own values), for offsets up to SKIP_NEAR heights at twice this view's scale,
-    /// remade once the view has zoomed a factor of 2 either way (zoomed in, they'd hold, but jump less than they
-    /// could): a piece a call, or all of them at once. Until they're whole the old ones are drawn by, which hold for
-    /// offsets up to their own c_max (a pixel further out only skips less).
-    fn update_skip(&mut self, orbit: &[[f64; 2]], log2_units_per_height: f64, at_once: bool) -> Tables {
-        let near = |log2: f64| (log2_units_per_height - log2).abs() < 1.0;
-        if self.skip.as_ref().is_some_and(|skip| near(skip.log2_units_per_height)) {
-            self.making = None;
-            return Tables::Kept;
+    /// The next texture made; what to draw by, with the last
+    fn step(&mut self) -> Option<Drawn> {
+        let Some(texture) = self.texture.clone() else {
+            self.texture = Some(orbit_texture(&self.made.orbit));
+            return None;
+        };
+        let mut skip = None;
+        if let Some(skips) = self.made.skips.as_ref().filter(|skips| skips.levels > 0) {
+            let Some(ab) = self.ab.clone() else {
+                self.ab = Some(float_texture(&skips.ab, SKIP_WIDTH, Format::RGBAF));
+                return None;
+            };
+            let Skips { c_max, levels, count, span, max_log_r, .. } = *skips;
+            let log_r = float_texture(&skips.log_r, SKIP_WIDTH, Format::RF);
+            skip = Some(Skip { c_max, levels, count, span, max_log_r, ab, log_r });
         }
-        if !self.making.as_ref().is_some_and(|making| near(making.log2_units_per_height)) {
-            let c_max = 2.0 * SKIP_NEAR * 2f64.powf(log2_units_per_height);
-            self.making = Some(Making { log2_units_per_height, c_max, tables: None, ab: None });
-        }
-        let making = self.making.as_mut().expect("the tables being made");
+        Some(Drawn { orbit: self.made.orbit.clone(), texture, skip })
+    }
+
+    /// All of them made at once
+    fn whole(mut self) -> Drawn {
         loop {
-            match (&making.tables, &making.ab) {
-                (None, _) => {
-                    let c_max = making.c_max;
-                    making.tables = Some(if c_max > 0.0 { skip_tables(orbit, c_max) } else { None });
-                }
-                (Some(Some(tables)), None) => making.ab = Some(float_texture(&tables.ab, SKIP_WIDTH, Format::RGBAF)),
-                (Some(tables), ab) => {
-                    let (log2_units_per_height, c_max) = (making.log2_units_per_height, making.c_max);
-                    self.skip = Some(match (tables, ab) {
-                        (Some(tables), Some(ab)) => Skip {
-                            log2_units_per_height,
-                            c_max,
-                            levels: tables.levels,
-                            count: tables.count,
-                            span: tables.span,
-                            max_log_r: tables.max_log_r,
-                            ab: ab.clone(),
-                            log_r: float_texture(&tables.log_r, SKIP_WIDTH, Format::RF),
-                        },
-                        _ => Skip {
-                            log2_units_per_height,
-                            c_max,
-                            levels: 0,
-                            count: 0,
-                            span: 0,
-                            max_log_r: -1.0e30,
-                            ab: None,
-                            log_r: None,
-                        },
-                    });
-                    self.making = None;
-                    return Tables::Made;
-                }
-            }
-            if !at_once {
-                return Tables::Making;
+            if let Some(drawn) = self.step() {
+                return drawn;
             }
         }
     }
@@ -683,11 +643,13 @@ pub struct ErMandelbrot {
     /// How far you see at scale 1 (drone meters), and the fog's color (linear)
     fog: f64,
     fog_color: [f64; 3],
-    /// The reference, the next one being iterated and the search for a better one (the engine's); the reference drawn
-    /// by, and the next one's drawing while it's made
-    references: References,
+    /// The reference, the next one being iterated and the search for a better one, and which is to be drawn by with what
+    /// tables (the engine's); the one drawn by, the next while its textures are made, and the one after it if that's
+    /// there already
+    drawing: Drawing,
     drawn: Option<Drawn>,
     next: Option<Next>,
+    then: Option<Made>,
     /// A test's --over=<re>,<im>: the drone is held over that c (moved across the floor onto it every frame)
     over: Option<Fixed>,
     floor: Option<Gd<MeshInstance3D>>,
@@ -748,25 +710,11 @@ pub struct ErMandelbrot {
     /// What the references did (Counts), and the worst times a frame of each kind took
     counts: Counts,
     worst: Worst,
-    /// A spare reference being iterated on a thread of its own (the engine's next_spare()), a new one each time
-    spare: Option<JoinHandle<Orbit>>,
     /// How many steps of the next reference's orbit a frame iterates now (ORBIT_BUDGET's worth, ORBIT_STEPS at most)
     orbit_steps: usize,
     spent: f64,
     ticks: u64,
     base: Base<Node3D>,
-}
-
-/// The next reference's drawing, made a piece a frame after it's taken (the frame it's taken iterated its orbit's last
-/// steps): its orbit's texture, then its skip-ahead tables a piece a frame (from a copy of its values: the engine may
-/// take another meanwhile); drawn by from the frame it's whole, the reference before drawn until then (it still holds:
-/// one that doesn't is replaced at once). One taken meanwhile is made next, so the drawing keeps up however often
-/// references are taken.
-// (Making's buffers beside a unit Wanted: one at a time, moved rarely)
-#[allow(clippy::large_enum_variant)]
-enum Next {
-    Wanted,
-    Making { drawn: Drawn, values: Vec<[f64; 2]>, then: bool },
 }
 
 /// What the references did so far: references made at once (the first, and any too far or imprecise to keep with no
@@ -858,15 +806,6 @@ impl Surroundings for Around {
     }
 }
 
-impl Drop for ErMandelbrot {
-    /// A spare still being iterated ends by itself (a quarter of a second at the most), and Godot's end waits for it
-    fn drop(&mut self) {
-        if let Some(iterating) = self.spare.take() {
-            crate::threads::let_go(iterating);
-        }
-    }
-}
-
 #[godot_api]
 impl INode3D for ErMandelbrot {
     fn init(base: Base<Node3D>) -> Self {
@@ -879,9 +818,10 @@ impl INode3D for ErMandelbrot {
             max_iterations: 200,
             fog: 23000.0,
             fog_color: [0.114, 0.352, 0.913],
-            references: References::default(),
+            drawing: Drawing::default(),
             drawn: None,
             next: None,
+            then: None,
             over: None,
             floor: None,
             material: None,
@@ -917,7 +857,6 @@ impl INode3D for ErMandelbrot {
             loops: 0,
             counts: Counts::default(),
             worst: Worst::default(),
-            spare: None,
             orbit_steps: ORBIT_STEPS,
             spent: 0.0,
             ticks: 0,
@@ -1142,12 +1081,11 @@ impl ErMandelbrot {
 
     /// The reference kept near the point below the drone, and a longer-lived one searched for near it (the add-on's
     /// Floor.update(): the engine's References, frame for frame). The frame's thread does a piece of work a frame: a
-    /// chunk of the search or of the next orbit, then once that's taken its texture, then its skip-ahead tables a
-    /// piece a frame (Next), the reference before drawn by until the new one's drawing is whole, so no frame draws by
-    /// half of each. A dive quicker than its searches goes on by a spare, iterated on a thread of its own as soon as
-    /// the reference has to go (the add-on has none). One made at once (the first, or one replacing a reference that
-    /// can't be drawn by any more with no spare ready) is drawn by at once, its tables made in the same frame, as the
-    /// add-on's.
+    /// chunk of the search or of the next orbit, and one texture of what's drawn by next (Next), what was before drawn
+    /// by until it's whole, so no frame draws by half of each. Skip-ahead's tables, and a spare reference for a dive
+    /// quicker than its searches, are worked out on threads of their own (the engine's Drawing). A reference made at
+    /// once (the first, or one replacing a reference that can't be drawn by any more with no spare ready) is drawn by
+    /// at once, its tables made in the same frame.
     fn update_reference(&mut self) {
         let Some(mapping) = self.mapping.as_ref() else { return };
         let p = self.drone.shown().position;
@@ -1168,62 +1106,45 @@ impl ErMandelbrot {
         }
         let below = mapping.c_at([p[0], p[1]]);
         let began = Instant::now();
-        if let Some(iterated) = self.spare.take_if(|spare| spare.is_finished())
-            && let Ok(orbit) = iterated.join()
-        {
-            self.references.offer(orbit);
-        }
-        let (had_search, had_job) = (self.references.search.is_some(), self.references.job.is_some());
-        let orbit_before = self.references.job.as_ref().map(|job| job.values.len());
-        let change = self.references.update_stepping(&below, units_per_height, self.max_iterations, self.orbit_steps);
+        let references = &self.drawing.references;
+        let (had_search, had_job) = (references.search.is_some(), references.job.is_some());
+        let orbit_before = references.job.as_ref().map(|job| job.values.len());
+        // (with room for the view to zoom out twice as far before they're made again)
+        let reach = self.skip_ahead.then_some(2.0 * SKIP_NEAR);
+        let (change, made) =
+            self.drawing.update(&below, units_per_height, self.max_iterations, self.orbit_steps, reach);
+        let references = &self.drawing.references;
         // The next orbit's steps a frame kept to ORBIT_BUDGET of the frame's thread, by what this frame's took
         // (ORBIT_STEPS at most: a step costs with the orbit's bits, and a headset's cores are several times
         // slower)
-        if let (Some(before), Some(after)) = (orbit_before, self.references.job.as_ref().map(|job| job.values.len()))
+        if let (Some(before), Some(after)) = (orbit_before, references.job.as_ref().map(|job| job.values.len()))
             && after > before
         {
             let fits = (after - before) as f64 * ORBIT_BUDGET / began.elapsed().as_secs_f64().max(1e-9);
             self.orbit_steps =
                 ((0.5 * (self.orbit_steps as f64 + fits)) as usize).clamp(ORBIT_STEPS_LEAST, ORBIT_STEPS);
         }
-        if self.references.spare_wanted && self.spare.is_none() {
-            let mut orbit = References::next_spare(&below, units_per_height, self.max_iterations);
-            let iterating = move || {
-                orbit.step(MAX_ITERATIONS + 1);
-                orbit
-            };
-            // (no thread to be had: the reference is replaced at once when it has to be)
-            self.spare = std::thread::Builder::new().name("er spare orbit".into()).spawn(iterating).ok();
-        }
-        let Some(reference) = self.references.reference.as_ref() else { return };
-        let (searching, job) = (self.references.search.is_some(), self.references.job.is_some());
+        let (searching, job) = (references.search.is_some(), references.job.is_some());
         let (counts, worst) = (&mut self.counts, &mut self.worst);
+        if change == Some(Handover::Replaced) {
+            (self.next, self.then) = (None, None);
+            self.drawn = made.map(|made| Next::new(made, None).whole());
+            if counts.replaced > 0 {
+                worst.replaced.add(began.elapsed().as_secs_f64());
+            }
+            (counts.replaced, counts.drawn) = (counts.replaced + 1, counts.drawn + 1);
+            return;
+        }
+        self.then = made.or(self.then.take());
         match change {
-            Some(Handover::Replaced) => {
-                let mut drawn = Drawn::new(reference);
-                if self.skip_ahead {
-                    drawn.update_skip(&reference.values, log2_uph, true);
-                }
-                (self.drawn, self.next) = (Some(drawn), None);
-                if counts.replaced > 0 {
-                    worst.replaced.add(began.elapsed().as_secs_f64());
-                }
-                (counts.replaced, counts.drawn) = (counts.replaced + 1, counts.drawn + 1);
+            Some(Handover::Spare) => {
+                counts.spares += 1;
                 return;
             }
-            Some(how @ (Handover::Taken | Handover::Spare)) => {
-                // (a taken one's orbit had its last steps iterated this frame: its drawing begins next frame, or once
-                // the one under way is drawn)
-                match self.next.as_mut() {
-                    Some(Next::Making { then, .. }) => *then = true,
-                    _ => self.next = Some(Next::Wanted),
-                }
-                if how == Handover::Spare {
-                    counts.spares += 1;
-                } else {
-                    counts.taken += 1;
-                    worst.orbit.add(began.elapsed().as_secs_f64());
-                }
+            Some(_) => {
+                // (its orbit had its last steps iterated this frame: no texture on top of them)
+                counts.taken += 1;
+                worst.orbit.add(began.elapsed().as_secs_f64());
                 return;
             }
             None if had_job => {
@@ -1238,32 +1159,18 @@ impl ErMandelbrot {
             }
             None => {}
         }
-        // A piece of the next reference's drawing, or else of the tables for a new scale
+        // A texture of the next reference's drawing, or of the tables for a new scale
         let piece = Instant::now();
-        match self.next.take() {
-            Some(Next::Wanted) => {
-                let (drawn, values) = (Drawn::new(reference), reference.values.clone());
-                self.next = Some(Next::Making { drawn, values, then: false });
-                worst.next.add(piece.elapsed().as_secs_f64());
-            }
-            Some(Next::Making { mut drawn, values, then }) => {
-                if !self.skip_ahead || drawn.update_skip(&values, log2_uph, false) != Tables::Making {
-                    (self.drawn, counts.drawn) = (Some(drawn), counts.drawn + 1);
-                    self.next = then.then_some(Next::Wanted);
-                } else {
-                    self.next = Some(Next::Making { drawn, values, then });
-                }
-                worst.next.add(piece.elapsed().as_secs_f64());
-            }
-            None => {
-                if self.skip_ahead
-                    && let Some(drawn) = self.drawn.as_mut()
-                    && drawn.update_skip(&reference.values, log2_uph, false) != Tables::Kept
-                {
-                    worst.tables.add(piece.elapsed().as_secs_f64());
-                }
-            }
+        if self.next.is_none() {
+            self.next = self.then.take().map(|made| Next::new(made, self.drawn.as_ref()));
         }
+        let Some(next) = self.next.as_mut() else { return };
+        let another = !self.drawn.as_ref().is_some_and(|drawn| Arc::ptr_eq(&drawn.orbit, &next.made.orbit));
+        if let Some(drawn) = next.step() {
+            (self.drawn, self.next) = (Some(drawn), None);
+            counts.drawn += u64::from(another);
+        }
+        (if another { &mut worst.next } else { &mut worst.tables }).add(piece.elapsed().as_secs_f64());
     }
 
     /// The shader for the palette and filaments set put on the floor's material (both passes draw with it), made the
@@ -1332,7 +1239,7 @@ impl ErMandelbrot {
         let exponent = (mapping.log2_units() + height.log2()).floor() as i64;
         let units_scaled = ldexp(mapping.mantissa * height, mapping.exponent - exponent);
         let here = mapping.c_at([pose.position[0], pose.position[1]]);
-        let from_reference = here.minus_scaled(&drawn.c, exponent);
+        let from_reference = here.minus_scaled(&drawn.orbit.c, exponent);
         let mut set = |name: &'static str, value: Variant| material.set(name, value);
         set("camera_from_reference", Vector2::new(from_reference[0] as f32, from_reference[1] as f32).to_variant());
         set("units_per_height", (units_scaled as f32).to_variant());
@@ -1341,7 +1248,7 @@ impl ErMandelbrot {
         set("max_iterations", (self.max_iterations as i32).to_variant());
         set("min_iterations", (self.iterations as i32).to_variant());
         set("iterations_per_decade", (self.iterations_per_decade as f32).to_variant());
-        set("orbit_length", (drawn.length as i32).to_variant());
+        set("orbit_length", (drawn.orbit.values.len() as i32).to_variant());
         let skip = drawn.skip.as_ref().filter(|skip| skip_ahead && skip.levels > 0);
         set("skip_levels", (skip.map_or(0, |skip| skip.levels) as i32).to_variant());
         if let Some((skip, ab, log_r)) = skip.and_then(|skip| Some((skip, skip.ab.as_ref()?, skip.log_r.as_ref()?))) {
@@ -1599,13 +1506,13 @@ impl ErMandelbrot {
         (self.color_density, self.color_speed) = (density, speed);
     }
 
-    /// The references as they are (a test's): what they've done (each count), what's under way (the next reference's
-    /// drawing being made among it), the reference's length and bits, and for each kind of frame (Worst) the worst
+    /// The references as they are (a test's): what they've done (each count), what's under way (what's to
+    /// be drawn by next being made among it), the reference's length and bits, and for each kind of frame (Worst) the worst
     /// time it took (ms), how many there were and how many took over a millisecond
     #[func]
     fn reference_state(&self) -> VarDictionary {
         let mut state = VarDictionary::new();
-        let r = &self.references;
+        let r = &self.drawing.references;
         let (c, w) = (&self.counts, &self.worst);
         for (name, count) in [
             ("replaced", c.replaced),
@@ -1620,7 +1527,7 @@ impl ErMandelbrot {
         }
         state.set("searching", r.search.is_some());
         state.set("job", r.job.is_some());
-        state.set("making", self.next.is_some());
+        state.set("making", self.drawing.making() || self.next.is_some() || self.then.is_some());
         state.set("job_needed", r.job_needed);
         if let Some(reference) = r.reference.as_ref() {
             state.set("length", reference.values.len() as i64);
@@ -1768,7 +1675,8 @@ impl ErMandelbrot {
     #[func]
     fn stats(&self) -> GString {
         let ms = if self.ticks > 0 { 1000.0 * self.spent / self.ticks as f64 } else { 0.0 };
-        let reference = self.references.reference.as_ref().map_or(String::from("no reference"), |r| {
+        let references = &self.drawing.references;
+        let reference = references.reference.as_ref().map_or(String::from("no reference"), |r| {
             format!(
                 "reference {} long{} at {} bits",
                 r.values.len(),
@@ -1777,7 +1685,7 @@ impl ErMandelbrot {
             )
         });
         let c = &self.counts;
-        let under_way = match (self.references.search.is_some(), self.references.job.is_some()) {
+        let under_way = match (references.search.is_some(), references.job.is_some()) {
             (true, _) => " (searching)",
             (_, true) => " (one under way)",
             _ => "",

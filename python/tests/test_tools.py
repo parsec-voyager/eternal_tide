@@ -1,7 +1,7 @@
 """The tools' own checks tried on what they're to refuse (tools/earth_rim.py, stereo_pairs.py, png_diff.py,
-gpu_segments.py, battery_compare.py, record_reference_features.py): made-up
-pictures and a made-up Blender, so neither ffmpeg, Blender nor a headset is needed. The game's tests as tests_for.py
-chooses them for a change, and the workflows as what_to_run.py does. And THIRD_PARTY.txt
+gpu_segments.py, battery_compare.py, record_reference_features.py, game_copy.sh): made-up pictures, a made-up Blender
+and a made-up library, so neither ffmpeg, Blender nor a headset is needed. The game's tests as tests_for.py chooses them
+for a change, and the workflows as what_to_run.py does. And THIRD_PARTY.txt
 (tools/third_party.py) held to Cargo.lock, the game's shaders to what a Mac takes, and every crate with tests to being
 one whose tests are run. Run: python -I python/tests/test_tools.py"""
 import contextlib
@@ -300,6 +300,46 @@ def test_what_applies():
     assert applies("crates/engine/src/tick.rs", "blender/tools/ci_register.py") == ["game", "wheels", "addon"]
 
 
+def test_builds_code():
+    """A game for others isn't built round an extension of other Rust code than the checkout's (game_copy.sh)"""
+    if os.name == "nt":  # (its scripts aren't run there, and Windows' own `bash` is another system's)
+        return
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+    with tempfile.TemporaryDirectory() as made:
+        def write(name, text):
+            os.makedirs(os.path.dirname(os.path.join(made, name)), exist_ok=True)
+            with open(os.path.join(made, name), "wb") as f:
+                f.write(text)
+
+        def run(command):
+            said = subprocess.run(["bash", "-c", f"set -euo pipefail; source '{made}/tools/game_copy.sh'; {command}"],
+                                  capture_output=True, text=True)
+            return said.returncode, said.stdout + said.stderr
+
+        def needed():
+            return run('touch "$root/godot/bin/$own"; need_extension game.dll')
+
+        with open(os.path.join(root, "tools", "game_copy.sh"), "rb") as f:
+            write("tools/game_copy.sh", f.read())
+        write("godot/project.godot", b'config/version="1.2.3"\n')
+        for name in ("Cargo.toml", "Cargo.lock", "crates/a/src/lib.rs", "crates/a/tests/a.rs", "crates/python/src/lib.rs"):
+            write(name, b"one\n")
+        code, name = run("code_name")
+        assert code == 0 and re.fullmatch(r"\d+-\d+\n", name), name
+        write("godot/bin/game.dll", b"\0\xffnothing said")
+        code, said = needed()
+        assert code != 0 and "game.dll isn't built from the Rust code of this checkout (an old one" in said, said
+        write("godot/bin/game.dll", b"\0\xffeternal_tide_code=" + name.strip().encode() + b";\0")
+        assert needed() == (0, "")
+        write("crates/a/tests/a.rs", b"two\n")
+        write("crates/python/src/lib.rs", b"two\n")
+        write("crates/a/src/.DS_Store", b"two\n")
+        assert needed() == (0, ""), "what isn't in the extension changed"
+        write("crates/a/src/lib.rs", b"two\n")
+        code, said = needed()
+        assert code != 0 and "game.dll isn't built from the Rust code of this checkout" in said, said
+
+
 def test_every_crates_tests_run():
     """A crate's tests are run by `cargo nextest run`, as GitHub does, if it's one of the workspace's default members, and
     compiled for the other systems if check_systems.sh names it"""
@@ -321,6 +361,7 @@ if __name__ == "__main__":
     test_named()
     test_what_applies()
     test_every_crates_tests_run()
+    test_builds_code()
     test_third_party()
     test_rim()
     test_stereo()

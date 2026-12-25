@@ -547,10 +547,13 @@ Left:
   what of them starts there is the look.
 - Built only (`--built-floor`), 1 change of 11% in 3 dives: the floor color to a coarse level's red as the coarsest
   level was let go.
-- Levels gone for a frame, mended 25 December (found by a code review): a near cut that strayed too far, its new one put
-  off by the tick's budget, was still counted against its level, and the whole level was let go, to be cut anew the next
-  tick. 28 s of dives and a climb: 25 times on the Penrose monkey, 2 to 4 on the Penrose torus; now 2 and 0
-  (`floor_in_dives.gd`). To do: what the Penrose monkey's last 2 are.
+- Levels gone for a frame, mended 25 December (`floor_in_dives.gd`, 28 s of dives and a climb). A near cut that strayed
+  too far, its new one put off by the tick's budget, was still counted against its level, and the whole level was let go,
+  to be cut anew the next tick (found by a code review): 25 times on the Penrose monkey, 2 to 4 on the Penrose torus. None
+  was to be seen, it turned out the same day: the cuts were from many loops back, all their bars 5 sights off and more by
+  then (they're not counted now). One was, on the Penrose monkey, 1.5 s into a dive: a coarse level of 7,000 bars that lay
+  flat as tiles till it was due to be cut near was too bent for that, and only then was built, drawn by nothing till its
+  build was there. Its tiles stay till then: 0 in 18 flights, the builders kept busy; 1 in two flights of three without.
 Origin: the Penrose monkey's changes found by the repeated slow dives, 14 December (on the build-free floor of 12
 December; the built floor wasn't dived that way then); the 2^36 frame by the headset battery's dive, 14 December; the
 built-only change by the dives' first seconds, 14 December.
@@ -1295,24 +1298,6 @@ gamepad's 100 newtons made it reachable); the Earth's told-past step by `deselec
 Last checked: 2026-12-21, 383010a: the Mac's regress `fast_approach` and `deselect_through` PASS (46 of 46, at 6d8f79e
 too); left as above (the add-on's Earth flown with streamed tiles).
 
-### [ ] A smooth map's floor and point below are slow by an open edge, and by a side between quads and triangles
-
-No piece there is ever regular, so each place is walked to down its own tree. Told by a test, 30 and 40 halvings down (a
-cloud machine, one thread): a first floor over an open edge of quads takes 5 to 6 s, over their corner 4 to 11 s, over a
-side between a quad and a triangle 20 to 23 s, over an open edge's corner of five triangles 8 to 11 s (42 to 126 s
-before a chart's question went on from what it was given, 25 December 2026). In the game, a flight started 28 halvings
-down over the triangles monkey's vertex 47, a corner on one of its open edges, was held at 41 for its levels: some 3 s
-of a builder's time each (cloud, before that too). The point below, a dive straight onto an open edge's corner of five
-triangles or more (that monkey's vertices 47 and 302): 8 to 30 ms a tick on average, up to 350 ms; 1 to 3 ms by its
-other rims, under 0.5 ms everywhere else.
-A way, for open edges: a piece on one whose corners are regular there is a polynomial like any other, with the row of
-points beyond the edge it hasn't (2b - a for quads, b + b' - a for triangles). Given to the trees as leaves
-(`supply.rs`), only the edge's uneven corners would be left without one.
-A rarer slip of the point below, seen only in jumps no flight makes: 33 halvings down by such a corner of five, 1 place
-in 30 has it 6% too far.
-Origin: the first is there since smooth maps with borders are; found mending the stop past 32 halvings, 25 December 2026.
-Last checked: 2026-12-25, in the cloud: the point below on main f3504a7, the floors on main 95f84fe with that change.
-
 ### [ ] A near face the floor's walk comes to only from far off is bare
 
 A floor's level goes from face to face across the sides in its window, and on from the nearest point of each other part
@@ -1347,15 +1332,6 @@ Origin: there since smooth maps with borders are; found by the random dives, 25 
 levels there.
 Last checked: 2026-12-25, main b560d36, in the cloud, in the engine only.
 
-### [ ] The biggest bars end short of their level's edge
-
-A bar longer than the window its level is drawn in is cut into pieces, and a piece whose middle is out of the window is
-left out, though its near half is in it (`bars.rs`, at the end of `level_bars()`): by a big tile, or a stretched one,
-such a bar ends at a third to nine tenths of the way out. Told by the random dives, not looked for in a picture.
-A way: leave out only what's wholly past the window. The recorded builds hold the engine to the present rule.
-Origin: the Python add-on's rule, from the first floors on; found by the random dives, 25 December 2026.
-Last checked: 2026-12-25, main b560d36, in the cloud, in the engine only.
-
 ### [ ] The point below too far, high over a map
 
 On smooth maps, within some six levels of the top, where the drone is about as high as the surface curves, once in a
@@ -1372,15 +1348,13 @@ looked at again.
 Origin: there since the point below is walked to; found by the random dives, 25 December 2026.
 Last checked: 2026-12-25, main b560d36 with the mends of that day, in the cloud, in the engine only.
 
-### [ ] A round face of more than 72 sides is cut lopsidedly
+### [ ] The Knot's fast dives end with some 8% more memory than in 0.34.1
 
-A face with a corner wider than 175 degrees is cut there before it's tiled (`WIDEST`, crates/surface/src/polygons.rs),
-for corners in the middle of a straight side. A regular face of over 72 sides has only such corners: a cylinder's cap of
-128 comes out as parts of 94, 15, 10 and 7 corners, so its tiles aren't alike round its middle, and it takes longer to
-make (256 sides in Blender: 10 s in place of 8). Left whole where each corner turns by half a regular one's share or
-more, both were mended in a try; it changes how such a cap looks, so it waits for a yes.
-Origin: there since faces of five and more sides are flown; found mending Blender's freeze on them, 25 December 2026.
-Last checked: 2026-12-25, main 95f84fe, in the cloud.
+On the user's Mac, four flights each by turns, at the dive's end: 1,177, 1,086, 1,320 and 1,273 MB with core 0.35.0
+(7a8e516f), 1,060, 1,116, 1,150 and 1,149 with 0.34.1. The smooth Darb torus holds about 12% less. The cause hasn't been
+looked for.
+Origin: between the two releases; found by the comparison before the release, 25 December 2026.
+Last checked: 2026-12-25, 7a8e516f, on the Mac.
 
 ### [ ] The code reviews of 17 and 18 December: their findings (read-only reviewers; each to check before fixing)
 
@@ -1449,9 +1423,6 @@ Bugs, the sphere, planet and the other map classes (the first five re-read by th
   and no view of `a_pole_is_seen_as_the_rest` leaves a tile without a slot.
 
 Each frame's work that needn't be, the headset first (to measure before and after):
-- The Mandelbrot floor's skip-ahead tables, made anew for each factor of 2 in the zoom in one piece on the frame's
-  thread: past 1e160, 45,000 iterations long, up to 10 ms of a frame in the cloud, four times a second at full throttle
-  (25 December). The spare reference's thread could make them.
 - The floor's own, waiting for the floor and frames work under way to settle: a supertile level's two materials written
   every frame and the clipped one made though never used (`sub_patches.rs:983`); a rung's faces cloned a level a
   frame (`:979`); the rows texture through three copies (`:1183`); a clipped patch's two uniforms and a Vec
@@ -1570,6 +1541,14 @@ is some 4 ms of the headset's GPU and a draw call 3 to 4 microseconds.
   indices 0.1 ms on the mean and half a ms in those few, for the 0.6 to 0.8 ms of its GPU (the draw calls') and 0.2 to
   0.3 of its processor saved in every frame. **To do:** a dive and a turn timed in the headset, with `--frames-grid=3`
   for the before; then the grid itself can go (`instances()`, `Bins`, the switch).
+- Built 25 December, in the cloud: a beam cut in two is 20 triangles for 28 (each side cut as the quad it is, not as
+  its two triangles: the same planes), and one whose bend shows nowhere the drone may come, half a pixel of a
+  headset's eye, is drawn uncut, 12 (`STRAIGHT` in `frames/layout.rs`): deep down every level's. In the view on
+  `knot_smooth`, 12 halvings of the drone's height down, 144,000 triangles of frames for 217,000, on `monkey_smooth`
+  about as much less; the pictures differ in 0.05% of their pixels or less, as two runs of one build do. And a level's
+  MultiMesh holds a quarter more than it's sent, not twice what's written, so a send is a third of the data: 40 to 50
+  kB a frame for 100 with the view turning 100 degrees a second, and the pieces are held against the view in 2.4 ns
+  each for 10. **To do:** timed in the headset, with the next item.
 - Designed, not built: far beams from a mesh without the sides that can't face the eye, the instance mirrored so the
   eye is always on the drawn side. Some 0.4 to 0.6 ms more, and only 50 to 60% of the beams qualify; less once the GPU
   drops the faces turned away.
@@ -1580,12 +1559,29 @@ Last checked: 2026-12-25, on b07295b, in the cloud (software drawing: counts and
 
 ### [ ] View Reach on by default; the icosahedron Sierpinski sphere at 72
 
-View Reach on by default once it fits (the user's call, 21 December: this item's work first), the icosahedron
-Sierpinski sphere from 67 to 72 frames a second (and with it Detail's way back toward 100%). Its slow ticks on a
-smooth map are gone on the Mac (19 December, `tests/dive_cost.gd` on `monkey_smooth`, the autopilot's dive at
-1280x720: 85 frames a second with it and without, no tick over 20 ms, the worst 4.6; 22 a second and 24 to 67 such
-ticks a dive on 10 December, before the frames' budget and the uploads' staging). In the headset its cost isn't
-measured; the default is the user's call.
+View Reach is to be on by default (the user's call, 21 December, and 25 December: "do 2"), once every map holds 72
+frames a second in the headset with it.
+- Built, the switch still off: with it on, what's built ahead has a ceiling of its own (`--pieces-ahead`: 30,000 pieces
+  in the headset, 80,000 on the screen). Under the one ceiling of 11,800, a headset's levels reached no further with
+  the switch on than off (the smooth knot's 9.4 cells for 9.0), and each was first built out to 4 cells for 9. Now the
+  frames round the drone are those without it and the levels go on 1.6 to 2.1 times as far (`tests/view_reach.gd`).
+- In the cloud at the headset's settings, 30,000: the frames' triangles in the view are 166,000 to 282,000 for 81,000
+  to 144,000 with it off (217,000 before the beams were made cheaper, the item above), some 0.3 to 0.6 ms of the
+  headset's GPU; turning the view costs the processor and sends what it did with it off before; the draw calls are
+  the same but for some ten.
+- Dives (16 heights a second, the builders 4.5 times slower): a level is built out ahead only while the builder has
+  the time for it beside the levels coming, one at a time, and the frames are behind no longer than with it off (the
+  smooth monkey 0.7 and 0.9 s of 15 for 1.0 to 1.3, the Penrose monkey 3.2 and 3.3 for 3.9 to 4.8).
+- The icosahedron Sierpinski sphere (62 to 67 frames a second in the user's flight of 18 December): at the same moment
+  of that flight 115,000 triangles in 43 draw calls for the 1.1 million in 374 it had then (the arches gone, what's
+  outside the view left out, a level's pieces in one chunk, the beams above), some 4 ms of the headset's GPU of the 13
+  it took. View Reach is for the surface maps: a sphere's levels are as they were.
+
+**To do:** in the headset, each map held, turned over and dived with it off and on at 30,000, 45,000 and 60,000, and
+that sphere's dive (`/mnt/project-files/view-reach/README.md`); on the Mac the same on the screen at 80,000. Then the
+default in `ui_layout.json`, and Detail's way back toward 100%. A map that can't hold 72 goes to the user first.
+Origin: the add-on's view reach, in the game since 10 December, off for its cost.
+Last checked: 2026-12-25, in the cloud (software drawing: counts and pictures, no frame rates).
 
 ## 4. The look
 
@@ -1598,16 +1594,19 @@ by the cells round the drone (63edc45) they stay, 0.3% at most, but the map's op
 frames a second on the Mac for 113, and looks clearly denser: the user's call, if ever wanted.
 Origin: the frames' lay-out's own (the add-on's), found by `xr_loops`, 10 December 2026.
 
-### [ ] Blender's outlines and cavity in the headset, and on the floor's bars
+### [~] Blender's cavity in the headset by default, and outlines on the floor's bars
 
-On the screen both are built (the panel's View tab, Lines; Cavity on, Outlines off: the user's pick, 23 December 2026).
-Not built, neither asked for:
+On the screen both lines are built (the panel's View tab, Lines; Cavity on, Outlines off: the user's pick, 23 December
+2026). In the headset the pieces' own materials draw them (`edges.rs`), on the 3D frames, the rooms and the scene maps,
+both off.
 
-- In the headset: its renderer has no picture of the normals, and reading the depth in the middle of its picture
-  breaks its pass in two. The way to try is each edge's distance kept in the pieces' own meshes, and the line drawn by
-  the piece's material: no second picture.
-- The floor's bars have no outlines where one level lies over another, as Blender's have: the levels are drawn over
-  one another by the stencil, after the solid things. Theirs would darken the fine levels most.
+- Left in the headset: its cost timed there (`tests/xr_lines.gd`, 8 minutes). The user's pick, 25 December 2026, is the
+  cavity alone, on by default if 72 frames a second hold with it: then `cavity`'s `headset_default` in
+  `godot/ui_layout.json` is true. If they don't, the first thing to try is no lines on pieces some 12 pixels wide.
+- Not built there: lines on the trees and the solid fractals, an outline's outer half (it's on what's behind the piece)
+  and outlines where one piece goes through another.
+- Not built, not asked for: the floor's bars have no outlines where one level lies over another, as Blender's have: the
+  levels are drawn over one another by the stencil, after the solid things. Theirs would darken the fine levels most.
 
 ### [ ] Should the frames count as ground for auto scale?
 

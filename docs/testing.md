@@ -81,8 +81,9 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
 - **Built against build-free floors:** `tools/floor_truth.sh`.
 - **The panel's Cavity and Outlines, or a solid material:** `tests/blender_lines.gd` on a map with frames, a scene map
   and a fractal one, and on a solid fractal (which hands them its pixels' normals itself, `march_lined.gdshaderinc`):
-  off, the picture is as without them; on, each line's strength is Blender's. It prints what they cost, with
-  `--rendering-method mobile` that they do nothing there.
+  off, the picture is as without them; on, each line's strength is Blender's. It prints what they cost. With
+  `--rendering-method mobile` it's the headset's way, the materials' own lines (`edges.rs`): on a map with frames, a
+  sphere, the rooms and a scene map.
 - **The solid fractals (`march.rs`, `march_*.gdshader`):** the engine's test (`cargo test -p eternal_return_engine
   --test march`: every distance against whole numbers, to 250 decades down, at corners, edges and creases too), and the
   picture against the engine by `tests/march_check.gd` with `--drone`, on a few maps `tools/march_map.py` starts deep
@@ -863,11 +864,13 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   (crates/engine/tests/near_cuts.rs) and `where_two_parts_cross_both_have_cells_however_deep` (cells.rs), down to 1,060
   and 1,100 halvings, and `crossing_parts.gd` in the game, which puts a second part through a map's face.
 - 12-25 nothing asked in every tick whether each level of the floor is drawn by something: on a substitution map one
-  whose cut near the drone was put off was gone for a frame, 25 times in 28 s on the Penrose monkey (found by a code
-  review), and no test had a limit on what one tick may cut: 36 cuts at once on the knot, 58 ms of the Mac's frame
-  (found by timing the lesson's world) -> the stats count both ("gone for a frame", "cuts so far of ... polygons") and
-  `floor_in_dives.gd` holds them. What it cuts is only seen on `knot_smooth` (the maps in git cut a fifth as much), the
-  levels gone on `torus_penrose` too.
+  whose cut near the drone was put off was let go for a frame (found by a code review), and one due to be cut near, too
+  bent for that, was drawn by nothing till its build was there. And no test had a limit on what one tick may cut: 36 cuts
+  at once on the knot, 58 ms of the Mac's frame (found by timing the lesson's world) -> the stats count both ("gone for a
+  frame", "cuts so far of ... polygons") and `floor_in_dives.gd` holds them. Either is only seen on a map of the author's
+  own, `knot_smooth` and `monkey_penrose_smooth`: the maps in git cut a fifth as much. The count's own first mistake: 25
+  levels gone on that monkey, nearly all with no bar in sight any more. A level is only gone where something of it was to
+  be seen.
 - 12-25 the tests of `crates/surface` ran only where someone ran them by hand: `cargo nextest run`, GitHub's and the
   Mac's, takes the workspace's `default-members`, and that crate wasn't one -> it is, and `test_every_crates_tests_run`
   (python/tests/test_tools.py) holds every crate with tests to it.
@@ -881,6 +884,10 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-25 nothing ever changed Camera Tilt in the game, nor flew the same sticks in both programs: the setting turned
   nothing, or the drone instead of the camera, for as long as the game has had it (found by a code review) ->
   `crates/flight/tests/tilt.rs`, and `same_start.gd` with the add-on's `tools/checks/same_start.py`.
+- 12-25 a game made for others went by the checkout's commit whatever extension lay in `godot/bin/`, which git doesn't
+  track: one of last week's would have gone out as today's (a code review) -> the extension has the name of its Rust
+  code in it (crates/godot/build.rs) and the build scripts refuse another's (`need_extension` in game_copy.sh);
+  `test_builds_code` in python/tests/test_tools.py.
 - 12-25 the push check read added text lines and messages alone: a .blend holding the folder it was saved in, a file
   named after somebody, a commit signed with a real address, a GitHub token or a keystore went through, and a pattern
   with a bracket left open switched the rest of the search off in silence (a code review) -> it reads those too, unpacks
@@ -899,15 +906,39 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   with both guards taken out of the core) -> `fast_at_what_you_see.gd` begins a quarter of a meter off, and
   `fast_approach_surface` flies a surface map. Before a test of a guard is called done, take the guard out and see it
   fail.
+- 12-25 what a floor and the point below cost along a smooth map's borders was held by nothing: no piece there was ever
+  regular, and each place was walked to down a tree of its own, up to a quarter of a second a floor along an open edge,
+  and seconds deep down by a side between quads and triangles -> `a_piece_on_an_open_edge_is_its_polynomial`
+  (crates/engine/tests/subdivide.rs): one is regular, exactly; and
+  `a_side_between_quads_and_triangles_is_told_by_a_few_shapes` (crates/engine/src/supply.rs): its pieces come from
+  their shapes' tables. Counts, not times: a test held to a time fails on a busy machine.
+- 12-25 the point below by an uneven corner of an open edge was only asked for from a few cameras straight along the
+  faces: past 32 halvings, from anywhere else, it was up to 25 times too far (found by random places, from a line in
+  TODO.md that called it rare) -> `over_any_place_by_an_open_edges_corner_the_point_below_is_no_further`
+  (crates/surface/tests/deep_by_borders.rs).
 - 12-25 every test's mesh had its faces wound alike: a face turned inside out, as a mesh modeled by hand can have, was
   up to 5% of its side away from its neighbors on a smooth map (found by a code review) ->
   `turned_faces_leave_the_surface_the_same` (crates/surface/tests/turned_faces.rs) and two more beside it, every fifth
   of the random dives, and `turned()` in the add-on's `tools/checks/tile_shapes.py`.
+- 12-25 every test asked of a level's bars only those wholly within its window, or held them to the old add-on's, which
+  left out a bar whose middle was past it: by a tile as big as the window a bar ended a third to nine tenths of the way
+  out, and where the surface goes round a bend within a coarse level's box a wide bar was missing whole (found by the
+  random dives) -> they look for random points of every level's bars that come into the window, coarse levels' too
+  (`bar_at()` in crates/surface/tests/random_dives.rs: 70 dives of 800 failed), and three tests in bars.rs.
 - 12-25 no test's cells were more than a few times longer than wide: on ones over some 9 to 1 (a wall, a plank, a
   building's faces as they are) a level's posts and beams stopped short on two sides (found by a code review) ->
   `the_walk_goes_as_far_across_long_thin_cells` (crates/engine/tests/mesh.rs), from squares to 100 to 1.
+- 12-25 nothing said how long a frame of the Mandelbrot's dive takes in Blender, nor what a dive's long work was past
+  the game's own references: Blender iterated one all at once every 2 s, both hosts made the skip-ahead tables on the
+  frame's thread, and on a PC the search met subnormal numbers from 1e152 to 1e165, 25 times as slow (all three found
+  by timing whole dives) -> `a_dive_is_drawn_with_no_long_work` and `a_search_is_as_quick_where_squares_are_tiny`
+  (crates/engine/tests/mandelbrot.rs), which count the work or hold one time against another, never a clock alone.
 - 12-25 no test put the cube carpet's or the round gasket's plans deep over a cut-out's own edge, and the recorded ones
   held the engine to the add-on's fault there: from 42 halvings under a corner one side lost its color (found by a code
   review), and from some 100 the whole ground was drawn in the outline's near black (found on the way) ->
   `a_carpets_edges_keep_their_colors_however_deep` and `an_edge_shows_however_deep`
   (crates/engine/tests/sphere_sierpinski_plan.rs), against the pattern worked out by its digits, to 1,100 halvings.
+- 12-25 the largest face any test cut into tiles had 32 sides: past 72 every corner of a round one was taken for one in a
+  straight side, a cylinder's end of 128 was cut to a hundred triangles and quads of all sizes, and a smooth one came
+  out crumpled (found mending Blender's freeze on such cylinders) -> `round_faces_are_left_whole`
+  (crates/surface/tests/polygons.rs), whose test of a level's frames by a corner of many faces has one of 128 now.

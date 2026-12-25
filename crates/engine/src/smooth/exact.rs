@@ -477,7 +477,7 @@ impl Smooth {
         }
         // A split puts a vertex at every multiple of its pieces' size: by a border a point a whole number over 2^k
         // is a corner by k levels down or in a regular piece before; any other may walk along a border for ever
-        let deepest = if self.border { u.den_bits().max(v.den_bits()) + 64 } else { EXACT_DEPTH };
+        let deepest = if self.rough { u.den_bits().max(v.den_bits()) + 64 } else { EXACT_DEPTH };
         let same = |a: &N, b: &N| !a.less(b) && !b.less(a);
         let (two, children) = (whole(2), kind.children());
         let (mut path, mut s, mut t) = (Vec::new(), u.clone(), v.clone());
@@ -488,7 +488,7 @@ impl Smooth {
             match node {
                 ExactNode::Leaf(patch) => return Ok((Some(place.leaf(patch)), None)),
                 ExactNode::Split(corner) => {
-                    if self.border {
+                    if self.rough {
                         for (k, &(cs, ct)) in kind.corners_whole().iter().enumerate() {
                             if same(&s, &N::of(&whole(cs))) && same(&t, &N::of(&whole(ct))) {
                                 let key = (face, path.clone(), k);
@@ -512,7 +512,7 @@ impl Smooth {
             t = t.times(&two).minus(&N::of(&ov)).times(&turn);
             path.push(c as u8);
         }
-        if self.border {
+        if self.rough {
             return bad(format!(
                 "face {face}: no exact point there: near a border between quads and triangles, only at halves, quarters, ... of the face"
             ));
@@ -639,7 +639,7 @@ impl Smooth {
         // (toward the face's middle, from 0 up and from 1 down)
         let inward = |c: f64| (c - 0.5 * step).abs();
         let leaf =
-            self.float_leaf(face, inward(cu), inward(cv), if self.border { BORDER_DEPTH } else { FLOAT_DEPTH })?;
+            self.float_leaf(face, inward(cu), inward(cv), if self.rough { BORDER_DEPTH } else { FLOAT_DEPTH })?;
         if !leaf.proper {
             return Ok(None);
         }

@@ -127,9 +127,11 @@ fn clear_of(bound: &Bound, faces: &Faces, instance: &[f32], point: [f32; 3], rea
     }
     own[2] -= bend * 4.0 * own[0] * (1.0 - own[0]);
     // (a bent solid's points are nearer each other than a straight one's by its steepest slope at most, and drawn in
-    // lengths (BEAM_LENGTHS) it's off its curve by a quarter of the bend at most)
+    // lengths (BEAM_LENGTHS) it's off its curve by a quarter of the bend at most; drawn straight, with an eye by it, by
+    // all of a bend that's next to nothing (layout::STRAIGHT))
     let slope = 4.0 * bend.abs() * (1.0 + 2.0 * (own[0] - 0.5).abs());
-    (faces.clear(own) * least / (1.0 + slope) - 0.25 * bend.abs() * dot(c, c).sqrt()).max(0.0)
+    let off = bend.abs().min(0.25 * bend.abs() + layout::STRAIGHT * layout::STRAIGHT_NEAR);
+    (faces.clear(own) * least / (1.0 + slope) - off * dot(c, c).sqrt()).max(0.0)
 }
 
 /// How far a point of a level's own units is from its closed pieces at least, 0 inside one (exact for those within
@@ -153,7 +155,7 @@ fn clearance(slot: &Slot, bins: Bins, solids: (&[Bound], &[Faces]), point: [f32;
         }
         let solid = slot.solids + kind;
         let (Some(bound), Some(faces)) = (solids.0.get(solid), solids.1.get(solid)) else { return 0.0 };
-        for (ball, instance) in balls.iter().zip(slot.sent[b].as_slice().chunks_exact(INSTANCE_FLOATS)) {
+        for (ball, instance) in balls.iter().zip(slot.written[b].chunks_exact(INSTANCE_FLOATS)) {
             let mut near = gap(ball);
             if near >= least {
                 continue;

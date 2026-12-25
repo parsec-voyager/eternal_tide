@@ -13,6 +13,7 @@ mod built_levels;
 mod copies;
 mod drone;
 mod earth;
+mod edges;
 mod first_draws;
 mod floor_view;
 mod fractal;
@@ -77,6 +78,11 @@ use std::time::Instant;
 pub(crate) use util::*;
 use warmer::{WARM_AHEAD, WarmJob, Warmer};
 use workers::{Asked, Job, Workers};
+
+/// The Rust code this library is built from (build.rs), to be read in the file: tools/game_copy.sh looks it up there before
+/// it puts the library into a game for others.
+#[unsafe(no_mangle)]
+pub static BUILT_FROM: &str = concat!("eternal_tide_code=", env!("ETERNAL_TIDE_CODE"), ";");
 
 struct EternalReturn;
 
@@ -468,7 +474,13 @@ impl INode3D for ErSurfaceMap {
         floor_view::read();
         let path = self.map_path.to_string();
         let map = match reloaded::taken_ahead(&path).unwrap_or_else(|| Map::load(&path)) {
-            Ok(map) => Arc::new(map),
+            Ok(mut map) => {
+                // (as the panel has them now: the file may have been read a while ago)
+                if let Some(frames) = &mut map.frames {
+                    frames.lines = edges::own();
+                }
+                Arc::new(map)
+            }
             Err(error) => {
                 drone::refused(&mut self.base_mut(), "ErSurfaceMap", &error);
                 return;
@@ -511,14 +523,16 @@ impl INode3D for ErSurfaceMap {
             whole.set_name("PlainWhole");
             near.set_name("PlainNear");
         }
+        let mut first_draws = first_draws::FirstDraws::default();
         if let Some(frames) = map.frames.as_ref() {
             let made = frames::Frames::new(frames, &mut self.base_mut(), "ErSurfaceMap");
-            shaders.extend(made.shaders().iter().cloned());
+            for shader in made.shaders() {
+                first_draws.add(&mut self.base_mut(), shader, frames.lines);
+            }
             self.frames = Some(made);
         }
-        let mut first_draws = first_draws::FirstDraws::default();
         for shader in &shaders {
-            first_draws.add(&mut self.base_mut(), shader);
+            first_draws.add(&mut self.base_mut(), shader, false);
         }
         self.first_draws = first_draws;
         self.kept = Arc::new(Levels::default());
@@ -797,9 +811,8 @@ impl ErSurfaceMap {
         self.detail = if share.is_finite() { share.clamp(0.05, 1.0) } else { 1.0 };
     }
 
-    /// The host's View Reach (main.gd's: the panel's): a Penrose, Darb-i Imam or smooth map's frames built out to the
-    /// map's "ahead" cells where they're built to "build" (the add-on's view reach: each level's pieces as far as the
-    /// camera sees them, some ten times as many)
+    /// The host's View Reach (main.gd's: the panel's): each level of the frames built out ahead of the drone too, as far
+    /// as its pieces are Piece Size, under a ceiling of its own (set_pieces_ahead())
     #[func]
     fn set_view_reach(&mut self, on: bool) {
         self.view_reach = on;
@@ -882,6 +895,13 @@ impl ErSurfaceMap {
     #[func]
     fn set_pieces_most(&mut self, thousands: f64) {
         self.frames_host.set_pieces_most(thousands);
+    }
+
+    /// The same with View Reach on, in thousands (main.gd's PIECES_AHEAD_..., a test's --pieces-ahead): what's built
+    /// ahead counted too
+    #[func]
+    fn set_pieces_ahead(&mut self, thousands: f64) {
+        self.frames_host.set_ahead_most(thousands);
     }
 
     /// The host's Plainer Far Frames (main.gd's: the panel's): the frames' pieces a little way off drawn with their
@@ -1297,6 +1317,10 @@ impl ErSurfaceMap {
         // (a level whose build was drawn last tick)
         let nodes = &self.nodes;
         let built = |d: i64| nodes.get(&d).is_some_and(|node| node.is_visible());
+        // (and one that has a build, drawn or not, that isn't to be made again)
+        let asked = |d: i64| decided.actions.iter().any(|a| matches!(a, Action::Ask { d: of, .. } if *of == d));
+        let records = &self.floor.floor.records;
+        let serves = |d: i64| records.is_drawn(d) && !asked(d);
         if map.rule_floor.is_none() && !map.outlined.is_empty() && patches_on() {
             let sight = s.window * self.drone.features.clip_end;
             let full = (s.radius * self.detail).ceil().max(2.0);
@@ -1372,6 +1396,7 @@ impl ErSurfaceMap {
                     full,
                     &outlines,
                     &built,
+                    &serves,
                 )
             }) {
                 Ok(None) => {
@@ -1617,11 +1642,12 @@ impl ErSurfaceMap {
         let records = &self.floor.floor.records;
         self.floor_in = decided.wanted.iter().all(|(d, ..)| self.patched.contains(d) || records.is_drawn(*d));
         // (and one that was last tick, is wanted still and isn't now is a flash of what's under it. One drawn with no
-        // build isn't by one that came out empty: a level's from before it was drawn so, round where the drone was then)
+        // build has its build in its place but where that's to be made again. An empty one that isn't says that nothing
+        // of the level is in sight: a near cut holds bars from many loops back, when the sight was far wider)
         let lost = |&(d, unbuilt): &(i64, bool)| {
             decided.wanted.iter().any(|level| level.0 == d)
                 && !self.patched.contains(&d)
-                && !(done.pushed.contains(&d) || !unbuilt && records.is_drawn(d))
+                && !(done.pushed.contains(&d) || records.is_drawn(d) && !(unbuilt && asked(d)))
         };
         self.levels_gone += self.levels_in.iter().filter(|&level| lost(level)).count();
         self.levels_in.clear();
@@ -1849,6 +1875,7 @@ impl ErSurfaceMap {
                 reach_most: self.frames_host.reach_most,
                 reach: self.view_reach,
                 most: self.frames_host.pieces_most,
+                ahead_most: self.frames_host.ahead_most,
                 lod: self.frames_host.lod,
                 whole: self.frames_whole,
             };
@@ -2265,5 +2292,26 @@ impl ErSurfaceMap {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    /// The name of the code in the library (build.rs) is the one the build scripts work out for the checkout
+    #[test]
+    fn the_scripts_know_this_code_by_the_same_name() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let said = std::process::Command::new("bash")
+            .args(["-c", "source tools/game_copy.sh && code_name"])
+            .current_dir(root)
+            .output()
+            .unwrap();
+        let name = String::from_utf8_lossy(&said.stdout).trim().to_string();
+        assert_eq!(
+            super::BUILT_FROM,
+            format!("eternal_tide_code={name};"),
+            "{}",
+            String::from_utf8_lossy(&said.stderr)
+        );
     }
 }

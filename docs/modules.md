@@ -91,7 +91,8 @@ Others: `rooms.rs` (endless rooms, flat or in curved space: which room the drone
 round it, the nearest beam; `rooms/beams.rs`: the beams' surface, measured and as triangles, and the first one a ray
 meets; `rooms/sight.rs`: the rooms in view from a place; `rooms/marks.rs`: points kept as the drone flies on, for a
 click, orbit and the way home), `fractal.rs` (endless digit fractals), `mandelbrot.rs` (the Mandelbrot floor's exact
-numbers), `hash.rs` (the engine's fast hash).
+numbers; `mandelbrot/drawing.rs`: the reference orbit and skip-ahead tables a floor is drawn from, the next ones made on
+threads of their own), `hash.rs` (the engine's fast hash).
 
 ## crates/surface (a surface map flown, whoever draws it)
 
@@ -146,6 +147,8 @@ Surface maps (`ErSurfaceMap`):
   map's; `godot/resolution.gd` sets it).
 - `first_draws.rs`: a surface map's shaders drawn once with its first picture, so no later frame waits for their
   pipelines.
+- `edges.rs`: Blender's cavity and outlines in the headset: each mesh's corners know how far their flat face's sides
+  are and how the faces past them look, and the material draws the lines from that.
 - `low_pass.rs`: a floor drawn through a lower-resolution pass (auto resolution). `march_low.rs`: the solid fractals'
   own, both of a headset's eyes in one picture, and the coarser pass before it that its rays start from;
   `march_share.rs`: how big that picture is in a headset, by what it keeps up with.
@@ -215,4 +218,5 @@ what comes back is what changed of what's drawn, as the arrays Blender keeps. It
   `copies_cube`, `copies_tetra` and `copies_cells`: the Cantor cubes and the Sierpinski tetrahedron, a few triangles to
   find a piece and each pixel's ray followed on inside).
 - `lines.gd`: Blender's outlines and cavity on the screen's picture, a compute shader on the camera's compositor.
+  `edges.gdshaderinc`: the same in the headset, drawn by the solid things' own materials (`edges.rs`).
 - `tests/`: about 190 test scripts; [testing.md](testing.md) says which to run when.

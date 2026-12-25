@@ -144,7 +144,7 @@ func at_work() -> String:
 	var reload = main.reload
 	var map: Node3D = reload.coming if reload.coming != null else main.map
 	var at := "the new map's tick %d" % reload.ticks
-	if reload.reading != "":
+	if reload.reading:
 		at = "the file being read"
 	elif reload.coming == null:
 		at = "no new map"

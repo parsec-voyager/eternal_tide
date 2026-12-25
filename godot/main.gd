@@ -104,6 +104,11 @@ var render_scale := 1.0
 ## the headset's what Most Pieces 24 at Detail 70% gave, the screen's some twice what it drew with none
 const PIECES_MOST_HEADSET := 11.8
 const PIECES_MOST_SCREEN := 40.0
+## The same with View Reach on, what's built ahead of the drone counted too (thousands): the headset's to be told by it
+## (TODO.md), with twice the reach or so on most maps and, in the cloud, the triangles in the view of 11.8 without it
+## before the beams were cheaper; the screen's twice what it draws without
+const PIECES_AHEAD_HEADSET := 30.0
+const PIECES_AHEAD_SCREEN := 80.0
 ## The furthest a level of the frames is built in the headset, its cells (14 x Detail 70%: the reach it had before Piece
 ## Size; its builds over twice as long further out, the smooth Darb torus's frames 7.5 s behind in a fast dive)
 const REACH_MOST_HEADSET := 9.8
@@ -541,6 +546,7 @@ func app_changed(id: String, value: Variant) -> void:
 			show_lines()
 			if map != null:
 				fit_lines(map)
+				reload.again = own_lines(map_path) != map.get_meta("own_lines", false)
 		"send_state", "spectator", "spectator_view", "spectator_fps", "spectator_fullscreen", "spectator_screen":
 			apply_link()
 		"wind", "wind_volume", "drone_sound", "drone_volume":
@@ -555,10 +561,14 @@ func app_changed(id: String, value: Variant) -> void:
 
 ## The panel's Cavity and Outlines: Blender's Solid view's lines, put on the view's picture once everything in it is
 ## drawn (lines.gd). Both off, there's nothing on the view's compositor, and the renderer makes no picture of the normals.
+## The headset's renderer has no such picture: there the materials draw them (own_lines()), told how strong here.
 func show_lines() -> void:
 	var cavity := lines_on("cavity", map)
 	var outlines := lines_on("outlines", map)
-	if not cavity and not outlines:
+	# (a pixel's reach: some 0.08 degrees across in the headset, about what a line has on the Mac's screen)
+	RenderingServer.global_shader_parameter_set("er_edge_lines", Vector4(float(ui.app("cavity_ridge")) if cavity else 0.0,
+		float(ui.app("cavity_valley")) if cavity else 0.0, 1.0 if outlines else 0.0, 1.0))
+	if not picture_lines() or (not cavity and not outlines):
 		# (another's is left alone: tests/eye_pictures.gd's)
 		if lines != null:
 			lines = null
@@ -578,23 +588,36 @@ func show_lines() -> void:
 
 ## A map's node told of the lines, where it has something of its own to do for them
 func fit_lines(node: Node3D) -> void:
-	# A scene map's own outlines (its objects' back faces drawn wider, black), which stand aside for Blender's
+	# A scene map's own outlines (its objects' back faces drawn wider, black), which stand aside for Blender's, not for
+	# those of its materials' (own_lines()): they've only an outline's inner half
 	if node.has_method("set_own_outlines"):
-		node.set_own_outlines(not lines_on("outlines", node))
+		node.set_own_outlines(not (picture_lines() and lines_on("outlines", node)))
 	# A solid fractal's pixels, which way they face and how far off they are (march_lined.gdshaderinc)
 	if node.has_method("set_lined"):
-		node.set_lined(lines_on("cavity", node) or lines_on("outlines", node))
+		node.set_lined(picture_lines() and (lines_on("cavity", node) or lines_on("outlines", node)))
+
+
+## Whether the lines can be drawn from the view's whole picture (lines.gd): by the screen's renderer, which has one of
+## the normals and depths. (Headless Godot says it's that one too, with no device to draw on: lines_on().)
+func picture_lines() -> bool:
+	return xr == null and RenderingServer.get_current_rendering_method() == "forward_plus"
+
+
+## Whether the map at path is to be made with the lines drawn by its things' own materials (the engine's edges.rs): in
+## the headset, whose renderer has no picture to draw them from, and where the map's kind has such materials. Not with
+## both of them off: its meshes and materials are then as if there were none, and cost nothing more.
+func own_lines(path: String) -> bool:
+	return RenderingServer.get_current_rendering_method() == "mobile" \
+		and kind_of(path) in ["ErSurfaceMap", "ErSphere", "ErRooms", "ErScene"] \
+		and (lines_on("cavity", null) or lines_on("outlines", null))
 
 
 ## Whether the panel's Cavity or Outlines is drawn over a map's node (the one flown, or a new one of its file made ready:
-## reload.gd): on the screen's renderer only (the headset's has no picture of the normals), and not over the Earth, whose
-## tiles have no edges to draw (the add-on's Earth has neither in Blender), nor on a map with nothing that takes a line
-## (the Cantor cubes: ErCopies.has_lines()), where they'd cost a frame all the same: every pixel's normal and depth drawn
-## first and then looked at
+## reload.gd): not over the Earth, whose tiles have no edges to draw (the add-on's Earth has neither in Blender), nor on
+## a map with nothing that takes a line (the Cantor cubes: ErCopies.has_lines()), where they'd cost a frame all the
+## same: every pixel's normal and depth drawn first and then looked at
 func lines_on(id: String, node: Node3D) -> bool:
-	# (headless Godot says it's the screen's renderer too, with no device to draw on)
-	return xr == null and RenderingServer.get_current_rendering_method() == "forward_plus" \
-		and RenderingServer.get_rendering_device() != null and bool(ui.app(id)) \
+	return RenderingServer.get_rendering_device() != null and bool(ui.app(id)) \
 		and not map_path.ends_with(".earth.json") \
 		and not (node != null and node.has_method("has_lines") and not node.has_lines())
 
@@ -669,7 +692,10 @@ func make_map(path: String, beside: Node3D = null) -> Node3D:
 	for argument in Args.user():
 		if argument.begins_with("--frames-grid="):
 			ClassDB.class_call_static("ErSurfaceMap", "set_frames_grid", int(argument.trim_prefix("--frames-grid=")))
+	var own := own_lines(path)
+	ClassDB.class_call_static("ErSurfaceMap", "set_own_lines", own)
 	var node: Node3D = ClassDB.instantiate(kind_of(path))
+	node.set_meta("own_lines", own)
 	node.map_path = path
 	if beside != null and node.has_method("made_beside"):
 		node.made_beside(beside)
@@ -779,8 +805,8 @@ func fit_map(node: Node3D) -> void:
 			if argument.begins_with("--detail="):
 				detail = float(argument.trim_prefix("--detail="))
 		node.set_detail(detail / 100.0)
-	# And its View Reach: a Penrose, Darb-i Imam or smooth map's frames as far as the camera sees them
-	# (a test's --view-reach in place of the panel's)
+	# And its View Reach: a surface map's frames built out ahead of the drone too (a test's --view-reach in place of the
+	# panel's)
 	if node.has_method("set_view_reach"):
 		node.set_view_reach(bool(ui.app("view_reach")) or "--view-reach" in Args.user())
 	# And its frames' Piece Size: a piece drawn while it's that many pixels of a headset's eye or more, each level out
@@ -801,14 +827,20 @@ func fit_map(node: Node3D) -> void:
 		# on a smooth map yet)
 		# (a test's --reach-most=<cells> in its place: the headset's frames flown on the Mac)
 		var reach_most := REACH_MOST_HEADSET if standalone else 0.0
+		# (and with View Reach on, a ceiling of its own for what's built ahead: a test's --pieces-ahead=<thousands>)
+		var pieces_ahead := PIECES_AHEAD_HEADSET if standalone else PIECES_AHEAD_SCREEN
 		for argument in Args.user():
 			if argument.begins_with("--pieces-most="):
 				most = float(argument.trim_prefix("--pieces-most="))
 			elif argument.begins_with("--reach-most="):
 				reach_most = float(argument.trim_prefix("--reach-most="))
+			elif argument.begins_with("--pieces-ahead="):
+				pieces_ahead = float(argument.trim_prefix("--pieces-ahead="))
 		if node.has_method("set_frames_reach_most"):
 			node.set_frames_reach_most(reach_most)
 		node.set_pieces_most(most)
+		if node.has_method("set_pieces_ahead"):
+			node.set_pieces_ahead(pieces_ahead)
 	# And their Plainer Far Frames (a test's --frames-lod=<pixels> in its place: the error a coarser solid may show)
 	if node.has_method("set_far_arches"):
 		node.set_far_arches(bool(ui.app("far_arches")))
