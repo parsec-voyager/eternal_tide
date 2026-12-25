@@ -151,6 +151,11 @@ jobs:
       - name: The selected object moved over the drone
         run: python3 tools/checks/moved_over.py "$RUNNER_TEMP/profile"
 
+      - name: A scene of any objects exported, each where it is
+        run: |
+          export BLENDER_USER_RESOURCES="$RUNNER_TEMP/profile"
+          "$BLENDER" -b --python-exit-code 1 --python tools/checks/scene_export.py
+
       - name: No key in an exported Earth map
         run: |
           export BLENDER_USER_RESOURCES="$RUNNER_TEMP/profile"

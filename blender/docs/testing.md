@@ -68,6 +68,7 @@ bug counts as fixed, the test gaps) are in [the game's](../../docs/testing.md); 
 - **Drivers, or anything a build or edit script writes into maps' drivers:** `tools/checks/drivers_valid.py` on the
   maps, with the add-on and with `--factory-startup` (a driver that errors once is switched off for the session).
 - **How Tile Selected Object lays a shape out (layout.py):** `tools/checks/tile_shapes.py` (about 35 s; in the CI too).
+- **What a scene's export holds (`export_scene.py`):** `tools/checks/scene_export.py` (a few seconds; in the CI too).
 - **What an exported Earth map holds:** `tools/checks/earth_key.py` (a few seconds, asks nobody for tiles; in the CI
   too).
 - **How a planet is made (`tools/make_planet.py`):** `tools/checks/planet_again.py` (a few seconds; in the CI too).
@@ -294,6 +295,9 @@ What the Blender harness missed, and the plug (one line each, from October to De
   review) -> `tools/checks/flight_life.py`.
 - 12-25 `target_moves` measured the drone against where its object had been a frame before, as the core does: the object
   was drawn over the drone in every frame of its move -> `tools/checks/moved_over.py`, against the frame as it's drawn.
+- 12-25 `export_scene.py` was only ever run on scenes of plain, selectable meshes: an unselectable object was solid but
+  not drawn, and curves, text, copies and scattered objects were left out without a word (found by a code review) ->
+  `tools/checks/scene_export.py`.
 - 12-25 Earth maps were only ever exported with Google's tiles, whose key is kept apart: a tileset's address with a key
   in it went into the map's file whole (found by a code review) -> `tools/checks/earth_key.py`.
 - 12-25 `make_planet.py` was only ever run once a folder: run again with an image's name mistyped, it emptied the planet
