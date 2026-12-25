@@ -473,6 +473,81 @@ def test_mandelbrot():
     assert refused(orbit.update, place, below, 0.0, 100) and refused(orbit.values, 0)
 
 
+def test_copies_map():
+    """A solid fractal for the add-on (CopiesMap): the Sierpinski of a file as the add-on had it until 24 December 2026,
+    its place written out as a map's file and read again, loops and recenters undone, what's near and in the way, and
+    what's picked to be drawn, now or on a worker"""
+    text = (ROOT / "vectors" / "maps" / "sierpinski.fractal.json").read_text()
+    world = _native.CopiesMap(text)
+    start = world.start
+    assert world.endless
+    (shape, defines, colors, shades, pixels, factor), = world.looks()
+    assert (shape, defines, len(colors), len(shades), pixels, factor) == ("tetra", "#define KEPT 0xf\n", 4, 4, 6.0, 2)
+    file = json.loads(world.file(start))
+    assert file["kind"] == "copies" and set(file) >= {"rules", "center", "unit", "camera", "sky", "scene", "rig"}
+    again = _native.CopiesMap(json.dumps(file))
+    near = lambda a, b, off: all(abs(x - y) <= off for x, y in zip(a, b))
+    off, by = world.finds(start, again.start)
+    assert by == 1.0 and near(off, (0.0, 0.0, 0.0), 1.0e-9)
+
+    # The nearest wall, and a move and a ray that meet it, from the file's camera
+    eye = tuple(file["camera"])
+    distance, way = world.measure(start, eye, 1.0e-6)
+    along = lambda t: tuple(x + t * w for x, w in zip(eye, way))
+    before, after = world.crossing(start, eye, along(1.5 * distance), 1.0e-6)
+    assert abs(before - distance) < 0.01 * distance and abs(before + after - 1.5 * distance) < 1.0e-9 * distance
+    assert world.crossing(start, eye, along(0.5 * distance), 1.0e-6) is None
+    assert abs(world.seen(start, eye, way, 1.0e-3, 100.0 * distance) - distance) < 0.01 * distance
+
+    # The origin moved to the drone, then 20 loops down and back: all about it as it was
+    here = world.moved(start, eye)
+    assert abs(world.measure(here, (0.0, 0.0, 0.0), 1.0e-6)[0] - distance) < 1.0e-5
+    state = here
+    for _ in range(20):
+        state = world.scaled(state, 8.0, (0.0, 0.0, 0.0))
+    assert world.finds(state, here)[1] == 2.0 ** 60
+    for _ in range(20):
+        state = world.scaled(state, 0.125, (0.0, 0.0, 0.0))
+    off, by = world.finds(state, start)
+    assert by == 1.0 and near(off, [-x for x in eye], 1.0e-9)
+
+    # What's drawn: each piece sixteen float32, the nearest first, none nearer than the wall is
+    asked = (here, (0.0, 0.0, 0.0), 2000.0, 2.0e-3, 0.5, 0.02)
+    (numbers,), slack, thin, nearest = world.pick(*asked)
+    pieces = array.array("f", bytes(numbers))
+    assert len(pieces) % 16 == 0 and len(pieces) > 1000 * 16 and slack > 0.0 and thin == 2.0e-3
+    assert abs(nearest - distance) < 0.05 * distance
+    far = [math.dist(pieces[i + 12:i + 15], (0.0, 0.0, 0.0)) for i in range(0, len(pieces), 16)]
+    assert far == sorted(far) and 0.02 * far[0] > 0.5 * distance
+    assert world.finished() == [] and world.pick_later(7, *asked)
+    done, until = [], time.monotonic() + 30.0
+    while not done and time.monotonic() < until:
+        done = world.finished()
+        time.sleep(0.001)
+    assert not world.picking(7)
+    (number, ((picked,), *rest)), = done
+    assert number == 7 and bytes(picked) == bytes(numbers) and rest == [slack, thin, nearest]
+
+    trees = {"rules": {"kinds": {"tree": {"solids": [{"from": [0, 0, 0], "to": [0, 0, 1], "radii": [0.1, 0.1]}]}},
+                       "home": "tree", "endless": False, "seed": 1}, "center": ["0", "0", "0"], "unit": 1.0}
+    for refused, says in (("{", "EOF"), ("{}", "no rules"), (json.dumps(trees), "only the game draws")):
+        try:
+            _native.CopiesMap(refused)
+        except ValueError as error:
+            assert says in str(error), error
+        else:
+            raise AssertionError(f"taken: {refused}")
+    for wrong in (lambda: world.scaled(start, 3.0, eye), lambda: world.measure("{}", eye, 1.0e-6),
+                  lambda: world.measure(start, (math.nan, 0.0, 0.0), 1.0e-6),
+                  lambda: world.pick(start, eye, 0.0, 1.0e-3, 0.5, 1.0)):
+        try:
+            wrong()
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("a number that's none was taken")
+
+
 def test_planet_tiles():
     """PlanetTiles: the tiles a view needs, coarse first and finer from nearer (the vectors' views are held to the tile by
     crates/engine/tests/sphere_planet.rs); and the atlas's slots: a second frame of the same view needs nothing more, and
@@ -771,6 +846,8 @@ if __name__ == "__main__":
     print("engine: a sphere map's 3D frames, both layouts")
     test_mandelbrot()
     print("engine: a Mandelbrot floor's place, its orbit and its skip-ahead tables")
+    test_copies_map()
+    print("engine: a solid fractal flown and picked to be drawn (CopiesMap)")
     test_planet_tiles()
     print("engine: a planet's tiles in view, and their places")
     test_sphere_defines()

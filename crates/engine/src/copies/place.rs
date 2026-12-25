@@ -8,6 +8,8 @@ use super::{columns, length, less, turned};
 use crate::chart::V3;
 use crate::mandelbrot::shifted;
 use crate::place::{Place as Point, Wide};
+use dashu::base::UnsignedAbs;
+use dashu::integer::IBig;
 use serde_json::Value;
 
 /// A copy is gone into once the drone is this far inside the ball about everything it holds (its radii from the
@@ -170,6 +172,22 @@ impl Place {
     /// How big the piece that holds the place is: its ball's radius in map units
     pub fn holder(&self, rules: &Rules) -> f64 {
         self.piece.piece().kind(rules).radius / self.at.unit.float()
+    }
+
+    /// The place as a map's file has it, new()'s arguments: the center in the home piece, in decimals (to a hair of
+    /// what tells apart points of the map), and its unit. None past a float's range: a file's unit is one
+    pub fn told(&self, rules: &Rules) -> Option<([String; 3], f64)> {
+        let unit = Some(self.unit.float()).filter(|unit| unit.is_normal())?;
+        let at = self.held_by(rules, Address::home(rules)).at;
+        // (each decimal is over three bits)
+        let decimals = at.bits.max(0) as usize / 3 + 1;
+        let ten = IBig::from(10).pow(decimals);
+        let center = at.center.map(|x| {
+            let digits = format!("{:0>1$}", shifted(&(&x * &ten), -at.bits).unsigned_abs().to_string(), decimals + 1);
+            let (whole, rest) = digits.split_at(digits.len() - decimals);
+            format!("{}{whole}.{rest}", if x < IBig::ZERO { "-" } else { "" })
+        });
+        Some((center, unit))
     }
 
     /// The place as a follower takes it and a flight's world is saved (from_state()): exact
