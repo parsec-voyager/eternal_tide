@@ -772,6 +772,9 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   closed it in its first frame (the node that looks at the computer first, `start.gd`, was still there, and any key
   closes its message), in the headset 2 starts of 2 -> `pressed_as_it_loads.gd`, and a key at the start of
   `flown_by_hand.gd`, so in the exported app too.
+- 12-25 the app was only closed with a map loaded: closed while The Forest loaded, it stayed for good with no window, 5 of
+  30 times on Linux. Godot 4.7.2 never ends if work of low priority (its shaders') is still queued as it begins to close
+  -> `tools/quit_check.sh`'s `busy`, which hung every time.
 - 12-25 no smooth map had been made with more than some hundred faces, or with a face of more than a few dozen sides:
   Blender's Tile Selected Object froze for 17 s on a cylinder of 128 sides, and for minutes past 20,000 faces (found by a
   code review) -> `round_and_dense_smooth_maps_take_seconds` (crates/surface/tests/flown.rs), a limit ten times what they
