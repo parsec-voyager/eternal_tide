@@ -422,10 +422,9 @@ impl ErSurfaceMap {
 
     /// The 3D frames drawn now, as JSON (tests/sub_floor_flight.gd): each instanced level shown (its posts, beams and
     /// reach in cells: null if whole; what it was built from: its world, on a substitution map the drone's foot and the
-    /// corner nearest it, and where it stands: floats as their 64 bits, which tools/sub_frames_compare.py builds again
-    /// with the add-on's Python), each giant level drawn (its faces), the boundary between them, and the builds' numbers
-    /// (window builds taken in, a substitution map's builds that found no corner near and are asked again, the longest
-    /// build and tick in ms); null for a map with no frames
+    /// corner nearest it, and where it stands: floats as their 64 bits), each giant level drawn (its faces), the
+    /// boundary between them, and the builds' numbers (window builds taken in, a substitution map's builds that found
+    /// no corner near and are asked again, the longest build and tick in ms); null for a map with no frames
     #[func]
     fn frames_drawn(&self) -> GString {
         let drawn = self.frames.as_ref().map_or(serde_json::Value::Null, |f| f.drawn());

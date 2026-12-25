@@ -140,8 +140,8 @@ def across(quad, start, end):
 def outlined(pieces, share, paint="outline"):
     """pieces ((quad, paint) pairs, quads as across() takes) each drawn as a core between two outline strips, share of
     its width each side, painted paint: the outlined strapwork every endless floor shares (the Penrose surface maps',
-    substitution.py's "outline"), where diving into any band reaches the dark floor again through its finer levels'
-    outlines. A level's pieces that didn't overlap still don't."""
+    tiling_rules/motif.py's "outline"), where diving into any band reaches the dark floor again through its finer
+    levels' outlines. A level's pieces that didn't overlap still don't."""
     out = []
     for quad, piece_paint in pieces:
         out += [(across(quad, share, 1.0 - share), piece_paint), (across(quad, 0.0, share), paint),

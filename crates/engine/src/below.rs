@@ -1,9 +1,9 @@
-//! The point of a mesh's surface nearest a point (the add-on's `surface.Below`): its face, a lattice point of the
-//! world's level there (the base: (I, J), whole numbers of any size) and the point's offset from it in level steps,
-//! the point's place (foot) and the base's from the anchor's point in units (the mesh's times N), the surface's
-//! normal there and the point's height over it. Found by a walk over the faces: from the anchor's point (or a start
-//! given, or past a reach, the face the search of every face near it finds), down to the nearest point of the dip it
-//! starts in, crossing the side a face's nearest point is past.
+//! The point of a mesh's surface nearest a point: its face, a lattice point of the world's level there (the base: (I,
+//! J), whole numbers of any size) and the point's offset from it in level steps, the point's place (foot) and the
+//! base's from the anchor's point in units (the mesh's times N), the surface's normal there and the point's height over
+//! it. Found by a walk over the faces: from the anchor's point (or a start given, or past a reach, the face the search
+//! of every face near it finds), down to the nearest point of the dip it starts in, crossing the side a face's nearest
+//! point is past.
 //!
 //! A tick asks a dozen of these (the drone's, the 3D frames' points ahead, auto scale's): in Python each was a walk of
 //! exact points and a chart search a step, some 100 to 500 us. Here the anchor's exact point and every base's offset
@@ -26,15 +26,15 @@ pub use places::Places;
 use places::loops_between;
 pub use surface_about::Reached;
 
-/// The walk crosses at most this many faces (the add-on's surface.WALK_HOPS)
+/// The walk crosses at most this many faces
 pub const WALK_HOPS: usize = 12;
 /// From the anchor's point, a walk starts from the search of every face instead when the point is further than this
-/// many units, or this share of the anchor's face's least stretch times N (surface.WALK_REACH, WALK_SHARE)
+/// many units, or this share of the anchor's face's least stretch times N
 pub const WALK_REACH: f64 = 2.0;
 pub const WALK_SHARE: f64 = 0.25;
-/// ... and never on a level of 2^40 cells across or more (surface.GLOBAL_UNITS)
+/// ... and never on a level of 2^40 cells across or more
 pub const GLOBAL_BITS: usize = 40;
-/// Gauss-Newton steps of the search for the face below (surface.Below.nearest_face())
+/// Gauss-Newton steps of the search for the face below
 const SEARCH_STEPS: usize = 4;
 /// A walk told to start further from the point than this many of the start's face's ball's radii starts from the
 /// search of every face instead (below())
@@ -131,9 +131,8 @@ enum Exact {
     Fractions([RBig; 3]),
 }
 
-/// A world (the add-on's surface.World): N cells across a face at its level, rho map units a unit, and its anchor, a
-/// point of the level (face, U, V); its anchor's exact point and the bases' offsets from it in units, kept as the
-/// walks work them out.
+/// A world: N cells across a face at its level, rho map units a unit, and its anchor, a point of the level (face, U,
+/// V); its anchor's exact point and the bases' offsets from it in units, kept as the walks work them out.
 #[derive(Debug)]
 pub struct World {
     pub n: IBig,
@@ -295,11 +294,11 @@ impl World {
         )
     }
 
-    /// Where another world's map is in this one's (the add-on's surface.transform()): its origin, the other world's
-    /// anchor's point, in this one's map units (rho times its offset from this anchor's point in units, each coordinate
-    /// rounded once), and how much bigger map units are here, k^(levels here - levels there) (the platform's pow, as
-    /// the add-on's float power is: inf past a float's range, 0 under it). k and each world's levels (its n, not N)
-    /// are the host's: the world keeps N only.
+    /// Where another world's map is in this one's: its origin, the other world's anchor's point, in this one's map
+    /// units (rho times its offset from this anchor's point in units, each coordinate rounded once), and how much
+    /// bigger map units are here, k^(levels here - levels there) (the platform's pow, as the add-on's float power is:
+    /// inf past a float's range, 0 under it). k and each world's levels (its n, not N) are the host's: the world keeps
+    /// N only.
     pub fn place_of(
         &self,
         chart: &Chart,
@@ -393,11 +392,11 @@ impl World {
     }
 
     /// Face f's point (I, J) of a level of M cells across's offset from the anchor's point in units (the mesh's times
-    /// N, the add-on's World.units()), each coordinate rounded once: kept, by the point in lowest terms. A cell's
-    /// corners are its parent's asked a level finer (k times the place and the size), and kept by the terms they were
-    /// asked in each was worked out again, exactly, at every level of a split (World::face_about() deep down: most of
-    /// the map's own surface's builds, the plain surface's two threads 87% in it in a dive, 21 December 2026); in
-    /// lowest terms it's one key a point, its numbers smaller to work it out with, the same point rounded the same.
+    /// N), each coordinate rounded once: kept, by the point in lowest terms. A cell's corners are its parent's asked a
+    /// level finer (k times the place and the size), and kept by the terms they were asked in each was worked out
+    /// again, exactly, at every level of a split (World::face_about() deep down: most of the map's own surface's
+    /// builds, the plain surface's two threads 87% in it in a dive, 21 December 2026); in lowest terms it's one key a
+    /// point, its numbers smaller to work it out with, the same point rounded the same.
     pub fn offset_at(&self, chart: &Chart, f: usize, i: &IBig, j: &IBig, m: &IBig) -> Result<V3, Stop> {
         // (from the size, never 0: dashu has no divisor of two zeros, and a corner of the face is 0 one way or both)
         let shared = IBig::from(
@@ -515,11 +514,8 @@ fn rational_of(point: &Exact) -> [RBig; 3] {
     }
 }
 
-/// The point of a face of k sides' lattice of M cells across nearest (u, v) (in cells, floats): rounded (halves to
-/// even, as Python's round()), kept in the face (the add-on's surface.nearest_point())
 /// Where a point (the world's base (I, J) plus d level steps) is in a level's cells of its face, exactly ((u, v) in
-/// cells: the add-on's Below.cell_place()), in a world of so many levels, k x k a level. None for a d that isn't
-/// finite.
+/// cells), in a world of so many levels, k x k a level. None for a d that isn't finite.
 pub fn cell_place(levels: i64, k: i64, base: (&IBig, &IBig), d: [f64; 2], level: i64) -> Option<(RBig, RBig)> {
     let (d0, d1) = (crate::numbers::float_rational(d[0])?, crate::numbers::float_rational(d[1])?);
     let shift = levels - level;
@@ -544,9 +540,8 @@ fn round_half_even(x: &RBig) -> IBig {
     if rest > half || (rest == half && odd) { floor + IBig::ONE } else { floor }
 }
 
-/// The point of a face of k sides' lattice of m cells across nearest (u, v) in its parameters (in cells), exactly
-/// (the add-on's surface.nearest_point()): rounded, kept in the face, and past a triangle's long side backed off along
-/// whichever was rounded up the more
+/// The point of a face of k sides' lattice of m cells across nearest (u, v) in its parameters (in cells), exactly:
+/// rounded, kept in the face, and past a triangle's long side backed off along whichever was rounded up the more
 pub fn nearest_point_exact(k: usize, u: &RBig, v: &RBig, m: &IBig) -> (IBig, IBig) {
     let clamp = |x: IBig| x.max(IBig::ZERO).min(m.clone());
     let (mut i, mut j) = (clamp(round_half_even(u)), clamp(round_half_even(v)));
@@ -611,9 +606,9 @@ pub fn faces_within(search: &Search, world: &World, chart: &Chart, base: V3, rea
         .collect())
 }
 
-/// The face nearest q (units from the anchor's point) among them all, in the mesh's own coordinates in floats, and
-/// the level point of it nearest there (the add-on's Below.global_face() and nearest_face()): only the faces whose
-/// balls reach nearer than the nearest middle, each searched by a few Gauss-Newton steps from its middle
+/// The face nearest q (units from the anchor's point) among them all, in the mesh's own coordinates in floats, and the
+/// level point of it nearest there: only the faces whose balls reach nearer than the nearest middle, each searched by a
+/// few Gauss-Newton steps from its middle
 fn global_face(mesh: &Mesh, chart: &Chart, search: &Search, world: &World, q: V3) -> Result<(usize, IBig, IBig), Stop> {
     let n = int_float(&world.n);
     let a = world.anchor_float(chart)?;

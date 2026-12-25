@@ -1,8 +1,9 @@
 //! sphere_planet.json: a planet under the sphere maps' motifs against the add-on's own (its planet.py and sphere.py's
-//! Plan given a planet, recorded by tools/record_engine_sphere_planet.py): for cameras over worlds of each layout, under
-//! each motif, with pyramids of two geometries and a few handoffs, the plan (the level the motif starts at, the levels
-//! drawn, the finest, the base color and its count of cut-outs, whether the planet is under them, the level buffer's
-//! rows) and the planet's two rows of the sphere buffer; and the tiles a few views need (view_tiles()).
+//! Plan given a planet, recorded by record_engine_sphere_planet.py, see spec/vectors.md): for cameras over worlds of
+//! each layout, under each motif, with pyramids of two geometries and a few handoffs, the plan (the level the motif
+//! starts at, the levels drawn, the finest, the base color and its count of cut-outs, whether the planet is under them,
+//! the level buffer's rows) and the planet's two rows of the sphere buffer; and the tiles a few views need
+//! (view_tiles()).
 
 mod common;
 

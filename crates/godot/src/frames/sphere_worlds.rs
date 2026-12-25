@@ -6,10 +6,10 @@ use super::*;
 
 /// How much further than asked an icosahedron's level is walked (its cells): the flat icosahedron's places are
 /// irrational floats, so a lattice point exactly a whole radius from the point a level is built round (on an edge
-/// through it, or at a corner) is in or out by the rounding of the walk's sums, which the add-on makes in another
-/// order. Half a cell further no point is at the radius, and a level's pieces are the add-on's walked as far
-/// (tools/sphere_frames_compare.py walks them so). The pieces keep the radius asked: frames::due builds a level again
-/// whose radius isn't the one it wants, and told the walk's, it asked for every level again every tick.
+/// through it, or at a corner) is in or out by the rounding of the walk's sums, which another host makes in another
+/// order (the add-on's Python did). Half a cell further no point is at the radius, and a level's pieces are the same in
+/// every one walked as far. The pieces keep the radius asked: frames::due builds a level again whose radius isn't the
+/// one it wants, and told the walk's, it asked for every level again every tick.
 pub(super) const ICO_TIE: f64 = 0.5;
 
 /// The cube a cube sphere map's frames stand on, one for the process (it keeps the whole lattices of its coarse levels)
@@ -158,7 +158,7 @@ impl SphereWorld {
     }
 
     /// The giant levels' faces in their windows round the camera (map units; levels: (level, window, its cells' size),
-    /// coarsest first), as the add-on's add_levels() and exact_build() work them out
+    /// coarsest first)
     pub(super) fn giants(
         &mut self,
         placer: &mut Placer,
@@ -251,8 +251,8 @@ impl SphereKept {
         }
     }
 
-    /// A level's cells where the drone is (map units), measured if it isn't yet with the LEVEL_BATCH levels from it
-    /// (parts.wanted_levels()'s batches, going finer)
+    /// A level's cells where the drone is (map units), measured if it isn't yet with the LEVEL_BATCH levels from it,
+    /// going finer
     pub(super) fn size(&self, text: &str, rho: f64, n: i64, level: i64) -> f64 {
         let known = {
             let sizes = self.sizes.borrow();

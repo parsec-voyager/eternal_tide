@@ -1,11 +1,10 @@
 //! A surface map's giant frames levels, those whose cells are past exact_from drone heights: drawn not as instances but
-//! each as the faces of its pieces that reach a window round the camera, worked out exactly and cut to it (the add-on's
-//! surface.add_levels() and parts.exact_build()). For each level: which pieces might reach the window ([`level_keys`]:
-//! with the window under a share of a cell, those on the corners and sides of the cell the drone is over; else the
-//! level laid out in float64 round the vertex nearest the drone, each piece against the camera); then the level's
-//! pieces worked out together exactly and cut to its window ([`giant_level`]), their faces split at cubes round the
-//! camera from the view's window up so that a face's part near the camera has its corners near it ([`split_shells`]).
-//! Every face comes out in map units from the camera.
+//! each as the faces of its pieces that reach a window round the camera, worked out exactly and cut to it. For each
+//! level: which pieces might reach the window ([`level_keys`]: with the window under a share of a cell, those on the
+//! corners and sides of the cell the drone is over; else the level laid out in float64 round the vertex nearest the
+//! drone, each piece against the camera); then the level's pieces worked out together exactly and cut to its window
+//! ([`giant_level`]), their faces split at cubes round the camera from the view's window up so that a face's part near
+//! the camera has its corners near it ([`split_shells`]). Every face comes out in map units from the camera.
 
 use crate::below::{Below, World, cell_place, nearest_point_exact};
 use crate::chart::{Chart, V3};
@@ -24,10 +23,10 @@ pub const QUICK_LIMIT: f64 = 0.45;
 /// How much a face's Jacobian is taken to bend from where the drone is across the cells laid out (surface.py's)
 pub const LOCAL_BEND: f64 = 0.1;
 
-/// The pieces' solids as the giant levels take them (the add-on's parts.Shape): the core's shape (each kind's faces,
-/// the piece each is of, its prisms), the lay-out's measures, each kind's reach in plan (a post's from its vertex, a
-/// beam's across its edge) and lowest point, how far past its ends a beam reaches, a post's core (the biggest upright
-/// cylinder round its vertex inside it: radius, bottom, top), and whether there are posts and beams
+/// The pieces' solids as the giant levels take them: the core's shape (each kind's faces, the piece each is of, its
+/// prisms), the lay-out's measures, each kind's reach in plan (a post's from its vertex, a beam's across its edge) and
+/// lowest point, how far past its ends a beam reaches, a post's core (the biggest upright cylinder round its vertex
+/// inside it: radius, bottom, top), and whether there are posts and beams
 pub struct GiantShape {
     pub shape: Shape,
     pub solids: Solids,
@@ -85,7 +84,7 @@ pub struct Here<'a> {
     pub view: f64,
 }
 
-/// A Jacobian's least and most stretch (surface.stretches()), or None where it's degenerate
+/// A Jacobian's least and most stretch, or None where it's degenerate
 fn stretches(a: V3, b: V3) -> Option<(f64, f64)> {
     // (in a power of 2 of their own size: squared as they are, by a corner of three faces a thousand halvings down they're
     // under a float's range)
@@ -100,13 +99,12 @@ fn stretches(a: V3, b: V3) -> Option<(f64, f64)> {
 }
 
 /// How many cells round a vertex a giant level's pieces are laid out for a window and pieces reaching reach cells
-/// (surface.laid_out())
 fn laid_out(reach: f64) -> f64 {
     (1.5 + 1.25 * reach + 1.0).min(64.0).ceil()
 }
 
 /// The cell of a face of k sides' lattice of M cells across that (u, v) (cells, exactly) is in, with how far (u, v) is
-/// from each of its corners and sides in cells of its parameters, or None off the face's cells (surface.cell_at())
+/// from each of its corners and sides in cells of its parameters, or None off the face's cells
 #[allow(clippy::type_complexity)]
 fn cell_at(
     k: usize,
@@ -159,7 +157,7 @@ fn cell_at(
 }
 
 /// The camera's offset from a lattice point (face f's (I, J) of M across) in the level's own units, exactly worked out
-/// and rounded once (MeshPieces.camera()): the camera in map units over rho, from the anchor's point
+/// and rounded once: the camera in map units over rho, from the anchor's point
 fn camera_from(here: &Here, f: usize, i: &IBig, j: &IBig, m: &IBig) -> Result<V3, Stop> {
     let anchor = here.world.anchor_rational(here.chart)?;
     let point = World::point_rational(here.chart, f, i, j, m)?;
@@ -173,7 +171,7 @@ fn camera_from(here: &Here, f: usize, i: &IBig, j: &IBig, m: &IBig) -> Result<V3
 }
 
 /// How far float64's rounding could take a piece's distance from the camera, in the level's own units: a piece's place
-/// and size and the camera local (all from the vertex laid out round), FLOAT_ERROR of how far each is (parts.window_rows())
+/// and size and the camera local (all from the vertex laid out round), FLOAT_ERROR of how far each is
 pub(crate) fn window_tolerance(place: V3, size: f64, local: V3) -> f64 {
     let norm = |v: V3| (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
     FLOAT_ERROR * (norm(place) + size + norm(local))
@@ -203,8 +201,8 @@ pub(crate) fn piece_distance(shape: &Shape, kind: u8, f: [f64; 9], size: f64, pl
     shape.kinds[kind as usize].prisms.iter().map(|p: &Prism| p.distance(x)).fold(f64::INFINITY, f64::min) * size
 }
 
-/// Which of a level's laid-out pieces are within window (map units) of the camera (parts.window_rows()): the camera
-/// local (the level's own units from the point laid out round) against each piece's solids, in its own units
+/// Which of a level's laid-out pieces are within window (map units) of the camera: the camera local (the level's own
+/// units from the point laid out round) against each piece's solids, in its own units
 pub(crate) fn window_rows(shape: &Shape, pieces: &Pieces, local: V3, window: f64) -> Vec<usize> {
     let mut rows = Vec::new();
     for (n, &kind) in pieces.kinds.iter().enumerate() {
@@ -220,8 +218,8 @@ pub(crate) fn window_rows(shape: &Shape, pieces: &Pieces, local: V3, window: f64
 
 /// The pieces of a giant level that might reach its window (map units) round the camera, each its kind and the keys it
 /// stands on (a post's vertex then its neighbors, a beam's two ends, the smaller first), in the order the add-on finds
-/// them (surface.add_levels()); stretch is the drone's face's Jacobian's least and most stretch under it, whole the
-/// level's whole lattice if it's kept whole
+/// them; stretch is the drone's face's Jacobian's least and most stretch under it, whole the level's whole lattice if
+/// it's kept whole
 pub fn level_keys(
     here: &Here,
     giant: &GiantShape,
@@ -342,7 +340,7 @@ pub fn level_keys(
 }
 
 /// Whether any of rows, pieces laid out round a vertex out to radius cells, is within a cell and a half of the edge of
-/// what's laid out (its lattice's inner points): the window may go on past them (surface.reaches_edge())
+/// what's laid out (its lattice's inner points): the window may go on past them
 fn reaches_edge(pieces: &Pieces, laid: &mesh_pieces::Laid, rows: &[usize], radius: f64) -> bool {
     if rows.is_empty() {
         return false;
@@ -356,8 +354,8 @@ fn reaches_edge(pieces: &Pieces, laid: &mesh_pieces::Laid, rows: &[usize], radiu
     out > edge - 1.5 * edge / radius.max(1.0)
 }
 
-/// The least and most stretch of the drone's face's Jacobian under it (at its place in the mesh's own parameters:
-/// surface.face_stretch()), None where it's degenerate
+/// The least and most stretch of the drone's face's Jacobian under it (at its place in the mesh's own parameters), None
+/// where it's degenerate
 pub fn stretch_under(here: &Here) -> Result<Option<(f64, f64)>, Stop> {
     let below = here.below;
     let place = cell_place(here.levels, here.k, (&below.base.0, &below.base.1), below.d, 0);

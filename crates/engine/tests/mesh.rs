@@ -1,7 +1,7 @@
 //! A mesh's lattice ([`eternal_return_engine::mesh`]) on closed meshes of quads and of triangles with flat faces:
 //! every point's key the same from every face it's on, neighbors that are what they say, as many points as Euler's
 //! formula says, and the walk near a point finding exactly the points a search of every face finds within its reach.
-//! (On smooth charts it's held against the add-on's own walk on recorded maps: its tools/checks/mesh_lattice.py.)
+//! (On smooth charts it was held against the add-on's own walk on recorded maps, before that went.)
 
 use dashu::integer::IBig;
 use eternal_return_engine::chart::{Bilinear, Chart, V3};

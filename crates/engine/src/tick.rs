@@ -1,10 +1,9 @@
-//! A floor's tick, measured (the add-on's surface_substitution FloorTick._take(), up to the giant levels' edge):
-//! where the drone is in the floor's levels. The tile edge under it (blended across the face below from its corners',
-//! so it changes smoothly over the mesh), the level the others are measured from (0, or deep down the coarsest whose
-//! tiles are about e^LOG_ROOM), the finest level drawn (its bars min_bar_px wide under the drone), the plainest
-//! (radius of its tiles fit in the sight), the coarsest drawable (short of GIANT sights), where the drone and camera
-//! will be when a build asked for now is drawn, the sight climbing ahead, and each level's size, outline reach and
-//! fade.
+//! A floor's tick, measured, up to the giant levels' edge: where the drone is in the floor's levels. The tile edge
+//! under it (blended across the face below from its corners', so it changes smoothly over the mesh), the level the
+//! others are measured from (0, or deep down the coarsest whose tiles are about e^LOG_ROOM), the finest level drawn
+//! (its bars min_bar_px wide under the drone), the plainest (radius of its tiles fit in the sight), the coarsest
+//! drawable (short of GIANT sights), where the drone and camera will be when a build asked for now is drawn, the sight
+//! climbing ahead, and each level's size, outline reach and fade.
 
 use crate::chart::V3;
 use crate::mesh::Mesh;
@@ -40,8 +39,8 @@ impl Shrink<'_> {
         }
     }
 
-    /// Level d's tile size in level 0's, times the factor^shift, as a float to the last bit (a cells map's k^(shift - d)
-    /// correctly rounded, saturating past a float's range: the add-on's surface_cells.CellsRule.shrink_float())
+    /// Level d's tile size in level 0's, times the factor^shift, as a float to the last bit (a cells map's k^(shift -
+    /// d) correctly rounded, saturating past a float's range)
     pub fn shrink_float(&self, d: i64, shift: i64) -> f64 {
         match self {
             Shrink::Cells(k) => {

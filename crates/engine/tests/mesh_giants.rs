@@ -1,8 +1,9 @@
 //! A flat-faced surface map's giant frames levels ([`eternal_return_engine::mesh_giants`]) against the add-on's own
-//! (vectors/engine/mesh_giants.json, tools/record_engine_mesh_giants.py: surface.add_levels() and parts.exact_build()
-//! on four maps, near and very near the surface, with two view windows): the pieces' measures (parts.Shape), each
-//! level's pieces picked for its window (kinds and keys, in order, exactly) and the faces cut to it (as many, as many
-//! corners, their sum and a sample to a billionth of the window: the Python's sums run in another order).
+//! (vectors/engine/mesh_giants.json, record_engine_mesh_giants.py, see spec/vectors.md: surface.add_levels() and
+//! parts.exact_build() on four maps, near and very near the surface, with two view windows): the pieces' measures
+//! (parts.Shape), each level's pieces picked for its window (kinds and keys, in order, exactly) and the faces cut to it
+//! (as many, as many corners, their sum and a sample to a billionth of the window: the Python's sums run in another
+//! order).
 
 mod common;
 

@@ -37,9 +37,9 @@ pub(super) struct GiantDone {
     pub(super) ran: f64,
 }
 
-/// A window build taken in (the add-on's parts.Exact): the world it was built in (a surface map's, its levels and its
-/// text), the camera it was for (map units then: every face is from it) and the view's window then; numbered, for what
-/// its levels' nodes are placed for. What it made of each level is the level's own (GiantLevel)
+/// A window build taken in: the world it was built in (a surface map's, its levels and its text), the camera it was for
+/// (map units then: every face is from it) and the view's window then; numbered, for what its levels' nodes are placed
+/// for. What it made of each level is the level's own (GiantLevel)
 pub(super) struct GiantBuild {
     pub(super) world: Option<Arc<World>>,
     pub(super) levels: i64,
@@ -59,9 +59,9 @@ pub(super) struct GiantLevel {
     pub(super) made: mesh_giants::Level,
 }
 
-/// The giant levels as drawn (parts.settle_exact()): their builds' thread (asked one build at a time), each level's
-/// build, a node for each level with faces (under their container, made free when a level has none), where each build
-/// is in today's map, and the builds' numbers
+/// The giant levels as drawn: their builds' thread (asked one build at a time), each level's build, a node for each
+/// level with faces (under their container, made free when a level has none), where each build is in today's map, and
+/// the builds' numbers
 pub(super) struct Giants {
     pub(super) host: &'static str,
     pub(super) jobs: mpsc::Sender<GiantJob>,
@@ -87,7 +87,7 @@ pub(super) struct Giants {
     pub write_ms: f64,
 }
 
-/// The giant levels' builds stop being asked for once this many in a row have failed (parts.EXACT_FAILURES)
+/// The giant levels' builds stop being asked for once this many in a row have failed
 pub(super) const GIANT_FAILURES: u32 = 3;
 
 /// A substitution map's window build (sub_giants::build()): the kept levels cut round the foot first (the add-on's
@@ -224,7 +224,7 @@ pub(super) fn giant_worker(jobs: mpsc::Receiver<GiantJob>, done: mpsc::Sender<Gi
 }
 
 impl Giants {
-    /// The window builds finished since the last tick, taken in (parts.land_exact()): the levels they built
+    /// The window builds finished since the last tick, taken in: the levels they built
     pub(super) fn land(&mut self) -> Vec<i64> {
         let mut landed = Vec::new();
         while let Ok(done) = self.done.try_recv() {
@@ -272,12 +272,11 @@ impl Giants {
         Some((offset, scale))
     }
 
-    /// The giant levels this tick (parts.settle_exact()): those no longer giant let go; those due (never built, a
-    /// window the view will outgrow CLIMB_LEAD s from now while it stays giant, or faces too far from their build's
-    /// camera for their float32 corners) asked for in one build, if none is under way; the landed levels' faces written;
-    /// each level with faces placed about the camera. The levels with frames (FramesMap::drawn()) from first up to
-    /// boundary are giant; size is a level's cells where the drone is, window the view's (map units), landed the levels
-    /// taken in this tick.
+    /// The giant levels this tick: those no longer giant let go; those due (never built, a window the view will outgrow
+    /// CLIMB_LEAD s from now while it stays giant, or faces too far from their build's camera for their float32
+    /// corners) asked for in one build, if none is under way; the landed levels' faces written; each level with faces
+    /// placed about the camera. The levels with frames (FramesMap::drawn()) from first up to boundary are giant; size
+    /// is a level's cells where the drone is, window the view's (map units), landed the levels taken in this tick.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn tick(
         &mut self,
@@ -354,7 +353,7 @@ impl Giants {
         }
         if !due.is_empty() && !self.pending && self.failures < GIANT_FAILURES {
             // Each level's window: LEVEL_CELLS of its cells or the view's window times views, whichever is less, never
-            // less than the view's (parts.level_windows())
+            // less than the view's
             let views = (growth * growth).max(map.views_least).min(map.views_most);
             let windows: Vec<(i64, f64, f64)> = due
                 .iter()

@@ -1,6 +1,6 @@
-//! The 3D frames' pieces as solids (the add-on's tiling.solid_faces(), parts.Prism and parts.Shape): each piece a
-//! polygon in two of its axes extruded along the third, its faces (sides, then caps, ear clipped where the outline isn't
-//! convex, an arch's) and the measures the lay-out and the giant levels take of them all.
+//! The 3D frames' pieces as solids: each piece a polygon in two of its axes extruded along the third, its faces (sides,
+//! then caps, ear clipped where the outline isn't convex, an arch's) and the measures the lay-out and the giant levels
+//! take of them all.
 
 use crate::chart::V3;
 use crate::layout::Solids;
@@ -74,7 +74,7 @@ impl Piece {
         faces
     }
 
-    /// How far a 2D point of its polygon's plane is from its outline, negative inside (parts.Prism.across())
+    /// How far a 2D point of its polygon's plane is from its outline, negative inside
     fn across(&self, p: [f64; 2]) -> f64 {
         let prism =
             Prism { a: 0, b: 1, k: 2, polygon: self.polygon.clone(), low: f64::NEG_INFINITY, high: f64::INFINITY };
@@ -95,8 +95,7 @@ pub fn opening(pieces: &[Piece]) -> Option<(f64, f64)> {
     heights[..=roof].iter().copied().filter(|&(_, off)| off > 0.0).max_by(|a, b| a.1.total_cmp(&b.1))
 }
 
-/// A simple polygon in triangles, each three of its corners' indices, wound as it is (the add-on's
-/// parts.ear_triangles()); a degenerate rest goes as a fan
+/// A simple polygon in triangles, each three of its corners' indices, wound as it is; a degenerate rest goes as a fan
 pub fn ear_triangles(points: &[[f64; 2]]) -> Vec<[usize; 3]> {
     let n = points.len();
     let area: f64 = (0..n).map(|i| points[i][0] * points[(i + 1) % n][1] - points[(i + 1) % n][0] * points[i][1]).sum();
@@ -132,10 +131,10 @@ pub fn ear_triangles(points: &[[f64; 2]]) -> Vec<[usize; 3]> {
     triangles
 }
 
-/// The pieces' measures (parts.Shape): each kind's top, lowest point, reach from where its distance is measured (a
-/// post's vertex, a beam's middle) and reach in plan (a post's from its vertex, a beam's across its edge); the height
-/// beams meet their posts at; how far past its ends a beam reaches; a post's core (the biggest upright cylinder round
-/// its vertex inside it: radius, bottom, top)
+/// The pieces' measures: each kind's top, lowest point, reach from where its distance is measured (a post's vertex, a
+/// beam's middle) and reach in plan (a post's from its vertex, a beam's across its edge); the height beams meet their
+/// posts at; how far past its ends a beam reaches; a post's core (the biggest upright cylinder round its vertex inside
+/// it: radius, bottom, top)
 #[derive(Debug, Clone)]
 pub struct Measures {
     pub heights: [f64; 2],
@@ -204,9 +203,8 @@ impl Measures {
     }
 }
 
-/// The core's shape for the giant levels' pieces (parts.Shape.native()): each kind's faces (sides, then caps in
-/// triangles: convex, so cutting one keeps it in one piece) with the piece each is of (its index among them all, for
-/// its color), and its prisms
+/// The core's shape for the giant levels' pieces: each kind's faces (sides, then caps in triangles: convex, so cutting
+/// one keeps it in one piece) with the piece each is of (its index among them all, for its color), and its prisms
 pub fn shape(pieces: &[Piece], measures: &Measures) -> Shape {
     let mut kinds: [Kind; 2] = Default::default();
     for (index, piece) in pieces.iter().enumerate() {

@@ -1,7 +1,7 @@
 //! A floor's tick measured ([`eternal_return_engine::tick`]): a cells map's level sizes rounded as the add-on rounds
-//! them, a tick on the cube worked out by hand, and a world deep enough that levels are measured from a deeper one.
-//! (Held to the bit against the add-on's FloorTick._take() in flight by its tools/probes/measure_check.py: four
-//! flights over a cells map and the Penrose rule's, every tick.)
+//! them, a tick on the cube worked out by hand, and a world deep enough that levels are measured from a deeper one. (It
+//! was held to the bit against the add-on's own Python in flight, before that went: four flights over a cells map and
+//! the Penrose rule's, every tick.)
 
 use dashu::integer::IBig;
 use eternal_return_engine::mesh::Mesh;

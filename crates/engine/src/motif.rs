@@ -1,5 +1,4 @@
-//! The floors' motifs: what a floor draws on each of its tiles, the same on every tile of a kind at every level (the
-//! add-on's motif.py, with the rules' own lines and what surface_substitution.py makes of a motif for a build).
+//! The floors' motifs: what a floor draws on each of its tiles, the same on every tile of a kind at every level.
 //!
 //! A motif is flat pieces per kind of tile: convex polygons in the kind's prototile frame (the tile's own units), each
 //! a bar's core or one of its outline strips, each painted one of the motif's paints. Two families:
@@ -30,8 +29,8 @@ pub type Point = [f64; 2];
 /// A bar's middle line, from one end to the other
 pub type Segment = [Point; 2];
 
-/// A face's code in a level's build (the add-on's surface_substitution.CORE, STRIP, BLEND): a bar's core, an outline
-/// strip, a far bar drawn whole in the mean of its core's and strips' colors; plus [`CODES`] times its paint
+/// A face's code in a level's build: a bar's core, an outline strip, a far bar drawn whole in the mean of its core's
+/// and strips' colors; plus [`CODES`] times its paint
 pub const CORE: i8 = 0;
 pub const STRIP: i8 = 1;
 pub const BLEND: i8 = 2;
@@ -318,10 +317,9 @@ pub fn tile_pieces(rule: &Rule, kind: usize) -> Option<Vec<Vec<Point>>> {
     }
 }
 
-/// Hankin strapwork of a convex polygon (counterclockwise), contact angle theta (degrees): from each edge's
-/// midpoint two rays at theta to the edge, one toward each end, each corner's pair meeting (the add-on's
-/// penrose.hankin()). Two segments a corner, from the midpoint before it to where they meet and on to the midpoint
-/// after it; one where the two rays run head on.
+/// Hankin strapwork of a convex polygon (counterclockwise), contact angle theta (degrees): from each edge's midpoint
+/// two rays at theta to the edge, one toward each end, each corner's pair meeting. Two segments a corner, from the
+/// midpoint before it to where they meet and on to the midpoint after it; one where the two rays run head on.
 pub fn convex_lines(polygon: &[Point], theta: f64) -> Vec<Segment> {
     let n = polygon.len();
     let tan = theta.to_radians().tan();
@@ -348,9 +346,8 @@ pub fn convex_lines(polygon: &[Point], theta: f64) -> Vec<Segment> {
     segments
 }
 
-/// A half rhomb's share of its rhomb's strapwork (the add-on's penrose.lines()): the rhomb's lines
-/// ([`convex_lines`]) on the half's side of its base, those crossing the base cut there. a is the half's apex, b
-/// and c its base's ends.
+/// A half rhomb's share of its rhomb's strapwork: the rhomb's lines ([`convex_lines`]) on the half's side of its base,
+/// those crossing the base cut there. a is the half's apex, b and c its base's ends.
 pub fn half_rhomb_lines(a: Point, b: Point, c: Point, theta: f64) -> Vec<Segment> {
     let rhomb = [a, b, sub(add(b, c), a), c];
     let edge = sub(c, b);
@@ -389,12 +386,12 @@ fn point_in(p: Point, polygon: &[Point]) -> bool {
     hit
 }
 
-/// Hankin strapwork of a polygon that needn't be convex (the add-on's darb_imam.lines()): from each edge's midpoint
-/// two rays leave, each turned theta (degrees) inward from the edge, one toward each end, and rays pair up shortest
-/// first (Kaplan 2005): of two rays that meet inside the polygon, the pair whose longer leg is shortest goes first.
-/// In a convex tile that's always the two rays heading for the same corner; at a waist those two part, and each
-/// meets its mirror image from the other side instead. Rays meeting head on (as at a 72 degree corner, at 54
-/// degrees) are one straight segment. None if a ray finds no partner (an angle the polygon has no strapwork at).
+/// Hankin strapwork of a polygon that needn't be convex: from each edge's midpoint two rays leave, each turned theta
+/// (degrees) inward from the edge, one toward each end, and rays pair up shortest first (Kaplan 2005): of two rays that
+/// meet inside the polygon, the pair whose longer leg is shortest goes first. In a convex tile that's always the two
+/// rays heading for the same corner; at a waist those two part, and each meets its mirror image from the other side
+/// instead. Rays meeting head on (as at a 72 degree corner, at 54 degrees) are one straight segment. None if a ray
+/// finds no partner (an angle the polygon has no strapwork at).
 ///
 /// Which pairs are taken is decided by their legs' lengths, the first of two equal ones winning: the lengths are
 /// worked out as the add-on's are, so the pairs are its own wherever the hypotenuse is the same function.
@@ -495,7 +492,7 @@ fn python_float(text: &str) -> Option<f64> {
 
 // ----- a motif, laid out -----
 
-/// A kind's pieces as every motif lays them out (the add-on's Motif.lay_out()).
+/// A kind's pieces as every motif lays them out.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Laid {
     /// How many corners a polygon has room for: the most any has, 3 at least
@@ -514,8 +511,8 @@ pub struct Laid {
     pub hi: Vec<Point>,
 }
 
-/// A kind and mirroring's bars as a level's build takes them, owned (the add-on's motif_bars(), bar_span() and
-/// outermost() together): [`LevelBars::borrowed`] is a [`crate::bars::Bars`].
+/// A kind and mirroring's bars as a level's build takes them, owned: [`LevelBars::borrowed`] is a
+/// [`crate::bars::Bars`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct LevelBars {
     pub kind: i64,
@@ -640,8 +637,8 @@ impl Laid {
         found
     }
 
-    /// The longest any of the polygons is, between two of its corners (the add-on's bar_span()): no piece is cut
-    /// from a bar whose pieces may be longer
+    /// The longest any of the polygons is, between two of its corners: no piece is cut from a bar whose pieces may be
+    /// longer
     pub fn span(&self, mirror: bool) -> f64 {
         let mut found = 0.0;
         for i in 0..self.len() {
@@ -656,9 +653,8 @@ impl Laid {
         found
     }
 
-    /// The outermost of all the corners, padding counted (which of them, in order: the add-on's outermost()): the
-    /// furthest out in eight directions, the first of those as far, where a level's build holds an expansion against
-    /// the surface
+    /// The outermost of all the corners, padding counted (which of them, in order): the furthest out in eight
+    /// directions, the first of those as far, where a level's build holds an expansion against the surface
     pub fn probe(&self, mirror: bool) -> Vec<usize> {
         let flat = self.bars(mirror);
         let mut found = Vec::new();
@@ -724,11 +720,11 @@ pub struct Motif {
 }
 
 impl Motif {
-    /// Bars along segments, `half_width` either side, in tile units (the add-on's motif.Strapwork): `segments[kind]`
-    /// cut to `pieces[kind]` (the tile as convex polygons: two tiles' bars meet at edge midpoints and would overlap in
-    /// one plane; a bar across two pieces is cut in two). With an outline (a share of the bar's width, 0 to 0.5),
-    /// each bar is a core with a strip along each side ([`outlined`]: every level's drawing has the outline's dark
-    /// in it, so diving into a bar never leaves the dark behind). As many kinds as there are of both.
+    /// Bars along segments, `half_width` either side, in tile units: `segments[kind]` cut to `pieces[kind]` (the tile
+    /// as convex polygons: two tiles' bars meet at edge midpoints and would overlap in one plane; a bar across two
+    /// pieces is cut in two). With an outline (a share of the bar's width, 0 to 0.5), each bar is a core with a strip
+    /// along each side ([`outlined`]: every level's drawing has the outline's dark in it, so diving into a bar never
+    /// leaves the dark behind). As many kinds as there are of both.
     pub fn strapwork(pieces: &[Vec<Vec<Point>>], segments: &[Vec<Segment>], half_width: f64, outline: f64) -> Motif {
         let mut kinds = Vec::new();
         for (pieces, segments) in pieces.iter().zip(segments) {
@@ -758,10 +754,10 @@ impl Motif {
         Motif { kinds, paint_names: vec!["bar".to_owned()] }
     }
 
-    /// Girih strapwork by Hankin's method on a rule's tiles (the add-on's motif.Hankin): a style "hankin<angle>"
-    /// draws the rule's lines meeting each tile's edges at that contact angle ([`lines`]); any other style, 54
-    /// degrees. None for a style whose angle can't be read, a rule whose tiles can't be cut to convex pieces
-    /// ([`tile_pieces`]), or an angle one of them has no strapwork at.
+    /// Girih strapwork by Hankin's method on a rule's tiles: a style "hankin<angle>" draws the rule's lines meeting
+    /// each tile's edges at that contact angle ([`lines`]); any other style, 54 degrees. None for a style whose angle
+    /// can't be read, a rule whose tiles can't be cut to convex pieces ([`tile_pieces`]), or an angle one of them has
+    /// no strapwork at.
     pub fn hankin(rule: &Rule, style: &str, half_width: f64, outline: f64) -> Option<Motif> {
         let theta = match style.strip_prefix("hankin") {
             Some(angle) => python_float(angle)?,
@@ -772,10 +768,9 @@ impl Motif {
         Some(Motif::strapwork(&pieces, &segments, half_width, outline))
     }
 
-    /// The "edges" style (the add-on's motif.Edges, Penrose's): each tile's sides from its corner 0 to its corners
-    /// 1 and 2 as bars. For a half rhomb those are its legs, its rhomb's edges (the base, inside the rhomb, isn't
-    /// drawn), so each level's rhombs show, split by the next level's. None for a rule whose tiles can't be cut to
-    /// convex pieces.
+    /// The "edges" style (Penrose's): each tile's sides from its corner 0 to its corners 1 and 2 as bars. For a half
+    /// rhomb those are its legs, its rhomb's edges (the base, inside the rhomb, isn't drawn), so each level's rhombs
+    /// show, split by the next level's. None for a rule whose tiles can't be cut to convex pieces.
     pub fn edges(rule: &Rule, half_width: f64, outline: f64) -> Option<Motif> {
         let pieces = (0..rule.kinds).map(|kind| tile_pieces(rule, kind)).collect::<Option<Vec<_>>>()?;
         let segments = (0..rule.kinds)
@@ -797,10 +792,9 @@ impl Motif {
         }
     }
 
-    /// A square lattice's motif on the unit cell [0, 1] x [0, 1] (the add-on's motif.Pieces): pieces as the plane
-    /// maps' motifs are given, laid out for the three kinds of cell ([`CELLS`]: the square, and its up and down
-    /// halves, a triangle face's cells: the triangle maps' motifs are drawn on square cells sheared into two
-    /// triangles).
+    /// A square lattice's motif on the unit cell [0, 1] x [0, 1]: pieces as the plane maps' motifs are given, laid out
+    /// for the three kinds of cell ([`CELLS`]: the square, and its up and down halves, a triangle face's cells: the
+    /// triangle maps' motifs are drawn on square cells sheared into two triangles).
     ///
     /// With an outline (a share of a strip's width each side), each piece of four corners (its corners 0 to 1 and 3
     /// to 2 run along it: a bar, or an outline's quad) is a core between two outline strips ([`across`]), and with
@@ -864,7 +858,7 @@ impl Motif {
         Motif { kinds, paint_names }
     }
 
-    /// Every kind's bars for the question of which one a point is in (the add-on's bars_by_kind(), and a cells map's
+    /// Every kind's bars for the question of which one a point is in (a cells map's are
     /// [`crate::inside::CellMotif`]'s)
     pub fn inside(&self) -> BTreeMap<i64, inside::Bars> {
         self.kinds.iter().enumerate().map(|(kind, laid)| (kind as i64, laid.inside())).collect()
@@ -879,9 +873,9 @@ impl Motif {
     }
 }
 
-/// A rule map's two motifs for a level's build (the add-on's motifs_of()): its bars as its settings say (style,
-/// half width, outline), and their cores alone (plain bars as wide as an outlined bar's core), which the tiles far
-/// from the camera are drawn with. No second one (None) where they'd be the same, a motif with no outline.
+/// A rule map's two motifs for a level's build: its bars as its settings say (style, half width, outline), and their
+/// cores alone (plain bars as wide as an outlined bar's core), which the tiles far from the camera are drawn with. No
+/// second one (None) where they'd be the same, a motif with no outline.
 pub fn rule_motifs(rule: &Rule, style: &str, half_width: f64, outline: f64) -> Option<(Motif, Option<Motif>)> {
     let core = half_width * (1.0 - 2.0 * outline);
     let outlined = Motif::of_rule(rule, style, half_width, outline)?;
@@ -890,8 +884,8 @@ pub fn rule_motifs(rule: &Rule, style: &str, half_width: f64, outline: f64) -> O
     Some((outlined, cores))
 }
 
-/// A cells map's two motifs for a level's build (the add-on's motifs_of(), of a map with pieces): its pieces
-/// outlined as its settings say, and their cores alone. No second one (None) for a motif with no outline.
+/// A cells map's two motifs for a level's build: its pieces outlined as its settings say, and their cores alone. No
+/// second one (None) for a motif with no outline.
 pub fn cell_motifs(pieces: &[Piece], outline: f64, strips: &[&str]) -> (Motif, Option<Motif>) {
     let cores = outline <= 0.0;
     let outlined = Motif::cells(pieces, outline, cores, strips);

@@ -18,7 +18,7 @@ classifiers = [
 
 [tool.maturin]
 # Mixed layout: the pure-Python package lives in python/eternal_return_core/ and imports the compiled engine as
-# its `_native` submodule (falling back to the pure-Python implementation when no wheel is installed).
+# its `_native` submodule.
 python-source = "python"
 module-name = "eternal_return_core._native"
 manifest-path = "crates/python/Cargo.toml"

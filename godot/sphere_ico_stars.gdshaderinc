@@ -6,9 +6,8 @@
 // its second). Included after the icosahedron's chart (sphere_ico.gdshaderinc), before sphere_main.gdshaderinc:
 // sphere_ico.gdshader draws it, sphere_ico_tiles.gdshader is its tile pass (tileClear()).
 //
-// The defines (sphere_ico.star_defines(), the engine's IcoStars::defines(), the same numbers bit for bit) are written
-// here as constants, each the add-on's repr(). Where the add-on's GLSL had to change for Godot's language (everything
-// else is token for token):
+// The defines (the engine's IcoStars::defines()) are written here as constants, each the add-on's repr(). Where the
+// add-on's GLSL had to change for Godot's language (everything else is token for token):
 // - a struct's members one to a declaration (Level's wI, wJ, wS, wX, wY and wM were one declaration)
 // - the level rows from the uniform array er_level_rows, not the uniform buffer levelValues.rows
 // - the defines constants, and VERTEX_LOOKUP's text (vertex_lookup_source()) written out as icoVertex()
@@ -25,8 +24,8 @@
 
 #include "res://sphere_stars.gdshaderinc"
 
-// The star motif's own constants (sphere_ico.star_defines()): the rosette's and the bars' in triangle sides (the bars'
-// in skew units, dyadic), the rosette's 15-degree mirror and inner corner, the domain's corners V, V1, V2
+// The star motif's own constants: the rosette's and the bars' in triangle sides (the bars' in skew units, dyadic), the
+// rosette's 15-degree mirror and inner corner, the domain's corners V, V1, V2
 const float ROSETTE_OUTER = 0.34;
 const float ROSETTE_INNER = 0.21080000000000002;
 const float BAR_SKEW = 0.0126953125;
@@ -61,7 +60,7 @@ int icoVertex(vec3 v) {
 }
 
 // The 12-point rosette's outline distance from q (from its middle, in triangle sides) and which of its 30-degree
-// sectors q is in (sphere_ico.rosette_distance())
+// sectors q is in
 float rosetteDistance(vec2 q, out int sector) {
 	int flips = 0;
 	if (q.x < 0.0) { q.x = -q.x; flips++; }
@@ -78,8 +77,8 @@ float rosetteDistance(vec2 q, out int sector) {
 	return length(q - a - t * e);
 }
 
-// A level's rows (sphere_ico.IcoStars.level_rows()): the anchor's place (words) in skew coordinates and the
-// combinations the bars need, its cell's indices mod 4, 2^level mod 4, and how many cells it is from V
+// A level's rows: the anchor's place (words) in skew coordinates and the combinations the bars need, its cell's indices
+// mod 4, 2^level mod 4, and how many cells it is from V
 struct Level {
 	vec4 t0;
 	vec3 wI;
@@ -111,7 +110,7 @@ Level levelAt(int i, bool useCorner) {
 	return L;
 }
 
-// The lattice corner nearest a rough place (I, J), as the hexagonal grid rounds (sphere_ico.nearest_corner())
+// The lattice corner nearest a rough place (I, J), as the hexagonal grid rounds
 vec2 nearestCorner(float I, float J) {
 	float K = -I - J;
 	float rI = floor(I + 0.5), rJ = floor(J + 0.5), rK = floor(K + 0.5);

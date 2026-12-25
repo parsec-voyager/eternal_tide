@@ -1,7 +1,7 @@
 //! sphere_giants.json: the cube sphere map's giant frames levels ([`eternal_return_engine::sphere_giants`]) against the
-//! add-on's own (tools/record_engine_sphere_giants.py: parts_sphere.add_levels(), parts.exact_piece() and
-//! parts.exact_build() on worlds from the globe down past 2^1024, the drone at its height and far below it, and by the
-//! wall of a coarse level's post, so that pieces are worked out exactly as well as in floats): the pieces' measures
+//! add-on's own (record_engine_sphere_giants.py, see spec/vectors.md: parts_sphere.add_levels(), parts.exact_piece()
+//! and parts.exact_build() on worlds from the globe down past 2^1024, the drone at its height and far below it, and by
+//! the wall of a coarse level's post, so that pieces are worked out exactly as well as in floats): the pieces' measures
 //! (parts.Shape), the pieces picked for each level's window (how many, their kinds, which were worked out exactly, and
 //! their keys, in order, by a hash) and the faces cut to it (as many, as many corners, their sum and a sample), and a
 //! post and a beam worked out in both ways at the same camera.

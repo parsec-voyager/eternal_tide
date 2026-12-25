@@ -109,8 +109,7 @@ pub struct StickSettings {
 
 impl StickSettings {
     // Degrees are converted as `deg · (π/180)`, the way `f64::to_radians` and Python's `math.radians` do, so the
-    // defaults are bit-identical to the recorded settings and to the pure-Python implementation's.
-    // (`deg · π / 180` and `FRAC_PI_3` each land one ulp away.)
+    // defaults are bit-identical to the recorded settings. (`deg · π / 180` and `FRAC_PI_3` each land one ulp away.)
     /// Default center rate: 145°/s.
     pub const DEFAULT_CENTER_RATE: f64 = 145.0 * (std::f64::consts::PI / 180.0);
     /// Default max rate: 533°/s.

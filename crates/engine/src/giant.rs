@@ -1,9 +1,8 @@
 //! A giant level's 3D pieces on a mesh's lattice (a square or triangle map's), worked out for the camera exactly, all
-//! in one: what each piece stands on (the add-on's surface.piece_stand(), with its Known: the lattice keys' exact
-//! points, each worked out once a level; their offsets from the piece's first point, rounded once in the level's own
-//! units; their normals; a vertex piece's stretch; an edge piece's scales from its vertices' sizes; and the camera's
-//! exact offset from the piece's first point), then the pieces themselves ([`pieces::giant_pieces`]). In Python the
-//! stands were Fractions a key at a time, some three fifths of a giant window's build.
+//! in one: what each piece stands on (the lattice keys' exact points, each worked out once a level; their offsets from
+//! the piece's first point, rounded once in the level's own units; their normals; a vertex piece's stretch; an edge
+//! piece's scales from its vertices' sizes; and the camera's exact offset from the piece's first point), then the
+//! pieces themselves ([`pieces::giant_pieces`]).
 
 use dashu::base::UnsignedAbs;
 use dashu::integer::IBig;
@@ -24,11 +23,10 @@ use crate::rule::Rule;
 use crate::smooth::{Stop, of_float};
 
 /// What's asked of a giant level: its cells across a face (m), its pieces (each one's kind, 0 a vertex piece on its
-/// vertex then that one's neighbors, 1 an edge piece on its two ends, the smaller key first), the camera (in units
-/// from the anchor's point: the add-on's camera over rho), what a vertex piece's foot needs for its stretch (foot:
+/// vertex then that one's neighbors, 1 an edge piece on its two ends, the smaller key first), the camera (in units from
+/// the anchor's point: the add-on's camera over rho), what a vertex piece's foot needs for its stretch (foot:
 /// vertex_top, vertex_low and vertex_plan; the rest unused), the window (map units), and how far off (map units) a
-/// piece worked out in floats may be (float_within: the add-on's EXACT_SHARE of the drone's height; 0, every piece
-/// exactly)
+/// piece worked out in floats may be (float_within: a share of the drone's height; 0, every piece exactly)
 pub struct Asked<'a> {
     pub m: &'a IBig,
     pub pieces: &'a [(i64, Vec<Key>)],
@@ -38,8 +36,7 @@ pub struct Asked<'a> {
     pub float_within: f64,
 }
 
-/// How far a float64 puts a point, as a share of its distance from where it's measured from (the add-on's
-/// parts.FLOAT_ERROR)
+/// How far a float64 puts a point, as a share of its distance from where it's measured from
 pub const FLOAT_ERROR: f64 = 1e-14;
 
 fn norm(x: V3) -> f64 {
@@ -74,8 +71,8 @@ impl Known<'_> {
         Ok(found)
     }
 
-    /// The surface's normal at a key and each of its faces' there, a point at a time (Topology.key_normal(): its
-    /// face's, or the mean of its faces', or where they cancel its first face's)
+    /// The surface's normal at a key and each of its faces' there, a point at a time (its face's, or the mean of its
+    /// faces', or where they cancel its first face's)
     fn normal_and_faces(&self, key: &Key) -> Result<(V3, Vec<V3>), Stop> {
         let mut faces = Vec::new();
         for (f, i, j) in self.mesh.params(key, self.m) {
@@ -103,8 +100,8 @@ impl Known<'_> {
         Ok(found)
     }
 
-    /// How steeply the surface falls away from a key's tangent plane (Topology.key_slope()): the tangent of the most
-    /// any of its faces is tilted from its normal, at most 5; 0 inside a face
+    /// How steeply the surface falls away from a key's tangent plane: the tangent of the most any of its faces is
+    /// tilted from its normal, at most 5; 0 inside a face
     fn slope(&mut self, key: &Key) -> Result<f64, Stop> {
         if matches!(key, Key::Face(..)) {
             return Ok(0.0);
@@ -123,7 +120,7 @@ impl Known<'_> {
         [0, 1, 2].map(|k| scaled_gap(&p[k], &from[k], self.m))
     }
 
-    /// A vertex's size: the mean distance to its neighbors in the level's own units (surface.vertex_size())
+    /// A vertex's size: the mean distance to its neighbors in the level's own units
     fn size(&mut self, key: &Key) -> Result<f64, Stop> {
         if let Some(&found) = self.sizes.get(key) {
             return Ok(found);
@@ -161,7 +158,7 @@ fn scaled_gap(a: &Relaxed, b: &Relaxed, m: &IBig) -> f64 {
     quotient(&((a.numerator() * &b_under - b.numerator() * &a_under) * m), &(a_under * b_under))
 }
 
-/// The giant level's pieces in the window (the add-on's piece_stand() for each, then giant_faces() of them all)
+/// The giant level's pieces in the window: what each stands on, then the faces of them all
 pub fn giant_level(mesh: &Mesh, chart: &Chart, world: &World, shape: &Shape, asked: &Asked) -> Result<Faces, Stop> {
     if chart.len() != mesh.len() {
         return Err(Stop::Bad(format!("a chart of {} faces for a mesh of {}", chart.len(), mesh.len())));
@@ -279,11 +276,9 @@ pub struct RingAsked<'a> {
     pub n: &'a IBig,
 }
 
-/// A substitution map's giant level's pieces worked out for the camera exactly (the add-on's
-/// parts_substitution.giant_faces(), its exact way): each piece's corners' exact points in Q(sqrt 5) (each corner
-/// worked out once), their differences from the piece's first in the level's own units, rounded once, and the
-/// camera's exact offset from that first corner with sqrt 5 to `bits` bits; then the pieces. In Python, Fractions a
-/// corner at a time.
+/// A substitution map's giant level's pieces worked out for the camera exactly: each piece's corners' exact points in
+/// Q(sqrt 5) (each corner worked out once), their differences from the piece's first in the level's own units, rounded
+/// once, and the camera's exact offset from that first corner with sqrt 5 to `bits` bits; then the pieces.
 pub fn ring_level(
     rule: &Rule,
     frames: &Frames,

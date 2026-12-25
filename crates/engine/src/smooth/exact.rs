@@ -575,11 +575,11 @@ impl Smooth {
     }
 
     /// Face f's Jacobian's columns at its point (I, J) of a level of M cells across, and its mixed second derivative
-    /// there (the add-on's SubdivisionChart.frame(); a flat chart's is [`crate::chart::Bilinear::frame`]): how a step
-    /// of its parameters moves its point. Right at an extraordinary vertex there is no such thing (the surface's
-    /// parameters pinch there: a piece deep by it has columns of any size): its are the leaf's beside it, half a
-    /// step of the level in toward the face's middle, carried to the vertex. What a level's cells are sized by
-    /// where the drone is, and the drone is over a face's corner as often as not.
+    /// there (a flat chart's is [`crate::chart::Bilinear::frame`]): how a step of its parameters moves its point. Right
+    /// at an extraordinary vertex there is no such thing (the surface's parameters pinch there: a piece deep by it has
+    /// columns of any size): its are the leaf's beside it, half a step of the level in toward the face's middle,
+    /// carried to the vertex. What a level's cells are sized by where the drone is, and the drone is over a face's
+    /// corner as often as not.
     pub fn frame(&self, face: usize, i: &IBig, j: &IBig, m: &IBig) -> Result<(V3, V3, V3), Stop> {
         if face >= self.len() || *m <= IBig::ZERO {
             return bad(format!("face {face} of {}, or a level of no cells", self.len()));
