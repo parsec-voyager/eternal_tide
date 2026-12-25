@@ -173,7 +173,10 @@ pub fn cells(mesh: &Mesh, chart: &Chart, world: &World, ask: &Ask) -> Result<Cel
             vec![(Some(1), -jr.clone()), (None, m - &ir - &jr), (Some(0), -ir.clone())]
         };
         for (s, (axis, at)) in sides.into_iter().enumerate() {
-            let reach = whole(grid.steps) + IBig::ONE;
+            // (I + J goes up by as many as both ways' steps together: counted as one way's, a long side the window came
+            // over with the last of its cells was taken for out of reach, and the face past it had none)
+            let ways = if axis.is_none() { 2 } else { 1 };
+            let reach = whole(ways * grid.steps) + IBig::ONE;
             let beyond = if at < IBig::ZERO { -at.clone() } else { at.clone() };
             if beyond > reach {
                 continue;
