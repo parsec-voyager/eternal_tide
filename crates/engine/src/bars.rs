@@ -1562,6 +1562,25 @@ pub fn level_bars(
                         if !view.boxed && !in_window(all.places(piece), middle, view.center, view.window) {
                             continue;
                         }
+                        // (By an uneven corner bars are cut to the box only as they're halved: a piece that goes far
+                        // past it is cut now, or left out. By an open edge's corner of one quad a tile is 1e18 times
+                        // longer than the window 120 halvings down, and its bars' pieces out to its ends were split
+                        // into shells after, to 60 times what's in view)
+                        let far = BOX_WIDE * view.window;
+                        let from = |p: &V3| [0, 1, 2].map(|k| p[k] - view.center[k]);
+                        if job.uneven(piece.tile)
+                            && all.places(piece).iter().any(|p| from(p).iter().any(|x| x.abs() > far))
+                        {
+                            let mut cut: Vec<[f64; 5]> =
+                                all.places(piece).iter().map(from).map(|[x, y, z]| [x, y, z, 0.0, 0.0]).collect();
+                            clip_to_box(&mut cut, if view.boxed { view.window } else { far }, &mut Vec::new());
+                            if cut.len() >= 3 {
+                                out.corners.extend(cut.iter().flat_map(|p| [0, 1, 2].map(|k| p[k] + view.center[k])));
+                                out.sizes.push(cut.len() as i64);
+                                out.codes.push(piece.code);
+                            }
+                            continue;
+                        }
                         for p in all.places(piece) {
                             out.corners.extend_from_slice(p);
                         }

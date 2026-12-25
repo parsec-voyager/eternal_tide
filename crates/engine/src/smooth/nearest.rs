@@ -123,6 +123,26 @@ fn dot3(a: V3, b: V3) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
+/// Gauss-Newton's step: the t for which off + t_u by_u + t_v by_v is the least. By the way the one derivative leaves
+/// the other's line, not by the determinant of their products: by an open edge's corner of one face the two are one way
+/// but for 1e-8 of them 50 halvings down, whose square a determinant has no digits for, and what it had instead ended a
+/// search 4.3 units over the surface for 0.7.
+fn both_ways(by: [V3; 2], off: V3) -> [f64; 2] {
+    let long = if dot3(by[0], by[0]) >= dot3(by[1], by[1]) { 0 } else { 1 };
+    let k = patch::in_range(dot3(by[long], by[long])).sqrt();
+    let [first, second, off] = [by[long], by[1 - long], off].map(|x| x.map(|x| k * x));
+    let along = |x: V3| dot3(first, x) / dot3(first, first);
+    let less = |x: V3, t: f64| [0, 1, 2].map(|i| x[i] - t * first[i]);
+    // (twice: what the first leaves of the one along the other is a rounding of it)
+    let once = less(second, along(second));
+    let rest = less(once, along(once));
+    let of_first = along(second) + along(once);
+    let t = -dot3(rest, off) / dot3(rest, rest);
+    let mut step = [t; 2];
+    step[long] = -along(off) - t * of_first;
+    step
+}
+
 /// A step from offsets d (steps, on the face) that brings the surface nearer the target and doesn't leave the face:
 /// Gauss-Newton's, or where that would cross a side d is on, the best of those along the parameters and along a
 /// triangle's long side. None where there's none: d is the nearest there is about it. (by_u, by_v: the surface's
@@ -154,9 +174,8 @@ fn step_nearer(
     let (gu, gv) = (dot3(by_u, off), dot3(by_v, off));
     let least = 1e-12 * dot3(off, off);
     let k = patch::in_range(guu.max(gvv));
-    let (a, b, c, p, q) = (k * guu, k * guv, k * gvv, k * gu, k * gv);
-    let det = a * c - b * b;
-    let whole = [(b * q - c * p) / det, (b * p - a * q) / det];
+    let (a, b, c) = (k * guu, k * guv, k * gvv);
+    let whole = both_ways([by_u, by_v], off);
     if !one_way && stays(whole) {
         return (-(whole[0] * gu + whole[1] * gv) > least).then_some(whole);
     }
@@ -221,6 +240,12 @@ const BORDER_SHARE: f64 = 1.0 / 4096.0;
 fn stand_in(d: [f64; 2]) -> f64 {
     0.5f64.max(BORDER_SHARE * d[0].abs().max(d[1].abs()))
 }
+
+/// By a corner on a border, a search's floats look so many levels further down for each level the point is nearer the
+/// corner (Smooth::depth_by()): where cells there grow as the power p of how far the corner is, how much they bend goes
+/// as the power p - 2 of it, and what a piece k levels down is off by as 2^-2k of that: 1 - p / 2 of a level, p from
+/// 1/2
+const CORNER_SHARE: f64 = 0.75;
 
 /// How many patches' expansions a deep search's base keeps, the newest (Base::patches): a search takes some tens
 const PATCHES_KEPT: usize = 256;
@@ -594,30 +619,36 @@ impl Smooth {
         held.map(|((_, _, way), _)| way).collect()
     }
 
-    /// Whether a point is nearest, of its face's corners, an extraordinary one no border comes to: the pieces about it
-    /// are regular ones as they are on a chart without borders, and as deep as FLOAT_DEPTH a walk ends on one. (As deep
-    /// as by a border only, 24 splits, what stands in for the surface at a walk's end was many cells wide 25 to 32
-    /// levels down: one open edge anywhere on a map, and the point below by every such corner of it was up to 3% of the
-    /// height off the surface, and told cells away from where it is; found by crates/surface's random dives, 25
-    /// December 2026.)
-    fn by_inner_corner(&self, face: usize, u: f64, v: f64) -> bool {
-        let Some(off) = self.off_corners.as_ref().filter(|_| self.vertex_fix) else { return false };
+    /// How many levels down a search's floats look for a regular piece by a point: so many (depth) by a border, and
+    /// more where the point is nearest, of its face's corners, an extraordinary one. By one no border comes to the
+    /// pieces about it are regular ones as they are on a chart without borders, and as deep as BELOW_DEPTH a walk ends
+    /// on one. (As deep as by a border only, 24 splits, what stands in for the surface at a walk's end was many cells
+    /// wide 25 to 32 levels down: one open edge anywhere on a map, and the point below by every such corner of it was
+    /// up to 3% of the height off the surface, and told cells away from where it is; found by crates/surface's random
+    /// dives, 25 December 2026.)
+    ///
+    /// By a corner on a border a level further down for each the point is nearer it, or most of one: toward some of
+    /// them cells grow without end, and bend with them. (With quads and triangles round the corner of a house's roof
+    /// the height was 1 part in 600 out 25 levels down, a few cells from it.)
+    fn depth_by(&self, face: usize, u: f64, v: f64, depth: usize) -> usize {
+        let most = if self.rough { depth } else { FLOAT_DEPTH };
+        let Some(off) = self.off_corners.as_ref().filter(|_| self.vertex_fix) else { return most };
         let away = |c: &(f64, f64)| (u - c.0).abs() + (v - c.1).abs();
-        let corners = self.kinds[face].corners().iter().enumerate();
-        let nearest = corners.min_by(|a, b| away(a.1).total_cmp(&away(b.1)));
-        nearest.is_some_and(|(c, _)| off.shrink[face][c] > 0.0)
+        let corners = self.kinds[face].corners().iter().map(away).enumerate();
+        let Some((c, away)) = corners.min_by(|a, b| a.1.total_cmp(&b.1)) else { return most };
+        if off.shrink[face][c] > 0.0 {
+            BELOW_DEPTH
+        } else if self.rough {
+            BELOW_DEPTH.min(depth + (CORNER_SHARE * -away.max(1e-300).log2()).max(0.0) as usize)
+        } else {
+            most
+        }
     }
 
     /// A point's place and Jacobian in its face (not past its sides), as a walk's Newton steps want them.
     fn point_frame(&self, face: usize, u: f64, v: f64, depth: usize) -> Result<(V3, V3, V3), Stop> {
         let mut found = [[0.0; 3]; 3];
-        let depth = if self.by_inner_corner(face, u, v) {
-            BELOW_DEPTH
-        } else if self.rough {
-            depth
-        } else {
-            FLOAT_DEPTH
-        };
+        let depth = self.depth_by(face, u, v, depth);
         self.at(face, u, v, &[(0, 0), (1, 0), (0, 1)], depth, &mut found)?;
         Ok((found[0], found[1], found[2]))
     }
@@ -1051,7 +1082,7 @@ impl Smooth {
                                 let step = patch_here.step_nearer(kind, order, d, limits, r, one_way)?;
                                 let Some(step) = step.filter(|_| !one_way || self.border) else { continue };
                                 let mut share = 1.0;
-                                while share > SMALL_SHARE * SMALL_SHARE {
+                                while share > if one_way || !self.border { SMALL_SHARE * SMALL_SHARE } else { 1e-12 } {
                                     let to = [d[0] + share * step[0], d[1] + share * step[1]];
                                     let mut to = clip_steps(kind, to, limits, true);
                                     let mut square = far(to, &mut known)?;
@@ -1071,7 +1102,7 @@ impl Smooth {
                                         (moved, there) = (to, square);
                                         break;
                                     }
-                                    share *= 0.5;
+                                    share *= if one_way || !self.border { 0.5 } else { 0.25 };
                                 }
                             }
                         }

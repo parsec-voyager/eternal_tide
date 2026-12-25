@@ -1338,15 +1338,17 @@ Origin: there since levels are picked by the drone's height; numbers from a try 
 2026 (a lead of the 24 December work by uneven corners).
 Last checked: 2026-12-25, main b560d36, in the cloud, in the engine only.
 
-### [ ] Levels far too fine by a smooth map's corner on an open edge
+### [ ] Past 100 halvings, right by the corner of a single face on a smooth map's open edge
 
-The other way round: by a corner of few faces that's on an open edge, or where quads meet triangles, steps shrink toward
-the corner, and nothing says how fast (`corner_power()` is None there). Some 40 levels down such a corner the finest
-levels' tiles are thousands of times too small, hold only what's right by the corner, and take 5 to 17 s a build.
-A way: the powers of the subdivision's own rules by an edge, worked out as those of the corners inside are.
-Origin: there since smooth maps with borders are; found by the random dives, 25 December 2026, which go no deeper than 5
-levels there.
-Last checked: 2026-12-25, main b560d36, in the cloud, in the engine only.
+A sheet's own corner, say. Toward it the ways along the edge and off it come together to one, so that a step off the
+edge is 2^-50 of one along it 100 halvings down, and floats have no digits left to tell them apart: the point below is a
+unit or more off the surface from some 110 on, and a floor takes 6 s to build at 120 and a minute at 130 (0.6 at 100).
+Where the mesh's points round such a corner lie so that the surface comes to a cusp there (one made-up mesh in the
+random dives did) a floor takes seconds from 50 on.
+A way: the points and the search in steps along the edge and off it, instead of the face's two ways. Hardly worth it:
+only a dive onto that very corner comes there. The random dives begin no deeper than 60 halvings on such a face.
+Origin: there since smooth maps with borders are; found by the random dives, 25 December 2026.
+Last checked: 2026-12-25, main 1cdb96c, in the cloud, in the engine only.
 
 ### [ ] The point below too far, high over a map
 

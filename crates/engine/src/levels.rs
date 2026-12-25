@@ -304,8 +304,7 @@ impl Near {
         // (a disc's tiles over its faces, of the sizes the rule's kinds are on the whole, and more by a corner of many)
         let round = (mesh.corner_faces(f, k) as f64 / if mesh.sides(f) == 3 { 6.0 } else { 4.0 }).max(1.0);
         let dense = std::f64::consts::PI * round / tile_area(map.rule) * (stretch / most);
-        // (a power a rounding off 0 is a regular corner's)
-        let pinch = power.filter(|&power| power.abs() > 1e-9).map(|power| (power, stretch / off.powf(power)));
+        let pinch = power.filter(|&power| power != 0.0).map(|power| (power, stretch / off.powf(power)));
         let stretch = if off > corner { stretch * (corner / off).powf(power.unwrap_or(0.0)) } else { stretch };
         Ok(Near { stretch, corner, pinch, dense })
     }

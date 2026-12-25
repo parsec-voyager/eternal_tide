@@ -829,6 +829,86 @@ impl<N: Coordinate> LocalMesh<N> {
     }
 }
 
+/// A step of the scheme round one vertex, whose faces in order have so many sides each (`open`: the first and the last
+/// each have an open edge there): its new point's row, its neighbors' along edges and its quads' faces', each of what
+/// share it takes of the vertex, those neighbors and the quads' far corners. (The split of a fan of its own, whose
+/// points are unit vectors.)
+fn step_round(sizes: &[usize], open: bool) -> Option<Vec<Vec<RBig>>> {
+    let m = sizes.len();
+    // The fan: center 0, edge neighbors from 1 on (one more than faces if it's open), diagonals after; face i between
+    // edges i and i + 1
+    let spokes = m + usize::from(open);
+    let quads: Vec<usize> = (0..m).filter(|i| sizes[*i] == 4).collect();
+    let diag: HashMap<usize, usize> = quads.iter().enumerate().map(|(j, i)| (*i, spokes + 1 + j)).collect();
+    let loops: Vec<Vec<usize>> = (0..m)
+        .map(|i| {
+            let (e0, e1) = (1 + i, 1 + (i + 1) % spokes);
+            if sizes[i] == 4 { vec![0, e1, diag[&i], e0] } else { vec![0, e1, e0] }
+        })
+        .collect();
+    let count = 1 + spokes + quads.len();
+    let points: HashMap<usize, Vec<IBig>> =
+        (0..count).map(|r| (r, (0..count).map(|c| IBig::from((r == c) as u8)).collect())).collect();
+    let mut valence: HashMap<usize, usize> = (0..count).map(|r| (r, usize::MAX)).collect();
+    valence.insert(0, m);
+    let boundary = if open { BTreeSet::from([(0, 1), (0, spokes)]) } else { BTreeSet::new() };
+    let (finer, _, ids) = LocalMesh::new(0, points, valence, loops, IBig::ONE, boundary).split();
+    let mut new = vec![*ids.get(&Made::Vertex(0))?];
+    for i in 0..spokes {
+        new.push(*ids.get(&Made::Edge(0, 1 + i))?);
+    }
+    for i in &quads {
+        new.push(*ids.get(&Made::Face(*i))?);
+    }
+    let below: dashu::integer::UBig = finer.scale.clone().try_into().ok()?;
+    let row = |y: &usize| finer.points[y].iter().map(|c| RBig::from_parts(c.clone(), below.clone())).collect();
+    Some(new.iter().map(row).collect())
+}
+
+/// How many steps round a vertex [`shrinks_round`] goes, and how many of the last it tells the shrinking by
+const SHRINK_STEPS: [usize; 2] = [600, 200];
+
+/// How big each step of the scheme leaves what's round a vertex ([`step_round`]) beside the last, along the two ways
+/// the surface goes there, the way it shrinks least first: its matrix's greatest eigenvalues after 1. (In floats, to
+/// some seven digits. [`crate::mesh::shrink_by`] has them of a vertex inside a mesh of one kind of face.)
+pub fn shrinks_round(sizes: &[usize], open: bool) -> Option<[f64; 2]> {
+    let share = |x: &RBig| {
+        let (over, under) = (x.numerator(), IBig::from(x.denominator().clone()));
+        crate::numbers::quotient(over, &under)
+    };
+    let rows: Vec<Vec<f64>> =
+        step_round(sizes, open)?.iter().map(|row| row.iter().map(share).collect::<Vec<f64>>()).collect();
+    // Three columns stepped together and made square to each other again each time: the first stays the one of 1s, the
+    // eigenvector for 1, and the next two turn toward the next greatest eigenvalues'
+    let count = rows.len();
+    let mut dice = 0.5f64;
+    let mut any = || {
+        dice = (dice * 997.0 + 0.123).fract();
+        dice - 0.5
+    };
+    let mut columns: [Vec<f64>; 3] =
+        [vec![1.0; count], (0..count).map(|_| any()).collect(), (0..count).map(|_| any()).collect()];
+    let mut logs = [0.0; 3];
+    for step in 0..SHRINK_STEPS[0] {
+        for c in 0..3 {
+            let mut next: Vec<f64> =
+                rows.iter().map(|row| row.iter().zip(&columns[c]).map(|(a, b)| a * b).sum()).collect();
+            for before in &columns[..c] {
+                let along: f64 = next.iter().zip(before).map(|(a, b)| a * b).sum();
+                next.iter_mut().zip(before).for_each(|(x, b)| *x -= along * b);
+            }
+            let long = next.iter().map(|x| x * x).sum::<f64>().sqrt();
+            next.iter_mut().for_each(|x| *x /= long);
+            columns[c] = next;
+            if step >= SHRINK_STEPS[0] - SHRINK_STEPS[1] {
+                logs[c] += long.ln() / SHRINK_STEPS[1] as f64;
+            }
+        }
+    }
+    let [_, first, second] = logs.map(f64::exp);
+    (first.is_finite() && second.is_finite()).then_some([first, second])
+}
+
 /// The limit masks of vertices among quads and triangles both, by the arrangement of faces round them
 static MIXED_MASKS: std::sync::Mutex<Option<HashMap<Vec<usize>, Vec<RBig>>>> = std::sync::Mutex::new(None);
 
@@ -867,34 +947,8 @@ fn mixed_mask<N: Coordinate>(mesh: &LocalMesh<N>, x: usize) -> Option<(Vec<RBig>
     if let Some(found) = masks.get_or_insert_with(HashMap::new).get(&key) {
         return Some((found.clone(), roles));
     }
-    let m = ring.len();
-    // The fan: center 0, edge neighbors 1..m, diagonals after; face i between edges i and i + 1
-    let quads: Vec<usize> = (0..m).filter(|i| key[*i] == 4).collect();
-    let diag: HashMap<usize, usize> = quads.iter().enumerate().map(|(j, i)| (*i, m + 1 + j)).collect();
-    let loops: Vec<Vec<usize>> = (0..m)
-        .map(|i| {
-            let (e0, e1) = (1 + i, 1 + (i + 1) % m);
-            if key[i] == 4 { vec![0, e1, diag[&i], e0] } else { vec![0, e1, e0] }
-        })
-        .collect();
-    let count = 1 + m + quads.len();
-    let points: HashMap<usize, Vec<IBig>> =
-        (0..count).map(|r| (r, (0..count).map(|c| IBig::from((r == c) as u8)).collect())).collect();
-    let mut valence: HashMap<usize, usize> = (0..count).map(|r| (r, 99)).collect();
-    valence.insert(0, m);
-    let (finer, _, ids) = LocalMesh::new(0, points, valence, loops, IBig::ONE, BTreeSet::new()).split();
-    let mut new = vec![*ids.get(&Made::Vertex(0))?];
-    for i in 0..m {
-        new.push(*ids.get(&Made::Edge(0, 1 + i))?);
-    }
-    for i in &quads {
-        new.push(*ids.get(&Made::Face(*i))?);
-    }
-    let below: dashu::integer::UBig = finer.scale.clone().try_into().ok()?;
-    let rows: Vec<Vec<RBig>> = new
-        .iter()
-        .map(|y| finer.points[y].iter().map(|c| RBig::from_parts(c.clone(), below.clone())).collect())
-        .collect();
+    let rows = step_round(&key, false)?;
+    let count = rows.len();
     // l S = l, sum l = 1: (S^T - I) l = 0, the last row swapped for the sum
     let one = RBig::ONE;
     let mut a: Vec<Vec<RBig>> = (0..count)
