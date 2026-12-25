@@ -18,7 +18,8 @@ Drawing (a viewport draw handler, so in Solid and Rendered mode alike): each pix
 small offset. The GPU iterates, in float32, only how far the pixel's orbit is from the reference orbit (perturbation,
 with Zhuoran's rebasing), and the core iterates the reference orbit exactly (its MandelbrotOrbit), in fixed point with
 enough bits for the zoom, a chunk a frame. A search keeps looking for a longer-lived reference near the drone, iterating
-its candidates as offsets from the current reference.
+its candidates as offsets from the current reference. A dive quicker than its searches goes on by orbits the core
+iterates on a thread of its own, where it makes the skip-ahead tables (below) too: no frame waits for either.
 
 Deep down, a pixel's offset from the reference is far smaller than float32's smallest number, about 1e-38: the GPU gets
 the offsets in units of about the view's size instead (2^scaleExponent), and keeps each pixel's offset from the
@@ -496,6 +497,10 @@ def select_floor_if_looking_at_it(scene, camera):
 
 # ----- the reference orbit -----
 
+# Whether the core makes the skip-ahead tables ahead, on a thread of its own (MandelbrotOrbit.tables(), after 0.35.0)
+TABLES_AHEAD = hasattr(_native.MandelbrotOrbit, "tables")
+
+
 class Reference:
     """The reference orbit the core keeps near the drone (its MandelbrotOrbit), and its textures"""
 
@@ -506,13 +511,27 @@ class Reference:
 
     def forget_textures(self):
         self._texture = None
-        self.bla = None        # skip-ahead tables (the core's skip_tables()), for c_max at a units per height
+        self.bla = None        # skip-ahead tables (the core's), for c_max
 
-    def update(self, place, below, units_per_height, max_iterations):
-        """A frame's work on it, below the map point under the drone"""
-        if self.orbit.update(place, below, units_per_height, max_iterations):
+    def update(self, place, below, units_per_height, max_iterations, skip_ahead):
+        """A frame's work on it, below the map point under the drone: the next orbit's and, with skip_ahead, the
+        skip-ahead tables', for offsets up to BLA_NEAR heights at twice this view's scale. The tables are made again
+        once the view has zoomed a factor of 2 either way (zoomed in, they'd hold, but jump less than they could); an
+        orbit is drawn by once its tables are there."""
+        reach = 2.0 * BLA_NEAR
+        ahead = (reach if skip_ahead else None,) if TABLES_AHEAD else ()
+        if self.orbit.update(place, below, units_per_height, max_iterations, *ahead):
             self.length = self.orbit.length
             self.forget_textures()
+        if not TABLES_AHEAD:
+            if skip_ahead:
+                self.update_bla(units_per_height, reach)
+            return
+        tables = self.orbit.tables()
+        if tables is not None:
+            c_max, ab, log_r, count, span, levels, max_log_r = tables
+            self.bla = {"c_max": c_max, "ab": ab, "log_r": log_r, "count": count, "span": span, "levels": levels,
+                        "max_log_r": max_log_r, "textures": None}
 
     def texture(self):
         # Made where there's a GPU context, when first drawn
@@ -520,12 +539,11 @@ class Reference:
             self._texture = texture_of(self.orbit.values(ORBIT_WIDTH), ORBIT_WIDTH, 2)
         return self._texture
 
-    def update_bla(self, units_per_height):
-        """Skip-ahead tables for offsets up to BLA_NEAR heights at twice this view's scale, rebuilt once the view has
-        zoomed a factor of 2 either way (zoomed in, they'd hold, but jump less than they could)"""
+    def update_bla(self, units_per_height, reach):
+        """The tables by a core that doesn't make them ahead: here, in one piece (up to 10 ms past a zoom of 1e160)"""
         if self.bla is not None and 0.5 < units_per_height / self.bla["units_per_height"] < 2.0:
             return
-        c_max = 2.0 * BLA_NEAR * units_per_height
+        c_max = reach * units_per_height
         self.bla = {"units_per_height": units_per_height, "c_max": c_max, "levels": 0, "textures": None}
         tables = self.orbit.skip_tables(c_max)
         if tables is not None:
@@ -692,9 +710,7 @@ class Floor:
         self.max_iterations = int(min(MAX_ITERATIONS, setting(obj, "iterations")
                                       + setting(obj, "iterations_per_decade") * max(self.zoom_log10, 0.0)))
         self.reference.update(mapping.place, (location.x + offset[0], location.y + offset[1]), units_per_height,
-                              self.max_iterations)
-        if setting(obj, "skip_ahead"):
-            self.reference.update_bla(units_per_height)
+                              self.max_iterations, bool(setting(obj, "skip_ahead")))
 
     # ----- resolution -----
 

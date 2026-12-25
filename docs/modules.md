@@ -91,7 +91,8 @@ Others: `rooms.rs` (endless rooms, flat or in curved space: which room the drone
 round it, the nearest beam; `rooms/beams.rs`: the beams' surface, measured and as triangles, and the first one a ray
 meets; `rooms/sight.rs`: the rooms in view from a place; `rooms/marks.rs`: points kept as the drone flies on, for a
 click, orbit and the way home), `fractal.rs` (endless digit fractals), `mandelbrot.rs` (the Mandelbrot floor's exact
-numbers), `hash.rs` (the engine's fast hash).
+numbers; `mandelbrot/drawing.rs`: the reference orbit and skip-ahead tables a floor is drawn from, the next ones made on
+threads of their own), `hash.rs` (the engine's fast hash).
 
 ## crates/surface (a surface map flown, whoever draws it)
 
