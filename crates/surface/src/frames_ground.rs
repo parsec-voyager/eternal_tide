@@ -98,6 +98,11 @@ impl OnSurface {
         })
     }
 
+    /// The world and the point below it was made for
+    pub fn today(&self) -> &Today {
+        &self.today
+    }
+
     /// A level's cells (map units), those of the world's own level (or a rule's face's edge) unit across
     fn size(&self, unit: f64, level: i64) -> f64 {
         match &self.map.rule_floor {
@@ -241,6 +246,7 @@ impl Ground for OnSurface {
                 mesh_pieces::build(
                     &map.mesh,
                     &chart,
+                    Some(&map.search),
                     world,
                     today.levels,
                     map.k,
@@ -281,6 +287,7 @@ impl Ground for OnSurface {
             let here = mesh_giants::Here {
                 mesh: &map.mesh,
                 chart: &chart,
+                search: Some(&map.search),
                 world,
                 levels: today.levels,
                 k: map.k,

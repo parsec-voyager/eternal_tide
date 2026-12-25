@@ -186,6 +186,7 @@ pub(super) fn giant_worker(jobs: mpsc::Receiver<GiantJob>, done: mpsc::Sender<Gi
             let here = mesh_giants::Here {
                 mesh: &map.mesh,
                 chart: &chart,
+                search: Some(&map.search),
                 world,
                 levels: job.levels,
                 k: map.k,
