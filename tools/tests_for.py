@@ -51,7 +51,7 @@ KINDS = [
     (["crates/engine/src/sphere_*", "crates/godot/src/sphere*", "crates/godot/src/frames/sphere_worlds.rs",
       "crates/surface/src/sphere.rs", "godot/sphere*", "tools/sphere_map.py"], "sphere"),
     (["crates/engine/src/rooms*", "crates/godot/src/rooms*", "tools/rooms_map.py"], "rooms"),
-    (["crates/earth/*", "crates/godot/src/earth.rs", "godot/earth_sky.gdshader", "tools/made_up_planet.py"], "earth"),
+    (["crates/earth/*", "crates/godot/src/earth.rs", "crates/godot/src/google_key.rs", "godot/earth_sky.gdshader", "tools/made_up_planet.py"], "earth"),
     (["crates/godot/src/mandelbrot.rs", "tools/mandelbrot_map.py"], "mandelbrot"),
     # (the surface maps' frames, which a sphere has too, and their floor. The Earth's tests begin on such a map)
     ([f"crates/engine/src/{name}.rs" for name in (
@@ -75,6 +75,7 @@ OLDER = {"fractal": "copies"}
 # The scripts that few tests do more with than load them
 SCRIPTS = {
     "bindings.gd gamepad.gd pads.gd": INTERFACE,
+    "earth_key.gd key_by_wifi.gd": ["google_key", "menu_check", "attribution_wrap"],
     "easy.gd": INTERFACE,
     "hud.gd": INTERFACE + ["attribution_wrap", "earth_synthetic", "fast_approach", "follow_refused", "orbit_height",
                           "spectator_*", "thumbnail"],

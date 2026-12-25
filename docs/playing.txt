@@ -118,6 +118,15 @@ In the headset it's in the Library under Unknown Sources, as "Eternal Tide (test
 older one and keeps your settings. The first time, take the First lesson.
 
 
+EARTH (if it's among your worlds)
+
+It's Google's, and locked until you put in a key of your own from Google: pick it under Worlds and the game says how. The
+steps, what it costs (nothing, for most) and how to set a limit:
+https://github.com/parsec-voyager/eternal_tide/blob/main/docs/google-key.md
+Earth is made with features and content of Google Maps, for which Google's terms hold
+(https://maps.google.com/help/terms_maps/) and its privacy policy (https://policies.google.com/privacy).
+
+
 ANY TIME
 
   Esc                the menu, with the flight stopped meanwhile

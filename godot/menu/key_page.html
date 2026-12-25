@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<!-- The page the headset shows a phone or a computer on the same Wi-Fi (key_by_wifi.gd), to send it the key for Earth -->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Eternal Tide: a key for Earth</title>
+<style>
+  body { margin: 0; background: #0d0f1c; color: #ebedf7; font: 18px/1.5 system-ui, sans-serif; }
+  main { max-width: 34em; margin: 0 auto; padding: 24px 20px 48px; }
+  h1 { font-size: 1.6em; margin: 0 0 0.3em; }
+  h2 { font-size: 1.2em; margin: 1.8em 0 0.4em; }
+  a { color: #f0e180; }
+  li { margin: 0.5em 0; }
+  small, .dim { color: #a7abbd; }
+  input, button { box-sizing: border-box; width: 100%; font: inherit; padding: 0.7em 0.8em; border-radius: 10px; }
+  input { background: #1c2033; color: inherit; border: 1px solid #4a5070; }
+  button { background: #f0e180; color: #0a0e2a; border: 0; margin-top: 12px; font-weight: 600; }
+  button:disabled { opacity: 0.5; }
+  #said { min-height: 3em; margin-top: 12px; color: #f0e180; }
+</style>
+</head>
+<body>
+<main>
+  <h1>A key for Earth</h1>
+  <p>Google gives its 3D photographs of the whole planet to whoever asks with a key. With one of your own you can fly there in
+    your headset.</p>
+
+  <h2>Send your key</h2>
+  <form id="form">
+    <input id="key" type="text" placeholder="Paste your key here" autocomplete="off" autocapitalize="off" autocorrect="off"
+      spellcheck="false" aria-label="Your key">
+    <button id="send">Send it to the headset</button>
+  </form>
+  <div id="said" role="status"></div>
+  <small>Keep the headset on, with its page about Earth open. The key goes to your headset over your own Wi-Fi, locked so
+    that only the headset can read it, and from there to nobody but Google.</small>
+
+  <h2>If you don't have one yet</h2>
+  <ol>
+    <li>Sign in to <a href="https://console.cloud.google.com/projectselector/billing" target="_blank" rel="noopener">Google's
+      console</a> and make a project with a billing account. That takes a card, even for what's free.</li>
+    <li>Turn on the <a href="https://console.cloud.google.com/apis/library/tile.googleapis.com" target="_blank"
+      rel="noopener">Map Tiles API</a> for that project.</li>
+    <li>Under <a href="https://console.cloud.google.com/projectselector/google/maps-apis/credentials" target="_blank"
+      rel="noopener">Credentials</a> choose "Create credentials", then "API key". Allow it the Map Tiles API and nothing
+      else.</li>
+    <li>Under <a href="https://console.cloud.google.com/google/maps-apis/quotas" target="_blank" rel="noopener">Quotas</a>
+      set the 3D tiles' root requests to 30 a day: that stays inside what's free.</li>
+    <li>Wait a few minutes, copy the key, and come back here.</li>
+  </ol>
+  <p>{{COST}}</p>
+  <p class="dim">Google doesn't offer this to accounts billed in the European Economic Area. The same steps with more
+    words: <a href="https://github.com/parsec-voyager/eternal_tide/blob/main/docs/google-key.md" target="_blank"
+    rel="noopener">the guide</a>.</p>
+</main>
+<script>
+const LOCK = BigInt("0x{{LOCK}}"), TOKEN = "{{TOKEN}}"
+const field = document.getElementById("key"), send = document.getElementById("send"), said = document.getElementById("said")
+
+// The key closed in the headset's lock (RSA, PKCS #1 v1.5): the browser's own way of doing that isn't there on a page
+// that comes from a device at home
+function locked(text) {
+  const words = new TextEncoder().encode(text), block = new Uint8Array(256)
+  crypto.getRandomValues(block)
+  for (let k = 0; k < block.length; k++) while (block[k] === 0) crypto.getRandomValues(block.subarray(k, k + 1))
+  block[0] = 0
+  block[1] = 2
+  block[255 - words.length] = 0
+  block.set(words, 256 - words.length)
+  let number = 0n
+  for (const byte of block) number = number * 256n + BigInt(byte)
+  let power = number
+  for (let k = 0; k < 16; k++) power = power * power % LOCK
+  const hex = (power * number % LOCK).toString(16).padStart(512, "0")
+  return btoa(hex.match(/../g).map(pair => String.fromCharCode(parseInt(pair, 16))).join(""))
+}
+
+document.getElementById("form").addEventListener("submit", async event => {
+  event.preventDefault()
+  // (all that's around it left out: Google's keys begin so)
+  const found = field.value.match(/AIza[\w-]{35}/), text = found ? found[0] : field.value.trim()
+  if (text === "" || text.length > 200) {
+    said.textContent = "Paste the key first."
+    return
+  }
+  send.disabled = true
+  said.textContent = "Asking Google..."
+  try {
+    const answer = await fetch("/key", { method: "POST", body: JSON.stringify({ token: TOKEN, key: locked(text) }) })
+    if (answer.ok) {
+      const { good, words } = await answer.json()
+      said.textContent = good ? "The key works, and is in your headset. Fly there now." : words
+      if (good) field.value = ""
+    } else {
+      said.textContent = "The headset didn't take it. Load this page again, then send it once more."
+    }
+  } catch {
+    said.textContent = "The headset doesn't answer. Put it on, with its page about Earth open, then send the key again."
+  }
+  send.disabled = false
+})
+</script>
+</body>
+</html>

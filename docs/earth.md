@@ -78,11 +78,31 @@ December) or made up. The user's Google map has no shape and is drawn as ever.
 
 ## The API key
 
-Never in the repo. The game reads the environment's `GOOGLE_MAPS_API_KEY`, else
-`~/.config/eternal_return/google_maps_key`, else (in the headset) `user://google_maps_key`. The headset's copy:
-`adb shell "run-as org.eternaltide.flight sh -c 'cat > files/google_maps_key'" < ~/.config/eternal_return/google_maps_key`.
-`tools/quest_earth.sh <out> <s>` installs, pushes the key and runs `tests/xr_earth.gd` (orbit, Matterhorn, Zermatt
-and Tokyo holds; `--dive=<s>`) in one command.
+Whoever flies there brings their own ([google-key.md](google-key.md), the player's guide). Never in the repo, a build, a log
+or a picture.
+
+- The game reads the environment's `GOOGLE_MAPS_API_KEY`, else the key it was given (`user://google_maps_key`), else
+  `~/.config/eternal_return/google_maps_key` (`crates/godot/src/google_key.rs`). Scripts only learn where it's from and its
+  last four characters.
+- Without one a map of Google's tiles is shown locked, and picked, it opens the page that asks for the key
+  (`godot/earth_key.gd`). N and the controllers' next map pass over Google's maps, and the app doesn't open on one: a
+  session is only ever started by picking such a map (or following a pilot who did, on a machine that has a key).
+- A key is tried by asking for a tile that isn't there (`google::check()`): Google looks at the key first, and says what's
+  wrong with it, or that there's no such tile. No session, so no bill. Google's reasons, in words for the player:
+  `google::refusal()`, `earth_key.gd`'s `WORDS`. (Seen of Google itself, 25 December 2026: its answers to no key and to one
+  that isn't a key. What a good key is told is still to be seen.)
+- If Google refuses the map's first request after all, the map is left for the one before and the page says why.
+- In the headset the page has an address for a phone on the same Wi-Fi (`godot/key_by_wifi.gd`, `menu/key_page.html`): a
+  server only while that page is open, and the key locked for the headset with an RSA key made for that once, as the page
+  can't be https. Or it's pasted from the headset's own browser.
+- A test asks Google for its tiles only with `--tiles=google` among its arguments. Without it (or a stand-in, as
+  `tests/google_key.gd` has: a server of its own on the same machine) it has no key.
+- The daily headset app's key goes there by hand:
+  `adb shell "run-as org.eternaltide.flight sh -c 'cat > files/google_maps_key'" < ~/.config/eternal_return/google_maps_key`.
+  `tools/quest_earth.sh <out> <s>` installs, pushes the key and runs `tests/xr_earth.gd` (orbit, Matterhorn, Zermatt
+  and Tokyo holds; `--dive=<s>`) in one command.
+- The Earth's picture in the menu (`godot/worlds/earth.jpg`) is of the made-up planet, whose colors are NASA's Blue Marble:
+  Google's terms don't let its pictures be kept, so none is taken of its maps by itself.
 
 ## Google's facts
 
@@ -94,8 +114,6 @@ and Tokyo holds; `--dive=<s>`) in one command.
 - Every run that flies Google's tiles, a test's too, starts a billed Google session (a "root request"): count them, and
   prefer the free tests. All the run's maps of them share it (`KEPT_ROOTS`, `crates/earth/src/loader.rs`), until it runs
   out: one that needs the root while another's request for it is under way waits for that.
-- A test asks Google for its tiles only with `--tiles=google` among its arguments. Without it, or without a key, nothing
-  is asked for.
 - A map's file changed while it's flown (`godot/reload.gd`) keeps the tiles as they're loaded, and no request is made,
   unless it names other tiles or another shape (`ErEarth.take_tiles()`).
 

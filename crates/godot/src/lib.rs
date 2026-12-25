@@ -16,6 +16,7 @@ mod earth;
 mod floor_view;
 mod fractal;
 mod frames;
+mod google_key;
 mod low_pass;
 mod mandelbrot;
 mod map;

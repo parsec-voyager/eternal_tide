@@ -10,7 +10,8 @@ releases beside it (tags `vX.Y.Z`, the add-on's wheels) are another matter: AGEN
 - **It's a pre-release** as long as it's a test version. GitHub then keeps the engine's newest as "Latest".
 - **Its maps are the user's to pick**, each time: most aren't in git, and a release makes the ones in it public for good.
   Whoever has the file can take them out of it. Never Blender's monkey (`monkey*`, `vr_drone_simple`), a map with a
-  downloaded mesh, or the Earth, which asks Google for its tiles with the owner's key. The first lesson is flown on
+  downloaded mesh, or an Earth map but `google_earth`: that one is locked till the player puts in a Google key of their
+  own (`docs/google-key.md`), and the notes say then whose the Earth is and what it takes. The first lesson is flown on
   `knot_smooth`: without that map the menu has no lesson. Each map wants a name in `godot/worlds.json` and a picture in
   `godot/worlds/`, and the game opens on the first of them in that file's order.
 - **Nothing goes out without the user's yes**: what's made below is a draft, which nobody else sees.

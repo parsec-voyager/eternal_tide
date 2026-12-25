@@ -85,6 +85,9 @@ const TEXT_WIDTH := 44.0
 const ATTRIBUTION_AT := Vector2(-58.0, -38.0)
 const ATTRIBUTION_DEG := 1.5
 const ATTRIBUTION_WIDTH := 70.0
+## Google's logo before it, on a map of its tiles: how high, and the room between (degrees), as beside the screen's line
+const LOGO_DEG := 2.75
+const LOGO_GAP := 1.25
 ## What keeps the game from flying (notice.gd), above the middle: in a flight clear of the Engine Stats beside it, wide
 ## with no flight, where nothing else is
 const NOTICE_AT := Vector2(0.0, 28.0)
@@ -191,6 +194,8 @@ const CROSS_REACH := 1.15
 ## drawn the opposite way then, with an X on it, as the screen's HUD and the add-on mark it)
 var velocity_marker: Control
 var velocity_behind := false
+## Google's logo while a map of its tiles is flown (the screen layer's, before the tiles' credits)
+var logo: Texture2D
 ## The ring's points, the HUD's space (made once)
 var ring_points := []
 ## How many gimbal deadzone bands the screen layer drew this frame (a test's: tests/xr_hud_far.gd)
@@ -1448,8 +1453,13 @@ func screen_texts(flown: bool) -> Array:
 	# A map of Google's tiles says whose they are always (their terms; and its tiles' trouble, a missing key, is told
 	# there too): with no flight and so no HUD as well
 	var credit: String = main.map.attribution() if main.map.has_method("attribution") else ""
+	if not main.googles():
+		logo = null
+	elif logo == null:
+		logo = main.google_logo(LOGO_DEG * Screen.PPD / main.LOGO_HIGH)
+	var wide: float = screen_canvas.show_logo(logo, ATTRIBUTION_AT, LOGO_DEG, CREDIT_ORDER)
 	if credit != "":
-		texts.append([credit, ATTRIBUTION_AT, ATTRIBUTION_DEG, HORIZONTAL_ALIGNMENT_LEFT, VERTICAL_ALIGNMENT_BOTTOM, ATTRIBUTION_WIDTH, CREDIT_ORDER])
+		texts.append([credit, ATTRIBUTION_AT + Vector2(0.0 if logo == null else wide + LOGO_GAP, 0.0), ATTRIBUTION_DEG, HORIZONTAL_ALIGNMENT_LEFT, VERTICAL_ALIGNMENT_BOTTOM, ATTRIBUTION_WIDTH, CREDIT_ORDER])
 	var wrong: Array = main.notice.now()
 	if not wrong.is_empty():
 		texts.append(["\n".join(wrong.filter(func(line: String) -> bool: return line != "")), NOTICE_AT, NOTICE_DEG, HORIZONTAL_ALIGNMENT_CENTER,

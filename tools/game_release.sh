@@ -79,7 +79,9 @@ for build in builds:
         found = sorted(set(re.findall(r"maps/([\w.]+?\.json)", text)))
         assert found == maps, f"{build}: the maps in it are {found}, not {maps}"
         pictures = set(re.findall(r"worlds/(\w+)\.jpg", text))
-        assert pictures == {m.split(".")[0] for m in maps}, f"{build}: the start menu's pictures in it are {sorted(pictures)}"
+        # (Earth's picture goes by the name it's shown under, not its file's: ui.gd's RENAMED)
+        shown = {{"google_earth": "earth"}.get(m.split(".")[0], m.split(".")[0]) for m in maps}
+        assert pictures == shown, f"{build}: the start menu's pictures in it are {sorted(pictures)}"
         sounds = {os.path.basename(s) for s in re.findall(r"[\w./-]+\.(?:mp3|ogg|wav)\b", text)}
         assert sounds <= ours, f"{build}: sounds that aren't the repo's: {sorted(sounds - ours)}"
         assert "THIRD_PARTY.txt" in text, f"{build}: no THIRD_PARTY.txt for the menu"

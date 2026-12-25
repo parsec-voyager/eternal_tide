@@ -3,7 +3,8 @@
 #
 # The project is copied first, only what git tracks with the extension and the maps named: nothing else of this
 # checkout's (other maps, a test's leftovers) can end up in a build. The maps are files of godot/maps/ as they're named
-# there (without .json too), or paths. Never an Earth map: its tiles are asked for with the user's own Google key.
+# there (without .json too), or paths. Of the Earth maps only google_earth: it's locked till the player puts in a Google
+# key of their own (docs/google-key.md), and no key is ever in a build.
 # Builds with the user's maps are made off GitHub: they aren't in git, and what GitHub keeps of a public repo's builds
 # anyone can download.
 #
@@ -76,7 +77,9 @@ config\/build=\"$(build_commit)\"/" "$project/project.godot"
     [[ -f $file ]] || file=$root/godot/maps/${map%.json}.json
     [[ -f $file ]] || { echo "no map $map"; exit 1; }
     case $file in
-      *.earth.json) echo "$map: an Earth map asks for its tiles with the user's Google key, not for others' builds"; exit 1 ;;
+      # (the Earth asks for its tiles with the player's own key; on a shape it's the user's alone, not for others' builds)
+      *.earth.json) cmp -s "$file" "$root/vectors/maps/google_earth.earth.json" ||
+        { echo "$map: of the Earth maps only vectors/maps/google_earth is for others' builds"; exit 1; } ;;
       *.scene.json) echo "$map: a scene's own files (.glb, .triangles) aren't taken along yet"; exit 1 ;;
     esac
     if grep -q '"~/' "$file"; then echo "$map: it reads files of this computer's (a planet's tiles)"; exit 1; fi
@@ -85,11 +88,12 @@ config\/build=\"$(build_commit)\"/" "$project/project.godot"
   # (the licenses, for the menu's Credits)
   cp "$root/THIRD_PARTY.txt" "$project/"
   # (the start menu's picture of a map, worlds/<map>.jpg, goes with its map alone: <map>.json, or with its kind too,
-  # <map>.sphere.json; "Gem Galaxy" is Cantor Cubes' old name, ui.gd's RENAMED)
+  # <map>.sphere.json; "Gem Galaxy" is Cantor Cubes' old name and "Google Earth" is Earth's file, ui.gd's RENAMED)
   for file in "$project"/worlds/*.jpg; do
     map=$project/maps/$(basename "$file" .jpg)
     compgen -G "$map.json" > /dev/null || compgen -G "$map.*.json" > /dev/null ||
       { [[ $map == */cantor_cubes ]] && compgen -G "$project/maps/gem_galaxy.*json" > /dev/null; } ||
+      { [[ $map == */earth ]] && [[ -f $project/maps/google_earth.earth.json ]]; } ||
       rm -f "$file" "$file.import"
   done
 }

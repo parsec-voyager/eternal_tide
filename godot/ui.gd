@@ -102,8 +102,8 @@ const PAD_ACTIONS := {
 	"throttle_back": "Back throttle on (3D flight mode: a third); with it on: off",
 }
 ## Maps renamed since they were exported: the name in their files' names, and theirs now (the Cantor cubes were the gem
-## galaxy until 23 December 2026)
-const RENAMED := {"gem_galaxy": "cantor_cubes"}
+## galaxy until 23 December 2026; the Earth isn't called by Google's own app's name since 25 December)
+const RENAMED := {"gem_galaxy": "cantor_cubes", "google_earth": "earth"}
 
 var map
 ## The map's name (its file's), which its own saved settings go under, and its file
@@ -112,6 +112,8 @@ var map_path := ""
 ## Every map there is to fly (main.gd's), and the Maps tab's cards for them (path -> button)
 var map_paths: Array[String] = []
 var map_cards := {}
+## Which of them need the player's own Google key, and whether it's there (earth_key.gd, main.gd's)
+var earth_key
 var maps_grid: GridContainer
 var maps_accent := Color.WHITE
 ## The schema (group -> id -> entry), the layout, your saved settings (settings: group -> id -> value, for every map;
@@ -1758,6 +1760,15 @@ func build_custom(item: Dictionary, accent: Color) -> Control:
 			picture.pressed.connect(func() -> void: thumbnail_wanted.emit())
 			line.add_child(picture)
 			return line
+		"earth_key":
+			var line := HBoxContainer.new()
+			# (a build without the Earth asks for none)
+			line.visible = earth_key.needed()
+			var key := pill("Google Key for Earth", accent)
+			key.tooltip_text = "Your own key, which Google gives Earth's pictures for: put it in, change it, or remove it"
+			key.pressed.connect(func() -> void: menu_wanted.emit("key"))
+			line.add_child(key)
+			return line
 		"credits":
 			var line := HBoxContainer.new()
 			var credits := pill("Credits and Licenses", accent)
@@ -1962,9 +1973,21 @@ func build_maps() -> void:
 			elif image != null and not borrowed:
 				# (taken of a map still held over black, 21 and 22 December 2026: let go, so main.gd takes another)
 				DirAccess.remove_absolute(picture)
+		if earth_key.of_google(path):
+			# (none is taken of Google's tiles: the start menu's own, and dim while there's no key for them)
+			var ours := "res://worlds/%s.jpg" % name_of(path)
+			if card.icon == null and FileAccess.file_exists(ours):
+				var image := Image.new()
+				image.load_jpg_from_buffer(FileAccess.get_file_as_bytes(ours))
+				card.icon = ImageTexture.create_from_image(image)
+			if earth_key.locked(path):
+				for state in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color", "icon_hover_pressed_color"]:
+					card.add_theme_color_override(state, Color(0.4, 0.42, 0.5))
+				card.text += " (locked)"
+				card.tooltip_text = "Fly over Earth with your own Google key: this asks for it"
 		card.set_pressed_no_signal(path == map_path)
 		card.pressed.connect(func() -> void:
-			card.set_pressed_no_signal(true)
+			card.set_pressed_no_signal(not earth_key.locked(path) or path == map_path)
 			map_chosen.emit(path))
 		maps_grid.add_child(card)
 		map_cards[path] = card

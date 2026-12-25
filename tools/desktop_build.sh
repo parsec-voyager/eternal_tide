@@ -6,7 +6,7 @@
 # repo's builds anyone can download: its own builds (.github/workflows/game.yml) have flat Penrose alone, from
 # vectors/maps/. Put others in off GitHub. A version of the game for everyone is made by game_release.sh, which runs this.
 #   tools/desktop_build.sh windows /tmp/out darb_torus_smooth_frames monkey_penrose_smooth plane_penrose_frames
-# Never an Earth map in a build for others: its tiles are asked for with the user's own Google key.
+# Of the Earth maps only google_earth: it's locked till the player puts in a Google key of their own (docs/google-key.md).
 #
 # The extension is the one in godot/bin/ (windows: eternal_return_godot.dll, linux: libeternal_return_godot.so, mac:
 # libeternal_return_godot.dylib). GitHub builds the first two on main and wherever game.yml is started by hand: `gh run

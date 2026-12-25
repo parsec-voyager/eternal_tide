@@ -19,6 +19,7 @@
   {"map": "menger.march.json", "name": "The Menger Sponge"},
   {"map": "cantor_cubes.copies.json", "name": "Cantor Cubes"},
   {"map": "cantor_cubes.fractal.json", "name": "Cantor Cubes"},
-  {"map": "gem_galaxy.fractal.json", "name": "Cantor Cubes"}
+  {"map": "gem_galaxy.fractal.json", "name": "Cantor Cubes"},
+  {"map": "google_earth.earth.json", "name": "Earth"}
  ]
 }

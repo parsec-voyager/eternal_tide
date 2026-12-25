@@ -5,11 +5,12 @@
 use eternal_return_earth::content::Form;
 use eternal_return_earth::flight::{Ground, Settings};
 use eternal_return_earth::geo::{Globe, RADIUS, V3, across, add, ecef, length, sub, times, up_and_height};
+use eternal_return_earth::google;
 use eternal_return_earth::loader::Loader;
 use eternal_return_earth::shape::Shape;
 use eternal_return_earth::synthetic::{height, write, write_globe};
 use eternal_return_earth::tileset::{GOOGLE, Limits, Tileset, View};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
@@ -263,10 +264,13 @@ struct Asked {
     root_waits: Duration,
     root_cut: usize,
     root_unreadable: bool,
+    /// What a request with a key is told (Google's reason for a refusal; none: the key's a good one), and the keys that came
+    refused_key: Option<&'static str>,
+    keys: BTreeSet<String>,
 }
 
-/// A folder served over HTTP on this machine as Google's tiles are: each request for its root (tileset.json) starts a
-/// session, whose id (its count) the root's links carry, and the links under them after them. The port, and what was
+/// A folder served over HTTP on this machine as Google's tiles are: each request for its root (tileset.json, or root.json
+/// as Google has it) starts a session, whose id (its count) the root's links carry, and the links under them after them. The port, and what was
 /// asked for.
 fn serve(folder: PathBuf) -> (u16, Arc<Mutex<Asked>>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -301,6 +305,7 @@ fn answer(mut stream: TcpStream, folder: &Path, asked: &Mutex<Asked>) {
         }
         let target = line.split_whitespace().nth(1).unwrap_or("/").trim_start_matches('/').to_string();
         let (file, query) = target.split_once('?').unwrap_or((target.as_str(), ""));
+        let file = if file == "root.json" { "tileset.json" } else { file };
         let mut cut = false;
         let mut body = std::fs::read(folder.join(file)).ok();
         {
@@ -334,8 +339,19 @@ fn answer(mut stream: TcpStream, folder: &Path, asked: &Mutex<Asked>) {
             asked.refuse -= refused as usize;
             refused
         };
+        let key = query.split('&').find_map(|p| p.strip_prefix("key="));
+        let refused_key = {
+            let mut asked = asked.lock().unwrap();
+            asked.keys.extend(key.map(String::from));
+            asked.refused_key.filter(|_| key.is_some())
+        };
         let (status, body) = match body {
             _ if refused => ("503 Service Unavailable", Vec::new()),
+            _ if refused_key.is_some() => (
+                "403 Forbidden",
+                format!("[{{\"error\": {{\"details\": [{{\"reason\": \"{}\"}}]}}}}]", refused_key.unwrap())
+                    .into_bytes(),
+            ),
             Some(body) => ("200 OK", body),
             None => ("404 Not Found", Vec::new()),
         };
@@ -444,6 +460,51 @@ fn nothing_asked_without_a_key() {
         assert_eq!(tiles.requests(), (0, on_its_way), "key: {key:?}");
         assert_eq!(tiles.error_message.is_some(), key.is_none());
     }
+}
+
+/// Google's own (a server here in its place): nothing asked for without a key, why it says no told, a root that can't be
+/// read not asked for again, and a key tried without a session
+#[test]
+fn a_key_of_ones_own() {
+    let folder = std::env::temp_dir().join(format!("eternal_return_earth_key_{}", std::process::id()));
+    write(&folder, FOCUS, SPAN, 2).unwrap();
+    let (port, asked) = serve(folder.clone());
+    assert!(google::stand_in(&format!("http://127.0.0.1:{port}/root.json")));
+    let limits = Limits { workers: 4, decoders: 2, in_flight: 8, memory: 100_000_000 };
+    let high = ecef(FOCUS.0.to_radians(), FOCUS.1.to_radians(), 300_000.0);
+    let down = view(high, times(up_and_height(high).0, -1.0), 16.0);
+    let fly = |key: Option<&str>, seconds: f64| {
+        let mut tiles = Tileset::new(GOOGLE, key.map(String::from), limits, Form::default());
+        let started = Instant::now();
+        while started.elapsed().as_secs_f64() < seconds {
+            tiles.take_results(&mut || true, &mut |_, _| {});
+            tiles.selection(&down, 0.0, false);
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        (tiles.refused, tiles.error_message.clone().unwrap_or_default())
+    };
+    assert_eq!(fly(None, 0.5).0, Some("none"));
+    assert!(asked.lock().unwrap().files.is_empty(), "asked for without a key");
+    // Tried first: the question is no root
+    let check = |key: &str| google::check(key.into()).recv_timeout(Duration::from_secs(10)).unwrap();
+    asked.lock().unwrap().refused_key = Some("SERVICE_DISABLED");
+    assert_eq!(check("a-made-up-key"), "off");
+    let (refused, message) = fly(Some("a-made-up-key"), 0.5);
+    assert_eq!(refused, Some("off"));
+    assert!(!message.contains("a-made-up-key"), "{message}");
+    *asked.lock().unwrap() = Asked { root_unreadable: true, ..Asked::default() };
+    assert_eq!(check("a-made-up-key"), "");
+    assert_eq!(asked.lock().unwrap().files.get("tileset.json"), None, "a session to try a key");
+    fly(Some("a-made-up-key"), 3.0);
+    assert_eq!(asked.lock().unwrap().files.get("tileset.json"), Some(&1), "an unreadable root asked for again");
+    // Good: flown, each request with the key, one session
+    *asked.lock().unwrap() = Asked::default();
+    let mut tiles = Tileset::new(GOOGLE, Some("a-made-up-key".into()), limits, Form::default());
+    settle(&mut tiles, &down, 0.0);
+    assert_eq!(tiles.refused, None);
+    let asked = asked.lock().unwrap();
+    assert_eq!((asked.files.get("tileset.json"), asked.keys.len()), (Some(&1), 1));
+    std::fs::remove_dir_all(&folder).ok();
 }
 
 /// A tile the server refuses once is asked for again when its wait is over, with the view held still: the view
