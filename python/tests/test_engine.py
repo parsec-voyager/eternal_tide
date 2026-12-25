@@ -479,13 +479,29 @@ def test_mandelbrot():
         orbit.update(place, below, 0.05, 150)
     assert orbit.length == 151, "more iterations wanted, and not given in 20 frames"
 
+    # With a reach, the tables come by themselves: with the first orbit, then made ahead for another scale
+    assert orbit.tables() is None, "tables nobody asked for"
+    ahead = Orbit()
+    assert ahead.update(place, below, 0.05, 100, 80.0)
+    c_max, ab, log_r, count, span, levels, widest = ahead.tables()
+    assert (c_max, count, span, levels) == (4.0, 99, 256, 7) and ahead.tables() is None
+    assert (ab, log_r, widest) == tuple(ahead.skip_tables(4.0)[k] for k in (0, 1, 6))
+    for _frame in range(2000):
+        ahead.update(place, below, 0.01, 100, 80.0)
+        tables = ahead.tables()
+        if tables is not None:
+            break
+        time.sleep(0.005)
+    assert tables is not None and tables[0] == 0.8 and tables[1] == ahead.skip_tables(0.8)[0]
+
     for bad in (("", (0.0, 0.0), "0.5 1"), ("0x1 0x1", (0.0, 0.0), "0.5 1"), ("0x1 --1 3", (0.0, 0.0), "0.5 1"),
                 ("0x1 0x1 -3", (0.0, 0.0), "0.5 1"), ("0x1 0x1 999999999999", (0.0, 0.0), "0.5 1"),
                 ("0x1 0x1 9", (0.0, float("nan")), "0.5 1"), ("0x1 0x1 9", (0.0, 0.0), "0.5"),
                 ("0x1 0x1 9", (0.0, 0.0), "-0.5 1"), ("0x1 0x1 9", (0.0, 0.0), "0.5 999999999999")):
         assert refused(Place, *bad), f"{bad} was taken"
     assert refused(place.looped, 0.0, below) and refused(place.looped, float("inf"), below)
-    assert refused(orbit.update, place, below, 0.0, 100) and refused(orbit.values, 0)
+    assert refused(orbit.update, place, below, 0.0, 100) and refused(orbit.update, place, below, 0.05, 100, 0.0)
+    assert refused(orbit.values, 0)
 
 
 def test_copies_map():
