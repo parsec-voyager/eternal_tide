@@ -1,5 +1,5 @@
 """Does Tile Selected Object lay shapes out as they are (layout.laid_out(), and an object's own faces)? By the repo's
-working copy of the add-on, about 35 s:
+working copy of the add-on, about 45 s:
 
     Blender -b --python-exit-code 1 --python tools/checks/tile_shapes.py
 
@@ -12,6 +12,8 @@ PYTHONPATH and --python-use-system-env do too).
   came out turned inside out, and the map's frames stood into it.
 - merged(): overlapping parts made one surface (Merge Parts), and a tiny object. Until 25 December 2026 QuadriFlow
   refused both, nearly always: it takes no edge shorter than 1e-4 units, and voxels round a curve have some.
+- few(): plain shapes in few tiles, and a strip one tile wide. Until 25 December 2026 QuadriFlow gave up on some, laid
+  three faces at an edge of others, and the strip, with no corner off its edges, failed with numpy's words.
 Prints TILE SHAPES lines as it starts and ends each, then TILE SHAPES PASS or FAIL. A layout that isn't back in a minute
 ends Blender with a traceback and no such last line: a FAIL too.
 """
@@ -132,8 +134,46 @@ def merged():
     check("a ball 4 mm across", lambda: layout.laid_out(ball, 1000)[0], whole(4.0 / 3.0 * math.pi * 0.002 ** 3))
 
 
+def few():
+    def surface(count):
+        def wrong_with(mesh):
+            wrong = [] if layout.manifold(mesh) else ["three faces at an edge"]
+            return wrong + ([] if 0.5 < len(mesh.polygons) / count < 2.0 else [f"{len(mesh.polygons)} faces"])
+        return wrong_with
+
+    band = lambda: bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=1.0, depth=0.1, end_fill_type='NOTHING')
+    for name, add in (("a cone", bpy.ops.mesh.primitive_cone_add), ("a torus", bpy.ops.mesh.primitive_torus_add),
+                      ("a thin strip", band)):
+        add()
+        obj = bpy.context.object
+        for count in (50, 100):
+            for chart, triangles in (("catmull_clark", False), ("bilinear", False), ("loop", True), ("bilinear", True)):
+                check(f"{name} in {count} {'triangles' if triangles else 'quads'}, {chart}",
+                      lambda: layout.laid_out(obj, count, chart=chart, triangles=triangles)[0], surface(count))
+
+    # A shape it takes in no number of faces: said in the user's words, with nothing left behind
+    def refused(*_args):
+        raise RuntimeError("Error: QuadriFlow: Remeshing failed")
+
+    held, before = layout._laid, (len(bpy.data.objects), len(bpy.data.meshes))
+    layout._laid = refused
+    try:
+        layout.laid_out(obj, 50)
+        said = "nothing"
+    except ValueError as error:
+        said = str(error)
+    layout._laid = held
+    left = (len(bpy.data.objects), len(bpy.data.meshes)) != before
+    wrong = "Tile Count" not in said or obj.name not in said or left
+    global failed
+    failed += wrong
+    print(f"TILE SHAPES a shape that can't be laid out: {'FAILED: ' if wrong else 'ok, '}{said}"
+          f"{', and it left something' if left else ''}", flush=True)
+
+
 monkeys()
 mirrored()
 merged()
+few()
 print(f"TILE SHAPES FAIL ({failed})" if failed else "TILE SHAPES PASS", flush=True)
 sys.exit(1 if failed else 0)

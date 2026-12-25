@@ -207,10 +207,15 @@ def exact(values):
     return [repr(float(v)) for v in values]
 
 
+# Added to an object's session id (32 bits) as the selection's number while it's measured to its surface
+BY_ITS_SURFACE = 1 << 32
+
+
 class Surroundings:
     """The selection as the add-on measures it, for the core's steps (its Surroundings): the selected object's origin,
     the nearest point of its mesh (flight.get_closest_point_on_mesh(), as auto scale's, tidal lock's and gravity's Mesh
-    settings measure), its turn, and which object it is (its session id: a new selection starts auto scale over).
+    settings measure), its turn, and which object it is (its session id: a new selection starts auto scale over, and
+    so does the same object once it's measured another way, its mesh disabled in flight or enabled again).
     Nothing while nothing is selected. A map measures itself (flight.get_selected_object_diff_vector()): a sphere or
     surface map (anchored: its module, sphere or surface) its center, the pivot zoom and orbit go about (the core takes
     the point below where that's too far off: map_pivot()), and the nearest point of its surface, which it's always
@@ -242,9 +247,10 @@ class Surroundings:
             return (tuple((camera + center).tolist()), tuple((camera + below).tolist()), True,
                     tuple(world.to_quaternion()), selected.session_uid)
         nearest = None
-        if selected.type == 'MESH':
+        if self.features.evaluated_mesh(selected) is not None:
             nearest = tuple(self.features.get_closest_point_on_mesh(selected, Vector(p)))
-        return (tuple(world.translation), nearest, False, tuple(world.to_quaternion()), selected.session_uid)
+        return (tuple(world.translation), nearest, False, tuple(world.to_quaternion()),
+                selected.session_uid + (0 if nearest is None else BY_ITS_SURFACE))
 
     def crossing(self, a, b):
         """Stop at surface's crossing of a step from a to b by the selected object's surface, the one auto scale

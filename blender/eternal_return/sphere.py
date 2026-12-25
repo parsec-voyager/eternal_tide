@@ -53,7 +53,6 @@ level in between per pixel. Then a little sunlight, so the globe reads as round,
 The map's object (an empty, at the map's origin) holds:
 - "sphere": its settings (see DEFAULTS), written by the map's build script
 - "sphere_state": "n a0 a1 a2", n and the anchor's coordinates in hex (they can be any size)
-- "sphere_version": counts the state's writes, so an undo, which puts an older one back, is noticed
 - "sphere_lift": the map's origin's height over the sphere, a share of its radius R (0 without tiles): the origin is the
   anchor's point lifted R lift along its normal, so the sphere's center is at -R (1 + lift) n(A)
 """
@@ -84,7 +83,6 @@ except ImportError:          # tests import it by itself
 
 PROPERTY = "sphere"
 STATE = "sphere_state"
-VERSION = "sphere_version"
 LIFT = "sphere_lift"
 
 # The "sphere" property's keys:
@@ -974,7 +972,8 @@ def values_buffer(plan, camera, ray_matrix, world_from_map, view_projection, pix
 
 # ----- the map's object -----
 
-# object name -> (its version, its SphereWorld: the core's, which loops and moves change and drawing reads)
+# map object's session_uid -> (what it was read from, its SphereWorld: the core's, which loops and moves change and
+# drawing reads)
 _worlds = {}
 _floor = None        # the Floor drawing (its shader and cached plans)
 
@@ -1114,14 +1113,14 @@ def ground_of(obj):
     """What the flight asks of the ground under the drone on obj's 3D tiles (the core's EarthGround, flight.rs in the
     engine's earth crate): it keeps the nearest point found and the valley level from tick to tick. With obj's settings
     as they are."""
-    ground = _grounds.get(obj.name)
+    ground = _grounds.get(obj.session_uid)
     if ground is None:
-        ground = _grounds[obj.name] = tiling._native.EarthGround()
+        ground = _grounds[obj.session_uid] = tiling._native.EarthGround()
     ground.set(*(float(setting(obj, name)) for name in ("tiles_base", "tiles_valley", "tiles_floor")))
     return ground
 
 
-_grounds = {}        # object name -> ground_of()'s
+_grounds = {}        # map object's session_uid -> ground_of()'s
 
 
 def ground_height(obj, world, p):
@@ -1140,13 +1139,20 @@ def setting(obj, name):
     return DEFAULTS[name] if value is None else value
 
 
+def written_as(obj):
+    """What obj's world is read from: its state and its radius"""
+    return obj[STATE], float(setting(obj, "rho"))
+
+
 def world_of(obj):
-    """obj's world (the core's SphereWorld), read again if its properties changed under it (an undo)"""
-    cached = _worlds.get(obj.name)
-    version = obj.get(VERSION, 0)
-    if cached is None or cached[0] != version:
-        world = tiling._native.SphereWorld(obj[STATE], float(setting(obj, "rho")))
-        _worlds[obj.name] = cached = (version, world)
+    """obj's world (the core's SphereWorld), read again if the file has another for it now: an undo, or its state or
+    its radius changed by hand or by a script. (Until 25 December 2026 it was known by the object's name and a count of
+    the flight's own writes: a map deleted and made again under its name went on as the old one, and the next loop
+    wrote that over it.)"""
+    written = written_as(obj)
+    cached = _worlds.get(obj.session_uid)
+    if cached is None or cached[0] != written:
+        cached = _worlds[obj.session_uid] = (written, tiling._native.SphereWorld(*written))
     return cached[1]
 
 
@@ -1154,9 +1160,7 @@ def save(obj, world, lift=None):
     obj[STATE] = world.text()
     if lift is not None:
         obj[LIFT] = float(lift)
-    version = obj.get(VERSION, 0) + 1
-    obj[VERSION] = version
-    _worlds[obj.name] = (version, world)
+    _worlds[obj.session_uid] = (written_as(obj), world)
 
 
 def sphere_objects(scene):
@@ -1172,14 +1176,14 @@ def to_map(obj):
     """(origin, M, M inverse): world point w is map point M_inv (w - origin), as float64 arrays. A flight tick asks
     some fifteen times, the object's matrix the same each time: its inverse is kept for it."""
     matrix = np.array(obj.matrix_world, dtype=np.float64)
-    last = _to_map.get(obj.name)
+    last = _to_map.get(obj.session_uid)
     if last is None or not np.array_equal(last[0], matrix):
         linear = matrix[:3, :3]
-        last = _to_map[obj.name] = (matrix, (matrix[:3, 3], linear, np.linalg.inv(linear)))
+        last = _to_map[obj.session_uid] = (matrix, (matrix[:3, 3], linear, np.linalg.inv(linear)))
     return last[1]
 
 
-_to_map = {}          # object name -> to_map()'s last: the object's matrix, and what it gave
+_to_map = {}          # map object's session_uid -> to_map()'s last: the object's matrix, and what it gave
 
 
 def map_point(obj, world_point):
@@ -1505,21 +1509,26 @@ def recenter_move(obj, camera_world):
 
 def select_if_looking_at_it(scene, camera, rig_names=("Drone", "Drone_Camera", "clip_end")):
     """From ER_OT_Fly.click(), after its click at the view's center: if it selected nothing (but the drone rig)
-    and the drone camera's view center meets a sphere, select that sphere's object, as a click would have if it were a
-    mesh"""
+    and the drone camera's view center meets a sphere, select that sphere's object, the nearest one's, as a click would
+    have if they were meshes. (Until 25 December 2026 it took the first in the file.)"""
     import bpy
     if camera is None or any(o.name not in rig_names for o in bpy.context.selected_objects):
         return
-    for obj in shown_spheres(scene):
+
+    def distance(obj):
+        """How far ahead the sphere is, in the camera's lengths whatever the map's scale (inf: not ahead)"""
         world = world_of(obj)
         c = lifted(world, map_point(obj, camera.matrix_world.translation), lift_of(obj))
-        forward = map_vector(obj, np.array(camera.matrix_world.to_3x3())[:, 2] * -1.0)
-        if np.isfinite(world.ray_hit(c, forward)):
-            for o in bpy.context.selected_objects:
-                o.select_set(False)
-            obj.select_set(True)
-            bpy.context.view_layer.objects.active = obj
-            return
+        return world.ray_hit(c, map_vector(obj, np.array(camera.matrix_world.to_3x3())[:, 2] * -1.0))
+
+    ahead = {obj: distance(obj) for obj in shown_spheres(scene)}
+    nearest = min(ahead, key=ahead.get, default=None)
+    if nearest is None or not np.isfinite(ahead[nearest]):
+        return
+    for obj in bpy.context.selected_objects:
+        obj.select_set(False)
+    nearest.select_set(True)
+    bpy.context.view_layer.objects.active = nearest
 
 
 # A frame's plan is made again once the camera has moved this share of its height, or its height changed by it
@@ -1548,12 +1557,12 @@ class Floor:
         self.composite_batch = batch_for_shader(cube[1], 'TRIS', triangle)
         self.offscreens = {}       # by size, for the lower resolution pass and the tile pass
         self.auto = auto_resolution.AutoResolution()
-        self.plans = {}            # object name -> (key, plan, level buffer)
+        self.plans = {}            # map object's session_uid -> (key, plan, level buffer)
         self.values = None         # kept until the next draw, past this one's use of it
         self.last_through = None   # when a view looking through the drone camera last drew
         self.plan_ms = 0.0
         self.empty_textures = None # for the planet's samplers without a planet
-        self.planet_views = {}     # object name -> (key, camera, ray matrix, the tiles it needed)
+        self.planet_views = {}     # map object's session_uid -> (key, camera, ray matrix, the tiles it needed)
 
     def shaders_for(self, layout, motif):
         """A layout's and motif's shaders (make_shader()): the main pass, the composite, the lower resolution pass, the
@@ -1577,7 +1586,7 @@ class Floor:
                tuple(np.round(np.asarray(camera) / step).astype(np.int64)),
                round(math.log2(max(pixel_angle, 1e-30)) * 8), round(math.log2(max(clip_end, 1e-30)) * 8),
                planet.pyramid.folder if planet is not None else None, handoff)
-        cached = self.plans.get(obj.name)
+        cached = self.plans.get(obj.session_uid)
         if cached is not None and cached[0] == key:
             return cached[1], cached[2]
         start = time.perf_counter()
@@ -1586,7 +1595,7 @@ class Floor:
                           (planet.tiles.finest_texel, handoff) if planet is not None else None)
         levels = gpu.types.GPUUniformBuf(np.frombuffer(plan.level_rows(), np.float32))
         self.plan_ms = (time.perf_counter() - start) * 1000.0
-        self.plans[obj.name] = (key, plan, levels)
+        self.plans[obj.session_uid] = (key, plan, levels)
         return plan, levels
 
     def draw(self, context, scene, obj):
@@ -1756,13 +1765,13 @@ class Floor:
         if not plan.on_planet:
             return []
         key = (world.text(), planet.pyramid.folder, bias, tuple(pixel_size))
-        last = self.planet_views.get(obj.name)
+        last = self.planet_views.get(obj.session_uid)
         if (last is not None and last[0] == key
                 and np.max(np.abs(camera - last[1])) < VIEW_MOVE * max(plan.height, 1e-300)
                 and np.max(np.abs(ray_matrix - last[2])) < VIEW_TURN * np.max(np.abs(ray_matrix))):
             return last[3]
         needed = planet.tiles.view(world, camera, ray_matrix.T, pixel_size, bias)
-        self.planet_views[obj.name] = (key, np.array(camera), np.array(ray_matrix), needed)
+        self.planet_views[obj.session_uid] = (key, np.array(camera), np.array(ray_matrix), needed)
         return needed
 
     def planet_textures(self, planet):
@@ -1808,7 +1817,7 @@ class Floor:
             tiles3d.draw_attribution(tileset, ui_scale)
         if not setting(obj, "show_info"):
             return
-        plan = self.plans.get(obj.name)
+        plan = self.plans.get(obj.session_uid)
         if plan is None and tileset is None:
             return
         if plan is not None:

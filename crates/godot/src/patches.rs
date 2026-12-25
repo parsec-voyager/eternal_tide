@@ -265,11 +265,9 @@ impl Patches {
             .clone()
     }
 
-    /// Its shaders made and compiled as the map loads (crate::warmed()), not in the tick its first patch is drawn
-    pub fn warm(&mut self) {
-        for kind in 0..KINDS {
-            crate::warmed(&self.shader(kind));
-        }
+    /// Its shaders, for the map to draw once with its first picture (first_draws.rs)
+    pub fn shaders(&mut self) -> [Gd<Shader>; KINDS] {
+        std::array::from_fn(|kind| self.shader(kind))
     }
 
     /// How far from the patch's point its cells are outlined, in cells: where a strip is the engine's OUTLINE_PX wide

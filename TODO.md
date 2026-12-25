@@ -1010,8 +1010,8 @@ What the 30 to 57 ms frames were:
 - The app's first seconds: one wait of 23 to 57 ms at second 3 (the user's Inferno torus flight's 90 ms was there
   too), half a second after the headset's shell ends its own launch transition (its pictures remade, its
   performance levels set: the headset's log). Once a launch, the headset's.
-- A pipeline compiled at a draw: 1 at the first patches (n 8) and 1 at ~12 s on the triangles monkey, in seconds
-  bound by the GPU anyway; 6 in the first second (the load). Not seen to hold a frame; the log counts them now.
+- A pipeline compiled at a draw: a long frame the first times after an install (0.1 to 0.35 s; `docs/pitfalls.md`),
+  mended for the surface maps (`first_draws.rs`).
 
 The headset's dynamic resolution (found 19 December, behind the Earth's sky standing beside the globe): the vendors
 plugin's `xr/openxr/extensions/meta/dynamic_resolution` is on by default, and the headset's system has each eye drawn

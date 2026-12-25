@@ -79,17 +79,17 @@ def copies_objects(scene):
     return [obj for obj in scene.objects if is_copies(obj)]
 
 
-_maps = {}          # map object name -> (its text, the core's CopiesMap)
+_maps = {}          # map object's session_uid -> (its text, the core's CopiesMap)
 
 
 def map_of(obj):
     """The map as the engine flies it, made the first time and when its text changes. ValueError for one that can't be
     flown."""
     text = obj[PROPERTY]
-    kept = _maps.get(obj.name)
+    kept = _maps.get(obj.session_uid)
     if kept is None or kept[0] != text:
         try:
-            kept = _maps[obj.name] = (text, _native.CopiesMap(text))
+            kept = _maps[obj.session_uid] = (text, _native.CopiesMap(text))
         except ValueError as error:
             raise ValueError(f"{obj.name}: {error}") from None
     return kept[1]
@@ -228,25 +228,30 @@ def recenter_move(obj, camera_world):
 
 
 def select_if_looking_at_it(scene, camera, rig_names=("Drone", "Drone_Camera", "clip_end")):
-    """As sphere.select_if_looking_at_it(): the map selected if the click selected nothing (but the drone rig) and the
-    drone camera's view center meets the map within the clip end, as it's drawn"""
+    """As sphere.select_if_looking_at_it(): if the click selected nothing (but the drone rig) and the drone camera's
+    view center meets a map within the clip end, as it's drawn, that map is selected, the nearest one"""
     import bpy
     if camera is None or any(o.name not in rig_names for o in bpy.context.selected_objects):
         return
     ahead = -np.array(camera.matrix_world.to_3x3(), dtype=np.float64)[:, 2]
-    for obj in copies_objects(scene):
-        if not obj.visible_get() or obj.hide_select:
-            continue
+    thin = _drawing.drone_pixel if _drawing is not None else PIXEL
+
+    def distance(obj):
+        """How far ahead the map is, in world units (inf: not ahead)"""
         way = sphere.map_vector(obj, ahead)
-        way = way / np.linalg.norm(way)
-        thin = _drawing.drone_pixel if _drawing is not None else PIXEL
-        far = camera.data.clip_end / size_of(obj)
-        if map_of(obj).seen(obj[STATE], map_point(obj, camera.matrix_world.translation), way, thin, far) is not None:
-            for o in bpy.context.selected_objects:
-                o.select_set(False)
-            obj.select_set(True)
-            bpy.context.view_layer.objects.active = obj
-            return
+        size = size_of(obj)
+        seen = map_of(obj).seen(obj[STATE], map_point(obj, camera.matrix_world.translation),
+                                way / np.linalg.norm(way), thin, camera.data.clip_end / size)
+        return math.inf if seen is None else seen * size
+
+    there = {obj: distance(obj) for obj in copies_objects(scene) if obj.visible_get() and not obj.hide_select}
+    nearest = min(there, key=there.get, default=None)
+    if nearest is None or not math.isfinite(there[nearest]):
+        return
+    for obj in bpy.context.selected_objects:
+        obj.select_set(False)
+    nearest.select_set(True)
+    bpy.context.view_layer.objects.active = nearest
 
 
 # ----- what's drawn -----
@@ -296,7 +301,7 @@ class Drawing:
         self.shaders = {}           # (shape, its lattice) -> its shader
         self.corners = None         # every piece's corners' numbers, and each shape's triangles
         self.kinds = {}             # a map's text -> each of its kinds' (shader, batch, triangles a piece, uniform rows)
-        self.views = {}             # (the map's name, its text, the view) -> its Shown
+        self.views = {}             # (the map's session_uid, its text, the view) -> its Shown
         self.numbers = 0
         self.values = []            # this draw's uniform buffers, kept until the next draw, past their use
         self.drone_pixel = PIXEL    # the view's looking through the drone camera, for a click
@@ -378,7 +383,7 @@ class Drawing:
 
     def shown_for(self, obj, text, key):
         now = time.perf_counter()
-        name = (obj.name, text, key)
+        name = (obj.session_uid, text, key)
         shown = self.views.get(name)
         if shown is None:
             self.views = {k: v for k, v in self.views.items() if now - v.last < KEPT}
