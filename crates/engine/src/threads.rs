@@ -1,6 +1,7 @@
-//! The threads this crate starts and doesn't wait for: a smooth chart's old pieces freed off its lock (smooth.rs), what
-//! a frame's thread has worked out ahead of when it's needed ([`Ahead`]). Kept here for a host whose code is taken out
-//! of memory as it closes (Godot's: its crate's threads.rs), which must see them end first.
+//! The threads this crate starts and doesn't wait for: a smooth chart's old pieces freed off its lock (smooth.rs), its
+//! supplier's old nodes off that one's (supply.rs), what a frame's thread has worked out ahead of when it's needed
+//! ([`Ahead`]). Kept here for a host whose code is taken out of memory as it closes (Godot's: its crate's threads.rs),
+//! which must see them end first.
 
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::sync::{Mutex, MutexGuard};

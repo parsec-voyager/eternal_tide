@@ -128,6 +128,12 @@ depth, then their children by name, for the map tick's callees. The headset's pr
   revert files rustfmt touched only through `mod`.
 - Renormalize composed quaternions every step (an orbit's compounded norm error overflowed to NaN in about 37
   steps).
+- A `Mutex` let go and taken straight back is hardly ever handed over: the thread waiting is asleep, and the one that
+  had it is back first (a builder's 135 short turns held a second thread up as long as one long one, 41 ms). Where the
+  frame waits for a builder's lock, `turns.rs`. A test of it lets the waiting thread fall asleep first, or passes
+  regardless.
+- Freeing is work: a few hundred big whole numbers' meshes, a map or a chart let go under a lock or on the frame's
+  thread took 34 to 160 ms. A thread of its own frees them (`threads.rs`'s `let_go()`).
 - Any literal exact point needs a denominator, never 0.
 - When porting a feature, read the add-on's callers too, not only the method.
 - The native module can't be reloaded in Blender: a core change needs a build, an install and a Blender restart, and

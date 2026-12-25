@@ -791,7 +791,8 @@ impl Frames {
             most_ms: 0.0,
             unplaced: 0,
             landed: BTreeMap::new(),
-            sweep: 0,
+            known: 0..0,
+            sweep: i64::MIN,
             write_ms: 0.0,
         };
         Frames {
