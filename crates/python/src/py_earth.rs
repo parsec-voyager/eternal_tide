@@ -170,7 +170,8 @@ impl EarthGround {
         EarthGround { ground: Ground::new(Settings::default(), GLOBE) }
     }
 
-    /// The map's settings: the lowest valley level, how far round the valley's looked for, the floor
+    /// The map's settings: the lowest valley level, how far round the valley's looked for, the floor (meters over the
+    /// ground; until 0.35.0 a share of the lens clip's reach, given to floor_of() and floor_move() with it)
     fn set(&mut self, base: f64, valley: f64, floor: f64) {
         self.ground.settings = Settings { base, valley, floor };
     }
@@ -201,18 +202,18 @@ impl EarthGround {
         Ok(self.ground.base_height(floats(point, "point")?))
     }
 
-    /// The floor over the ground for a drone at `point` whose lens clip reaches `clip_reach`
-    fn floor_of(&self, point: &Bound<'_, PyAny>, clip_reach: f64) -> PyResult<f64> {
-        Ok(self.ground.floor_of(floats(point, "point")?, clip_reach))
+    /// The least height auto scale measures at `point`: the floor, or a meter without one
+    fn least(&self, point: &Bound<'_, PyAny>) -> PyResult<f64> {
+        Ok(self.ground.least(floats(point, "point")?))
+    }
+
+    /// The floor over the ground for a drone at `point`, 0 for none
+    fn floor_of(&self, point: &Bound<'_, PyAny>) -> PyResult<f64> {
+        Ok(self.ground.floor_of(floats(point, "point")?))
     }
 
     /// The move that takes a drone at `point` out of the floor, or None if it isn't in it
-    fn floor_move(
-        &mut self,
-        tiles: &mut EarthTiles,
-        point: &Bound<'_, PyAny>,
-        clip_reach: f64,
-    ) -> PyResult<Option<Triple>> {
-        Ok(self.ground.floor_move(&mut tiles.tiles, floats(point, "point")?, clip_reach).map(triple))
+    fn floor_move(&mut self, tiles: &mut EarthTiles, point: &Bound<'_, PyAny>) -> PyResult<Option<Triple>> {
+        Ok(self.ground.floor_move(&mut tiles.tiles, floats(point, "point")?).map(triple))
     }
 }

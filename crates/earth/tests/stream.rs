@@ -3,7 +3,7 @@
 //! asked for once a run, however many times a map of it is flown.
 
 use eternal_return_earth::content::Form;
-use eternal_return_earth::flight::{Ground, Settings};
+use eternal_return_earth::flight::{Ground, LEAST, Settings};
 use eternal_return_earth::geo::{Globe, RADIUS, V3, across, add, ecef, length, sub, times, up_and_height};
 use eternal_return_earth::loader::Loader;
 use eternal_return_earth::records::GLB;
@@ -185,18 +185,17 @@ fn on_globe(globe: Globe) {
     let under = add(low, times(down, (over + 50.0) * size));
     let depth = ground.ground_height(&mut tiles, under).unwrap() / size;
     assert!(depth < 0.0 && depth > -100.0, "50 m under the ground reads {depth}");
-    let reach = 5.0;
-    let moved = ground.floor_move(&mut tiles, under, reach).expect("a move out of the ground");
+    let moved = ground.floor_move(&mut tiles, under).expect("a move out of the ground");
     let out = add(under, moved);
-    let floor = ground.floor_of(out, reach);
+    let floor = ground.floor_of(out);
     let clear = ground.ground_height(&mut tiles, out).unwrap();
     assert!(
-        clear > 0.0 && (tiles.nearest_ground(out, 1e4).unwrap().0 - floor).abs() < 0.01 * floor + 0.05,
+        clear > 0.0 && (tiles.nearest_ground(out, 1e4).unwrap().0 - floor).abs() < 0.01 * floor,
         "moved {} m to {clear} m over the ground, the floor {floor}",
         length(moved)
     );
     // Far over the ground: no move
-    assert!(ground.floor_move(&mut tiles, low, reach).is_none());
+    assert!(ground.floor_move(&mut tiles, low).is_none());
     // The valley level: on the mountain's side the base comes down toward the plain's level, never over the ground
     let (lat, lon) = (FOCUS.0, FOCUS.1 + 0.03);
     let slope = globe.at(lat.to_radians(), lon.to_radians(), height(FOCUS, lat, lon) + 500.0);
@@ -210,6 +209,26 @@ fn on_globe(globe: Globe) {
         "the valley level {base} m, the ground below at {below}"
     );
     assert!(ground.base_height(slope) > 500.0 * size);
+    // Anywhere along the mountain's side, from under the ground or too near it: out to the floor, a meter off the nearest
+    // ground whichever way it lies, and a drone further off than that left alone
+    let east = {
+        let there = globe.at(lat.to_radians(), (lon + 0.001).to_radians(), 0.0);
+        let here = globe.at(lat.to_radians(), lon.to_radians(), 0.0);
+        times(sub(there, here), 1.0 / length(sub(there, here)))
+    };
+    for k in 0..200 {
+        let over = add(slope, times(east, (k as f64 - 100.0) * 3.7 * size));
+        let up = globe.up_and_height(over).0;
+        let far = ground.ground_height(&mut tiles, over).expect("ground under it");
+        let height = [-20.0, -0.3, 0.02, 0.6, 0.97, 3.0][k % 6] * size;
+        let point = sub(over, times(up, far - height));
+        let moved = ground.floor_move(&mut tiles, point);
+        assert_eq!(moved.is_some(), k % 6 != 5, "{height} m over the ground: {moved:?}");
+        let out = add(point, moved.unwrap_or([0.0; 3]));
+        let off = tiles.nearest_ground(out, 100.0 * size).unwrap().0;
+        assert!(off > 0.999 * size * LEAST && (k % 6 == 5 || off < 1.01 * size * LEAST), "{off} m off from {height}");
+        assert!(ground.ground_height(&mut tiles, out).unwrap() > 0.0, "still under it");
+    }
     assert_eq!(tiles.attribution(""), "Synthetic; Test");
     std::fs::remove_dir_all(&folder).ok();
 }

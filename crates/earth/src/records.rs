@@ -3,7 +3,7 @@
 //! and a box. Made on the loader's threads.
 
 use crate::geo::{
-    Globe, IDENTITY, M4, RADIUS, V3, cross, dot, length, matrix_from_columns, multiply, outward, sub, times,
+    Globe, IDENTITY, M4, RADIUS, V3, add, cross, dot, length, matrix_from_columns, multiply, outward, times,
     transform_point, transform_vector, unit,
 };
 use serde_json::Value;
@@ -215,16 +215,21 @@ fn volume(volume: &Value, transform: Option<&M4>, globe: Globe) -> Result<(V3, f
                 }
             }
         }
+        // (a box as its ground lies, east, north and up: a cube as wide as the region is high, thousands of meters round a
+        // small tile in the mountains, put the camera inside every tile near it, and each was refined to the last)
+        let (up, north) = globe.up_and_north(0.5 * (south + north), 0.5 * (west + east));
+        let axes = [cross(north, up), north, up];
         let (mut least, mut most) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
         for p in &points {
             for k in 0..3 {
-                least[k] = least[k].min(p[k]);
-                most[k] = most[k].max(p[k]);
+                least[k] = least[k].min(dot(*p, axes[k]));
+                most[k] = most[k].max(dot(*p, axes[k]));
             }
         }
-        let center = times([least[0] + most[0], least[1] + most[1], least[2] + most[2]], 0.5);
-        let radius = points.iter().map(|p| length(sub(*p, center))).fold(0.0, f64::max) * 1.01 + 1.0;
-        return Ok((center, radius, cube, [radius; 3], 1.0));
+        // (1% and a meter for the curve between the points)
+        let halves = [0, 1, 2].map(|k| 0.505 * (most[k] - least[k]) + 1.0);
+        let center = (0..3).fold([0.0; 3], |c, k| add(c, times(axes[k], 0.5 * (least[k] + most[k]))));
+        return Ok((center, length(halves), axes, halves, 1.0));
     }
     Err("a bounding volume that's no box, sphere or region".into())
 }
@@ -297,6 +302,35 @@ pub fn flatten(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::geo::sub;
+
+    /// A region's box holds all of it, and is as high as the region is, not as wide as it's high: a tile 60 m wide in the
+    /// mountains, its region 5 km high, isn't within a kilometer of a camera 3 km beside it
+    #[test]
+    fn a_region_in_its_box() {
+        for globe in [Globe::Ellipsoid, Globe::Sphere] {
+            for (lat, lon, size) in
+                [(46.0f64, 7.7f64, 0.0005f64), (-33.0, -179.9, 0.02), (71.0, 100.0, 3.0), (2.0, 30.0, 25.0)]
+            {
+                let (low, high) = (-60.0, 5000.0);
+                let (south, west, wide) = (lat.to_radians(), lon.to_radians(), size.to_radians());
+                let region = serde_json::json!({"region": [west, south, west + wide, south + wide, low, high]});
+                let (center, radius, axes, halves, _) = volume(&region, None, globe).unwrap();
+                for k in 0..21 * 21 * 2 {
+                    let (i, j, h) = (k % 21, k / 21 % 21, [low, high][k / 441]);
+                    let p = globe.at(south + wide * i as f64 / 20.0, west + wide * j as f64 / 20.0, h);
+                    let off = sub(p, center);
+                    assert!(length(off) <= radius, "{size} degrees at {lat}: out of its sphere");
+                    for a in 0..3 {
+                        assert!(dot(off, axes[a]).abs() <= halves[a], "{size} degrees at {lat}: out of its box");
+                    }
+                }
+                if size < 0.001 {
+                    assert!(halves[0] < 40.0 && halves[1] < 40.0 && halves[2] < 2600.0, "{halves:?}");
+                }
+            }
+        }
+    }
 
     #[test]
     fn links() {
