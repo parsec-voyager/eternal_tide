@@ -204,15 +204,23 @@ def get_camera_matrix():
     return Matrix((drone_move @ camera_world_eval @ camera_move).tolist())
 
 
+def evaluated_mesh(obj):
+    """obj as Blender has worked it out, if it's a mesh object with something of it to measure to, else None: an object
+    disabled in viewports (the monitor in the Outliner), itself or its collection, isn't worked out at all. (One hidden
+    by H or the eye is.) Until 25 December 2026 no flight started with one selected, and one in the air stopped."""
+    if obj.type != 'MESH':
+        return None
+    found = obj.evaluated_get(bpy.context.view_layer.depsgraph)
+    return found if found.is_evaluated and found.data.vertices else None
+
+
 def mesh_crossing(obj, start_location, end_location):
     """If the move from start_location to end_location (world units, float64) crosses obj's mesh, the signed distances
     of its start and end from the face it crosses, in world units. Otherwise, or without a mesh, None."""
-    if obj.type != 'MESH':
+    obj_eval = evaluated_mesh(obj)
+    if obj_eval is None or not obj_eval.data.polygons:
         return None
-    obj_eval = obj.evaluated_get(bpy.context.view_layer.depsgraph)
     mesh = obj_eval.data
-    if not mesh.polygons:
-        return None
 
     # The ray cast finds the face, in the object's local space. Its float32 start and end can be millimeters off
     # far from the object's origin, so the ray reaches a little past the move at both ends.
@@ -857,20 +865,17 @@ class FlightFeatures:
         """Return the world-space point on selected_obj's surface closest to camera_location.
 
         The point can lie anywhere on a face or along an edge, not only on a vertex. Uses the evaluated mesh (modifiers
-        applied). Non-mesh objects and meshes without vertices return their origin.
+        applied). Non-mesh objects, meshes without vertices and disabled ones (evaluated_mesh()) return their origin.
         """
         if isinstance(selected_obj, mathutils.Vector):
             return selected_obj.copy()
 
         matrix_world = selected_obj.matrix_world
         origin = matrix_world.translation.copy()
-        if selected_obj.type != 'MESH':
+        obj_eval = evaluated_mesh(selected_obj)
+        if obj_eval is None:
             return origin
-
-        obj_eval = selected_obj.evaluated_get(bpy.context.view_layer.depsgraph)
         mesh = obj_eval.data
-        if not mesh.vertices:
-            return origin
 
         linear = matrix_world.to_3x3()
         if not mesh.polygons:
@@ -1057,6 +1062,7 @@ class FlightFeatures:
         return math.log10(height) + unit * math.log10(2.0), sign
 
     mesh_crossing = staticmethod(mesh_crossing)
+    evaluated_mesh = staticmethod(evaluated_mesh)
 
     def loop_to_limits(self):
         """On a map whose world loops (map_moves()): the drone's scale looped back within min_scale and max_scale, once
