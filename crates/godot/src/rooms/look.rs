@@ -12,11 +12,12 @@
 //! where rooms stop being drawn, so none comes or goes at once.
 
 use crate::drone::godot_axes;
+use crate::edges::{self, Sides};
 use eternal_return_engine::rooms::beams::{Beams, Drawn};
 use eternal_return_engine::rooms::sight::{Seen, Sight, side};
 use eternal_return_engine::rooms::{Place, Point, Room, Space};
 use godot::classes::geometry_instance_3d::ShadowCastingSetting;
-use godot::classes::mesh::{ArrayType, PrimitiveType};
+use godot::classes::mesh::{ArrayFormat, ArrayType, PrimitiveType};
 use godot::classes::multi_mesh::TransformFormat;
 use godot::classes::{ArrayMesh, MultiMesh, MultiMeshInstance3D, Shader, ShaderMaterial};
 use godot::prelude::*;
@@ -81,6 +82,21 @@ void fragment() {
     FOG = vec4(air / max(1.0 - left, 1e-6), 1.0 - left);
 }
 ";
+
+/// The beams' shader with the lines at their sides' edges drawn by itself (edges.rs): the way out of the side next to
+/// one as the shader has the side's own
+fn edged() -> String {
+    let ways = "// A way out of the beam at a corner of the room as the eye has it
+vec3 er_way(vec3 out_own, vec4 own, vec4 at, mat4 pose, vec4 last, mat3 turn) {
+    vec4 way = vec4(out_own, curved ? dot(out_own, own.xyz) / own.w : 0.0);
+    float along = dot(last, way);
+    return turn * ((pose * way).xyz - along / (1.0 + at.w) * at.xyz);
+}
+
+void vertex() {";
+    let turned = "er_way($, own, at, MODEL_MATRIX, INSTANCE_CUSTOM, mat3(VIEW_MATRIX) * mat3(ball))";
+    edges::edged(&SHADER.replacen("void vertex() {", ways, 1), "VERTEX - EYE_OFFSET", "er_out", turned)
+}
 
 /// The colors (linear) of the beams, and of the first room's side of them
 pub struct Colors {
@@ -153,7 +169,8 @@ impl Look {
     ) -> Look {
         let mut shader = Shader::new_gd();
         // (a beam's number is the same in each of the four rooms round it: they're each other's mirror images)
-        shader.set_code(&crate::numbered(&crate::material_code(SHADER), "UV.x"));
+        let code = if edges::own() { edged() } else { SHADER.to_string() };
+        shader.set_code(&crate::numbered(&crate::material_code(&code), "UV.x"));
         let mut material = ShaderMaterial::new_gd();
         material.set_shader(&shader);
         material.set_shader_parameter("curved", &(room.space == Space::Curved).to_variant());
@@ -230,6 +247,32 @@ impl Look {
     }
 }
 
+/// What each corner knows of the edges of its beam's side (edges.rs): the beams are sides of an even width in rows of
+/// two corners (Beams::drawn()), three to a beam: half of one, a whole one, half of one, each half cut off by a wall,
+/// where there's no edge.
+fn sides(drawn: &Drawn, beams: usize) -> Vec<Sides> {
+    let strip = drawn.corners.len() / beams / 3;
+    let way = |k: usize| Some(Vector3::from_array(drawn.out[k].map(|x| x as f32)));
+    (0..drawn.corners.len())
+        .map(|k| {
+            let (which, second) = (k / strip % 3, k % 2);
+            let mut sides = Sides::default();
+            // The edge at the side's first corners, with the side before it, and the one at its second, with the side
+            // after it (the way out at the edge's other side: the same row's, across the edge)
+            let row = k - second;
+            if which > 0 {
+                sides.off[0] = if which == 2 { 0.5 } else { 1.0 } * second as f32;
+                sides.past[0] = way(row - strip + 1);
+            }
+            if which < 2 {
+                sides.off[1] = if which == 0 { 0.5 } else { 1.0 } * (1 - second) as f32;
+                sides.past[1] = way(row + strip);
+            }
+            sides
+        })
+        .collect()
+}
+
 /// A room's share of its beams as Godot's mesh, each corner's UV telling which beam it's of
 fn mesh(drawn: &Drawn, beams: usize) -> Gd<ArrayMesh> {
     // (the room's own points, turned to Godot's axes only once they're where the eye has them)
@@ -247,6 +290,12 @@ fn mesh(drawn: &Drawn, beams: usize) -> Gd<ArrayMesh> {
     arrays.set(ArrayType::TEX_UV.ord() as usize, &numbers.to_variant());
     arrays.set(ArrayType::INDEX.ord() as usize, &indices.to_variant());
     let mut mesh = ArrayMesh::new_gd();
-    mesh.add_surface_from_arrays(PrimitiveType::TRIANGLES, &arrays);
+    let flags = if edges::own() {
+        edges::put(&mut arrays, &sides(drawn, beams));
+        edges::format()
+    } else {
+        0
+    };
+    mesh.add_surface_from_arrays_ex(PrimitiveType::TRIANGLES, &arrays).flags(ArrayFormat::from_ord(flags)).done();
     mesh
 }

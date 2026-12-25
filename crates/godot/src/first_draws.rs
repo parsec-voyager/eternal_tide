@@ -8,6 +8,7 @@
 use godot::classes::{MeshInstance3D, Node3D, Shader, ShaderMaterial};
 use godot::prelude::*;
 
+use crate::edges::Sides;
 use crate::mesh_data::MeshBuilder;
 
 /// How many frames of the map in view they're drawn in: one makes the pipelines, one to spare
@@ -22,10 +23,16 @@ pub struct FirstDraws {
 }
 
 impl FirstDraws {
-    /// The shader drawn with the first picture, under `parent` (the map's own node)
-    pub fn add(&mut self, parent: &mut Gd<Node3D>, shader: &Gd<Shader>) {
-        let mut mesh = MeshBuilder::default();
-        mesh.polygon([[0.0; 3]; 3], Vector3::new(0.0, 0.0, 1.0), Color::from_rgba(0.0, 0.0, 0.0, 1.0));
+    /// The shader drawn with the first picture, under `parent` (the map's own node); lines: the shader's of a mesh
+    /// whose corners know their faces' sides (edges.rs)
+    pub fn add(&mut self, parent: &mut Gd<Node3D>, shader: &Gd<Shader>, lines: bool) {
+        let (up, black) = (Vector3::new(0.0, 0.0, 1.0), Color::from_rgba(0.0, 0.0, 0.0, 1.0));
+        let mut mesh = if lines { MeshBuilder::sided() } else { MeshBuilder::default() };
+        if lines {
+            mesh.polygon_sided([[0.0; 3]; 3], &[Sides::default(); 3], up, black);
+        } else {
+            mesh.polygon([[0.0; 3]; 3], up, black);
+        }
         let mut material = ShaderMaterial::new_gd();
         material.set_shader(shader);
         let mut node = MeshInstance3D::new_alloc();
