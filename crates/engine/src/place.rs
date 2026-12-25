@@ -41,6 +41,10 @@ pub fn loop_due(scale: f64, p: V3) -> Option<f64> {
 /// Fixed point bits a place has beyond what tells apart points a map unit apart: a float64's worth, and room for the
 /// rounding of an orbit's steps to grow along it
 pub const MARGIN: i64 = 96;
+/// The most bits a saved place's numbers may have, and halvings or doublings its unit: past any flight's (a day at 16
+/// halvings a second is a twelfth of them), and 2 MB a number. What says more is broken, or a stranger's: a spectator
+/// takes its pilot's place from the network
+pub const MOST_BITS: i64 = 1 << 24;
 
 /// A number whose size no float may hold: value 2^exponent
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -167,7 +171,11 @@ impl Place {
         let value = state.get("unit").and_then(Value::as_str).ok_or("unit: missing")?;
         let value: f64 = value.parse().map_err(|_| format!("unit: {value} isn't a number"))?;
         let (bits, exponent) = (whole("bits")?, whole("exponent")?);
-        if !(0.5..1.0).contains(&value) || !(0..1 << 24).contains(&bits) {
+        // (the bits follow from the unit at the next change of scale: as many of the one as of the other)
+        if !(0.5..1.0).contains(&value)
+            || !(0..MOST_BITS).contains(&bits)
+            || !(-MOST_BITS..MOST_BITS).contains(&exponent)
+        {
             return Err(format!("a unit {value} 2^{exponent}, {bits} bits"));
         }
         Ok(Place { center: [part(0)?, part(1)?, part(2)?], bits, unit: Wide { value, exponent } })
