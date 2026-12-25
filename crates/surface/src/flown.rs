@@ -21,6 +21,10 @@ use std::sync::Arc;
 /// The pool's name for the plain surface's builds, and their place in line: before every other
 const PLAIN: &str = "plain";
 const PLAIN_PRIORITY: f64 = -1e30;
+/// The least height over the surface that anything's worked out for, as a share of how far the drone sees: a tenth of the
+/// add-on's clip start (its clip end is always 100,000 times that), so a level finer than those wanted there has bars
+/// under a tenth of its least width on the screen wherever it's drawn
+const LEAST_HEIGHT: f64 = 1e-6;
 
 /// A tick asked for: the world's text, the camera (map units from the anchor's point), how far the drone sees (map
 /// units), the share of it the floor is drawn out to, how many of its cells the plain surface is to that, how the
@@ -46,6 +50,19 @@ pub struct Tick {
     pub plain: Option<Laid>,
     pub plain_place: (V3, f64),
     pub levels: Option<Drawn>,
+}
+
+/// Today as what's drawn is worked out from it, for a drone that sees so far (map units): no lower over the surface than
+/// LEAST_HEIGHT. At height 0, a drone put exactly on a flat face (a new Blender file's Add Drone, Add Plane, Tile
+/// Selected Object), the finest level wanted was some thousand levels down, a flight's start built every one of them,
+/// the bars round the camera were cut ever smaller, and the memory ran out (found by the whole repo's review, 24 December
+/// 2026).
+fn seen(mut today: Today, sees: f64) -> Today {
+    let (least, height) = (LEAST_HEIGHT * sees / today.world.rho, today.below.height);
+    if height.abs() < least {
+        today.below.height = least.copysign(height);
+    }
+    today
 }
 
 /// A map flown (see the module's notes)
@@ -110,14 +127,14 @@ impl Flown {
         look: &frames::Look,
         ask: &frames::Ask,
     ) -> Result<frames::Drawn, String> {
-        let today = self.today(text, camera)?;
+        let today = seen(self.today(text, camera)?, ask.sees);
         let Some(levels) = self.frames.as_mut() else { return Ok(frames::Drawn::default()) };
         let ground = OnSurface::new(&self.map, &self.kept, &self.wholes, &today, camera, ask.now)?;
         levels.tick(&ground, look, &mut self.motion, self.owner, ask)
     }
 
     pub fn tick(&mut self, ask: &Ask) -> Result<Tick, String> {
-        let today = self.today(ask.text, ask.camera)?;
+        let today = seen(self.today(ask.text, ask.camera)?, ask.view);
         let mut out = self.plain_tick(&today, ask)?;
         if let Some(look) = ask.look {
             let asked = floor::Ask {
