@@ -57,7 +57,7 @@ func look(name: String) -> void:
 		await get_tree().process_frame
 		if Time.get_ticks_msec() > until:
 			break
-	if main.map.get_meta("own_lines", false) != (LOOKS[name][0] or LOOKS[name][1]):
+	if main.map.get_meta("own_lines", 0) != (2 if LOOKS[name][1] else 1 if LOOKS[name][0] else 0):
 		failed.append("%s didn't come on" % name)
 	await wait(1.0 if dive > 0.0 else 3.0)
 

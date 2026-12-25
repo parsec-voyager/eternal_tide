@@ -95,7 +95,13 @@ vec3 er_way(vec3 out_own, vec4 own, vec4 at, mat4 pose, vec4 last, mat3 turn) {
 
 void vertex() {";
     let turned = "er_way($, own, at, MODEL_MATRIX, INSTANCE_CUSTOM, mat3(VIEW_MATRIX) * mat3(ball))";
-    edges::edged(&SHADER.replacen("void vertex() {", ways, 1), "VERTEX - EYE_OFFSET", "er_out", turned)
+    edges::edged(
+        &SHADER.replacen("void vertex() {", ways, 1),
+        "VERTEX - EYE_OFFSET",
+        "er_out",
+        turned,
+        "length(ball[0].xyz) / at.w",
+    )
 }
 
 /// The colors (linear) of the beams, and of the first room's side of them
@@ -260,6 +266,11 @@ fn sides(drawn: &Drawn, beams: usize) -> Vec<Sides> {
             // The edge at the side's first corners, with the side before it, and the one at its second, with the side
             // after it (the way out at the edge's other side: the same row's, across the edge)
             let row = k - second;
+            // (as wide as the whole side is there)
+            let whole = row + strip - which * strip;
+            let across: [f64; 3] = std::array::from_fn(|i| drawn.corners[whole + 1][i] - drawn.corners[whole][i]);
+            sides.wide = across.iter().map(|x| x * x).sum::<f64>().sqrt() as f32;
+            sides.narrowest = sides.wide;
             if which > 0 {
                 sides.off[0] = if which == 2 { 0.5 } else { 1.0 } * second as f32;
                 sides.past[0] = way(row - strip + 1);

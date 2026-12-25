@@ -147,11 +147,11 @@ impl ErSurfaceMap {
         frames::set_grid(chunks.max(1) as usize);
     }
 
-    /// Whether the maps of any kind loaded after draw Blender's cavity and outlines by their own materials
-    /// (edges::own(): main.gd's own_lines())
+    /// Whether the maps of any kind loaded after draw Blender's cavity (1), and its outlines too (2), by their own
+    /// materials (edges::own(): main.gd's own_lines())
     #[func]
-    fn set_own_lines(on: bool) {
-        crate::edges::set_own(on);
+    fn set_own_lines(lines: i64) {
+        crate::edges::set_own(lines > 0, lines > 1);
     }
 
     /// How many of the frames' coarsest levels are kept whole, where they're small enough (1: the coarsest alone, as

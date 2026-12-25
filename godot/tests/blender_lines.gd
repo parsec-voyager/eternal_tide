@@ -80,7 +80,7 @@ func picture(name: String, file: String) -> Image:
 	while (main.reload.again or main.reload.reading or main.reload.coming != null) and waited < REMADE:
 		waited += get_process_delta_time()
 		await get_tree().process_frame
-	if main.map.get_meta("own_lines", false) != main.own_lines(main.map_path):
+	if main.map.get_meta("own_lines", 0) != main.own_lines(main.map_path):
 		check("%s: the map's made again in %.0f s" % [file, REMADE], false)
 	# (and with it the readouts are shown again)
 	main.show_text(false)
@@ -186,7 +186,7 @@ func run() -> void:
 	main.ui.change("app", "cavity_valley", 1.0)
 	var plain := await picture("neither", "neither")
 	var cavity := await picture("cavity", "cavity")
-	var by_itself: bool = main.map.get_meta("own_lines", false)
+	var by_itself: bool = main.map.get_meta("own_lines", 0) > 0
 	var outlines := await picture("outlines", "outlines")
 	var both := await picture("both", "both")
 	var again := await picture("neither", "again")

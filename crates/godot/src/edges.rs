@@ -17,41 +17,45 @@ use std::sync::atomic::{AtomicBool, Ordering};
 /// How many sides of its face a corner knows
 pub(crate) const SIDES: usize = 4;
 
-/// How far a corner is from the sides of its face, each in how wide the face past it is (that face's visible width is
-/// then known in pixels too), and the way each of those faces looks (none: no side there)
+/// How far a corner is from the sides of its face, each in how wide the face past it is, and the way each of those
+/// faces looks (none: no side there), whether it's a hollow the two make; and how wide the narrowest of the faces past
+/// them is, and the face itself
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Sides {
     pub off: [f32; SIDES],
     pub past: [Option<Vector3>; SIDES],
+    pub hollow: [bool; SIDES],
+    pub narrowest: f32,
+    pub wide: f32,
 }
 
 /// Two faces whose normals are this near are one (the cosine of what's between them)
 const FLAT: f32 = 0.99999;
+/// How many bytes a corner's sides are
+pub(crate) const BYTES: usize = 28;
 
 impl Sides {
-    /// The bytes of a corner's sides as Godot's CUSTOM0 (four half floats) and CUSTOM1 and CUSTOM2 (four directions
-    /// folded onto the octahedron, two signed bytes each)
-    pub fn bytes(&self) -> ([u8; 8], [u8; 8]) {
-        let (mut off, mut past) = ([0; 8], [0; 8]);
+    /// The bytes of a corner's sides as Godot has them: UV2 (two floats: the narrowest's width and the face's own),
+    /// CUSTOM0 (how far off each is, four half floats, under 0 for a hollow) and CUSTOM1 to 3 (the ways, a signed byte
+    /// each number: the first three sides' in turn, the last one's in the three's fourths)
+    pub fn bytes(&self) -> [u8; BYTES] {
+        let mut bytes = [0; BYTES];
+        bytes[..4].copy_from_slice(&self.narrowest.to_le_bytes());
+        bytes[4..8].copy_from_slice(&self.wide.to_le_bytes());
         for i in 0..SIDES {
             // (no side: the same all over the face, so it's off by any number of pixels)
             let far = if self.past[i].is_some() { self.off[i] } else { 1.0 };
-            off[2 * i..2 * i + 2].copy_from_slice(&half(far).to_le_bytes());
-            let way = octahedron(self.past[i].unwrap_or(Vector3::new(0.0, 0.0, 1.0)));
-            for k in 0..2 {
-                past[2 * i + k] = (way[k] * 127.0).round().clamp(-127.0, 127.0) as i8 as u8;
+            // (0 has no sign to lose: the smallest that a half float holds in full)
+            let far = if self.hollow[i] { -far.max(6.2e-5) } else { far };
+            bytes[8 + 2 * i..10 + 2 * i].copy_from_slice(&half(far).to_le_bytes());
+            let way = self.past[i].unwrap_or(Vector3::new(0.0, 0.0, 1.0));
+            for (k, x) in [way.x, way.y, way.z].into_iter().enumerate() {
+                let at = if i < 3 { 4 * i + k } else { 4 * k + 3 };
+                bytes[16 + at] = (x * 127.0).round().clamp(-127.0, 127.0) as i8 as u8;
             }
         }
-        (off, past)
+        bytes
     }
-}
-
-/// A direction folded onto the octahedron and flattened, each coordinate -1 to 1
-fn octahedron(n: Vector3) -> [f32; 2] {
-    let l = (n.x.abs() + n.y.abs() + n.z.abs()).max(1e-30);
-    let (x, y) = (n.x / l, n.y / l);
-    let sign = |v: f32| if v >= 0.0 { 1.0 } else { -1.0 };
-    if n.z >= 0.0 { [x, y] } else { [(1.0 - y.abs()) * sign(x), (1.0 - x.abs()) * sign(y)] }
 }
 
 /// A number as a half float, one past its range the largest it has
@@ -213,6 +217,9 @@ pub(crate) fn sides(places: &[Vector3], normals: &[Vector3], indices: &[i32]) ->
             }
         }
         for (part, known) in parts {
+            // (how wide the whole face is, across the way it's narrowest)
+            let wide =
+                known.iter().map(|&l| width(face[all[0]], lines[l].at, lines[l].inward)).fold(f32::MAX, f32::min);
             let mut own: Map<usize, i32> = Map::default();
             let seen = if known.is_empty() { &mut plain } else { &mut own };
             for corner in part.iter().flat_map(|&t| triangles[t]) {
@@ -225,6 +232,9 @@ pub(crate) fn sides(places: &[Vector3], normals: &[Vector3], indices: &[i32]) ->
                         let off = if off.abs() <= 1e-5 * line.wide { 0.0 } else { off };
                         sides.off[i] = off / line.wide.max(1e-30);
                         sides.past[i] = Some(line.past);
+                        sides.hollow[i] = line.past.dot(line.inward) > 0.0;
+                        sides.narrowest = if i == 0 { line.wide } else { sides.narrowest.min(line.wide) };
+                        sides.wide = wide;
                     }
                     corners.push((corner, sides));
                     corners.len() as i32 - 1
@@ -284,10 +294,21 @@ pub(crate) fn polygon_sides(count: usize, points: &dyn Fn(usize) -> Vec<[f64; 3]
                 let (a, b) = (corners[k], corners[(k + 1) % corners.len()]);
                 let wide = far(other as usize, a, b).into_iter().fold(0.0, f64::max).max(1e-300);
                 let i = known.len();
-                for (side, off) in sides.iter_mut().zip(far(face, a, b)) {
+                // (a hollow's: the face past it looks over this one)
+                let hollow = corners
+                    .iter()
+                    .map(|&p| dot(less(p, a), way))
+                    .fold(0.0, |most: f64, x| if x.abs() > most.abs() { x } else { most })
+                    > 0.0;
+                let offs = far(face, a, b);
+                let own = offs.iter().fold(0.0, |most: f64, &x| most.max(x)) as f32;
+                for (side, off) in sides.iter_mut().zip(offs) {
                     // (its own two corners are on it, whatever the rounding)
                     side.off[i] = if off <= 1e-6 * wide { 0.0 } else { (off / wide) as f32 };
                     side.past[i] = Some(Vector3::new(way[0] as f32, way[1] as f32, way[2] as f32));
+                    side.hollow[i] = hollow;
+                    side.narrowest = if i == 0 { wide as f32 } else { side.narrowest.min(wide as f32) };
+                    side.wide = if i == 0 { own } else { side.wide.min(own) };
                 }
                 known.push((way, other));
             }
@@ -313,25 +334,30 @@ fn newell(p: &[[f64; 3]]) -> [f64; 3] {
 /// The format flags of the surface arrays that hold the sides (bytes())
 pub(crate) fn format() -> u64 {
     use godot::classes::mesh::ArrayCustomFormat;
-    ArrayFormat::CUSTOM0.ord()
+    let ways = [ArrayFormat::CUSTOM1_SHIFT, ArrayFormat::CUSTOM2_SHIFT, ArrayFormat::CUSTOM3_SHIFT]
+        .map(|shift| (ArrayCustomFormat::RGBA8_SNORM.ord() as u64) << shift.ord());
+    ArrayFormat::TEX_UV2.ord()
+        | ArrayFormat::CUSTOM0.ord()
         | ArrayFormat::CUSTOM1.ord()
         | ArrayFormat::CUSTOM2.ord()
+        | ArrayFormat::CUSTOM3.ord()
         | (ArrayCustomFormat::RGBA_HALF.ord() as u64) << ArrayFormat::CUSTOM0_SHIFT.ord()
-        | (ArrayCustomFormat::RGBA8_SNORM.ord() as u64) << ArrayFormat::CUSTOM1_SHIFT.ord()
-        | (ArrayCustomFormat::RGBA8_SNORM.ord() as u64) << ArrayFormat::CUSTOM2_SHIFT.ord()
+        | ways.into_iter().fold(0, |all, way| all | way)
 }
 
 /// The corners' sides put into a surface's arrays (add_surface_from_arrays()'s, with format()'s flags)
 pub(crate) fn put(arrays: &mut VarArray, sides: &[Sides]) {
-    let (mut off, mut first, mut second) = (Vec::new(), Vec::new(), Vec::new());
-    for corner in sides {
-        let (far, past) = corner.bytes();
-        off.extend(far);
-        first.extend(&past[..4]);
-        second.extend(&past[4..]);
-    }
-    for (slot, bytes) in [(ArrayType::CUSTOM0, off), (ArrayType::CUSTOM1, first), (ArrayType::CUSTOM2, second)] {
-        arrays.set(slot.ord() as usize, &PackedByteArray::from(bytes.as_slice()).to_variant());
+    let widths: Vec<Vector2> = sides.iter().map(|corner| Vector2::new(corner.narrowest, corner.wide)).collect();
+    arrays.set(ArrayType::TEX_UV2.ord() as usize, &PackedVector2Array::from(widths.as_slice()).to_variant());
+    let bytes: Vec<[u8; BYTES]> = sides.iter().map(Sides::bytes).collect();
+    for (slot, part) in [
+        (ArrayType::CUSTOM0, 8..16),
+        (ArrayType::CUSTOM1, 16..20),
+        (ArrayType::CUSTOM2, 20..24),
+        (ArrayType::CUSTOM3, 24..28),
+    ] {
+        let all: Vec<u8> = bytes.iter().flat_map(|corner| corner[part.clone()].iter().copied()).collect();
+        arrays.set(slot.ord() as usize, &PackedByteArray::from(all.as_slice()).to_variant());
     }
 }
 
@@ -425,6 +451,7 @@ fn flattened(places: &[Vector3], indices: &[i32]) -> (Vec<Vector3>, Vec<Vector3>
 }
 
 static OWN: AtomicBool = AtomicBool::new(false);
+static OUTLINES: AtomicBool = AtomicBool::new(false);
 
 /// Whether the solid things of a map loaded now draw the lines themselves: they're switched on, and the renderer has no
 /// picture of the normals to draw them from (main.gd's own_lines()). A map keeps what it was loaded with.
@@ -432,53 +459,52 @@ pub(crate) fn own() -> bool {
     OWN.load(Ordering::Relaxed)
 }
 
-pub(crate) fn set_own(on: bool) {
+/// outlines: whether they draw the outlines too (edged())
+pub(crate) fn set_own(on: bool, outlines: bool) {
     OWN.store(on, Ordering::Relaxed);
+    OUTLINES.store(outlines, Ordering::Relaxed);
 }
 
 /// A solid thing's material's code with the lines drawn by itself, over the light its ALBEDO has at the end of its
 /// fragment(). At the end of its vertex(), as the eye has them: `at`, the corner's place; `own`, the way its face looks
-/// (any length); `turned`, any such way of the mesh's own, $ in it.
-pub(crate) fn edged(code: &str, at: &str, own: &str, turned: &str) -> String {
+/// (any length); `turned`, any such way of the mesh's own, $ in it, as long as `own` for one of the same length; `long`,
+/// how long a length of 1 across a side of the mesh's own is there.
+pub(crate) fn edged(code: &str, at: &str, own: &str, turned: &str, long: &str) -> String {
     let code = if code.contains("void vertex() {") {
         code.to_string()
     } else {
         code.replacen("void fragment() {", "void vertex() {\n}\n\nvoid fragment() {", 1)
     };
-    let code = code.replacen(
-        "void vertex() {",
-        "#include \"res://edges.gdshaderinc\"
-varying vec4 er_off;
-varying vec4 er_beside;
-varying flat vec4 er_turn_x;
-varying flat vec4 er_turn_y;
-void vertex() {",
-        1,
-    );
+    let outlines = if OUTLINES.load(Ordering::Relaxed) { "#define ER_EDGE_OUTLINES\n" } else { "" };
+    let lines = "#include \"res://edges.gdshaderinc\"\nvarying vec4 er_off;\nvarying vec4 er_lit;\nvoid vertex() {";
+    let code = code.replacen("void vertex() {", &format!("{outlines}{lines}"), 1);
+    let sides: String = (["CUSTOM1.xyz", "CUSTOM2.xyz", "CUSTOM3.xyz", "vec3(CUSTOM1.w, CUSTOM2.w, CUSTOM3.w)"].iter())
+        .zip(["x", "y", "z", "w"])
+        .map(|(way, i)| {
+            let way = turned.replace('$', way);
+            format!(
+                "    er_lit.{i} = er_edge_lit(er_edge_one * ({way}), er_edge_own, er_edge_at, er_edge_wide.x, \
+                 er_edge_shown, (CUSTOM0.{i} < 0.0) != er_edge_inside);\n"
+            )
+        })
+        .collect();
     let at_corner = format!(
-        "    er_off = CUSTOM0;
+        "    er_off = abs(CUSTOM0);
     vec3 er_edge_at = {at};
-    vec3 er_edge_own = normalize({own});
+    vec3 er_edge_own = {own};
+    float er_edge_one = inversesqrt(dot(er_edge_own, er_edge_own));
+    er_edge_own *= er_edge_one;
     float er_edge_seen = dot(er_edge_own, er_edge_at);
     // (seen from inside, a solid's edges are hollows)
-    float er_edge_out = er_edge_seen > 0.0 ? -1.0 : 1.0;
-    vec4 er_edge_ways[2] = {{ CUSTOM1, CUSTOM2 }};
-    for (int i = 0; i < 4; i++) {{
-        vec3 er_edge_way = er_unfolded(i % 2 == 0 ? er_edge_ways[i / 2].xy : er_edge_ways[i / 2].zw);
-        er_edge_way = normalize({});
-        er_beside[i] = clamp(dot(er_edge_way, er_edge_at) / er_edge_seen, -64.0, 64.0);
-        er_turn_x[i] = er_edge_out * (er_edge_way.x - er_edge_own.x);
-        er_turn_y[i] = er_edge_out * (er_edge_way.y - er_edge_own.y);
-    }}
-}}",
-        turned.replace("$", "er_edge_way"),
+    bool er_edge_inside = er_edge_seen > 0.0;
+    // (how wide the faces are, in the lines' reaches, for each of how squarely they face the eye)
+    vec2 er_edge_wide = UV2 * ({long} * 0.5 * PROJECTION_MATRIX[0][0] * VIEWPORT_SIZE.x
+        / (er_edge_lines.w * dot(er_edge_at, er_edge_at) * (er_edge_inside ? 1.0 : -1.0)));
+    float er_edge_shown = er_edge_narrow(er_edge_seen * er_edge_wide.y);
+{sides}}}"
     );
     let code = end_with(&code, "void vertex() {", &at_corner);
-    end_with(
-        &code,
-        "void fragment() {",
-        "    ALBEDO *= er_edge_light(er_off, er_beside, er_turn_x, er_turn_y, 0.0);\n}",
-    )
+    end_with(&code, "void fragment() {", "    ALBEDO *= er_edge_light(er_off, er_lit, 0.0);\n}")
 }
 
 /// The code with a function's last line, a closing brace of its own, given as more
@@ -568,6 +594,13 @@ mod tests {
         assert_eq!((corners.len(), over.len()), (24, indices.len()));
         assert!(corners.iter().all(|(_, s)| known(s) == 4));
         held(&faces, &corners, &over, (&places, &normals));
+        // No hollows, till it's turned inside out
+        assert!(corners.iter().all(|(_, s)| s.hollow == [false; SIDES]));
+        let inside: Vec<Vec<Vector3>> = faces.iter().map(|f| f.iter().rev().copied().collect()).collect();
+        let (places, normals, indices) = mesh(&inside);
+        assert!(sides(&places, &normals, &indices).0.iter().all(|(_, s)| s.hollow == [true; SIDES]));
+        let points = |f: usize| inside[f].iter().map(|p| [p.x as f64, p.y as f64, p.z as f64]).collect();
+        assert!(polygon_sides(6, &points).iter().flatten().all(|s| s.hollow == [true; SIDES]));
     }
 
     #[test]
@@ -605,9 +638,13 @@ mod tests {
         let (places, normals, indices) = mesh(&faces);
         let (corners, over) = sides(&places, &normals, &indices);
         assert!(corners.iter().all(|(_, s)| known(s) == 1));
-        // The first square's far corners are two off the fold, and the wall is three high
+        // The first square's far corners are two off the fold, as far as the floor goes, and the wall is three high
         let first = over.iter().map(|&i| corners[i as usize]).find(|(c, _)| places[*c] == at(0.0, 0.0, 0.0));
-        assert!((first.unwrap().1.off[0] - 2.0 / 3.0).abs() < 1e-6);
+        let first = first.unwrap().1;
+        assert!((first.off[0] - 2.0 / 3.0).abs() < 1e-6);
+        assert_eq!((first.narrowest, first.wide), (3.0, 2.0));
+        // (the wall looks back over the floor: a hollow, its bytes' number under 0)
+        assert_eq!((first.hollow[0], first.bytes()[8..10].to_vec()), (true, half(-2.0 / 3.0).to_le_bytes().to_vec()));
     }
 
     #[test]
@@ -650,7 +687,7 @@ mod tests {
     }
 
     #[test]
-    fn halves_and_folded_directions_come_back() {
+    fn halves_come_back() {
         for x in [0.0f32, 1.0, 0.5, 0.333, 12.25, 700.0, 65504.0, 1e-3, 3e-6] {
             let bits = half(x);
             let (power, share) = ((bits >> 10 & 31) as i32, (bits & 1023) as f32 / 1024.0);
@@ -658,14 +695,5 @@ mod tests {
             assert!((back - x).abs() <= 6e-8 + x * 5e-4, "{back} for {x}");
         }
         assert_eq!(half(1e9), 0x7bff);
-        for n in [[1.0f32, 0.0, 0.0], [0.0, 0.6, -0.8], [-0.48, -0.6, -0.64], [0.36, -0.48, 0.8], [0.0, 0.0, -1.0]] {
-            // (as edges.gdshaderinc's er_unfolded() has it)
-            let [x, y] = octahedron(Vector3::from_array(n));
-            let z = 1.0 - x.abs() - y.abs();
-            let under = (-z).max(0.0);
-            let [x, y] = [x, y].map(|v| if v >= 0.0 { v - under } else { v + under });
-            let size = (x * x + y * y + z * z).sqrt();
-            assert!((0..3).all(|k| ([x, y, z][k] / size - n[k]).abs() < 1e-6), "{n:?}");
-        }
     }
 }

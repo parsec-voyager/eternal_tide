@@ -1626,9 +1626,14 @@ On the screen both lines are built (the panel's View tab, Lines; Cavity on, Outl
 2026). In the headset the pieces' own materials draw them (`edges.rs`), on the 3D frames, the rooms and the scene maps,
 both off.
 
-- Left in the headset: its cost timed there (`tests/xr_lines.gd`, 8 minutes). The user's pick, 25 December 2026, is the
-  cavity alone, on by default if 72 frames a second hold with it: then `cavity`'s `headset_default` in
-  `godot/ui_layout.json` is true. If they don't, the first thing to try is no lines on pieces some 12 pixels wide.
+- Left in the headset: its cost timed there once more (`tests/xr_lines.gd`, 8 minutes). The user's pick, 25 December
+  2026, is the cavity alone, on by default if 72 frames a second hold with it and Automatic Resolution draws the picture
+  at most 5% smaller each way for it: then `cavity`'s `headset_default` in `godot/ui_layout.json` is true. Timed that
+  day as first built, 72 frames a second held on all three maps, but the picture was 9% smaller on
+  `plane_penrose_frames` and 6% on `ico_triangles`. The lines are worked out at the pieces' corners since, not at each
+  pixel (24 steps a pixel more than without lines, 145 before): by a reckoning from those times about 3% and nothing.
+  If it's still too much, no lines on pieces under 6 pixels wide would save about 1% more on the first (a third of the
+  corners aren't on them), and it changes the look a little: the user's call.
 - Not built there: lines on the trees and the solid fractals, an outline's outer half (it's on what's behind the piece)
   and outlines where one piece goes through another.
 - Not built, not asked for: the floor's bars have no outlines where one level lies over another, as Blender's have: the

@@ -27,15 +27,14 @@ type Corner = (Vector3, Vector3, Color, Sides);
 #[derive(Default)]
 struct Shared {
     solid: Solid,
-    seen: HashMap<([u32; 10], [u8; 8], [u8; 8]), i32>,
+    seen: HashMap<([u32; 10], [u8; edges::BYTES]), i32>,
 }
 
 impl Shared {
     fn corner(&mut self, (place, normal, color, sides): Corner) -> i32 {
         let parts = [place.x, place.y, place.z, normal.x, normal.y, normal.z, color.r, color.g, color.b, color.a];
-        let (off, past) = sides.bytes();
         // (+ 0.0: -0 and 0 the same)
-        *self.seen.entry((parts.map(|x| (x + 0.0).to_bits()), off, past)).or_insert_with(|| {
+        *self.seen.entry((parts.map(|x| (x + 0.0).to_bits()), sides.bytes())).or_insert_with(|| {
             self.solid.corners.push(place);
             self.solid.normals.push(normal);
             self.solid.colors.push(color);
@@ -72,7 +71,7 @@ fn crossing(a: &Corner, b: &Corner, at: f32) -> Corner {
 
 /// A face's sides as a point of it has them, the share t of the way from one of its corners to another
 fn between(a: &Sides, b: &Sides, t: f32) -> Sides {
-    Sides { off: std::array::from_fn(|i| a.off[i] + (b.off[i] - a.off[i]) * t), past: a.past }
+    Sides { off: std::array::from_fn(|i| a.off[i] + (b.off[i] - a.off[i]) * t), ..*a }
 }
 
 /// A solid's faces as polygons: two triangles in a row that are a flat, convex quad's halves as the quad (a side of a
@@ -308,6 +307,7 @@ pub(super) fn edged(code: &str) -> String {
         "(MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz - EYE_OFFSET",
         "MODELVIEW_NORMAL_MATRIX * NORMAL",
         turned,
+        "length(MODELVIEW_MATRIX[1].xyz)",
     )
 }
 

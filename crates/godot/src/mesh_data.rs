@@ -13,7 +13,7 @@
 //! with a normal, a default one if it's given none); the attribute buffer each corner's color (four bytes); the
 //! indices 16-bit up to 65,536 corners. check() holds it against Godot's own conversion.
 
-use crate::edges::Sides;
+use crate::edges::{self, Sides};
 use godot::classes::mesh::{ArrayFormat, PrimitiveType};
 use godot::classes::{ArrayMesh, Engine, Os, RenderingServer};
 use godot::prelude::*;
@@ -26,7 +26,7 @@ pub const CHUNK: usize = 65536;
 /// What every surface here holds: positions, normals (and so tangents), colors and indices, in the current layout, and
 /// with `sided` each corner's face's sides (edges.rs)
 fn format(sided: bool) -> u64 {
-    let sides = if sided { crate::edges::format() } else { 0 };
+    let sides = if sided { edges::format() } else { 0 };
     sides
         | (ArrayFormat::VERTEX | ArrayFormat::NORMAL | ArrayFormat::TANGENT | ArrayFormat::COLOR | ArrayFormat::INDEX)
             .ord()
@@ -40,7 +40,7 @@ pub struct MeshBuilder {
     normals: Vec<[u16; 4]>,
     colors: Vec<[u8; 4]>,
     /// Each corner's face's sides' bytes (edges.rs), where the mesh's material draws the lines at them (sided())
-    sides: Option<Vec<[u8; 16]>>,
+    sides: Option<Vec<[u8; edges::BYTES]>>,
     indices: Vec<u16>,
     starts: Vec<(usize, usize)>,
     /// The most corners a surface is given
@@ -179,11 +179,8 @@ impl MeshBuilder {
     ) {
         self.polygon(corners, normal, color);
         if let Some(all) = &mut self.sides {
-            all.extend(sides.iter().map(|side| {
-                let (off, past) = side.bytes();
-                std::array::from_fn(|i| if i < 8 { off[i] } else { past[i - 8] })
-            }));
-            all.resize(self.positions.len(), [0; 16]);
+            all.extend(sides.iter().map(Sides::bytes));
+            all.resize(self.positions.len(), [0; edges::BYTES]);
         }
     }
 
@@ -380,7 +377,7 @@ fn surface(
     positions: &[[f32; 3]],
     normals: &[[u16; 4]],
     colors: &[[u8; 4]],
-    sides: Option<&[[u8; 16]]>,
+    sides: Option<&[[u8; edges::BYTES]]>,
     indices: &[u16],
 ) -> Surface {
     let mut vertex = Vec::with_capacity(20 * positions.len());
