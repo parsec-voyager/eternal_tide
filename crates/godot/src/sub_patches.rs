@@ -612,11 +612,9 @@ impl SubPatches {
         SubPatches { shader_code, ..Default::default() }
     }
 
-    /// Its shaders made and compiled as the map loads (crate::warmed()), not in the tick its first level is drawn
-    pub fn warm(&mut self) {
-        for clipped in [false, true] {
-            crate::warmed(&self.shader(clipped));
-        }
+    /// Its shaders, for the map to draw once with its first picture (first_draws.rs)
+    pub fn shaders(&mut self) -> [Gd<Shader>; 2] {
+        [false, true].map(|clipped| self.shader(clipped))
     }
 
     /// Level d's unit where the drone is (map units a level unit: `pinch`) in a world of `levels` levels and that rho:
