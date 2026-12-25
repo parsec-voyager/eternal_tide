@@ -363,6 +363,11 @@ func wait(seconds: float) -> void:
 	await get_tree().create_timer(seconds).timeout
 
 
+## The name a map's file gives it
+func name_in(text: String) -> String:
+	return JSON.parse_string(text)["name"]
+
+
 ## The file written over, and the reload waited for and judged (same: the surface is the one it was; setting: one of the
 ## panel's changed as soon as the map's new node is there, [group, id, value])
 func change(step: String, text: String, name: String, same: bool, setting := []) -> void:
@@ -471,10 +476,9 @@ func run() -> void:
 			fastest, "never read by the HUD" if first.is_empty() else "%d loops" % last["read"].get("jumps", 0)])
 		get_tree().quit(1)
 		return
-	# Another color and name
-	var find := RegEx.create_from_string("\"name\": \"[^\"]*\"")
-	var name := find.search(text).get_string().trim_prefix("\"name\": \"").trim_suffix("\"")
-	var edited := find.sub(text, "\"name\": \"edited\"")
+	# Another color and name (the map's own: its pattern's rule has one too, the first in a file the core has written)
+	var name := name_in(text)
+	var edited := text.replace("\"name\": \"%s\"" % name, "\"name\": \"edited\"")
 	edited = RegEx.create_from_string("\"floor\": \\[[^\\]]*\\]").sub(edited, "\"floor\": [0.6, 0.05, 0.3, 1.0]")
 	await change("EDITED", edited, "edited", true)
 	await wait(BETWEEN)
@@ -506,7 +510,7 @@ func run() -> void:
 	if with != "":
 		await wait(BETWEEN)
 		var other := FileAccess.get_file_as_string(with)
-		await change("WITH", other, find.search(other).get_string().trim_prefix("\"name\": \"").trim_suffix("\""), false)
+		await change("WITH", other, name_in(other), false)
 	if main.camera.dive > 0.0 and not main.camera.drone and not "--starts-over" in Args.user():
 		await climb()
 	await wait(1.0)

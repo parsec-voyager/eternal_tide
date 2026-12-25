@@ -1,7 +1,7 @@
 #!/bin/zsh
-# regress.sh <out folder> <mac|quest|public> [name ...]: the verdict tests (tools/regress_tests.txt) run again, for what a
-# change broke away from the maps and tests the batteries fly. 68 of the 94 test scripts print PASS or FAIL, and the
-# batteries ran 4 of them: a spectator following a pilot onto ico_triangles drew errors every frame for a day with
+# regress.sh <out folder> <mac|quest|public|standin> [name ...]: the verdict tests (tools/regress_tests.txt) run again,
+# for what a change broke away from the maps and tests the batteries fly. 68 of the 94 test scripts print PASS or FAIL,
+# and the batteries ran 4 of them: a spectator following a pilot onto ico_triangles drew errors every frame for a day with
 # every battery passing (14 December 2026). Per test, its own profile (removed after) and folder; its verdict:
 #   PASS       a PASS printed and no FAIL
 #   FAIL       a FAIL printed (its first FAIL line given)
@@ -20,6 +20,9 @@
 # times as long there, those marked @pc=headless aren't drawn at all, nor those marked @pc=beside, which are flown LANES
 # at once. SLOW=1: those marked @pc=slow in the others' place, two at once, 25 minutes of their own. PART=2/3: the second
 # of three machines that share a run's tests, each with a third of those flown alone and of those flown beside others.
+# standin: the headset's tests marked @standin, on Linux, in a headset made up for them, two at once, drawn by the
+# processor (stand_in_headset.sh, whose head says what to install), on the maps `public` flies. What the headset's own
+# code does shows there: the panel, the menu, the hands, the throttle, the two eyes' clips. Never how fast.
 # On a Mac the tests marked @beside in the list are flown several at once (LANES, 3; 1: one after another, as the
 # headset's are, and `public`'s: on GitHub's Mac, with 3 cores, three at once saved 3 minutes of 25), after the others,
 # flown alone: those that go by the clock, or use the link's ports. One that doesn't pass beside others is flown again
@@ -28,12 +31,14 @@
 #   tools/regress.sh /tmp/er_regress1 mac
 #   tools/regress.sh /tmp/er_regress1 mac ui_keys spectator_switch
 #   tools/regress.sh /tmp/er_regress1 public
+#   tools/regress.sh /tmp/er_regress1 standin
 here=${0:A:h}
 out=${1:?the folder for its output}
-where=${2:?mac, quest or public}
+where=${2:?mac, quest, public or standin}
 shift 2
 public=
 [[ $where == public ]] && { public=1; where=mac }
+[[ $where == standin ]] && public=1
 typeset -A stand_in=(torus_strapwork torus_cells darb_torus_frames torus_penrose darb_torus_smooth_frames torus_penrose
   knot_smooth knobs monkey_smooth knobs monkey_triangles_smooth knobs_triangles)
 mkdir -p $out
@@ -81,17 +86,24 @@ make_map() {
   esac
   python3 $here/${${1%.json}##*.}_map.py ${here:h}/vectors/maps/plane_2x2_strapwork.json ${like%%_*} $to $start
 }
+other=()
 if [[ -n $public ]]; then
-  # (none that's there is written over. r6c_configs' meshes aren't in the repo)
+  # (none that's there is written over, but one that isn't the repo's of today is named: a verdict may be its own.
+  # r6c_configs' meshes aren't in the repo)
   maps=${here:h}/godot/maps
   mkdir -p $maps
-  for map in ${here:h}/vectors/maps/*.json; do [[ $map == *r6c_configs* || -f $maps/${map:t} ]] || cp $map $maps/; done
+  for map in ${here:h}/vectors/maps/*.json; do
+    [[ $map == *r6c_configs* ]] && continue
+    if [[ ! -f $maps/${map:t} ]]; then cp $map $maps/
+    elif ! cmp -s $map $maps/${map:t}; then other+=(${map:t}); fi
+  done
   for map in "sphere_cube cube stars" "sphere_ico ico stars" "sphere_ico_sierpinski ico"; do
     map=(${=map})
     [[ -f $maps/$map[1].sphere.json ]] || python3 $here/sphere_map.py $maps/plane_2x2_strapwork.json $maps/$map[1].sphere.json $map[2,-1]
   done
 fi
 say "regress run: $(date '+%Y-%m-%d %H:%M'), ${public:+public, }$where, ${PART:+part $PART, }$(git -C ${here:h} log --oneline -1 | cut -c1-60)"
+(( $#other )) && say "regress: flown as they are in godot/maps, not as in vectors/maps: $other"
 # The tests this run takes, chosen first: their count is the progress bar's (tools/progress.sh)
 chosen=()
 left_out=()
@@ -111,10 +123,11 @@ while IFS='|' read -r -u 3 name host seconds args; do
   fi
   # (a radio's or Syphon's: only by name)
   [[ $host == radio || $host == syphon ]] && (( $# )) && (( ${argv[(Ie)$name]} )) && host=$where
+  [[ $where == standin && $args == *@standin* ]] && host=standin
   [[ $host != $where ]] && continue
   (( $# )) && (( ! ${argv[(Ie)$name]} )) && continue
   [[ -n $public && $args == *@public=no* ]] && (( ! $# )) && { left_out+=($name); continue }
-  if [[ -n $public && -n $pc ]] && (( ! $# )); then
+  if [[ $where == mac && -n $public && -n $pc ]] && (( ! $# )); then
     [[ $args != *@pc* ]] && { not_drawn+=($name); continue }
     [[ $args == *@pc=slow* ]] && { [[ -n $SLOW ]] || { slow+=($name); continue } } || { [[ -n $SLOW ]] && continue }
   fi
@@ -122,7 +135,9 @@ while IFS='|' read -r -u 3 name host seconds args; do
 done 3< $here/regress_tests.txt
 lanes=${LANES:-$([[ $where == quest || -n $public ]] && print 1 || print 3)}
 beside=() drawn=()
-if (( lanes > 1 )) && [[ -n $pc ]]; then
+if [[ $where == standin ]]; then
+  lanes=2 beside=($chosen)
+elif (( lanes > 1 )) && [[ -n $pc ]]; then
   beside=(${(M)chosen:#*@pc=beside*})
   drawn=(${(M)chosen:#*@pc=slow*})
 elif (( lanes > 1 )); then
@@ -157,6 +172,8 @@ fly() {
     [[ $word == @beside ]] && continue
     [[ $word == @pc=(headless|beside) && -n $pc ]] && godot_args+=(--headless --max-fps 72)
     [[ $word == @pc* ]] && continue
+    [[ $word == @standin=* && $where == standin ]] && flight_args+=(${word#@standin=})
+    [[ $word == @standin* ]] && continue
     [[ $word == @test=* ]] && { test=${word#@test=}; continue }
     [[ $word == @after=* ]] && { after=${word#@after=}; continue }
     [[ $word == @res=* ]] && { godot_args+=(--resolution ${word#@res=}); continue }
@@ -190,7 +207,7 @@ fly() {
   # (the map flown when none is named, torus_strapwork, isn't there: the first by name would be, the Earth)
   [[ -n $public && -z $script && -z ${flight_args[(r)--map=*]} ]] && flight_args+=(--map=res://maps/plane_penrose_frames.json)
   # (a window of one size on every PC, Godot's own: filling the screen, it'd be as big as each happens to have)
-  [[ -n $pc ]] && flight_args+=(--window)
+  [[ $where == mac && -n $pc ]] && flight_args+=(--window)
   profile=test_profile_regress_$name
   s=$SECONDS
   if [[ $where == mac && -n $script ]]; then
@@ -208,6 +225,15 @@ fly() {
     log=$dir/log.txt
     rm -rf "$user_dir/$profile.json" "$user_dir/${profile}_thumbnails"
     errors_pattern='^(ERROR|SCRIPT ERROR|USER ERROR)'
+  elif [[ $where == standin ]]; then
+    HANDS=${${(M)flight_args:#--vr}:+1} $here/stand_in_headset.sh $dir $seconds -- $flight_args --test=res://tests/$test.gd > $dir.run 2>&1 &
+    print $! > $out/$name.pid
+    wait $!
+    rm -f $out/$name.pid
+    # (up to its verdict: it's stopped after that, not closed. The one error is Godot's own, each start's)
+    sed -E '/^(XR|YOYO|PC)[A-Z ]* (PASS|FAIL)/q' $dir/log.txt | grep -v 'Condition "image_acquired" is true' > $dir/to_verdict.txt
+    log=$dir/to_verdict.txt
+    errors_pattern='^(ERROR:|SCRIPT ERROR|USER ERROR)'
   else
     $here/quest_test.sh $dir $seconds $flight_args --test=res://tests/$test.gd --profile=user://$profile.json > $dir.run 2>&1
     log=$dir/all.txt
@@ -217,7 +243,7 @@ fly() {
   took=$(( SECONDS - s ))
   # (the app's own lines: in the headset's log every process's are there, one's "WaitFor... FAIL" decided xr_earth's)
   own=$dir/own.txt
-  if [[ $where == mac ]]; then cp $log $own 2>/dev/null; else grep -E 'godot *: ' $log 2>/dev/null | sed -E 's/^.*godot *: //' > $own; fi
+  if [[ $where != quest ]]; then cp $log $own 2>/dev/null; else grep -E 'godot *: ' $log 2>/dev/null | sed -E 's/^.*godot *: //' > $own; fi
   raw=$log; log=$own
   # (a test whose verdict is read off its pictures on the Mac: the tool's lines join the test's own)
   [[ -n $after ]] && { python3 $here/$after --verdict $dir/*.full.png(N) >> $own 2>&1 || print "AFTER FAIL: $after ended with an error" >> $own }

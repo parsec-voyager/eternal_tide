@@ -27,7 +27,7 @@ func _ready() -> void:
 	main = get_parent()
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	process_priority = -3000
-	get_tree().create_timer(100.0).timeout.connect(func() -> void: ended("stuck"))
+	get_tree().create_timer(200.0).timeout.connect(func() -> void: ended("stuck"))
 	run.call_deferred()
 
 
