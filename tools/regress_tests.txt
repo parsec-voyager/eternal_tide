@@ -174,6 +174,7 @@ ui_fits               | mac   | 120 | @beside @pc --map=res://maps/torus_strapwo
 ui_keys               | mac   | 90  | @pc @beside
 thumbnail             | mac   | 120 | @beside @pc --map=res://maps/darb_torus_smooth_frames.json --window --build-slow=4
 paused_load           | mac   | 120 | @beside @pc=beside --map=res://maps/torus_strapwork.json --window @public=--maps=plane_2x2_strapwork,plane_penrose_frames,sphere_cube_sierpinski.sphere,sierpinski.fractal
+view_reach            | mac   | 120 | --map=res://maps/plane_penrose_frames.json --pieces-most=11.8 --reach-most=9.8 --pieces-ahead=30 --window
 paused_view           | mac   | 120 | @pc --map=res://maps/monkey_smooth.json --autopilot=60 --dive=0.15 --window
 ui_maps               | mac   | 180 | @pc=beside @beside
 ui_number_pad         | mac   | 90  | @beside @pc @res=1280x720 --window --map=res://maps/torus_strapwork.json --number-pad

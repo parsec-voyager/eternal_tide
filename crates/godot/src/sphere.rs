@@ -760,6 +760,7 @@ impl ErSphere {
             reach_most: self.frames_host.reach_most,
             reach: false,
             most: self.frames_host.pieces_most,
+            ahead_most: 0.0,
             lod: self.frames_host.lod,
             whole: 1,
         };
