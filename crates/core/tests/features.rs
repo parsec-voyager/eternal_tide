@@ -1,8 +1,8 @@
 //! The drone's flight features ([`eternal_return_core::features`]), each on its own, by hand.
 
 use eternal_return_core::features::{
-    Controls, Features, OrbitAxes, Pose, READ_STEPS, STEP, Settings, SplitAxes, Surroundings, Target, Wrap,
-    control_position, convert_control,
+    Controls, Features, LEAST_START, ON_SURFACE, OrbitAxes, Pose, READ_STEPS, STEP, Settings, SplitAxes, Surroundings,
+    Target, Wrap, control_position, convert_control,
 };
 use eternal_return_core::{Commands, DroneParams, DroneState};
 
@@ -364,6 +364,90 @@ fn max_distance_from_the_start_holds_the_drone_at_its_starting_size() {
     f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut sel(20.0, 3));
     f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut sel(-60.0, 3));
     assert!(near(p.scale, 16.0), "the start's distance, carried: {}", p.scale);
+}
+
+/// The drone at the world's origin, still, what it measures to brought to each distance in turn: its size at each
+fn sizes_at(f: &mut Features, s: &Settings, distances: &[f64]) -> Vec<f64> {
+    let mut p = Pose { position: [0.0; 3], ..pose() };
+    let mut d = DroneState::default();
+    distances
+        .iter()
+        .map(|&x| {
+            f.frame(&mut p, &mut d, &controls(), s, STEP, &mut sel(x, 1));
+            p.scale
+        })
+        .collect()
+}
+
+#[test]
+fn a_drone_taking_off_from_a_surface_keeps_its_size_till_least_start() {
+    // From exactly on what auto scale measures to, or a hair off it: its size kept out to LEAST_START, then in step as
+    // from there. (From the first distance over 0, or the hair, the drone was millions of times its size a few steps
+    // later: 25 December 2026.) Nearer than ON_SURFACE it's on it, and how near doesn't count
+    let s = Settings { auto_scale: true, ..settings() };
+    for start in [0.0, 1e-12, 1e-3] {
+        let flown = [start, 3e-8, 2e-3, 0.05, LEAST_START, 1.0, 5.0, 0.5, 0.05];
+        let sizes = sizes_at(&mut Features::new(0.1, 1e4), &s, &flown);
+        let expected = [1.0, 1.0, 1.0, 1.0, 1.0, 10.0, 50.0, 5.0, 0.5];
+        let expected = if start > ON_SURFACE { [&[1.0, 0.1], &expected[2..]].concat() } else { expected.to_vec() };
+        assert!(sizes.iter().zip(&expected).all(|(&a, &b)| near(a, b)), "from {start}: {sizes:?}");
+        // (exactly on it, the first distance over it is where it starts: past LEAST_START at once, from there)
+        let jumped = sizes_at(&mut Features::new(0.1, 1e4), &s, &[start, 1.0, 5.0]);
+        let first = if start > 0.0 { 10.0 } else { 1.0 };
+        assert!(near(jumped[1], first) && near(jumped[2], 5.0 * first), "from {start}: {jumped:?}");
+    }
+    // Toward it before it has been that far off, it's in step, and back out to the furthest it had been its size again
+    let sizes = sizes_at(&mut Features::new(0.1, 1e4), &s, &[0.0, 0.04, 0.01, 0.02, 0.04, 0.08, 0.02, 0.4]);
+    let expected = [1.0, 1.0, 0.25, 0.5, 1.0, 1.0, 0.25, 4.0];
+    assert!(sizes.iter().zip(&expected).all(|(&a, &b)| near(a, b)), "{sizes:?}");
+    // Down onto it and up again before it has been that far off, the size it had there
+    let sizes = sizes_at(&mut Features::new(0.1, 1e4), &s, &[1e-3, 3e-8, 2e-8, 5e-4, 1e-3]);
+    let expected = [1.0, 0.1, 0.1, 0.5, 1.0];
+    assert!(sizes.iter().zip(&expected).all(|(&a, &b)| near(a, b)), "{sizes:?}");
+    // Flown along a floor from exactly on it, how far off it is only the rounding of its nearest point: its size kept.
+    // (It shrank to the least the scale's limits let it, the floor's nearest point a thousandth as far off as before)
+    let sizes = sizes_at(&mut Features::new(0.1, 1e4), &s, &[0.0, 5e-8, 3e-11, 2e-6, 0.0, 1e-13, 4e-7]);
+    assert!(sizes.iter().all(|&a| near(a, 1.0)), "{sizes:?}");
+    // (and its speed: the point a rounding ahead of it, each step was held short of that)
+    let s_ahead = Settings { auto_scale: true, auto_scale_mesh: true, ..vacuum() };
+    let mut floor = |p: [f64; 3]| Some(Target { nearest: Some([p[0] + 1e-7, p[1], 0.0]), ..target(0.0, 1) });
+    let (mut f, mut p) = (Features::new(0.1, 1e4), Pose { position: [0.0; 3], ..pose() });
+    let mut d = DroneState { velocity: [10.0, 0.0, 0.0], ..DroneState::default() };
+    for _ in 0..100 {
+        f.frame(&mut p, &mut d, &controls(), &s_ahead, STEP, &mut floor);
+    }
+    assert!(near(p.position[0], 10.0) && near(p.scale, 1.0), "{p:?}");
+    // Started that far off or further, nothing's held
+    let sizes = sizes_at(&mut Features::new(0.1, 1e4), &s, &[LEAST_START, 0.2, 0.05, 1e-6]);
+    assert!(near(sizes[1], 2.0) && near(sizes[2], 0.5) && near(sizes[3], 1e-5), "{sizes:?}");
+}
+
+#[test]
+fn max_distance_from_the_start_holds_a_drone_that_starts_on_a_surface() {
+    // From the Start, the drone exactly on what it measures to at the start, or a hair off it: it grows no bigger than
+    // it started however far it flies, and flown back in it shrinks as if it had started LEAST_START off. (The cap was
+    // never taken from exactly on it, so nothing held the drone; a hair off it, it was the hair, and the drone kept its
+    // size right down to the surface.)
+    let s = Settings { auto_scale: true, auto_scale_max_at_start: true, ..settings() };
+    for start in [0.0, 1e-9] {
+        let mut f = Features::new(0.1, 1e4);
+        let sizes = sizes_at(&mut f, &s, &[start, 3e-8, 0.07, 1.0, 300.0, 1.0, 0.05, 0.001, 0.05, 300.0]);
+        let expected = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.5, 0.01, 0.5, 1.0];
+        assert!(sizes.iter().zip(&expected).all(|(&a, &b)| near(a, b)), "from {start}: {sizes:?}");
+    }
+    // Auto scale's Mesh switched on, from exactly on the object's surface with its origin 5 away, or from a hair off its
+    // origin with its surface 5 away: measured to the surface from then on, the cap with it
+    for (origin, surface) in [(5.0, 0.0), (1e-9, 5.0)] {
+        let (mut f, mut d) = (Features::new(0.1, 1e4), DroneState::default());
+        let mut p = Pose { position: [0.0; 3], ..pose() };
+        for (mesh, away) in [(false, 0.0), (true, 0.0), (true, 1e-8), (true, 3.0), (true, 400.0)] {
+            let s = Settings { auto_scale_mesh: mesh, ..s };
+            let mut object =
+                |_: [f64; 3]| Some(Target { nearest: Some([surface + away, 0.0, 0.0]), ..target(origin + away, 1) });
+            f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut object);
+            assert!(near(p.scale, 1.0), "{} at {away} from {surface}", p.scale);
+        }
+    }
 }
 
 #[test]

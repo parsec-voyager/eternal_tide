@@ -67,6 +67,10 @@ A jump (a wrap, a loop, the host's own rescale) moves the pose a step ago with i
    instead the distance auto scale first measured in the flight, carried the same way and kept when another object is
    selected: the drone grows no bigger than it started. Mesh or Split Axes switched, it's `D max(1, start / d)`, d and D
    the distance by the old measure and the new: where the new one has the drone at its starting size.
+   **Started nearer than `LEAST_START`** (0.1 drone meters: a drone standing on what it measures to, or in its origin),
+   the drone keeps its size until it's that far off, and is in step from there; till then it shrinks in step on its way
+   back in, no nearer than `ON_SURFACE` (0.0001), where how near is only rounding. The first distance is at least that
+   for the cap too, and `d` while it's still about there.
 10. **Scale control**: about the camera (Bounded holds the clip start alone, no nearer than the lower bound); what
     auto scale still owes scales with it. With `scale_camera` off, the camera's own size takes back what the control did
     (`Frame::camera`), so it stays the size it was in the world; `scale_camera_zoom` off, what zoom did.
