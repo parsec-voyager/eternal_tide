@@ -14,7 +14,9 @@ extends Node
 ## (JSON: its head's turn in the headset, the view it asks its spectators for), then the state's text. The session is
 ## the pilot's run (a pilot started again counts from 1 again, and is followed again), the count orders the packets
 ## (an older one arriving after a newer is dropped), the time is the pilot's (s since 1970 as it started, and its
-## frames' time since), and the map's file lets a spectator load the map the pilot is on.
+## frames' time since), and the map's file lets a spectator load the map the pilot is on. One too big for a datagram as
+## it is (MOST_PLAIN: a long flight through the endless rooms, whose state has every wall crossed) goes packed: a line
+## "ERZ <its bytes>", then all of it compressed.
 ##
 ## A spectator shows the flight a little behind (shown()): the pilot's frames and its own don't fall together (72 a
 ## second in the headset, 60 on the screen), so each of its frames is the flight at its own moment, between the two
@@ -37,6 +39,8 @@ const BACKLOG := 120
 ## No packet's bigger than this (a state is a kilobyte or two, 10,000 levels down some ten): a stream that says one is
 ## isn't a pilot's
 const MOST_BYTES := 1 << 20
+## A packet's biggest as it is (bytes): a Mac sends no datagram over 9,216, and none can be over 65,507
+const MOST_PLAIN := 8192
 const BEACON_EVERY := 1.0
 const BEACON_KEPT := 5.0
 ## No state for this long (s): the pilot's flight stands or it's gone (coming()). Longer than a frame lost or Wi-Fi's
@@ -63,6 +67,8 @@ var clock := 0.0
 var started := 0.0
 ## A test's --link-drop=<share>: that share of a pilot's packets left unsent, by a fixed sequence
 var drop := 0.0
+## A pilot's: whether it has been said that a state was too big to send
+var too_big_told := false
 var dice := RandomNumberGenerator.new()
 
 ## A spectator's: the socket states arrive on, the one it announces itself with, the cable's listener and its streams
@@ -170,7 +176,7 @@ func send(text: String, file: String, own: String) -> void:
 	count += 1
 	if drop > 0.0 and dice.randf() < drop:
 		return
-	var packet := ("ER2 %d %d %s %s\n%s\n%s" % [session, count, started + clock, file, own, text]).to_utf8_buffer()
+	var packet := packed(("ER2 %d %d %s %s\n%s\n%s" % [session, count, started + clock, file, own, text]).to_utf8_buffer())
 	var to := {}
 	if named != "":
 		to[named] = STATE_PORT
@@ -178,7 +184,9 @@ func send(text: String, file: String, own: String) -> void:
 		to[address] = spectators[address][0]
 	for address in to:
 		socket.set_dest_address(address, to[address])
-		socket.put_packet(packet)
+		if socket.put_packet(packet) != OK and packet.size() > MOST_PLAIN and not too_big_told:
+			too_big_told = true
+			push_warning("link: a flight state of %d bytes doesn't go over the air" % packet.size())
 	cable.poll()
 	if cable.get_status() == StreamPeerTCP.STATUS_CONNECTED:
 		send_down_cable(packet)
@@ -187,6 +195,24 @@ func send(text: String, file: String, own: String) -> void:
 		cable = StreamPeerTCP.new()
 		unsent.clear()
 		cable.connect_to_host("127.0.0.1", STATE_PORT)
+
+
+## A packet as it's sent: over MOST_PLAIN, compressed
+static func packed(packet: PackedByteArray) -> PackedByteArray:
+	if packet.size() <= MOST_PLAIN:
+		return packet
+	return ("ERZ %d\n" % packet.size()).to_ascii_buffer() + packet.compress(FileAccess.COMPRESSION_ZSTD)
+
+
+## And as it was written: empty if it can't have been a pilot's
+static func unpacked(packet: PackedByteArray) -> PackedByteArray:
+	if packet.slice(0, 4).get_string_from_ascii() != "ERZ ":
+		return packet
+	var end := packet.find(10)
+	var size := int(packet.slice(4, end).get_string_from_ascii()) if end > 0 else 0
+	if size <= 0 or size > MOST_BYTES:
+		return PackedByteArray()
+	return packet.slice(end + 1).decompress(size, FileAccess.COMPRESSION_ZSTD)
 
 
 ## A packet down the cable, told by its length first (a stream has no packets of its own). Never waited for: once the
@@ -285,7 +311,7 @@ func take_whole(stream: Array) -> bool:
 
 ## A packet taken in: kept if it's newer than the newest (or a new session's first)
 func take(packet: PackedByteArray, way: Array) -> void:
-	var text := packet.get_string_from_utf8()
+	var text := unpacked(packet).get_string_from_utf8()
 	var end := text.find("\n")
 	var words := text.substr(0, maxi(end, 0)).split(" ")
 	var second := text.find("\n", end + 1)
