@@ -172,6 +172,22 @@ impl View {
     }
 }
 
+/// A fractal's surface is never told as more than this many times as far as it's surely clear ([`Surface::step`]). Down
+/// four dives into the bulb it was some 40 to 300 times that far, in the middle of each, and told as 4 to 6; the
+/// Mandelbox's was never told as over 5 (25 December 2026)
+const MOST_CLEAR: f64 = 32.0;
+
+impl View {
+    /// How far the surface is from p, and the way, by what an orbit's end tells: how fast it nears the origin's side as p
+    /// moves. Halfway between two walls that turns round, and it says thousands of times too far, however thin the gap:
+    /// a drone sized for that had both walls too near to move at all, on or back (5 of 8 dives of the bulb came to
+    /// stand like that, 50 to 117 decades down). So no more than MOST_CLEAR.
+    fn told(&self, p: V3, (far, way): (f64, V3)) -> Option<(f64, V3)> {
+        let clear = self.step(p, 0.0);
+        (clear > 0.0).then(|| (far.min(MOST_CLEAR * clear), way))
+    }
+}
+
 /// In the view's own units, about its camera
 impl Surface for View {
     fn step(&self, p: V3, finest: f64) -> f64 {
@@ -184,9 +200,9 @@ impl Surface for View {
 
     fn measure(&self, p: V3, finest: f64) -> Option<(f64, V3)> {
         match self {
-            View::Bulb(view) => view.measure(p),
+            View::Bulb(view) => self.told(p, view.measure(p)?),
             View::Folds(view) => view.measure(p, finest),
-            View::Steps(view) => view.measure(p),
+            View::Steps(view) => self.told(p, view.measure(p)?),
         }
     }
 
