@@ -53,8 +53,8 @@ bug counts as fixed, the test gaps) are in [the game's](../../docs/testing.md); 
 - **Draw handlers, timers or draw order:** the real operator in a UI Blender (below): frame stepping hides them.
 - **Which views the HUD is in, or Add Drone:** `tools/checks/hud_view.py`, and for Add Drone on a map that has a drone
   `tools/checks/drone_again.py` (a few seconds each; in the CI too).
-- **How a flight starts and ends, Record, or anything undo touches while flying:** `tools/checks/recorded_flight.py`
-  (4 s; in the CI too).
+- **How a flight starts and ends, Record, Keep Drone at Origin, or anything undo touches while flying:**
+  `tools/checks/recorded_flight.py` (5 s; in the CI too).
 - **Auto scale or the zoom control:** `tools/checks/zoom_release.py` (about a minute).
 - **Tile Selected Object, or how a floor and its levels are placed:** `tools/checks/new_map_floor.py` (10 s; in the CI
   too).
@@ -271,6 +271,9 @@ What the Blender harness missed, and the plug (one line each, from October to De
   `tools/checks/recorded_flight.py`.
 - 12-25 no map was ever flown after an undo: with a flight by it taken back, Fly went on to draw in objects that were
   gone, and no flight started till a file was loaded (found by a code review) -> `tools/checks/recorded_flight.py`.
+- 12-25 a recorded flight with Keep Drone at Origin on was only played back, never followed by another flight or by Reset
+  Locations: it left keys on every object of the scene, which played on (found by a code review) ->
+  `tools/checks/recorded_flight.py`.
 - 12-25 `target_moves` measured the drone against where its object had been a frame before, as the core does: the object
   was drawn over the drone in every frame of its move -> `tools/checks/moved_over.py`, against the frame as it's drawn.
 - 12-25 Earth maps were only ever exported with Google's tiles, whose key is kept apart: a tileset's address with a key

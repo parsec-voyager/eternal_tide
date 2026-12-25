@@ -20,6 +20,7 @@ from . import physics
 from . import sphere
 from . import surface
 from . import velocity
+from . import world_origin
 from . import controls
 from . import gamepad
 import mathutils
@@ -226,32 +227,9 @@ def mesh_crossing(obj, start_location, end_location):
     return (start, end) if start > 0.0 >= end or start < 0.0 <= end else None
 
 
-def get_world_objects(scene):
-    """The top-level objects Keep Drone at Origin moves through delta_location: all but the Drone and the recording
-    camera, which follow the Drone_Camera."""
-    record_obj = scene.objects.get(scene.flight_options.record_obj)
-    return [obj for obj in scene.objects if not obj.parent and obj not in (drone_obj, record_obj)]
-
 def move_world_origin(scene, location):
-    """Move the scene by -location, so location ends up at the world origin, and add location to world_offset. Objects
-    move through delta_location, which Blender adds on top of location, so their own transforms and animation are left
-    alone. The Drone and the recording camera move through location instead, since setting their matrix_world (as
-    flying and recording do) would cancel out a delta."""
-    drone_rig = scene.drone_rig
-    old_offset = drone_rig.world_offset[:]
-    drone_rig.world_offset = [offset + loc for offset, loc in zip(old_offset, location)]
-
-    # world_offset is float32, so move everything by the amount it actually changed after rounding, or the Drone would
-    # hop relative to the objects around it. Python floats, since mathutils vectors are float32 too.
-    shift = [new - old for new, old in zip(drone_rig.world_offset, old_offset)]
-
-    for obj in get_world_objects(scene):
-        obj.delta_location = [delta - s for delta, s in zip(obj.delta_location, shift)]
-
-    record_obj = scene.objects.get(scene.flight_options.record_obj)
-    for obj in (drone_obj, record_obj):
-        if obj and not obj.parent:
-            obj.location = [loc - s for loc, s in zip(obj.location, shift)]
+    """Move the scene by -location, so location ends up at the world origin (world_origin.move_to())"""
+    shift = world_origin.move_to(scene, [offset + loc for offset, loc in zip(scene.drone_rig.world_offset, location)])
 
     # The core's drone moved with the world (a relabel), whoever moved it: Keep Drone at Origin, or Reset Locations
     # pressed mid-flight, which the core's next frame would otherwise undo, putting its drone back on the rig
@@ -267,7 +245,7 @@ def make_room(scene):
     Playback starts over at the end, and until 25 December 2026 a flight longer than the timeline (10 s in a new file)
     went on recording over its own start: the replay was neither lap's flight."""
     options = scene.flight_options
-    if physics.recording is None and not (options.record_camera and scene.objects.get(options.record_obj)):
+    if physics.recording is None and not (options.record_camera and world_origin.recorded_camera(scene)):
         return
     after = scene.frame_current + 1
     if scene.frame_end < after:
@@ -388,7 +366,6 @@ class FlightFeatures:
     _click_bool = True
     _max_scale = scaling_settings.DEFAULT_MAX_SCALE
     _world_bvh = None
-    _origin_moved_frame = None
     # The scene's Earths, which know their own meters (sphere.meters_log2())
     _earths = ()
     # The readouts the add-on last measured, and when (host_readings())
@@ -441,10 +418,10 @@ class FlightFeatures:
         flown.error_said = flown.error
 
         record_camera = scene.flight_options.record_camera
-        record_obj = scene.objects.get(scene.flight_options.record_obj)
+        record_obj = world_origin.recorded_camera(scene)
         current_frame = scene.frame_current
         # (its move of the world relabels the core's drone: move_world_origin())
-        self.keep_drone_at_origin(record_camera, record_obj, current_frame)
+        self.keep_drone_at_origin()
         self.record_camera(record_camera, record_obj, current_frame)
 
         # The Earth's valley level around the drone, which auto scale measures its height over (the core, through
@@ -1222,30 +1199,14 @@ class FlightFeatures:
             clip_end_obj_scale = drone_camera.data.clip_end * clip_end_ratio / (drone_camera.scale.z * drone_obj.matrix_world.to_scale().z)
             clip_end_obj.scale = (clip_end_obj_scale, clip_end_obj_scale, clip_end_obj_scale)
 
-    def keep_drone_at_origin(self, record_camera, record_obj, current_frame):
+    def keep_drone_at_origin(self):
         keep_drone_at_origin = bpy.context.scene.control_settings.keep_drone_at_origin
         camera_location = get_camera_matrix().translation
 
         # Only once the camera is far enough from the origin, for its clip_start, that float32 rounding would show
         max_distance = ORIGIN_DISTANCE * drone_camera.data.clip_start
         if keep_drone_at_origin and camera_location.length > max_distance:
-            scene = bpy.context.scene
-            # Recording the camera or the inputs: either replay shows the world where it was
-            record = record_camera and record_obj or physics.recording is not None
-
-            # Key the offset the objects had until now, or the move would apply from the start of the recording. Not
-            # if the origin already moved on this frame, since the previous frame then already holds that offset.
-            if record and self._origin_moved_frame != current_frame:
-                for obj in get_world_objects(scene):
-                    obj.keyframe_insert(data_path="delta_location", frame=current_frame - 1)
-
-            move_world_origin(scene, camera_location)
-
-            if record:
-                for obj in get_world_objects(scene):
-                    obj.keyframe_insert(data_path="delta_location", frame=current_frame)
-                self._origin_moved_frame = current_frame
-
+            move_world_origin(bpy.context.scene, camera_location)
             # The scene's objects moved through delta_location, and their matrix_world, which the tick goes on to
             # measure from, is stale until the depsgraph updates
             bpy.context.view_layer.update()
@@ -1253,13 +1214,18 @@ class FlightFeatures:
     def record_camera(self, record_camera, record_obj, current_frame):
         if record_camera and record_obj:
             camera_matrix = get_camera_matrix()
-            record_obj.location = camera_matrix.translation
+            # (without what Keep Drone at Origin moved it by, or its own delta: Blender adds that on top)
+            record_obj.location = camera_matrix.translation - record_obj.delta_location
             record_obj.rotation_euler = camera_matrix.to_euler()
             record_obj.scale = camera_matrix.to_scale()
 
             record_obj.keyframe_insert(data_path="location", frame=current_frame)
             record_obj.keyframe_insert(data_path="rotation_euler", frame=current_frame)
             record_obj.keyframe_insert(data_path="scale", frame=current_frame)
+
+            # (its place is in the world as far as Keep Drone at Origin has moved it)
+            record_obj.drone_recording.world_offset = bpy.context.scene.drone_rig.world_offset
+            record_obj.keyframe_insert(data_path=world_origin.OFFSET_PATH, frame=current_frame, group="World Offset")
 
             if record_obj.type == 'CAMERA':
                 record_obj.data.lens = drone_camera.data.lens
@@ -1281,6 +1247,7 @@ class FlightFeatures:
         if drone_obj is None or drone_camera is None:
             self.report({'ERROR'}, "Click Add Drone first")
             return False
+        world_origin.adopt_left_keys(context.scene)
 
         # The selection as a tick leaves it, for the core's first Scene and the first tick
         global selected_obj
@@ -1356,7 +1323,6 @@ class FlightFeatures:
                     break
 
     def reset_objects(self):
-        self._origin_moved_frame = None
         self._earths = ()
         self._host_readings = (None, {})
         core_flight.stop()
@@ -1459,6 +1425,7 @@ class ER_OT_ResetLocations(FlightFeatures, bpy.types.Operator):
     def execute(self, context):
         ER_OT_ResetScale.execute(self, context)
 
+        world_origin.adopt_left_keys(context.scene)
         world_offset = context.scene.drone_rig.world_offset
         move_world_origin(context.scene, [-offset for offset in world_offset])
 
