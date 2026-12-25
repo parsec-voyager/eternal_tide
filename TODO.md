@@ -1753,8 +1753,10 @@ Last checked: 24 December.
   beside the eye; what's small beside how far off it is has had a short one since, and the nearest are drawn first. That
   helped the cones alone (25 December, both ways in one run, the GPU at 640 MHz: 16.4 ms before and 14.1 after; the
   crown 17.8 both). With one thing left out at a time, what costs is how many triangles there are: 4 to 6 ms a million,
-  in the view or not, and 3.8 ms of the crown's are for its pixels. (The 23.6 ms of the day before are 17.8 at some 490
-  MHz, where a warm headset runs its GPU: a guess. So the aim is 11 ms when cool.)
+  in the view or not, and 3.8 ms of the crown's are for its pixels, at half the size each way: the headset's system
+  draws a heavy view in fewer pixels, down to that (docs/quest.md, "Dynamic resolution"). It takes some seconds to: the
+  23.6 ms of the day before are the crown's first five seconds, mostly at full size and 34 frames a second. So what a
+  player has there is 56 frames a second at the coarsest, after a slower start, and the aim is 72 with pixels to spare.
   Since then: a cone's end is drawn without the half of its ball that's in the cone, a twig up to 3 pixels wide is two
   triangles (`copies_line.gdshader`), and what's outside the view isn't drawn (`copies/view.rs`). The crown's 1.63
   million triangles are 0.63 million that way and the cones' 2.01 million 0.92 million, by count, and the picture's the
