@@ -674,6 +674,18 @@ impl Cutter {
     /// A bar's polygon (its corners from the foot) of that code, cut
     pub fn add(&mut self, polygon: Vec<[f64; 2]>, code: i8) {
         let (half, fine) = (self.half, self.fine);
+        // (one all past a side of the box, or of the face, left out before any is cut: where the box is bigger than
+        // the face most of its cells are, of a level of the knot's 8 cells a side cut 10 each way five in six, and
+        // each was cut side by side till nothing was left: 25 December 2026)
+        let past = |a: [f64; 2], c: f64| polygon.iter().all(|p| a[0] * p[0] + a[1] * p[1] > c);
+        if past([1.0, 0.0], half)
+            || past([-1.0, 0.0], half)
+            || past([0.0, 1.0], half)
+            || past([0.0, -1.0], half)
+            || self.cut_to_face && self.lines.iter().any(|&(a, c)| past(a, c))
+        {
+            return;
+        }
         let mut polygon = polygon;
         for (axis, sign) in [(0, 1.0), (0, -1.0), (1, 1.0), (1, -1.0)] {
             if polygon.len() < 3 {
