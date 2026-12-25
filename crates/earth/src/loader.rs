@@ -10,21 +10,25 @@
 
 use crate::content::{Content, Form, Trouble, decode_content};
 use crate::geo::M4;
+use crate::pace::{Pace, Went};
 use crate::records::{GLB, JSON, Records, content_kind, flatten, is_web};
 use std::collections::VecDeque;
+use std::io::Read;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime};
 
-/// A request's timeout (s)
+/// How long (s) a request may go with nothing coming, and the tree's root's in all. A tile's may take longer, a slow line's
+/// share of it going on coming, but no longer than LONGEST
 const TIMEOUT: u64 = 20;
+const LONGEST: u64 = 120;
+/// How much of an answer (bytes) comes between two looks whether its loader is still wanted
+const PART: u64 = 1 << 14;
+/// How a tile that's made up, or a file's, went: there's no line to it
+const NO_LINE: Went = Went::Took(Duration::ZERO);
 /// How often a fetcher waiting for a root another has asked for looks whether its own loader is still wanted (s)
 const LOOK: f64 = 0.1;
-/// Fetchers start RAMP_STEP s apart after the first RAMP_FIRST, so connections open a few at a time: 32 opened at
-/// once took 1 to 5 s for their first requests, the root's tilesets among them
-const RAMP_FIRST: usize = 4;
-const RAMP_STEP: f64 = 0.05;
 
 /// A web tileset's root as first fetched this run, by its URL and the key it went with, and when. Its links carry the
 /// session its request started (Google's: the one request Google bills, whose session the tiles under it are asked
@@ -105,9 +109,10 @@ pub enum Loaded {
     Unread(String),
 }
 
-#[derive(Default)]
 struct Queues {
     jobs: VecDeque<Job>,
+    /// How many of the jobs are fetched at once
+    pace: Pace,
     fetched: VecDeque<(Job, Vec<u8>)>,
     results: VecDeque<(Key, Result<Loaded, Failed>)>,
 }
@@ -116,8 +121,6 @@ struct Shared {
     queues: Mutex<Queues>,
     jobs_ready: Condvar,
     fetched_ready: Condvar,
-    /// The loader told to stop, for the fetchers that haven't started yet
-    stopping: Condvar,
     stopped: AtomicBool,
     requests: AtomicU64,
     received: AtomicU64,
@@ -154,22 +157,21 @@ impl Shared {
         }
     }
 
-    /// A URL's (or a file's) bytes; the key added to a web request's query; a web server asked so many times at most when
-    /// no answer comes, or half of one
-    fn get(&self, url: &str, attempts: usize) -> Result<Vec<u8>, Failed> {
+    /// A URL's (or a file's) bytes, and how it went, for the pace; the key added to a web request's query; a web server asked
+    /// once more when no answer comes, or half of one, but not for the tree's root (root())
+    fn get(&self, url: &str, root: bool) -> (Result<Vec<u8>, Failed>, Went) {
         if let Some(planet) = self.form.made_up {
             // (a tile is made up where others are decoded, from its URL alone)
-            if content_kind(url) != JSON {
-                return Ok(Vec::new());
-            }
-            return planet
-                .tileset(url)
-                .map(|t| t.to_string().into_bytes())
-                .map_err(|message| Failed { message, status: None });
+            let made = match content_kind(url) {
+                JSON => planet.tileset(url).map(|t| t.to_string().into_bytes()),
+                _ => Ok(Vec::new()),
+            };
+            return (made.map_err(|message| Failed { message, status: None }), NO_LINE);
         }
         if !is_web(url) {
             let path = url.strip_prefix("file://").unwrap_or(url).split(['?', '#']).next().unwrap_or("");
-            return std::fs::read(path).map_err(|e| Failed { message: format!("{path}: {e}"), status: None });
+            let read = std::fs::read(path).map_err(|e| Failed { message: format!("{path}: {e}"), status: None });
+            return (read, NO_LINE);
         }
         let target = match &self.key {
             Some(key) => format!("{url}{}key={key}", if url.contains('?') { "&" } else { "?" }),
@@ -178,34 +180,47 @@ impl Shared {
         let host = url.split("://").nth(1).and_then(|r| r.split('/').next()).unwrap_or("");
         // A kept-alive connection the server closed fails its next request: once more on another
         let mut last = Failed { message: String::new(), status: None };
-        for _attempt in 0..attempts {
-            let response = match self.agent.get(&target).call() {
-                Ok(response) => response,
+        for _attempt in 0..if root { 1 } else { 2 } {
+            let (status, data, took) = match self.ask(&target, root) {
+                Ok(answer) => answer,
                 Err(error) => {
                     last = Failed { message: self.redact(&format!("{host}: {error}")), status: None };
-                    continue;
-                }
-            };
-            let status = response.status().as_u16();
-            let mut body = response.into_body();
-            let data = match body.with_config().limit(1 << 28).read_to_vec() {
-                Ok(data) => data,
-                Err(error) => {
-                    last = Failed { message: self.redact(&format!("{host}: {error}")), status: None };
-                    continue;
+                    // (not once more at once where nothing came for so long: the line's too full, or there is none)
+                    match error {
+                        ureq::Error::Timeout(_) => return (Err(last), Went::Stalled),
+                        _ if self.stopped.load(Ordering::Relaxed) => return (Err(last), Went::Untold),
+                        _ => continue,
+                    }
                 }
             };
             self.requests.fetch_add(1, Ordering::Relaxed);
             self.received.fetch_add(data.len() as u64, Ordering::Relaxed);
             if status != 200 {
-                return Err(Failed {
-                    message: self.redact(&format!("HTTP {status}: {}", error_message(&data))),
-                    status: Some(status),
-                });
+                let message = self.redact(&format!("HTTP {status}: {}", error_message(&data)));
+                return (Err(Failed { message, status: Some(status) }), Went::Untold);
             }
-            return Ok(data);
+            return (Ok(data), Went::Took(took));
         }
-        Err(last)
+        (Err(last), Went::Untold)
+    }
+
+    /// One request's answer: its status, its body and how long the body took to come. A tile's is given up with the loader
+    /// (the root's is of use to the next one: it began a session)
+    fn ask(&self, target: &str, root: bool) -> Result<(u16, Vec<u8>, Duration), ureq::Error> {
+        let longest = Some(Duration::from_secs(if root { TIMEOUT } else { LONGEST }));
+        let response = self.agent.get(target).config().timeout_global(longest).build().call()?;
+        let (status, began) = (response.status().as_u16(), Instant::now());
+        let mut body = response.into_body();
+        let mut reader = body.with_config().limit(1 << 28).reader();
+        let mut data = Vec::new();
+        loop {
+            if reader.by_ref().take(PART).read_to_end(&mut data)? == 0 {
+                return Ok((status, data, began.elapsed()));
+            }
+            if !root && self.stopped.load(Ordering::Relaxed) {
+                return Err(std::io::Error::other("the tiles let go").into());
+            }
+        }
     }
 
     /// The tree's root's tileset: as kept this run for its URL and this key, or as another loader's request for it just now
@@ -213,7 +228,7 @@ impl Shared {
     /// short has started a session all the same
     fn root(&self, url: &str) -> Result<Vec<u8>, Failed> {
         if !is_web(url) {
-            return self.get(url, 1);
+            return self.get(url, true).0;
         }
         let mut kept = KEPT_ROOTS.lock().unwrap_or_else(|e| e.into_inner());
         let mut waited = false;
@@ -239,7 +254,7 @@ impl Shared {
             kept.push(KeptRoot { url: url.to_string(), key: self.key.clone(), answer, at, clock });
         };
         put(kept, None);
-        let answer = self.get(url, 1);
+        let answer = self.get(url, true).0;
         put(KEPT_ROOTS.lock().unwrap_or_else(|e| e.into_inner()), Some(answer.clone()));
         ROOT_ANSWERED.notify_all();
         answer
@@ -256,31 +271,35 @@ fn error_message(data: &[u8]) -> String {
     }
 }
 
-fn fetch(shared: Arc<Shared>, i: usize) {
+fn fetch(shared: Arc<Shared>) {
     to_background();
-    if i >= RAMP_FIRST {
-        let ramp = Duration::from_secs_f64((i - RAMP_FIRST + 1) as f64 * RAMP_STEP);
-        let queues = shared.queues.lock().unwrap_or_else(|e| e.into_inner());
-        let on = |_: &mut Queues| !shared.stopped.load(Ordering::Relaxed);
-        drop(shared.stopping.wait_timeout_while(queues, ramp, on).unwrap_or_else(|e| e.into_inner()));
-    }
     loop {
-        let job = {
+        let (job, began) = {
             let mut queues = shared.queues.lock().unwrap_or_else(|e| e.into_inner());
             loop {
                 if shared.stopped.load(Ordering::Relaxed) {
                     return;
                 }
-                if let Some(job) = queues.jobs.pop_front() {
-                    break job;
+                if queues.pace.room()
+                    && let Some(job) = queues.jobs.pop_front()
+                {
+                    let now = Instant::now();
+                    queues.pace.begin(now);
+                    break (job, now);
                 }
                 queues = shared.jobs_ready.wait(queues).unwrap_or_else(|e| e.into_inner());
             }
         };
-        let fetched = if job.root { shared.root(&job.url) } else { shared.get(&job.url, 2) };
+        let (fetched, went) = match job.root {
+            true => (shared.root(&job.url), Went::Untold),
+            false => shared.get(&job.url, false),
+        };
+        let mut queues = shared.queues.lock().unwrap_or_else(|e| e.into_inner());
+        queues.pace.end(began, went, Instant::now());
+        // (this thread takes the next job; another one, should there be room for one more now)
+        shared.jobs_ready.notify_one();
         match fetched {
             Ok(data) => {
-                let mut queues = shared.queues.lock().unwrap_or_else(|e| e.into_inner());
                 // Tilesets first: what's under them isn't known, nor asked for, till they're in
                 if job.kind == JSON {
                     queues.fetched.push_front((job, data));
@@ -290,7 +309,6 @@ fn fetch(shared: Arc<Shared>, i: usize) {
                 shared.fetched_ready.notify_one();
             }
             Err(failed) => {
-                let mut queues = shared.queues.lock().unwrap_or_else(|e| e.into_inner());
                 // A tileset's root's tile that didn't come: the tileset without it
                 let result = match job.records {
                     Some(records) => Ok(Loaded::Tileset(records, None)),
@@ -372,7 +390,10 @@ impl Loader {
     /// workers fetching and decoders decoding; key: Google's (None: none added); form: how the host takes the tiles
     pub fn new(key: Option<String>, workers: usize, decoders: usize, form: Form) -> Loader {
         let agent: ureq::Agent = ureq::Agent::config_builder()
-            .timeout_global(Some(Duration::from_secs(TIMEOUT)))
+            .timeout_resolve(Some(Duration::from_secs(TIMEOUT)))
+            .timeout_connect(Some(Duration::from_secs(TIMEOUT)))
+            .timeout_per_read(Some(Duration::from_secs(TIMEOUT)))
+            .timeout_per_write(Some(Duration::from_secs(TIMEOUT)))
             .http_status_as_error(false)
             .max_idle_connections(workers + 8)
             .max_idle_connections_per_host(workers + 8)
@@ -380,10 +401,14 @@ impl Loader {
             .build()
             .into();
         let shared = Arc::new(Shared {
-            queues: Mutex::new(Queues::default()),
+            queues: Mutex::new(Queues {
+                jobs: VecDeque::new(),
+                pace: Pace::new(workers),
+                fetched: VecDeque::new(),
+                results: VecDeque::new(),
+            }),
             jobs_ready: Condvar::new(),
             fetched_ready: Condvar::new(),
-            stopping: Condvar::new(),
             stopped: AtomicBool::new(false),
             requests: AtomicU64::new(0),
             received: AtomicU64::new(0),
@@ -395,7 +420,7 @@ impl Loader {
         for i in 0..workers {
             let shared = shared.clone();
             if let Ok(thread) =
-                std::thread::Builder::new().name(format!("earth-fetch-{i}")).spawn(move || fetch(shared, i))
+                std::thread::Builder::new().name(format!("earth-fetch-{i}")).spawn(move || fetch(shared))
             {
                 threads.push(thread);
             }
@@ -446,6 +471,11 @@ impl Loader {
         self.shared.queues.lock().unwrap_or_else(|e| e.into_inner()).results.pop_front()
     }
 
+    /// How many requests go at once now (pace.rs)
+    pub fn at_once(&self) -> usize {
+        self.shared.queues.lock().unwrap_or_else(|e| e.into_inner()).pace.at_once()
+    }
+
     pub fn requests(&self) -> u64 {
         self.shared.requests.load(Ordering::Relaxed)
     }
@@ -464,7 +494,6 @@ impl Drop for Loader {
         self.shared.stopped.store(true, Ordering::Relaxed);
         self.shared.jobs_ready.notify_all();
         self.shared.fetched_ready.notify_all();
-        self.shared.stopping.notify_all();
         drop(queues);
         crate::threads::let_go(self.threads.drain(..));
     }

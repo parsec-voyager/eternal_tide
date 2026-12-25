@@ -113,12 +113,13 @@ on the GPU.
 
 ## crates/earth (Google's 3D tiles)
 
-`tileset.rs` (the tileset streamed: its tree, tiles loaded, what a view draws, the ground), `loader.rs`
-(fetching and decoding threads), `records.rs` (a tileset's JSON flattened), `content.rs` (a tile's glTF
-decoded), `ground.rs` (a tile's ground for rays and nearest points), `flight.rs` (what the flight asks of the
-tiles), `geo.rs` (the Earth's shape, as an ellipsoid for Godot, a sphere for the add-on or any shape it's wrapped
-onto), `shape.rs` (that shape, read from its file), `synthetic.rs` (a small made-up tileset for tests), `made_up.rs` (a
-whole made-up planet), `threads.rs` (those nobody waits for, for a host to see them end). See [earth.md](earth.md).
+`tileset.rs` (the tileset streamed: its tree, tiles loaded, what a view draws, the ground), `loader.rs` (fetching and
+decoding threads), `pace.rs` (how many requests at once the line carries), `records.rs` (a tileset's JSON flattened),
+`content.rs` (a tile's glTF decoded), `ground.rs` (a tile's ground for rays and nearest points), `flight.rs` (what the
+flight asks of the tiles), `geo.rs` (the Earth's shape, as an ellipsoid for Godot, a sphere for the add-on or any shape
+it's wrapped onto), `shape.rs` (that shape, read from its file), `synthetic.rs` (a small made-up tileset for tests),
+`made_up.rs` (a whole made-up planet), `threads.rs` (those nobody waits for, for a host to see them end). See
+[earth.md](earth.md).
 
 ## crates/godot (the Godot extension)
 

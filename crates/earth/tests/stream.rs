@@ -6,6 +6,7 @@ use eternal_return_earth::content::Form;
 use eternal_return_earth::flight::{Ground, Settings};
 use eternal_return_earth::geo::{Globe, RADIUS, V3, across, add, ecef, length, sub, times, up_and_height};
 use eternal_return_earth::loader::Loader;
+use eternal_return_earth::records::GLB;
 use eternal_return_earth::shape::Shape;
 use eternal_return_earth::synthetic::{height, write, write_globe};
 use eternal_return_earth::tileset::{GOOGLE, Limits, Tileset, View};
@@ -259,6 +260,8 @@ struct Asked {
     refuse: usize,
     /// Tiles aren't answered while this is on
     hold: bool,
+    /// Half of a tile comes this much later than the other
+    drags: Duration,
     /// The root's answered this much later, and cut short in the middle so many times, or is no tileset's
     root_waits: Duration,
     root_cut: usize,
@@ -356,8 +359,15 @@ fn answer(mut stream: TcpStream, folder: &Path, asked: &Mutex<Asked>) {
             None => ("404 Not Found", Vec::new()),
         };
         let head = format!("HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: keep-alive\r\n\r\n", body.len());
-        let sent = if cut { &body[..body.len() / 2] } else { &body[..] };
+        let (sent, rest) = body.split_at(body.len() / 2);
         if stream.write_all(head.as_bytes()).and_then(|_| stream.write_all(sent)).is_err() || cut {
+            return;
+        }
+        let drags = asked.lock().unwrap().drags;
+        if file.ends_with(".glb") && !drags.is_zero() {
+            std::thread::sleep(drags);
+        }
+        if stream.write_all(rest).is_err() {
             return;
         }
     }
@@ -513,6 +523,46 @@ fn a_session_run_out() {
     }
     settle(&mut tiles, &over(FOCUS.1 + 0.3).1, 2000.0);
     assert_eq!(roots(), 4, "more than one session");
+    std::fs::remove_dir_all(&folder).ok();
+}
+
+/// On a line that takes long over what's asked for, less is asked for at once, and as much as may be on a quick one
+#[test]
+fn a_slow_line() {
+    let folder = std::env::temp_dir().join(format!("eternal_return_earth_slow_{}", std::process::id()));
+    write(&folder, FOCUS, SPAN, 1).unwrap();
+    let names = std::fs::read_dir(&folder).unwrap().map(|f| f.unwrap().file_name().into_string().unwrap());
+    let tile = names.into_iter().find(|name| name.ends_with(".glb")).unwrap();
+    let (port, asked) = serve(folder.clone());
+    let loader = Loader::new(None, 8, 1, Form::default());
+    let fetch = |tiles: usize| {
+        for i in 0..tiles {
+            loader.submit(
+                (0, i, 0, 0),
+                format!("http://127.0.0.1:{port}/{tile}?session=1"),
+                GLB,
+                None,
+                false,
+                0.0,
+                false,
+            );
+        }
+        let started = Instant::now();
+        let mut came = 0;
+        while came < tiles {
+            assert!(started.elapsed() < Duration::from_secs(20), "{came} of {tiles} tiles");
+            match loader.result() {
+                Some((_, result)) => came += result.is_ok() as usize,
+                None => std::thread::sleep(Duration::from_millis(5)),
+            }
+        }
+        loader.at_once()
+    };
+    asked.lock().unwrap().drags = Duration::from_millis(5200);
+    let (first, slow) = (loader.at_once(), fetch(4));
+    assert!(slow < first && slow > 0, "{first} at once, then {slow}");
+    asked.lock().unwrap().drags = Duration::ZERO;
+    assert_eq!(fetch(100), 8);
     std::fs::remove_dir_all(&folder).ok();
 }
 

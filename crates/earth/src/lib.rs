@@ -8,6 +8,7 @@
 //! - records: a tileset's JSON flattened, its links resolved.
 //! - content: a tile's model (glb) and texture (JPEG) decoded.
 //! - loader: the threads that fetch and decode.
+//! - pace: how many requests go at once, by what the line carries.
 //! - ground: a tile's triangles, searched straight down and for their nearest point.
 //! - tileset: the tree, what a view draws of it (the selection), what's loaded and dropped, the ground.
 //! - flight: the ground's height, the valley level auto scale measures over, the floor that holds the drone off.
@@ -21,6 +22,7 @@ pub mod geo;
 pub mod ground;
 pub mod loader;
 pub mod made_up;
+pub mod pace;
 pub mod records;
 pub mod shape;
 pub mod synthetic;
