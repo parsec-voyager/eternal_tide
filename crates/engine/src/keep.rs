@@ -983,7 +983,7 @@ fn kept_near(
             let (f, r) = (tiles.face[t], ctx.small * (radius(t) + brim));
             let Some(ends) = ends_of.get(&f) else { continue };
             let ends = middle_ends(ends, t);
-            let bent = |k: usize| mesh.corner_power(f as usize, k).is_none_or(|power| power.abs() > 1e-9);
+            let bent = |k: usize| mesh.corner_powers(f as usize, k) != Some([0.0; 2]);
             let corners = (0..mesh.sides(f as usize)).filter(|&k| bent(k));
             let corner = corners.map(|k| mesh.off_corner(f as usize, k, ends)).fold(1.0, f64::min);
             let ([u, to_u], [v, to_v]) = (ends[0], ends[1]);
