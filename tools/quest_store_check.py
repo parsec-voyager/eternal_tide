@@ -184,6 +184,8 @@ def check(apk):
     signer = re.search(r"certificate DN: (.*)", signed.stdout)
     if signer and re.search(r"Android Debug|trial build", signer[1]):
         say("LOOK", "Packaging.2", f"a key for trying, not the store's ({signer[1]}): not a build to upload")
+    elif signer and "Eternal Tide download" in signer[1]:
+        say("LOOK", "Packaging.2", f"the download's key, not the store's ({signer[1]}): not a build to upload")
 
     # What it asks of the headset
     needs = [feature.get("name") for feature in manifest.all("uses-feature")

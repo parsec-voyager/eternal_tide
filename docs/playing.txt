@@ -11,7 +11,9 @@ STARTING IT
 
 Windows: unzip the whole folder first (right-click the zip, Extract All), then double-click eternal_tide.exe.
 Windows will probably say it "protected your PC", because the game isn't signed yet: click "More info", then
-"Run anyway".
+"Run anyway". On some PCs with Windows 11 a feature called Smart App Control blocks it instead, with no way to let one
+app through: it can only be turned off as a whole (Windows Security, App & browser control). Whether that's worth it to
+you is your choice.
 
 Mac: it's made for Macs with an Apple chip (M1 or newer), on macOS 13 or newer. Unzip it (a double-click) and drag
 "Eternal Tide Drone Sim" to your Applications folder. The first time, macOS blocks it, because it isn't registered
@@ -23,6 +25,8 @@ with Apple, which costs money every year. To allow it, once:
 From then on it opens like any other app.
 
 Linux: unzip it and run ./eternal_tide.x86_64
+
+Quest 3 and 3S, without a computer: further down.
 
 A PC needs 64-bit Windows 10 or 11, or Linux, and a graphics card or chip that does Vulkan, or Direct3D 12 on Windows
 (most made since about 2016). Where that's missing the game says so, and what may help. If the window stays black or
@@ -102,6 +106,18 @@ you see, and with which headset. The very first time, take the First lesson ther
   Center the view    in your headset's own menu, if you aren't looking straight ahead
 
 
+ON A QUEST 3 OR 3S, WITHOUT A COMPUTER
+
+The game runs in the headset itself, from the file that ends in quest.apk. It isn't in Meta's store, so putting it on
+takes some setting up, once:
+  1. A developer account with Meta (free; Meta checks who you are, and you have to be 18): https://developers.meta.com
+  2. In the Meta Horizon app on your phone, with the headset connected: the headset's settings, Developer Mode, on.
+  3. On a computer, Meta's own program for developers (its Developer Hub), or SideQuest. Connect the headset by USB, allow
+     the computer in the headset, and drag the file into the program's list of apps.
+In the headset it's in the Library under Unknown Sources, as "Eternal Tide (test version)". A newer version goes over an
+older one and keeps your settings. The first time, take the First lesson.
+
+
 ANY TIME
 
   Esc                the menu, with the flight stopped meanwhile
@@ -114,16 +130,20 @@ ANY TIME
 
 WHAT WE'D LIKE TO KNOW
 
+  - The game's version: at the end of the menu's list, and at the end of this page.
   - Your graphics card, processor and screen's resolution.
   - The frame rate at the bottom right, flying slowly and diving fast, on each map.
   - Anything that flickers, jumps, goes missing, stops for a moment or crashes, and what you were doing.
   - What confused you.
 
-If it crashed or stuttered, these help a lot. Zip and send the folders "logs" and "flights" found in:
+Tell us at https://github.com/parsec-voyager/eternal_tide/issues/new/choose (a free GitHub account is needed). Everyone
+can read what's written and added there.
+
+If it crashed or stuttered, these help a lot. Zip the folders "logs" and "flights" and drag the zip into your report. They
+hold the game's messages, your graphics card's and controller's names, and your last flights; the messages can have your
+computer's user name in them too, in the names of folders. The game sends nothing by itself. The folders are in:
   Windows: %APPDATA%\Godot\app_userdata\Eternal Tide Drone Sim   (paste that into the File Explorer's address bar)
   Mac:     ~/Library/Application Support/Godot/app_userdata/Eternal Tide Drone Sim   (in the Finder: Go, Go to Folder)
   Linux:   ~/.local/share/godot/app_userdata/Eternal Tide Drone Sim
-They hold the game's messages, your graphics card's and controller's names, and your last flights. Nothing is sent by
-itself.
 
 The game's own license is in LICENSE.txt, and those of what it's made with, Godot Engine first, in THIRD_PARTY.txt.

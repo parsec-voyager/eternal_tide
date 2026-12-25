@@ -29,6 +29,7 @@ engine useful for other kinds of flight too.
   (where things live), [docs/testing.md](docs/testing.md) (what to run for a change, the flight recorder, the test
   gaps), [docs/quest.md](docs/quest.md) (the headset's build, tests and measuring),
   [docs/quest-store.md](docs/quest-store.md) (the build for Meta's store, its rules and how the game stands on each),
+  [docs/game-release.md](docs/game-release.md) (the game's download: its version, its tag, how one is made),
   [docs/pc-vr.md](docs/pc-vr.md) (the desktop game in a PC's headset: how it starts, its controllers, what's untried),
   [docs/pitfalls.md](docs/pitfalls.md) (Godot's, Rust's, CI's and the shell's traps),
   [docs/earth.md](docs/earth.md) (Google's 3D tiles), [docs/design.md](docs/design.md) (the user's design
@@ -181,7 +182,7 @@ engine useful for other kinds of flight too.
   CI run makes the release from the Linux and Windows wheels. Then `tools/mac_wheel.sh vX.Y.Z` from the tag's checkout
   adds the Mac's (it waits for CI's release; maturin is in `~/.cargo/bin`). The add-on then takes the new wheels (its
   AGENTS.md). Add-on releases (tags `blender-vX.Y.Z`: a `v*` tag is the core's) are GitHub drafts the user publishes:
-  a public release is a build they have flown.
+  a public release is a build they have flown. So are the game's (`game-vX.Y.Z`: docs/game-release.md).
 
 ## The to-do list (TODO.md)
 

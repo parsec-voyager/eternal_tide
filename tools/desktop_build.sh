@@ -1,9 +1,10 @@
 #!/bin/bash
 # desktop_build.sh <windows|linux|mac> <out folder> [map ...]: the game as a folder to copy to a computer and play, and
-# the same folder zipped beside it: <out>/eternal-tide-<system>/ and <out>/eternal-tide-<system>.zip. The maps are files
-# of godot/maps/ as they're named there (without .json too), or paths; only those named go in, and the game starts on
-# the first by name. The user's maps aren't in git, and what GitHub keeps of a public repo's builds anyone can download: its
-# own builds (.github/workflows/game.yml) have flat Penrose alone, from vectors/maps/. Put others in off GitHub.
+# the same folder zipped beside it: <out>/eternal-tide-<version>-<system>/ and that name with .zip. The maps are files of
+# godot/maps/ as they're named there (without .json too), or paths; only those named go in, and the game starts on the
+# first of them its menu shows (godot/worlds.json). The user's maps aren't in git, and what GitHub keeps of a public
+# repo's builds anyone can download: its own builds (.github/workflows/game.yml) have flat Penrose alone, from
+# vectors/maps/. Put others in off GitHub. A version of the game for everyone is made by game_release.sh, which runs this.
 #   tools/desktop_build.sh windows /tmp/out darb_torus_smooth_frames monkey_penrose_smooth plane_penrose_frames
 # Never an Earth map in a build for others: its tiles are asked for with the user's own Google key.
 #
@@ -33,19 +34,20 @@ find_godot
 fetch_templates windows_release_x86_64.exe linux_release.x86_64 macos.zip
 copy_game "$@"
 
-folder=$out/eternal-tide-$system
+name=eternal-tide-$version-$system
+folder=$out/$name
 rm -rf "$folder" "$folder.zip"
 mkdir -p "$folder"
-export_game $preset "$folder/$program" "$out/eternal-tide-$system.log" bin/$library
+export_game $preset "$folder/$program" "$out/$name.log" bin/$library
 files=("$program" "${program%.*}.pck" "$library")
 [[ $system == mac ]] && files=("$program/Contents/MacOS/${program%.app}" "$program/Contents/Resources/${program%.app}.pck"
   "$program/Contents/Frameworks/$library")
 for file in "${files[@]}"; do
   [[ -s $folder/$file ]] || { echo "FAIL: no $file in the build"; exit 1; }
 done
-{ cat "$root/docs/playing.txt"; echo; echo "This build: $(date -u +%Y-%m-%d), $(build_commit)"; } > "$folder/READ ME.txt"
+{ cat "$root/docs/playing.txt"; echo; echo "This build: version $version, $(date -u +%Y-%m-%d), $(build_commit)"; } > "$folder/READ ME.txt"
 # (with the licenses of Godot, the crates and the rest of others' work in it, which have to go with it)
 cp "$root/LICENSE" "$folder/LICENSE.txt"
 cp "$root/THIRD_PARTY.txt" "$folder/"
-(cd "$out" && zip -qry "eternal-tide-$system.zip" "eternal-tide-$system")
+(cd "$out" && zip -qry "$name.zip" "$name")
 echo "$folder.zip"

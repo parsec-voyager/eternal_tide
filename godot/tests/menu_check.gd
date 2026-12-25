@@ -189,6 +189,7 @@ func run() -> void:
 	for world in menu.worlds():
 		names[world["name"]] = true
 	check("each by a name of its own", names.size() == cards, names.keys())
+	check("the first of them is what a build without the app's own first map opens on", main.Menu.first_world(main.maps) == menu.worlds()[0]["path"], main.Menu.first_world(main.maps))
 	await key(KEY_ESCAPE)
 	check("Esc: back to the list", menu.page == "list", menu.page)
 	await press("Settings")
@@ -196,6 +197,7 @@ func run() -> void:
 	check("the settings open, the menu behind them", ui.is_open and not menu.is_open)
 	ui.menu_wanted.emit("credits")
 	await frames(3)
+	check("the version is the project's", main.Menu.version().begins_with("Version %s" % ProjectSettings.get_setting("application/config/version")), main.Menu.version())
 	check("the credits in the settings' place, the licenses in them", menu.is_open and menu.page == "credits" and not ui.is_open and menu.scrolls.text.length() > 10000, [menu.page, menu.scrolls.text.length() if menu.scrolls != null else 0])
 	await key(KEY_ESCAPE)
 	check("back from them: the settings", ui.is_open and not menu.is_open)

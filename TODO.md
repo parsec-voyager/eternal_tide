@@ -1999,18 +1999,18 @@ The user will come back to it (22 December); it'll look best once section 1's ju
 
 ### [~] The game as a download, for Windows, the Mac, Linux and the Quest
 
-Begun 23 December: `tools/desktop_build.sh` makes a zip for Windows, Linux or the Mac with the maps named (private test
-builds, not a release; how to start and fly it is in `docs/playing.txt`), and GitHub builds and starts it on Windows and
-Linux (`.github/workflows/game.yml`; the Mac's is built on the Mac). Not seen on a PC's graphics card yet: a real
-Windows PC is next. The Mac's is signed but not notarized (which takes a paid Apple account: decided against, 23
-December), so macOS blocks it till it's allowed once in System Settings.
+Origin: planned with the user (22 December 2026), asked for by them on the 24th. Last checked: 24 December, on 7642b6c.
 
-Once the bugs are fixed (agreed with the user, 22 December), so the first version people try is a solid one. Today
-GitHub has only the engine, as the add-on's wheels; the README's pitch says so, to change with it. It needs:
-- The maps to share, the user's to choose, exported into the app (never the Google key: the Earth asks for one's own).
-- The Quest's app with those maps alone: `tools/quest_build.sh` makes it, as Meta's store would take it, and checks it
-  against the store's rules for an upload. Which rules the game itself doesn't meet yet, and what's only the user's to
-  do (the signing key, the account): `docs/quest-store.md`. Outside the store, people need developer mode on.
+How a version is made, from its number to its draft on GitHub, is in `docs/game-release.md`; what goes with it is in
+`docs/game-release-notes.md` and `docs/playing.txt`. The first, 0.1.0, is an early test version, a pre-release. Left:
+- The maps, the user's to choose: most aren't public, and a release makes the ones in it so (never the Google key: the
+  Earth asks for one's own).
+- The files made on their Mac, tried there and in their headset, and their yes to it going out.
+- The README's pitch, which says there's no download yet: changed once there is.
+- What no build has met yet: a PC's graphics card, a PC's headset, another Mac than the user's, a Quest 3S. The Mac's is
+  signed but not notarized (which takes a paid Apple account: decided against, 23 December), so macOS blocks it till it's
+  allowed once in System Settings.
+- The Quest's app in Meta's store: `docs/quest-store.md`.
 
 ### [~] Slower PCs: the view in fewer pixels, and a plain word where the game can't run
 
