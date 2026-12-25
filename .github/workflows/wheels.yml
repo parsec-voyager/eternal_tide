@@ -158,7 +158,8 @@ jobs:
       - id: passed
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
-          if git ls-remote --exit-code origin "$(tools/group.sh name HEAD)"; then
+          name=$(tools/group.sh name HEAD)
+          if git ls-remote --exit-code origin "$name"; then
             echo "passed=1" >> "$GITHUB_OUTPUT"
           fi
 
