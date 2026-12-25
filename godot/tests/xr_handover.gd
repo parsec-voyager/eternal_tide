@@ -47,14 +47,23 @@ func press(id: String) -> void:
 	await frames(4)
 
 
-## A controller held still, pointing at the panel's middle
-func stand_in(aside: float) -> XRController3D:
+## A controller of the test's own, held still
+func stand_in() -> XRController3D:
 	var hand := XRController3D.new()
 	hand.tracker = &"none"
 	xr.origin.add_child(hand)
-	var at: Vector3 = xr.head.transform.origin + xr.head.transform.basis * Vector3(aside, -0.35, -0.15)
-	hand.transform = Transform3D(Basis.looking_at(xr.panel_place.origin - at, Vector3.UP), at)
 	return hand
+
+
+## Both held beside the head, pointing at the middle of the panel, were it opened now. The made-up headset's head sways,
+## and the panel opens in front of it: aimed at where it had opened before, on a slow machine the beam missed it now and
+## then, and nothing was grabbed or clicked (25 December 2026)
+func aim() -> void:
+	xr.place_front()
+	for hand: XRController3D in [xr.left, xr.right]:
+		var aside := -0.15 if hand == xr.left else 0.15
+		var at: Vector3 = xr.head.transform.origin + xr.head.transform.basis * Vector3(aside, -0.35, -0.15)
+		hand.transform = Transform3D(Basis.looking_at(xr.panel_place.origin - at, Vector3.UP), at)
 
 
 func thrust():
@@ -76,8 +85,8 @@ func run() -> void:
 	await squeeze(0.0, 0.0)
 	xr.set_panel(true)
 	await wait(0.5)
-	xr.left = stand_in(-0.15)
-	xr.right = stand_in(0.15)
+	xr.left = stand_in()
+	xr.right = stand_in()
 	xr.set_panel(false)
 	await frames(4)
 
@@ -85,6 +94,7 @@ func run() -> void:
 	await squeeze(1.0, 1.0)
 	var on = thrust()
 	check("a grip and a trigger squeezed: the throttle", on != null and on > 60.0, on)
+	aim()
 	await press("menu")
 	check("the panel open, the beam on it", ui.is_open and xr.cursor.visible, [ui.is_open, xr.pointed])
 	check("the grip still squeezed doesn't grab it", not xr.grabbing)
