@@ -1932,11 +1932,6 @@ watch for: in the headset the farthest room looks only 12 m away with 20 m rooms
 
 Godot already calls the engine; this makes Blender call it too, so each feature is written once.
 
-### [ ] An object that moves over the drone, over 100 fps
-
-On a frame with no step in it (a Blender scene over 100 fps), the selected object is drawn over the drone for that
-frame: its move waits for the next step. The add-on's old flight did the same.
-
 ### [~] Each Python module deleted once its Rust version has flown
 
 Each Python module deleted once its Rust version has flown in Blender.
