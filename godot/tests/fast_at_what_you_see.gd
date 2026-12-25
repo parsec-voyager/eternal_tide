@@ -5,7 +5,9 @@ extends Node
 ## the surface; the user flew through what they'd selected all the same (6 December 2026): a drone flying at a body
 ## from the side meets a part of it that isn't the nearest, a face beside the one it skims, a hollow's far wall. Each
 ## trial loads the map afresh (selected, auto scale on), moves the drone sideways in its view to one place of a grid
-## across the body, and holds the thrust along its view for DIVE seconds, a frame 1 / fps long. Where the view's ray
+## across the body, grows it up to the surface as a pilot does (NEAR), and holds the thrust along its view for DIVE
+## seconds, a frame 1 / fps long. (From where the map starts, ten of its meters off, no drone gets through, whatever is
+## broken: auto scale keeps it ten off, and a frame at its top speed is three.) Where the view's ray
 ## meets the body at the start, it meets the side its polygons face; flown through, the ray ahead meets their other
 ## side, or nothing ahead and their other side behind. Prints a line a trial, then AT PASS or FAIL.
 
@@ -13,6 +15,8 @@ const Args := preload("res://args.gd")
 const DIVE := 4.0
 ## The grid's width, in the drone's distance from the surface at the start
 const SPREAD := 0.5
+## How near the surface the drone starts, in meters of its own
+const NEAR := 0.25
 
 var main: Node
 var thrusts: Array = [100.0, 300.0]
@@ -71,6 +75,11 @@ func trial(i: int, j: int, thrust: float) -> void:
 	map.fly(aside, 1.0 / 60.0)
 	# (the surface built about the drone there, which the rays are asked of)
 	await frames(60)
+	for k in range(600):
+		if map.height() / map.drone_scale() <= NEAR:
+			break
+		map.fly_controls(PackedFloat64Array(), {"scale": 1.0}, 1.0 / 60.0)
+		await get_tree().process_frame
 	var name := "%s at %d, %d of the grid, %d N" % [main.map_path.get_file().get_basename(), i, j, int(thrust)]
 	var faces: int = map.side_met(ahead)
 	if faces == 0:
