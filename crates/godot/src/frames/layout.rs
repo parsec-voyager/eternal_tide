@@ -100,6 +100,8 @@ pub(super) fn new_slot(parent: &mut Gd<Node3D>, bins: Bins, materials: [&Gd<Shad
         solids: 0,
         laid: None,
         laid_off: 0.0,
+        edge: 0.0,
+        rim: None,
     }
 }
 
@@ -136,6 +138,10 @@ pub(super) struct Slot {
     /// whole, laid out again as the drone moves: its own units), and how far the drone's foot is from it (cells)
     pub(super) laid: Option<V3>,
     pub(super) laid_off: f64,
+    /// How far from the point below the drone its pieces are drawn (cells: ahead::rim()), and the same as the view goes
+    /// by it (one built out ahead: View Reach; None: whole)
+    pub(super) edge: f64,
+    pub(super) rim: Option<view::Rim>,
     pub(super) built: Option<Built>,
     /// The world (text) its last build failed in: not asked again there
     pub(super) failed: Option<String>,
@@ -147,6 +153,7 @@ pub(super) fn clear(slot: &mut Slot) {
     slot.early = None;
     slot.built = None;
     slot.failed = None;
+    (slot.edge, slot.rim) = (0.0, None);
     for ((chunk, count), capacity) in slot.chunks.iter_mut().zip(&mut slot.counts).zip(&mut slot.capacity) {
         if let Some(mut multimesh) = chunk.get_multimesh() {
             multimesh.set_instance_count(0);
@@ -160,15 +167,15 @@ pub(super) fn clear(slot: &mut Slot) {
 }
 
 /// How far from the point a level is built round the drone's foot may come before frames::due() builds the level
-/// again, in its cells: its step (moved past "margin", or with the view's reach "margin" as much a share of "ahead"
-/// and its lead), and on a worker's build, led along the flight, its lead more: the drone stays within the step of the
-/// point a lead behind the center (due()'s moved is the point a lead ahead of it), and a lead is "led" at most. (A build
-/// that lands later than it's due lets the drone a little further: on the frame's thread, a tick or two behind others.)
-pub(super) fn roam(tick: &due::Tick, worker: bool, level: i64) -> f64 {
-    let viewed = tick.in_view && level != tick.first;
-    let led = if viewed { (tick.ahead - tick.build) / 2.0 } else { tick.margin };
-    let step = if viewed { tick.margin * tick.ahead / tick.build + led } else { tick.margin };
-    step + if worker { led } else { 0.0 }
+/// again, in its cells: its step (moved past "margin"), and on a worker's build, led along the flight, its lead more:
+/// the drone stays within the step of the point a lead behind the center (due()'s moved is the point a lead ahead of it),
+/// and a lead is "led" at most. (A build that lands later than it's due lets the drone a little further: on the frame's
+/// thread, a tick or two behind others.) One built out ahead (View Reach): as far as it's led, or its step past that.
+pub(super) fn roam(margin: f64, worker: bool, ahead: Option<&ahead::Ahead>) -> f64 {
+    match ahead.map(|ahead| ahead.rolled) {
+        Some(due::Rolled { lead, step }) => lead.max(step - lead),
+        None => margin + if worker { margin } else { 0.0 },
+    }
 }
 
 /// What a level's pieces' levels of detail are chosen by (instances()): its level color's solids' errors (meshes:

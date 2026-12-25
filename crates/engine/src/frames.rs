@@ -64,13 +64,15 @@ pub struct Tick {
 }
 
 /// A level's last build: its level, the world level n it was built at, the cells it reaches (infinite: the whole
-/// level), the lattice point it was built round, that point's up and cells (its own units), and how its map sits in
-/// today's (a point here is offset + scale times one there)
+/// level), and how many more than that (one built out ahead, when it needn't be any more: no reason to build it again),
+/// the lattice point it was built round, that point's up and cells (its own units), and how its map sits in today's (a
+/// point here is offset + scale times one there)
 #[derive(Debug, Clone)]
 pub struct Built {
     pub level: i64,
     pub n: i64,
     pub radius: f64,
+    pub spare: f64,
     pub center: V3,
     pub up: V3,
     pub cell: f64,
@@ -92,14 +94,26 @@ impl Built {
 
 /// A level with an object this tick: its cells' size where the drone is, its time if it's built early (s from now),
 /// how far the first level reaches (lattice.first_radius(): read only for the first, and for a level kept whole,
-/// where it's infinite), and its last build
+/// where it's infinite), whether it's built out ahead of the drone on its own terms, and its last build
 #[derive(Debug, Clone)]
 pub struct Level {
     pub level: i64,
     pub size: f64,
     pub early: Option<f64>,
     pub first_radius: f64,
+    pub rolled: Option<Rolled>,
     pub built: Option<Built>,
+}
+
+/// A level built out to the tick's `ahead` whose far edge is to stay as far from the drone as it flies, for a host that
+/// draws it so far and no further (the game's View Reach; the add-on's is the tick's in_view, whose levels' edges stand
+/// where they were built till the next build): built round the point `lead` cells further along the flight than the
+/// drone will be, and built again once that point is `step` cells from the one it was built round. The view may look any
+/// way: what stands all round the drone is the host's to leave by `lead`.
+#[derive(Debug, Clone, Copy)]
+pub struct Rolled {
+    pub lead: f64,
+    pub step: f64,
 }
 
 /// A build due: its priority (lower first), the level, the cells it reaches, its lead (cells) and the point to build
@@ -164,7 +178,8 @@ pub fn due(tick: &Tick, tunables: &Tunables, levels: &[Level]) -> Vec<Due> {
         // The coarsest level has none coarser going on past its edge: it reaches as far as the window, if it can
         // (and any other level the host keeps whole: its first_radius infinite)
         let own = level == t.first || item.first_radius.is_infinite();
-        let viewed = t.in_view && !own;
+        let rolled = item.rolled.filter(|_| !own);
+        let viewed = (t.in_view || rolled.is_some()) && !own;
         let radius = if own {
             item.first_radius
         } else if viewed {
@@ -182,10 +197,12 @@ pub fn due(tick: &Tick, tunables: &Tunables, levels: &[Level]) -> Vec<Due> {
         if viewed {
             step += led;
         }
+        let led = rolled.map_or(led, |rolled| rolled.lead);
         // One the drone has left the build of shows nothing round it: built again as if never built (its quick build
         // first). Asked for its full reach, a coarse level's was ten times the quick build's cost for the same share of
         // the view, and it waited a second and a half behind the floor's.
-        let behind = built.is_some_and(|b| b.radius.is_finite() && radius.is_finite() && b.away(t.soon) > b.radius);
+        let behind =
+            built.is_some_and(|b| b.radius.is_finite() && radius.is_finite() && b.away(t.soon) > b.radius + b.spare);
         let Some(built) = built.filter(|_| !behind) else {
             // A level with nothing of its own drawn is built out to "build" first, a tenth of the pieces of "ahead",
             // and out to its full reach after: in a fast dive some six new levels came a second, each built in full
@@ -215,7 +232,12 @@ pub fn due(tick: &Tick, tunables: &Tunables, levels: &[Level]) -> Vec<Due> {
             due.push((stake, needed_in, level, radius, led, None));
             continue;
         }
-        let ahead = lead(size, led);
+        let ahead = match rolled {
+            Some(_) if t.speed > 0.0 => t.velocity.map(|v| v * led * size / t.speed),
+            Some(_) => [0.0; 3],
+            None => lead(size, led),
+        };
+        step = rolled.map_or(step, |rolled| rolled.step) + built.spare;
         let moved = built.away([0, 1, 2].map(|k| t.soon[k] + ahead[k]));
         if moved > step {
             // Worth the share of the view it adds to what's still in reach of the last build round the drone, wanted

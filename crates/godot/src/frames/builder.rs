@@ -40,6 +40,8 @@ pub(super) struct LevelJob {
     pub(super) text: String,
     pub(super) level: i64,
     pub(super) radius: f64,
+    /// Whether it's built out ahead (View Reach)
+    pub(super) far: bool,
     /// A cells map's: the cells its last build's reach was counted in, and the size it's wanted at (frames::eased(),
     /// both in the level's own units)
     pub(super) last: Option<f64>,
@@ -173,6 +175,7 @@ pub(super) struct LevelDone {
     pub(super) text: String,
     pub(super) level: i64,
     pub(super) radius: f64,
+    pub(super) far: bool,
     pub(super) foot: Option<V3>,
     pub(super) camera: Option<V3>,
     pub(super) built: Result<(Made, Vec<Laid>), String>,
@@ -293,6 +296,7 @@ impl LevelBuilder {
                         text: job.text,
                         level: job.level,
                         radius: job.radius,
+                        far: job.far,
                         foot,
                         camera,
                         built,
