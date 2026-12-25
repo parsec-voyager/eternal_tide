@@ -128,19 +128,19 @@ func controllers() -> void:
 	await click()
 	check("a click gives the free camera the mouse", Input.mouse_mode == Input.MOUSE_MODE_CAPTURED, Input.mouse_mode)
 	await escapes("the mouse the free camera's")
-	Pads.made.assign([RADIO])
+	Pads.made = {RADIO: ["Made-up radio", false]}
 	main.ui.change("app", "fly_with", "joypad")
 	await frames(3)
 	check("a radio there: the mouse is let go", Input.mouse_mode == Input.MOUSE_MODE_VISIBLE, Input.mouse_mode)
 	await click()
 	check("and a click leaves it be while the drone's flown", Input.mouse_mode == Input.MOUSE_MODE_VISIBLE, Input.mouse_mode)
-	Pads.made.clear()
+	Pads.made = null
 	await until(func() -> bool: return main.notice.sheet.visible)
 	check("the radio lost: it's said", (await said()).begins_with("No radio connected\n"), await said())
 	await shot("no radio")
-	Pads.made.assign([RADIO])
+	Pads.made = {RADIO: ["Made-up radio", false]}
 	check("the radio back: nothing more", await said() == "", await said())
-	Pads.made.clear()
+	Pads.made = null
 	main.ui.change("app", "fly_with", "gamepad")
 	main.ui.change("app", "controls", "easy")
 	await get_tree().create_timer(main.notice.FIND_FOR + 1.0).timeout

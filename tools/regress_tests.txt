@@ -2,8 +2,8 @@
 # (tools/godot_test.sh, windowed) or quest (tools/quest_test.sh, the headset), or standin, the headset made up in Linux
 # alone (tools/stand_in_headset.sh; @standin: one of the headset's that's flown there too, @standin=<argument> with that
 # then, by `regress.sh <out> standin`); mac! a spectator's, run on the Mac only while the headset isn't flying (its
-# pilot's packets, its view among them, are followed instead: 14 December 2026); radio and syphon need a radio plugged
-# in or a Syphon reader open (run by name, by hand). The arguments as each test was last run when it was written or
+# pilot's packets, its view among them, are followed instead: 14 December 2026); syphon needs a Syphon reader open (run
+# by name, by hand). The arguments as each test was last run when it was written or
 # mended (its command line in the sessions' transcripts), the test's own profile and --test= added by the runner
 # (@test=<name>: another test's script, flown this entry's way; @after=<tool>: a tool of tools/ run on the Mac with
 # --verdict and the test's pictures, its lines the test's too); @flight:<map> is the newest recorded flight of that map
@@ -131,7 +131,7 @@ bindings_check        | mac   | 120 | @beside @pc=beside --map=res://maps/torus_
 hud_clock             | mac   | 120 | @pc=headless @res=1280x720 --window --map=res://maps/darb_torus_smooth_frames.json
 pad_by_axes           | mac   | 120 | @beside @pc=beside --map=res://maps/torus_strapwork.json
 pad_switches          | mac   | 120 | @beside @pc=beside --map=res://maps/torus_strapwork.json
-radio_panel           | radio | 120 | --map=res://maps/torus_strapwork.json
+radio_panel           | mac   | 120 | @beside @pc=beside --map=res://maps/torus_strapwork.json
 spectator_eyes        | mac!  | 120 | @pc=headless @res=1280x720 --window --spectator --replay-state=@flight:google_earth.earth --map=res://maps/google_earth.earth.json --tiles=synthetic
 spectator_order       | mac!  | 120 | @res=1280x720 --window --map=res://maps/darb_torus_smooth_frames.json --spectator --replay-state=@flight:darb_torus_smooth_frames @public=no
 spectator_switch      | mac!  | 60  | @pc=headless @res=1280x720 --window --map=res://maps/torus_strapwork.json
@@ -143,6 +143,7 @@ profile_whole         | mac   | 60  | @pc=headless @script
 profile_two           | mac   | 60  | @pc=headless --map=res://maps/torus_strapwork.json
 follow_refused        | mac   | 200 | @beside @pc=beside @res=1280x720 --window --map=res://maps/torus_strapwork.json --maps=sphere_cube_sierpinski.sphere,sierpinski.fractal,mandelbrot.mandelbrot,res://tests/maps/r6c_configs.scene.json @public=--maps=sphere_cube_sierpinski.sphere,sierpinski.fractal,mandelbrot.mandelbrot
 syphon_out            | syphon | 120 | --map=res://maps/torus_strapwork.json --seconds=12 --shot=6
+loop_shown            | mac   | 180 | @pc=headless --map=res://maps/torus_strapwork.json --tiles=synthetic
 ui_controller         | mac   | 90  | @beside @pc=beside --map=res://maps/torus_strapwork.json
 ui_fits               | mac   | 120 | @beside @pc --map=res://maps/torus_strapwork.json
 ui_keys               | mac   | 90  | @pc @beside
@@ -152,6 +153,8 @@ paused_view           | mac   | 120 | @pc --map=res://maps/monkey_smooth.json --
 ui_maps               | mac   | 180 | @pc=beside @beside
 ui_number_pad         | mac   | 90  | @beside @pc @res=1280x720 --window --map=res://maps/torus_strapwork.json --number-pad
 ui_sliders            | mac   | 90  | @beside @pc --map=res://maps/knot_smooth.json
+ui_typed              | mac   | 90  | @pc=headless --map=res://maps/torus_strapwork.json
+who_flies             | mac   | 90  | @pc=headless --map=res://maps/torus_strapwork.json
 xr_hud_stub           | mac   | 120 | @beside @pc --map=res://maps/torus_strapwork.json
 pointed_throttle      | mac   | 120 | @beside @pc=beside --map=res://maps/torus_strapwork.json
 easy_controls         | mac   | 120 | @pc=headless --map=res://maps/torus_strapwork.json
@@ -177,6 +180,7 @@ xr_far                | quest | 75  | @standin --map=res://maps/torus_strapwork.
 xr_first_start        | quest | 110 | @standin --map=res://maps/torus_strapwork.json --menu
 xr_follow             | quest | 240 | --map=res://maps/torus_strapwork.json
 xr_glide              | quest | 120 | @standin --map=res://maps/darb_torus_smooth_frames.json
+xr_handover           | quest | 120 | @standin --map=res://maps/torus_strapwork.json
 xr_hands              | quest | 200 | @standin
 xr_hud_far            | quest | 120 | @standin --map=res://maps/torus_strapwork.json
 xr_inside             | quest | 150 | --map=res://maps/knot_smooth.json --span=70

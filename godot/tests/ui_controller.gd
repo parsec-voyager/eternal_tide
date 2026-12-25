@@ -1,11 +1,13 @@
 extends Node
 ## The settings panel's Controller tab (main.gd --test=res://tests/ui_controller.gd, with --profile=<a test's own>,
-## which it starts over), with a pretend controller (ui.gd's test_device: Godot can't connect one): Assign pauses the
+## which it starts over), with a made-up radio (joypads.gd): Assign pauses the
 ## flight, takes the axis moved furthest, and gives the flight back; a controller's axis and invert are kept for it, the
 ## map's own come back for another controller, and its own when it's connected again; Forget goes back to the map's
 ## own; Assign with nothing moved gives up after its wait, pressed again gives up at once, and with no controller does
 ## nothing; the rates are kept for every map; Angle Limit is greyed unless the flight mode is Angle. Prints each step
 ## and PASS or FAIL, then quits. Headless is fine.
+
+const Joypads := preload("res://tests/joypads.gd")
 
 var main
 var failures := 0
@@ -47,7 +49,7 @@ func run() -> void:
 	var ui = main.ui
 	ui.profile = {"settings": {}, "maps": {}, "devices": {}, "app": {}}
 	# No controller, whatever is plugged into this machine (a pad connected failed the checks below)
-	ui.test_device = ui.NO_DEVICE
+	Joypads.none()
 	await frames(3)
 	var own_zoom = setting(ui, "control_axes", "zoom")
 	var own_invert = setting(ui, "control_settings", "yaw_invert")
@@ -58,8 +60,8 @@ func run() -> void:
 	check("with no controller, Assign doesn't start", ui.learning == "" and not get_tree().paused)
 
 	# A controller connects: the map's own settings, nothing kept for it yet
-	ui.test_device = "Test Radio"
-	ui.test_axes.assign([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -1.0])
+	Joypads.plug(7, "Test Radio")
+	Joypads.move(7, 7, -1.0)
 	await frames(2)
 	check("the controller found", ui.device_name == "Test Radio")
 	check("its axes are the map's own", setting(ui, "control_axes", "zoom") == own_zoom)
@@ -67,10 +69,10 @@ func run() -> void:
 	# Assign: paused while waiting; a small wobble isn't taken, a stick moved all the way is
 	ui.start_learn("zoom", button)
 	check("Assign pauses the flight", get_tree().paused and ui.learning == "zoom")
-	ui.test_axes[2] = 0.3
+	Joypads.move(7, 2, 0.3)
 	await frames(2)
 	check("a small wobble isn't taken", ui.learning == "zoom")
-	ui.test_axes[6] = 0.9
+	Joypads.move(7, 6, 0.9)
 	await frames(2)
 	check("the stick moved all the way is taken (axis 6)", setting(ui, "control_axes", "zoom") == "6")
 	check("and the flight goes on", ui.learning == "" and not get_tree().paused)
@@ -81,11 +83,13 @@ func run() -> void:
 	check("and not for every map", not ui.profile["settings"].get("control_settings", {}).has("yaw_invert"))
 
 	# Another controller: the map's own; the first again: its own
-	ui.test_device = "Other Pad"
+	Joypads.pull(7)
+	Joypads.plug(8, "Other Radio")
 	await frames(2)
 	check("another controller flies with the map's own axis", setting(ui, "control_axes", "zoom") == own_zoom)
 	check("and the map's own invert", setting(ui, "control_settings", "yaw_invert") == own_invert)
-	ui.test_device = "Test Radio"
+	Joypads.pull(8)
+	Joypads.plug(7, "Test Radio")
 	await frames(2)
 	check("the first connected again gets its own back", setting(ui, "control_axes", "zoom") == "6"
 		and setting(ui, "control_settings", "yaw_invert") == (not own_invert))
@@ -113,7 +117,7 @@ func run() -> void:
 	check("Angle: Angle Limit shown", row_of(ui, "control_settings", "angle_limit").modulate.a == 1.0)
 
 	# Nothing of this test left in its profile
-	ui.test_device = ""
+	Joypads.real()
 	ui.profile = {"settings": {}, "maps": {}, "devices": {}, "app": {}}
 	ui.write_profile()
 	button.free()

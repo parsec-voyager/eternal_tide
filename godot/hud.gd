@@ -253,13 +253,13 @@ func square(center: Vector2, half: float, z: float) -> PackedVector3Array:
 func stick(a: int) -> float:
 	if a < camera.shown_sticks.size():
 		return clampf(camera.shown_sticks[a], -1.0, 1.0)
-	var pads := Pads.connected()
-	if pads.is_empty() or not camera.has_method("axis"):
+	var pad := Pads.radio()
+	if pad < 0 or not camera.has_method("axis"):
 		return 0.0
 	# (a gamepad flown by its axes, as a radio is: its sticks by its layout, not its axes' order)
-	if a < 4 and Input.is_joy_known(pads[0]):
-		return clampf(Pads.gimbals(pads[0])[a], -1.0, 1.0)
-	var raw: float = camera.axis(pads[0], a)
+	if a < 4 and Pads.is_gamepad(pad):
+		return clampf(Pads.gimbals(pad)[a], -1.0, 1.0)
+	var raw: float = camera.axis(pad, a)
 	return 0.0 if is_nan(raw) else clampf(raw, -1.0, 1.0)
 
 

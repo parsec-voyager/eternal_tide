@@ -35,7 +35,7 @@ NONE = ["*.md", "*.uid", "docs/*", "crates/*/tests/*", "crates/python/*", "pytho
 ALWAYS = ["replay_smooth*", "xr_maps_*", "ui_maps"]
 # The panel, the menus and the controls, whatever the map
 INTERFACE = ["ui_*", "menu_*", "pad_*", "bindings_check", "hud_clock", "xr_hud_stub", "pointed_throttle",
-             "easy_controls", "sound_check", "profile_*", "link_switch", "cant_fly"]
+             "easy_controls", "sound_check", "profile_*", "link_switch", "cant_fly", "who_flies", "loop_shown"]
 # A kind of map's own files: measured on 24 December 2026, by which functions of the Rust code each test runs. The first
 # line that has a file counts, so a file that two kinds share stands above those of one
 KINDS = [
@@ -74,7 +74,7 @@ KINDS = [
 OLDER = {"fractal": "copies"}
 # The scripts that few tests do more with than load them
 SCRIPTS = {
-    "bindings.gd gamepad.gd pads.gd": INTERFACE,
+    "bindings.gd gamepad.gd helm.gd pads.gd": INTERFACE,
     "easy.gd": INTERFACE,
     "hud.gd": INTERFACE + ["attribution_wrap", "earth_synthetic", "fast_approach", "follow_refused", "orbit_height",
                           "spectator_*", "thumbnail"],

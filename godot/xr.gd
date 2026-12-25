@@ -111,8 +111,6 @@ const GRIP_STARTS := 0.05
 const QUEST_CONTROLS := ["left_x", "left_y", "right_x", "right_y", "left_grip", "right_grip", "left_trigger",
 	"right_trigger", "a", "b", "x", "y", "left_stick", "right_stick"]
 const ANALOG := ["left_grip", "right_grip", "left_trigger", "right_trigger"]
-## The pointing hand's trigger clicks past this
-const CLICK_AT := 0.6
 ## A grip holding the panel lets go of it below this
 const GRAB_LET_GO := 0.3
 
@@ -125,16 +123,16 @@ const FPS_ASLEEP := 30
 
 const Args := preload("res://args.gd")
 const Bindings := preload("res://bindings.gd")
+const Helm := preload("res://helm.gd")
 
 var main
 var origin: XROrigin3D
 var head: XRCamera3D
 var left: XRController3D
 var right: XRController3D
-## The Quest controllers' bindings flown (bindings.gd: the panel's Quest bindings, the click's and orbit's switches),
-## and the menu button's as it was last frame
+## The Quest controllers' bindings flown (bindings.gd: the panel's Quest bindings, the click's and orbit's switches), and
+## with them their buttons, the menu button too
 var binds: RefCounted
-var menu_pressed := false
 var marks := 0
 ## The HUD's layers and the viewports drawn into them: the screen's (its picture: xr_screen.gd), the horizon's, the
 ## velocity marker's
@@ -214,13 +212,8 @@ var grab_hold := Transform3D()
 ## Where the beam meets the panel (its pixels; negative: off it), whether the trigger's held there
 var pointed := Vector2(-1.0, -1.0)
 var pressing := false
-## The controller that points at the panel ("left" or "right": the one whose trigger was pulled last), each trigger as
-## it was last frame, and whether the pull that took the beam over is still held
+## The controller that points at the panel ("left" or "right": the one whose trigger was pulled last)
 var pointing := "right"
-var trigger_was := {"left": false, "right": false}
-var taking := false
-## The controllers' effects as they last were while the panel was shut: what the flight goes on with while it's open
-var kept_effects := {}
 ## The hand that points the throttle ("left" or "right": the one whose grip was squeezed first), "" with neither squeezed
 var throttle_hand := ""
 ## A test's triggers (a side to how far it's pulled, 0 to 1: tests/xr_hands.gd's stand-in controllers have none)
@@ -231,17 +224,17 @@ var test_pull := {}
 var test_head := Vector3.ZERO
 ## ... and its grips, the same way (tests/xr_throttle.gd)
 var test_grip := {}
-## A, B, X and Y as they were last frame while the panel was open (work_panel(): a press is their going down), and
-## a test's controls in place of the controllers' (by quest_inputs()' names, and "menu": tests/xr_panel_list.gd)
-var panel_was := {}
+## A test's controls in place of the controllers' (by quest_inputs()' names, and "menu": tests/xr_panel_list.gd)
 var test_inputs := {}
 ## How long the start menu has been held in front of the head since the headset first said where that is (s)
 var placed_for := 0.0
-## Head Moves Drone: whether it's on as of the last frame, where the head was then (the origin's space, room meters),
-## the most it moves in a frame, and a test's head in place of the headset's (tests/xr_follow.gd)
+## Head Moves Drone (follow_head()): whether it's on as of the last frame, where the head was then (the origin's space,
+## room meters), how much of that the drone has moved by, the most a head moves in a frame, and a test's head in place of
+## the headset's (tests/xr_follow.gd)
 var following := false
 ## This frame's move of the head as the flight's effects (shift_x, shift_y, shift_z: follow_head()); empty with none
 var head_shift := {}
+var head_was := Vector3.ZERO
 var follow_at := Vector3.ZERO
 const FOLLOW_MOST := 0.5
 var test_follow = null
@@ -611,14 +604,7 @@ func controls_back() -> void:
 	print("xr: the controls are the flight's again: it goes on when the panel's shut")
 	for node in [main.ui, main.menu, main.gamepad]:
 		node.process_mode = Node.PROCESS_MODE_ALWAYS
-	kept_effects = {}
-	main.gamepad.let_go()
-	menu_pressed = true
-	taking = true
-	for side in trigger_was:
-		trigger_was[side] = true
-	for id in ["a", "b", "x", "y"]:
-		panel_was[id] = true
+	main.helm.anew()
 	if main.menu.is_open or (main.easy.on() and not main.ui.is_open):
 		# (the menu's own pause from here on; behind the start menu nothing's flown, and it isn't one)
 		main.ui.pause_button.button_pressed = false
@@ -654,6 +640,10 @@ func _process(delta: float) -> void:
 		controls_back()
 	quest_flies = main.ui.app("fly_with") == "quest"
 	var inputs := quest_inputs()
+	# (the menu button never rebound, the way back to the bindings; on a PC's controllers that have one each, either: the
+	# Quest's right one is its system's)
+	var menu: bool = test_inputs.get("menu", left.is_button_pressed("menu_button") or (pc and right.is_button_pressed("menu_button")))
+	binds.take(inputs.merged({"menu": menu}))
 	var open: bool = main.busy()
 	var throttle := quest_throttle(inputs, open)
 	# The stick axes' actions, the brake and orbit's switch (bindings.gd); the pointing hand's stick scrolls the panel
@@ -676,11 +666,11 @@ func _process(delta: float) -> void:
 				effects["thrust_z"] = way.z
 	dead = binds.dead
 	# While the panel's open the flight goes on as the controllers' controls were when it opened (the hands are the
-	# panel's: a grip let go to point with doesn't stop the drone)
+	# panel's: a grip let go to point with doesn't stop the drone), another flight picked in it with none
 	if open and quest_flies:
-		effects = kept_effects
+		effects = main.helm.kept()
 	elif quest_flies:
-		kept_effects = effects
+		main.helm.keep(effects)
 	# Head Moves Drone: the head's own move since the last frame given to the drone (follow_head()), with whichever
 	# controller flies: the Quest controllers' effects here, a gamepad's in its own turn after this (gamepad.gd's
 	# fly(), which takes head_shift with it)
@@ -702,26 +692,19 @@ func _process(delta: float) -> void:
 		sticks = [main.hud.stick(0), main.hud.stick(1), main.hud.stick(2), main.hud.stick(3)]
 	# Marking the moment in the log ("XR SHOT mark <n>": a test following the log takes the headset's picture then, so
 	# what the user sees can be looked at)
-	# (not with the panel open: its buttons are the panel's then; asked all the same, so a button held as it shuts
-	# isn't a new press after)
-	var marked: bool = binds.just_pressed("mark", inputs)
-	if marked and not open:
+	# (not with the panel open: its buttons are the panel's then)
+	if binds.pressed("mark") and not open:
 		marks += 1
 		print("XR SHOT mark%d %s | %s" % [marks, main.map.stats() if main.map.has_method("stats") else "", main.map.readouts().replace("\n", ", ") if main.map.has_method("readouts") else ""])
 	# The black-speck check where the user is (tests/xr_specks.gd: pictures by parts of the lighting), a debug build's
-	var specked: bool = binds.just_pressed("specks", inputs)
-	if specked and not open and OS.is_debug_build() and not main.has_node("Specks"):
+	if binds.pressed("specks") and not open and OS.is_debug_build() and not main.has_node("Specks"):
 		var specks := Node.new()
 		specks.name = "Specks"
 		specks.set_script(load("res://tests/xr_specks.gd"))
 		main.add_child(specks)
-	# The left menu button opens and closes the panel, in front of the head (the one control not rebound: the way back
-	# to the bindings)
-	# (on a PC's controllers that have one each, either: the Quest's right one is its system's)
-	var menu: bool = test_inputs.get("menu", left.is_button_pressed("menu_button") or (pc and right.is_button_pressed("menu_button")))
-	if menu and not menu_pressed:
+	# The left menu button opens and closes the panel, in front of the head
+	if binds.buttons.pressed("menu"):
 		main.menu_button()
-	menu_pressed = menu
 	# (opened before the headset had said where the head is, as the app starts, the menu goes in front of it once it has)
 	if main.menu.home and placed_for < 1.0:
 		placed_for = placed_for + delta if tracked() else 0.0
@@ -731,38 +714,21 @@ func _process(delta: float) -> void:
 		# nothing: the beam has only just got there)
 		var pull := false
 		for side in ["left", "right"]:
-			var pulled: bool = float(inputs[side + "_trigger"]) > CLICK_AT
-			pull = pull or (pulled and not trigger_was[side])
-			if pulled and not trigger_was[side] and side != pointing and not pressing and not grabbing:
-				pointing = side
-				taking = true
-				pointed = Vector2(-1.0, -1.0)
-			trigger_was[side] = pulled
+			if binds.buttons.pressed(side + "_trigger"):
+				pull = true
+				if side != pointing and not pressing and not grabbing:
+					pointing = side
+					pointed = Vector2(-1.0, -1.0)
+					binds.buttons.spend(side + "_trigger")
 		point(inputs)
 		work_panel(inputs, delta)
-		if main.menu.is_open and main.menu.touched_in_hand(inputs, pull, pointed):
-			# (nor does that pull click anything of the page that comes then)
-			taking = true
-		# (the switches' buttons as they are, nothing done: one held as the panel shuts isn't a press the frame after)
-		binds.rest(inputs)
+		if main.menu.is_open:
+			main.menu.touched_in_hand(inputs, pull, pointed)
 		return
 	hide_layer(beam)
-	if not quest_flies:
-		return
-	# (a button that worked the panel, still down as it shut, is let go before it's the flight's again: B shut the
-	# panel and was the next map's press the frame after)
-	if not panel_was.is_empty():
-		var down := false
-		for id in ["a", "b", "x", "y"]:
-			down = down or bool(inputs[id])
-		if down:
-			return
-		panel_was.clear()
 	# The click's switch and the next map, by their buttons (a pilot's: the Easy controls have neither)
-	if main.easy.on():
-		binds.rest(inputs)
-	else:
-		binds.switches(inputs)
+	if quest_flies and not main.easy.on():
+		binds.switches()
 
 
 ## The throttle this frame, a share of the full thrust (under 0: back), and throttle_hand: the hand that points it. As the
@@ -813,17 +779,18 @@ func quest_throttle(inputs: Dictionary, open: bool) -> float:
 ## origin kept as far behind the drone's camera as the head is off it (place()): the head is the drone's camera. The
 ## map stays where it is in the room as before (at one size nothing looks different); what's new is that the drone,
 ## its size, its horizon and its readouts are where the head is. Switched on, the drone goes to the head at once (the
-## view as it was). A move over FOLLOW_MOST in a frame is the tracking's, not the head's: left out.
+## view as it was). A move over FOLLOW_MOST in a frame is the tracking's, not the head's: left out. While the drone isn't
+## flown (Pause, a map being loaded, the start menu) it stays, and the head moves about in a world that stands still;
+## flown again, it goes to where the head is by then, the view as it was.
 func follow_head(effects: Dictionary) -> void:
-	var on := bool(main.ui.app("head_moves_drone"))
 	var at: Vector3 = test_follow if test_follow != null else head.transform.origin
-	var moved := Vector3.ZERO
-	if on:
-		moved = at - (follow_at if following else Vector3.ZERO)
-		if following and moved.length() > FOLLOW_MOST:
-			moved = Vector3.ZERO
-		follow_at = at
-	following = on
+	if not following:
+		follow_at = Vector3.ZERO
+	elif at.distance_to(head_was) > FOLLOW_MOST:
+		follow_at += at - head_was
+	head_was = at
+	following = bool(main.ui.app("head_moves_drone"))
+	var moved := at - follow_at if following else Vector3.ZERO
 	if moved != Vector3.ZERO and main.render_scale > 0.0:
 		var world: Vector3 = main.camera.global_transform.basis.orthonormalized() * moved / main.render_scale
 		effects["shift_x"] = world.x
@@ -949,11 +916,10 @@ func point(inputs: Dictionary) -> void:
 				hit = Vector2(local.x / panel_layer.quad_size.x + 0.5, 0.5 - local.y / panel_layer.quad_size.y) * Vector2(PANEL_SIZE)
 				to = p
 	# Grabbed with the pointing hand's grip while the beam's on it, it follows the hand till let go (the throttle's grip doesn't
-	# throttle meanwhile)
-	var grip := squeezed(hand)
-	if grabbing and grip < GRAB_LET_GO:
+	# throttle meanwhile; one squeezed already as the panel opened, or as the beam came to it, doesn't grab)
+	if grabbing and inputs[pointing + "_grip"] < GRAB_LET_GO:
 		grabbing = false
-	elif not grabbing and grip > CLICK_AT and hit.x >= 0.0:
+	elif not grabbing and hit.x >= 0.0 and binds.buttons.pressed(pointing + "_grip"):
 		grabbing = true
 		grab_hold = hand.transform.affine_inverse() * panel_place
 	if grabbing:
@@ -991,14 +957,13 @@ func point(inputs: Dictionary) -> void:
 			move.button_mask = MOUSE_BUTTON_MASK_LEFT
 		panel_view.push_input(move)
 		pointed = hit
-	var trigger: bool = float(test_pull.get(pointing, hand.get_float("trigger"))) > CLICK_AT
-	# (the pull that took the beam over is let go before this hand's trigger clicks)
-	if taking:
-		taking = trigger
-		trigger = false
-	if trigger != pressing:
-		button(MOUSE_BUTTON_LEFT, trigger, hit)
-		pressing = trigger
+	# (a trigger held already as the panel opened, or as the beam came to it, clicks nothing, nor does the pull that took
+	# the beam over)
+	var trigger: String = pointing + "_trigger"
+	var down: bool = binds.buttons.held(trigger) if pressing else binds.buttons.pressed(trigger)
+	if down != pressing:
+		button(MOUSE_BUTTON_LEFT, down, hit)
+		pressing = down
 
 
 ## The panel worked by the controllers' sticks and buttons, as a radio's or a gamepad's (ui.gd's nav(); the user's, 7
@@ -1020,13 +985,12 @@ func work_panel(inputs: Dictionary, delta: float) -> void:
 		front.nav_sticks(push.x, push.y, delta, dead)
 	stick_pushed = pushed
 	for pair in [["a", "press"], ["x", "press"], ["b", "back"], ["y", "back"]]:
-		var held: bool = inputs[pair[0]]
-		if held and not panel_was.get(pair[0], false):
-			if pair[1] == "press":
-				front.nav("press")
-			elif not front.nav_back():
-				set_panel(false)
-		panel_was[pair[0]] = held
+		if not binds.buttons.pressed(pair[0]):
+			continue
+		if pair[1] == "press":
+			front.nav("press")
+		elif not front.nav_back():
+			set_panel(false)
 
 
 func button(index: MouseButton, down: bool, at: Vector2) -> void:
@@ -1047,7 +1011,10 @@ func button(index: MouseButton, down: bool, at: Vector2) -> void:
 ## the clamped size's, the HUD and the world the drone's: the HUD swelled and shrank on the zoom map); the clip planes
 ## and the fog's distance at the same scale; the HUD's layers for the frame (the panel's stays where it opened)
 func place() -> void:
-	# (with Head Moves Drone the drone is where the head is: the origin as far behind it as the head is off it)
+	# (with Head Moves Drone the drone, flown this frame, is where the head is: the origin as far behind it as the head is
+	# off it)
+	if main.camera.flown_on == Engine.get_process_frames():
+		follow_at = head_was
 	origin.global_transform = main.camera.global_transform.translated_local(test_head - (follow_at if following else Vector3.ZERO))
 	main.scale_view(FAR_MOST)
 	head.far = minf(main.map.clip_end() * main.render_scale, FAR_MOST)
