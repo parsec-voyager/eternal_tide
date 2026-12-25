@@ -1360,7 +1360,7 @@ impl Frames {
                 let placed = |last: &eternal_return_engine::motion::Last| {
                     s.kept.transform(here.text, s.rho, &last.world).unwrap_or(([f64::NAN; 3], f64::NAN))
                 };
-                motion.velocity(here.text, s.below, h, now, true, placed);
+                motion.velocity(here.text, s.below, None, h, now, true, placed);
                 s.below
             }
         };
