@@ -261,6 +261,21 @@ def move_world_origin(scene, location):
         flown.write(drone_obj, drone_camera)
 
 
+def make_room(scene):
+    """While the flight is recorded (Record, or Record Camera onto a camera), the timeline goes on past the frame it's
+    at: its End, and the preview range's if that's on, is moved a frame on once the flight is there, and stays there.
+    Playback starts over at the end, and until 25 December 2026 a flight longer than the timeline (10 s in a new file)
+    went on recording over its own start: the replay was neither lap's flight."""
+    options = scene.flight_options
+    if physics.recording is None and not (options.record_camera and scene.objects.get(options.record_obj)):
+        return
+    after = scene.frame_current + 1
+    if scene.frame_end < after:
+        scene.frame_end = after
+    if scene.use_preview_range and scene.frame_preview_end < after:
+        scene.frame_preview_end = after
+
+
 def fly_frame(scene):
     """Fly the core's drone (core_flight.current) into the new frame, before it's evaluated: the time since the last
     frame, by the controller's raw axes as the last tick read them, the selection measured as the add-on measures it,
@@ -274,9 +289,13 @@ def fly_frame(scene):
     readings) left the core's step for the next frame.
 
     Recording the inputs (Record), a frame is the recording's 1 / fps, as its replay steps them, and only one from the
-    frame before is flight: a jump of the timeline (playback starting over) isn't."""
+    frame before is flight: a jump of the timeline isn't."""
     flown, recording = core_flight.current, physics.recording
-    if flown is None or flown.frame_time is None or scene.frame_current == physics.frame:
+    if flown is None:
+        return
+    # (before the first tick too: frames may be played before it)
+    make_room(scene)
+    if flown.frame_time is None or scene.frame_current == physics.frame:
         return
     stepped = scene.frame_current == physics.frame + 1
     physics.frame = scene.frame_current
@@ -334,6 +353,7 @@ def start_physics(context, report=None):
         return False
     scene = context.scene
     physics.take_over(drone_obj, scene, context.evaluated_depsgraph_get(), scene.flight_options.record)
+    make_room(scene)
     return True
 
 

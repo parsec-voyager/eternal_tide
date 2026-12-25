@@ -1,14 +1,19 @@
-"""A recorded flight through undo and redo. 3 s, no window:
+"""A recorded flight past the timeline's end, and through undo and redo. 4 s, no window:
 
     Blender -b --python-exit-code 1 --python tools/checks/recorded_flight.py
 
 (the add-on installed by tools/install_test.sh <profile>, Blender run with BLENDER_USER_RESOURCES=<profile>). The real
-Fly operator with a made-up controller, its timer's events and playback's frames made here:
+Fly operator with a made-up controller, its timer's events and playback's frames made here, playback starting over at
+the timeline's end as Blender's does:
+- a flight five times as long as the timeline, recorded by Record, with a preview range too, from the timeline's last
+  frame on, and by Record Camera: the timeline grows with it (until 25 December 2026 the flight went on recording over
+  its own start);
 - an undo after landing takes back the flight and nothing before it, and redo brings it back (until 25 December 2026
   the recording was gone for good, and what was done before the flight was taken back with it);
 - an undo in flight, after a setting changed in flight, lands the drone and keeps the flight and the setting, and the
   next ones take them back; a redo in flight lands too (Blender crashed).
-Each time, the recording's replay is held to where the flight had the camera on every frame.
+Each time, the recording's replay (the camera Record Camera keyed) is held to where the flight had the camera on every
+frame.
 Prints a RECORDED FLIGHT line a case, then RECORDED FLIGHT PASS; an assertion fails otherwise."""
 import math
 import sys
@@ -67,7 +72,9 @@ def play(frames):
     for _ in range(frames):
         for _ in range(4):
             assert operator.modal(bpy.context, TIMER) == {'PASS_THROUGH'}, "the flight stopped"
-        scene.frame_set(scene.frame_current + 1)
+        first, last = ((scene.frame_preview_start, scene.frame_preview_end) if scene.use_preview_range
+                       else (scene.frame_start, scene.frame_end))
+        scene.frame_set(scene.frame_current + 1 if scene.frame_current < last else first)
         shown[scene.frame_current] = camera_at(scene.drone_rig.camera)
 
 
@@ -88,30 +95,74 @@ def step(name):
     bpy.ops.ed.undo_push(message=name)
 
 
-def recorded(case, frames):
-    """The Drone's recording is the flight just flown, frame for frame"""
+def recorded(case, frames, camera=None):
+    """The Drone's recording, or the camera's Record Camera keyed, is the flight just flown, frame for frame"""
     scene = bpy.context.scene
-    take = physics.Recording.of(scene.drone_rig.drone)
-    assert take is not None, f"{case}: no recording on the Drone"
-    assert take.end_frame() - take.start_frame == frames, f"{case}: {take.start_frame} to {take.end_frame()}"
+    if camera is None:
+        take = physics.Recording.of(scene.drone_rig.drone)
+        assert take is not None, f"{case}: no recording on the Drone"
+        assert take.end_frame() - take.start_frame == frames, f"{case}: {take.start_frame} to {take.end_frame()}"
+        camera = scene.drone_rig.camera
+    assert len(shown) == frames, f"{case}: {frames} frames flown over {len(shown)} of the timeline's"
     worst = 0.0
     for frame, place in shown.items():
         scene.frame_set(frame)
-        worst = max(worst, (camera_at(scene.drone_rig.camera) - place).length)
-    print(f"RECORDED FLIGHT {case}: {frames} frames, {worst:.1e} off")
+        worst = max(worst, (camera_at(camera) - place).length)
+    print(f"RECORDED FLIGHT {case}: {frames} frames, {worst:.1e} off, the timeline to {scene.frame_end}")
     assert worst < 1e-5, f"{case}: {worst} off"
+    assert scene.frame_end >= max(shown), f"{case}: the timeline ends before the flight"
 
 
 bpy.ops.er.add_to_scene()
 scene = bpy.context.scene
-scene.flight_options.record = True
+options = scene.flight_options
+
+options.record = True
+scene.frame_end = 20
+fly(100)
+land()
+recorded("past the end", 100)
+
+scene.use_preview_range, scene.frame_preview_start, scene.frame_preview_end = True, 5, 25
+scene.frame_end = 200
+scene.frame_set(5)
+fly(100)
+land()
+recorded("past a preview range", 100)
+assert scene.frame_preview_end >= 105 and scene.frame_end == 200
+
+scene.use_preview_range, scene.frame_end = False, 20
+scene.frame_set(20)
+fly(40)
+land()
+recorded("from the timeline's last frame", 40)
+
+options.record, options.record_camera, options.record_obj = False, True, "Camera"
+scene.frame_end = 20
+scene.frame_set(1)
+fly(100)
+# (it's keyed at the ticks: one more, for the last frame)
+operator.modal(bpy.context, TIMER)
+land()
+recorded("by Record Camera", 100, bpy.data.objects["Camera"])
+
+options.record, options.record_camera = True, False
+scene.frame_end = 20
+scene.frame_set(1)
+earlier = set(bpy.data.actions.keys())
+
+
+def new_recording():
+    return bool(set(bpy.data.actions.keys()) - earlier)
+
+
 step("start")
 bpy.data.objects["Cube"].location.x = 7.0
 step("the cube moved")
 fly(30)
 land()
 bpy.ops.ed.undo()
-assert not bpy.data.actions, "an undo after landing leaves something of the flight"
+assert not new_recording() and bpy.context.scene.frame_end == 20, "an undo after landing leaves something of the flight"
 assert bpy.data.objects["Cube"].location.x == 7.0, "an undo after landing took back what was before the flight"
 bpy.ops.ed.redo()
 recorded("undone and redone after landing", 30)
@@ -127,9 +178,9 @@ assert physics.recording is None and not physics.is_flying()
 recorded("an undo in flight", 30)
 assert bpy.context.scene.control_settings.max_thrust == 20.0
 bpy.ops.ed.undo()
-assert bpy.context.scene.control_settings.max_thrust == 20.0 and bpy.data.actions
+assert bpy.context.scene.control_settings.max_thrust == 20.0 and new_recording()
 bpy.ops.ed.undo()
-assert bpy.context.scene.control_settings.max_thrust != 20.0 and not bpy.data.actions
+assert bpy.context.scene.control_settings.max_thrust != 20.0 and not new_recording()
 assert bpy.data.objects["Cube"].location.x == 7.0
 bpy.ops.ed.redo()
 bpy.ops.ed.redo()

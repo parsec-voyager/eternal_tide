@@ -74,6 +74,8 @@ class ER_OT_Fly(flight.FlightFeatures, bpy.types.Operator):
     _timer = None
     _sound = None
     _sync_mode = None
+    # Where the timeline ended before the flight (timeline_end())
+    _timeline_end = None
 
     def read_controls(self):
         """The controller's axes, and each control's raw value from them. Through the controls module, so the flight
@@ -96,6 +98,7 @@ class ER_OT_Fly(flight.FlightFeatures, bpy.types.Operator):
             window_manager.er_fly_modal_running = False
             return {'CANCELLED'}
 
+        self._timeline_end = timeline_end(context.scene)
         if not self.prepare_flight(context):
             return {'CANCELLED'}
 
@@ -183,10 +186,19 @@ class ER_OT_Fly(flight.FlightFeatures, bpy.types.Operator):
             self._sound.stop()
             self._sound = None
 
+        said = "Landed."
         if context.scene.flight_options.record:
-            self.report({'INFO'}, "Landed. The flight's inputs are keyed on the Drone: play the timeline to replay it.")
-        else:
-            self.report({'INFO'}, "Landed.")
+            said += " The flight's inputs are keyed on the Drone: play the timeline to replay it."
+        # (flight.make_room())
+        end = timeline_end(context.scene)
+        if end != self._timeline_end:
+            said += f" It was longer than the timeline, which now ends at frame {end}."
+        self.report({'INFO'}, said)
+
+
+def timeline_end(scene):
+    """The last frame playback plays"""
+    return scene.frame_preview_end if scene.use_preview_range else scene.frame_end
 
 
 # The Fly operator while it flies, else None
