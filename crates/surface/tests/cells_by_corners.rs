@@ -70,6 +70,56 @@ fn in_reach(faces: &[Round], center: V3, window: f64) -> BTreeSet<Cell> {
     found
 }
 
+/// Those of them the walk doesn't find, from a point `from` steps off the corner in one of the faces, which it's round;
+/// and how many there are
+fn missing(
+    map: &Surface,
+    world: &World,
+    faces: &[Round],
+    round: &Round,
+    from: (i64, i64),
+    window: f64,
+) -> (Vec<Cell>, usize) {
+    let center = round.points[&from];
+    let ask = Ask {
+        m: &world.n,
+        scale: world.rho,
+        center,
+        window,
+        cap: 200,
+        start: (round.face, &round.corner[0] + IBig::from(from.0), &round.corner[1] + IBig::from(from.1)),
+        others: Vec::new(),
+    };
+    let found = map.asked(|| cells::cells(&map.mesh, &map.chart(), world, &ask)).unwrap();
+    let cell = |c: usize| -> Option<Cell> {
+        let root = found.roots.iter().find(|root| root.face as i64 == found.face[c])?;
+        let corner = &faces.iter().find(|round| round.face == root.face)?.corner;
+        let steps = |x: &IBig, k: usize| i64::try_from(&(x - &corner[k])).ok().map(|from| from + found.coef[c][k]);
+        Some((root.face, found.kind[c], steps(&root.i, 0)?, steps(&root.j, 1)?))
+    };
+    let has: BTreeSet<Cell> = (0..found.face.len()).filter_map(cell).collect();
+    let wanted = in_reach(faces, center, window);
+    (wanted.difference(&has).copied().collect(), wanted.len())
+}
+
+/// The walk goes on over a triangle's long side (I + J = the cells across) wherever the window does, on a face whose
+/// corner opposite is wide too, where that's more steps off than it is along either way
+#[test]
+fn every_cell_in_reach_over_a_long_side_is_found() {
+    let points = vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [-1.0, 1.0, 0.0], [0.0, 1.0, 0.0]];
+    let map = made(cells(&(points, vec![vec![0, 1, 2], vec![1, 3, 2]]), "bilinear", "0 0 0 0 0", 2));
+    for bits in [7, 60] {
+        let world = World::new(IBig::ONE << bits, map.rho, 0, IBig::ZERO, IBig::ZERO);
+        let faces = round_a_corner(&map, &world, 1);
+        // (12 cells' window comes 26.8 steps of I + J off its middle, and 17 of I)
+        let cell = length(less(faces[0].points[&(-1, 0)], faces[0].points[&(0, 0)]));
+        for off in 1..=26 {
+            let (missing, of) = missing(&map, &world, &faces, &faces[0], (-4 - off, 4), 12.0 * cell);
+            assert!(missing.is_empty(), "2^{bits} cells across, {off} steps off: {missing:?} of {of} missing");
+        }
+    }
+}
+
 #[test]
 fn every_cell_in_reach_by_a_corner_is_found() {
     let (points, faces) = cube();
@@ -94,37 +144,18 @@ fn every_cell_in_reach_by_a_corner_is_found() {
                     // (into the face, from whichever of its corners it is)
                     let inward = |at: &IBig, by: i64| if *at == IBig::ZERO { by } else { -by };
                     let (a, b) = (inward(&round.corner[0], a), inward(&round.corner[1], b));
-                    let Some(&center) = round.points.get(&(a, b)) else { continue };
+                    if !round.points.contains_key(&(a, b)) {
+                        continue;
+                    }
                     for window in [0.3, 2.0, 8.0].map(|cells| cells * first) {
-                        let ask = Ask {
-                            m: &n,
-                            scale: world.rho,
-                            center,
-                            window,
-                            cap: 200,
-                            start: (round.face, &round.corner[0] + IBig::from(a), &round.corner[1] + IBig::from(b)),
-                            others: Vec::new(),
-                        };
-                        let found = map.asked(|| cells::cells(&map.mesh, &map.chart(), &world, &ask)).unwrap();
-                        let cell = |c: usize| -> Option<Cell> {
-                            let root = found.roots.iter().find(|root| root.face as i64 == found.face[c])?;
-                            let corner = &faces.iter().find(|round| round.face == root.face)?.corner;
-                            let steps = |x: &IBig, k: usize| {
-                                i64::try_from(&(x - &corner[k])).ok().map(|from| from + found.coef[c][k])
-                            };
-                            Some((root.face, found.kind[c], steps(&root.i, 0)?, steps(&root.j, 1)?))
-                        };
-                        let has: BTreeSet<Cell> = (0..found.face.len()).filter_map(cell).collect();
-                        let wanted = in_reach(&faces, center, window);
-                        let missing: Vec<&Cell> = wanted.difference(&has).collect();
+                        let (missing, of) = missing(&map, &world, &faces, round, (a, b), window);
                         assert!(
                             missing.is_empty(),
-                            "{name}, 2^{bits} cells across, from {:?} of face {}: {} of the {} cells within {window} \
+                            "{name}, 2^{bits} cells across, from {:?} of face {}: {} of the {of} cells within {window} \
                              missing, {:?} the first",
                             (a, b),
                             round.face,
                             missing.len(),
-                            wanted.len(),
                             missing[0]
                         );
                     }

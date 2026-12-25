@@ -772,7 +772,8 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-25 a level's cells by a smooth map's corner of three to five faces were held to nothing but one another: bars at the
   edge of what a level draws were missing there, now and then all of a face's (found by random dives) ->
   `every_cell_in_reach_by_a_corner_is_found` (crates/surface/tests/cells_by_corners.rs), every cell round such corners
-  looked at one by one.
+  looked at one by one. The same for a triangle's long side, past which a level that only just came over it had no bars
+  -> `every_cell_in_reach_over_a_long_side_is_found` (the same file).
 - 12-25 the point below on flat maps was only asked over boxes, beside whose sides no other face is nearer: by a corner
   whose faces fold up and down, off an open mesh's rim and beside a room's wall the height was up to 2.7 times too much
   (found by a code review, and by random dives) -> `no_other_face_round_a_corner_is_nearer`
