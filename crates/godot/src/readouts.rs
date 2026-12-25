@@ -257,6 +257,59 @@ impl ErSurfaceMap {
         GString::from(mesh_data::check().as_str())
     }
 
+    /// What the floor wants drawn, in the stats line's words, with its cuts' counts so far
+    fn wants_text(&self) -> String {
+        let wants = &self.wants;
+        let range = |levels: Option<(i64, i64)>| levels.map_or(String::from("-"), |(lo, hi)| format!("{lo}..{hi}"));
+        let (patches, subs) = (&self.patches, &self.sub_patches);
+        let ms = |(cuts, spent): (usize, f64)| 1000.0 * spent / cuts.max(1) as f64;
+        let more = if self.map.as_ref().is_some_and(|map| map.rule_floor.is_some()) {
+            format!(
+                "; rungs {} cut, {:.2} ms each, {} from placed children, {} more cut ahead; near {} cut, {:.2} ms each (new {}, outgrown {}, fine {}, stray {}; {} put off); placing {:.2} ms, {} nodes of {} supertiles shown, {}k floats sent",
+                subs.rung_cuts.0,
+                ms(subs.rung_cuts),
+                subs.rung_reused,
+                subs.rung_ahead,
+                subs.near_cuts.0,
+                ms(subs.near_cuts),
+                subs.recut[0],
+                subs.recut[1],
+                subs.recut[2],
+                subs.recut[3],
+                subs.recut_put_off,
+                1000.0 * subs.placing,
+                subs.shown.0,
+                subs.shown.1,
+                subs.sent / 1000
+            )
+        } else {
+            format!(", {} put off", patches.put_off)
+        };
+        let mut text = format!(
+            "wants fine {} coarse {}{}, {} as patches (split {}) {} cut near on {} faces ({} triangles; {} cuts so far of {} polygons, {:.2} ms each{more}) {} built{}",
+            range(wants.fine),
+            range(wants.coarse),
+            if wants.covered { " covered" } else { "" },
+            wants.patches,
+            wants.split.map_or(String::new(), |(split, far)| format!("{split}/{far}")),
+            wants.near,
+            wants.faces,
+            patches.triangles + subs.triangles,
+            patches.cut.0,
+            patches.cut.2,
+            ms((patches.cut.0, patches.cut.1)),
+            wants.left,
+            wants.why
+        );
+        // (the run's arguments read once: a test asks for the stats every tick, and it's a GDScript call)
+        static SUB_DEBUG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        if *SUB_DEBUG.get_or_init(|| user_args().iter().any(|a| a == "--sub-debug")) {
+            text.push_str(&subs.debug());
+            text.push_str(&format!(" [records {}]", self.floor.floor.records.debug()));
+        }
+        text
+    }
+
     /// A line of what the floor is doing: levels drawn and waiting, builds waiting and under way, the tick's mean ms
     #[func]
     fn stats(&self) -> GString {
@@ -269,7 +322,7 @@ impl ErSurfaceMap {
         let faint: Vec<String> =
             drawn.iter().filter(|l| l.1 && l.3 < 0.995).take(8).map(|l| format!("{}:{:.2}", l.0, l.3)).collect();
         let faint = if faint.is_empty() { String::new() } else { format!(" faint {}", faint.join(" ")) };
-        let wanted_note = &self.wanted_note;
+        let wants = self.wants_text();
         // (the levels in the picture: the built ones and those drawn with no builds, or under a bar that holds the
         // view: a flight's report takes the floor for behind where the finest is short of what's wanted)
         let levels: std::collections::BTreeSet<i64> =
@@ -307,7 +360,7 @@ impl ErSurfaceMap {
             .budget
             .map_or(String::new(), |ms| format!(", paced to {:.1} levels a second (budget {ms} ms)", self.pace.most));
         GString::from(format!(
-            "n {} ({} loops, {} recenters), height {:.3e}, {selection}, levels {} (finest {:?}, placed {}{faint}, {wanted_note}, {} gone for a frame), to write {}, builds waiting {} under way {} uploading {} ({} corners), tick {:.2} ms (below {:.2}, decide {:.2}, finish {:.2}, surface {:.2}, world {:.2}, writes {:.2}, ground {:.2}){frames}{hidden}{paced}",
+            "n {} ({} loops, {} recenters), height {:.3e}, {selection}, levels {} (finest {:?}, placed {}{faint}, {wants}, {} gone for a frame), to write {}, builds waiting {} under way {} uploading {} ({} corners), tick {:.2} ms (below {:.2}, decide {:.2}, finish {:.2}, surface {:.2}, world {:.2}, writes {:.2}, ground {:.2}){frames}{hidden}{paced}",
             self.levels,
             self.loops,
             self.recenters,
