@@ -1489,6 +1489,46 @@ fn a_search_past_its_limit_tells_what_is_surely_clear() {
     assert!(limited > 0);
 }
 
+/// A crown whose copies lie in each other, more of them at every smaller size, flown through a move a frame with all a
+/// frame asks of it: it goes on, what's too many to look at answered by what's surely clear. (There was no limit to the
+/// pieces a neighborhood took in: the game stood still in such a crown, its memory filling.) Three copies at 0.75 and
+/// two at 0.8, which have 1.27 and 1.02 times the room of what they're copies of, and in a tree without a top four all
+/// in one place
+#[test]
+fn a_crown_of_copies_in_each_other_is_flown_through() {
+    let mut twins = tree(&[0.5; 4], true, 5);
+    let copies = twins["kinds"]["branch"]["copies"].as_array_mut().unwrap();
+    for k in 1..4 {
+        copies[k] = copies[0].clone();
+        copies[k]["id"] = json!(format!("b{k}"));
+    }
+    for map in [tree(&[0.75; 3], false, 5), tree(&[0.8; 2], false, 5), twins] {
+        let rules = Arc::new(Rules::from_settings(&map).unwrap());
+        let (center, radius) = (rules.kinds[0].center, 1000.0 * rules.kinds[0].radius);
+        let mut random = Random(112);
+        let mut limited = 0;
+        for _ in 0..3 {
+            let mut flown = flown(&rules, center, 1e-3);
+            let from = random.way().map(|x| radius * x);
+            let by = less(random.way().map(|x| 0.3 * radius * x), from);
+            for frame in 0..30 {
+                let (p, next) = (along(from, by, frame as f64 / 20.0), along(from, by, (frame + 1) as f64 / 20.0));
+                flown.hold(p);
+                let step = flown.step(p, 0.1);
+                flown.measure(p, 0.1);
+                flown.crossing(p, next, 0.1);
+                // (no further than any branch that's drawn there is)
+                let ask = Ask { place: flown.place().clone(), eye: p, reach: 1000.0, thin: 0.01, least: 0.1 };
+                let drawn = pick(&rules, &ask).solids.iter().map(|s| s.distance().abs()).fold(f64::INFINITY, f64::min);
+                assert!(step >= 0.0 && step <= drawn * (1.0 + 1e-6), "{step}, {drawn}");
+            }
+            limited += flown.limited();
+        }
+        println!("{limited} limited");
+        assert!(limited > 0);
+    }
+}
+
 /// Two lists of lengths in order, the same but for a hair
 fn alike(mut told: Vec<f64>, mut exact: Vec<f64>, says: &str) {
     told.sort_by(f64::total_cmp);
