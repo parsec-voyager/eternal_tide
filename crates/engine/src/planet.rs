@@ -16,7 +16,8 @@ use crate::sphere_chart::V3;
 use std::collections::{HashMap, HashSet};
 use std::f64::consts::PI;
 
-/// The page table's entries per level each way: a level's tiles in view are never PAGE apart (a view spans a few).
+/// The page table's entries per level each way: a level's tiles in view aren't PAGE apart (a view spans a few), but beside
+/// a pole, where it has every longitude in it.
 pub const PAGE: usize = 64;
 /// Below this share of a pixel's footprint the poles' longitudes are measured as if this far from the pole (cos(lat)),
 /// so the poles' crowded texels don't pull the level to the coarsest.
@@ -260,12 +261,20 @@ impl Slots {
         self.slot_of.len()
     }
 
-    /// A new frame, whose view needs these tiles: those in are marked used now.
+    /// A new frame, whose view needs these tiles: those in are marked used now, and the page table names them. (One whose
+    /// entry a tile PAGE columns on has taken over since is in all the same, so it's never asked for again: flown 60 degrees
+    /// round the planet and back, the ground stayed blurred. The code review of 25 December 2026)
     pub fn touch(&mut self, needed: &[Key]) {
         self.frame += 1;
-        for key in needed {
-            if let Some(slot) = self.slot_of.get(key) {
-                self.last_used[*slot] = self.frame;
+        let within: Vec<(Key, usize)> = needed.iter().filter_map(|key| Some((*key, *self.slot_of.get(key)?))).collect();
+        for (_, slot) in &within {
+            self.last_used[*slot] = self.frame;
+        }
+        for (key, slot) in within {
+            let [named, .., taken] = self.page[self.entry(key)];
+            // (not from one this view needs as well)
+            if taken < 0.5 || self.last_used[named as usize] != self.frame {
+                self.name(key, slot);
             }
         }
     }
@@ -274,6 +283,13 @@ impl Slots {
     fn entry(&self, key: Key) -> usize {
         let (k, r, c) = key;
         (r.rem_euclid(PAGE as i64) as usize + PAGE * k as usize) * PAGE + c.rem_euclid(PAGE as i64) as usize
+    }
+
+    /// The page table's entry of a tile made its own.
+    fn name(&mut self, key: Key, slot: usize) {
+        let at = self.entry(key);
+        self.page[at] = [slot as f32, key.2 as f32, key.1 as f32, 1.0];
+        self.changed = true;
     }
 
     /// A slot for a new tile: an empty one, else the least recently used tile's (the lowest slot of those used as long
@@ -309,13 +325,11 @@ impl Slots {
             return None;
         }
         let slot = self.free_slot(needed)?;
-        let at = self.entry(key);
-        self.page[at] = [slot as f32, key.2 as f32, key.1 as f32, 1.0];
+        self.name(key, slot);
         self.slot_of.insert(key, slot);
         self.key_of[slot] = Some(key);
         self.last_used[slot] = self.frame;
         self.loads += 1;
-        self.changed = true;
         Some(slot)
     }
 
@@ -355,6 +369,38 @@ mod tests {
         let at = ((10 + PAGE * 3) * PAGE) + 22;
         assert_eq!(slots.pages()[at], [18.0, 22.0, 10.0, 1.0]);
         assert!(!slots.changed);
+    }
+
+    #[test]
+    fn a_tile_come_back_to_is_found() {
+        let (here, there) = ((6, 90, 10), (6, 90, 10 + PAGE as i64));
+        // A view of these tiles: the column the entry they share names then, and whether the table changed
+        let view = |slots: &mut Slots, keys: &[Key]| {
+            slots.touch(keys);
+            let needed = keys.iter().copied().collect();
+            for key in keys {
+                slots.place(*key, &needed);
+            }
+            let (changed, at) = (slots.changed, slots.entry(here));
+            let [_, column, _, taken] = slots.pages()[at];
+            ((taken > 0.5).then_some(column as i64), changed)
+        };
+        let mut slots = Slots::new(EARTH, 20).unwrap();
+        assert_eq!(view(&mut slots, &[here]), (Some(here.2), true));
+        assert_eq!(view(&mut slots, &[there]), (Some(there.2), true));
+        // Both are in: the entry is that of the one in view, with nothing placed again, and stays as it is with the view
+        assert_eq!(view(&mut slots, &[here]), (Some(here.2), true));
+        assert_eq!(view(&mut slots, &[here]), (Some(here.2), false));
+        // Beside a pole both may be in view: it doesn't go to and fro
+        assert_eq!(view(&mut slots, &[there, here]), (Some(here.2), false));
+        assert_eq!(view(&mut slots, &[there]), (Some(there.2), true));
+        assert_eq!(slots.loads, 2);
+        // The other one given up meanwhile
+        for column in 100..120 {
+            view(&mut slots, &[(5, 40, column), there]);
+        }
+        assert!(!slots.has(&here));
+        assert_eq!(view(&mut slots, &[there]), (Some(there.2), false));
     }
 
     #[test]
