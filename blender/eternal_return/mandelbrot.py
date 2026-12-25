@@ -7,7 +7,7 @@ Keep Drone at Origin), is
 
     c = center + units * (p - anchor)
 
-Where the floor is in the complex plane is kept exactly, like a sphere map's anchor (see sphere.py), by the core
+Where the floor is in the complex plane is kept exactly, like an endless map's anchor (see endless.py), by the core
 (eternal_return_core's MandelbrotPlace): center in fixed point, with as many bits as the zoom needs, anchor a point of
 the floor near the drone, and units (complex units per meter) as a mantissa and an exponent. Every loop the drone makes,
 about whatever point, scales the floor's mapping by the loop factor about the same point (loop(), from

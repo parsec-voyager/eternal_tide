@@ -255,8 +255,8 @@ def is_endless(obj):
 def retop(obj, levels, clear=None):
     """Make up levels levels above an endless plane's top: each time, the face (the top cell) becomes one of the k x k
     cells of a cell k times its size, a digit along each side, so the world goes a level deeper (n + 1) and the anchor's
-    whole numbers shift by where the old top is in the new: the same place, the same units, nothing on screen moves.
-    A triangle top becomes one of the new one's upright triangles
+    whole numbers shift by where the old top is in the new: the same place, the same units, nothing on screen moves
+    (endless.py's digit stack, as the surface's anchor). A triangle top becomes one of the new one's upright triangles
     where one keeps the anchor's point in from its sides, else one turned half round (which turns the lattice under it:
     the same triangles, but its up cells are the new top's down ones, colored so; a top made up at a corner of the old
     one is never in from the sides at k = 2 in an upright one, and every level after kept the anchor at a corner, the

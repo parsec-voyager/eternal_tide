@@ -4,10 +4,9 @@
 # (tools/build_release.sh), then installed into a profile of its own, registered, turned off and on
 # (tools/ci_register.py), the design of maps made of copies of themselves checked (tools/copies_check.py), and flown:
 # tools/selection_check.py (Select Nearest, auto scale's Max Distance) on a scene it builds from Blender's startup
-# scene and the add-on's Add Drone, and tools/checks/new_map_floor.py (Tile Selected Object's floor in place). The maps
-# made of copies the engine draws (Sierpinski, Cantor Cubes) are held against the engine's own rays, and their light
-# against Blender's of a mesh (tools/checks/copies_drawn.py). Most of the repo's checks (tools/checks,
-# tools/keeping_up.sh) need recorded maps and flights kept on the author's machine; they're not here.
+# scene and the add-on's Add Drone, and tools/checks/new_map_floor.py (Tile Selected Object's floor in place). Most of
+# the repo's checks (tools/checks, tools/keeping_up.sh) need recorded maps and flights kept on the author's machine;
+# they're not here.
 name: add-on
 
 # (a change to its Markdown alone checks nothing)
@@ -63,18 +62,6 @@ jobs:
           echo "BLENDER=$HOME/blender/blender" >> "$GITHUB_ENV"
           echo "BLENDER_PYTHON=$(ls -d $HOME/blender/5.2/python/bin/python3.* | head -1)" >> "$GITHUB_ENV"
 
-      - uses: dtolnay/rust-toolchain@stable
-
-      - name: (Trial) the core's wheel from this branch, under each platform's name
-        run: |
-          python3 -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/pip" -q install maturin
-          (cd .. && "$RUNNER_TEMP/venv/bin/maturin" build --release -o "$RUNNER_TEMP/wheel" --compatibility linux)
-          mkdir -p eternal_return/wheels
-          for platform in macosx_11_0_arm64 manylinux_2_28_x86_64 win_amd64; do
-            cp "$RUNNER_TEMP"/wheel/*.whl "eternal_return/wheels/eternal_return_core-0.35.0-cp311-abi3-$platform.whl"
-          done
-
       - name: Wheels
         run: zsh tools/fetch_wheels.sh
 
@@ -126,10 +113,3 @@ jobs:
         run: |
           export BLENDER_USER_RESOURCES="$RUNNER_TEMP/profile"
           "$BLENDER" -b --python-exit-code 1 --python tools/checks/new_map_floor.py
-
-      # Drawn in software, with no window
-      - name: Maps made of copies, as they're drawn
-        run: |
-          export BLENDER_USER_RESOURCES="$RUNNER_TEMP/profile"
-          "$BLENDER" -b --gpu-backend vulkan --factory-startup --addons bl_ext.user_default.eternal_return \
-            --python-exit-code 1 --python tools/checks/copies_drawn.py

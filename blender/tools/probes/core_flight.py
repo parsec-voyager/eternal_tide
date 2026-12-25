@@ -68,6 +68,8 @@ def frame(t, frame_count, m, scene):
     height = None
     if anchored is not None:
         height = Vector(anchored.surface_vector(selected, matrix.translation)).length
+    elif isinstance(selected, bpy.types.Object) and m.fractal.is_fractal(selected):
+        height = (m.fractal.closest_point(selected, matrix.translation) - matrix.translation).length
     # Over a Mandelbrot floor (its world loops with the drone whatever is selected): the height over its plane, and
     # where the drone is in the set: the exact c straight below the camera ("re im bits", hex) and the zoom, log2 of
     # the set's units a drone scale, both the same through a loop (the floor's mapping scaled with the drone about

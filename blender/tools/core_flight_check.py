@@ -19,7 +19,7 @@ git log --grep=@<OWN_FLIGHT> finds, its wheels fetched). The two don't match to 
 stepped a frame at a time (1/60 s), the core's steps 0.01 s at a time.
 
 The maps (MAPS: the core's shadow run's dives, tools/core_shadow_all.py's, at a surface map, a sphere, the Earth,
-a solid fractal, a Mandelbrot floor and an Earth of 3D tiles) fly the same way, the map's loops and recenters the
+an endless fractal, a Mandelbrot floor and an Earth of 3D tiles) fly the same way, the map's loops and recenters the
 add-on's, relabeling the core's drone. Two flights' places don't compare (each loop and recenter relabels the world, the
 two a frame apart at times), so they're compared by what a relabel leaves as it was: the drone's height over the map in
 drone scales, and its depth (log2 of its true scale); and each flight's worst change of them from one frame to the next,

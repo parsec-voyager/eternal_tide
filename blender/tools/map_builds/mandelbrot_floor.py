@@ -12,8 +12,8 @@ wraps the add-on's click, and a click that hits nothing while looking at the flo
 How deep it zooms: each pixel's c is a reference point's plus a small offset. The GPU iterates, in float32, only how
 far the pixel's orbit is from the reference's (perturbation), and Python computes the reference orbit in float64 near
 the drone. So float32's 7 digits go to the view itself rather than to where it is in the set, and the zoom reaches
-about 1e-13 of the set's width instead of float32's 1e-6. With the reference in exact arithmetic (like a copies map's
-place) it would have no limit; that's for the add-on version.
+about 1e-13 of the set's width instead of float32's 1e-6. With the reference in exact arithmetic (like endless.py's
+anchor) it would have no limit; that's for the add-on version.
 
 Loops: the set isn't self-similar, so after a loop (the add-on scaling the drone up or down by the loop factor) the
 same floor would look a loop factor smaller or bigger. So the floor's mapping scales by the same amount about the same

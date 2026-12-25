@@ -1,5 +1,5 @@
 """Flight harness probe (tools/flight_sim.py --probe, with --timing: the harness's own seam pictures settle the maps):
-whether a frame in which a map moved under the drone (its world looped, or its anchor recentered) is drawn with
+whether a frame in which an endless map moved under the drone (its world looped, or its anchor recentered) is drawn with
 the map where the drone is. The add-on makes those moves inside the frame (flight.map_moves()), and what the maps draw,
 their floor levels and 3D frames, stands where it stood before until they're settled: the frame shown, a loop's size
 off, when only the next tick did it.
@@ -35,8 +35,10 @@ def rendered(scene, path):
 
 
 def places(m, flying):
-    """Where each map's world stands (its anchor, which a loop or recenter moves), by its name"""
-    return {obj.name: str(obj.get(m.anchored_map(obj).STATE)) for obj in flying.flown_maps()}
+    """Where each endless map's world stands (its anchor, which a loop or recenter moves), by its name"""
+    found = {obj.name: str(obj.get(m.anchored_map(obj).STATE)) for obj in flying.sphere_maps()}
+    found.update({obj.name: str(list(obj[m.endless.ANCHOR])) for obj in flying.endless_maps()})
+    return found
 
 
 def frame(t, number, m, scene):
@@ -51,7 +53,9 @@ def frame(t, number, m, scene):
         return
     path = os.path.join(OUT or tempfile.gettempdir(), "_loop_frame.png")
     drawn = rendered(scene, path)
-    flying.settle_maps()
+    camera = m.get_camera_matrix()
+    flying.refresh_fractals(camera.translation, camera)
+    flying.settle_parts(camera)
     settled = rendered(scene, path)
     os.remove(path)
     share = float((np.abs(drawn - settled).max(axis=2) > CHANGED).mean())

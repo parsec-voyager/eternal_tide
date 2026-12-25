@@ -9,7 +9,7 @@ finer or coarser. Measured in Blender's coordinates and by the drone's Blender s
 burst of speed (a wrap of 1458 m in a frame is 315,000 km/h), and the scale would start over at every loop. These are
 jumps, not flight: the core leaves them out of Speed and Scale Speed alike.
 
-A loop in a self-similar world (flight.loops_go_deeper(): substitution, sphere, surface, copies and Mandelbrot maps)
+A loop in a self-similar world (flight.loops_go_deeper(): endless, substitution, sphere, surface and Mandelbrot maps)
 also relabels the world. Its factor's worth of finer world is now the size the coarser one was in Blender's
 coordinates, so a Blender unit is the factor's worth fewer meters. A loop about a plain mesh relabels nothing: the
 mesh is the same after it, the drone the factor bigger next to it, so the true scale is the Blender scale, and flying

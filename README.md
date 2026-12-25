@@ -83,7 +83,8 @@ scale (its floors and frames at every level), worked out as flat arrays for the 
   pixel (`march`: the Menger sponge, the Mandelbulb and the Mandelbox, a first trial), and shapes made of copies of
   themselves (`copies`: trees whose branches end in trees).
 
-The Blender add-on flies its maps by it too ([TODO.md](TODO.md), "Blender on the Rust engine").
+The Blender add-on flies all of these by it, but the digit fractals, which it still works out in Python
+([TODO.md](TODO.md), "Blender on the Rust engine").
 
 ## Layout
 

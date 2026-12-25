@@ -29,7 +29,7 @@ mountains as anywhere. A floor just beyond the drone camera's lens clip over the
 holds the drone off it: flown into it, it glides along it. Dives stop where tiles have no more detail in any case
 (tiles3d.DEEPEST_UNIT).
 
-The world is kept in two parts: N = 2^n units from the cube's center to a face, and
+The world is kept in two parts, like an endless map's (endless.py): N = 2^n units from the cube's center to a face, and
 the anchor A, a whole point of the cube's surface, both exact whole numbers that grow without limit; and everything
 else in map units around A's point on the sphere, the map's origin, in floats that stay within the view. The sphere's
 radius is R = rho N (rho, map units per unit, a setting), its center at -R n(A) in map coordinates, which are the
