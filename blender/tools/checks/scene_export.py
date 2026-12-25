@@ -117,6 +117,7 @@ def read_glb(path):
     for number in tree["scenes"][0].get("nodes", ()):
         node = tree["nodes"][number]
         assert "children" not in node and node["name"] not in found, node["name"]
+        assert not set(node["name"]) & set('.:@/"%'), f"{node['name']}: Godot would call it something else"
         x, y, z, w = node.get("rotation", (0.0, 0.0, 0.0, 1.0))
         turn = np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
                          [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
@@ -137,10 +138,6 @@ def read_glb(path):
     # (Godot names the node over them so, and one of the same name otherwise)
     assert tree["scenes"][0]["name"] not in found
     return found
-
-
-def godot_name(name):
-    return "".join("_" if c in '.:@/"%' else c for c in name)
 
 
 def same_triangles(one, other):
@@ -181,9 +178,8 @@ def check(expected, missing, boxes):
     for name, count in expected.items():
         assert entries[name]["triangles"] == count or count is None and entries[name]["triangles"] > 0, \
             f"{name}: {entries[name]['triangles']} triangles"
-    drawn = {name: nodes.pop(godot_name(name)) for name in entries if entries[name]["triangles"] and name != "A_1"}
-    if "A_1" in entries:
-        drawn["A_1"] = nodes.pop("A_1_2")
+    drawn = {name: nodes.pop(entry["node"]) for name, entry in entries.items() if entry["triangles"]}
+    assert all(entry["node"] is None for entry in entries.values() if not entry["triangles"])
     assert not nodes, f"in the glTF alone: {sorted(nodes)}"
     for name, (corners, normals) in drawn.items():
         assert same_triangles(triangles[name], corners), f"{name} is drawn elsewhere than it's hit"
