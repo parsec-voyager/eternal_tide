@@ -263,5 +263,8 @@ What the Blender harness missed, and the plug (one line each, from October to De
 - 12-25 Add Drone was only ever pressed before a map was made: pressed again it deleted the camera the map's level
   drivers read, which Blender then didn't run, and the file was saved so (found by a code review) ->
   `tools/checks/drone_again.py`.
+- 12-25 Tile Selected Object was only ever pressed with no flight before it, or right after one: with the flight undone,
+  or another file opened, it took a camera that was gone and left half a map (found by a code review) ->
+  `tools/checks/recorded_flight.py`.
 - 12-25 `target_moves` measured the drone against where its object had been a frame before, as the core does: the object
   was drawn over the drone in every frame of its move -> `tools/checks/moved_over.py`, against the frame as it's drawn.

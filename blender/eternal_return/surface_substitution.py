@@ -77,11 +77,11 @@ def forget():
 
 
 def drone_camera():
-    """The flight's camera if one is flying (flight.py's), else the rig's (a build script's first settle)"""
-    import sys
+    """The scene's drone camera, as the file has it now. (Until 25 December 2026 the last flight's was taken first, gone
+    once that flight is undone or another file opened: Tile Selected Object failed halfway.)"""
     import bpy
-    flight = sys.modules.get(__package__ + ".flight")
-    return getattr(flight, "drone_camera", None) or bpy.data.objects.get("Drone_Camera")
+    drone_rig = getattr(bpy.context.scene, "drone_rig", None)
+    return getattr(drone_rig, "camera", None) or bpy.data.objects.get("Drone_Camera")
 
 
 def add_push_drivers(obj):
