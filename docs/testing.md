@@ -773,6 +773,10 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   edge of what a level draws were missing there, now and then all of a face's (found by random dives) ->
   `every_cell_in_reach_by_a_corner_is_found` (crates/surface/tests/cells_by_corners.rs), every cell round such corners
   looked at one by one.
+- 12-25 the point below on flat maps was only asked over boxes, beside whose sides no other face is nearer: by a corner
+  whose faces fold up and down, off an open mesh's rim and beside a room's wall the height was up to 2.7 times too much
+  (found by a code review, and by random dives) -> `no_other_face_round_a_corner_is_nearer`
+  (crates/surface/tests/nearest_on_flat_faces.rs), against every triangle round.
 - 12-25 every picture was taken with the ground under the drone in view: with the lens clip pushed out past it, the map's
   own surface went on under the ground's near edge, and past 2^34 cells to a smooth face lay up to 210 units off
   the ground, seen through the part that's cut -> `ground_near_edge.gd` (where the surface ends, against where the view
