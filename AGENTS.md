@@ -151,7 +151,7 @@ engine useful for other kinds of flight too.
 - When the local commits pile up past what targeted runs can cover (big refactors, 15 or so floor or frames
   commits), say so in a report rather than starting the suite unasked.
 - **Push to a pull request seldom.** GitHub's checks are for work that's done, not for trying things out: a push of
-  engine code takes some 45 minutes of its machines, which every thread shares (40 jobs at once for the account, 5 on
+  engine code takes some 30 minutes of its machines, which every thread shares (40 jobs at once for the account, 5 on
   Macs), and each failed run emails the user.
   - Finish first, tested where you are (docs/testing.md, "Quick tests"), then open the pull request. Until then push the
     branch as often as you like: without a pull request nothing runs.
