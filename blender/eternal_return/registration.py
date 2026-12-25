@@ -53,6 +53,7 @@ def register():
     physics.register()
     hud.register()
     hud_render.register()
+    operators.register()
 
     for name, group in SCENE_GROUPS.items():
         setattr(bpy.types.Scene, name, bpy.props.PointerProperty(type=group))
@@ -72,6 +73,7 @@ def unregister():
     for name in reversed(SCENE_GROUPS):
         delattr(bpy.types.Scene, name)
 
+    operators.unregister()
     hud_render.unregister()
     hud.unregister()
     physics.unregister()

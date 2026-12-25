@@ -1,13 +1,14 @@
-# The add-on (blender/) checked on every push that changes it, in Blender 5.2 headless on Linux:
-# its wheels fetched as install.sh fetches them,
-# every module compiled and no top-level name defined twice, the manifest validated and a release's zips built
-# (tools/build_release.sh), then installed into a profile of its own, registered, turned off and on
+# The add-on (blender/) checked on every push that changes it, in Blender 5.2 headless on Linux: its wheels fetched as
+# install.sh fetches them, every module compiled and no top-level name defined twice, the manifest validated and a
+# release's zips built (tools/build_release.sh), then installed into a profile of its own, registered, turned off and on
 # (tools/ci_register.py), the design of maps made of copies of themselves checked (tools/copies_check.py), and flown:
-# tools/selection_check.py (Select Nearest, auto scale's Max Distance) on a scene it builds from Blender's startup
-# scene and the add-on's Add Drone, and tools/checks/new_map_floor.py (Tile Selected Object's floor in place). The maps
-# made of copies the engine draws (Sierpinski, Cantor Cubes) are held against the engine's own rays, and their light
-# against Blender's of a mesh (tools/checks/copies_drawn.py). Most of the repo's checks (tools/checks,
-# tools/keeping_up.sh) need recorded maps and flights kept on the author's machine; they're not here.
+# tools/selection_check.py (Select Nearest, auto scale's Max Distance) on a scene it builds from Blender's startup scene
+# and the add-on's Add Drone, tools/checks/new_map_floor.py (Tile Selected Object's floor in place),
+# tools/checks/drone_again.py (a map after a second Add Drone), tools/checks/recorded_flight.py (recordings and undo)
+# and tools/checks/moved_over.py (the selected object moved over the drone). The maps made of copies the engine draws
+# (Sierpinski, Cantor Cubes) are held against the engine's own rays, and their light against Blender's of a mesh
+# (tools/checks/copies_drawn.py). Most of the repo's checks (tools/checks, tools/keeping_up.sh) need recorded maps and
+# flights kept on the author's machine; they're not here.
 name: add-on
 
 # (a change to its Markdown alone checks nothing)
@@ -111,6 +112,19 @@ jobs:
         run: |
           export BLENDER_USER_RESOURCES="$RUNNER_TEMP/profile"
           "$BLENDER" -b --python-exit-code 1 --python tools/checks/new_map_floor.py
+
+      - name: A map after Add Drone again
+        run: |
+          export BLENDER_USER_RESOURCES="$RUNNER_TEMP/profile"
+          "$BLENDER" -b --python-exit-code 1 --python tools/checks/drone_again.py
+
+      - name: A recorded flight, past the timeline's end, undone and redone
+        run: |
+          export BLENDER_USER_RESOURCES="$RUNNER_TEMP/profile"
+          "$BLENDER" -b --python-exit-code 1 --python tools/checks/recorded_flight.py
+
+      - name: The selected object moved over the drone
+        run: python3 tools/checks/moved_over.py "$RUNNER_TEMP/profile"
 
       # Drawn in software, with no window
       - name: Maps made of copies, as they're drawn

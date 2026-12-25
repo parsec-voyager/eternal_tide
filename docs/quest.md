@@ -148,13 +148,13 @@ log buffer: `adb logcat -G 16M`.
 - **A shader's uniforms over some 7 KB are slow.** Its GPU keeps 8 KB of them where it reads them at once, and Qualcomm's
   best practices ask for 90% of that at most, all of a shader's blocks together. An array looked up by a number worked
   out in the shader counts whole or not at all: over that size it's read from the memory the GPU shares with the rest,
-  and waited for, at each look. The Mandelbox's orbit had been (13 KB; 25 December 2026, by the compiler below, not timed
-  in the headset yet).
+  and waited for, at each look. The Mandelbox's orbit had been (13 KB; 25 December 2026, by the compiler below; not timed
+  by itself).
 - **Its GPU's compiler without a headset:** Mesa's Turnip compiles for the Quest 3's Adreno 740 on any Linux machine
   (`-Dvulkan-drivers=freedreno -Dfreedreno-kmds=msm -Dtools=drm-shim`, run with its `libfreedreno_noop_drm_shim.so`
   preloaded and `FD_GPU_ID=740`): a small program that makes a pipeline of the shader's SPIR-V reads its machine code by
-  `VK_KHR_pipeline_executable_properties`: the cycles of a
-  loop's round, its loads from memory, its registers. It isn't Qualcomm's own compiler, so it says which of two is the
-  cheaper and why, not what a frame takes.
+  `VK_KHR_pipeline_executable_properties`: the cycles of a loop's round, its loads from memory, its registers. It isn't
+  Qualcomm's own compiler, so it says which of two is the cheaper and why, not what a frame takes: the Mandelbox close up
+  came to under half the cycles by it, and to 0.7 of the time in the headset.
 - The headset's settings change its frame rates (antialiasing above all): compare fps only between runs with the
   same settings ([testing.md](testing.md)).

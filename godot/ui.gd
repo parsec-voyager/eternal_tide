@@ -39,6 +39,9 @@ var profile_path := "user://profile.json"
 ## And with a PC's headset on, beside the screen's; whether they've only just been taken over from there
 const PC_HEADSET_PROFILE := "user://profile_vr.json"
 var taken_over := false
+## Whether that file was there and whole as the game started: the first save keeps it as <its name>.last
+## (write_profile(), read_profile())
+var found_whole := false
 ## A test flight with no profile of its own (--test without --profile): it flies with your settings and writes none
 ## of its own changes or pictures into them (nothing kept it from that till 18 December 2026)
 var borrowed := false
@@ -198,6 +201,9 @@ var changes := 0
 var dirty := false
 var since_change := 0.0
 const SAVE_AFTER := 0.5
+## Where they couldn't be saved it's tried again this many s on, and the panel says so
+const SAVE_AGAIN := 10.0
+const NOT_SAVED := "Your settings couldn't be saved. Is the disk full?"
 var panel: PanelContainer
 var pages: Array[Control] = []
 var tab_buttons: Array[Button] = []
@@ -253,26 +259,29 @@ func _ready() -> void:
 	var arguments := Array(Args.user())
 	var own_profile := arguments.any(func(a: String) -> bool: return a.begins_with("--profile="))
 	borrowed = arguments.any(func(a: String) -> bool: return a.begins_with("--test=")) and not own_profile
+	var saved = read_profile(profile_path)
+	first_start = saved == null
 	# (a PC's headset's begins as the screen's is, but for what flies and how much is drawn)
-	var from := profile_path
 	if pc and not own_profile:
 		profile_path = PC_HEADSET_PROFILE
-		if FileAccess.file_exists(profile_path):
-			from = profile_path
-	var saved = read_json(from)
-	if saved is Dictionary:
+		var own = read_profile(profile_path)
+		first_start = own == null
+		taken_over = own == null and saved != null
+		saved = saved if taken_over else own
+	first_start = first_start and not borrowed
+	if saved != null:
 		profile["settings"] = saved.get("settings", {})
 		profile["maps"] = saved.get("maps", {})
 		profile["devices"] = saved.get("devices", {})
 		profile["app"] = saved.get("app", {})
-	taken_over = from != profile_path and FileAccess.file_exists(from)
 	if taken_over:
 		for entry in layout.get("app", []):
 			if entry.has("headset_default"):
 				profile["app"].erase(entry["id"])
-	first_start = not FileAccess.file_exists(profile_path) and not borrowed
 	adopt_old_names()
 	build()
+	if FileAccess.file_exists(profile_path) and not found_whole:
+		message.text = "Your settings' file was cut short: they %s" % ("begin anew" if saved == null else "are as they were before your last changes")
 	build_pad()
 	nav_mark = Panel.new()
 	var outline := StyleBoxFlat.new()
@@ -294,6 +303,22 @@ func read_json(path: String) -> Variant:
 		return {}
 	var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
 	return parsed if parsed != null else {}
+
+
+## Your settings as saved at path, null if there are none. A file that's cut (saved by a version from before 25 December
+## 2026 as the game or the computer stopped, or with the disk full) or empty (Windows, the power gone just after a save)
+## is read from what's beside it: the save that was under way, else the settings as they were a session before. With no
+## file, only a save under way is (Windows takes the old file away first): one you've removed doesn't come back.
+func read_profile(path: String) -> Variant:
+	found_whole = false
+	for end in ["", ".part", ".last"] if FileAccess.file_exists(path) else [".part"]:
+		if not FileAccess.file_exists(path + end):
+			continue
+		var json := JSON.new()
+		if json.parse(FileAccess.get_file_as_string(path + end)) == OK and json.data is Dictionary:
+			found_whole = end == ""
+			return json.data
+	return null
 
 
 func load_schema() -> Dictionary:
@@ -541,13 +566,35 @@ func _notification(what: int) -> void:
 		write_profile()
 
 
+## Whole or not at all: written beside the file, read back, and only then put in its place. (Opened to be written over
+## it was empty meanwhile, till 25 December 2026: a full disk, or the game stopped just then, took every setting)
 func write_profile() -> void:
 	dirty = false
 	if borrowed:
 		return
-	var file := FileAccess.open(profile_path, FileAccess.WRITE)
+	var text := JSON.stringify(profile, " ")
+	var part := profile_path + ".part"
+	if FileAccess.file_exists(part) and not FileAccess.file_exists(profile_path):
+		# (a save that got no further is all there is: not to be written over)
+		DirAccess.rename_absolute(part, profile_path)
+	var file := FileAccess.open(part, FileAccess.WRITE)
 	if file != null:
-		file.store_string(JSON.stringify(profile, " "))
+		file.store_string(text)
+		file.close()
+	if file == null or FileAccess.get_file_as_string(part) != text:
+		DirAccess.remove_absolute(part)
+	else:
+		if found_whole:
+			DirAccess.rename_absolute(profile_path, profile_path + ".last")
+			found_whole = false
+		if DirAccess.rename_absolute(part, profile_path) == OK:
+			if message.text == NOT_SAVED:
+				message.text = ""
+			return
+	dirty = true
+	since_change = SAVE_AFTER - SAVE_AGAIN
+	message.text = NOT_SAVED
+	print("settings not saved: %s" % ProjectSettings.globalize_path(profile_path))
 
 
 ## Every widget shown as the settings are now, and options greyed while their feature's switch is off
