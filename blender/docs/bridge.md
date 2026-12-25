@@ -49,9 +49,9 @@ back and the error comes back.
 
 ## Good to know
 
-- After something of the user's that makes no undo step of its own (a flight, the timeline played, Reset Scale, Add
-  Drone), a change makes two: first "Before the agent's change", which keeps the file as it was. Without it, the
-  change's undo would take back what the user did too.
+- After something of the user's that makes no undo step of its own (the timeline played, Reset Scale, Add Drone), a
+  change makes two: first "Before the agent's change", which keeps the file as it was. Without it, the change's undo
+  would take back what the user did too.
 - The picture is what's on screen: the HUD, the sidebar, the user's own viewpoint. It never moves their view. For
   another viewpoint, render a copy headless.
 - The picture waits until shaders are compiled and the map's levels are built, 15 seconds at most; the reply says when
