@@ -245,7 +245,7 @@ pub struct Readings {
     pub scale_speed: f64,
 }
 
-/// The path the drone flies, jumps left out (the add-on's odometer.Odometer), read every READ_STEPS steps
+/// The path the drone flies, jumps left out, read every READ_STEPS steps
 #[derive(Debug, Clone, Default)]
 struct Odometer {
     /// Where the path was last added up to
@@ -755,8 +755,8 @@ impl Features {
             // selection falls back to the drone camera); no loop, which needs something to loop about
             if pose.scale < settings.min_scale || pose.scale > settings.max_scale {
                 // Outside the scale's limits (letting go applied a default config that changed them): held at the
-                // nearer at once, in place, as the add-on's fit_scale_range() holds it whatever's selected. A float32
-                // host's limits are what keep its drone drawable, and they'd otherwise wait for the next scaling.
+                // nearer at once, in place, whatever's selected. A float32 host's limits are what keep its drone
+                // drawable, and they'd otherwise wait for the next scaling.
                 self.scale_about(pose, 1.0, None, true, false, None, settings);
             }
             if controls.scale != 1.0 {
@@ -792,8 +792,7 @@ impl Features {
             self.carry = 1.0;
         }
         // Outside the scale's limits (a click's scaling config changed them): within them at once, by looping if the
-        // scene loops (the view the same), else in place (the add-on's fit_scale_range()); a loop isn't flight, so
-        // auto scale's reference goes with it
+        // scene loops (the view the same), else in place; a loop isn't flight, so auto scale's reference goes with it
         if pose.scale < settings.min_scale || pose.scale > settings.max_scale {
             let before = self.distance(pose, &target, settings);
             let looping = Some(target.point(settings.auto_scale_mesh));

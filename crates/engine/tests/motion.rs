@@ -1,6 +1,6 @@
 //! The drone's motion ([`eternal_return_engine::motion`]) on calls recorded in flight (vectors/engine/motion.json: the
 //! add-on's schedule.Motion in a tile_monkey dive, 4,000 calls in their order on one Motion, loops and recenters
-//! among them, by its tools/probes/motion_check.py, which also holds every call of whole flights to the bit): made in
+//! among them, by a probe of the add-on's, which also held every call of whole flights to the bit): made in
 //! turn of one Motion, each answer the add-on's. To within 1e-12 of it: the platform's ln and expm1 may be a bit off
 //! macOS's, and the smoothing carries it on.
 

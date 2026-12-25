@@ -398,11 +398,10 @@ impl Disc {
     }
 }
 
-/// Levels cut round `center` (the add-on's cut_levels()): `cuts` are (level, window) in order, each kept for its
-/// window from the level above it (the one cut here before it, or `parents`' : in this world; level 0 from the
-/// faces), and said to hold what its parent's tiles' children reach, no more. `below` is the point below `center`;
-/// deep down the point as the faces within `centers_window` of it see it is worked out once for all the cuts.
-/// Nothing given is changed.
+/// Levels cut round `center`: `cuts` are (level, window) in order, each kept for its window from the level above it
+/// (the one cut here before it, or `parents`' : in this world; level 0 from the faces), and said to hold what its
+/// parent's tiles' children reach, no more. `below` is the point below `center`; deep down the point as the faces
+/// within `centers_window` of it see it is worked out once for all the cuts. Nothing given is changed.
 pub fn cut_levels(
     map: &Map,
     here: &Here,
@@ -550,7 +549,7 @@ impl Levels {
         Ok(fresh)
     }
 
-    /// Level d as kept, in today's world (the add-on's parent_of(), and what its tint reads); None if it isn't kept
+    /// Level d as kept, in today's world; None if it isn't kept
     pub fn level(&self, map: &Map, here: &Here, d: i64) -> Result<Option<Arc<Kept>>, Stop> {
         match self.get(d) {
             Some(level) => self.todays(map, here, level).map(Some),

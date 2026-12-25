@@ -1,8 +1,9 @@
-//! sub_giants.json: a substitution map's giant frames levels built for a camera (sub_giants::build) against the add-on's
-//! Python (parts_substitution's add_levels_job(), levels_pieces() and parts.exact_build()), on the arguments of window
-//! builds recorded in flight on whole maps (a Penrose plane and sphere, a Darb-i Imam torus), deep worlds and shallow, a
-//! window split at cubes round the camera or not, the drone at its recorded height and a thousandth, billionth and
-//! tenth-billionth of it (for float64 to be enough for all the pieces, some, and none: tools/record_engine_sub_giants.py).
+//! sub_giants.json: a substitution map's giant frames levels built for a camera (sub_giants::build) against the
+//! add-on's Python (parts_substitution's add_levels_job(), levels_pieces() and parts.exact_build()), on the arguments
+//! of window builds recorded in flight on whole maps (a Penrose plane and sphere, a Darb-i Imam torus), deep worlds and
+//! shallow, a window split at cubes round the camera or not, the drone at its recorded height and a thousandth,
+//! billionth and tenth-billionth of it (for float64 to be enough for all the pieces, some, and none:
+//! record_engine_sub_giants.py, see spec/vectors.md).
 //!
 //! The kept levels the windows are cut from are the engine's own (cut by [`Levels::kept_levels`] from the faces down).
 //! Exactly: how many pieces reach each window and how many of those float64 is enough for, how many faces and corners

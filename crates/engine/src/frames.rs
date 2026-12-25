@@ -1,9 +1,9 @@
-//! The 3D frames' builds due in a tick (the add-on's parts.rated_builds(), in parts.settle()): which levels are
-//! built again, out to how many cells, round where, and at what priority. Over plain data: each level with an object
-//! this tick (in turn: the instanced ones, then the early ones soonest wanted first), its cells' size there, its time
-//! if it's built early, and its last build (the lattice point it was built round, that point's up and cells, and how
-//! that build's map sits in today's: offset and scale); the drone's motion; the settings. The host asks for the builds
-//! (each round the point below where the drone will be) and keeps the level objects.
+//! The 3D frames' builds due in a tick: which levels are built again, out to how many cells, round where, and at what
+//! priority. Over plain data: each level with an object this tick (in turn: the instanced ones, then the early ones
+//! soonest wanted first), its cells' size there, its time if it's built early, and its last build (the lattice point it
+//! was built round, that point's up and cells, and how that build's map sits in today's: offset and scale); the drone's
+//! motion; the settings. The host asks for the builds (each round the point below where the drone will be) and keeps
+//! the level objects.
 //!
 //! Its arithmetic is Python's, term for term: numpy's dot and norm of three numbers summed left to right, Python's min
 //! and max, x ** 2 the platform's pow ([`crate::settle`]'s), math.expm1.
@@ -63,9 +63,9 @@ pub struct Tick {
     pub cost_whole: f64,
 }
 
-/// A level's last build (the add-on's parts.Built): its level, the world level n it was built at, the cells it reaches
-/// (infinite: the whole level), the lattice point it was built round, that point's up and cells (its own units), and
-/// how its map sits in today's (a point here is offset + scale times one there)
+/// A level's last build: its level, the world level n it was built at, the cells it reaches (infinite: the whole
+/// level), the lattice point it was built round, that point's up and cells (its own units), and how its map sits in
+/// today's (a point here is offset + scale times one there)
 #[derive(Debug, Clone)]
 pub struct Built {
     pub level: i64,
@@ -113,14 +113,14 @@ pub struct Due {
     pub at: Option<V3>,
 }
 
-/// How far the drone flies in seconds, in seconds of its velocity now (schedule.Motion.travel()): its speed in heights
-/// holds, so in map units it goes with its height
+/// How far the drone flies in seconds, in seconds of its velocity now: its speed in heights holds, so in map units it
+/// goes with its height
 fn travel(descent: f64, seconds: f64) -> f64 {
     let x = descent * seconds;
     if x.abs() > 1e-9 { seconds * x.exp_m1() / x } else { seconds }
 }
 
-/// The builds due this tick, the most worth first (parts.rated_builds())
+/// The builds due this tick, the most worth first
 pub fn due(tick: &Tick, tunables: &Tunables, levels: &[Level]) -> Vec<Due> {
     let t = tick;
     // The share of the view a build out to radius cells of size puts its pieces in
@@ -152,8 +152,8 @@ pub fn due(tick: &Tick, tunables: &Tunables, levels: &[Level]) -> Vec<Due> {
         let (level, size) = (item.level, item.size);
         let built = item.built.as_ref().filter(|b| b.level == level && (t.n - b.n).abs() <= tunables.loops_stale);
         if let Some(early) = item.early {
-            // Built once, out to "build", round where the drone will be when it's wanted (schedule.Motion.travel());
-            // built again only after it's wanted
+            // Built once, out to "build", round where the drone will be when it's wanted; built again only after it's
+            // wanted
             if built.is_none() {
                 let k = travel(t.descent, early);
                 let at = [0, 1, 2].map(|i| t.q[i] + t.velocity[i] * k);
@@ -173,10 +173,10 @@ pub fn due(tick: &Tick, tunables: &Tunables, levels: &[Level]) -> Vec<Due> {
             t.build
         };
         // How far the drone may move from where it was built round before it's built again: with the view's reach,
-        // what's shown all round moves with the drone (the add-on's aim()), so "margin" as much a share of "ahead" as of
-        // "build". Its lead, cells: with the view's reach, as far as keeps the drone's "build" all round inside what's
-        // built when the build is asked for (two leads behind its center), and it's built again once the point a lead
-        // ahead of the drone is that lead and "step" past its center: a build lasts 2.5 times the flight it did.
+        // what's shown all round moves with the drone, so "margin" as much a share of "ahead" as of "build". Its lead,
+        // cells: with the view's reach, as far as keeps the drone's "build" all round inside what's built when the
+        // build is asked for (two leads behind its center), and it's built again once the point a lead ahead of the
+        // drone is that lead and "step" past its center: a build lasts 2.5 times the flight it did.
         let mut step = if viewed { t.margin * t.ahead / t.build } else { t.margin };
         let led = if viewed { (t.ahead - t.build) / 2.0 } else { t.margin };
         if viewed {

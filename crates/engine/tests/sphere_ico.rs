@@ -1,8 +1,8 @@
 //! sphere_ico.json: an icosahedron sphere map's world, stars and plan against the add-on's own (its sphere_ico.py on
-//! sphere.py, recorded by tools/record_engine_sphere_ico.py): the anchors' canonical form, the rosette's distance, the
-//! hexagonal rounding, the worlds' texts, folds and moves, the surface's offset, height and rays, the chart backward,
-//! the nearest lattice point, each level's data and rows exactly, the uniform answers, and for cameras over each world
-//! the plan and the rows of the two buffers.
+//! sphere.py, recorded by record_engine_sphere_ico.py, see spec/vectors.md): the anchors' canonical form, the rosette's
+//! distance, the hexagonal rounding, the worlds' texts, folds and moves, the surface's offset, height and rays, the
+//! chart backward, the nearest lattice point, each level's data and rows exactly, the uniform answers, and for cameras
+//! over each world the plan and the rows of the two buffers.
 
 mod common;
 

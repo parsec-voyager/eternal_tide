@@ -1,6 +1,6 @@
-//! A tileset's JSON flattened (the add-on's tiles3d.flatten()): its tiles breadth first, so each one's children are in
-//! a row, with each one's content link resolved against the tileset's own URL (and its session, as Google's are) and
-//! its bounding volume as a sphere and a box. Made on the loader's threads.
+//! A tileset's JSON flattened: its tiles breadth first, so each one's children are in a row, with each one's content
+//! link resolved against the tileset's own URL (and its session, as Google's are) and its bounding volume as a sphere
+//! and a box. Made on the loader's threads.
 
 use crate::geo::{
     Globe, IDENTITY, M4, RADIUS, V3, cross, dot, length, matrix_from_columns, multiply, outward, sub, times,

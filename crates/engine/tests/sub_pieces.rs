@@ -1,7 +1,8 @@
 //! sub_pieces.json: a substitution map's 3D frames level built round the lattice point below the drone in one call
 //! (sub_pieces::build) against the add-on's Python (parts_substitution's SubstitutionPieces on surface_substitution's
 //! tiles()), on the arguments of builds recorded in flight on whole maps (a Penrose plane and sphere, a Darb-i Imam
-//! torus), shallow and deep worlds, whole levels and levels out to 10, 14 and 32 cells (tools/record_engine_sub_pieces.py).
+//! torus), shallow and deep worlds, whole levels and levels out to 10, 14 and 32 cells (record_engine_sub_pieces.py,
+//! see spec/vectors.md).
 //!
 //! The lattice tables the engine makes of a map's file (a girih mesh's frames and gluings, a rhomb mesh's sides) are the
 //! Python's, by a hash of every number. The level a build starts from is the engine's own (cut by the kept levels from

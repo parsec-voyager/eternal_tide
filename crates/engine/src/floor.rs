@@ -1,10 +1,10 @@
-//! A surface map's plain floor near the camera (the add-on's surface.build_floor(), its walk over the faces): the floor
-//! level's cells within a window of the camera, face by face from the one below it, each face's root placed exactly
-//! from the camera (the anchor's point plus the camera's offset, both exact, the difference rounded once), the grid of
-//! its cells within reach, the cells kept whose middle is within their radius of the window, then on to the faces
-//! across the sides its kept cells reach. Cells near the camera that bulge off the triangles they're drawn as are
-//! split (a curved chart's into four with their new corners on the surface, refine_smooth(); a flat chart's bent quads
-//! into their bilinear blend, refine()). Its arithmetic is numpy's, term for term: the floor comes out to the bit.
+//! A surface map's plain floor near the camera: the floor level's cells within a window of the camera, face by face
+//! from the one below it, each face's root placed exactly from the camera (the anchor's point plus the camera's offset,
+//! both exact, the difference rounded once), the grid of its cells within reach, the cells kept whose middle is within
+//! their radius of the window, then on to the faces across the sides its kept cells reach. Cells near the camera that
+//! bulge off the triangles they're drawn as are split (a curved chart's into four with their new corners on the
+//! surface, refine_smooth(); a flat chart's bent quads into their bilinear blend, refine()). Its arithmetic is numpy's,
+//! term for term: the floor comes out to the bit.
 //!
 //! A coarse level of few cells over the whole mesh is every face's instead of a walk's ([`whole`]).
 
@@ -89,14 +89,14 @@ struct Cell {
 }
 
 /// Whether a cell bulging by bulge off its triangles is to split: by more than flatness of its distance from the
-/// camera (its middle's less its radius), or of near if that's more (the add-on's bulging())
+/// camera (its middle's less its radius), or of near if that's more
 fn bulging(corners: &[V3], middle: V3, bulge: f64, near: f64, flatness: f64) -> bool {
     let radius = corners.iter().map(|&c| norm(sub(c, middle))).fold(f64::NEG_INFINITY, most);
     bulge > flatness * most(norm(middle) - radius, near)
 }
 
 /// A quad cell's unit normal (across its diagonals), and how far its middle is off the two triangles it's drawn as: a
-/// quarter of its corners' twist off that plane (the add-on's quad_twist())
+/// quarter of its corners' twist off that plane
 fn quad_twist(c: &[V3]) -> (V3, f64) {
     let across = cross(sub(c[2], c[0]), sub(c[3], c[1]));
     let length = most(norm(across), 1e-300);
@@ -105,7 +105,7 @@ fn quad_twist(c: &[V3]) -> (V3, f64) {
     (across, dot(twist, across).abs() / 4.0)
 }
 
-/// A flat chart's quad cells split 2 x 2 while they bulge (the add-on's refine()): the cells, whether any split
+/// A flat chart's quad cells split 2 x 2 while they bulge: the cells, whether any split
 fn refine(cells: Vec<Cell>, near: f64, ask: &FloorAsk) -> (Vec<Cell>, bool) {
     let (mut out, mut rounds) = (Vec::new(), 0);
     let mut cells = cells;
@@ -304,10 +304,9 @@ impl Floor {
 
 /// A level of at most this many cells over the whole mesh (four sides or three alike: faces x M x M) is taken whole:
 /// a coarse level's cells near the drone span many faces, and finding them face by face costs as much as the faces
-/// (the add-on's surface.GLOBAL_POINTS)
 pub const WHOLE_CELLS: usize = 20_000;
 
-/// Whether a level of M cells across is taken whole ([`whole`], the add-on's is_whole()), in a world of N across
+/// Whether a level of M cells across is taken whole ([`whole`]), in a world of N across
 pub fn is_whole(mesh: &Mesh, m: &IBig, n: &IBig) -> bool {
     let room = IBig::from(WHOLE_CELLS / mesh.len().max(1));
     m * m <= room && *n < (IBig::ONE << GLOBAL_BITS)
@@ -337,7 +336,7 @@ pub fn whole(mesh: &Mesh, chart: &Chart, world: &World, ask: &FloorAsk) -> Resul
     Ok(out)
 }
 
-/// The floor's cells near the camera (the add-on's build_floor() walk, see the module's notes)
+/// The floor's cells near the camera (see the module's notes)
 pub fn floor(mesh: &Mesh, chart: &Chart, world: &World, ask: &FloorAsk) -> Result<Floor, Stop> {
     if chart.len() != mesh.len() {
         return Err(Stop::Bad(format!("a chart of {} faces for a mesh of {}", chart.len(), mesh.len())));

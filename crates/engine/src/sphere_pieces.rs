@@ -1,8 +1,7 @@
-//! The cube sphere map's 3D frames, built round one of its lattice points, for a host that has no Python (the add-on's
-//! parts_sphere.py: `CubeChart`, `LocalPieces`, `Pieces` and what parts.py asks of `SphereLattice`): the lattice point
-//! nearest the point below the drone ([`Cube::center`]), a level's lattice near it (the mesh machinery's walk over the
-//! cube's six flat faces: [`crate::mesh`]), those points placed on the sphere ([`placed`]), the pieces laid out on
-//! them, and the point's place in the map.
+//! The cube sphere map's 3D frames, built round one of its lattice points: the lattice point nearest the point below
+//! the drone ([`Cube::center`]), a level's lattice near it (the mesh machinery's walk over the cube's six flat faces:
+//! [`crate::mesh`]), those points placed on the sphere ([`placed`]), the pieces laid out on them, and the point's place
+//! in the map.
 //!
 //! The cube is a mesh like any surface map's (a square lattice a face, `2N / 2^level` units a cell), and its lattice
 //! near a point is found the same way; what the sphere changes is where its points are. A level's pieces are laid out
@@ -49,7 +48,7 @@ pub const NEAR_N: i64 = 990;
 pub const DISTORTION_LIMIT: f64 = 0.25;
 /// How far the sphere curves away under a piece's base, at most, in its cells
 pub const SAG: f64 = 0.002;
-/// The most points a level kept whole has (the add-on's surface.GLOBAL_POINTS)
+/// The most points a level kept whole has
 pub const GLOBAL_POINTS: f64 = 20000.0;
 
 /// The cube's corners (x, y, z in -1, 1, x outermost) and its six faces' loops of them: for each axis and side, the
@@ -61,8 +60,8 @@ fn corner_index(c: [i64; 3]) -> usize {
     (4 * (c[0] > 0) as usize) + (2 * (c[1] > 0) as usize) + (c[2] > 0) as usize
 }
 
-/// The cube [-1, 1]^3 as a mesh of six flat squares (the add-on's CubeChart.topology()) and its bilinear chart, with
-/// the whole lattices of its coarse levels kept ([`Cube::whole`]: the add-on's Topology.level_lattice())
+/// The cube [-1, 1]^3 as a mesh of six flat squares and its bilinear chart, with the whole lattices of its coarse
+/// levels kept ([`Cube::whole`])
 pub struct Cube {
     mesh: Mesh,
     flat: Bilinear,
@@ -121,7 +120,7 @@ impl Cube {
         Chart::Flat(&self.flat)
     }
 
-    /// Whether a level is kept whole (the add-on's surface.is_whole()): its first radius is every point
+    /// Whether a level is kept whole: its first radius is every point
     pub fn is_whole(&self, level: i64) -> bool {
         mesh_pieces::is_whole(&self.mesh, &(IBig::ONE << level.max(0) as usize), GLOBAL_POINTS)
     }
@@ -143,8 +142,8 @@ impl Cube {
         if self.is_whole(level) { f64::INFINITY } else { build }
     }
 
-    /// A key of a level of M = 2^level cells across as a point in the level's cells, from the cube's middle (the
-    /// add-on's CubeChart.key_point()): half a cell or whole ones
+    /// A key of a level of M = 2^level cells across as a point in the level's cells, from the cube's middle: half a
+    /// cell or whole ones
     pub fn key_point(&self, key: &Key, level: i64) -> [RBig; 3] {
         let m = IBig::ONE << level as usize;
         let (f, i, j) = self.mesh.params(key, &m).into_iter().next().expect("a key on a face");
@@ -158,8 +157,8 @@ impl Cube {
         })
     }
 
-    /// A world point (the lattice point of the level of cells `c` units, M across) as the level's key (CubeChart.key_of()),
-    /// or None where it isn't a point of the cube's lattice
+    /// A world point (the lattice point of the level of cells `c` units, M across) as the level's key, or None where it
+    /// isn't a point of the cube's lattice
     pub fn key_of(&self, point: &[RBig; 3], c: &RBig, level: i64) -> Option<Key> {
         let m = IBig::ONE << level as usize;
         let cells = [0, 1, 2].map(|k| &point[k] / c);
@@ -200,13 +199,13 @@ impl Cube {
 
 // ----- where the cube's points are on the sphere, and the chart's measures -----
 
-/// Whether a world point is a lattice point of the level of cells `cell` units (CubeChart.on_level())
+/// Whether a world point is a lattice point of the level of cells `cell` units
 pub fn on_level(world: &World, point: &[RBig; 3], cell: &RBig) -> bool {
     let big_n = RBig::from(world.big_n());
     point.iter().all(|c| *((c + &big_n) / cell).denominator() == dashu::integer::UBig::ONE)
 }
 
-/// Whether a world point is near enough the map's anchor to be placed from it in floats (CubeChart.near())
+/// Whether a world point is near enough the map's anchor to be placed from it in floats
 pub fn near(world: &World, point: &[RBig; 3]) -> bool {
     let reach = RBig::from(world.big_n() >> NEAR_SHIFT);
     world.n < NEAR_N
@@ -228,14 +227,14 @@ fn offsets(world: &World, points: &[[RBig; 3]]) -> (Vec<V3>, f64) {
     (deltas, 1.0f64.max(most * 2.0))
 }
 
-/// World points on the sphere, in map coordinates from the map's origin, and the sphere's unit normals there, in floats
-/// (CubeChart.placed()). None where the world can't be placed in.
+/// World points on the sphere, in map coordinates from the map's origin, and the sphere's unit normals there, in
+/// floats. None where the world can't be placed in.
 pub fn placed(world: &mut World, points: &[[RBig; 3]]) -> Option<(Vec<V3>, Vec<V3>)> {
     let (deltas, view) = offsets(world, points);
     sphere_world::placed(world, &deltas, view, 0.0)
 }
 
-/// World points and their normals placed with a placer's digits (CubeChart.exact_placed()): decimals, the map's axes
+/// World points and their normals placed with a placer's digits: decimals, the map's axes
 pub fn exact_placed(placer: &mut Placer, world: &World, points: &[[RBig; 3]]) -> (Vec<D3>, Vec<D3>) {
     let deltas: Vec<[RBig; 3]> =
         points.iter().map(|p| [0, 1, 2].map(|k| &p[k] - RBig::from(world.anchor[k].clone()))).collect();
@@ -257,7 +256,7 @@ pub fn distortion(n: i64, level: i64, to_corner: f64) -> f64 {
     2.0 * (pinch + 6.0 * ldexp(1.0, -level)) + 1e-9
 }
 
-/// The point below's distance from the cube's corner its chart is folded to, in units (CubeChart.to_corner())
+/// The point below's distance from the cube's corner its chart is folded to, in units
 pub fn to_corner(world: &World, below: &Below) -> f64 {
     let big_n = world.big_n();
     let far = |base: &IBig| crate::numbers::int_float(&(&big_n - base));
@@ -265,8 +264,7 @@ pub fn to_corner(world: &World, below: &Below) -> f64 {
 }
 
 /// Where the point below is in its cell of the level of cells `cell` units, `level` of them: its distances from the
-/// cell's corners (sorted) and from the nearest of its sides, in cells (CubeChart.cell_place()). None for a point
-/// below that isn't a number.
+/// cell's corners (sorted) and from the nearest of its sides, in cells. None for a point below that isn't a number.
 pub fn cell_place(world: &World, below: &Below, cell: &RBig, level: i64) -> Option<([f64; 4], f64)> {
     let along = |base: &IBig, d: f64| -> f64 {
         let rest = RBig::from(base.clone()) - cell * RBig::from((RBig::from(base.clone()) / cell).floor());
@@ -286,10 +284,10 @@ pub fn cell_place(world: &World, below: &Below, cell: &RBig, level: i64) -> Opti
     Some((corners, fa.min(1.0 - fa).min(fb).min(1.0 - fb)))
 }
 
-/// Each of a batch of levels' cells at the anchor, in map units, measured (CubeChart.cell_sizes()): from the level's
-/// lattice point nearest the anchor to the next one along the surface, placed in floats. The batch is placed
-/// together, so a level's size is the same to the last bits only in the same batch: a host keeps each world's sizes
-/// as the add-on does, by world text. None where a point can't be placed.
+/// Each of a batch of levels' cells at the anchor, in map units, measured: from the level's lattice point nearest the
+/// anchor to the next one along the surface, placed in floats. The batch is placed together, so a level's size is the
+/// same to the last bits only in the same batch: a host keeps each world's sizes as the add-on does, by world text.
+/// None where a point can't be placed.
 pub fn cell_sizes(world: &mut World, levels: &[i64]) -> Option<Vec<f64>> {
     let big_n = RBig::from(world.big_n());
     let mut points = Vec::with_capacity(2 * levels.len());
@@ -350,9 +348,8 @@ pub fn unit_level(world: &World) -> i64 {
 
 // ----- what's placed with more digits than floats have -----
 
-/// A world's exact placer, made when first needed (the add-on's `placer()` lambda; it keeps the made one by world text
-/// and digits, which a host does by keeping this): digits for a world and the drone's height over it
-/// (sphere_exact.digits_for())
+/// A world's exact placer, made when first needed (a host keeps it, for this world and these digits): digits for a
+/// world and the drone's height over it
 pub struct LazyPlacer {
     pub digits: usize,
     made: Option<Placer>,

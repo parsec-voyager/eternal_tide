@@ -14,9 +14,9 @@
 // uniforms, which it lists, the shared defines and SHADER_HEAD) and sphere_helpers.gdshaderinc (SHADER_HELPERS);
 // sphere.gdshaderinc is the cube's layout.
 //
-// The defines (sphere_ico.chart_defines(), the engine's sphere_ico::chart_defines(), the same numbers bit for bit) are
-// written here as constants, each the add-on's repr(), as its make_shader() puts them in its source. The planet's
-// image under the motif is sphere_planet.gdshaderinc's, as on the cube.
+// The defines (the engine's sphere_ico::chart_defines()) are written here as constants, each the add-on's repr(), as
+// its make_shader() puts them in its source. The planet's image under the motif is sphere_planet.gdshaderinc's, as on
+// the cube.
 //
 // Where the add-on's GLSL had to change for Godot's language (everything else is token for token):
 // - the series' table a constant array (SERIES, as the cube's), not SERIES_TABLE's chain of ifs
@@ -52,9 +52,9 @@ const float FOLD_SPREAD = 1.4142135623730951;
 
 // ----- sphere_ico.CHART_SOURCE: the icosahedron's chart backward -----
 
-// x with x^p = Z, arg Z taken in (-90, 270] degrees (sphere_chart.sector_root()). |Z| from Z scaled by its larger
-// part: length() squares Z's parts, and T = xi^6 is below float32's squares within 6e-4 of a view's size from V, where
-// every pixel came out at V (a dark hole, a deep dive at an icosahedron corner)
+// x with x^p = Z, arg Z taken in (-90, 270] degrees. |Z| from Z scaled by its larger part: length() squares Z's parts,
+// and T = xi^6 is below float32's squares within 6e-4 of a view's size from V, where every pixel came out at V (a dark
+// hole, a deep dive at an icosahedron corner)
 vec2 sectorRoot(vec2 Z, float p) {
 	float a = atan(Z.y, Z.x);
 	if (a <= -HALF_PI) {
@@ -76,8 +76,8 @@ vec2 powerDivided(vec2 x0, vec2 x1, int p) {
 	return total;
 }
 
-// The icosahedron's chart backward (sphere_chart.IcoReference.inverse_difference()): dxi~ for a folded offset m from
-// the reference, and its steps along two pixel steps dm1, dm2. The Ref's z0 is xi~, Z0 T~, v0 w~, w0 the absolute w.
+// The icosahedron's chart backward: dxi~ for a folded offset m from the reference, and its steps along two pixel steps
+// dm1, dm2. The Ref's z0 is xi~, Z0 T~, v0 w~, w0 the absolute w.
 vec2 inverseDifference(Ref f, vec3 m, vec3 dm1, vec3 dm2, out vec2 g1, out vec2 g2) {
 	vec3 dn = m / f.scale;
 	float X0 = f.n0.y, Y0 = f.n0.z, Z0n = f.n0.x;

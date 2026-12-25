@@ -1,10 +1,10 @@
 #!/bin/zsh
-# python_tests.sh: CI's Python tests (wheels.yml's "Python reference tests" and "Native wheel tests") run on the Mac:
-# the core's wheel built from this checkout (maturin, into a scratch folder), its native module put in python/
-# (where the tests import it from; git ignores it), then the vectors replayed by the reference and the native
-# implementations, and the engine's tests through the binding. The Python replays read the vectors their own way: a
-# new features vector's setting that the Rust replay read and test_engine.py didn't failed CI on three platforms
-# (lens_clip_bounded_split, 21 December 2026). Prints PYTHON TESTS PASS, or FAIL and which, with their first errors.
+# python_tests.sh: CI's Python tests (wheels.yml's "The tools' tests" and "Native wheel tests") run on the Mac: the
+# core's wheel built from this checkout (maturin, into a scratch folder), its native module put in python/ (where the
+# tests import it from; git ignores it), then the flight's vectors and the engine's tests through the binding, and the
+# tools' checks. The Python replays read the vectors their own way: a new features vector's setting that the Rust replay
+# read and test_engine.py didn't failed CI on three platforms (lens_clip_bounded_split, 21 December 2026). Prints PYTHON
+# TESTS PASS, or FAIL and which, with their first errors.
 #   tools/python_tests.sh
 set -u
 cd ${0:A:h:h}
@@ -19,9 +19,8 @@ python3 -m zipfile -e $tmp/*.whl $tmp/x
 cp $tmp/x/eternal_return_core/_native.abi3.so python/eternal_return_core/_native.abi3.so.new
 mv -f python/eternal_return_core/_native.abi3.so.new python/eternal_return_core/_native.abi3.so
 failed=()
-ERC_IMPL=reference python3 -I python/tests/test_vectors.py > $tmp/reference.log 2>&1 || failed+=(reference)
-ERC_IMPL=native python3 -I python/tests/test_vectors.py > $tmp/native.log 2>&1 || failed+=(native)
-ERC_IMPL=native python3 -I python/tests/test_engine.py > $tmp/engine.log 2>&1 || failed+=(engine)
+python3 -I python/tests/test_vectors.py > $tmp/vectors.log 2>&1 || failed+=(vectors)
+python3 -I python/tests/test_engine.py > $tmp/engine.log 2>&1 || failed+=(engine)
 python3 -I python/tests/test_tools.py > $tmp/tools.log 2>&1 || failed+=(tools)
 if (( ${#failed} )); then
     for name in $failed; do
@@ -31,4 +30,4 @@ if (( ${#failed} )); then
     echo "PYTHON TESTS FAIL: ${failed[*]}"
     exit 1
 fi
-echo "PYTHON TESTS PASS: the reference and native vectors, the engine's tests, the tools' checks"
+echo "PYTHON TESTS PASS: the vectors, the engine's tests, the tools' checks"
