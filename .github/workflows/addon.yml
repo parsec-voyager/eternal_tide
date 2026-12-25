@@ -8,8 +8,9 @@
 # scene and the add-on's Add Drone, tools/checks/new_map_floor.py (Tile Selected Object's floor in place),
 # tools/checks/map_life.py (a map renamed, appended, deleted, removed), tools/checks/drone_again.py (a map after a
 # second Add Drone), tools/checks/recorded_flight.py (recordings and undo),
-# tools/checks/flight_life.py (every way a flight ends, or can't start) and tools/checks/moved_over.py (the selected
-# object moved over the drone). Then the map-making scripts:
+# tools/checks/flight_life.py (every way a flight ends, or can't start), tools/checks/moved_over.py (the selected
+# object moved over the drone) and tools/checks/same_start.py (the game's maps flown as the game flies them). Then the
+# map-making scripts:
 # tools/checks/earth_key.py (no key in an exported Earth map), tools/checks/planet_again.py (a planet made again) and
 # tools/checks/rebuilt_map.py (the user's changes to a map that's built again).
 # Most of the repo's checks (tools/checks, tools/keeping_up.sh) need recorded maps and flights kept on the author's
@@ -20,7 +21,7 @@ name: add-on
 on:
   push:
     branches: [main]
-    paths: ["blender/**", ".github/workflows/addon.yml", "!**.md"]
+    paths: ["blender/**", "vectors/starts/**", ".github/workflows/addon.yml", "!**.md"]
   # (by checks.yml, for a pull request that changes one of these)
   workflow_call:
   workflow_dispatch:
@@ -150,6 +151,11 @@ jobs:
 
       - name: The selected object moved over the drone
         run: python3 tools/checks/moved_over.py "$RUNNER_TEMP/profile"
+
+      - name: The game's maps flown as the game flies them, in every flight mode
+        run: |
+          export BLENDER_USER_RESOURCES="$RUNNER_TEMP/profile"
+          "$BLENDER" -b --python-exit-code 1 --python tools/checks/same_start.py
 
       - name: A scene of any objects exported, each where it is
         run: |

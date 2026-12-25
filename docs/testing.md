@@ -157,7 +157,7 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   `scaling_3d_scale` too (`low_pass::lens()`). A test's or a movie's view is always drawn whole, without
   `--auto-resolution`.
 - **What the game says where it can't run (`start.gd`):** `tools/start_check.sh <out>` (Linux): with no Vulkan, with the
-  extension away, and drawn by the processor.
+  extension away, and drawn by the processor. `tests/pressed_as_it_loads.gd`: keys pressed before the first frame.
 - **The headset's code, for a PC's headset too** (`xr.gd`, `menu.gd`, the settings' defaults, `vr_controllers.tres`):
   `tools/regress.sh <out> standin`, 8 minutes on any Linux machine, no headset and no graphics chip needed (what to
   install: `tools/stand_in_headset.sh`'s head). It flies the PC headset's test (`pc_headset`: its own defaults, every
@@ -180,6 +180,12 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   autopilot's dive and by the sticks; `--with=<file>` for another shape under the drone). A tree without a top fails its
   CLIMB with "another SIZE": the drone grows past its start there, as it's meant to. One run at a time: they share a
   folder.
+- **How a flight starts, a flight mode, Camera Tilt, or what the drone's flight reads of a map's settings:**
+  `tests/same_start.gd` (20 s, headless): the repo's maps flown in every flight mode by the sticks, the view, the speed
+  and the readouts held to flights of the same maps in Blender (`vectors/starts/flights.json`, which the add-on's
+  `tools/checks/same_start.py -- --write` writes). When the flight is meant to change, it changes in both, and the file
+  is written anew. For maps of your own: the check with `--write <file> <maps>`, the test with
+  `--flights=<file> --maps-in=<folder>`.
 - **A new thread, a map let go, or a function of a script's handed to Godot to call later:** `tools/quit_check.sh <out>`:
   the app closed right after a load, in a dive and in a map's change, with the engine really taken out of memory as the
   headset does (Linux; a thread still at work then falls and is named), and as a map's picture is read and saved (Linux
@@ -768,6 +774,13 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   answered no control, in no map, without a word -> `follow_nobody.gd`.
 - 12-25 a download was only flown by the autopilot, on a new profile: neither of those two showed -> `flown_by_hand.gd`, in
   the exported app too (`tools/game_release.sh`).
+- 12-25 every test touched its first key with the game long up: a key, a mouse button or a trigger pressed as it loaded
+  closed it in its first frame (the node that looks at the computer first, `start.gd`, was still there, and any key
+  closes its message), in the headset 2 starts of 2 -> `pressed_as_it_loads.gd`, and a key at the start of
+  `flown_by_hand.gd`, so in the exported app too.
+- 12-25 the app was only closed with a map loaded: closed while The Forest loaded, it stayed for good with no window, 5 of
+  30 times on Linux. Godot 4.7.2 never ends if work of low priority (its shaders') is still queued as it begins to close
+  -> `tools/quit_check.sh`'s `busy`, which hung every time.
 - 12-25 no smooth map had been made with more than some hundred faces, or with a face of more than a few dozen sides:
   Blender's Tile Selected Object froze for 17 s on a cylinder of 128 sides, and for minutes past 20,000 faces (found by a
   code review) -> `round_and_dense_smooth_maps_take_seconds` (crates/surface/tests/flown.rs), a limit ten times what they
@@ -824,3 +837,9 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-25 no test flew a scene map of its own (their files aren't in git), and none anywhere had an object parented to
   another: each was drawn far from where it's hit (found by a code review) -> regress `scene_places`, which makes up its
   maps.
+- 12-25 nothing ever changed Camera Tilt in the game, nor flew the same sticks in both programs: the setting turned
+  nothing, or the drone instead of the camera, for as long as the game has had it (found by a code review) ->
+  `crates/flight/tests/tilt.rs`, and `same_start.gd` with the add-on's `tools/checks/same_start.py`.
+- 12-25 the Easy controls were flown and the pilot's were flown, never one after the other round a globe: Angle and
+  Horizon then leveled the view upside down (found by a code review) -> `after_easy_level_is_the_view_its_handed_over_with`
+  (crates/flight/tests/level.rs).

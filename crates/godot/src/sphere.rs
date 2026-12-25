@@ -741,7 +741,7 @@ impl ErSphere {
             text: &self.text,
             levels: world.n(),
             camera,
-            forward: self.drone.view(self.live.flight.as_ref().ok()),
+            forward: self.drone.view(),
             // (the nearest the view draws anything, the clip start if lens clip has pushed it further than the
             // drone's height: the frames' detail goes by it)
             h: world.height(camera).abs().max(1e-300).max(self.drone.features.clip_start),
@@ -1375,11 +1375,11 @@ impl ErSphere {
     /// sky, nothing selected. A follower's selection is its pilot's (follow()): nothing.
     #[func]
     fn select_center(&mut self) {
-        let (Ok(flight), Some(world)) = (self.live.flight.as_ref(), self.world.as_ref()) else { return };
+        let (Ok(_), Some(world)) = (self.live.flight.as_ref(), self.world.as_ref()) else { return };
         if self.following {
             return;
         }
-        let (from, way) = (self.drone.shown().position, self.drone.view(Some(flight)));
+        let (from, way) = (self.drone.shown().position, self.drone.view());
         let hit = ray_meets(from, way, self.drone.features.clip_end, |p| Some(world.height(p)));
         self.selected.click(&mut self.live, hit);
     }

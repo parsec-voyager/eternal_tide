@@ -320,7 +320,9 @@ impl ErRooms {
         self.selected = Selection::new(&data);
         let scene = data.get("scene").filter(|s| s.is_object()).cloned();
         let rig = data.get("rig").cloned().unwrap_or(Value::Null);
-        self.live = Live::new(scene, rig, configs(data.get("configs")), false);
+        // (no loop and no wrap, whatever the scene or a config says, and its size limits held: see the module's docs)
+        self.live = Live::new(scene, rig, configs(data.get("configs")), true);
+        self.live.set_hold_limits(true);
         if let Err(problem) = &self.live.flight {
             godot_warn!("ErRooms: no drone to fly ({problem}): free flight only");
         }
@@ -360,10 +362,6 @@ impl ErRooms {
     /// A frame of dt: the drone flown by the raw axes and the keyboard's overrides (Drone::frame()) through the rooms
     fn fly_frame(&mut self, axes: &[f64], keys: &BTreeMap<String, f64>, dt: f64) {
         self.selected.nearest(&mut self.live);
-        if let Ok(flight) = self.live.flight.as_mut() {
-            // (whatever the scene or a config says: see the module's docs)
-            (flight.features.loop_on, flight.features.hold_limits, flight.features.wrap.on) = (false, true, false);
-        }
         let (Ok(flight), Some(rooms)) = (self.live.flight.as_ref(), self.rooms.as_ref()) else { return };
         let keep = self.drone.keep().min(rooms.most);
         // A picked point that's farther than anything's drawn is let go of
@@ -538,11 +536,11 @@ impl ErRooms {
     /// pilot's (follow()): nothing.
     #[func]
     fn select_center(&mut self) {
-        let (Ok(flight), Some(rooms)) = (self.live.flight.as_ref(), self.rooms.as_ref()) else { return };
+        let (Ok(_), Some(rooms)) = (self.live.flight.as_ref(), self.rooms.as_ref()) else { return };
         if self.following {
             return;
         }
-        let way = self.drone.view(Some(flight));
+        let way = self.drone.view();
         let hit = rooms.beams.ray(&rooms.room, &self.shown.place, way, rooms.reach, POINTED);
         self.picked = hit.map(|(_, mut there)| {
             let onto = rooms.beams.surface(&rooms.room, &there).way;

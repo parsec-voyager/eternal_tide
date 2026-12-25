@@ -1265,12 +1265,12 @@ impl ErFractal {
     /// follower's selection is its pilot's (follow()): nothing.
     #[func]
     fn select_center(&mut self) {
-        let (Ok(flight), Some(lat)) = (self.live.flight.as_ref(), self.lat.as_ref()) else { return };
+        let (Ok(_), Some(lat)) = (self.live.flight.as_ref(), self.lat.as_ref()) else { return };
         if self.following {
             return;
         }
         let shown = self.drone.shown();
-        let (from, way) = (shown.position, self.drone.view(Some(flight)));
+        let (from, way) = (shown.position, self.drone.view());
         let reach = self.drone.features.clip_end.min(self.reach * shown.scale);
         // (each point's search near the distance the last one found)
         let mut guess = None;
