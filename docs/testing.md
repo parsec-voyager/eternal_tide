@@ -917,3 +917,7 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   review), and from some 100 the whole ground was drawn in the outline's near black (found on the way) ->
   `a_carpets_edges_keep_their_colors_however_deep` and `an_edge_shows_however_deep`
   (crates/engine/tests/sphere_sierpinski_plan.rs), against the pattern worked out by its digits, to 1,100 halvings.
+- 12-25 the largest face any test cut into tiles had 32 sides: past 72 every corner of a round one was taken for one in a
+  straight side, a cylinder's end of 128 was cut to a hundred triangles and quads of all sizes, and a smooth one came
+  out crumpled (found mending Blender's freeze on such cylinders) -> `round_faces_are_left_whole`
+  (crates/surface/tests/polygons.rs), whose test of a level's frames by a corner of many faces has one of 128 now.
