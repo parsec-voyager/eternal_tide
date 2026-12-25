@@ -7,6 +7,8 @@ extends Node
 ## The network isn't trusted with it: the page has a lock made for this once (an RSA key's public half) and closes the key in
 ## it, the headset opens it with the half that never leaves it. A page elsewhere can't send one: it would need this one's
 ## word (TOKEN), which it can't read, and the address asked for has to be this device's.
+## What this can't stop is somebody on that network who changes what passes there, and so the page itself: only https
+## would, which a device at home has no certificate for.
 
 const PAGE := "res://menu/key_page.html"
 const PORTS := [8080, 8081, 8090, 18080]
