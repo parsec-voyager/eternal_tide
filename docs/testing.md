@@ -34,10 +34,11 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   after the merge.
 - **The Rust tests** elsewhere: `cargo nextest run --cargo-profile quick` (cargo-nextest: `brew install cargo-nextest`),
   or `cargo test --profile quick` without it. The quick profile leaves out the link-time optimization, which was done
-  over again for each of 65 test programs (79 s to build in place of 354, on 4 cores), and the tests run as fast; nextest
-  runs all the files' tests side by side (2 minutes in place of 6). `.config/nextest.toml` has the two that hold an
-  answer to a time, run alone. What ships is still built by the release profile, and main's Python tests run on that (a
-  pull request's on a wheel of the quick one).
+  over again for each test program (79 s to build 65 of them in place of 354, on 4 cores), and the tests run as fast;
+  nextest runs all the files' tests side by side (2 minutes in place of 6). They're those of the workspace's
+  `default-members` (Cargo.toml): a new crate with tests belongs there, and `test_tools.py` says so if it isn't.
+  `.config/nextest.toml` has the two that hold an answer to a time, run alone. What ships is still built by the release
+  profile, and main's Python tests run on that (a pull request's on a wheel of the quick one).
 - **The game's tests side by side:** on the user's Mac `tools/regress.sh` flies those marked `@beside` in
   `tools/regress_tests.txt` three at once (`LANES=1` one after another), the others alone before them, while the Mac is
   cool. Most of their time is waiting for a map or flying it in real time. One that doesn't pass beside others is flown
@@ -91,8 +92,9 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   --region=0.7 --bend=0.67`. What they cost a frame (the trees too: `--maps=fork.copies`): `tests/march_time.gd`, which
   tells the pixels each time was for. Automatic resolution in a headset (`march_share.rs`): its rule on a made-up
   headset (`cargo test -p eternal_return_godot march_share`), the picture there in both eyes all along while the
-  share changes (`tests/xr_march_auto.gd` on the stand-in), and the real one's rate by `march_time.gd --auto`. The lens clip held out near them (the drone stays where it is):
-  `tests/fractal_lens_clip.gd`.
+  share changes (`tests/xr_march_auto.gd` on the stand-in), and the real one's rate by `march_time.gd --auto`. The lens
+  clip held out near them (the drone stays where it is), and over a sphere, the Mandelbrot floor and in the rooms:
+  `tests/fractal_lens_clip.gd`. That a click at the wall ahead selects it, and at the sky lets go: `tests/march_click.gd`.
   A test that dives at random has to pass with other random numbers too: another system's last digits make it another
   dive.
 - **The maps made of copies (`copies.rs`), and what's shared by every fractal (`place.rs`, `surface.rs`):** the
@@ -824,3 +826,6 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   Penrose monkey's 3D frames gone altogether -> `where_two_shapes_cross_both_stay_however_deep`
   (crates/engine/tests/near_cuts.rs) and `where_two_parts_cross_both_have_cells_however_deep` (cells.rs), down to 1,060
   and 1,100 halvings, and `crossing_parts.gd` in the game, which puts a second part through a map's face.
+- 12-25 the tests of `crates/surface` ran only where someone ran them by hand: `cargo nextest run`, GitHub's and the
+  Mac's, takes the workspace's `default-members`, and that crate wasn't one -> it is, and `test_every_crates_tests_run`
+  (python/tests/test_tools.py) holds every crate with tests to it.

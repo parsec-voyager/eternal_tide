@@ -2,7 +2,8 @@
 gpu_segments.py, battery_compare.py, record_reference_features.py): made-up
 pictures and a made-up Blender, so neither ffmpeg, Blender nor a headset is needed. The game's tests as tests_for.py
 chooses them for a change, and the workflows as what_to_run.py does. And THIRD_PARTY.txt
-(tools/third_party.py) held to Cargo.lock, and the game's shaders to what a Mac takes. Run: python -I python/tests/test_tools.py"""
+(tools/third_party.py) held to Cargo.lock, the game's shaders to what a Mac takes, and every crate with tests to being
+one whose tests are run. Run: python -I python/tests/test_tools.py"""
 import contextlib
 import io
 import json
@@ -11,6 +12,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import tomllib
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools"))
 import battery_compare
@@ -296,11 +298,27 @@ def test_what_applies():
     assert applies("crates/engine/src/tick.rs", "blender/tools/ci_register.py") == ["game", "wheels", "addon"]
 
 
+def test_every_crates_tests_run():
+    """A crate's tests are run by `cargo nextest run`, as GitHub does, if it's one of the workspace's default members, and
+    compiled for the other systems if check_systems.sh names it"""
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+    with open(os.path.join(root, "Cargo.toml"), "rb") as f:
+        workspace = tomllib.load(f)["workspace"]
+    with open(os.path.join(root, "tools", "check_systems.sh"), encoding="utf-8") as f:
+        checked = f.read()
+    for crate in workspace["members"]:
+        if os.path.isdir(os.path.join(root, crate, "tests")):
+            assert crate in workspace["default-members"], f"{crate}'s tests aren't run: Cargo.toml's default-members"
+            name = "eternal_return_" + os.path.basename(crate)
+            assert f"-p {name}" in checked, f"{crate}'s tests aren't checked for other systems: tools/check_systems.sh"
+
+
 if __name__ == "__main__":
     test_varyings()
     test_tests_for()
     test_named()
     test_what_applies()
+    test_every_crates_tests_run()
     test_third_party()
     test_rim()
     test_stereo()

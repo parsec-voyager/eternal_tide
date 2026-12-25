@@ -76,8 +76,11 @@ fn box_entry(origin: V3, inverse: V3, lo: V3, hi: V3, most: f64) -> Option<f64> 
     let (mut near, mut far) = (0.0f64, most);
     for k in 0..3 {
         let (a, b) = ((lo[k] - origin[k]) * inverse[k], (hi[k] - origin[k]) * inverse[k]);
-        let (a, b) = if a <= b { (a, b) } else { (b, a) };
-        // (A NaN, a ray along a face of the box, keeps the bounds it had)
+        // (by the ray's way, not by which is less: a ray along a face of the box, square to this axis, has one of them
+        // not a number, no less than the other and no more, and the other, endlessly far off, was taken for where the ray
+        // enters)
+        let (a, b) = if inverse[k] >= 0.0 { (a, b) } else { (b, a) };
+        // (A NaN keeps the bounds it had)
         if a > near {
             near = a;
         }

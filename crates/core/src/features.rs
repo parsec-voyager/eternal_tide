@@ -848,10 +848,14 @@ impl Features {
         if controls.scale != 1.0 {
             let bounded = settings.bounded && (settings.auto_scale || controls.zoom != 1.0);
             // Scaling by hand changes the drone's scale for its distance: it applies to what auto scale still owes
-            let factor = controls.scale.powf(STEP) * self.remainder;
+            let owed = self.remainder;
+            let factor = controls.scale.powf(STEP) * owed;
             let held = self.scale_about(pose, factor, None, settings.scale_lens_clip, bounded, looping, settings);
             self.keep_camera(factor / held, settings.scale_camera);
-            self.remainder = self.owed(held, settings);
+            // (of what the limits held back, no more than it owed already: the hand's own share is gone. Kept too, the
+            // control held on at a limit was dead the other way for as long, and auto scale with it)
+            self.remainder =
+                self.owed(if held > 1.0 { held.min(owed.max(1.0)) } else { held.max(owed.min(1.0)) }, settings);
         }
         if controls.zoom == 1.0 {
             self.zoomed_apart = 1.0;

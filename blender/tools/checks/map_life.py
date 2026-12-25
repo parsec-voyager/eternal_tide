@@ -1,5 +1,5 @@
 """The life of a map made by Tile Selected Object: made, renamed, appended, duplicated, saved, undone, deleted, removed.
-Is it one whole map at each step, and is nothing of it left after? 20 s, no window:
+Is it one whole map at each step, and is nothing of it left after? 25 s, no window:
 
     Blender -b --python-exit-code 1 --python tools/checks/map_life.py [-- <a case's function>]
 
@@ -8,7 +8,8 @@ starts from Blender's startup scene with a drone.
 - One whole map (whole()): one floor, frames and levels drawn, all named for it, their drivers running.
 - Nothing left (file()): the objects, meshes, collections and texts, what's hidden, and the selection as before.
 Until 25 December 2026 a renamed or appended map had its old picture beside it for good, a deleted one left its frames
-standing, unselectable, and a tiling that failed late left the object hidden and half a map.
+standing, unselectable, and a tiling that failed late left the object hidden and half a map; and a file with a map in it
+weighed some 30 MB.
 Prints a MAP LIFE line a case, then MAP LIFE PASS; an assertion fails otherwise."""
 import contextlib
 import os
@@ -16,6 +17,7 @@ import sys
 import tempfile
 
 import bpy
+import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hand_flown  # noqa: E402
@@ -476,6 +478,116 @@ def made_before():
     said("an older map, and one whose object is gone")
 
 
+def picture(obj):
+    """What's drawn of the map: each object's points where they stand, and their colors"""
+    bpy.context.view_layer.update()
+    found = []
+    for child in obj.children:
+        if map_objects.is_drawn(child) and len(child.data.vertices):
+            points = np.empty(3 * len(child.data.vertices), dtype=np.float32)
+            child.data.vertices.foreach_get("co", points)
+            colors = child.data.color_attributes.get("Col")
+            shown = np.zeros(4 * len(colors.data) if colors else 0, dtype=np.float32)
+            if colors:
+                colors.data.foreach_get("color", shown)
+            place = np.round(np.array(child.matrix_world), 6)
+            found.append((child.data.name, [material.name for material in child.data.materials],
+                          points.tobytes(), shown.tobytes(), place.tobytes()))
+    return sorted(found)
+
+
+def design(obj):
+    """How many points are in the map's levels"""
+    return sum(len(child.data.vertices) for child in obj.children if map_objects.DESIGN in child)
+
+
+def saved():
+    """A file holds a map without its levels' design, and the map is whole again once it's open"""
+    def on_disk(path):
+        return os.path.getsize(path) / 1e6
+
+    new_file()
+    bpy.data.objects["Drone"].location = (0.0, -1.5, 0.0)
+    obj = tile()
+    before, there, points = picture(obj), file(), design(obj)
+    path = os.path.join(FOLDER.name, "saved.blend")
+    for handlers in (True, False):
+        # (without the add-on's part in it, the file as it was)
+        if not handlers:
+            map_objects.unregister()
+        bpy.ops.wm.save_as_mainfile(filepath=path if handlers else path + "1", compress=False, copy=True)
+        assert picture(obj) == before and file() == there, "saving changed what's in the open file"
+        assert map_objects.LEFT_OUT not in obj
+    map_objects.register()
+    whole_file, small = on_disk(path + "1"), on_disk(path)
+    assert small < 0.4 * whole_file, f"{small:.1f} MB, {whole_file:.1f} with all that's drawn"
+
+    try:
+        bpy.ops.wm.save_as_mainfile(filepath=FOLDER.name, copy=True)
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError("a folder was written over")
+    assert picture(obj) == before and file() == there, "a save that fails changed what's in the open file"
+    # (in flight, the levels go on where they were)
+    hand_flown.fly(20)
+    bpy.ops.wm.save_as_mainfile(filepath=path + "2", copy=True)
+    hand_flown.play(20)
+    hand_flown.land()
+    settle(obj)
+    whole(obj)
+
+    # Opened: its floor and frames at once, and all of it by the timer (draw_left_out(), called here: without a window
+    # Blender runs none), before a render, or as a flight starts
+    for case in ("the timer", "a render", "a flight"):
+        bpy.ops.wm.open_mainfile(filepath=path)
+        obj = bpy.data.objects["Cube Map"]
+        assert design(obj) == 0 and len(drawn()) > 1, f"{design(obj)} points of the design are in the file"
+        assert bpy.app.timers.is_registered(map_objects.draw_left_out)
+        if case == "the timer":
+            map_objects.draw_left_out()
+        elif case == "a render":
+            render = bpy.context.scene.render
+            render.engine, render.resolution_x, render.resolution_y = 'CYCLES', 16, 16
+            bpy.context.scene.cycles.samples = 1
+            bpy.ops.render.render()
+        else:
+            hand_flown.fly(5)
+            hand_flown.land()
+            settle(obj)
+        if case != "a flight":
+            assert picture(obj) == before, f"after {case} it isn't what was saved"
+            assert map_objects.LEFT_OUT not in obj
+        assert design(obj) >= 0.5 * points
+        whole(obj)
+
+    # Appended, to where another drone is: drawn as from there
+    new_file()
+    bpy.app.timers.unregister(map_objects.draw_left_out)
+    bpy.data.objects["Drone"].location = (0.0, -1.1, 0.5)
+    with bpy.data.libraries.load(path, link=False) as (_there, here):
+        here.collections = ["Collection"]
+    bpy.context.scene.collection.children.link(here.collections[0])
+    assert bpy.app.timers.is_registered(map_objects.draw_left_out)
+    map_objects.draw_left_out()
+    obj = bpy.data.objects["Cube Map"]
+    whole(obj, collections=2)
+    there = picture(obj)
+    map_objects.forget()
+    settle(obj)
+    assert picture(obj) == there, "it's drawn as from elsewhere"
+
+    # With no drone there's no place to draw it from: all of it is in the file
+    new_file()
+    obj = tile()
+    points = design(obj)
+    for name in ("Drone_Camera", "Drone"):
+        bpy.data.objects.remove(bpy.data.objects[name])
+    saved_and_opened()
+    assert design(bpy.data.objects["Cube Map"]) == points
+    said(f"saved in {small:.1f} MB, not {whole_file:.1f}, and opened")
+
+
 def in_flight():
     new_file()
     obj = tile()
@@ -511,7 +623,7 @@ def in_flight():
 
 
 CASES = (made_and_removed, fails_halfway, open_edges, collections, renamed, two_pictures, appended, duplicated, deleted,
-         deleted_before, made_before, in_flight)
+         deleted_before, made_before, saved, in_flight)
 with FOLDER:
     for case in [case for case in CASES if case.__name__ == sys.argv[-1]] or CASES:
         case()

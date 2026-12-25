@@ -29,14 +29,12 @@ mod mesh;
 mod view;
 
 use crate::drone::GodotDrone;
-use crate::drone::{self, DRONE_HEIGHT, Drone, godot_axes, map_axes};
+use crate::drone::{self, CLIP_CORNER, DRONE_HEIGHT, Drone, godot_axes, map_axes};
 use crate::frames::given;
 use crate::frames::view::{Lens, Turning, lens};
-use crate::low_pass;
 use crate::map::{Live, Selection, Sky, field, floats};
 use crate::march_low::shader;
-use crate::solid::{CLIP_CORNER, FINEST, flight, nearest};
-use crate::sphere::passes::headset;
+use crate::solid::{FINEST, flight, nearest, pixel};
 use crate::xr_region::drawn_part;
 use batch::{Batch, Order, Picker};
 use eternal_return_engine::chart::V3;
@@ -60,8 +58,6 @@ const FARTHER: f64 = 1.25;
 /// Past this many times as far as it's good for, a batch is another place's (a flight started over, a follower's pilot
 /// found): the next is picked before anything's drawn
 const ELSEWHERE: f64 = 64.0;
-/// A pixel's angle (radians) with no view to ask
-const PIXEL: f64 = 1.0e-3;
 
 #[derive(GodotClass)]
 #[class(base=Node3D)]
@@ -270,11 +266,7 @@ impl ErCopies {
 
     /// A pixel's angle (radians): the view's, or the headset's
     fn pixel(&self) -> f64 {
-        let lens = || {
-            let view = self.base().get_viewport()?;
-            low_pass::lens(&view, &view.get_camera_3d()?, headset().map(|xr| xr.get_render_target_size()))
-        };
-        lens().map_or(PIXEL, |lens| 1.0 / lens.pixels)
+        pixel(&self.base())
     }
 
     /// How many radians across what's drawn is at the least: a pixel, or what the batch has

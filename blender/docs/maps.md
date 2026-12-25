@@ -14,8 +14,7 @@ are in [AGENTS.md](../AGENTS.md); this is the detail.
   outside the repo, in `~/blender_tests/<map>/`. Never commit a map, nor a mesh's JSON.
   - `build_point_line_plane.py` (the Gyre, the Habitat, the Inferno with a biggest level), `build_fractal.py`
     (Sierpinski and the Cantor cubes; `make_flights.py` writes flight plans for one, `test_levels.py` checks its levels
-    against a full rebuild), `build_mandelbrot.py` (`--exact` for the add-on's own floor; without it the first
-    prototype, `mandelbrot_floor.py`) and `build_maelstrom.py`.
+    against a full rebuild), `build_mandelbrot.py` and `build_maelstrom.py`.
   - The source meshes: `generate_meshes.py` (Penrose; `rhomb_mesh.py`, `ring_map.py`), `darb_mesh.py` (Darb-i Imam),
     `plane_mesh.py` (the endless planes) and `layout_shapes.py` (the pretzel and the knot). The first two need scipy,
     which Blender's Python hasn't: run them with `~/blender_tests/penrose_surface/venv/bin/python`. The two tilings'

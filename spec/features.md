@@ -74,7 +74,8 @@ A jump (a wrap, a loop, the host's own rescale) moves the pose a step ago with i
    started `LEAST_START` off, and `d` is at least that while it's still about there. Selected from any further off, it's
    in step from where it is, however many times bigger its meter is than that's far.
 10. **Scale control**: about the camera (Bounded holds the clip start alone, no nearer than the lower bound); what
-    auto scale still owes scales with it. With `scale_camera` off, the camera's own size takes back what the control did
+    auto scale still owes scales with it, but never to more: held on at a scale limit, the control itself is owed nothing,
+    and the other way it's felt at once. With `scale_camera` off, the camera's own size takes back what the control did
     (`Frame::camera`), so it stays the size it was in the world; `scale_camera_zoom` off, what zoom did.
 11. **Zoom**: about the selected object's origin (in a map so deep that its center is over `PIVOT_REACH`, 1e12 units,
     off, about the nearest point of its surface: float64 loses the drone's height about the center); the distance and auto scale's reference scale with it (toward a
