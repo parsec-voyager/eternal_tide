@@ -256,6 +256,8 @@ struct Around {
 
 pub struct Tileset {
     pub google: bool,
+    /// Google's tiles and no key to ask for them with: they aren't asked for
+    keyless: bool,
     pub globe: Globe,
     root_url: String,
     limits: Limits,
@@ -347,6 +349,7 @@ impl Tileset {
         });
         let mut tileset = Tileset {
             google,
+            keyless: google && key.is_none(),
             globe: form.globe,
             root_url: match source {
                 GOOGLE => GOOGLE_ROOT.to_string(),
@@ -646,6 +649,11 @@ impl Tileset {
                         // The root itself refused (no key, no API enabled): ask much less often, it's the billed request
                         retry_at = now + RETRY_MAX;
                     }
+                    if index == 0 && status == Some(200) {
+                        // It came whole and can't be read (another format than Google's today): asked for again as often
+                        // as a session is renewed at the most, not every two minutes, each billed
+                        retry_at = now + SESSION_MIN;
+                    }
                     // (a refusal for asking too much, 429, is not the session's: counted as one, a quota run out
                     // threw every tile away and asked for the root again, the billed request. The code review of 19
                     // December 2026)
@@ -742,6 +750,9 @@ impl Tileset {
     /// Jobs for the wanted nodes (best first) not loaded or asked for, up to the limit at once, from the start-th of
     /// them on: returns how far down the list it got, to go on from when there's room again
     fn request(&mut self, wanted: &[usize], start: usize) -> usize {
+        if self.keyless {
+            return wanted.len();
+        }
         let now = self.now();
         // No more a second than the server allows (RATE): what the time since the last ones has made room for
         self.allowance = RATE_BURST.min(self.allowance + (now - self.allowed_at) * RATE);

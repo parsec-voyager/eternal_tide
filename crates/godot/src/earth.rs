@@ -429,6 +429,13 @@ impl INode3D for ErEarth {
     }
 }
 
+/// Whether this run may ask Google for its tiles: a test (--test=) only when it's told to fly them, by --tiles=google.
+/// Each run of one is a session its owner pays for, and one started on a map of Google's without --tiles= asked for one
+/// unseen (the code review of 24 December 2026)
+fn google_allowed(arguments: &[String]) -> bool {
+    !arguments.iter().any(|a| a.starts_with("--test=")) || arguments.iter().any(|a| a == "--tiles=google")
+}
+
 /// Google's key (never printed): the environment's, else the file in the user's configuration, else user://'s
 fn google_key() -> Option<String> {
     let clean = |text: String| text.lines().next().map(|l| l.trim().to_string()).filter(|k| !k.is_empty());
@@ -529,7 +536,7 @@ impl ErEarth {
         if path.starts_with("res://") || path.starts_with("user://") {
             source = format!("{kind}{}", ProjectSettings::singleton().globalize_path(path));
         }
-        // A test's --tiles=<source> in place of the map's; "synthetic": a small made-up tileset about where the drone
+        // A run's --tiles=<source> in place of the map's; "synthetic": a small made-up tileset about where the drone
         // starts, written into the user's folder (eternal_return_earth::synthetic: no network, no Google). The run's
         // arguments as main.gd has them (args.gd: in the headset they're a file's, which the command line doesn't have)
         let arguments = crate::user_args();
@@ -566,8 +573,13 @@ impl ErEarth {
             };
             source = write(std::path::Path::new(&folder), (lat.to_degrees(), lon.to_degrees()), 2.0, 7)?;
         }
-        let key = if source == GOOGLE { google_key() } else { None };
-        if source == GOOGLE && key.is_none() {
+        let told = google_allowed(&arguments);
+        let key = if source == GOOGLE && told { google_key() } else { None };
+        if source == GOOGLE && !told {
+            godot_warn!(
+                "ErEarth: no tiles. A test asks for Google's only with --tiles=google: each time is a session its owner pays for"
+            );
+        } else if source == GOOGLE && key.is_none() {
             godot_warn!(
                 "ErEarth: no Google Maps key (GOOGLE_MAPS_API_KEY, ~/.config/eternal_return/google_maps_key or user://google_maps_key)"
             );
@@ -1477,5 +1489,18 @@ impl ErEarth {
                 .tiles
                 .as_ref()
                 .is_some_and(|t| t.latest().is_some_and(|s| s.complete && s.wanted() == 0) && t.requests().1 == 0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::google_allowed;
+
+    #[test]
+    fn a_test_asks_google_only_when_told_to() {
+        let run = |arguments: &[&str]| google_allowed(&arguments.iter().map(|a| a.to_string()).collect::<Vec<_>>());
+        assert!(run(&["--map=res://maps/google_earth.earth.json"]));
+        assert!(!run(&["--map=res://maps/google_earth.earth.json", "--test=res://tests/shape_views.gd"]));
+        assert!(run(&["--test=res://tests/earth_view.gd", "--tiles=google"]));
     }
 }
