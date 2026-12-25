@@ -337,8 +337,8 @@ The triangles file must hold exactly as many triangles as `order`'s objects coun
 
 | Call | What it does |
 |---|---|
-| `Live::new(settings, rig, configs, surface)` | the flight derived (`flight: Result<Flight, String>`); `surface`: a map whose loops are the host's (every kind but a scene): the scene's loop is forced off (`derive`) |
-| `set_hold_limits(on)` | hold the scene's scale limits where it doesn't loop (never on a surface map); off at first |
+| `Live::new(settings, rig, configs, surface)` | the flight derived (`flight: Result<Flight, String>`); `surface`: a map whose loops are the host's (every kind but a scene): the scene's loop is forced off, and its wrap, since such a world doesn't repeat (`derive`) |
+| `set_hold_limits(on)` | hold the scene's scale limits where it doesn't loop; on a surface map only while the host can't loop it, whose loops start past them; off at first |
 | `apply_config(config)` | a scaling config applied as a click applies it (below) |
 | `set(group, prop, value)` | one setting changed; refused (and undone) if the type differs or the flight fails |
 | `fill(defaults)` | settings the map lacks, at defaults (group to property to value) |

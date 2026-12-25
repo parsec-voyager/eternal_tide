@@ -103,7 +103,7 @@ pub struct Features {
     pub loop_on: bool,
     pub loop_factor: f64,
     /// The scale's limits held where the scene doesn't loop at them: not a scene setting but the host's (Live's
-    /// set_hold_limits(): a float32 host's), off from flight_of(), and off on a surface map, whose loops are the host's
+    /// set_hold_limits(): a float32 host's), off from flight_of()
     pub hold_limits: bool,
     pub tidal_lock: bool,
     pub tidal_lock_mesh: bool,
@@ -306,8 +306,8 @@ pub fn apply_config(scene: &mut Value, config: &Value) {
 
 /// The flight's settings as they are now and the flight derived from them: the scene's settings groups (the export's,
 /// as clicked objects' scaling configs and the panel change them, by the add-on's own names), its rig and frame,
-/// whether it's a surface map (whose loops are its world's: the scene's loop stays off), and whether the host holds
-/// the scale's limits where the scene doesn't loop (set_hold_limits())
+/// whether it's a surface map (whose loops are its world's: the scene's loop stays off, and its wrap), and whether the
+/// host holds the scale's limits where the scene doesn't loop (set_hold_limits())
 pub struct Live {
     pub settings: Value,
     pub flight: Result<Flight, String>,
@@ -339,8 +339,8 @@ impl Live {
     /// float32 (Blender's) needs them, or a minute of scaling down takes its drone's matrix to a scale of 0 while the
     /// core's float64 drone goes on shrinking; a float64 host (Godot's draws about the camera) needs none. Held as the
     /// add-on's own flight holds them (its scale() and fit_scale_range(): the core's features hold any finite limits,
-    /// auto scale's owed share and zoom included). Not on a surface map, whose loops at the limits are the host's: held
-    /// at them, the drone would never pass them for the host to loop it.
+    /// auto scale's owed share and zoom included). On a surface map, whose loops at the limits are the host's, only
+    /// while the host can't loop it: held at them, the drone never passes them for the host to loop it.
     pub fn set_hold_limits(&mut self, on: bool) {
         self.hold_limits = on;
         self.derive();
@@ -417,12 +417,12 @@ impl Live {
         } else {
             flight_of(&self.settings, &self.rig, &self.frame).map(|mut f| {
                 // A surface map's loops are its world's (the host's keep_world()): the scene's loop, set for a float32
-                // host's scale limits, would jump the drone again on top of them, and holding the limits would keep it
-                // from ever passing them for the host to loop
+                // host's scale limits, would jump the drone again on top of them. And its world doesn't repeat, so a
+                // wrap's jump lands the drone anywhere: under the ground, or at another depth
                 if self.surface {
-                    f.features.loop_on = false;
+                    (f.features.loop_on, f.features.wrap.on) = (false, false);
                 }
-                f.features.hold_limits = self.hold_limits && !self.surface;
+                f.features.hold_limits = self.hold_limits;
                 f
             })
         };

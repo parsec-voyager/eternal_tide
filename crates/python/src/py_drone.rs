@@ -19,8 +19,8 @@ fn json(text: &str, what: &str) -> PyResult<Value> {
 /// A scene's flight: its settings groups (the add-on's names: control_settings, control_axes, stick_rates,
 /// drone_physics, drone_hud, ...), its rig (the drone's scale, the camera's clip, lens and rotation) and its scaling
 /// configs' frame (configs: the export's, None for an identity frame), surface: a surface map's (whose loops are its
-/// world's), hold_limits: the scene's scale limits held where it doesn't loop at them (Blender draws in float32: its
-/// drone scaled past them rounds to a scale of 0; never on a surface map, whose loops are the host's:
+/// world's, and which has no wrap), hold_limits: the scene's scale limits held where it doesn't loop at them (Blender
+/// draws in float32: its drone scaled past them rounds to a scale of 0; on a surface map only while the host can't loop it:
 /// Live::set_hold_limits()). error is None while the settings make a flight, else what's wrong.
 #[pyclass(name = "Scene", module = "eternal_return_core._native")]
 pub(crate) struct PyScene(pub(crate) Live);
