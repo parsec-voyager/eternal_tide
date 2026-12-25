@@ -4,7 +4,8 @@ extends Node
 ## from the start menu each world is picked and flown by a key, by a radio's sticks (made up: pads.gd's made) and by a
 ## key of the Easy controls, the first lesson begun and left before that; with nothing touched the drone turns nowhere.
 ## The first download's check dived by the autopilot alone, which passed while the lesson's first turn went on in every
-## map after it (the user, 25 December 2026). --maps=<name>,<name>: those worlds alone. Prints a line a world and
+## map after it (the user, 25 December 2026). A key's pressed before the game's first frame too, which closed the first
+## two downloads (tests/pressed_as_it_loads.gd). --maps=<name>,<name>: those worlds alone. Prints a line a world and
 ## "BY HAND PASS", or what's NOT so and FAIL.
 
 const Args := preload("res://args.gd")
@@ -21,6 +22,8 @@ var failures := 0
 func _ready() -> void:
 	main = get_parent()
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	hold(KEY_SHIFT, true)
+	hold(KEY_SHIFT, false)
 	run.call_deferred()
 
 

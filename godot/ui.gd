@@ -575,6 +575,10 @@ func _notification(what: int) -> void:
 		for saving in savings:
 			WorkerThreadPool.wait_for_task_completion(saving)
 		savings.clear()
+		# (closed as a map loads, the game stayed for good, with no window: Godot 4.7.2 waits as it closes till each of its
+		# threads has found no work left, and one that finds some waiting which isn't its to do yet, low priority's, such
+		# as a shader's making, is never asked again. A last piece of that kind, waited for, comes after all of it)
+		WorkerThreadPool.wait_for_task_completion(WorkerThreadPool.add_task(Time.get_ticks_msec, false))
 	if dirty and what in [NOTIFICATION_EXIT_TREE, NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED]:
 		write_profile()
 
