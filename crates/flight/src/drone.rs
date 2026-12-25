@@ -72,7 +72,10 @@ impl Default for Drone {
 
 impl Drone {
     /// At position, scale world units a drone meter, turned as the scene's camera looks (its rotation less its own on
-    /// the drone), its clip planes the scene's at that size
+    /// the drone), its clip planes the scene's at that size. Level is how it's turned there (Pose::frame), as in the
+    /// add-on, where it's how the Drone object is turned: Horizon and Angle bring the drone back to the view it started
+    /// with, and with nothing selected gravity pulls down its own Z. (Level was the map's axes, whatever the camera's
+    /// own turn on the drone: hands off, the two modes swung the view off the map within a second)
     pub fn new(flight: Option<&Flight>, position: V3, scale: f64) -> Drone {
         let mut orientation = [1.0, 0.0, 0.0, 0.0];
         if let Some(f) = flight
@@ -83,7 +86,7 @@ impl Drone {
         }
         let clip = flight.map(|f| f.clip).unwrap_or([0.1, 1e4]);
         Drone {
-            pose: Pose { position, orientation, frame: [1.0, 0.0, 0.0, 0.0], scale },
+            pose: Pose { position, orientation, frame: orientation, scale },
             state: DroneState::default(),
             features: Features::new(clip[0] * scale, clip[1] * scale),
             host_clip_start: None,
