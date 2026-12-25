@@ -147,6 +147,7 @@ link_stalled          | mac!  | 60  | @pc=headless @script
 link_strangers        | mac!  | 60  | @pc=headless @script
 profile_kept          | mac   | 60  | @pc=headless @script
 profile_whole         | mac   | 60  | @pc=headless @script
+scene_places          | mac   | 60  | @pc=headless @script
 profile_two           | mac   | 60  | @pc=headless --map=res://maps/torus_strapwork.json
 follow_refused        | mac   | 200 | @beside @pc=beside @res=1280x720 --window --map=res://maps/torus_strapwork.json --maps=sphere_cube_sierpinski.sphere,sierpinski.fractal,mandelbrot.mandelbrot,res://tests/maps/r6c_configs.scene.json @public=--maps=sphere_cube_sierpinski.sphere,sierpinski.fractal,mandelbrot.mandelbrot
 syphon_out            | syphon | 120 | --map=res://maps/torus_strapwork.json --seconds=12 --shot=6
