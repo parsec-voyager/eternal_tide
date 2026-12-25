@@ -195,8 +195,9 @@ Godot gets what Blender's side panel offers, not a copy of it.
   pointer and by the sticks of whatever flies.
 - **One schema drives every widget:** the add-on's `tools/export_settings_schema.py` reads Blender's properties
   (names, descriptions as tooltips, ranges, defaults, enums, groups) into `godot/settings_schema.json`;
-  `godot/ui_layout.json` lays the panel out and adds Godot's own settings (tags show sections per device). The panel
-  edits the same settings the map's export wrote; a clicked object's scaling config still applies on top.
+  `godot/ui_layout.json` lays the panel out and adds Godot's own settings (tags show sections per device, and per
+  kind of map: a setting shows where it does something). The panel edits the same settings the map's export wrote; a
+  clicked object's scaling config still applies on top.
 
 ## Sound
 

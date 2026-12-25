@@ -144,6 +144,13 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
 - **Threaded code:** run concurrency tests 24 copies at once on the Mac before pushing, and the branch on Windows on ARM
   too (`gh workflow run wheels.yml --ref <branch>`): a race once showed only on that slow machine, which runs for main
   and a release, not for a pull request.
+- **What reads a keyboard, gamepad, radio or Quest controller (`helm.gd` says who flies), and the panel's own devices:**
+  `tests/who_flies.gd` (devices plugged, pulled out and swapped, the panel opened and shut in between), and
+  `tests/xr_handover.gd` in a made-up headset. `tests/joypads.gd` makes up a radio or a gamepad for a test, down to the
+  events Godot sends for a real one: none has to be plugged in, and one that is doesn't count.
+- **The panel's numbers and what it shows:** `tests/ui_typed.gd` types them; `tests/loop_shown.gd` holds the Loop and
+  Scale Limits shown on each kind of map against what they do there. A setting that does nothing on a kind of map isn't
+  shown there (`"on"` in `ui_layout.json`).
 - **The menu, the lesson or the Easy controls:** `tests/menu_check.gd` (with `--menu`), `tests/lesson_check.gd` (a
   made-up beginner flies it with each device), `tests/lesson_lets_go.gd` (what the lesson turned stops with it, whatever
   flies), `tests/easy_controls.gd`, `tests/menu_watching.gd` (a Mac that follows a pilot: with `--menu --spectator`),
@@ -463,7 +470,8 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-03 the Earth had no network-free test -> `--tiles=synthetic`, `tests/earth_synthetic.gd`, crates/earth's tests.
 - 12-04 one picture is not two eyes (the Earth's orb at different angles per eye) -> look at both halves of the
   headset's `.full.png` for anything placed by where the eye is.
-- 12-04 a controller's whole way in was never tested -> `tests/radio_panel.gd` moves a connected joystick's real axes.
+- 12-04 a controller's whole way in was never tested -> `tests/radio_panel.gd` moves a joystick's axes (since 12-25 a
+  made-up one's, everywhere: it had run only by hand, a radio plugged in).
 - 12-05 per-frame script errors hidden behind a PASS -> every test counts script errors into its verdict.
 - 12-05 nothing compared the plain surface with the design -> `tests/surface_under_design.gd`.
 - 12-06 one map, one aim -> `tests/click_what_you_see.gd` on all maps of a kind before saying a kind works.
