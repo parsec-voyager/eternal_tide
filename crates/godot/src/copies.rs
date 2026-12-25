@@ -29,12 +29,12 @@ mod mesh;
 mod view;
 
 use crate::drone::GodotDrone;
-use crate::drone::{self, DRONE_HEIGHT, Drone, godot_axes, map_axes};
+use crate::drone::{self, CLIP_CORNER, DRONE_HEIGHT, Drone, godot_axes, map_axes};
 use crate::frames::given;
 use crate::frames::view::{Lens, Turning, lens};
 use crate::map::{Live, Selection, Sky, field, floats};
 use crate::march_low::shader;
-use crate::solid::{CLIP_CORNER, FINEST, flight, nearest, pixel};
+use crate::solid::{FINEST, flight, nearest, pixel};
 use crate::xr_region::drawn_part;
 use batch::{Batch, Order, Picker};
 use eternal_return_engine::chart::V3;

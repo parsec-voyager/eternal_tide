@@ -106,9 +106,6 @@ const SET_WIDTH: f64 = 3.0;
 const LOW: f64 = 1.0;
 const HIGH: f64 = 4194304.0;
 const LOOP: f64 = 1024.0;
-/// How far the lens clip reaches over its clip start (its corners' distance, about): the drone is kept that far over
-/// the floor, so the near plane never cuts it
-const CLIP_CORNER: f64 = 2.3;
 /// The earth palette, in sRGB (as a color picker shows them): ocean from deep to the surf at the coast, shoals (coast
 /// finer than a pixel), beach, land
 const EARTH_COLORS: [(&str, [u8; 3]); 7] = [
@@ -1365,7 +1362,7 @@ impl ErMandelbrot {
     fn fly_frame(&mut self, axes: &[f64], keys: &BTreeMap<String, f64>, dt: f64) {
         self.selected.nearest(&mut self.live);
         let Ok(flight) = self.live.flight.as_ref() else { return };
-        let mut around = Around { keep: self.drone.features.clip_start * CLIP_CORNER, selected: self.selected.on };
+        let mut around = Around { keep: self.drone.keep(), selected: self.selected.on };
         self.drone.frame(flight, &flight.features, axes, &|name: &str| keys.get(name).copied(), dt, &mut around);
     }
 

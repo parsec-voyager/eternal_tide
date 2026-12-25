@@ -17,9 +17,6 @@ use serde_json::Value;
 /// The flight measures the surface down to this share of the drone's meter: under a pixel at the clip start
 pub(crate) const FINEST: f64 = 1.0e-4;
 
-/// How far the lens clip reaches over its clip start (its corners' distance, about): the drone is kept that far from
-/// the surface, so the near plane never cuts it
-pub(crate) const CLIP_CORNER: f64 = 2.3;
 /// A pixel's angle (radians) with no view to ask
 const PIXEL: f64 = 1.0e-3;
 
@@ -124,13 +121,9 @@ macro_rules! solid_funcs {
                 self.selected.nearest(&mut self.live);
                 let finest = self.finest();
                 let (Ok(flight), Some(surface)) = (self.live.flight.as_ref(), self.$surface.as_ref()) else { return };
-                // (by the lens clip as it is, but never past its rest, as the Earth's floor: held out to most of the
-                // distance, it had the floor push the drone away, auto scale grow it for that and the clip with it)
-                let rest = self.drone.clip_rest() * self.drone.camera_scale * self.drone.pose.scale;
-                // (nor off dust, which is all round it however near: held off one speck it was at the next, auto scale
+                // (not off dust, which is all round it however near: held off one speck it was at the next, auto scale
                 // went by how far that was, and it grew by itself, never at rest)
-                let keep =
-                    self.has_solids().then(|| self.drone.features.clip_start.min(rest) * $crate::solid::CLIP_CORNER);
+                let keep = self.has_solids().then(|| self.drone.keep());
                 let mut around = $crate::solid::Around { surface, finest, keep, selected: self.selected.on };
                 self.drone.frame(
                     flight,

@@ -51,9 +51,10 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 use std::time::Instant;
 
-/// How far the lens clip reaches over its clip start (its corners' distance, about): the drone is kept that far from the
-/// beams, so the near plane never cuts them
-const CLIP_CORNER: f64 = 2.3;
+/// The drone is kept off the beams by its lens clip (Drone::keep()), but no further than this share of how far the first
+/// room's middle is from them, however big the Camera control has made it: from about the middle's on, no place in the
+/// rooms is that far from every beam, and one beam threw it to the next, from room to room
+const KEPT_OFF: f64 = 0.25;
 /// The drone this far from the flat origin (map units) has the origin moved to it: its floats' digits
 const AWAY: f64 = 1.0e3;
 /// Where a scene's fog hides everything, in its distances (fog.gdshaderinc)
@@ -100,6 +101,8 @@ struct Rooms {
     unit: f64,
     /// How far they're drawn (bend radii)
     reach: f64,
+    /// The most the drone is kept off the beams (map units): KEPT_OFF of the first room's middle's way to them
+    most: f64,
     look: Look,
 }
 
@@ -335,7 +338,8 @@ impl ErRooms {
             sight.count(),
             reach * unit
         );
-        self.rooms = Some(Rooms { room, beams, sight, unit, reach, look });
+        let most = KEPT_OFF * unit * beams.surface(&room, &Place::default()).distance;
+        self.rooms = Some(Rooms { room, beams, sight, unit, reach, most, look });
         self.show();
         // The rooms in view chosen once every node has moved the view's camera, right before the frame is drawn
         let draw = self.base().callable("sync_view");
@@ -361,7 +365,7 @@ impl ErRooms {
             (flight.features.loop_on, flight.features.hold_limits, flight.features.wrap.on) = (false, true, false);
         }
         let (Ok(flight), Some(rooms)) = (self.live.flight.as_ref(), self.rooms.as_ref()) else { return };
-        let keep = CLIP_CORNER * self.drone.features.clip_start;
+        let keep = self.drone.keep().min(rooms.most);
         // A picked point that's farther than anything's drawn is let go of
         let near = |mark: &Mark| rooms.away(mark, &self.flown.place) <= rooms.reach;
         self.picked = self.picked.take().filter(|mark| self.selected.on && near(mark));

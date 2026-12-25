@@ -24,6 +24,9 @@ use eternal_return_core::{Commands, DroneParams, DroneState};
 /// A surface map's drone starts this high over the surface in its own meters (auto scale keeps it there)
 pub const DRONE_HEIGHT: f64 = 10.0;
 
+/// How far the lens clip reaches over its clip start (its corners' distance, about)
+pub const CLIP_CORNER: f64 = 2.3;
+
 /// The most a thrust given outright asks for (newtons: a gamepad's or the Quest controllers', the "thrust" override),
 /// the most a map's Maximum Thrust can be set to: what throttle() is a share of while one flies (bindings.gd's
 /// THRUST_FULL)
@@ -525,6 +528,22 @@ impl Drone {
     /// start out from it, and Bounded holds it there at the least.
     pub fn clip_rest(&self) -> f64 {
         self.host_clip_start.unwrap_or(self.scene_clip_start)
+    }
+
+    /// The clip start a surface holds the drone off by (world units): as it is, but never past its rest at the camera's
+    /// and the drone's sizes. The floor goes by it, the clip start by the drone's size and auto scale by the drone's
+    /// height, so held out to most of the height it had the floor lift the drone, auto scale grow it for that and the clip
+    /// start with it (the user's Earth flight of 14 December 2026: 2.8 km in 1.3 s; in the endless rooms from one room to
+    /// the next, for as long as it was held out). Made longer, the lens cuts into the ground, as it's meant to; made
+    /// shorter, the drone may come that much nearer.
+    pub fn clip_reach(&self) -> f64 {
+        self.features.clip_start.min(self.clip_rest() * self.camera_scale * self.pose.scale)
+    }
+
+    /// How near a surface that the drone's kept off (Surroundings::floor()) it may come (world units): the near plane
+    /// never cuts it
+    pub fn keep(&self) -> f64 {
+        self.clip_reach() * CLIP_CORNER
     }
 
     /// The drone as drawn now, for a follower (the spectator view): its pose as shown (where the camera is, the
