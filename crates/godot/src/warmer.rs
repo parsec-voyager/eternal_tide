@@ -110,7 +110,7 @@ impl Warmer {
                                             )
                                         })
                                     });
-                                // (an error is the frame's to tell, should it ask the same)
+                                // (a face the chart leaves to the host, by a border: nothing to make ahead)
                                 let _ = asked;
                             }
                             None => {

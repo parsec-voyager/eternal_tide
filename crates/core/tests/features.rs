@@ -383,27 +383,30 @@ fn sizes_at(f: &mut Features, s: &Settings, distances: &[f64]) -> Vec<f64> {
 fn a_drone_taking_off_from_a_surface_keeps_its_size_till_least_start() {
     // From exactly on what auto scale measures to, or a hair off it: its size kept out to LEAST_START, then in step as
     // from there. (From the first distance over 0, or the hair, the drone was millions of times its size a few steps
-    // later: 25 December 2026.) Nearer than ON_SURFACE it's on it, and how near doesn't count
+    // later: 25 December 2026.) By steps of a hundred millionth as by steps longer than ON_SURFACE
     let s = Settings { auto_scale: true, ..settings() };
-    for start in [0.0, 1e-12, 1e-3] {
-        let flown = [start, 3e-8, 2e-3, 0.05, LEAST_START, 1.0, 5.0, 0.5, 0.05];
-        let sizes = sizes_at(&mut Features::new(0.1, 1e4), &s, &flown);
-        let expected = [1.0, 1.0, 1.0, 1.0, 1.0, 10.0, 50.0, 5.0, 0.5];
-        let expected = if start > ON_SURFACE { [&[1.0, 0.1], &expected[2..]].concat() } else { expected.to_vec() };
+    for start in [0.0, 1e-12, 0.5 * ON_SURFACE] {
+        let sizes = sizes_at(&mut Features::new(0.1, 1e4), &s, &[start, 3e-8, 0.02, 0.05, LEAST_START, 1.0, 5.0, 0.05]);
+        let expected = [1.0, 1.0, 1.0, 1.0, 1.0, 10.0, 50.0, 0.5];
         assert!(sizes.iter().zip(&expected).all(|(&a, &b)| near(a, b)), "from {start}: {sizes:?}");
-        // (exactly on it, the first distance over it is where it starts: past LEAST_START at once, from there)
-        let jumped = sizes_at(&mut Features::new(0.1, 1e4), &s, &[start, 1.0, 5.0]);
-        let first = if start > 0.0 { 10.0 } else { 1.0 };
-        assert!(near(jumped[1], first) && near(jumped[2], 5.0 * first), "from {start}: {jumped:?}");
+        let sizes = sizes_at(&mut Features::new(0.1, 1e4), &s, &[start, 0.03, 0.06, 0.2]);
+        assert!(near(sizes[2], 1.0) && near(sizes[3], 2.0), "from {start}: {sizes:?}");
     }
     // Toward it before it has been that far off, it's in step, and back out to the furthest it had been its size again
     let sizes = sizes_at(&mut Features::new(0.1, 1e4), &s, &[0.0, 0.04, 0.01, 0.02, 0.04, 0.08, 0.02, 0.4]);
     let expected = [1.0, 1.0, 0.25, 0.5, 1.0, 1.0, 0.25, 4.0];
     assert!(sizes.iter().zip(&expected).all(|(&a, &b)| near(a, b)), "{sizes:?}");
-    // Down onto it and up again before it has been that far off, the size it had there
-    let sizes = sizes_at(&mut Features::new(0.1, 1e4), &s, &[1e-3, 3e-8, 2e-8, 5e-4, 1e-3]);
-    let expected = [1.0, 0.1, 0.1, 0.5, 1.0];
+    // Down onto it and up again before that, the size it had there
+    let sizes = sizes_at(&mut Features::new(0.1, 1e4), &s, &[0.0, 0.01, 3e-8, 2e-8, 0.005, 0.01]);
+    let expected = [1.0, 1.0, 0.1, 0.1, 0.5, 1.0];
     assert!(sizes.iter().zip(&expected).all(|(&a, &b)| near(a, b)), "{sizes:?}");
+    // Taken over by another flight's features before that (a map loaded again), it goes on as it would have
+    let mut f = Features::new(0.1, 1e4);
+    sizes_at(&mut f, &s, &[0.0, 0.02]);
+    let mut g = Features::new(0.1, 1e4);
+    g.resume(&f, 1.0);
+    let sizes = sizes_at(&mut g, &s, &[0.02, 0.05, 1.0]);
+    assert!(near(sizes[1], 1.0) && near(sizes[2], 10.0), "{sizes:?}");
     // Flown along a floor from exactly on it, how far off it is only the rounding of its nearest point: its size kept.
     // (It shrank to the least the scale's limits let it, the floor's nearest point a thousandth as far off as before)
     let sizes = sizes_at(&mut Features::new(0.1, 1e4), &s, &[0.0, 5e-8, 3e-11, 2e-6, 0.0, 1e-13, 4e-7]);
@@ -417,9 +420,9 @@ fn a_drone_taking_off_from_a_surface_keeps_its_size_till_least_start() {
         f.frame(&mut p, &mut d, &controls(), &s_ahead, STEP, &mut floor);
     }
     assert!(near(p.position[0], 10.0) && near(p.scale, 1.0), "{p:?}");
-    // Started that far off or further, nothing's held
-    let sizes = sizes_at(&mut Features::new(0.1, 1e4), &s, &[LEAST_START, 0.2, 0.05, 1e-6]);
-    assert!(near(sizes[1], 2.0) && near(sizes[2], 0.5) && near(sizes[3], 1e-5), "{sizes:?}");
+    // Selected from off it, however many times bigger the drone's meter is than that's far, it's in step from there
+    let sizes = sizes_at(&mut Features::new(0.1, 1e4), &s, &[ON_SURFACE, 0.2, 0.05, 1e-6]);
+    assert!(near(sizes[1], 200.0) && near(sizes[2], 50.0) && near(sizes[3], 1e-3), "{sizes:?}");
 }
 
 #[test]

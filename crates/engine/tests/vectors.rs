@@ -1246,6 +1246,7 @@ mod smooth_chart {
                     "{name}: the chart asked for {need:?}, which the Python never needed"
                 ),
                 Err(Stop::Bad(text)) => return Err(text),
+                Err(Stop::NotHere) => return Err("not worked out here".into()),
             }
         }
     }
@@ -1524,6 +1525,7 @@ mod smooth_chart {
                             given += 1;
                         }
                         Err(Stop::Bad(text)) => panic!("{name}, {}: {text}", ask["points"]),
+                        Err(Stop::NotHere) => panic!("{name}, {}: not worked out here", ask["points"]),
                     }
                 };
                 for (k, order) in wanted.iter().enumerate() {
