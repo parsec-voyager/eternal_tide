@@ -1442,9 +1442,6 @@ Bugs, the sphere, planet and the other map classes (the first five re-read by th
   and no view of `a_pole_is_seen_as_the_rest` leaves a tile without a slot.
 
 Each frame's work that needn't be, the headset first (to measure before and after):
-- The Mandelbrot floor's skip-ahead tables, made anew for each factor of 2 in the zoom in one piece on the frame's
-  thread: past 1e160, 45,000 iterations long, up to 10 ms of a frame in the cloud, four times a second at full throttle
-  (25 December). The spare reference's thread could make them.
 - The floor's own, waiting for the floor and frames work under way to settle: a supertile level's two materials written
   every frame and the clipped one made though never used (`sub_patches.rs:983`); a rung's faces cloned a level a
   frame (`:979`); the rows texture through three copies (`:1183`); a clipped patch's two uniforms and a Vec
