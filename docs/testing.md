@@ -914,6 +914,12 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-25 no picture was taken straight over a corner of an open edge: right there pieces of bars were drawn dark, or lit
   from below, their normal told by their first three corners, which on a bar cut where it bends lie in a line (found in
   pictures for another mend) -> `a_corner_along_a_bars_side_leaves_its_normal` (crates/godot/src/util.rs).
+- 12-25 the random dives turned away from a smooth map's corners on an open edge below 5 halvings, for nothing said how
+  fast steps shrink there: levels were chosen up to thousands of times too fine, millions of points of them, and two
+  faults in the point below lay hidden behind it -> they go down them at any depth, and `corner_powers.rs`
+  (crates/surface/tests) holds the powers against the surface's own steps and the subdivision's, a floor's points
+  against a bound, 80 halvings down, and the point below against the surface. A place a test turns away from is a place
+  with a bug: say it in TODO.md, and take the way round out with the mend.
 - 12-25 what a floor and the point below cost along a smooth map's borders was held by nothing: no piece there was ever
   regular, and each place was walked to down a tree of its own, up to a quarter of a second a floor along an open edge,
   and seconds deep down by a side between quads and triangles -> `a_piece_on_an_open_edge_is_its_polynomial`

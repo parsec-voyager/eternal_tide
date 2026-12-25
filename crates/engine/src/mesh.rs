@@ -15,6 +15,7 @@ use crate::near::NORMALS_CANCEL;
 use crate::numbers::{log_sum, quotient};
 use crate::patch;
 use crate::smooth::{BORDER_DEPTH, COARSE_DEPTH, Stop, shifted};
+use crate::subdivide::shrinks_round;
 use dashu::base::BitTest;
 use dashu::integer::IBig;
 use dashu::rational::RBig;
@@ -65,25 +66,56 @@ const FLOATS_FROM: f64 = 1e-7;
 /// A level of fewer cells across a face than 2 to this is coarse to [`Mesh::ring`]
 const COARSE_BITS: usize = 12;
 
-/// [`Mesh::corner_power`] by a vertex of these faces and edges
-fn power_by(corners: &[Vec<usize>], faces: &[(usize, usize)], edges: &[usize]) -> Option<f64> {
+/// [`Mesh::corner_powers`] by a vertex of these faces and edges, where they're faces of one kind
+fn powers_by(corners: &[Vec<usize>], faces: &[(usize, usize)], edges: &[usize]) -> Option<[f64; 2]> {
     let n = faces.len();
     let sides = corners[faces.first()?.0].len();
-    if n < 3 || edges.len() != n || faces.iter().any(|&(f, _)| corners[f].len() != sides) {
+    if faces.iter().any(|&(f, _)| corners[f].len() != sides) {
         return None;
     }
-    Some(-shrink_by(n, sides).log2() - 1.0)
+    if edges.len() == n && n >= 3 {
+        return Some([power(shrink_by(n, sides)); 2]);
+    }
+    if edges.len() != n + 1 {
+        return None;
+    }
+    // An open edge's: what shrinks as in a mesh of twice as many faces, mirrored in the edge, whose points stay on it
+    // (its waves round the corner, the longest ones), and the edge's own curve, by a half and then a quarter
+    let mut shrinks = vec![0.5, 0.25];
+    shrinks.extend((1..n).take(2).map(|wave| turned_by(wave as f64 / (2 * n) as f64, sides)));
+    shrinks.sort_by(|a, b| b.total_cmp(a));
+    Some(open_powers([shrinks[0], shrinks[1]]))
+}
+
+/// The power of the way to a corner steps go as, each split of whose surface leaves this much of what's by it
+/// ([`shrink_by`])
+fn power(shrink: f64) -> f64 {
+    let power = -shrink.log2() - 1.0;
+    // (a rounding off 0 is a regular corner's)
+    if power.abs() < 1e-9 { 0.0 } else { power }
+}
+
+/// [`Mesh::corner_powers`] by a corner on an open edge, by how the surface shrinks the two ways it goes there, the most
+/// of it left first. (Along the edge steps are as long as anywhere, however they grow on either side of it.)
+fn open_powers(shrinks: [f64; 2]) -> [f64; 2] {
+    [power(shrinks[0]).min(0.0), power(shrinks[1]).max(0.0)]
 }
 
 /// How big each split of a subdivision's surface leaves the faces round a corner of `n` of them beside the last: half by
 /// a regular one, less by one of fewer (the second eigenvalue of the step there of Loop's scheme, for faces of three
 /// `sides`, or of Catmull and Clark's)
 pub fn shrink_by(n: usize, sides: usize) -> f64 {
-    let turn = (std::f64::consts::TAU / n as f64).cos();
+    turned_by(1.0 / n as f64, sides)
+}
+
+/// ... and of what's round it the wave that many times (a share) round from one face to the next: 1/n is the surface's
+/// own tilt, 2/n a saddle
+fn turned_by(share: f64, sides: usize) -> f64 {
+    let turn = (std::f64::consts::TAU * share).cos();
     if sides == 3 {
         0.375 + 0.25 * turn
     } else {
-        (5.0 + turn + (std::f64::consts::PI / n as f64).cos() * (2.0 * (9.0 + turn)).sqrt()) / 16.0
+        (5.0 + turn + (std::f64::consts::PI * share).cos() * (2.0 * (9.0 + turn)).sqrt()) / 16.0
     }
 }
 
@@ -116,7 +148,8 @@ pub struct Mesh {
     edge_sides: Vec<Vec<(usize, usize, bool)>>,
     vertex_faces: Vec<Vec<(usize, usize)>>,
     vertex_edges: Vec<Vec<usize>>,
-    vertex_power: Vec<Option<f64>>,
+    /// ([`Mesh::corner_powers`], by each vertex)
+    vertex_powers: Vec<Option<[f64; 2]>>,
     subdivided: bool,
     sigma_lo: Vec<f64>,
     sigma_hi: Vec<f64>,
@@ -329,8 +362,8 @@ impl Mesh {
                 edges
             })
             .collect();
-        let vertex_power = vertex_faces.iter().zip(&vertex_edges).map(|(round, edges)| power_by(&faces, round, edges));
-        let vertex_power = vertex_power.collect();
+        let powers = vertex_faces.iter().zip(&vertex_edges).map(|(round, edges)| powers_by(&faces, round, edges));
+        let vertex_powers = powers.collect();
         let sigma_most = sigma_hi.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
         let parts = parts(&side_edge, &edge_sides);
         Ok(Mesh {
@@ -341,7 +374,7 @@ impl Mesh {
             edge_sides,
             vertex_faces,
             vertex_edges,
-            vertex_power,
+            vertex_powers,
             subdivided: false,
             sigma_lo,
             sigma_hi,
@@ -386,9 +419,19 @@ impl Mesh {
     /// On a subdivision's surface (Loop's or Catmull and Clark's), the power of the way to face f's corner k a step of
     /// the face's parameters shrinks as toward it: 0 by a regular corner (six triangles, four quads), more by one of
     /// fewer faces (by three triangles as the way itself, by four its 0.42th power), and less by one of more, where
-    /// steps grow (by 14 its -0.26th). None by a border, and where quads and triangles meet.
+    /// steps grow (by 14 its -0.26th). None where steps one way shrink or grow otherwise than those another
+    /// ([`Mesh::corner_powers`]).
     pub fn corner_power(&self, f: usize, k: usize) -> Option<f64> {
-        self.vertex_power[self.corners[f][k]]
+        self.corner_powers(f, k).filter(|[least, most]| least == most).map(|[power, _]| power)
+    }
+
+    /// The least and the greatest of those powers, over the ways a step may go: the same by a corner with faces of one
+    /// kind all round it. By one on an open edge steps along the edge are as long as anywhere, and those off it shrink
+    /// (by one quad or triangle as the way itself, by two triangles as its 0.42th power) or grow (by four triangles
+    /// or three quads or more). None where not even that is known: by a vertex its faces don't go round one by one, and
+    /// where quads and triangles meet till the mesh is told that it's a subdivision's ([`Mesh::subdivided`]).
+    pub fn corner_powers(&self, f: usize, k: usize) -> Option<[f64; 2]> {
+        self.vertex_powers[self.corners[f][k]]
     }
 
     /// How many times as far as by its face's greatest stretch ([`Mesh::sigma_hi`], told off its corners) what lies
@@ -400,7 +443,7 @@ impl Mesh {
     pub fn growth(&self, f: usize, ends: [[f64; 2]; 2], about: f64, r: f64) -> f64 {
         let (mut least, mut most) = (1.0f64, 1.0f64);
         for k in 0..self.sides[f] {
-            let Some(power) = self.corner_power(f, k) else { continue };
+            let Some([power, _]) = self.corner_powers(f, k) else { continue };
             let off = self.off_corner(f, k, ends);
             if power > 1e-9 {
                 // (a triangle's corner is off by its height's share: a step across it is up to 1.16 times as much)
@@ -425,7 +468,7 @@ impl Mesh {
     /// no derivatives of it, nearer than FLOATS_FROM.
     pub fn uneven(&self, f: usize, ends: [[f64; 2]; 2], r: f64) -> bool {
         (0..self.sides[f]).any(|k| {
-            self.corner_power(f, k).is_some_and(|power| power.abs() > 1e-9)
+            self.corner_powers(f, k).is_some_and(|powers| powers != [0.0; 2])
                 && self.off_corner(f, k, ends) < (2.0 * r).max(FLOATS_FROM)
         })
     }
@@ -434,6 +477,43 @@ impl Mesh {
     /// ([`crate::cells::grown`]) go by it from here
     pub fn subdivided(&mut self) {
         self.subdivided = true;
+        let mut known: Map<(Vec<usize>, bool), Option<[f64; 2]>> = Map::default();
+        for x in 0..self.vertex_faces.len() {
+            let Some((sizes, open)) = self.mixed_round(x) else { continue };
+            let powers = known.entry((sizes, open)).or_insert_with_key(|(sizes, open)| {
+                let shrinks = shrinks_round(sizes, *open)?;
+                Some(if *open { open_powers(shrinks) } else { [power(shrinks[0]), power(shrinks[1])] })
+            });
+            self.vertex_powers[x] = *powers;
+        }
+    }
+
+    /// How many sides the faces round a vertex have in order, from the open edge or the one they read least from (and
+    /// whether it's on an open edge), where they're quads and triangles both
+    fn mixed_round(&self, x: usize) -> Option<(Vec<usize>, bool)> {
+        let (faces, edges) = (&self.vertex_faces[x], &self.vertex_edges[x]);
+        let open = edges.len() == faces.len() + 1;
+        let first = self.sides[faces.first()?.0];
+        if !open && edges.len() != faces.len() || faces.iter().all(|&(f, _)| self.sides[f] == first) {
+            return None;
+        }
+        // (each face's two edges there, and from one face over the other edge to the next)
+        let sides =
+            |(f, c): (usize, usize)| [self.side_edge[f][c], self.side_edge[f][(c + self.sides[f] - 1) % self.sides[f]]];
+        let rim = |e: usize| self.edge_sides[e].len() == 1;
+        let (mut at, mut from) = match open {
+            true => faces.iter().find_map(|&t| sides(t).into_iter().find(|&e| rim(e)).map(|e| (t, e)))?,
+            false => (faces[0], sides(faces[0])[0]),
+        };
+        let mut sizes = vec![self.sides[at.0]];
+        while sizes.len() < faces.len() {
+            from = sides(at).into_iter().find(|&e| e != from)?;
+            at = faces.iter().copied().find(|&t| t != at && sides(t).contains(&from))?;
+            sizes.push(self.sides[at.0]);
+        }
+        let turned = |r: usize| [&sizes[r..], &sizes[..r]].concat();
+        let least = (0..if open { 1 } else { sizes.len() }).map(turned).min()?;
+        Some((least, open))
     }
 
     pub fn is_subdivided(&self) -> bool {
@@ -443,14 +523,16 @@ impl Mesh {
     /// How long a step of face f's parameters is beside how long its sides say, at most, `out` (of a side's length)
     /// from a point of it on the surface; `off` tells how far the point is from each of the face's corners
     /// ([`Mesh::log_off_corner`]). Both by their logs: past a float's range deep down. Less than 1 by a subdivision's
-    /// corners of few faces alone, toward which steps shrink ([`Mesh::corner_power`]). (By a corner of many they grow,
-    /// as slowly as the 0.26th power by one of 14: left out, tiles there are drawn as big as their face's.)
+    /// corners of few faces alone, toward which steps shrink ([`Mesh::corner_powers`]), by one on an open edge the way
+    /// they shrink most: tiles are longer than that along the edge, and any finer they're speckle, thinner across than
+    /// a pixel and without end. (By a corner of many they grow, as slowly as the 0.26th power by one of 14: left out,
+    /// tiles there are drawn as big as their face's.)
     pub fn pinched(&self, f: usize, out: f64, off: impl Fn(usize) -> f64) -> f64 {
         if !self.subdivided {
             return 1.0;
         }
         let by = |k: usize| {
-            let Some(power) = self.corner_power(f, k).filter(|&power| power > 1e-9) else { return 1.0 };
+            let Some([_, power]) = self.corner_powers(f, k).filter(|&[_, most]| most > 0.0) else { return 1.0 };
             // (steps s^a long s off the corner: a way of w on the surface takes s to (s^(1 + a) + (1 + a) w)^(1 / (1 + a)))
             let (whole, told) = (1.0 + power, TOLD_FROM.ln());
             let way = log_sum(whole * (off(k) - told).min(0.0), whole.ln() + out - told);
