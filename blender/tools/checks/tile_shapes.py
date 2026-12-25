@@ -1,5 +1,5 @@
 """Does Tile Selected Object lay shapes out as they are (layout.laid_out(), and an object's own faces)? By the repo's
-working copy of the add-on, about 25 s:
+working copy of the add-on, about 35 s:
 
     Blender -b --python-exit-code 1 --python tools/checks/tile_shapes.py
 
@@ -10,17 +10,21 @@ PYTHONPATH and --python-use-system-env do too).
   faces), its eye sockets are open, and at some counts two corners of a face land at one place.
 - mirrored(): an object with a negative scale, its own or its parent's, by each kind of tiles. Until 25 December 2026 it
   came out turned inside out, and the map's frames stood into it.
+- merged(): overlapping parts made one surface (Merge Parts), and a tiny object. Until 25 December 2026 QuadriFlow
+  refused both, nearly always: it takes no edge shorter than 1e-4 units, and voxels round a curve have some.
 Prints TILE SHAPES lines as it starts and ends each, then TILE SHAPES PASS or FAIL. A layout that isn't back in a minute
 ends Blender with a traceback and no such last line: a FAIL too.
 """
 import faulthandler
 import importlib
+import math
 import os
 import sys
 import types
 
 import bpy
 import numpy as np
+from mathutils import Euler, Vector
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PACKAGE = "eternal_return"
@@ -102,7 +106,34 @@ def mirrored():
                       lambda: lay(obj), wrong_with)
 
 
+def merged():
+    def whole(wanted):
+        """One closed surface that holds so much"""
+        def wrong_with(mesh):
+            wrong = ["open edges"] if layout.open_corners(mesh).any() else []
+            return wrong + ([] if abs(holds(mesh) / wanted - 1.0) < 0.03 else [f"it holds {holds(mesh)}, not {wanted}"])
+        return wrong_with
+
+    # Two cubes of 8, less what they share
+    by, turned = Vector((1.0, 0.0, 0.0)), Euler((0.3, 0.4, 0.5))
+    bpy.ops.mesh.primitive_cube_add(rotation=turned)
+    first = bpy.context.object
+    bpy.ops.mesh.primitive_cube_add(rotation=turned, location=by)
+    first.select_set(True)
+    bpy.ops.object.join()
+    cubes = bpy.context.object
+    shared = math.prod(2.0 - abs(x) for x in turned.to_matrix().transposed() @ by)
+    check("two turned cubes merged", lambda: layout.laid_out(cubes, 1000, merge=True)[0], whole(16.0 - shared))
+
+    bpy.ops.mesh.primitive_uv_sphere_add()
+    ball = bpy.context.object
+    ball.scale = (0.002,) * 3
+    bpy.context.view_layer.update()
+    check("a ball 4 mm across", lambda: layout.laid_out(ball, 1000)[0], whole(4.0 / 3.0 * math.pi * 0.002 ** 3))
+
+
 monkeys()
 mirrored()
+merged()
 print(f"TILE SHAPES FAIL ({failed})" if failed else "TILE SHAPES PASS", flush=True)
 sys.exit(1 if failed else 0)
