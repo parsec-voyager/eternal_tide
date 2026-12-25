@@ -839,6 +839,22 @@ pub fn clear_of(face: &RungFace, at: [f64; 2], foot: V3, reach: f64) -> bool {
     })
 }
 
+/// How far a rung's tile's middle is from the foot (level units from its face's root), if any of the tile is within
+/// `reach` of it
+fn tile_within(rule: &Rule, rung: &Rung, t: usize, foot: [f64; 2], reach: f64) -> Option<f64> {
+    let (tiles, rel) = (&rung.level.tiles, rung.level.rel[t]);
+    let kind = tiles.kind[t] as usize;
+    let m = tile_middle(rule, kind, tiles.rot[t] as u8, tiles.mirror[t]);
+    let middle = (rel[0] + m[0] - foot[0]).hypot(rel[1] + m[1] - foot[1]);
+    (middle - rule.radii[kind] <= reach).then_some(middle)
+}
+
+/// Whether any of a rung's tiles on one of its faces comes near the box of half side `half` round the foot: where none
+/// does, [`near`] cuts nothing
+pub fn tiles_near(rule: &Rule, rung: &Rung, face: &RungFace, foot: [f64; 2], half: f64) -> bool {
+    face.rows.iter().any(|&t| tile_within(rule, rung, t, foot, half * std::f64::consts::SQRT_2).is_some())
+}
+
 /// A rung's bars on one of its faces near the foot (`foot`: from the face's root, level units), cut to the box of
 /// half side `half` round it and to the face's sides, and finer toward the foot from `fine` out (the cells' coarse
 /// levels' cut, [`crate::ground::near`]'s): each tile's motif (`outlined` where the drone, `height` over the foot,
@@ -861,13 +877,9 @@ pub fn near(
     let tiles = &rung.level.tiles;
     let reach = half * std::f64::consts::SQRT_2;
     for &t in &face.rows {
+        let Some(middle) = tile_within(rule, rung, t, foot, reach) else { continue };
         let (kind, rot, mirror) = (tiles.kind[t] as usize, tiles.rot[t] as u8, tiles.mirror[t]);
         let rel = rung.level.rel[t];
-        let m = tile_middle(rule, kind, rot, mirror);
-        let middle = (rel[0] + m[0] - foot[0]).hypot(rel[1] + m[1] - foot[1]);
-        if middle - rule.radii[kind] > reach {
-            continue;
-        }
         let motif = match cores {
             Some(cores) if !(middle.hypot(height) <= within) => cores,
             _ => outlined,
