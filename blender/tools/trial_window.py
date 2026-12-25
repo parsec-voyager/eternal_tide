@@ -1,4 +1,4 @@
-"""A trial, not to be merged: a solid fractal in a real window, beside a mesh of the same whole pieces (light), or flown
+"""A solid fractal in a real window, beside a mesh of the same whole pieces (light), or flown
 by the real Fly operator with a made-up controller (fly): window.py -- light|fly <out folder> <map.blend's folder>"""
 import base64
 import importlib
@@ -16,7 +16,7 @@ import numpy as np
 from mathutils import Euler, Vector
 
 what, out, folder = sys.argv[sys.argv.index("--") + 1:][:3]
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = os.environ["TOOLS"]  # (the checkout's blender/tools)
 sys.path.insert(0, HERE)
 
 
@@ -110,6 +110,11 @@ def light_view():
     looks.FRAGMENT_HEAD = looks.FRAGMENT_HEAD.replace("#if CHECK", "#if 1", 1)
     copies.drawing().shaders.clear()
     copies.drawing().kinds.clear()
+    # (seen from beside a wall, wherever the file has the map)
+    beside = world.moved(obj[copies.STATE], (0.31, 0.23, 0.17))
+    far = world.measure(beside, (0.0, 0.0, 0.0), 1.0e-9)[0]
+    doublings = math.ceil(math.log2(8.0 / copies.size_of(obj) / far))
+    obj[copies.STATE] = world.scaled(beside, 2.0 ** doublings, (0.0, 0.0, 0.0))
     view = space.region_3d
     view.view_perspective, space.lens, space.clip_start, space.clip_end = 'PERSP', 30, 0.5, 900
     at = obj.matrix_world.translation

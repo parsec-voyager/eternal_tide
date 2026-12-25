@@ -4,7 +4,7 @@
 set -u
 cd ${0:A:h:h}
 B=${BLENDER:-/Applications/Blender.app/Contents/MacOS/Blender}
-export BLENDER_USER_RESOURCES=$1
+export BLENDER_USER_RESOURCES=$1 TOOLS=$PWD/tools
 out=$2; mkdir -p $out
 $B -b --factory-startup --python tools/make_template.py -- $out/eternal_return.blend > $out/template.txt 2>&1 || { tail -20 $out/template.txt; exit 1 }
 for shape name in sierpinski Sierpinski gems Gems; do
