@@ -265,6 +265,10 @@ PC, or one anywhere, shows before the merge and without a Mac.
   steady and quick there. `@pc=beside` the same, four at once.
 - `@pc=slow` are the slow ones, the floor's and the frames' pictures above all: Linux machines of their own fly them
   (`SLOW=1`), two at once, Windows none. One that doesn't pass beside others is flown again alone, and its line says so.
+- The headset's own code: a Linux machine of its own flies the 14 tests that hold up in a made-up headset
+  (`tools/regress.sh <out> standin`; marked `@standin` in the list), and then looks at what the game says where it can't
+  run (`tools/start_check.sh`): on `main`, by hand, and for a change to what they go through. How fast it is and how it
+  looks worn stays the headset's.
 - Left out: what goes by the clock or the frame rate, and `sphere_modes` and `sphere_tiles_check`, 25 and 20 minutes
   there.
 - A test is marked once it has passed there several times in a row, on both: the user gets an email for each run that

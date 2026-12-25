@@ -21,33 +21,28 @@
 
 name: game
 
+# (for a pull request checks.yml calls it, when it changes one of these files)
 on:
   push:
     branches: [main]
     paths: ["godot/**", "crates/**", "Cargo.*", "tools/*_build.sh", "tools/game_copy.sh", "tools/fetch_godot_addons.sh",
             "tools/quest_store_check.py", "tools/regress*", "tools/godot_test.sh", "tools/*_map.py", "vectors/maps/**",
             "docs/playing.txt", "THIRD_PARTY.txt", "tools/what_to_run.py", "tools/tests_for.py",
-            "tools/check_systems.sh", "tools/progress.sh", ".github/workflows/game.yml"]
-  pull_request:
-    # (a draft runs nothing)
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths: ["godot/**", "crates/**", "Cargo.*", "tools/*_build.sh", "tools/game_copy.sh", "tools/fetch_godot_addons.sh",
-            "tools/quest_store_check.py", "tools/regress*", "tools/godot_test.sh", "tools/*_map.py", "vectors/maps/**",
-            "docs/playing.txt", "THIRD_PARTY.txt", "tools/what_to_run.py", "tools/tests_for.py",
-            "tools/check_systems.sh", "tools/progress.sh", ".github/workflows/game.yml"]
+            "tools/check_systems.sh", "tools/progress.sh", "tools/stand_in_headset.sh", "tools/start_check.sh",
+            ".github/workflows/game.yml"]
   workflow_dispatch:
     inputs:
       tests: &tests
         description: Only these of the game's tests, by name (on Linux and Windows). Empty, everything
         type: string
         default: ""
-  # (a group of pull requests, joined: group.yml)
+  # (by checks.yml for a pull request, and by group.yml for several joined)
   workflow_call:
     inputs:
       commit:
-        description: The commit to test
+        description: The commit to test, where it isn't the run's own
         type: string
-        required: true
+        default: ""
       tests: *tests
 
 # (as wheels.yml's: a pull request's new push takes the place of its run, main's runs are let finish)
@@ -68,7 +63,6 @@ env:
 jobs:
   what:
     name: what to run
-    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -247,7 +241,8 @@ jobs:
     # are the repo's own. A push to a pull request flies those its change can break (tools/tests_for.py), on Linux alone.
     # All of them, on Windows too, and the slow ones, the floor's and the frames' pictures above all, are flown for a
     # group of pull requests (group.yml), on main, and wherever this is started by hand. Up to three machines share a
-    # system's: one alone takes 20 to 30 minutes for all of them.
+    # system's: one alone takes 20 to 30 minutes for all of them. The headset's own code is flown on one more, 14 tests
+    # (@standin in the list) in a headset made up by OpenXR's open runtime.
     name: tests (${{ matrix.name }})
     needs: [what, extension]
     if: needs.what.outputs.machines != '[]'
@@ -263,6 +258,7 @@ jobs:
     env:
       SLOW: ${{ matrix.slow }}
       PART: ${{ matrix.part }}
+      WHERE: ${{ matrix.headset && 'standin' || 'public' }}
       TESTS: ${{ needs.what.outputs.tests }}
       PYTHONUTF8: 1   # (Windows' Python reads files in an older alphabet unless told)
     steps:
@@ -282,6 +278,10 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -qy zsh xvfb mesa-vulkan-drivers
+
+      - name: The made-up headset
+        if: matrix.headset
+        run: sudo apt-get install -qy monado-service libopenxr1-monado libopenxr-loader1 xdotool imagemagick
 
       # zsh, for the MSYS2 that's on GitHub's Windows machines, and the same lavapipe (built for Windows by
       # mesa-dist-win). Told to Windows' Vulkan by the registry: run by an administrator, as here, it minds no variable
@@ -303,6 +303,7 @@ jobs:
 
       # (the pictures imported without the extension there: with it Godot 4.7.2 aborts as it ends the first import)
       - name: Godot, and the project's first import
+        id: godot
         shell: bash
         env:
           FILE: ${{ runner.os == 'Windows' && 'win64.exe' || 'linux.x86_64' }}
@@ -323,6 +324,10 @@ jobs:
         run: |
           [[ $OSTYPE == linux* ]] || { export PATH=/usr/bin:$PATH; GODOT=$(cygpath $GODOT); RUNNER_TEMP=$(cygpath $RUNNER_TEMP) }
           LANES=4 tools/regress_ci.sh $RUNNER_TEMP/regress ${=TESTS}
+
+      - name: What the game says where it can't run
+        if: ${{ matrix.headset && !inputs.tests && !cancelled() && steps.godot.outcome == 'success' }}
+        run: tools/start_check.sh $RUNNER_TEMP/regress/starts
 
       - uses: actions/upload-artifact@v7
         if: failure()
