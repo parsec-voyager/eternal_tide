@@ -1000,6 +1000,12 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   1 level in 20 there lacked some, on the smooth monkeys 1 in 80, by up to half (found while the frames were put on a
   mesh's other parts) -> `a_level_by_a_corner_has_every_point_within_reach` (crates/surface/tests/whole_levels.rs): no
   point within reach lacks a neighbor, by every corner of four smooth shapes, so none is missing, whatever stopped it.
+- 12-26 no test let go of a 3D fractal, flew into it and selected it again there, as a click at the sky and one back at
+  it do: once a drone too big for its place was made a point, stopped by what it flies into alone, each move from inside
+  met the surface where it began, and one from a crack of it its walls. With Auto Scale off the drone was held there for
+  good in half the tries, with it on now and then (found by reading what else had changed with the rooms' fault below) ->
+  `select_inside.gd`: 24 times let go of, into it, selected and on; and `a_drone_inside_a_solid_flies_free_till_it_is_out`
+  (crates/core/tests/features.rs).
 - 12-26 no test let go of orbit in a beam of the endless rooms, which its round goes on through: once a drone too big for
   its place was made a point, the drone put out of the beam was taken for one that had come through it, and was taken
   back in, held there for good (found by random flights, which count the frames spent inside) -> `orbit_into_beam.gd`:
