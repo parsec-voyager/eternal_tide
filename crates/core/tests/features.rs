@@ -74,6 +74,10 @@ fn near(a: f64, b: f64) -> bool {
     (a - b).abs() <= 1e-9 * a.abs().max(b.abs()).max(1.0)
 }
 
+fn length(a: [f64; 3]) -> f64 {
+    distance(a, [0.0; 3])
+}
+
 fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
     ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
 }
@@ -1780,5 +1784,59 @@ fn a_dive_with_the_zoom_held_leaves_nothing_owed() {
             assert!(step < 5 || (0.9..2.1).contains(&fits), "{zoom} {aslant}, step {step}: {fits} of what fits, {p:?}");
         }
         assert!(-p.position[0] < 1e-3, "{zoom} {aslant}: {p:?}");
+    }
+}
+
+/// A globe of radius 1000 about the origin, whose floor puts a drone under the ground back over it (sphere.rs's)
+struct Globe {
+    size: f64,
+}
+
+impl Globe {
+    const RADIUS: f64 = 1000.0;
+}
+
+impl Surroundings for Globe {
+    fn measure(&mut self, p: [f64; 3]) -> Option<Target> {
+        let nearest = Some(p.map(|x| x * Self::RADIUS / length(p)));
+        Some(Target { origin: [0.0; 3], nearest, surface_only: true, rotation: NO_TURN, selection: 1 })
+    }
+
+    fn crossing(&mut self, a: [f64; 3], b: [f64; 3]) -> Option<(f64, f64)> {
+        // (between the heights of its ends, straight enough here)
+        let (a, b) = (length(a) - Self::RADIUS, length(b) - Self::RADIUS);
+        (a * b <= 0.0).then_some((a, b))
+    }
+
+    fn close(&self) -> Option<f64> {
+        Some(CLOSE)
+    }
+
+    fn floor(&mut self, p: [f64; 3]) -> Option<([f64; 3], f64)> {
+        let (far, keep) = (length(p), CLOSE * self.size);
+        let under = 2.0 * (Self::RADIUS - far) + keep;
+        (far <= Self::RADIUS).then(|| (p.map(|x| x * (Self::RADIUS - under) / far), under + keep))
+    }
+}
+
+#[test]
+fn zoomed_about_a_globes_center_the_drone_stays_over_the_ground() {
+    // Near the ground, zoomed for a third of a second and let go: over the ground at the end of every step, and as big as it
+    // was let go of from there on (it ended each of them far under the ground, and let go of there, it stayed, half as
+    // deep and half as big each step)
+    for (height, size) in [(1.0, 0.3), (1.0, 3.0), (0.01, 0.05), (0.01, 1e-3)] {
+        let (s, mut p, mut d) = by_the_slit([Globe::RADIUS + height, 0.0, 0.0], size, [0.0; 3], true);
+        let mut f = Features::new(0.1, 1e4);
+        let mut left = 0.0;
+        for step in 0..100 {
+            let held = Controls { zoom: if (5..35).contains(&step) { 0.3 } else { 1.0 }, ..controls() };
+            let mut globe = Globe { size: p.scale };
+            f.frame(&mut p, &mut d, &held, &s, STEP, &mut globe);
+            assert!(length(p.position) > Globe::RADIUS, "{height} {size}, step {step}: {p:?}");
+            if step == 40 {
+                left = p.scale;
+            }
+        }
+        assert!((p.scale / left - 1.0).abs() < 1e-6 && left > 0.3 * size, "{height} {size}: {p:?}, was {left}");
     }
 }

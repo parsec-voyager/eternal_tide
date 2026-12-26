@@ -108,6 +108,7 @@ A jump (a wrap, a loop, the host's own rescale) moves the pose a step ago with i
     off, about the nearest point of its surface: float64 loses the drone's height about the center); the distance and auto scale's reference scale with it (toward a
     surface the distance is measured again, and the reference goes to where the zoom would have left the drone had it not
     flown meanwhile, never under a quarter of its lengths from the surface, or its own distance where that is nearer).
+    Then the host's own floor (step 3) holds once more: about a globe's center it takes the drone into the ground.
 12. A **loop** in 9-11 (the scale past its limits, the scene looping): the drone scaled by the loop factor's power that
     brings it within them, about auto scale's point, the clip planes with it, a jump; auto scale's reference scaled by
     the jump.

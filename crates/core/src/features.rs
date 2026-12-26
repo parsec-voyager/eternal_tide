@@ -975,6 +975,12 @@ impl Features {
             let applied = factor / held;
             self.keep_camera(applied, settings.scale_camera_zoom);
             self.least = self.least.map(|d| d * applied);
+            // (about a globe's center it takes the drone into the ground: out again at once, not a step later, which began
+            // under the ground then, came out through it, and was taken back by stop_at_surface(), half as deep and half
+            // as big each step for as long as it went on. 26 December 2026)
+            if let Some((point, floor)) = world.floor(pose.position) {
+                Self::keep_off(pose, drone, point, floor);
+            }
             if target.fixed(settings.auto_scale_mesh) {
                 distance *= applied;
                 // Zooming moves the drone and its size alike: auto scale's reference goes with it

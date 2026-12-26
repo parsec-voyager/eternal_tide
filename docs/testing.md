@@ -1082,3 +1082,8 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-26 no test let go of the zoom in a dive with the drone too big for its place: it was shrunk by all it had flown once
   more, 10^41 times in a step (found by a random flight) -> `a_dive_with_the_zoom_held_leaves_nothing_owed`
   (crates/core/tests/features.rs).
+- 12-26 no test asked where the drone is as the zoom is let go near a globe's ground: far under it, about whose center it
+  was zoomed, and each step after ended there too, half as deep and the drone half as big (found by random flights: 1,153
+  of 54,000 frames inside the globe) -> `zoomed_about_a_globes_center_the_drone_stays_over_the_ground`
+  (crates/core/tests/features.rs). A rare fault is looked for by where the drone may never be, a frame at a time, in
+  flights with every control held at random.
