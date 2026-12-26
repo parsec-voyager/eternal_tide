@@ -44,9 +44,19 @@ A jump (a wrap, a loop, the host's own rescale) moves the pose a step ago with i
 2. **Physics** (`spec/physics.md`) in the frame's axes, gravity's pull as the last step left it (with nothing selected,
    down the frame's Z at its strength); the move is scaled into world units by the drone's scale. While orbiting
    (the switch on, something selected as of the last step) only the throttle flies: orbit turns the drone itself.
-   **Too big for its place**, the drone is a point: where the step before left it nearer the selected surface than
-   `close` (in its own meters: where a near plane its own size would cut the surface), or anywhere with auto scale off,
-   what's in the way of the move, and nothing beside it, stops it: 5% of `close` off its surface, or 5% of the way
+   **Too big for its place**, the drone is a point, that only what's in the way of its move is anything to: where the
+   step before left it nearer the selected surface than `close` (in its own meters: where a near plane its own size
+   would cut the surface), or anywhere with auto scale off.
+   With auto scale on it nears that, met at any slant, as a drone of the size that just fits that far off it would
+   (the move times the way to it / `close`, by no more than auto scale's most of the way a step), and once that's nearer
+   than `close` it's made as much smaller (after step 9, which leaves it its size there): it's never stopped, and never
+   flies through. It keeps its velocity. While it nears something it stays in step with that, so shrinking it by hand
+   slows it at once. With nothing in its way it keeps its size and its speed. But where a step ends nearer anything
+   than 1% of `close` it's made as small as it takes for that to be 1%, and the step is halved till it ends at least half
+   as far off as it began, or as that 1%. Where the scale's lower limit doesn't let it be as small as all that (a scene
+   that doesn't loop), it's stopped as with auto scale off. The way it nears with the zoom control held isn't owed to
+   auto scale as that's let go.
+   With auto scale off, what's in its way stops it: 5% of `close` off its surface, or 5% of the way
    across to what's opposite where that's less, and no further off than what's beside it there (where it is, if that's
    nearer). The speed into the surface is removed, and as much of the speed along it (so straighter on than 45 degrees
    it stops there); the rest of the move goes on along it as slowed, for up to 4 surfaces. A step that ends nearer the
@@ -65,6 +75,8 @@ A jump (a wrap, a loop, the host's own rescale) moves the pose a step ago with i
    nearer than half the lower bound (`default_clip_start` x scale). A host whose selected object moved since the last
    step says where that took the step's start (`surface_start_moved`), so a surface moving over the drone stops it too.
    What's shown between the steps then goes from there, not from where the drone was in the world, past the surface now.
+   One that ended in a solid whose host tells nothing in there (`close` told, nothing to `measure`), the drone outside
+   it before, goes back the same.
 6. **Tidal lock**: the drone turned about its camera by how much the way to its point (origin, or nearest point with
    its To Surface, along its Split Axes) changed since the last step; not across a selection change or more than
    `TIDAL_LOCK_MOST` (90 degrees), nor when its To Surface or Split Axes are switched (the way jumps then).
@@ -96,6 +108,7 @@ A jump (a wrap, a loop, the host's own rescale) moves the pose a step ago with i
     off, about the nearest point of its surface: float64 loses the drone's height about the center); the distance and auto scale's reference scale with it (toward a
     surface the distance is measured again, and the reference goes to where the zoom would have left the drone had it not
     flown meanwhile, never under a quarter of its lengths from the surface, or its own distance where that is nearer).
+    Then the host's own floor (step 3) holds once more: about a globe's center it takes the drone into the ground.
 12. A **loop** in 9-11 (the scale past its limits, the scene looping): the drone scaled by the loop factor's power that
     brings it within them, about auto scale's point, the clip planes with it, a jump; auto scale's reference scaled by
     the jump.
