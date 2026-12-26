@@ -931,29 +931,55 @@ impl Smooth {
         depth: usize,
         corner: Option<(usize, usize)>,
     ) -> Result<Arc<Leaf>, Stop> {
-        let kind = self.kinds[face];
-        // (one of the thread's last leaves, if the point is strictly inside its piece and the walk would have come as
-        // far down: the walk stops at the first regular piece on the point's way down, which is that one for every
-        // point inside it, and gives up for a rougher answer only where it's `depth` down with no regular piece next)
-        if corner.is_none() {
-            let found = LAST_LEAVES.with(|last| {
-                last.borrow().iter().find_map(|(chart, of, down, leaf)| {
-                    if *chart != self.id || *of != face || *down > depth + 1 {
-                        return None;
-                    }
-                    let step = leaf.sign / leaf.size;
-                    let (a, b) = ((u - leaf.u0) * step, (v - leaf.v0) * step);
-                    let inside = match kind {
-                        Kind::Quad => 0.0 < a && a < 1.0 && 0.0 < b && b < 1.0,
-                        Kind::Triangle => 0.0 < a && 0.0 < b && a + b < 1.0,
-                    };
-                    inside.then(|| leaf.clone())
-                })
-            });
-            if let Some(leaf) = found {
-                return Ok(leaf);
-            }
+        if corner.is_none()
+            && let Some(leaf) = self.on_last_leaf(face, u, v, depth, Arc::clone)
+        {
+            return Ok(leaf);
         }
+        self.walked_leaf(face, u, v, depth, corner)
+    }
+
+    /// What `take` makes of the leaf the point is on, if that's one of the thread's last ones ([`LAST_LEAVES`]): if the
+    /// point is strictly inside its piece and the walk would have come as far down. The walk stops at the first regular
+    /// piece on the point's way down, which is that one for every point inside it, and gives up for a rougher answer
+    /// only where it's `depth` down with no regular piece next. (The newest first, which most points are on. The leaf
+    /// is lent: a count of its holders, kept for every point, went from thread to thread among the builders.)
+    fn on_last_leaf<R>(
+        &self,
+        face: usize,
+        u: f64,
+        v: f64,
+        depth: usize,
+        take: impl FnOnce(&Arc<Leaf>) -> R,
+    ) -> Option<R> {
+        let kind = self.kinds[face];
+        LAST_LEAVES.with(|last| {
+            let last = last.borrow();
+            let on = last.iter().rev().find(|(chart, of, down, leaf)| {
+                if *chart != self.id || *of != face || *down > depth + 1 {
+                    return false;
+                }
+                let step = leaf.sign / leaf.size;
+                let (a, b) = ((u - leaf.u0) * step, (v - leaf.v0) * step);
+                match kind {
+                    Kind::Quad => 0.0 < a && a < 1.0 && 0.0 < b && b < 1.0,
+                    Kind::Triangle => 0.0 < a && 0.0 < b && a + b < 1.0,
+                }
+            });
+            on.map(|(.., leaf)| take(leaf))
+        })
+    }
+
+    /// float_leaf_toward()'s leaf by the walk down the face's tree
+    fn walked_leaf(
+        &self,
+        face: usize,
+        u: f64,
+        v: f64,
+        depth: usize,
+        corner: Option<(usize, usize)>,
+    ) -> Result<Arc<Leaf>, Stop> {
+        let kind = self.kinds[face];
         // (a face's corner is strictly inside no piece: none of the last leaves was it)
         if let Some(corner) = kind.corners().iter().position(|&c| c == (u, v))
             && let Some(leaf) = self.corner_leaf(face, corner)?
@@ -962,6 +988,17 @@ impl Smooth {
         }
         let children = kind.children();
         let (mut path, mut s, mut t) = (Path::default(), u, v);
+        let down = |path: Path, s: f64, t: f64, c: usize| {
+            let ((ou, ov), turn) = children[c];
+            (path.with(c), turn * (2.0 * s - ou), turn * (2.0 * t - ov))
+        };
+        // (past the splits found before, the trees' lock taken once for them all)
+        if corner.is_none() {
+            let trees = self.trees.read().unwrap();
+            while (path.len as usize) < depth.min(60) && matches!(trees.leaves.get(&(face, path)), Some(None)) {
+                (path, s, t) = down(path, s, t, kind.child(s, t));
+            }
+        }
         loop {
             if let Some(leaf) = self.leaf(face, path)? {
                 if corner.is_none() && leaf.proper {
@@ -997,8 +1034,7 @@ impl Smooth {
             if path.len >= 60 {
                 return bad(format!("face {face}: a tree with no leaf 60 levels down"));
             }
-            let ((ou, ov), turn) = children[c];
-            (path, s, t) = (path.with(c), turn * (2.0 * s - ou), turn * (2.0 * t - ov));
+            (path, s, t) = down(path, s, t, c);
         }
     }
 
@@ -1169,19 +1205,24 @@ impl Smooth {
             }
             return Ok(());
         }
-        let leaf = self.float_leaf(face, u, v, depth)?;
-        let step = leaf.sign / leaf.size;
-        let (s, t) = ((u - leaf.u0) * step, (v - leaf.v0) * step);
-        if wanted == [(1, 0), (0, 1)] {
-            let (by_u, by_v) = patch::first_derivatives(&leaf.q, n, s, t);
-            out[0] = [step * by_u[0], step * by_u[1], step * by_u[2]];
-            out[1] = [step * by_v[0], step * by_v[1], step * by_v[2]];
-            return Ok(());
-        }
-        for (slot, &(a, b)) in out.iter_mut().zip(wanted) {
-            let value = patch::value(&leaf.q, n, s, t, a, b);
-            let scale = step.powi((a + b) as i32);
-            *slot = [scale * value[0], scale * value[1], scale * value[2]];
+        let mut on = |leaf: &Arc<Leaf>| {
+            let step = leaf.sign / leaf.size;
+            let (s, t) = ((u - leaf.u0) * step, (v - leaf.v0) * step);
+            if wanted == [(1, 0), (0, 1)] {
+                let (by_u, by_v) = patch::first_derivatives(&leaf.q, n, s, t);
+                out[0] = [step * by_u[0], step * by_u[1], step * by_u[2]];
+                out[1] = [step * by_v[0], step * by_v[1], step * by_v[2]];
+                return;
+            }
+            for (slot, &(a, b)) in out.iter_mut().zip(wanted) {
+                let value = patch::value(&leaf.q, n, s, t, a, b);
+                // (the point itself, which most calls are for, as it is)
+                let scale = if a + b == 0 { 1.0 } else { step.powi((a + b) as i32) };
+                *slot = [scale * value[0], scale * value[1], scale * value[2]];
+            }
+        };
+        if self.on_last_leaf(face, u, v, depth, &mut on).is_none() {
+            on(&self.walked_leaf(face, u, v, depth, None)?);
         }
         Ok(())
     }

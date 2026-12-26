@@ -4,6 +4,7 @@
 
 use super::*;
 use dashu::integer::UBig;
+use std::ops::Range;
 
 impl Smooth {
     /// By a border between quads and triangles (no polynomial piece there): the surface about face f's point (U, V)
@@ -463,9 +464,15 @@ impl Smooth {
         let exact = coarse && unit.is_some_and(|unit| unit < FLOAT_STEP);
         // A level's tiles on a face are stepped from one point of it, its root: each root's tiles together, its
         // expansion worked out once for all their points (a tile's own, every time, was most of a level's steps: a
-        // plain level is 15,000 tiles of one point or six each, on a few dozen roots, in no order of them)
+        // plain level is 15,000 tiles of one point or six each, on a few dozen roots, in no order of them). They're
+        // kept as runs of tiles one after another, so their points are copied a run at a time
         let mut places: Map<From, usize> = Map::default();
-        let mut roots: Vec<(From, Vec<usize>)> = Vec::new();
+        let mut roots: Vec<(From, Vec<Range<usize>>)> = Vec::new();
+        let add = |runs: &mut Vec<Range<usize>>, t: usize| match runs.last_mut() {
+            Some(run) if run.end == t => run.end += 1,
+            _ => runs.push(t..t + 1),
+        };
+        let count = |runs: &[Range<usize>]| runs.iter().map(|run| run.len() * per).sum::<usize>();
         let mut last = usize::MAX;
         for t in 0..tiles {
             let [past_u, past_v] = rest.get(t).copied().unwrap_or([0.0; 2]);
@@ -477,35 +484,36 @@ impl Smooth {
                     roots.len() - 1
                 });
             }
-            roots[last].1.push(t);
+            add(&mut roots[last].1, t);
         }
         // (Each root's tiles left to the exact way: where they are in the answer)
-        let mut by_root: BTreeMap<From, Vec<usize>> = BTreeMap::new();
+        let mut by_root: BTreeMap<From, Vec<Range<usize>>> = BTreeMap::new();
         let mut out = vec![0.0; tiles * per * 3];
         // A root's tiles' points (du, dv), gathered, and their steps put back where each tile's go
-        let gather = |rows: &[usize]| -> (Vec<f64>, Vec<f64>) {
-            let (mut gu, mut gv) = (Vec::with_capacity(rows.len() * per), Vec::with_capacity(rows.len() * per));
-            for &t in rows {
-                gu.extend_from_slice(&du[t * per..(t + 1) * per]);
-                gv.extend_from_slice(&dv[t * per..(t + 1) * per]);
+        let gather = |runs: &[Range<usize>]| -> (Vec<f64>, Vec<f64>) {
+            let (mut gu, mut gv) = (Vec::with_capacity(count(runs)), Vec::with_capacity(count(runs)));
+            for run in runs {
+                gu.extend_from_slice(&du[run.start * per..run.end * per]);
+                gv.extend_from_slice(&dv[run.start * per..run.end * per]);
             }
             (gu, gv)
         };
-        let scatter = |out: &mut Vec<f64>, rows: &[usize], steps: &[f64]| {
-            for (k, &t) in rows.iter().enumerate() {
-                out[t * per * 3..(t + 1) * per * 3].copy_from_slice(&steps[k * per * 3..(k + 1) * per * 3]);
+        let scatter = |out: &mut Vec<f64>, runs: &[Range<usize>], mut steps: &[f64]| {
+            for run in runs {
+                let (these, after) = steps.split_at(run.len() * per * 3);
+                out[run.start * per * 3..run.end * per * 3].copy_from_slice(these);
+                steps = after;
             }
         };
-        for (key, rows) in &roots {
+        for (key, runs) in &roots {
             let key = *key;
             let (f, [u0, v0, ..]) = (key.0, key.1.map(f64::from_bits));
             if exact && !self.regular[f] {
-                by_root.entry(key).or_default().extend_from_slice(rows);
+                by_root.entry(key).or_default().extend_from_slice(runs);
                 continue;
             }
             if self.regular[f] {
-                let (gu, gv) = gather(rows);
-                let count = rows.len() * per;
+                let (gu, gv) = gather(runs);
                 let mut steps = patch::taylor_steps(
                     &self.patches[f * size..(f + 1) * size],
                     n,
@@ -513,14 +521,14 @@ impl Smooth {
                     &[v0],
                     &gu,
                     &gv,
-                    count,
+                    gu.len(),
                     small,
                 )
                 .map_err(|error| Stop::Bad(error.0))?;
                 if coarse {
                     // Ends past the face's sides: the surface's there, not the patch's carried on
                     let mut start = None;
-                    for q in 0..count {
+                    for q in 0..gu.len() {
                         let (u, v) = (u0 + small * gu[q], v0 + small * gv[q]);
                         if self.past_sides(f, u, v) {
                             let end = self.point(f, u, v, COARSE_DEPTH)?;
@@ -534,13 +542,13 @@ impl Smooth {
                         }
                     }
                 }
-                scatter(&mut out, rows, &steps);
+                scatter(&mut out, runs, &steps);
             } else if coarse {
                 // (By a border, every piece is a split: as deep as the tiles need, STEP_EXTRA levels under them)
                 let depth = BORDER_DEPTH.min((-small.log2()).ceil().max(0.0) as usize + STEP_EXTRA);
                 let from = self.point(f, u0, v0, depth)?;
-                for &t in rows {
-                    for q in t * per..(t + 1) * per {
+                for run in runs {
+                    for q in run.start * per..run.end * per {
                         let end = self.point(f, u0 + small * du[q], v0 + small * dv[q], depth)?;
                         out[q * 3..q * 3 + 3].copy_from_slice(&[
                             (end[0] - from[0]) / small,
@@ -564,17 +572,17 @@ impl Smooth {
                 };
                 let usable = leaf.proper && s >= -LEAF_SLACK && w >= -LEAF_SLACK && leaf.size >= LEAF_LEAST && within;
                 let (mut leafed, mut rest) = (Vec::new(), Vec::new());
-                for &t in rows {
+                for t in runs.iter().flat_map(Range::clone) {
                     let reach = small
                         * du[t * per..(t + 1) * per]
                             .iter()
                             .chain(&dv[t * per..(t + 1) * per])
                             .fold(0.0f64, |most, x| most.max(x.abs()));
-                    if usable && reach <= LEAF_SHARE * leaf.size { leafed.push(t) } else { rest.push(t) }
+                    if usable && reach <= LEAF_SHARE * leaf.size { add(&mut leafed, t) } else { add(&mut rest, t) }
                 }
                 if !leafed.is_empty() {
                     let (gu, gv) = gather(&leafed);
-                    let steps = patch::taylor_steps(&leaf.q, n, &[s], &[w], &gu, &gv, leafed.len() * per, q * small)
+                    let steps = patch::taylor_steps(&leaf.q, n, &[s], &[w], &gu, &gv, gu.len(), q * small)
                         .map_err(|error| Stop::Bad(error.0))?;
                     let steps: Vec<f64> = steps.iter().map(|x| q * x).collect();
                     scatter(&mut out, &leafed, &steps);
@@ -588,21 +596,13 @@ impl Smooth {
                 }
             }
         }
-        for ((f, from), rows) in by_root {
+        for ((f, from), runs) in by_root {
             let [u, v, past_u, past_v] = from.map(f64::from_bits);
-            let (mut gi, mut gj) = (Vec::with_capacity(rows.len() * per), Vec::with_capacity(rows.len() * per));
-            for &t in &rows {
-                gi.extend_from_slice(&du[t * per..(t + 1) * per]);
-                gj.extend_from_slice(&dv[t * per..(t + 1) * per]);
-            }
+            let (gi, gj) = gather(&runs);
             let (u, v) = (of_float(u)? + of_float(past_u)?, of_float(v)? + of_float(past_v)?);
             let h = step.exact().ok_or_else(|| Stop::Bad("a step that isn't a number".into()))?;
             let found = self.offsets(f, &u, &v, &h, &gi, &gj)?;
-            for (k, &t) in rows.iter().enumerate() {
-                for (q, point) in found[k * per..(k + 1) * per].iter().enumerate() {
-                    out[(t * per + q) * 3..(t * per + q) * 3 + 3].copy_from_slice(point);
-                }
-            }
+            scatter(&mut out, &runs, found.as_flattened());
         }
         Ok(out)
     }
