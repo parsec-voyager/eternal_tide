@@ -27,6 +27,169 @@ pub fn face_model(found: &[Vec<f64>], ex: f64, ey: f64, scale: f64, small: f64) 
     (frame, bend, curve)
 }
 
+/// What a face's model is taken from: the chart, the face's skew (ex, ey), its root as placed, and the level's unit, in
+/// map units (`scale`) and in the face's parameters (`small`, 0 once under a float's range; `unit`, however small)
+pub struct Source<'a> {
+    pub chart: &'a Chart<'a>,
+    pub skew: (f64, f64),
+    pub root: keep::Placed,
+    pub scale: f64,
+    pub small: f64,
+    pub unit: Small,
+}
+
+impl<'a> Source<'a> {
+    /// A level's face's; None where its root isn't placed
+    pub fn of(map: &'a levels::Map, level: &Kept, face: i64) -> Option<Source<'a>> {
+        let root = level.roots.get(&face)?.placed?;
+        let frames = &map.faces.frames;
+        Some(Source {
+            chart: map.chart,
+            skew: (frames.ev_x[face as usize], frames.ev_y[face as usize]),
+            root,
+            scale: level.scale,
+            small: map.rule.shrink_float(level.d, 0),
+            unit: map.rule.small(level.d),
+        })
+    }
+
+    /// A step of the level's plane as one of the face's parameters (both level units)
+    fn step(&self, p: [f64; 2]) -> [f64; 2] {
+        let (ex, ey) = self.skew;
+        [p[0] - p[1] * ex / ey, p[1] / ey]
+    }
+
+    /// The face's (u, v) at `p` (level units from its root)
+    fn params(&self, p: [f64; 2]) -> [f64; 2] {
+        let (ex, ey) = self.skew;
+        let [ur, vr] = self.root.uv;
+        [ur + self.small * (p[0] - p[1] * ex / ey), vr + self.small * p[1] / ey]
+    }
+
+    /// The face's extraordinary corners by its root ([`CORNER_REACH`]): `whole` where the root's (u, v) are exact, so
+    /// how far a corner is; else they're a shallow world's floats, a corner nearer the root than those tell being the
+    /// root
+    pub fn corners(&self, face: i64, whole: bool) -> Result<Vec<Corner>, Stop> {
+        let mut found = Vec::new();
+        let (ex, ey) = self.skew;
+        for uv in self.chart.irregular_corners(face as usize) {
+            // (level units; not a number, both under a float's range: by it)
+            let about = (0..2).map(|k| (uv[k] - self.root.uv[k]).abs()).fold(0.0, f64::max) / self.small;
+            if about > 2.0 * CORNER_REACH {
+                continue;
+            }
+            let unit = self.unit.exact().ok_or_else(|| Stop::Bad("a level with no unit".into()))?;
+            let mut off = [0.0; 2];
+            for k in 0..2 {
+                off[k] =
+                    to_float(&((of_float(uv[k])? - of_float(self.root.uv[k])? - of_float(self.root.rest[k])?) / &unit));
+            }
+            if !whole && off[0].abs().max(off[1].abs()) < SAME_CORNER {
+                off = [0.0; 2];
+            }
+            let at = [off[0] + off[1] * ex, off[1] * ey];
+            if at[0].hypot(at[1]) <= CORNER_REACH {
+                found.push(Corner { uv, at });
+            }
+        }
+        Ok(found)
+    }
+
+    /// The corner of the face nearest `p` (level units from the root), and the step of the face's parameters there from
+    /// it (level units)
+    fn nearest_corner(&self, face: &RungFace, p: [f64; 2]) -> Option<(Corner, [f64; 2])> {
+        let off = |corner: &Corner| (p[0] - corner.at[0]).hypot(p[1] - corner.at[1]);
+        let corner = *face.corners.iter().min_by(|a, b| off(a).total_cmp(&off(b)))?;
+        Some((corner, self.step([p[0] - corner.at[0], p[1] - corner.at[1]])))
+    }
+
+    /// Whether `p` (level units from the root) is behind one of the face's corners, past both sides that meet there.
+    /// Past one side the next face's surface goes on from this one's in its parameters; what's behind a corner comes in
+    /// them by one way round it or by the other, and the two don't meet.
+    fn behind(&self, face: &RungFace, p: [f64; 2]) -> bool {
+        let Some((corner, [du, dv])) = self.nearest_corner(face, p) else { return false };
+        // (a corner's (u, v) are 0s and 1s: a face goes from it to the other end each way, a triangle from its second
+        // and third to the side between them)
+        let [past_u, past_v] =
+            [(du, corner.uv[0]), (dv, corner.uv[1])].map(|(d, end)| if end == 0.0 { d < 0.0 } else { d > 0.0 });
+        match (self.chart.triangle(face.face as usize), corner.uv) {
+            (true, [1.0, _]) => past_v && du + dv > 0.0,
+            (true, [_, 1.0]) => past_u && du + dv > 0.0,
+            _ => past_u && past_v,
+        }
+    }
+
+    /// The points a model at `at` is measured at, out to `reach` round it (level units): two rings, at the reach and half
+    /// of it, each point as far out as the face goes that way, and the corners within it, where the surface bends most
+    fn round(&self, face: &RungFace, at: [f64; 2], reach: f64) -> Vec<[f64; 2]> {
+        let within = |c: &[f64; 2]| (c[0] - at[0]).hypot(c[1] - at[1]) <= reach;
+        face.rings(at, reach).into_iter().chain(face.corners.iter().map(|c| c.at).filter(within)).collect()
+    }
+
+    /// The surface at `points` (level units from the face's root), map units from the root's place: by the chart's own
+    /// points, or a level unit being too small a part of the face for those, by its steps from the root, as the level's
+    /// tiles are placed
+    fn places(&self, face: &RungFace, points: &[[f64; 2]]) -> Result<Vec<V3>, Stop> {
+        let count = points.len();
+        if self.small >= FIT_LEAST {
+            // (a parameter `scale / small` map units: the surface's points from the root's in map units)
+            let to_map = self.scale / self.small;
+            let (us, vs): (Vec<f64>, Vec<f64>) =
+                std::iter::once(&[0.0; 2]).chain(points).map(|&p| self.params(p).into()).unzip();
+            let found = self.chart.points_deep(&vec![face.face; count + 1], &us, &vs)?;
+            return Ok(found[1..].iter().map(|q| std::array::from_fn(|k| to_map * (q[k] - found[0][k]))).collect());
+        }
+        let (us, vs): (Vec<f64>, Vec<f64>) = points.iter().map(|&p| self.step(p).into()).unzip();
+        let ([ur, vr], rest) = (self.root.uv.map(|x| vec![x; count]), vec![self.root.rest; count]);
+        let found = self.chart.steps(&vec![face.face; count], &ur, &vr, &rest, &us, &vs, 1, self.unit, None)?;
+        Ok(found.chunks_exact(3).map(|q| std::array::from_fn(|k| self.scale * q[k])).collect())
+    }
+
+    /// The face's model at `at` (level units from its root): its frame, bend and curve ([`face_model`]). By a corner
+    /// they're taken from the corner, exactly: as far as they are from it is what they go by. Right at one there's
+    /// only what a step a level unit long makes of the surface, off by about as much as it's long a unit out.
+    fn model(&self, face: &RungFace, at: [f64; 2]) -> Result<([V3; 2], f64, [V3; 3]), Stop> {
+        let (ex, ey) = self.skew;
+        let Some((corner, step)) = self.nearest_corner(face, at) else {
+            let [u, v] = self.params(at);
+            let found = self.chart.derivatives(&[face.face], &[u], &[v])?;
+            return Ok(face_model(&found, ex, ey, self.scale, self.small));
+        };
+        let unit = self.unit.exact().ok_or_else(|| Stop::Bad("a level with no unit".into()))?;
+        let along = |k: usize| Ok::<_, Stop>(of_float(corner.uv[k])? + of_float(step[k])? * &unit);
+        let found = self.chart.derivatives_over(face.face as usize, (&along(0)?, &along(1)?), &unit)?;
+        let (frame, mut bend, curve) = face_model(&found, ex, ey, self.scale, 1.0);
+        if step == [0.0; 2] {
+            bend = frame.map(|way| way.iter().map(|x| x * x).sum::<f64>().sqrt()).into_iter().fold(bend, f64::max);
+        }
+        Ok((frame, bend, curve))
+    }
+}
+
+/// A face's model by an extraordinary corner taken by the foot (`foot`: map units of the rung's world), as near as the
+/// surface is one curve: again where it has the foot on the face, from its root's, till that's no way off. Its root at
+/// such a corner itself, it's first taken at the middle of its tiles (`middle`: level units from the root): there the
+/// surface has no second order in the face's parameters, and its first is 0 (three faces) or without end (five and
+/// more), so a model taken there was some 100 times too small a thousand units out, or a tenth, and had no bend to say
+/// so. A smooth Penrose cube's big tiles hung in the sky beside it, and by such corners of the smooth Penrose monkey
+/// they weren't there (26 December 2026).
+pub fn take_by(source: &Source, face: &mut RungFace, middle: [f64; 2], foot: V3) -> Result<(), Stop> {
+    let far = |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).hypot(a[1] - b[1]);
+    let near = |face: &RungFace| face.corners.iter().map(|c| far(face.about, c.at)).fold(f64::INFINITY, f64::min);
+    if near(face) < AT_CORNER {
+        anchor(source, face, middle, true)?;
+    }
+    for _ in 0..TAKEN_BY {
+        let at = from_root(face, foot);
+        // (not a number: a level so far off that its face is past a float's range)
+        if !(far(at, face.about) > CORNER_SHARE * near(face) && at[0].is_finite() && at[1].is_finite()) {
+            break;
+        }
+        anchor(source, face, at, true)?;
+    }
+    Ok(())
+}
+
 /// Where a map point (the rung's world's map units) is on a face of it, from its root, in level units: the frame's
 /// least squares (what's off the face's plane there dropped)
 pub fn from_root(face: &RungFace, point: V3) -> [f64; 2] {
@@ -86,13 +249,8 @@ pub fn fitted(
     if face.exact {
         return Ok(0.0);
     }
-    let small = map.rule.shrink_float(level.d, 0);
-    let stray = match level.roots.get(&face.face).and_then(|root| root.placed) {
-        Some(keep::Placed { uv: [ur, vr], .. }) => {
-            let frames = &map.faces.frames;
-            let skew = (frames.ev_x[face.face as usize], frames.ev_y[face.face as usize]);
-            fit_face(map.chart, skew, (ur, vr), level.scale, small, face, at, reach, foot)?
-        }
+    let stray = match Source::of(map, level, face.face) {
+        Some(source) => fit_face(&source, face, at, reach, foot)?,
         None => face.bend * reach * reach,
     };
     if let Some(point) = below {
@@ -124,23 +282,11 @@ pub fn pin(face: &mut RungFace, at: [f64; 2], point: V3, foot: f64) -> bool {
     true
 }
 
-/// fitted()'s fit, given the chart, the face's skew (ex, ey), its root's parameters, the level's map units a level unit
-/// and its level unit in the face's parameters
-#[allow(clippy::too_many_arguments)]
-pub fn fit_face(
-    chart: &Chart,
-    (ex, ey): (f64, f64),
-    (ur, vr): (f64, f64),
-    scale: f64,
-    small: f64,
-    face: &mut RungFace,
-    at: [f64; 2],
-    reach: f64,
-    foot: f64,
-) -> Result<f64, Stop> {
+/// fitted()'s fit, given what the face's model is taken from
+pub fn fit_face(source: &Source, face: &mut RungFace, at: [f64; 2], reach: f64, foot: f64) -> Result<f64, Stop> {
     // (a level unit too small a part of the face to measure by the chart's points: its root's, held to the point below
-    // where the drone is over it, fitted()'s pin())
-    if small < FIT_LEAST {
+    // where the drone is over it, fitted()'s pin(); but by a corner no part of the surface is too small to bend)
+    if source.small < FIT_LEAST && face.corners.is_empty() || !(at[0].is_finite() && at[1].is_finite()) {
         return Ok(face.bend * reach * reach);
     }
     let apart = |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).hypot(a[1] - b[1]);
@@ -149,14 +295,22 @@ pub fn fit_face(
     // smooth monkey's fits strayed by whole faces. Its root's bend, as before; anchored again at the foot where the
     // foot is on the face and the model's own second order out to it is more than the foot may be off by, the whole
     // model the surface's there)
-    if face.sides.is_none() {
+    if face.sides.is_none() && face.corners.is_empty() {
         let on = face.on_face(at);
         if apart(on, at) == 0.0 && face.bend * apart(at, face.about).powi(2) > foot {
-            anchor(chart, (ex, ey), (ur, vr), scale, small, face, at, true)?;
+            anchor(source, face, at, true)?;
         }
         return Ok(face.bend * reach * reach);
     }
     let at = face.on_face(at);
+    // (the foot behind a corner: a model there is the surface all round, and yet none of the face's own tiles are by it)
+    if source.behind(face, at) {
+        face.fit = None;
+        if face.bend * apart(at, face.about).powi(2) > foot {
+            anchor(source, face, at, true)?;
+        }
+        return Ok(f64::INFINITY);
+    }
     // (measured at the fit's own reach, a stray nearer in less: by the distance's square, short of a curve's third
     // order, which strays with its cube; measured so much further out, every coarse level of the smooth monkey was over)
     let within = |fit: &Fit| (apart(at, fit.about) + reach) / fit.reach;
@@ -169,45 +323,29 @@ pub fn fit_face(
         // by the drone's height a few hundred heights from where it was anchored)
         let off = apart(at, face.about);
         if 0.5 * face.drift * off * off + 2.0 * fit.stray * (off / fit.reach).powi(2) > foot {
-            anchor(chart, (ex, ey), (ur, vr), scale, small, face, at, false)?;
+            anchor(source, face, at, false)?;
         }
         return Ok(fit.stray * within(&fit).powi(2));
     }
-    let params = |p: [f64; 2]| (ur + small * (p[0] - p[1] * ex / ey), vr + small * p[1] / ey);
     let far = FIT_SLACK * reach;
-    // The root, where it's taken, and two rings, at the fit's reach and half of it (each point as far out as the face
-    // goes that way)
-    let mut points: Vec<[f64; 2]> = vec![[0.0; 2], at];
-    points.extend(face.rings(at, far));
-    let (us, vs): (Vec<f64>, Vec<f64>) = points.iter().map(|&p| params(p)).unzip();
-    let surface = chart.points_deep(&vec![face.face; points.len()], &us, &vs)?;
-    let found = chart.derivatives(&[face.face], &[us[1]], &[vs[1]])?;
-    let (frame, bend, curve) = face_model(&found, ex, ey, scale, small);
-    // (a parameter `scale / small` map units: the surface's points from the root's in map units)
-    let to_map = scale / small;
-    let from_root = |q: V3| -> V3 { std::array::from_fn(|k| to_map * (q[k] - surface[0][k])) };
-    let base = from_root(surface[1]);
+    // Where it's taken, and two rings, at the fit's reach and half of it (each point as far out as the face goes that
+    // way)
+    let mut points: Vec<[f64; 2]> = vec![at];
+    points.extend(source.round(face, at, far));
+    let surface = source.places(face, &points)?;
+    let base = surface[0];
+    let (frame, bend, curve) = source.model(face, at)?;
     // The curve that fits the rings best (least squares, the frame the surface's own there): the second derivatives
     // where it's taken bent the whole reach as the surface bends there, and by a fold or an irregular corner of the
     // smooth monkey that strayed twice what a flat frame did
     let own = curve;
-    let curve = best_curve(&points[2..], &surface[2..], at, base, frame, &from_root).unwrap_or(curve);
+    let curve = best_curve(&points[1..], &surface[1..], at, base, frame).unwrap_or(curve);
     (face.about, face.base, face.frame, face.curve, face.bend, face.drift) =
         (at, base, frame, curve, bend, drift(&curve, &own));
     // (off the surface along its normal: what a bar may stray. A point past the face's sides is the next face's,
     // whose parameters run another way, and the same parameters there slide along the surface from the model's; the
     // pattern slides with them, as a build's does)
-    let stray = points[2..]
-        .iter()
-        .zip(&surface[2..])
-        .map(|(&p, &q)| {
-            let (model, truth) = (face.surface_at(p), from_root(q));
-            let [tx, ty] = face.tangents_at(p);
-            let n = [tx[1] * ty[2] - tx[2] * ty[1], tx[2] * ty[0] - tx[0] * ty[2], tx[0] * ty[1] - tx[1] * ty[0]];
-            let length = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
-            ((0..3).map(|k| (model[k] - truth[k]) * n[k]).sum::<f64>() / length).abs()
-        })
-        .fold(0.0, f64::max);
+    let stray = strays(face, &points[1..], &surface[1..]);
     let fit = Fit { about: at, reach: far, stray };
     face.fit = Some(fit);
     Ok(stray * within(&fit).powi(2))
@@ -217,31 +355,39 @@ pub fn fit_face(
 /// second order there too if `curve` (a face whose tiles aren't cut to it: its model is the surface's at one point),
 /// else the curve it has (the one a fit found best round where it was fitted). What it's off by at `at` is then the
 /// chart's rounding.
-#[allow(clippy::too_many_arguments)]
-fn anchor(
-    chart: &Chart,
-    (ex, ey): (f64, f64),
-    (ur, vr): (f64, f64),
-    scale: f64,
-    small: f64,
-    face: &mut RungFace,
-    at: [f64; 2],
-    curve: bool,
-) -> Result<(), Stop> {
-    let params = |p: [f64; 2]| (ur + small * (p[0] - p[1] * ex / ey), vr + small * p[1] / ey);
-    let ((u0, v0), (u1, v1)) = (params([0.0; 2]), params(at));
-    let surface = chart.points_deep(&[face.face, face.face], &[u0, u1], &[v0, v1])?;
-    let found = chart.derivatives(&[face.face], &[u1], &[v1])?;
-    let (frame, bend, second) = face_model(&found, ex, ey, scale, small);
-    let to_map = scale / small;
-    face.about = at;
-    face.base = std::array::from_fn(|k| to_map * (surface[1][k] - surface[0][k]));
-    face.frame = frame;
+fn anchor(source: &Source, face: &mut RungFace, at: [f64; 2], curve: bool) -> Result<(), Stop> {
+    let base = source.places(face, &[at])?[0];
+    let (frame, bend, second) = source.model(face, at)?;
+    (face.about, face.base, face.frame) = (at, base, frame);
     if curve {
         (face.curve, face.bend) = (second, bend);
     }
     face.drift = drift(&face.curve, &second);
     Ok(())
+}
+
+/// How far a face's model is off the surface's places (`surface`: map units from the root) of `points` (level units
+/// from it), the most of them: along its normal at each; by a corner a share of it along the surface too
+/// ([`CORNER_SLIDE`]). (What a bar may stray is off the surface. Along it the pattern slides, which past the face's
+/// sides it does in a build too; but by a corner it slides one way in a face and another in the next, and flat as the
+/// surface is there, their bars didn't meet at the side between them, off by a fifth of how far they were.)
+fn strays(face: &RungFace, points: &[[f64; 2]], surface: &[V3]) -> f64 {
+    points
+        .iter()
+        .zip(surface)
+        .map(|(&p, truth)| {
+            let model = face.surface_at(p);
+            let off: V3 = std::array::from_fn(|k| model[k] - truth[k]);
+            let [tx, ty] = face.tangents_at(p);
+            let n = [tx[1] * ty[2] - tx[2] * ty[1], tx[2] * ty[0] - tx[0] * ty[2], tx[0] * ty[1] - tx[1] * ty[0]];
+            let length = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+            let up = ((0..3).map(|k| off[k] * n[k]).sum::<f64>() / length).abs();
+            if face.corners.is_empty() {
+                return up;
+            }
+            up.max(CORNER_SLIDE * (off[0] * off[0] + off[1] * off[1] + off[2] * off[2]).sqrt())
+        })
+        .fold(0.0, f64::max)
 }
 
 /// How far one curve is from another: the most of their three terms' differences (map units a level unit squared)
@@ -267,14 +413,12 @@ pub fn local(
     if face.exact {
         return Ok(local);
     }
-    let small = map.rule.shrink_float(level.d, 0);
     let on = face.on_face(at);
-    if small >= FIT_LEAST
-        && let Some(keep::Placed { uv: [ur, vr], .. }) = level.roots.get(&face.face).and_then(|root| root.placed)
+    if let Some(source) = Source::of(map, level, face.face)
+        && (source.small >= FIT_LEAST || !face.corners.is_empty())
+        && on.iter().all(|x| x.is_finite())
     {
-        let frames = &map.faces.frames;
-        let skew = (frames.ev_x[face.face as usize], frames.ev_y[face.face as usize]);
-        anchor(map.chart, skew, (ur, vr), level.scale, small, &mut local, on, true)?;
+        anchor(&source, &mut local, on, true)?;
         local.fit = None;
     }
     if let Some(point) = below {
@@ -296,53 +440,23 @@ pub fn local_stray(map: &levels::Map, level: &Kept, model: &RungFace, at: [f64; 
     if model.exact {
         return Ok(0.0);
     }
-    let small = map.rule.shrink_float(level.d, 0);
-    let Some(keep::Placed { uv: [ur, vr], .. }) =
-        level.roots.get(&model.face).and_then(|root| root.placed).filter(|_| small >= FIT_LEAST)
-    else {
+    let source = Source::of(map, level, model.face);
+    let Some(source) = source.filter(|source| source.small >= FIT_LEAST || !model.corners.is_empty()) else {
         return Ok(model.bend * reach * reach);
     };
-    let frames = &map.faces.frames;
-    let (ex, ey) = (frames.ev_x[model.face as usize], frames.ev_y[model.face as usize]);
-    let params = |p: [f64; 2]| (ur + small * (p[0] - p[1] * ex / ey), vr + small * p[1] / ey);
-    let at = model.on_face(at);
-    // (the root first: the surface's points are measured from it, as the model is)
-    let mut points: Vec<[f64; 2]> = vec![[0.0; 2]];
-    points.extend(model.rings(at, reach));
-    let (us, vs): (Vec<f64>, Vec<f64>) = points.iter().map(|&p| params(p)).unzip();
-    let surface = map.chart.points_deep(&vec![model.face; points.len()], &us, &vs)?;
-    let to_map = level.scale / small;
-    let from_root = |q: V3| -> V3 { std::array::from_fn(|k| to_map * (q[k] - surface[0][k])) };
-    Ok(points[1..]
-        .iter()
-        .zip(&surface[1..])
-        .map(|(&p, &q)| {
-            let (on, truth) = (model.surface_at(p), from_root(q));
-            let [tx, ty] = model.tangents_at(p);
-            let n = [tx[1] * ty[2] - tx[2] * ty[1], tx[2] * ty[0] - tx[0] * ty[2], tx[0] * ty[1] - tx[1] * ty[0]];
-            let length = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
-            ((0..3).map(|k| (on[k] - truth[k]) * n[k]).sum::<f64>() / length).abs()
-        })
-        .fold(0.0, f64::max))
+    let points = source.round(model, model.on_face(at), reach);
+    Ok(strays(model, &points, &source.places(model, &points)?))
 }
 
-/// The curve (xx, xy, yy) whose model, about `at` with `base` and `frame`, comes nearest the surface's points (`truth`
-/// of each of `points`, level units from the root) in least squares; None if the points don't tell the three apart
-fn best_curve(
-    points: &[[f64; 2]],
-    truth: &[V3],
-    at: [f64; 2],
-    base: V3,
-    frame: [V3; 2],
-    from_root: &dyn Fn(V3) -> V3,
-) -> Option<[V3; 3]> {
+/// The curve (xx, xy, yy) whose model, about `at` with `base` and `frame`, comes nearest the surface's points (`truth`:
+/// map units from the root, of `points`, level units from it) in least squares; None if the points don't tell the three apart
+fn best_curve(points: &[[f64; 2]], truth: &[V3], at: [f64; 2], base: V3, frame: [V3; 2]) -> Option<[V3; 3]> {
     // (each point's terms of the three, dx^2 / 2, dx dy, dy^2 / 2, against what's left of it past the frame)
     let mut a = [[0.0f64; 3]; 3];
     let mut b = [[0.0f64; 3]; 3];
-    for (p, q) in points.iter().zip(truth) {
+    for (p, t) in points.iter().zip(truth) {
         let (dx, dy) = (p[0] - at[0], p[1] - at[1]);
         let terms = [0.5 * dx * dx, dx * dy, 0.5 * dy * dy];
-        let t = from_root(*q);
         let left: V3 = std::array::from_fn(|k| t[k] - base[k] - frame[0][k] * dx - frame[1][k] * dy);
         for i in 0..3 {
             for j in 0..3 {

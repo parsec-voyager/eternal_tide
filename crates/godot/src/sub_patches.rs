@@ -1125,7 +1125,10 @@ impl SubPatches {
                 .iter()
                 // (one still owed its first fit has its root's frame, which may be far from here: up to STRETCH_MOST
                 // times too wide a box)
-                .filter(|face| face.fit.is_some() || owed.is_none_or(|(faces, _)| !faces.contains(&face.face)))
+                .filter(|face| {
+                    let taken = face.fit.is_some() || !face.corners.is_empty();
+                    taken || owed.is_none_or(|(faces, _)| !faces.contains(&face.face))
+                })
                 .map(|face| own / (scale * narrowest(&face.frame)))
                 .filter(|x| x.is_finite())
                 .fold(1.0, f64::max)
@@ -1211,8 +1214,11 @@ impl SubPatches {
             for (_, k, at) in asked {
                 let face = &mut faces[k];
                 let known = most > most_allowed;
-                // (one whose tiles aren't cut to it is never fitted, only asked for its root's bend)
-                if known && face.sides.is_some() && fitting.get() > FIT_BUDGET {
+                // (one whose tiles aren't cut to it is only asked for its root's bend, never fitted but by an
+                // extraordinary corner; and by one not at all then: its model was taken by the foot as the rung was
+                // cut, and one the foot is far from, or behind a corner of, had another place for it each tick and was
+                // fitted again every one, 7 of them and 0.3 ms a tick hovering over a smooth Penrose monkey)
+                if known && (!face.corners.is_empty() || face.sides.is_some() && fitting.get() > FIT_BUDGET) {
                     owed.0.insert(face.face);
                     continue;
                 }
@@ -1594,7 +1600,7 @@ impl SubPatches {
                 if fitting.get() > FIT_BUDGET {
                     break 'owed;
                 }
-                if !owed.contains(&face.face) {
+                if !owed.contains(&face.face) || !face.corners.is_empty() {
                     continue;
                 }
                 let began = std::time::Instant::now();

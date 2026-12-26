@@ -92,7 +92,7 @@ impl Smooth {
 // ----- a lattice's steps, exactly -----
 
 /// A fraction as the nearest float.
-pub(super) fn to_float(x: &RBig) -> f64 {
+pub(crate) fn to_float(x: &RBig) -> f64 {
     quotient(x.numerator(), &IBig::from(x.denominator().clone()))
 }
 

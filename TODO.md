@@ -1022,19 +1022,6 @@ gamepad's 100 newtons made it reachable); the Earth's told-past step by `deselec
 Last checked: 2026-12-21, 383010a: the Mac's regress `fast_approach` and `deselect_through` PASS (46 of 46, at 6d8f79e
 too); left as above (the add-on's Earth flown with streamed tiles).
 
-### [ ] A smooth Penrose map's big tiles are missing on a wall near the drone's, by some corners
-
-In a narrow gap between two walls of a smooth map of a rule's tiles, 12 halvings down, the far wall shows a few thin
-lines where the wall under the drone has its whole pattern; flat maps, and smooth ones 30 and 60 down, show both. The
-tiles are there (`crates/surface/tests/narrow_gaps.rs`): they're drawn in the wrong place. A level whose tiles start
-from a face's first corner takes the face's shape from around that corner (`sub_ground/face_model.rs` `from_root()`),
-and by a corner of three faces that's no good far from it: in the test's gap the far wall came out 21 map units off
-where it's 15, and as far off on the drone's own wall. The drone's own face is then held at the point below (`pin()`),
-any other isn't. No map of the game has two walls so near.
-A way: hold each part's nearest face there as the drone's own is; the far-off point to hold is in `below::Others`.
-Origin: there since smooth maps have rules' tiles; found while mending the far walls' bare floors, 25 December 2026.
-Last checked: 2026-12-25, main f3f8935 and that change on it, in the cloud, in the game and the engine.
-
 ### [ ] Past 100 halvings, right by a corner on a smooth map's open edge, of a single face or of many
 
 A sheet's own corner, say, of a single face. Toward it the ways along the edge and off it come together to one, so that
@@ -1509,9 +1496,15 @@ Last checked: 24 December.
   Since then: a cone's end is drawn without the half of its ball that's in the cone, a twig up to 3 pixels wide is two
   triangles (`copies_line.gdshader`), and what's outside the view isn't drawn (`copies/view.rs`). The crown's 1.63
   million triangles are 0.63 million that way and the cones' 2.01 million 0.92 million, by count, and the picture's the
-  same but for single pixels where twigs a pixel wide cross. To time in the headset. If it's still too slow: fewer
-  leaves, 34 a branch in place of 55, 27 in a tuft in place of 34 and smaller trees in the tufts (a quarter to a third;
-  that changes the look).
+  same but for single pixels where twigs a pixel wide cross. The next halving (26 December): each solid has as many
+  strips as its size asks for (`copies/cut.rs`), its shading worked out at each pixel for the round one it stands for,
+  and an end inside another solid isn't drawn (the engine's `copies/ends.rs`). At the two starts, by count: the crown's
+  661,000 are 362,000, the cones' 937,000 are 419,000 (a pointed twig as one triangle would spare 3 in 100 more, but
+  twice as many pixels then see past an edge). Held against the same view cut very finely, the picture is nearer to it
+  than before: the faint stripes along a near leaf are gone. A branch's pixel takes 154 steps in place of 108 (counted
+  in the cloud), a twig's and a leaf's no more. To time in the headset, both changes at once. If it's still too slow:
+  fewer leaves, 34 a branch in place of 55, 27 in a tuft in place of 34 and smaller trees in the tufts (a quarter to a
+  third; that changes the look).
 - Nothing in a tree moves or changes shape as the drone comes nearer, only new twigs come in: flown at made-up trees
   step by step, everything drawn before is still there, where it was.
 - The two old maps, Cantor Cubes and Sierpinski, are on it too (`copies/cells.rs`, `copies_cells.gdshaderinc`; the same

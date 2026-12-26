@@ -1038,7 +1038,7 @@ fn whichever_piece_holds_the_place_nothing_is_measured_otherwise() {
                     }
                     let to = along(p, ways[(k + 1) % 6], 30.0);
                     told.push(flown.crossing(p, to, 1e-6).map_or(-1.0, |(t, _)| t));
-                    told.push(flown.meets(p, ways[(k + 2) % 6], 1e-3, 1e4).map_or(-1.0, |t| t));
+                    told.push(flown.meets(p, ways[(k + 2) % 6], 1e-3, 1e4).unwrap_or(-1.0));
                 }
                 // (and what's drawn there)
                 let ask = Ask { place: flown.place().clone(), eye: ways[0], reach: 1e3, thin: 2e-2, least: 1e-3 };
@@ -1629,6 +1629,73 @@ fn middle(shown: &Shown, end: usize) -> V3 {
         let down = cosine * shown.axis[k] - shown.sine * shown.out[k];
         -out * normal - along * down
     })
+}
+
+/// Where a ball at an end of what's drawn is out of all the rest, a solid with that ball there is told to stand out: so
+/// a host that draws no end that's told to be in others leaves out nothing that an eye outside sees
+#[test]
+fn an_end_that_shows_is_told_to_stand_out() {
+    let [mut shows, mut hidden] = [0; 2];
+    for seed in seeds(197) {
+        let mut random = Random(seed);
+        for map in 0..60 {
+            // (one in ten a tree, whose branches all begin in others)
+            let grown = || Rules::from_settings(&tree(&NINE, false, map)).unwrap();
+            let rules = Arc::new(if map % 10 == 0 { grown() } else { jumble(&mut random, false) });
+            let whole = &rules.kinds[rules.home];
+            let p = along(whole.center, random.way(), 1.5 * whole.radius);
+            let map_of = flown(&rules, p, 1.0);
+            let ask = Ask { place: map_of.place().clone(), eye: [0.0; 3], reach: 1e3, thin: 0.01, least: 0.0 };
+            let solids = pick(&rules, &ask).solids;
+            let ends = |shown: &Shown| if shown.flat { 0..0 } else { 0..2 };
+            for shown in &solids {
+                for end in ends(shown) {
+                    hidden += (shown.bare[end] == 0.0) as i32;
+                    // (some way out that isn't the side's)
+                    let way = random.way();
+                    let up: f64 = (0..3).map(|k| way[k] * shown.axis[k]).sum();
+                    let at = along(middle(shown, end), way, shown.radii[end]);
+                    let past = if end == 0 { up <= shown.sine } else { up >= shown.sine };
+                    let slack = 1e-9 * (1.0 + length(at));
+                    // (what hides one no pixel wide may be too thin to be there)
+                    let seen = 2.0 * shown.radii[end] >= ask.thin * length(at);
+                    if !past || !seen || solids.iter().any(|other| other.moved(at).distance() < -slack) {
+                        continue;
+                    }
+                    shows += 1;
+                    let told = solids.iter().any(|other| {
+                        let same = |end| (length(less(at, middle(other, end))) - other.radii[end]).abs() <= slack;
+                        ends(other).any(|end| other.bare[end] > 0.0 && same(end))
+                    });
+                    assert!(told, "seed {seed}, map {map}: {at:?} shows, at an end of {shown:?}");
+                }
+            }
+        }
+    }
+    assert!(shows > 1000 && hidden > 100, "{shows} points that show, {hidden} ends in others");
+}
+
+#[test]
+fn a_twigs_foot_is_in_its_branch_and_its_tip_is_bare() {
+    // A bent branch of two, and a twig out of its first half, bent likewise
+    let rules = Rules::from_settings(&json!({ "home": "branch", "endless": false, "seed": 0, "kinds": {
+        "branch": { "solids": [
+            { "from": [0, 0, 0], "to": [0, 0, 1], "radii": [0.1, 0.08] },
+            { "from": [0, 0, 1], "to": [0.2, 0, 2], "radii": [0.08, 0.04] },
+        ], "copies": [{ "id": "twig", "kind": "twig", "position": [0, 0, 0.5], "turn": [0.5, 0.5, 0.5, 0.5], "scale": 0.5 }] },
+        "twig": { "solids": [{ "from": [0, 0, 0], "to": [0, 0, 1], "radii": [0.1, 0.02] }] },
+    } }));
+    let rules = Arc::new(rules.unwrap());
+    let place = flown(&rules, [3.0, 3.0, 3.0], 1.0).place().clone();
+    let solids = pick(&rules, &Ask { place, eye: [0.0; 3], reach: 100.0, thin: 1e-3, least: 0.0 }).solids;
+    let find = |radius: f64| solids.iter().find(|s| (s.radii[0] - radius).abs() < 1e-12).unwrap();
+    let [lower, upper, twig] = [0.1, 0.08, 0.05].map(find);
+    // (all of the ball where the branch begins and where it ends; a sliver where its halves meet, of the first; and a
+    // twig's wide foot, 0.05 in radius, is wholly in the branch about it)
+    assert_eq!(lower.bare[0], 2.0 * 0.1);
+    assert!(lower.bare[1] > 0.0 && lower.bare[1] < 0.3 * 0.08, "{:?}", lower.bare);
+    assert_eq!(upper.bare, [0.0, 2.0 * 0.04]);
+    assert_eq!(twig.bare, [0.0, 2.0 * 0.01]);
 }
 
 /// Flown at a surface step by step, each view picked anew: whatever was drawn still is, where it was and shaped as it
