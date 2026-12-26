@@ -221,19 +221,31 @@ pub fn down(world: &World, p: V3) -> V3 {
     v.map(|c| -c / size)
 }
 
-/// The nearest t > 0 where the ray c + t r (map coordinates) meets the sphere, or infinity. The quadratic scaled by
-/// kappa, which can be 0: kappa |r|^2 t^2 + 2 (kappa r.c + r.n_A) t + (kappa |c|^2 + 2 c.n_A) = 0, the nearer root
-/// as q / (-b + sqrt(b^2 - a q)), which doesn't cancel.
+/// The nearest t > 0 where the ray c + t r (map coordinates) meets the sphere, or infinity ([`ray_to_sphere`]).
 pub fn ray_hit(world: &World, c: V3, r: V3) -> f64 {
-    let (normal, k) = (world.normal, world.kappa());
+    ray_to_sphere(world.normal, world.kappa(), c, r)
+}
+
+/// The nearest t > 0 where the ray c + t r meets the sphere whose normal at the origin, a point of it, is `normal`, and
+/// 1 / R is k, or infinity: from over it the near side, from inside it the one way out. The quadratic scaled by k, which
+/// can be 0: k |r|^2 t^2 + 2 (k r.c + r.n) t + (k |c|^2 + 2 c.n) = 0. From over it the nearer root as
+/// q / (-b + sqrt(b^2 - a q)), and from inside, where q is under 0, the one over 0, each written so nothing cancels.
+pub fn ray_to_sphere(normal: V3, k: f64, c: V3, r: V3) -> f64 {
     let a = k * dot(r, r);
     let b = k * dot(r, c) + dot(r, normal);
     let q = k * dot(c, c) + 2.0 * dot(c, normal);
-    let disc = b * b - a * q;
-    if !(disc >= 0.0 && b < 0.0 && q > 0.0) {
-        return f64::INFINITY;
-    }
-    let t = q / (-b + disc.sqrt());
+    let root = (b * b - a * q).sqrt();
+    let t = if q > 0.0 {
+        if !(b < 0.0) {
+            return f64::INFINITY;
+        }
+        q / (root - b)
+    } else if b > 0.0 {
+        -q / (root + b)
+    } else {
+        // (away from the surface near it: through to the far side, never met on a sphere too big for its curve)
+        (root - b) / a
+    };
     if t > 0.0 { t } else { f64::INFINITY }
 }
 

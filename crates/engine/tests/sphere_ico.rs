@@ -470,6 +470,11 @@ fn surface_rays_and_nearest_points() {
         for ray in case["rays"].as_array().unwrap() {
             let (c, r) = (v3(&ray[0]), v3(&ray[1]));
             let got = ico::ray_hit(&world, c, r);
+            // (from inside the sphere the add-on met nothing: sphere_world.rs's rays_from_inside() has what's met there)
+            if ico::height(&world, c) < 0.0 {
+                assert_eq!(float(&ray[2]), f64::INFINITY);
+                continue;
+            }
             tally.close(
                 "ray_hit",
                 &format!("{at}, the ray from {c:?} along {r:?}"),
@@ -715,6 +720,10 @@ fn plans_and_buffers() {
                 continue;
             }
             let got = got.unwrap_or_else(|| panic!("{at}: no plan"));
+            // (from inside the sphere the add-on saw no floor: sphere_sierpinski_plan.rs's plans_from_inside() has those)
+            if float(&want["height"]) < 0.0 {
+                continue;
+            }
             plans += 1;
             // Whole numbers, flags and the levels drawn: exactly
             assert_eq!(got.finest, want["finest"].as_i64().unwrap(), "{at}: the finest level");
