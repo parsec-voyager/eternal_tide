@@ -44,8 +44,8 @@ use eternal_return_engine::tick::Pinched;
 use eternal_return_engine::turns::{Turn, Turns};
 use serde_json::Value;
 use std::cell::Cell;
-use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
+use std::collections::{BTreeMap, VecDeque};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
 /// A build still waiting is handed in again round its new middle only once that has moved this share of its reach,
@@ -306,6 +306,11 @@ const PLACES_KEPT: usize = 2048;
 
 const PLACES_UNASKED: u64 = 64;
 
+/// How many worlds the map's own surface was last built in keep their offsets (Surface::surface_built_in()): its two
+/// builders, the whole surface's and the near one's, are a few loops apart in a fast dive, and the drone standing still
+/// asks for one world's again and again
+const SURFACE_WORLDS: usize = 4;
+
 /// What works out a smooth map's chart's trees from the mesh (eternal_return_engine::supply) as points are asked of the
 /// chart, for one question at a time, the frame's the next whenever it has one
 #[derive(Debug)]
@@ -515,6 +520,8 @@ pub struct Surface {
     /// Each thread's places (the frames' giant levels are placed in their builds' todays on their own thread, and
     /// one cache between them was a new today at every turn, its places let go or moved and worked out again)
     places: Mutex<std::collections::HashMap<std::thread::ThreadId, WorldPlaces>>,
+    /// The worlds the map's own surface was last built in, the newest last (surface_built_in())
+    surface_worlds: Mutex<VecDeque<Weak<World>>>,
     /// The frame's thread (Godot's or Blender's main thread, which ticks the map: the one that made it, or took it from
     /// the thread that did, framed_here()), whose questions of a smooth chart give only what they asked for (asked())
     frame: std::thread::ThreadId,
@@ -654,6 +661,21 @@ impl Surface {
             kept.of.insert(Arc::as_ptr(other) as usize, (other.clone(), found, todays));
         }
         Ok(found)
+    }
+
+    /// The map's own surface was built in this world (World::face_about()), on whichever thread: the last
+    /// SURFACE_WORLDS such worlds keep the offsets their builds worked out, the ones before let go of theirs. A dive
+    /// makes a world a loop, and each is held as long as anything built in it is drawn, a far-off frames level for
+    /// hundreds of loops: a thousand loops down The Knot 600 worlds held half a million offsets, some 200 MB of the
+    /// process's 700, none asked for again a second after its build (26 December 2026).
+    pub fn surface_built_in(&self, world: &Arc<World>) {
+        let mut worlds = self.surface_worlds.lock().expect("the surface's worlds");
+        worlds.retain(|w| w.strong_count() > 0 && !std::ptr::eq(w.as_ptr(), Arc::as_ptr(world)));
+        worlds.push_back(Arc::downgrade(world));
+        let past = worlds.len().saturating_sub(SURFACE_WORLDS);
+        let old: Vec<_> = worlds.drain(..past).collect();
+        drop(worlds);
+        old.iter().filter_map(Weak::upgrade).for_each(|w| w.let_go_offsets());
     }
 
     /// The map as this thread's, the frame's, whichever read it
@@ -822,6 +844,7 @@ impl Surface {
         }
         Ok(Surface {
             places: Default::default(),
+            surface_worlds: Default::default(),
             frame: std::thread::current().id(),
             corners,
             from,

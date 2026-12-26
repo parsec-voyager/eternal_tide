@@ -18,10 +18,11 @@
 #   yoyo   tests/xr_yoyo.gd         three dives and climbs back to the top: long frames on the way back up (YOYO
 #                                   PASS/FAIL; the batteries flew only dives till 14 December 2026)
 #   hsyoyo tests/xr_yoyo.gd         the same with the headset's frames settings (Plainer Far Frames' 14 px, its
-#                                   ceiling and reach cap: --frames-lod --pieces-most --reach-most), and the frames'
-#                                   reach share least and budget changes most in its first 10 s: the Mac's battery
-#                                   flew only the screen's, and two headset bugs of 16 December showed only there (its
-#                                   first builds at 0.30 of the reach, a build's detail for the eye's height when asked)
+#                                   ceiling and reach cap, View Reach off: --frames-lod --pieces-most --reach-most
+#                                   --view-reach=off), and the frames' reach share least and budget changes most in
+#                                   its first 10 s: the Mac's battery flew only the screen's, and two headset bugs of
+#                                   16 December showed only there (its first builds at 0.30 of the reach, a build's
+#                                   detail for the eye's height when asked)
 #   pilot  tools/flights.sh replay  the pilot's own flights on the map (flights/quest and flights/mac, the two
 #                                   newest, the busiest 120 s of each) followed again: frames a second, and how long the floor
 #                                   and the frames were behind, beside the flight's own (tools/flight_report.py);
@@ -75,7 +76,7 @@ say "mac battery $(date '+%Y-%m-%d %H:%M'), maps: ${maps[*]}"
          "fast --test=res://tests/xr_loops.gd --autopilot=50 --dive=16 --span=20 --quit-after --only=floor" \
          "faster --test=res://tests/xr_loops.gd --autopilot=50 --dive=32 --span=20 --quit-after --only=floor" \
          "yoyo --test=res://tests/xr_yoyo.gd --flight-log" \
-         "hsyoyo --test=res://tests/xr_yoyo.gd --flight-log --frames-lod=14 --pieces-most=11.8 --reach-most=9.8")
+         "hsyoyo --test=res://tests/xr_yoyo.gd --flight-log --frames-lod=14 --pieces-most=11.8 --reach-most=9.8 --view-reach=off")
 # The progress bar's steps (tools/progress.sh): each map's tests, then its pilot's two newest flights again, twice each
 source $here/progress.sh
 steps=()

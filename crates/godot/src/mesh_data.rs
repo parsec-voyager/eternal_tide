@@ -179,7 +179,7 @@ impl MeshBuilder {
     ) {
         self.polygon(corners, normal, color);
         if let Some(all) = &mut self.sides {
-            all.extend(sides.iter().map(Sides::bytes));
+            all.extend(sides.iter().map(|corner| corner.bytes(normal)));
             all.resize(self.positions.len(), [0; edges::BYTES]);
         }
     }

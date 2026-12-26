@@ -108,7 +108,10 @@ fn edged(code: &str) -> String {
     // (an object may be stretched one way: each normal made a unit long by itself)
     let own = "normalize(MODELVIEW_NORMAL_MATRIX * NORMAL)";
     let turned = "normalize(MODELVIEW_NORMAL_MATRIX * $)";
-    let code = edges::edged(code, at, own, turned, "length(MODELVIEW_MATRIX[1].xyz)");
+    let each =
+        "vec3(length(MODELVIEW_MATRIX[0].xyz), length(MODELVIEW_MATRIX[1].xyz), length(MODELVIEW_MATRIX[2].xyz))";
+    let apart = format!("inversesqrt(dot($ / {each}, $ / {each}))");
+    let code = edges::edged(code, at, own, turned, "length(MODELVIEW_MATRIX[1].xyz)", &apart);
     code.replacen("er_lit, 0.0);", "er_lit, flat_faces ? 0.0 : er_edge_round(NORMAL));", 1)
 }
 

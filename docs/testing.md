@@ -958,6 +958,9 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-26 no test had three faces on one side of a mesh but the random dives: the third of them, which no face leads to,
   could be bare beside the drone's (found by those) -> `a_third_face_on_a_side_has_its_cells`
   (crates/engine/tests/cells.rs), from each of the three.
+- 12-26 the point below by a smooth sheet's own corner was looked at to 13 halvings alone: past 60 it was the corner,
+  five times too far (found by the random dives) -> `nothing_is_nearer_by_a_smooth_sheets_corner_deep_down`
+  (crates/surface/tests/nearest_fold.rs), 30 to 100 halvings down.
 - 12-25 no test's cells were more than a few times longer than wide: on ones over some 9 to 1 (a wall, a plank, a
   building's faces as they are) a level's posts and beams stopped short on two sides (found by a code review) ->
   `the_walk_goes_as_far_across_long_thin_cells` (crates/engine/tests/mesh.rs), from squares to 100 to 1.
@@ -971,6 +974,11 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   numbers taken beside the random dives) -> `a_floor_over_a_corner_of_many_faces_holds_as_much_at_any_depth`
   (crates/surface/tests/corner_powers.rs), which holds the floor's size from both sides and its build's time against
   one near the surface: the first try had 5 times the memory for its far levels, and floors of half a minute.
+- 12-26 the powers by which steps shrink toward a smooth map's corners were held against the surface's, and by one
+  quad's the surface's log was let through as a slow power: tiles there were taken for 6 times too small, and the
+  ground had as many times fewer bars (found by a random dive, seed 150151) ->
+  `tiles_by_every_corner_are_as_big_as_told` (crates/surface/tests/corner_powers.rs) holds the sizes themselves, a
+  millionth of a side off every corner.
 - 12-25 `xr_clip` held the drone's scaling for 3 to 5 s by the clock, and a flight goes on by 0.13 s a frame at most: on
   a slow machine of GitHub's, a frame a second while it scales, that was six frames and 2.9 times the scale where it
   asks for 3, twice in one evening -> it holds on till the scale has changed enough, 10 s longer at most. A test that
@@ -988,6 +996,10 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   straight side, a cylinder's end of 128 was cut to a hundred triangles and quads of all sizes, and a smooth one came
   out crumpled (found mending Blender's freeze on such cylinders) -> `round_faces_are_left_whole`
   (crates/surface/tests/polygons.rs), whose test of a level's frames by a corner of many faces has one of 128 now.
+- 12-26 no test held a level's 3D frames near a smooth mesh's corner to all there are within its reach: on a plain box's
+  1 level in 20 there lacked some, on the smooth monkeys 1 in 80, by up to half (found while the frames were put on a
+  mesh's other parts) -> `a_level_by_a_corner_has_every_point_within_reach` (crates/surface/tests/whole_levels.rs): no
+  point within reach lacks a neighbor, by every corner of four smooth shapes, so none is missing, whatever stopped it.
 - 12-25 no test's drone had come to lie exactly on a surface but at a flight's start: a free move longer than the drone's
   height, as the tests that look from inside make one, ended there in place of going through, and the world looped 35
   to 50 levels deeper in that frame. The third such move in a row had meshes too wide for a float, by the luck of a

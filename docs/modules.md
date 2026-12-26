@@ -149,8 +149,8 @@ Surface maps (`ErSurfaceMap`):
   map's; `godot/resolution.gd` sets it).
 - `first_draws.rs`: a surface map's shaders drawn once with its first picture, so no later frame waits for their
   pipelines.
-- `edges.rs`: Blender's cavity and outlines in the headset: each mesh's corners know how far their flat face's sides
-  are and how the faces past them look, and the material draws the lines from that.
+- `edges.rs`: Blender's cavity and outlines in the headset: each mesh's corners know how deep they are under the faces
+  past their flat face's sides and how those look, and the material draws the lines from that.
 - `low_pass.rs`: a floor drawn through a lower-resolution pass (auto resolution). `march_low.rs`: the solid fractals'
   own, both of a headset's eyes in one picture, and the coarser pass before it that its rays start from;
   `march_share.rs`: how big that picture is in a headset, by what it keeps up with.
