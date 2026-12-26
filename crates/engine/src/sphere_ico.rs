@@ -377,19 +377,10 @@ pub fn down(world: &IcoWorld, p: V3) -> V3 {
     v.map(|c| -c / size)
 }
 
-/// The nearest t > 0 where the ray c + t r (map coordinates) meets the sphere, or infinity. The quadratic scaled by
-/// kappa, which can be 0, the nearer root as q / (-b + sqrt(b^2 - a q)), which doesn't cancel.
+/// The nearest t > 0 where the ray c + t r (map coordinates) meets the sphere, or infinity
+/// ([`crate::sphere_world::ray_to_sphere`]).
 pub fn ray_hit(world: &IcoWorld, c: V3, r: V3) -> f64 {
-    let (normal, k) = (world.normal, world.kappa());
-    let a = k * dot(r, r);
-    let b = k * dot(r, c) + dot(r, normal);
-    let q = k * dot(c, c) + 2.0 * dot(c, normal);
-    let disc = b * b - a * q;
-    if !(disc >= 0.0 && b < 0.0 && q > 0.0) {
-        return f64::INFINITY;
-    }
-    let t = q / (-b + disc.sqrt());
-    if t > 0.0 { t } else { f64::INFINITY }
+    crate::sphere_world::ray_to_sphere(world.normal, world.kappa(), c, r)
 }
 
 /// What [`inverse_from_guess`] finds: the charts it settled on, and for each point its offset folded into the domain,
@@ -1042,10 +1033,7 @@ impl<M: Motif<IcoWorld>> IcoPlan<M> {
         let normal = world.normal();
         let above_sphere = height(world, camera);
         let radius = if world.n < 1000 { ldexp(world.rho, world.n) } else { f64::INFINITY };
-        // How far the view reaches over the sphere: to the horizon or the clip end
-        let above = py_max(above_sphere, 0.0);
-        let horizon = if radius.is_finite() { (above * (2.0 * radius + above)).sqrt() } else { f64::INFINITY };
-        let reach = py_max(above_sphere, py_min(horizon, clip_end));
+        let reach = plan::view_reach(above_sphere, radius, clip_end);
         // Sample the view around the point below the camera, out to its reach: offsets in units, and units per map unit
         let toward = down(world, camera);
         let below = [0, 1, 2].map(|i| camera[i] + above_sphere * toward[i]);
@@ -1054,7 +1042,7 @@ impl<M: Motif<IcoWorld>> IcoPlan<M> {
         e1 = e1.map(|x| x / length);
         let e2 = cross(normal, e1);
         let radii: Vec<f64> =
-            (0..20).map(|k| reach * ldexp(1.0, -2 * k)).filter(|r| *r > above_sphere * 1e-2).collect();
+            (0..20).map(|k| reach * ldexp(1.0, -2 * k)).filter(|r| *r > above_sphere.abs() * 1e-2).collect();
         let step = 2.0 * PI / 6.0;
         let ring: Vec<V3> = (0..6)
             .map(|i| {
