@@ -1,9 +1,11 @@
 //! Where a flown map's drone is on its surface (place.rs): the point below, the loops and the recenters a host's flight
-//! asks for.
+//! asks for; and what its worlds keep.
 
 mod common;
 
 use common::{Dice, V3, cells, cube, house, length, less, made, octahedron, prism, regular};
+use dashu::integer::IBig;
+use eternal_return_engine::below::World;
 use eternal_return_surface::flown::Flown;
 use std::sync::Arc;
 
@@ -136,4 +138,40 @@ fn clear_of_the_design() {
     let map = made(cells(&cube(), "bilinear", "0 0 0 0 0", 2));
     assert!(map.clear(0, [0.5, 0.5]) && !map.clear(0, [0.5, 0.05]) && !map.clear(0, [0.05, 0.5]));
     assert!(map.clear(1, [0.3, 0.3]) && !map.clear(1, [0.3, 0.05]));
+}
+
+/// The map's own surface built in a world after the other, as a dive does: only the newest few keep the offsets worked
+/// out for it, one asked again and again among them, and one let go is built again to the same bits. All kept theirs
+/// for as long as anything built in them was drawn: a third of the game's memory a thousand loops down a smooth map
+/// (26 December 2026).
+#[test]
+fn only_the_last_worlds_built_in_keep_their_offsets() {
+    for (chart, mesh) in [("catmull_clark", cube as fn() -> common::Mesh), ("bilinear", house)] {
+        let map = made(cells(&mesh(), chart, "0 0 0 0 0", 2));
+        let build = |world: &Arc<World>| {
+            let (cells, normals, _) = map
+                .asked(|| world.face_about_from(&map.chart(), 0, map.mesh.sides(0), [0.0; 3], 40.0, 2, None))
+                .unwrap();
+            map.surface_built_in(world);
+            (cells, normals)
+        };
+        // (past 34 bits a smooth map's surface is of exact points)
+        let worlds: Vec<Arc<World>> = (40..60)
+            .map(|levels| {
+                let n = IBig::ONE << levels;
+                Arc::new(World::new(n.clone(), 1.0, 0, &n >> 2, &n >> 2))
+            })
+            .collect();
+        let first = build(&worlds[0]);
+        assert!(!first.0.is_empty() && worlds[0].offsets_kept() > 0, "{chart}: nothing kept for the next build");
+        for world in &worlds[1..] {
+            build(world);
+            build(&worlds[1]);
+        }
+        let keeping = |at: usize| worlds[at].offsets_kept() > 0;
+        assert!(keeping(1), "{chart}: the one asked again and again");
+        assert!(keeping(19) && keeping(18), "{chart}: the newest");
+        assert_eq!((2..16).filter(|&at| keeping(at)).count(), 0, "{chart}: old ones");
+        assert!(!keeping(0) && build(&worlds[0]) == first, "{chart}: let go, then built again");
+    }
 }

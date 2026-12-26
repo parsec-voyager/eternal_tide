@@ -536,6 +536,7 @@ impl SurfaceBuilder {
                     println!("the surface's build panicked: {}", panic_message(&*panic));
                     (None, Vec::new())
                 });
+                job.map.surface_built_in(&job.world);
                 let SurfaceJob { world, text, levels, base, reach, .. } = job;
                 let rays = Arc::new(rays::Rays::new(&cells));
                 let (ran, asked) = (began.elapsed().as_secs_f64(), map::asked_tally());
