@@ -42,7 +42,8 @@ it, as long as loops stay seamless. The maps are flown live, so frame rate alway
   outlined bars (the outline in the floor's color), 3D parts as the torus's open frames.
 - **A map is shown once its first picture is whole** (21 December 2026): a short wait at load, over black, rather
   than the sky showing where the map's own surface will be till it's built. On the Mac a smooth map waits about half
-  a second, the others a fifth; at most 3 s (main.gd's `load_hold`).
+  a second, the others a fifth; at most 3 s (main.gd's `load_hold`), and in the headset up to a second more, till
+  its frames come in time (`draw_unseen()`).
 
 ## Inside a surface
 

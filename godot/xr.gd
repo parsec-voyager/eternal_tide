@@ -552,10 +552,11 @@ const REFRESH := 72.0
 
 
 ## The headset asked for REFRESH as its session begins, the view still black (Godot asks for no rate of its own): the
-## asking seems to cost a long frame, also at the rate the display has already. The app asked a second into every flight
-## till 26 December 2026, and in 23 of the 51 headset flights in which the graphics chip had time to spare that second's
-## longest frame came right then, 25 to 97 ms of mostly waiting for the headset (one of 47 ms in a fast dive over the
-## smooth Penrose monkey).
+## display is at the system's own 90 right then and at 72 by the time a map is seen. The app asked a second into every
+## flight till 26 December 2026, and in 23 of the 51 headset flights in which the graphics chip had time to spare that
+## second's longest frame came right then, 25 to 97 ms of mostly waiting for the headset (one of 47 ms in a fast dive
+## over the smooth Penrose monkey). Whether the asking was it isn't sure: none came there in the Penrose plane's two
+## flights since (in 22 of its 29 before), but asked again at rest, 24 times, it cost nothing.
 func ask_refresh(openxr: Object) -> void:
 	var now: float = openxr.display_refresh_rate
 	# (0: a headset that doesn't tell its rate takes none either)
