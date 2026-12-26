@@ -128,6 +128,11 @@ def motif_of(obj):
     return name if name in MOTIFS else DEFAULTS["motif"]
 
 
+# Whether the core's rays and plans from inside a sphere have its floor (after 0.35.0); by an older one a view from
+# inside is planned from as far over it, and a click there is on it (Floor.plan_for(), select_if_looking_at_it())
+FROM_INSIDE = math.isfinite(tiling._native.SphereWorld("0 1 0 0", 1.0).ray_hit((-0.5, 0.0, 0.0), (1.0, 0.0, 0.0)))
+
+
 def normal_of(world):
     """The anchor's way up, a unit vector (cube axes)"""
     return np.array(world.normal())
@@ -628,7 +633,10 @@ vec4 foldInfo(mat3 F)
 
 SHADER_MAIN = """
 // The sphere where the ray through clip coordinates at meets it (map coordinates, from the camera, uCamera): the ray's
-// direction and the distance along it, or false if it misses (the nearer root as in ray_hit())
+// direction and the distance along it, or false if it misses (the engine's sphere_world::ray_to_sphere(): from over the
+// sphere its near side, from inside it the one way out, neither losing digits however big the sphere is). Under 3D tiles
+// (uMotif.z) it's only the ground under the drone's own, and from inside it there's none: a hillside falling away under
+// a fast drone leaves it under that ground for a moment, in the open air.
 bool rayHit(vec2 at, out vec3 dir, out float t)
 {
     dir = mat3(uRayMatrix) * vec3(at, 1.0);
@@ -640,10 +648,22 @@ bool rayHit(vec2 at, out vec3 dir, out float t)
     float q = k * dot(c, c) + 2.0 * dot(c, nA);
     float disc = b * b - a * q;
     t = 0.0;
-    if (disc < 0.0 || b >= 0.0 || q <= 0.0) {
+    if (q > 0.0) {
+        if (disc < 0.0 || b >= 0.0) {
+            return false;
+        }
+        t = q / (sqrt(disc) - b);
+    }
+    else if (uMotif.z > 0.5) {
         return false;
     }
-    t = q / (-b + sqrt(disc));
+    else if (b > 0.0) {
+        t = -q / (sqrt(disc) + b);
+    }
+    else if (a > 0.0) {
+        // (away from the surface near it: through to the far side)
+        t = (sqrt(disc) - b) / a;
+    }
     return t > 0.0;
 }
 
@@ -1288,7 +1308,8 @@ def center_vector(obj, camera_world):
 
 def crossing(obj, start_world, end_world):
     """If a move from start to end (world space) crosses the sphere's surface, the heights of its ends above it (world
-    units, signed), else None (see Surroundings.crossing()). With 3D tiles, their ground under the start,
+    units, signed), else None (see Surroundings.crossing()): into it, or out of it from inside, as a mesh's faces are
+    crossed from either side (flight.mesh_crossing()). With 3D tiles, their ground under the start,
     where they're drawn, taken as level across the move, and at the bottom of their dives a clip_start of the drone
     camera over it: their dives stop (loop_factor()), and there, flying on into the ground brought the drone within
     its clip_start of it, which hid it."""
@@ -1327,7 +1348,8 @@ def crossing(obj, start_world, end_world):
         if loop_factor(obj, 2.0) == 1.0:
             standoff = drone_clip_start()
     h0, h1 = h0 * scale - standoff, h1 * scale - standoff
-    return (h0, h1) if h0 > 0.0 >= h1 else None
+    outward = h0 < 0.0 <= h1 and not setting(obj, "tiles")
+    return (h0, h1) if h0 > 0.0 >= h1 or outward else None
 
 
 def floor_of(obj, p=None):
@@ -1536,7 +1558,11 @@ def select_if_looking_at_it(scene, camera, rig_names=("Drone", "Drone_Camera", "
         """How far ahead the sphere is, in the camera's lengths whatever the map's scale (inf: not ahead)"""
         world = world_of(obj)
         c = lifted(world, map_point(obj, camera.matrix_world.translation), lift_of(obj))
-        return world.ray_hit(c, map_vector(obj, np.array(camera.matrix_world.to_3x3())[:, 2] * -1.0))
+        ahead = map_vector(obj, np.array(camera.matrix_world.to_3x3())[:, 2] * -1.0)
+        height = world.height(c)
+        if height < 0.0 and not FROM_INSIDE:
+            return -height / float(np.linalg.norm(ahead))
+        return world.ray_hit(c, ahead)
 
     ahead = {obj: distance(obj) for obj in shown_spheres(scene)}
     nearest = min(ahead, key=ahead.get, default=None)
@@ -1597,7 +1623,10 @@ class Floor:
         chart's numbers for the shader) and its level buffer, kept while the camera stays within PLAN_MOVE of its height
         of where it was made (the shader gets the camera's place every frame; the plan only says which levels to draw
         and how to scale them)"""
-        h = max(abs(world.height(camera)), 1e-300)
+        height = world.height(camera)
+        if height < 0.0 and not FROM_INSIDE:
+            camera = np.asarray(camera) + 2.0 * height * np.array(world.down(camera))
+        h = max(abs(height), 1e-300)
         step = h * PLAN_MOVE
         key = (world.text(), motif, round(math.log2(h) / PLAN_MOVE),
                tuple(np.round(np.asarray(camera) / step).astype(np.int64)),

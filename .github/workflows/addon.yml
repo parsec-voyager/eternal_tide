@@ -7,7 +7,8 @@
 # tools/selection_check.py (Select Nearest, auto scale's Max Distance) on a scene it builds from Blender's startup
 # scene and the add-on's Add Drone, tools/checks/new_map_floor.py (Tile Selected Object's floor in place),
 # tools/checks/map_life.py (a map renamed, appended, deleted, removed), tools/checks/which_map.py (a sphere map, a
-# copies map or a Mandelbrot floor made again, renamed, copied), tools/checks/drone_again.py (a map after a second Add Drone),
+# copies map or a Mandelbrot floor made again, renamed, copied), tools/checks/under_floor.py (a sphere's floor and the
+# Mandelbrot floor from under them), tools/checks/drone_again.py (a map after a second Add Drone),
 # tools/checks/recorded_flight.py (recordings and undo),
 # tools/checks/flight_life.py (every way a flight ends, or can't start), tools/checks/moved_over.py (the selected
 # object moved over the drone), tools/checks/curve_surface.py (curves and texts measured as the meshes they make) and
@@ -142,6 +143,12 @@ jobs:
         run: |
           export BLENDER_USER_RESOURCES="$RUNNER_TEMP/profile"
           "$BLENDER" -b --python-exit-code 1 --python tools/checks/which_map.py
+
+      # Drawn in software, with no window
+      - name: A sphere's floor and the Mandelbrot floor from under them
+        run: |
+          export BLENDER_USER_RESOURCES="$RUNNER_TEMP/profile"
+          "$BLENDER" -b --gpu-backend vulkan --python-exit-code 1 --python tools/checks/under_floor.py
 
       - name: A map after Add Drone again
         run: |
