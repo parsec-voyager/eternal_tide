@@ -85,9 +85,10 @@ where a move or a ray meets it).
   of piece and their copies, read and checked), `copies/disk.rs` (a flat round piece as an eye sees it: the ground, a
   leaf), `copies/address.rs` (which piece, by the steps up and down from home), `copies/place.rs` (the place in a
   piece), `copies/near.rs` (the pieces near an eye), `copies/search.rs` (the nearest of them, the first a line meets),
-  `copies/shown.rs` (which solids are drawn from an eye, and the numbers each is drawn from), `copies/cells.rs` (kinds
-  that are nothing but smaller copies on a lattice: the Cantor cubes, the Sierpinski tetrahedron), `copies/digits.rs`
-  (those two's old map files read as copies).
+  `copies/shown.rs` (which solids are drawn from an eye, and the numbers each is drawn from), `copies/ends.rs` (how far a
+  solid's ends stand out of the others, so that those inside aren't drawn), `copies/cells.rs` (kinds that are nothing but
+  smaller copies on a lattice: the Cantor cubes, the Sierpinski tetrahedron), `copies/digits.rs` (those two's old map
+  files read as copies).
 
 Others: `rooms.rs` (endless rooms, flat or in curved space: which room the drone is in and where in it, the rooms round
 it, the nearest beam; `rooms/beams.rs`: the beams' surface, measured and as triangles, and the first one a ray meets;
@@ -160,10 +161,10 @@ Other map kinds: `sphere.rs` (`ErSphere`; `sphere/globe.rs`, `sphere/passes.rs`)
 tiles), `mandelbrot.rs` (`ErMandelbrot`), `march.rs` (`ErMarch`, the solid fractals), `rooms.rs` (`ErRooms`: endless
 rooms; `rooms/look.rs`, its drawing, to move onto the tree engine's; `rooms/told.rs`: the walls crossed as a flight's
 log has them), `copies.rs` (`ErCopies`, maps made of copies of themselves; `copies/batch.rs`: what's drawn, picked on a
-thread of its own; `copies/view.rs`: what of that is outside the view and isn't drawn; `copies/mesh.rs`: a solid's
-levels of detail; `copies/cells.rs`: the pieces a ray is followed into), `solid.rs` (what the solid fractals and those
-have alike: selection, the height, a follower), `earth.rs` (`ErEarth`), `scene.rs` (`ErScene`: a Blender scene of
-objects).
+thread of its own; `copies/view.rs`: what of that is outside the view and isn't drawn; `copies/cut.rs`: a solid's levels
+of detail, and which it takes; `copies/mesh.rs`: their meshes; `copies/cells.rs`: the pieces a ray is followed into),
+`solid.rs` (what the solid fractals and those have alike: selection, the height, a follower), `earth.rs` (`ErEarth`),
+`scene.rs` (`ErScene`: a Blender scene of objects).
 
 The rest: `drone.rs` (the drone's Godot side; the flight functions every map class has), `syphon.rs` (Syphon out on
 the Mac), `window.rs` (test windows kept behind), `process.rs` (the process's memory for the flight log),

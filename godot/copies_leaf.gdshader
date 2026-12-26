@@ -4,6 +4,8 @@ render_mode unshaded, cull_back, skip_vertex_transform, shadows_disabled;
 // (copies_small.gdshaderinc): the outline alone, with the same corners as copies_disk.gdshader's
 #include "res://copies_small.gdshaderinc"
 
+varying vec3 facing;
+
 void vertex() {
 	vec3 axis = MODEL_MATRIX[1].xyz;
 	// (how far out its faces go, and half how thick it is, which its round edge goes on by)

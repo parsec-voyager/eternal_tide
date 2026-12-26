@@ -11,6 +11,7 @@
 
 use super::cells::{CUT, Cell, MOST_CELLS, MOST_CUT};
 use super::disk::Disk;
+use super::ends::Bare;
 use super::near::{Limb, Near, Twig};
 use super::place::Place;
 use super::rules::{Kind, Rules, Solid, across, wide};
@@ -61,6 +62,9 @@ pub struct Shown {
     /// How far along the side the eye is, from its start and to its end
     pub along: [f64; 2],
     pub radii: [f64; 2],
+    /// How far the ball at each end stands out of the other solids of its piece and the one that holds that (0: it's
+    /// in them, and nobody outside sees it; ends.rs)
+    pub bare: [f64; 2],
     /// 0xRRGGBB, sRGB
     pub color: u32,
     /// Which piece it's of: a number of the piece's own, of 24 bits, whatever eye it's picked for
@@ -108,6 +112,7 @@ impl Shown {
             sine: 0.0,
             along: [-disk.past, disk.ring],
             radii,
+            bare: [0.0; 2],
             color,
             mark,
         }
@@ -122,7 +127,7 @@ impl Shown {
 
 impl Solid {
     /// As a point x of its piece has it, in the piece's units and axes
-    fn shown(&self, x: V3, color: u32, mark: u32) -> Shown {
+    fn shown(&self, x: V3, bare: Bare, color: u32, mark: u32) -> Shown {
         if self.flat {
             return Shown::of_disk(&Disk::new(self, x), self.radii, self.color.unwrap_or(color), mark);
         }
@@ -146,6 +151,7 @@ impl Solid {
             sine,
             along: [along, self.length * cosine - along],
             radii: self.radii,
+            bare,
             color: self.color.unwrap_or(color),
             mark,
         }
@@ -168,6 +174,7 @@ impl Limb {
                 sine: side.lean.0,
                 along: side.along,
                 radii,
+                bare: self.bare,
                 color: self.color,
                 mark: self.mark,
             },
@@ -183,6 +190,7 @@ impl Limb {
                     sine: 0.0,
                     along: [0.0; 2],
                     radii,
+                    bare: self.bare,
                     color: self.color,
                     mark: self.mark,
                 }
@@ -256,7 +264,7 @@ impl Near {
             }
         }
         while let Some(twig) = left.pop() {
-            let Twig { name, turn, size, x, color } = twig;
+            let Twig { name, turn, size, x, color, above } = twig;
             let (held_by, kind) = (name.kind, &rules.kinds[name.kind]);
             if let Some(whole) = &kind.whole
                 && let Some(cell) = Cell::of(&twig, whole, slack, least, ask.thin, cut)
@@ -264,8 +272,8 @@ impl Near {
                 picked.cells.push(cell);
                 continue;
             }
-            for solid in &kind.solids {
-                let own = solid.shown(x, color, name.mark());
+            for (solid, &bare) in kind.solids.iter().zip(rules.bare(name.kind, above)) {
+                let own = solid.shown(x, bare, color, name.mark());
                 let shown = Shown {
                     out: turned(turn, own.out),
                     axis: turned(turn, own.axis),
@@ -273,6 +281,7 @@ impl Near {
                     curve: own.curve / size,
                     along: own.along.map(|x| x * size),
                     radii: own.radii.map(|x| x * size),
+                    bare: own.bare.map(|x| x * size),
                     ..own
                 };
                 if shown.drawn(ask, slack) {
@@ -292,6 +301,7 @@ impl Near {
                         size: size * spot.scale,
                         x: spot.inward_floats(x),
                         color: rules.color(name.kind, Some((held_by, which, color))),
+                        above: Some((held_by, which)),
                     });
                 }
             }

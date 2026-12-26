@@ -25,6 +25,7 @@
 
 mod batch;
 mod cells;
+mod cut;
 mod mesh;
 mod view;
 
@@ -37,6 +38,7 @@ use crate::march_low::shader;
 use crate::solid::{FINEST, flight, nearest, pixel};
 use crate::xr_region::drawn_part;
 use batch::{Batch, Order, Picker};
+use cut::{CUTS, LEVELS};
 use eternal_return_engine::chart::V3;
 use eternal_return_engine::copies::digits::copies_map;
 use eternal_return_engine::copies::{Ask, Flown, Place, Rules};
@@ -44,7 +46,7 @@ use eternal_return_engine::place::Wide;
 use eternal_return_engine::surface::Surface;
 use godot::classes::{INode3D, Node3D, RenderingServer, ShaderMaterial};
 use godot::prelude::*;
-use mesh::{LEVELS, Level, SHADERS, look_of, triangles};
+use mesh::{Level, SHADERS, look_of};
 use serde_json::Value;
 use std::cell::OnceCell;
 use std::sync::Arc;
@@ -377,7 +379,7 @@ impl ErCopies {
 
     /// How many triangles were drawn last
     fn triangles(&self) -> usize {
-        let solids = self.levels.iter().enumerate().map(|(level, held)| triangles(level) * held.drawn);
+        let solids = self.levels.iter().zip(&CUTS).map(|(held, cut)| cut.triangles() * held.drawn);
         solids.chain(self.cells.iter().map(|(held, each)| each * held.drawn)).sum()
     }
 

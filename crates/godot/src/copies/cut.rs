@@ -1,0 +1,309 @@
+//! How a copies map's solids are cut into triangles: the levels of detail there are ([`CUTS`]), and which of them a
+//! solid takes as it's seen ([`cone_level()`], [`disk_level()`]). It's their number a headset has no time for: 4 to 6
+//! thousandths of a second a frame for a million of them, however little each one's corners take to work out (The
+//! Forest, 25 December 2026). So a solid has those its size asks for, only where something of it shows.
+//!
+//! A flat piece of a solid is off the round it stands for by half a pixel or less, and by a pixel where only what goes
+//! through it shows that ([`CONE`], [`BALL`]): how it faces is worked out at each pixel for the round itself
+//! (copies_twig.gdshader), so neither its pieces nor a change of level are seen.
+
+use eternal_return_engine::chart::V3;
+use eternal_return_engine::copies::Shown;
+use std::array::from_fn;
+use std::f64::consts::PI;
+use std::sync::LazyLock;
+
+/// A round cut in steps of some angle is off by its radius times that angle squared over 12 at the most, its corners
+/// moved out so that it's as big as the round
+const OFF: f64 = 12.0;
+/// The most pixels it's off, as above
+const CONE: f64 = 0.5 * OFF;
+const BALL: f64 = 1.0 * OFF;
+/// A cone's side is less off if it's wider than so many pixels, half of it, by up to a quarter of that: where the two
+/// halves of a bent branch meet, their sides cross so flatly that the line between them would show their pieces
+const FINER: f64 = 30.0;
+/// What sticks out of the side by less than so many pixels isn't drawn, nor what's less than twice that wide where it
+/// comes out of the solids about it
+const LEAST: f64 = 0.5;
+/// A twig up to so many pixels wide, half of it, is from outline to outline in one piece; and if its second end is up
+/// to so many, it comes to a point there
+const THIN: f64 = 1.5;
+const POINT: f64 = 0.15;
+/// Past so many pixels, half of its width, or going on past the eye by more than so many times how far off it is, a
+/// cone is told by copies.gdshaderinc's numbers: a GPU's float32 and its own sines would show in the others
+const LARGE: f64 = 600.0;
+const LONG: f64 = 1000.0;
+
+/// A level of detail
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Cut {
+    /// A twig a few pixels wide, in two triangles, or in one if it comes to a point (copies_line.gdshader)
+    Line { point: bool },
+    /// What shows of a cone: its side in so many strips, and of the balls at its ends so many rows of as many, the two
+    /// ends' together (copies_twig.gdshader)
+    Small { ways: usize, rows: usize },
+    /// A big cone's (copies.gdshader): its side in so many strips, each in so many rows (they add nothing to the shape:
+    /// they keep a wall's corners by the eye near it, for float32's sake), and what's seen of the ball at either end,
+    /// if that's drawn, in so many wedges, each in so many rings
+    Large { strips: usize, rows: usize, ends: [bool; 2], wedges: usize, rings: usize },
+    /// The same for a cone of up to so many pixels that the eye may be inside of, all the way round
+    /// (copies_inside.gdshader). It's seen from as near as its radius, however big it is: the last is cut for a view some
+    /// 2,800 pixels across
+    Inside { pixels: f64, strips: usize, rows: usize, wedges: usize, rings: usize },
+    /// A disk of up to so many pixels thinner than one: its outline alone, of so many corners
+    Leaf { pixels: f64, sides: usize },
+    /// A disk of up to so many pixels: into how many ways round from under the eye its face is cut, each in how many
+    /// rows, and its round edge, each in how many bands ([`EDGE`]: a thick one takes a level with more)
+    Disk { pixels: f64, ways: usize, rows: usize, bands: usize },
+    /// The same for one the eye may be inside of: with its other face
+    InsideDisk { ways: usize, rows: usize, bands: usize },
+}
+
+use Cut::*;
+const FOREVER: f64 = f64::INFINITY;
+/// The levels, each kind's from the fewest triangles to the most. (What shows of a cone: with these ways and rows The
+/// Forest's views have fewest triangles, for so many levels.)
+pub(super) const CUTS: [Cut; LEVELS] = [
+    Line { point: true },
+    Line { point: false },
+    Leaf { pixels: 1.5, sides: 5 },
+    Leaf { pixels: 2.2, sides: 6 },
+    Leaf { pixels: 4.0, sides: 8 },
+    Leaf { pixels: 9.0, sides: 12 },
+    Leaf { pixels: 16.0, sides: 16 },
+    Leaf { pixels: 35.0, sides: 24 },
+    Leaf { pixels: 60.0, sides: 32 },
+    Small { ways: 2, rows: 0 },
+    Small { ways: 3, rows: 0 },
+    Small { ways: 2, rows: 1 },
+    Small { ways: 2, rows: 2 },
+    Small { ways: 3, rows: 1 },
+    Small { ways: 3, rows: 2 },
+    Small { ways: 4, rows: 1 },
+    Small { ways: 5, rows: 1 },
+    Small { ways: 4, rows: 2 },
+    Small { ways: 4, rows: 3 },
+    Small { ways: 6, rows: 2 },
+    Small { ways: 5, rows: 3 },
+    Small { ways: 8, rows: 2 },
+    Small { ways: 6, rows: 4 },
+    Small { ways: 8, rows: 4 },
+    Small { ways: 12, rows: 4 },
+    Small { ways: 30, rows: 1 },
+    Small { ways: 14, rows: 5 },
+    Small { ways: 20, rows: 6 },
+    Small { ways: 16, rows: 10 },
+    Small { ways: 24, rows: 10 },
+    Small { ways: 30, rows: 8 },
+    Small { ways: 40, rows: 10 },
+    Small { ways: 40, rows: 24 },
+    Large { strips: 40, rows: 8, ends: [false, false], wedges: 96, rings: 16 },
+    Large { strips: 40, rows: 8, ends: [true, false], wedges: 96, rings: 16 },
+    Large { strips: 40, rows: 8, ends: [false, true], wedges: 96, rings: 16 },
+    Large { strips: 40, rows: 8, ends: [true, true], wedges: 96, rings: 16 },
+    Inside { pixels: 40.0, strips: 16, rows: 1, wedges: 20, rings: 8 },
+    Inside { pixels: 250.0, strips: 40, rows: 1, wedges: 48, rings: 16 },
+    Inside { pixels: FOREVER, strips: 160, rows: 8, wedges: 112, rings: 52 },
+    Disk { pixels: 10.0, ways: 12, rows: 1, bands: 2 },
+    Disk { pixels: 30.0, ways: 20, rows: 1, bands: 2 },
+    Disk { pixels: 100.0, ways: 32, rows: 1, bands: 4 },
+    Disk { pixels: 230.0, ways: 48, rows: 1, bands: 6 },
+    Disk { pixels: 400.0, ways: 64, rows: 1, bands: 8 },
+    Disk { pixels: 2000.0, ways: 96, rows: 2, bands: 16 },
+    Disk { pixels: FOREVER, ways: 96, rows: 8, bands: 20 },
+    InsideDisk { ways: 128, rows: 8, bands: 48 },
+];
+pub(super) const LEVELS: usize = 48;
+/// How thick (pixels) the round edge of a disk may be for each of its bands squared: half a pixel off where half of the
+/// way round it is seen
+const EDGE: f64 = 0.8;
+
+impl Cut {
+    pub fn triangles(&self) -> usize {
+        match *self {
+            Line { point } => 2 - point as usize,
+            Small { ways, rows } => 2 * ways + 2 * (ways - 1) * rows,
+            Large { strips, rows, ends, wedges, rings } => {
+                2 * strips * rows + ends.iter().filter(|&&end| end).count() * wedges * (2 * rings - 1)
+            }
+            Inside { strips, rows, wedges, rings, .. } => 2 * strips * rows + 2 * wedges * (2 * rings - 1),
+            Leaf { sides, .. } => sides - 2,
+            Disk { ways, rows, bands, .. } => 2 * ways * (rows + bands),
+            InsideDisk { ways, rows, bands } => 2 * ways * (2 * rows + bands),
+        }
+    }
+}
+
+/// How a solid's seen: how far off it is as it's picked (map units), how many pixels a map unit is there, how far round
+/// it the eye may go while the pick is drawn (rad), whether that may be inside of it, and whether it may be inside of any
+/// (what's in another solid is seen from there)
+pub(super) struct Seen {
+    pub far: f64,
+    pub pixels: f64,
+    pub turn: f64,
+    pub inside: bool,
+    pub inside_any: bool,
+}
+
+/// The first level that fits (one does: the last of a kind takes all there is)
+fn first(fits: impl Fn(&Cut) -> bool) -> usize {
+    CUTS.iter().position(fits).unwrap_or(0)
+}
+
+/// The level of detail for a disk
+pub(super) fn disk_level(shown: &Shown, seen: &Seen) -> usize {
+    let [radius, half] = shown.radii.map(|radius| radius * seen.pixels);
+    let thick = 2.0 * half;
+    first(|cut| match *cut {
+        InsideDisk { .. } => seen.inside,
+        Leaf { pixels, .. } => !seen.inside && thick <= 1.0 && radius <= pixels,
+        Disk { pixels, bands, .. } => {
+            !seen.inside && radius <= pixels && (thick <= EDGE * (bands * bands) as f64 || pixels == FOREVER)
+        }
+        _ => false,
+    })
+}
+
+fn dot(a: V3, b: V3) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+/// What an eye sees of the ball at a cone's end: how far round it, from where the side ends to its outline straight on
+/// from there, and how far round that outline, all in all (rad)
+fn end_seen(shown: &Shown, cosine: f64, (middle, radius): (V3, f64), first: bool) -> [f64; 2] {
+    // (in the plane of the axis and the eye: along the axis, and out from it toward the eye)
+    let sign = if first { -1.0 } else { 1.0 };
+    let long = dot(middle, middle).sqrt();
+    let (up, out) = (-dot(middle, shown.axis) / long, -dot(middle, shown.out) / long);
+    // straight out past the end, square to the way to the eye
+    let (beyond_up, beyond_out) = if -out * sign < 0.0 { (out, -up) } else { (-out, up) };
+    let low = (radius / long).min(1.0);
+    let high = (1.0 - low * low).sqrt();
+    let (end_up, end_out) = (low * up + high * beyond_up, low * out + high * beyond_out);
+    let shows = (cosine * end_out + shown.sine * end_up).clamp(-1.0, 1.0).acos();
+    // (where the outline comes to the side's end)
+    let ends = sign * shown.sine;
+    let round = ((ends - low * up * sign) / (high * beyond_up * sign).max(1e-30)).clamp(-1.0, 1.0).acos();
+    [shows, 2.0 * round]
+}
+
+/// By the rows and the ways a small cone needs, up to as many as the finest has, the level with the fewest triangles that
+/// has as many (a hundred thousand of a tree's solids are looked up here for a batch)
+static SMALL: LazyLock<[[Option<usize>; WAYS + 1]; ROWS + 1]> = LazyLock::new(|| {
+    let level = |least: [usize; 2]| {
+        CUTS.iter().position(|cut| matches!(*cut, Small { ways, rows } if ways >= least[0] && rows >= least[1]))
+    };
+    from_fn(|rows| from_fn(|ways| level([ways, rows])))
+});
+const WAYS: usize = 40;
+const ROWS: usize = 24;
+
+/// The level of detail for a cone what's between these two balls and them, and how many of its rows are its first end's
+pub(super) fn cone_level(shown: &Shown, balls: &[(V3, f64); 2], seen: &Seen) -> (usize, usize) {
+    let radii = shown.radii.map(|radius| radius * seen.pixels);
+    let most = radii[0].max(radii[1]);
+    if seen.inside {
+        return (first(|cut| matches!(cut, Inside { pixels, .. } if most <= *pixels)), 0);
+    }
+    let long = shown.along.iter().any(|along| along.abs() > LONG * seen.far);
+    let cosine = (1.0 - shown.sine * shown.sine).max(0.0).sqrt();
+    let ball = shown.along[0] + shown.along[1] <= 0.0;
+    // How far the eye is out of the side as if that went on for ever, and how wide that is where it's nearest (under 0:
+    // the eye's past the point it narrows to), both of how far the eye is from the axis
+    let away = shown.away * shown.curve;
+    let wide = 1.0 - away * cosine;
+    if most <= THIN && !long && !ball && away > 0.0 && wide >= 0.0 {
+        let point = radii[1] <= POINT && radii[1] < radii[0];
+        return (first(|cut| *cut == Line { point }), 0);
+    }
+    // How far round the side is seen: all round from right past its point, and none of it from behind its wider end
+    let side = match (away > 0.0, wide > 0.0) {
+        (true, _) => 2.0 * (1.0 - away / cosine).max(-1.0).acos(),
+        (false, true) => 0.0,
+        (false, false) => 2.0 * PI,
+    };
+    let mut ways = side * (most / CONE * (most / FINER).clamp(1.0, 4.0)).sqrt();
+    let mut rows = [0; 2];
+    for end in 0..2 {
+        let radius = radii[end];
+        let bare = if seen.inside_any || ball { FOREVER } else { shown.bare[end] * seen.pixels };
+        if radius * bare < 0.5 * LEAST * LEAST {
+            continue;
+        }
+        let [shows, round] = if ball { [0.5 * PI, PI] } else { end_seen(shown, cosine, balls[end], end == 0) };
+        let shows = (shows + seen.turn).min(PI);
+        if radius * (1.0 - shows.cos()) < LEAST {
+            continue;
+        }
+        rows[end] = (shows * (radius / BALL).sqrt()).ceil().max(1.0) as usize;
+        ways = ways.max(round * (radius / CONE).sqrt());
+    }
+    let ways = ((ways - 1e-6).ceil() as usize).min(WAYS);
+    let small = SMALL.get(rows[0] + rows[1]).and_then(|levels| levels[ways]);
+    if let Some(level) = small.filter(|_| !long && most <= LARGE) {
+        // (rows to spare go to an end that has some)
+        let firsts = match CUTS[level] {
+            Small { rows: there, .. } if rows[1] == 0 => there,
+            _ => rows[0],
+        };
+        return (level, firsts);
+    }
+    // (one ball holds the other: the first is all there is)
+    let ends = if ball { [true, false] } else { rows.map(|rows| rows > 0) };
+    (first(|cut| matches!(cut, Large { ends: own, .. } if *own == ends)), 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A cone across the view, its middle straight ahead, so many pixels wide at its ends (half of it) and long
+    fn level(radii: [f64; 2], long: f64, bare: [f64; 2]) -> (Cut, usize) {
+        let far = 1000.0;
+        let sine = (radii[0] - radii[1]) / long;
+        let cosine = (1.0 - sine * sine).sqrt();
+        let (out, axis) = ([-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
+        let balls = [([far, 0.0, -0.5 * long], radii[0]), ([far, 0.0, 0.5 * long], radii[1])];
+        // (the eye's as far along the side as it's out of the axis and along that)
+        let along = 0.5 * long * cosine - far * sine;
+        let shown = Shown {
+            flat: false,
+            out,
+            axis,
+            away: far * cosine + 0.5 * long * sine - radii[0],
+            curve: 1.0 / far,
+            sine,
+            along: [along, long * cosine - along],
+            radii,
+            bare,
+            color: 0,
+            mark: 0,
+        };
+        let seen = Seen { far, pixels: 1.0, turn: 0.0, inside: false, inside_any: false };
+        let (level, rows) = cone_level(&shown, &balls, &seen);
+        (CUTS[level], rows)
+    }
+
+    #[test]
+    fn a_solid_takes_the_fewest_triangles_its_size_asks_for() {
+        let small = || CUTS.iter().filter(|cut| matches!(cut, Small { .. }));
+        assert!(small().zip(small().skip(1)).all(|(a, b)| a.triangles() <= b.triangles()));
+        for rows in 0..=ROWS {
+            for ways in 0..=WAYS {
+                let level = CUTS[SMALL[rows][ways].unwrap()];
+                assert!(matches!(level, Small { ways: own, rows: there } if own >= ways && there >= rows));
+            }
+        }
+        // A twig is one triangle or two; a branch has rows for the ends that show and no others
+        let bare = [100.0; 2];
+        assert!(level([1.0, 0.1], 30.0, bare) == (Line { point: true }, 0));
+        assert!(level([1.0, 0.9], 30.0, bare) == (Line { point: false }, 0));
+        assert!(level([5.0, 4.0], 60.0, [0.0; 2]) == (Small { ways: 3, rows: 0 }, 0));
+        let ends = |bare| match level([5.0, 4.0], 60.0, bare) {
+            (Small { rows, .. }, first) => [first, rows - first].map(|rows| rows > 0),
+            _ => panic!("a small branch's no level of theirs"),
+        };
+        assert_eq!([[100.0, 0.0], [0.0, 100.0], bare].map(ends), [[true, false], [false, true], [true, true]]);
+        assert!(matches!(level([700.0; 2], 900.0, [0.0, 1e4]), (Large { ends: [false, true], .. }, _)));
+    }
+}

@@ -1,4 +1,4 @@
-// What of a copies map is small beside how far off it is, up to a quarter: nearly all of a tree in view. There its ends'
+// What of a copies map is no bigger than how far off it is, or hardly (cut.rs's LARGE): nearly all of a tree in view. There its ends'
 // middles tell a solid as true as a float can, where one right beside the eye needs copies.gdshaderinc's own numbers. A
 // corner costs a headset a tenth of the steps so, and a view has a million.
 //
@@ -7,7 +7,6 @@
 // piece it's of.
 #include "res://copies.gdshaderinc"
 
-varying vec3 facing;
 varying flat vec3 own_color;
 // The fog (fog.gdshaderinc) over a solid a few pixels wide, worked out at its corners and not at each pixel, which was
 // more than half of a pixel's work: over so small a one that's right to within a color's 256 steps, but not by the sun,
