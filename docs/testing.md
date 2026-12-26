@@ -1000,6 +1000,12 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   1 level in 20 there lacked some, on the smooth monkeys 1 in 80, by up to half (found while the frames were put on a
   mesh's other parts) -> `a_level_by_a_corner_has_every_point_within_reach` (crates/surface/tests/whole_levels.rs): no
   point within reach lacks a neighbor, by every corner of four smooth shapes, so none is missing, whatever stopped it.
+- 12-26 nothing looked at a sphere's floor or the Mandelbrot floor from under it, or selected it there
+  (`under_surface` flies there and draws nothing): it wasn't drawn, and the drone was put over it (found by the user's
+  flight) -> `under_floor.gd` on a sphere and the Mandelbrot floor: the floor's share of the picture from under it, the
+  drone where it was as it's selected, and a dive there; `sphere_shader_check.gd`: each sphere shader's picture from
+  inside the mirror image of the one from over it; `rays_from_inside` and `plans_from_inside`
+  (crates/engine/tests/sphere_world.rs, sphere_sierpinski_plan.rs).
 - 12-26 no test let go of a 3D fractal, flew into it and selected it again there, as a click at the sky and one back at
   it do: once a drone too big for its place was made a point, stopped by what it flies into alone, each move from inside
   met the surface where it began, and one from a crack of it its walls. With Auto Scale off the drone was held there for

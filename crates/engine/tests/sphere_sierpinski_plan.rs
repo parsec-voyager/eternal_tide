@@ -294,6 +294,10 @@ fn plans_and_buffers() {
                     continue;
                 }
                 let got = got.unwrap_or_else(|| panic!("{at}: no plan"));
+                // (from inside the sphere the add-on saw no floor: plans_from_inside() has those)
+                if float(&want["height"]) < 0.0 {
+                    continue;
+                }
                 plans += 1;
                 // Whole numbers, flags and the levels drawn: exactly
                 assert_eq!(got.finest, want["finest"].as_i64().unwrap(), "{at}: the finest level");
@@ -537,6 +541,53 @@ fn a_carpets_edges_keep_their_colors_however_deep() {
         }
     }
     eprintln!("{full} plans of more than 40 levels");
+}
+
+/// The floor seen from inside the sphere, on the vectors' worlds of both layouts: as fine as from as high over it, and
+/// planned out as far, its coarsest levels too. (The add-on planned no floor
+/// there but the point below, and drew none.)
+#[test]
+fn plans_from_inside() {
+    let all = vectors();
+    let mut plans = 0;
+    for layout in ["cube", "ico"] {
+        for case in all[layout].as_array().unwrap() {
+            let (mut cube, mut icosahedron) = (None, None);
+            let (normal, n, rho) = if layout == "cube" {
+                let world = cube.insert(cube_world(case));
+                (world.normal(), world.n, world.rho)
+            } else {
+                let world = icosahedron.insert(ico_world(case));
+                (world.normal(), world.n, world.rho)
+            };
+            let radius = if n < 1000 { rho * 2f64.powi(n as i32) } else { f64::INFINITY };
+            for depth in [0.9 * radius, 0.1 * radius, 1e3, 1.0, 1e-3].into_iter().filter(|d| *d <= 0.9 * radius) {
+                if !(depth < 1e12) {
+                    continue;
+                }
+                let at =
+                    format!("{}, {depth} deep", case["text"].as_str().unwrap().chars().take(40).collect::<String>());
+                let mut from = |height: f64| {
+                    let camera = normal.map(|x| height * x);
+                    let got = match (cube.as_mut(), icosahedron.as_mut()) {
+                        (Some(world), _) => carpet_plan(world, camera, 1.0 / 900.0, 1e4 * depth),
+                        (_, Some(world)) => gasket_plan(world, camera, 1.0 / 900.0, 1e4 * depth),
+                        _ => unreachable!(),
+                    };
+                    got.unwrap_or_else(|| panic!("{at}: no plan from {height}"))
+                };
+                let (over, inside) = (from(depth), from(-depth));
+                assert!((inside.height + depth).abs() <= 1e-9 * depth, "{at}: {} high", inside.height);
+                assert!((over.finest - inside.finest).abs() <= 1, "{at}: {} and {}", over.finest, inside.finest);
+                // (a few points of the view tell its extent, on a sphere seen whole now some part of the way to its end)
+                assert!(inside.extent >= 0.5 * over.extent, "{at}: {} and {}", over.extent, inside.extent);
+                let coarsest = |got: &Got| got.levels.iter().min().copied();
+                assert!(coarsest(&inside) <= coarsest(&over), "{at}: {:?} and {:?}", over.levels, inside.levels);
+                plans += 1;
+            }
+        }
+    }
+    assert!(plans > 60, "{plans} plans from inside");
 }
 
 /// Dives over a cut-out's edge and its corners on both layouts, 90 to 1,100 halvings below it: its level is drawn on cells

@@ -17,6 +17,9 @@ extends Node
 ##   sphere's edge worked out here, where the sphere has a size a float holds)
 ## - with --reference=<folder> (the same views drawn by the add-on's own shader, as sphere_shader_reference.py did, see
 ##   spec/vectors.md): each picture is the add-on's, but for a few edge pixels
+## - from inside, each shader's: with the camera on the other side of the floor, as far from it and looking at the same
+##   place, the deep dive's picture is its mirror image, but for a few edge pixels, and the globe's floor fills the view (it
+##   was the sky till 26 December 2026)
 ## - the depth it writes, each shader's: a box through the globe shows where it's nearer than the sphere and nowhere
 ##   else
 ## - the headset's fog on it, each shader's: the dive's picture fogged is its plain picture times the light the fog
@@ -53,6 +56,9 @@ const EDGE := 0.005
 ## picture may be (lines' edges a rounding apart)
 const LEVELS := 8
 const DIFFERENT := 0.002
+## From inside, against the mirror image: a pixel whose neighborhood there (a pixel each way) has none so near is
+## different, and so big a share may be (lines' edges)
+const MIRRORED := 0.01
 ## The fog check's fog: its distance (map units, the dive's view being some 10 to its floor), its color, and how many
 ## levels a fogged pixel may be off what its plain picture's 8 bits give
 const FOG_DISTANCE := 60.0
@@ -297,6 +303,8 @@ func run() -> void:
 	for prefix in WORDS:
 		if views.has(prefix + "globe") and views.has(prefix + "dive"):
 			material.shader = shaders[kind_of(views[prefix + "globe"])]
+			await check_inside(material, views[prefix + "deep"], plain[prefix + "deep"], "sphere_%sdeep_inside" % prefix)
+			await check_inside(material, views[prefix + "globe"], null, "sphere_%sglobe_inside" % prefix)
 			await check_depth(material, views[prefix + "globe"], "sphere_%sdepth" % prefix)
 			await check_fog(material, views[prefix + "dive"], plain[prefix + "dive"], "sphere_%sfog" % prefix)
 
@@ -378,6 +386,52 @@ func check_tiles(image: Image, title: String) -> void:
 	var texels := image.get_width() * image.get_height()
 	check(wrong == 0 and some > 0, "%s: %d channels of the tile pass's picture aren't whole numbers from -2048 to 2047; %d of %d tiles keep some levels, not all, %.1f on average" % [
 			title, wrong, some, texels, kept / float(maxi(texels, 1))])
+
+
+## The floor from inside: the view's camera mirrored in the plane that touches the sphere under it (halfway to the
+## center at the most), drawn by the same uniforms but its place. over: the view's picture from over the floor, which
+## this one is to be the mirror image of, or null
+func check_inside(material: ShaderMaterial, view: Dictionary, over: Image, title: String) -> void:
+	set_uniforms(material, view)
+	place_camera(view)
+	var rows: PackedVector4Array = material.get_shader_parameter("er_sphere_rows")
+	var normal := Vector3(rows[1].x, rows[1].y, rows[1].z)
+	var c: Array = view["camera"]
+	var k: float = view["rows"][0][3]
+	# Up at the camera, and how far over the sphere it is (the engine's down() and height(), without cancellation)
+	var up := (k * vector3(c) + normal).normalized()
+	var s: float = 2.0 * (c[0] * normal.x + c[1] * normal.y + c[2] * normal.z) + k * (c[0] * c[0] + c[1] * c[1] + c[2] * c[2])
+	var height := s / (1.0 + sqrt(1.0 + k * s))
+	var under := height if k * height < 0.5 else 0.5 / k
+	var place := camera.global_position - (height + under) * up
+	camera.global_transform = Transform3D(Basis.looking_at(vector3(view["looks"]).bounce(up),
+			vector3(view["up"]).bounce(up)), place)
+	rows[0] = Vector4(place.x, place.y, place.z, rows[0].w)
+	material.set_shader_parameter("er_sphere_rows", rows)
+	var data := (await picture(title)).get_data()
+	var colors := {}
+	var sky := 0
+	for i in range(0, data.size(), 3):
+		sky += int(near_color(data, i, SKY))
+		colors[(data[i] << 16) | (data[i + 1] << 8) | data[i + 2]] = true
+	if over == null:
+		check(sky == 0 and colors.size() >= COLORS, "%s: %d pixels of the sky, the floor in %d colors" % [title, sky, colors.size()])
+		return
+	var other := over.get_data()
+	var asked := 0
+	var different := 0
+	for y in range(1, SIZE.y - 1, 2):
+		for x in range(1, SIZE.x - 1, 2):
+			var i := 3 * (y * SIZE.x + x)
+			var found := false
+			for near in range(9):
+				var j := 3 * ((y + near / 3 - 1) * SIZE.x + SIZE.x - 1 - x + near % 3 - 1)
+				if absi(data[i] - other[j]) <= LEVELS and absi(data[i + 1] - other[j + 1]) <= LEVELS and absi(data[i + 2] - other[j + 2]) <= LEVELS:
+					found = true
+					break
+			asked += 1
+			different += int(not found)
+	check(different <= MIRRORED * asked, "%s: %d of %d pixels aren't the mirror image of the picture from over the floor" % [title, different, asked])
 
 
 ## The depth: a box about the globe's center, its faces' middles inside the sphere and its corners out of it

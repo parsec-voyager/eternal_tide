@@ -51,9 +51,10 @@
 //! The floor is selected as a surface map's is (map::Selection): a click whose ray meets it within the clip end selects
 //! it, one at the sky lets go of it, and so does letting go of the click with Auto Deselect; let go, nothing is
 //! measured (no auto scale, tidal lock, gravity toward it or horizon level with it) and the drone flies free at its
-//! size, through the floor too (Around's floor holds it only while selected: tests/deselect_through.gd). The world's
-//! scaling by powers of two goes on either way: it's by
-//! the drone's height, not its scale, and relabels the world without moving the drone.
+//! size, through the floor too (Around's floor holds it only while selected: tests/deselect_through.gd). From under it
+//! the floor is drawn as from over it, seen through as a drawing on glass is, and selected again there, it holds the
+//! drone on the side it's on. The world's scaling by powers of two goes on either way, on both sides: it's by the
+//! drone's height, not its scale, and relabels the world without moving the drone.
 //!
 //! A follower (the spectator view) takes a pilot's world (the mapping), pose, look and selection each frame
 //! (flight_state(), follow()), flies nothing and never scales its world itself; its reference orbits are its own.
@@ -691,6 +692,9 @@ pub struct ErMandelbrot {
     references_held: bool,
     /// Whether the floor is selected, and the configs a click and letting go of it apply
     selected: Selection,
+    /// The side of the floor the drone was on when it was selected, under it (true) or over it, which it's held on while
+    /// it's selected; None while it's let go
+    under: Option<bool>,
     live: Live,
     host_clip_start: Option<f64>,
     drone: Drone,
@@ -767,21 +771,20 @@ struct Worst {
     look: Timing,
 }
 
-/// What the drone flies over, for the core's features: the floor, the plane z = 0, and whether it's selected
+/// What the drone flies over, for the core's features: the floor, the plane z = 0, and the side of it the drone is held
+/// on while it's selected (ErMandelbrot's under)
 struct Around {
     /// How near the floor the drone is too big for its place (Drone::close(): drone meters), and its size
     close: f64,
     size: f64,
-    selected: bool,
+    under: Option<bool>,
 }
 
 impl Surroundings for Around {
     /// The floor from p, while it's selected (let go, nothing): the point straight below, which everything measures to
     /// (zoom scales about it too)
     fn measure(&mut self, p: V3) -> Option<Target> {
-        if !self.selected {
-            return None;
-        }
+        self.under?;
         let below = [p[0], p[1], 0.0];
         Some(Target {
             origin: below,
@@ -793,23 +796,25 @@ impl Surroundings for Around {
     }
 
     fn crossing(&mut self, a: V3, b: V3) -> Option<(f64, f64)> {
-        (a[2] > 0.0 && b[2] <= 0.0).then_some((a[2], b[2]))
+        ((a[2] > 0.0 && b[2] <= 0.0) || (a[2] < 0.0 && b[2] >= 0.0)).then_some((a[2], b[2]))
     }
 
     fn close(&self) -> Option<f64> {
-        self.selected.then_some(self.close)
+        self.under.map(|_| self.close)
     }
 
-    /// The drone put over the floor again while it's selected (zoomed through it, or let go of it and through), to where
-    /// it's not too big (let go, the drone flies through it, as through a surface map's): kept off a point far under
-    /// where it is, by that much more
+    /// The drone put back on its side of the floor while it's selected (zoomed through it; let go, the drone flies
+    /// through it, as through a surface map's), to where it's not too big: kept off a point far past the floor from
+    /// where it is, by that much more. (Until 26 December 2026 the side was always over it: a drone under it was thrown
+    /// out as the floor was selected again.)
     fn floor(&mut self, p: V3) -> Option<(V3, f64)> {
-        if !self.selected || p[2] > 0.0 {
+        let side = if self.under? { -1.0 } else { 1.0 };
+        if side * p[2] > 0.0 {
             return None;
         }
         let keep = self.close * self.size;
-        let under = 2.0 * p[2].abs() + keep;
-        Some(([p[0], p[1], -under], under + keep))
+        let past = 2.0 * p[2].abs() + keep;
+        Some(([p[0], p[1], -side * past], past + keep))
     }
 }
 
@@ -854,6 +859,7 @@ impl INode3D for ErMandelbrot {
             frozen: false,
             references_held: false,
             selected: Selection::new(&Value::Null),
+            under: None,
             live: Live::none(),
             host_clip_start: None,
             drone: Drone::default(),
@@ -881,7 +887,7 @@ impl INode3D for ErMandelbrot {
         let began = Instant::now();
         self.hold_over();
         self.keep_in_range();
-        self.drone.fit_camera(self.selected.on.then_some(self.drone.shown().position[2]));
+        self.drone.fit_camera(self.selected.on.then_some(self.drone.shown().position[2].abs()));
         self.update_reference();
         self.show_look();
         self.draw();
@@ -1065,18 +1071,19 @@ impl ErMandelbrot {
         }
     }
 
-    /// The drone's height kept between LOW and HIGH: the world scaled by a power of two about the point below, which
-    /// lands on the origin (the drone's pose and the mapping together, so the view's the same). A follower's world is
-    /// its pilot's alone: it never scales on its own.
+    /// The drone's height, over the floor or under it, kept between LOW and HIGH: the world scaled by a power of two
+    /// about the point below, which lands on the origin (the drone's pose and the mapping together, so the view's the
+    /// same). A follower's world is its pilot's alone: it never scales on its own.
     fn keep_in_range(&mut self) {
         if self.following {
             return;
         }
         let Some(mapping) = self.mapping.as_mut() else { return };
         let p = self.drone.pose.position;
-        let s = if p[2] > 0.0 && p[2] < LOW {
+        let height = p[2].abs();
+        let s = if height > 0.0 && height < LOW {
             LOOP
-        } else if p[2] > HIGH {
+        } else if height > HIGH {
             1.0 / LOOP
         } else {
             return;
@@ -1097,10 +1104,11 @@ impl ErMandelbrot {
     fn update_reference(&mut self) {
         let Some(mapping) = self.mapping.as_ref() else { return };
         let p = self.drone.shown().position;
-        if !(p[2] > 0.0) {
+        let height = p[2].abs();
+        if !(height > 0.0) {
             return;
         }
-        let log2_uph = mapping.log2_units() + p[2].log2();
+        let log2_uph = mapping.log2_units() + height.log2();
         self.log2_units_per_height = log2_uph;
         self.zoom_log10 = (SET_WIDTH / 2.0).log10() - log2_uph * std::f64::consts::LOG10_2;
         self.max_iterations = ((self.iterations as f64 + self.iterations_per_decade * self.zoom_log10.max(0.0))
@@ -1108,7 +1116,7 @@ impl ErMandelbrot {
             .min(MAX_ITERATIONS);
         // The add-on's units a height: the units a meter times the height, none past float64's range (where it stops
         // keeping the reference)
-        let units_per_height = ldexp(mapping.mantissa, mapping.exponent) * p[2];
+        let units_per_height = ldexp(mapping.mantissa, mapping.exponent) * height;
         if !(units_per_height > 0.0 && units_per_height.is_finite()) || (self.references_held && self.drawn.is_some()) {
             return;
         }
@@ -1214,7 +1222,8 @@ impl ErMandelbrot {
     fn draw(&mut self) {
         let (Some(mapping), Some(drawn)) = (self.mapping.as_ref(), self.drawn.as_ref()) else { return };
         let pose = self.drone.shown();
-        let height = pose.position[2];
+        // (from under it as from over it: the floor is drawn on both its sides)
+        let height = pose.position[2].abs();
         // (by missed frames in a headset too: the sphere maps' averaging there, low_pass's headset(), was never asked
         // of the set, which holds the headset's rate by this count, 3 December 2026)
         let resolution = self.auto.current(self.resolution, self.auto_resolution);
@@ -1241,7 +1250,7 @@ impl ErMandelbrot {
             return;
         }
         // The mesh is in camera heights about the point below the camera, which stays at the origin
-        floor.set_position(godot_axes([0.0, 0.0, -height]));
+        floor.set_position(godot_axes([0.0, 0.0, -pose.position[2]]));
         floor.set_scale(Vector3::ONE * height as f32);
         // Offsets go to the GPU in units of 2^exponent, about the view's size under the drone
         let exponent = (mapping.log2_units() + height.log2()).floor() as i64;
@@ -1312,7 +1321,10 @@ impl ErMandelbrot {
     fn fly_frame(&mut self, axes: &[f64], keys: &BTreeMap<String, f64>, dt: f64) {
         self.selected.nearest(&mut self.live);
         let Ok(flight) = self.live.flight.as_ref() else { return };
-        let mut around = Around { close: self.drone.close(), size: self.drone.pose.scale, selected: self.selected.on };
+        // (the side it's on as it's selected; let go, it's on neither)
+        let under = self.under.unwrap_or(self.drone.pose.position[2] < 0.0);
+        self.under = self.selected.on.then_some(under);
+        let mut around = Around { close: self.drone.close(), size: self.drone.pose.scale, under: self.under };
         self.drone.frame(flight, &flight.features, axes, &|name: &str| keys.get(name).copied(), dt, &mut around);
     }
 
@@ -1376,6 +1388,7 @@ impl ErMandelbrot {
             self.clock = clock;
         }
         self.following = true;
+        self.under = None;
         self.selected.follow(&mut self.live, &state);
         Ok(())
     }
@@ -1588,7 +1601,7 @@ impl ErMandelbrot {
             return;
         }
         let (from, way) = (self.drone.shown().position, self.drone.view());
-        let hit = ray_meets(from, way, self.drone.features.clip_end, |p| Some(p[2]));
+        let hit = ray_meets(from, way, self.drone.features.clip_end, |p| Some(p[2].abs()));
         self.selected.click(&mut self.live, hit);
     }
 
@@ -1607,16 +1620,16 @@ impl ErMandelbrot {
         GString::from(self.selected.name(&self.name).unwrap_or_default())
     }
 
-    /// How far the camera is over the floor (map units)
+    /// How far the camera is over the floor (map units; under 0 under it)
     #[func]
     fn height(&self) -> f64 {
         self.drone.shown().position[2]
     }
 
-    /// The way up (Godot's axes)
+    /// The way up off the floor at the camera (Godot's axes): down, from under it (as a surface map's)
     #[func]
     fn up(&self) -> Vector3 {
-        godot_axes([0.0, 0.0, 1.0])
+        godot_axes([0.0, 0.0, if self.height() < 0.0 { -1.0 } else { 1.0 }])
     }
 
     /// The sky's color: the fog's, which the floor fades into toward its horizon
