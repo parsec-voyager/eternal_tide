@@ -65,6 +65,12 @@ func run() -> void:
 	for shown in [main.hud, main.readout, main.ui.panel]:
 		if shown != null:
 			shown.visible = false
+	# (a level built out ahead, View Reach's, is drawn out to where its edge was when it was last sent, up to a cell
+	# further than now: with everything drawn once, each ends where it does for the drone as it stands)
+	if pictures:
+		main.frames_whole = true
+		await frames(3)
+		main.frames_whole = false
 	var left_out := false
 	for i in range(TURNS.size()):
 		turn = Basis(Vector3.UP, deg_to_rad(TURNS[i][0])) * Basis(Vector3.RIGHT, deg_to_rad(TURNS[i][1]))

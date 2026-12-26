@@ -1530,7 +1530,7 @@ is some 4 ms of the headset's GPU and a draw call 3 to 4 microseconds.
   about as much less; the pictures differ in 0.05% of their pixels or less, as two runs of one build do. And a level's
   MultiMesh holds a quarter more than it's sent, not twice what's written, so a send is a third of the data: 40 to 50
   kB a frame for 100 with the view turning 100 degrees a second, and the pieces are held against the view in 2.4 ns
-  each for 10. **To do:** timed in the headset, with the next item.
+  each for 10. **To do:** timed in the headset.
 - Designed, not built: far beams from a mesh without the sides that can't face the eye, the instance mirrored so the
   eye is always on the drawn side. Some 0.4 to 0.6 ms more, and only 50 to 60% of the beams qualify; less once the GPU
   drops the faces turned away.
@@ -1538,44 +1538,6 @@ is some 4 ms of the headset's GPU and a draw call 3 to 4 microseconds.
 
 Origin: the cut in two since c6b5832 (8 December, the beams' bend), on every map; found by the count above.
 Last checked: 2026-12-25, on b07295b, in the cloud (software drawing: counts and pictures, no frame rates).
-
-### [ ] View Reach on by default; the icosahedron Sierpinski sphere at 72
-
-View Reach is to be on by default (the user's call, 21 December, and 25 December: "do 2"), once every map holds 72
-frames a second in the headset with it.
-- Built, the switch still off: with it on, what's built ahead has a ceiling of its own (`--pieces-ahead`: 30,000 pieces
-  in the headset, 80,000 on the screen). Under the one ceiling of 11,800, a headset's levels reached no further with
-  the switch on than off (the smooth knot's 9.4 cells for 9.0), and each was first built out to 4 cells for 9. Now the
-  frames round the drone are those without it and the levels go on 1.6 to 2.1 times as far (`tests/view_reach.gd`).
-- In the cloud at the headset's settings, 30,000: the frames' triangles in the view are 166,000 to 282,000 for 81,000
-  to 144,000 with it off (217,000 before the beams were made cheaper, the item above), some 0.3 to 0.6 ms of the
-  headset's GPU; turning the view costs the processor and sends what it did with it off before; the draw calls are
-  the same but for some ten.
-- Dives (16 heights a second, the builders 4.5 times slower): a level is built out ahead only while the builder has
-  the time for it beside the levels coming, one at a time, and the frames are behind no longer than with it off (the
-  smooth monkey 0.7 and 0.9 s of 15 for 1.0 to 1.3, the Penrose monkey 3.2 and 3.3 for 3.9 to 4.8).
-- A level's far edge goes with the drone (25 December, `frames/ahead.rs`). The user flew it before the two points above:
-  "the frames extended about one frame longer, but loaded in larger batches, so there was a larger percentage of the time
-  where the frames were not loaded as far visually as when it was turned off". So it was, measured frame by frame on the
-  3x3 torus: 11 cells for off's 10 along the surface and 8 for 10 diving, 10 cells at a time for 3, and nearer than off
-  35% and 68% of the time. With the two points above, 20 and 14 cells, but 12 and 8 at a time, and still nearer than off
-  1% and 6% of the time there, 11% and 26% on the flat Penrose map: a level was drawn as it was built, and built again
-  only after some nine cells of flight. Now each is built again sooner and further along the flight, and drawn out to a
-  distance that goes with the drone: in level flight what comes is a cell or so at a time, and it's nearer than off 0 to
-  3% of the time on five maps (the Penrose monkey 5%, where two flights with it off are nearer than each other 25% of the
-  time). In dives of 16 heights a second it's as without it or further, and no fewer levels stand round the drone. As
-  many pieces are in the view as before; flying level, half as much again is sent to the graphics card
-  (230 to 290 kB a frame for 150 to 190; off, 60 to 70).
-- The icosahedron Sierpinski sphere (62 to 67 frames a second in the user's flight of 18 December): at the same moment
-  of that flight 115,000 triangles in 43 draw calls for the 1.1 million in 374 it had then (the arches gone, what's
-  outside the view left out, a level's pieces in one chunk, the beams above), some 4 ms of the headset's GPU of the 13
-  it took. View Reach is for the surface maps: a sphere's levels are as they were.
-
-**To do:** in the headset, each map held, turned over and dived with it off and on at 30,000, 45,000 and 60,000, and
-that sphere's dive (`/mnt/project-files/view-reach/README.md`); on the Mac the same on the screen at 80,000. Then the
-default in `ui_layout.json`, and Detail's way back toward 100%. A map that can't hold 72 goes to the user first.
-Origin: the add-on's view reach, in the game since 10 December, off for its cost.
-Last checked: 2026-12-25, in the cloud (software drawing: counts and pictures, no frame rates).
 
 ## 4. The look
 
