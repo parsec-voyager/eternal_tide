@@ -415,6 +415,17 @@ impl Smooth {
     /// 2026: a coarse level's tile is many times a small face's size, its frame's ends six sides off it, and past 24
     /// levels down no coarse build over one of 288 of the smooth Darb torus's 1,980 faces came back.)
     pub fn relocated_exactly<N: Number>(&self, face: usize, u: &N, v: &N) -> Result<(usize, N, N), Stop> {
+        self.moved_exactly(face, u, v, &mut [[1.0, 0.0], [0.0, 1.0]])
+    }
+
+    /// [`Smooth::relocated_exactly`]; `turn`: a map to the first face's parameters, taken on to the last one's
+    fn moved_exactly<N: Number>(
+        &self,
+        face: usize,
+        u: &N,
+        v: &N,
+        turn: &mut [[f64; 2]; 2],
+    ) -> Result<(usize, N, N), Stop> {
         let (mut f, mut u, mut v) = (face, u.clone(), v.clone());
         let zero = N::of(&RBig::ZERO);
         for _ in 0..MOST_HOPS {
@@ -458,6 +469,8 @@ impl Smooth {
             );
             (u, v) = moved;
             f = g as usize;
+            let row = |a: &[RBig; 2]| [0, 1].map(|i| to_float(&a[0]) * turn[0][i] + to_float(&a[1]) * turn[1][i]);
+            *turn = [row(&l[0]), row(&l[1])];
         }
         let (u, v) = self.kinds[f].clamp_exactly(&u, &v);
         Ok((f, u, v))
@@ -653,9 +666,33 @@ impl Smooth {
     /// extraordinary corners than [`BLUR`]. (Regular corners aren't told apart from none, nor is any corner of a chart
     /// not told where they are: [`Smooth::off_corners`].)
     pub fn floats_blur(&self, face: usize, u: f64, v: f64) -> bool {
-        let Some(off) = &self.off_corners else { return false };
-        let (Some(corners), Some(nudge)) = (off.corner.get(face), off.nudge.get(face)) else { return false };
-        (0..4).any(|k| nudge[k] > 0.0 && (u - corners[k][0]).abs().max((v - corners[k][1]).abs()) < BLUR)
+        self.irregular_corners(face).any(|[a, b]| (u - a).abs().max((v - b).abs()) < BLUR)
+    }
+
+    /// The (u, v) of a face's extraordinary corners (a corner of a chart not told where they are isn't one, as in
+    /// [`Smooth::floats_blur`])
+    pub fn irregular_corners(&self, face: usize) -> impl Iterator<Item = [f64; 2]> + '_ {
+        let off = self.off_corners.as_ref();
+        let found = off.and_then(|off| Some((off.corner.get(face)?, off.nudge.get(face)?)));
+        found.into_iter().flat_map(|(corners, nudge)| (0..4).filter(|&k| nudge[k] > 0.0).map(|k| corners[k]))
+    }
+
+    /// Face f's first and second derivatives at exact (u, v), over steps of `h` of its parameters ([`Smooth::orders`]);
+    /// past its sides the next face's there, back in its own parameters, as [`Smooth::evaluate`] has them in floats
+    pub fn orders_past(&self, face: usize, u: &RBig, v: &RBig, h: &RBig) -> Result<([V3; 2], [V3; 3]), Stop> {
+        let mut turn = [[1.0, 0.0], [0.0, 1.0]];
+        let (face, u, v) = self.moved_exactly(face, u, v, &mut turn)?;
+        let Orders { first: [by_u, by_v], second: [uu, uv, vv], .. } = self.orders(face, &u, &v, h)?;
+        if turn == [[1.0, 0.0], [0.0, 1.0]] {
+            return Ok(([by_u, by_v], [uu, uv, vv]));
+        }
+        let first = [0, 1].map(|i| [0, 1, 2].map(|k| turn[0][i] * by_u[k] + turn[1][i] * by_v[k]));
+        let second = [(0, 0), (0, 1), (1, 1)].map(|(i, j)| {
+            let (a, b, c) =
+                (turn[0][i] * turn[0][j], turn[0][i] * turn[1][j] + turn[1][i] * turn[0][j], turn[1][i] * turn[1][j]);
+            [0, 1, 2].map(|k| a * uu[k] + b * uv[k] + c * vv[k])
+        });
+        Ok((first, second))
     }
 
     /// Face f's surface about its point at exact (u, v), in steps of `h` of its parameters: its patch's own expansion

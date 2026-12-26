@@ -8,7 +8,7 @@
 //!   points out on whichever the map has.
 
 use crate::numbers::{ExactPoint, Q5, Small, int_float, integer_ratio, quotient};
-use crate::smooth::{COARSE_DEPTH, Smooth, Stop};
+use crate::smooth::{COARSE_DEPTH, Kind, Smooth, Stop, to_float};
 use dashu::integer::IBig;
 use dashu::rational::RBig;
 
@@ -585,17 +585,51 @@ impl Chart<'_> {
     /// [`crate::centers::centers`] takes them as long as a face, by the floats' (these sent faces' points thousands of
     /// faces away)
     pub fn derivatives_at(&self, f: usize, (u, v): (&RBig, &RBig), step: &RBig) -> Result<Vec<Vec<f64>>, Stop> {
-        let float = |x: &RBig| quotient(x.numerator(), &IBig::from(x.denominator().clone()));
-        let (at_u, at_v) = (float(u), float(v));
+        let (at_u, at_v) = (to_float(u), to_float(v));
+        if !self.floats_blur(f, at_u, at_v) {
+            return self.derivatives(&[f as i64], &[at_u], &[at_v]);
+        }
+        let mut found = self.derivatives_over(f, (u, v), step)?;
+        let step = to_float(step);
+        found[2..].iter_mut().flatten().for_each(|x| *x /= step);
+        Ok(found)
+    }
+
+    /// [`Chart::derivatives_at`] with the second ones over a step so long: times `step`, which may be under a float's
+    /// range where they're past it
+    pub fn derivatives_over(&self, f: usize, (u, v): (&RBig, &RBig), step: &RBig) -> Result<Vec<Vec<f64>>, Stop> {
+        let (at_u, at_v) = (to_float(u), to_float(v));
         if let Chart::Smooth(chart) = self
             && chart.floats_blur(f, at_u, at_v)
         {
-            let found = chart.orders(f, u, v, step)?;
-            let step = float(step);
-            let second = found.second.map(|by| by.map(|x| x / step));
-            return Ok(found.first.iter().chain(&second).map(|by| by.to_vec()).collect());
+            let (first, second) = chart.orders_past(f, u, v, step)?;
+            return Ok(first.iter().chain(&second).map(|by| by.to_vec()).collect());
         }
-        self.derivatives(&[f as i64], &[at_u], &[at_v])
+        let mut found = self.derivatives(&[f as i64], &[at_u], &[at_v])?;
+        let step = to_float(step);
+        found[2..].iter_mut().flatten().for_each(|x| *x *= step);
+        Ok(found)
+    }
+
+    /// [`Smooth::floats_blur`]; never on a flat chart
+    fn floats_blur(&self, f: usize, u: f64, v: f64) -> bool {
+        matches!(self, Chart::Smooth(chart) if chart.floats_blur(f, u, v))
+    }
+
+    /// Whether face f is a triangle (its parameters' sum 1 at most)
+    pub fn triangle(&self, f: usize) -> bool {
+        match self {
+            Chart::Smooth(chart) => chart.kinds[f] == Kind::Triangle,
+            Chart::Flat(chart) => chart.sides[f] == 3,
+        }
+    }
+
+    /// Face f's extraordinary corners' (u, v): none on a flat chart
+    pub fn irregular_corners(&self, f: usize) -> Vec<[f64; 2]> {
+        match self {
+            Chart::Smooth(chart) => chart.irregular_corners(f).collect(),
+            Chart::Flat(_) => Vec::new(),
+        }
     }
 
     /// Faces' points at float (u, v) (a smooth chart's walked down its irregular faces' trees as far as
