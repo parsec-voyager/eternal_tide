@@ -7,6 +7,10 @@ Blender in general is in [blender/docs/maps.md](../blender/docs/maps.md); the de
 (`godot/reload.gd`; not in the headset, whose maps are packed in the app). One that can't be opened says so over the
 view, with the reason (`godot/notice.gd`).
 
+The lens clip's Bounded is off on every map but `vr_drone_simple` and `zoom` (the user's, 26 December 2026), whatever a
+map was exported with: the user's scenes all have it on. The two are named in `godot/ui_layout.json` (`own_on`); a map
+where it was changed in the panel keeps that.
+
 ## Scene maps (a Blender scene of objects)
 
 Exported by the add-on's `tools/export_scene.py` (the meshes as glTF, each object's place and color, the scene's
