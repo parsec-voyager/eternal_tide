@@ -4,7 +4,7 @@ One list for the engine, the Godot game and the Blender add-on (`blender/`), in 
 the top is worked on first. Nothing is parked, only lower down. The order follows what would be noticed most when
 flying, and changes as interests do. Kept current as items move.
 
-Last updated: 2026-12-25.
+Last updated: 2026-12-26.
 
 Every bug says where it came from, in its item's `Origin:` line: a regression from a commit (bisected), found by a
 test or flight (there before anything saw it), or unknown, to bisect before it's worked (the user's rule, 20 December).
@@ -1349,14 +1349,6 @@ A way: the points and the search in steps along the edge and off it, instead of 
 only a dive onto that very corner comes there. The random dives begin no deeper than 60 halvings on such a face.
 Origin: there since smooth maps with borders are; found by the random dives, 25 December 2026.
 Last checked: 2026-12-25, main 1cdb96c, in the cloud, in the engine only.
-
-### [ ] The Knot's fast dives end with some 8% more memory than in 0.34.1
-
-On the user's Mac, four flights each by turns, at the dive's end: 1,177, 1,086, 1,320 and 1,273 MB with core 0.35.0
-(7a8e516f), 1,060, 1,116, 1,150 and 1,149 with 0.34.1. The smooth Darb torus holds about 12% less. The cause hasn't been
-looked for.
-Origin: between the two releases; found by the comparison before the release, 25 December 2026.
-Last checked: 2026-12-25, 7a8e516f, on the Mac.
 
 ### [ ] The code reviews of 17 and 18 December: their findings (read-only reviewers; each to check before fixing)
 

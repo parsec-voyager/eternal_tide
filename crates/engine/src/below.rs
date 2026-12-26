@@ -249,6 +249,19 @@ impl World {
         }
     }
 
+    /// The offsets kept let go: a world whose surface is no longer built, though what was built in it is still drawn and
+    /// holds it. Asked again, they're worked out again.
+    pub fn let_go_offsets(&self) {
+        // (freed off the lock: thousands of numbers of as many digits as the dive is deep)
+        let old = std::mem::take(&mut *self.offsets.lock().unwrap());
+        drop(old);
+    }
+
+    /// How many offsets are kept
+    pub fn offsets_kept(&self) -> usize {
+        self.offsets.lock().unwrap().len()
+    }
+
     /// A world from its text (the add-on's World.text(), what a map and every record keep: its levels n, then its
     /// anchor's key (kind, a, b, c: Mesh::key()'s, the kind 0 a vertex, 1 an edge, 2 a point inside a face) in hex), on
     /// a mesh whose faces split k x k a level, its map's rho: its levels and the world, its anchor's place the first
