@@ -1062,3 +1062,8 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   headset, 39 ms of one frame) -> `floor_in_dives.gd` holds the tiles cut in a tick (`sub_rung_tiles`), on the author's
   smooth Penrose monkey alone, and `a_rung_is_cut_no_wider_where_faces_are_squeezed` (crates/godot/src/sub_patches.rs)
   the two reaches.
+- 12-26 no test said how a map's first pictures come in the headset: the first second of every flight's log there had 3
+  to 66 frames for 72, a map quick to load in plain view (found in the logs of a round of dives) -> `unseen_start.gd`
+  holds the map drawn unseen till its frames come in time (main.gd's `draw_unseen()`): black to the last pixel, drawn
+  whole, not flown, its fog and picture after it the ones without. A test in the headset or the made-up one that reads
+  the map's fog or its picture waits for `main.load_hold < 0.0` first (`xr_far.gd` didn't: 9 of 9 squares black).

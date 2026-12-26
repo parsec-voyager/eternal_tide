@@ -75,6 +75,21 @@ const LOAD_HOLD_MOST := 3.0
 var load_hold := -1.0
 var world_environment: WorldEnvironment
 var hold_environment: Environment
+## In the headset the map held is then drawn unseen, all of it black (draw_unseen()), till STEADY_FRAMES frames running
+## have come in time, none longer than STEADY_LATE ms (a quarter over the 13.9 of the 72 a second it asks for), or for
+## STEADY_MOST s at the most. A map's first pictures don't come in time there: everything's drawn for the first time,
+## the view is at its full size till the headset's system has seen how heavy it is (docs/quest.md, Dynamic resolution),
+## and an app just started has the system's own work beside it. In every flight's log kept till 26 December 2026 the
+## first second had 3 to 66 frames for 72, a map quick to load in plain view: 25 long ones in a dive begun at once over
+## the smooth Penrose monkey, 2 to 5 in the next two.
+const STEADY_FRAMES := 12
+const STEADY_LATE := 17.4
+const STEADY_MOST := 1.0
+## How long the map held has been drawn unseen (s), -1 when it isn't; how many of its frames running came in time
+var unseen := -1.0
+var steady := 0
+## A test's: drawn unseen without a headset too. (And a test's --seen-at-once: not in one either)
+var unseen_always := false
 ## The flight's sound (sound.gd), while any of it is on (hear()): none till the pilot turns some on
 var sound: Node
 ## A gamepad's flight by the panel's Gamepad bindings, and what flies (gamepad.gd)
@@ -126,6 +141,11 @@ var sky_pixel_angle := 0.0
 var lines: Lines
 ## The fog's global uniforms as they were last set (set_fog()), for the lines' shader, which isn't one of Godot's own
 var fog_set := {}
+## ... and as the map has them: the same, but while it's drawn unseen, all in BLACK_FOG (draw_unseen())
+var fog_own := {}
+const BLACK_FOG := {"er_fog_in_materials": true, "er_fog_distance": 1.0e-6, "er_fog_color": Vector3.ZERO,
+	"er_fog_extinction": Vector3.ONE, "er_fog_airlight": Vector3.ONE, "er_glow_strength": Vector3.ZERO,
+	"er_sun_brightness": 0.0}
 var attribution: Label
 ## A pilot's --record-state=<file>: each frame's flight state as drawn (the map's flight_state(), after the frame's
 ## flight and the map's tick), a line {"t":<seconds flown>,"state":<the state>} (fly.gd's --replay-state plays them
@@ -645,9 +665,33 @@ func hold_load(on: bool) -> void:
 		hold_environment.background_mode = Environment.BG_COLOR
 		hold_environment.background_color = Color.BLACK
 	load_hold = 0.0 if on else -1.0
+	draw_unseen(false)
 	map.visible = not on
 	if world_environment != null:
 		world_environment.environment = hold_environment if on else environment
+
+
+## The held map drawn as it will be seen, but black, or as it is again: in a fog of no reach and no light (BLACK_FOG),
+## which every material of a map's has all of itself in, and the lines (lines.gd), before a sky of no light. So each
+## shader, piece and pixel of it costs what it will.
+func draw_unseen(on: bool) -> void:
+	if on == (unseen >= 0.0):
+		return
+	unseen = 0.0 if on else -1.0
+	steady = 0
+	environment.background_energy_multiplier = 0.0 if on else 1.0
+	for name in BLACK_FOG:
+		set_fog(name, fog_own.get(name, BLACK_FOG[name]))
+	if on:
+		map.visible = true
+		world_environment.environment = environment
+
+
+## A frame of the map drawn unseen, the frame before it so long (ms): whether it's to be seen now
+func unseen_done(delta: float, took: float) -> bool:
+	unseen += delta
+	steady = steady + 1 if took <= STEADY_LATE else 0
+	return steady >= STEADY_FRAMES or unseen >= STEADY_MOST
 
 
 ## The map at path flown from its start, in place of the one before
@@ -1042,8 +1086,9 @@ func show_fog() -> void:
 
 ## One of the fog's global uniforms (fog.gdshaderinc's) set, and kept for the lines (lines.gd)
 func set_fog(name: String, value: Variant) -> void:
-	RenderingServer.global_shader_parameter_set(name, value)
-	fog_set[name] = value
+	fog_own[name] = value
+	fog_set[name] = BLACK_FOG[name] if unseen >= 0.0 and name in BLACK_FOG else value
+	RenderingServer.global_shader_parameter_set(name, fog_set[name])
 
 
 ## The view as the map's picture in the panel's Maps: drawn once without the panel, the HUD, the text, the notice and the
@@ -1312,9 +1357,17 @@ func held_frame(delta: float) -> void:
 	if load_hold >= 0.0 and not map.loading():
 		load_hold += delta
 		var whole: bool = map.first_surface_in()
-		if whole or load_hold >= LOAD_HOLD_MOST:
+		if unseen >= 0.0:
+			if unseen_done(delta, frame_took):
+				print("then drawn unseen %.2f s (%s)" % [unseen, "in time" if steady >= STEADY_FRAMES else "at the most"])
+				hold_load(false)
+		elif whole or load_hold >= LOAD_HOLD_MOST:
 			print("load held %.2f s (%s)" % [load_hold, "its first surface in" if whole else "at the most"])
-			hold_load(false)
+			# (a PC's headset has a graphics card, and no system that sizes its view)
+			if unseen_always or (xr != null and not xr.pc and "--seen-at-once" not in Args.user()):
+				draw_unseen(true)
+			else:
+				hold_load(false)
 	if get_tree().paused and load_hold < 0.0 and map.process_mode == Node.PROCESS_MODE_ALWAYS:
 		camera.stand()
 		show_view()
