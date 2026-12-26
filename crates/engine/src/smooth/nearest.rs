@@ -1000,7 +1000,7 @@ impl Smooth {
                         }
                         // The nearest point of all tried, the base's own first
                         let mut best = (far(d, &mut known)?, d);
-                        let mut into = None;
+                        let (mut into, mut along) = (None, None);
                         for ways in ways.chunks(if self.border { 1 } else { ways.len() }) {
                             let mut rungs: Vec<Option<(f64, [f64; 2])>> = vec![None; top + 1];
                             let mut rung = |k: usize, known: &mut Expansions| -> Result<f64, Stop> {
@@ -1047,6 +1047,10 @@ impl Smooth {
                                     best = (square, start);
                                 }
                                 into.get_or_insert(start);
+                                let off = |open: bool| self.off_border(face, (i, j, n), start, open);
+                                if self.border && off(true) < 0.5 && off(false) >= 0.5 {
+                                    along = Some(start);
+                                }
                             }
                         }
                         // (By a border from the way into the face too, though a point of an edge is nearer: into it by
@@ -1054,7 +1058,14 @@ impl Smooth {
                         // of those along the edges by it 61 halvings down, and from there a search finds no way in: it
                         // ended at the corner, 0.55 over the surface for 0.11)
                         starts = vec![best.1];
-                        starts.extend(into.filter(|&into| self.border && into != best.1));
+                        // (And from the way along an open edge, though a point into the face is nearer: right by a
+                        // corner of many faces the surface bends as it does further off, and may have two dips there,
+                        // one by the edge and one into the face)
+                        for start in [into.filter(|_| self.border), along].into_iter().flatten() {
+                            if !starts.contains(&start) {
+                                starts.push(start);
+                            }
+                        }
                         passes = 12;
                     }
                 }

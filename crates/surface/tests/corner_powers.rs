@@ -368,3 +368,59 @@ fn the_point_below_is_the_surfaces_own_by_a_corner() {
         assert!(high.is_none_or(|high| (height - high).abs() < 1e-6), "{name}: {height} high for {high:?}");
     }
 }
+
+/// Nor is any point of the surface nearer by an open edge's corner of many faces, where it bends right by the corner as
+/// it does further off, and two faces may each have a dip under the drone: none of those of a grid that's as much finer
+/// as it's nearer the corner, on every face round it. (Of these 900 places 21 were up to 5% too far off, till 26
+/// December 2026)
+#[test]
+fn nothing_is_nearer_than_the_point_below_by_an_open_edges_corner_of_many_faces() {
+    let length = |a: V3| a.iter().map(|x| x * x).sum::<f64>().sqrt();
+    let mut wrong = Vec::new();
+    for faces in [4, 5, 7] {
+        // (folded up and down round the corner)
+        let mut mesh = fan(faces, true);
+        mesh.0.iter_mut().for_each(|p| p[2] += 1.5 * p[0].hypot(p[1]) * (3.0 * p[1].atan2(p[0])).cos());
+        let map = Arc::new(map(&mesh, "loop"));
+        let (f, k) = corner_of(&map, faces);
+        for bits in [36usize, 40, 60] {
+            let n = IBig::ONE << bits;
+            let ends = |g: usize, k: usize| map.mesh.corner_ends(g, k).map(|end| &n * IBig::from(end));
+            let [i, j] = ends(f, k);
+            let text = world_text(bits as i64, &map.mesh.key(f, &i, &j, &n));
+            let (_, world) = Flown::new(map.clone()).world(&text).unwrap();
+            // The grid: from a millionth of a cell off the corner to 8 of them, half as far again each time
+            let steps: Vec<f64> = (-34..=5).map(|x| 1.5f64.powi(x)).chain([0.0]).collect();
+            let vertex = map.mesh.face_corners(f)[k];
+            let mut surface: Vec<V3> = Vec::new();
+            for (g, k) in (0..map.mesh.len()).flat_map(|g| (0..3).map(move |k| (g, k))) {
+                if map.mesh.face_corners(g)[k] != vertex {
+                    continue;
+                }
+                // (a triangle's two ways from its corner k)
+                let ways: [[i64; 2]; 2] = [[[1, 0], [0, 1]], [[-1, 0], [-1, 1]], [[0, -1], [1, -1]]][k];
+                let fine = |x: f64| IBig::from((x * 2f64.powi(60)) as i128);
+                for (a, b) in steps.iter().flat_map(|a| steps.iter().map(move |b| (*a, *b))) {
+                    let at = [0, 1].map(|w| {
+                        (&ends(g, k)[w] << 60) + fine(a) * IBig::from(ways[0][w]) + fine(b) * IBig::from(ways[1][w])
+                    });
+                    let place = map.asked(|| world.offset_at(&map.chart(), g, &at[0], &at[1], &(&n << 60)));
+                    surface.push(place.unwrap().map(|x| world.rho * x));
+                }
+            }
+            let mut dice = common::Dice::new(faces as u64);
+            for _ in 0..100 {
+                let way = [0; 3].map(|_| 2.0 * dice.roll() - 1.0);
+                let far = 3f64.powf(2.0 * dice.roll() - 1.0) / length(way);
+                let p = way.map(|x| far * x);
+                let found = map.asked(|| below(&map.mesh, &map.chart(), &map.search, &world, p, None)).unwrap();
+                let off = |at: &V3| length([0, 1, 2].map(|x| p[x] - at[x]));
+                let nearest = surface.iter().map(off).fold(f64::INFINITY, f64::min);
+                if off(&found.foot) > 1.003 * nearest {
+                    wrong.push(format!("{faces} at 2^{bits}, {p:?}: {:.4} off for {nearest:.4}", off(&found.foot)));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{} places: {:#?}", wrong.len(), &wrong[..wrong.len().min(8)]);
+}
