@@ -148,10 +148,10 @@ impl Walked {
             hold.push(far.is_finite() && far * (1.0 + 1e-12) + 1e-150 + here.sight <= reach);
             lefts.push(if left.is_finite() { left } else { 0.0 });
         }
-        if self.found_last {
-            if let Some(last) = hold.last_mut() {
-                *last = false;
-            }
+        if self.found_last
+            && let Some(last) = hold.last_mut()
+        {
+            *last = false;
         }
         (hold, lefts)
     }
@@ -279,26 +279,26 @@ impl Giants {
             return Ok(None);
         }
         let mut stop = 0;
-        if let Some(held) = self.walk.as_ref().map(|walk| walk.held.clone()) {
-            if Self::covers(places, here, &held, here.foot, here.sight)? {
-                let walk = self.walk.as_ref().expect("just looked");
-                if walk.top == top {
-                    return Ok(walk.source.zip(walk.found));
-                }
-                if walk.top < top {
-                    stop = walk.top;
-                }
+        if let Some(held) = self.walk.as_ref().map(|walk| walk.held.clone())
+            && Self::covers(places, here, &held, here.foot, here.sight)?
+        {
+            let walk = self.walk.as_ref().expect("just looked");
+            if walk.top == top {
+                return Ok(walk.source.zip(walk.found));
+            }
+            if walk.top < top {
+                stop = walk.top;
             }
         }
         let mut walk = self.walk.take();
         let mut hold = None;
-        if let Some(last) = walk.as_mut() {
-            if stop == 0 {
-                last.walked.place(places, here)?;
-                let (holds, lefts) = last.walked.holding(here);
-                let loose: Vec<usize> = (0..holds.len()).filter(|&i| !holds[i]).collect();
-                hold = Some((holds, lefts, loose));
-            }
+        if let Some(last) = walk.as_mut()
+            && stop == 0
+        {
+            last.walked.place(places, here)?;
+            let (holds, lefts) = last.walked.holding(here);
+            let loose: Vec<usize> = (0..holds.len()).filter(|&i| !holds[i]).collect();
+            hold = Some((holds, lefts, loose));
         }
         let mut walked = Walked { text: here.text.to_owned(), ..Walked::default() };
         let mut room = f64::INFINITY;
