@@ -1355,7 +1355,14 @@ impl Features {
     /// Stop at surface (with auto scale): a step that carried the drone through the surface auto scale measures to
     /// (the selected object's, with the Mesh setting or on a surface map: the host's crossing(); a plane with Split Axes
     /// on one axis) is taken back to halfway to it, no nearer than half the lower bound, as auto scale keeping up would
-    /// have it. Whether it was.
+    /// have it. But a drone too big for its place (grown there by hand) still goes on toward it, by at most
+    /// most_approach() of the way a step, and auto scale makes it as much smaller, unless it's as small as it may be.
+    /// Whether it was taken back.
+    ///
+    /// (Held half the lower bound off alone, one grown to where it was nearer than that already was put back where each
+    /// step began: in the dust of the Cantor Cubes or the Sierpinski it stood still in midair, at full throttle, till it
+    /// was shrunk. Found by the code review of 26 December 2026; near() is the same for the maps with
+    /// Surroundings::close().)
     fn stop_at_surface(
         &mut self,
         pose: &mut Pose,
@@ -1388,7 +1395,10 @@ impl Features {
                 if s + e > 0.0 {
                     let halfway = s / (s + e) / 2.0;
                     let standoff = (s - self.lower_bound(pose, settings) / 2.0) / (s + e);
-                    pose.position = add(start, times(sub(end, start), halfway.min(standoff).max(0.0)));
+                    let smaller =
+                        settings.loop_factor.is_some() || settings.min_scale < pose.scale * (1.0 - CLOSE_SAME);
+                    let nears = if smaller { self.most_approach() * s / (s + e) } else { 0.0 };
+                    pose.position = add(start, times(sub(end, start), halfway.min(standoff).max(nears)));
                     // The object that moved over the drone took it along: shown from where it was on the object, not
                     // from its place in the world before the step, which is past the surface now
                     if let Some(before) = self.before.as_mut() {

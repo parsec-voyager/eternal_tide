@@ -72,7 +72,9 @@ A jump (a wrap, a loop, the host's own rescale) moves the pose a step ago with i
    and the readouts; a scale outside its limits brought within them. Nothing else.
 5. **Stop at surface** (with auto scale, but not where the drone is too big for its place): a step that crossed the surface auto scale measures to (the host's `crossing`
    with its To Surface or on a surface map; a plane with Split Axes on one axis) goes back to halfway to it, no
-   nearer than half the lower bound (`default_clip_start` x scale). A host whose selected object moved since the last
+   nearer than half the lower bound (`default_clip_start` x scale). But one grown too big for that still goes auto
+   scale's most of the way there a step (and is made as much smaller in step 9), unless its scale is at its lower
+   limit and the scene doesn't loop: it's stopped then. A host whose selected object moved since the last
    step says where that took the step's start (`surface_start_moved`), so a surface moving over the drone stops it too.
    What's shown between the steps then goes from there, not from where the drone was in the world, past the surface now.
    One that ended in a solid whose host tells nothing in there (`close` told, nothing to `measure`), the drone outside

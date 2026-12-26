@@ -1111,3 +1111,10 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-26 `march_check.gd` had trees looked at from beside a branch's side and from in it, never from right by its round
   end or a disk's edge: the wall was drawn askew there from some 10 decades down, and then not at all, the sky in its
   place (found by the test above, which holds what's drawn to whole numbers too) -> `copies_fork_end`.
+- 12-26 the freeze of a drone grown in a dive was looked for on the maps whose way of holding it off was new, not on
+  those with the older one (the steps taken back at what they'd go through): in the Cantor Cubes, the Sierpinski and the
+  Gem Galaxy it stood still the same, 1.1 to 1.7 s of a 4 s dive at each of 7 frame rates (found by random flights in a
+  code review that asked each frame "does it move at full throttle?") -> `grown_dive_cells`, `grown_dive_tetra`, and
+  `a_drone_grown_too_big_flies_on_at_what_it_would_fly_through` (crates/core/tests/features.rs). A freeze mended on one
+  kind of map is tried on every kind: `grown_dive.gd` flies any. On the smooth maps it stands while their floor isn't
+  ready in the first seconds, grown or not: let them load first.

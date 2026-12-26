@@ -1032,6 +1032,50 @@ fn a_step_stopped_at_the_surface_is_measured_from_where_it_stopped() {
     assert!(p.position[0] < 0.5, "stopped short of the fold: {:?}", p.position);
 }
 
+/// A floor at Z = 0 and a wall across it at X = 1, one surface, selected: the nearer of the two is measured to, and a
+/// step through either crosses it
+struct Corner;
+
+impl Surroundings for Corner {
+    fn measure(&mut self, p: [f64; 3]) -> Option<Target> {
+        let nearest = if (1.0 - p[0]).abs() < p[2].abs() { [1.0, p[1], p[2]] } else { [p[0], p[1], 0.0] };
+        Some(Target { origin: [0.0; 3], nearest: Some(nearest), surface_only: true, rotation: NO_TURN, selection: 1 })
+    }
+
+    fn crossing(&mut self, a: [f64; 3], b: [f64; 3]) -> Option<(f64, f64)> {
+        let through = |a: f64, b: f64| (a * b < 0.0).then_some((a, b));
+        through(1.0 - a[0], 1.0 - b[0]).or(through(a[2], b[2]))
+    }
+}
+
+#[test]
+fn a_drone_grown_too_big_flies_on_at_what_it_would_fly_through() {
+    // Over the floor at the wall, 100 m/s, grown to where the clip start is far longer than the way there: it nears the
+    // wall, smaller with it, and is never through. Held half the lower bound off (5 here), it was put back where each
+    // step began, and stood still in front of the wall till it was shrunk (the Cantor Cubes and the Sierpinski
+    // tetrahedron, 26 December 2026)
+    let s = Settings { auto_scale: true, auto_scale_mesh: true, default_clip_start: 1.0, ..vacuum() };
+    let big = Pose { position: [0.0, 0.0, 0.3], scale: 10.0, ..pose() };
+    let fly = |s: &Settings, steps: usize| {
+        let (mut f, mut p, mut d) = (Features::new(1.0, 1e4), big, DroneState::default());
+        f.frame(&mut p, &mut d, &controls(), s, STEP, &mut Corner);
+        d.velocity = [100.0, 0.0, 0.0];
+        for step in 0..steps {
+            let left = 1.0 - p.position[0];
+            f.frame(&mut p, &mut d, &controls(), s, STEP, &mut Corner);
+            assert!(p.position[0] < 1.0, "through the wall at step {step}: {p:?}");
+            assert!(1.0 - p.position[0] <= 0.6 * left || s.min_scale == big.scale, "stood still at step {step}: {p:?}");
+        }
+        p
+    };
+    let p = fly(&s, 12);
+    // (in step with how near the wall is, as big for it as it was for the floor)
+    assert!(near(p.scale / (1.0 - p.position[0]), 10.0 / 0.3), "{p:?}");
+    // As small as it may be already, and in a scene that doesn't loop, it can't be made to fit: it's stopped
+    let p = fly(&Settings { min_scale: 10.0, ..s }, 12);
+    assert!(p.position[0] == 0.0 && p.scale == 10.0, "{p:?}");
+}
+
 /// A selection measured as not a number from a step on (any host's bad measure)
 struct Broken(u32);
 

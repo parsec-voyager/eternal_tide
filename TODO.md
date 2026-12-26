@@ -1077,7 +1077,10 @@ Earth too). `tests/point_drone.gd`. With Auto Scale on, what it flies at makes i
 stops it (the core's `near()`, 26 December: grown too big in a dive, it stood still till it was shrunk; the user's, in
 the sponge; `tests/grown_dive.gd`). With it off it's stopped there (`bump()`): straighter on than 45 degrees it stops at
 a wall, else it slides on; it doesn't stop in a hole over a hundred times too narrow (random pushes in the sponge found
-ever smaller ones). Surface maps, the scenes and Blender never kept it off by its size, and stay as they were. To see in the
+ever smaller ones). Surface maps, the scenes, Blender and the dust (the Cantor Cubes, the Sierpinski, the Gem Galaxy)
+never kept it off by its size, but a step through the surface put a drone grown too big back where it began, still in
+midair till it was shrunk: there it goes on too, smaller as it nears what's ahead (`stop_at_surface()`, 26 December; the
+add-on with the core's next release). To see in the
 headset: a wall from nearer than 2.3 m, where the world now stays the size it was as the drone grows.
 The add-on's Earth the same (add-on 939f1b3: `Tileset.step_meets_ground()`, `sphere.rest_clip_reach()`), checked
 headless and by the same tile test; left, flown there with streamed tiles.
