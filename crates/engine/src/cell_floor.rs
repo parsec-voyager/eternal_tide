@@ -122,6 +122,8 @@ pub struct CellFloor {
     pub(crate) measured: Option<Measured<'static>>,
     /// How far down the drone dives in a build's wait, as the last tick had it (settle::Levels::sinking(): build_ask())
     pub(crate) sinking: f64,
+    /// The levels drawn whose build doesn't reach the point below, as the last tick had it (settle::Levels::absent())
+    absent: Vec<i64>,
 }
 
 /// What a tick hands settle::decide(): the tick measured, the drone's velocity and how far it flies in a build's wait,
@@ -251,6 +253,7 @@ impl CellFloor {
     /// The tick's decisions carried out on the records and jobs (what's the host's, the objects and workers, is not
     /// done here: its Asks are left to it)
     pub(crate) fn apply(&mut self, decided: &settle::Decided) {
+        self.absent.clone_from(&decided.absent);
         for action in &decided.actions {
             match *action {
                 Action::Write { d, shown } => {
@@ -307,14 +310,23 @@ impl CellFloor {
         })
     }
 
+    /// Whether level d has a build, drawn or waiting to be, and one that reaches the drone's point below
+    /// (settle::Levels::absent())
+    pub fn is_there(&self, d: i64) -> bool {
+        self.records.is_built(d) && !self.absent.contains(&d)
+    }
+
     /// build_ask(), made to hold as the drone dives on ([`BuildAsk::held`]: cut for a drone up to `times` lower on the
-    /// course it's on, down to where its point below comes to). A level with no build yet is asked for as it is: made to
-    /// hold it takes 2 to 3 times as long, and till it lands the level isn't there at all. The triangles monkey's slow
-    /// dive, the builders 4 times slow: its first 3 seconds, each level's first build one that holds, had 4.7 changes
-    /// over 2% of the picture a dive, most of them levels landing late, and 0.3 this way (23 December 2026).
+    /// course it's on, down to where its point below comes to). A level with no build yet where the drone is
+    /// (is_there()) is asked for as it is: made to hold it takes 2 to 3 times as long, and till it lands the level
+    /// isn't there at all. The triangles monkey's slow dive, the builders 4 times slow: its first 3 seconds, each
+    /// level's first build one that holds, had 4.7 changes over 2% of the picture a dive, most of them levels landing
+    /// late, and 0.3 this way (23 December 2026). And 2.3 times slow, as the headset's: level 2, its build out of reach
+    /// as the dive starts, came 0.7 s into it, 2.5% of the picture in a frame of every dive; this way 0.4 s in, 1%
+    /// (26 December 2026).
     pub fn build_ask_held(&self, action: &Action, times: f64) -> Option<BuildAsk> {
         let ask = self.build_ask(action)?;
-        if !self.records.is_built(ask.d) {
+        if !self.is_there(ask.d) {
             return Some(ask);
         }
         Some(match self.measured.as_ref().and_then(|m| Some((m.foot_soon, m.landing?))) {
@@ -323,7 +335,7 @@ impl CellFloor {
         })
     }
 
-    /// How many levels can be renewed at a time while another has no build (settle::renewals_held_back()), of the
+    /// How many levels can be renewed at a time while another isn't there (settle::renewals_held_back()), of the
     /// host's `builders`: as many as the new levels leave free, one at least. A dive, or a climb, comes to a new level
     /// every time its height goes by the levels' ratio, and each is built once.
     pub fn renewals_at_a_time(&self, motion: &Motion, builders: usize) -> usize {

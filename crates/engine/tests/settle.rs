@@ -443,6 +443,27 @@ fn a_dive_builds_the_levels_it_comes_to_within_a_builds_wait_and_keeps_those_und
 }
 
 #[test]
+fn a_level_drawn_from_a_build_that_ends_short_of_the_point_below_is_absent() {
+    // Levels 0 to 2 drawn, their builds reaching 6, 3 and 1.5 round the origin (level 2's told in units half as big)
+    let absent = |aside: f64| {
+        let foot = [aside, 0.0, 0.0];
+        let drawn = vec![
+            (0, true, record(6.0, 1.0, true, false)),
+            (1, true, record(3.0, 1.0, false, false)),
+            (2, true, Record { scale: 0.5, ..record(3.0, 1.0, false, false) }),
+        ];
+        // (level 3, wanted and not drawn at all, isn't told of: records say so)
+        decide(&Tick { foot, foot_soon: foot, ..tick(0, 1, 3) }, &tunables(), drawn, vec![], &[]).absent
+    };
+    assert_eq!(absent(0.0), [0i64; 0]);
+    assert_eq!(absent(1.4), [0i64; 0], "due again (its window past its build's end), and there");
+    assert_eq!(absent(1.6), [2]);
+    assert_eq!(absent(3.1), [1, 2]);
+    assert_eq!(absent(5.0), [1, 2]);
+    assert_eq!(absent(6.5), [0, 1, 2]);
+}
+
+#[test]
 fn while_a_level_has_no_build_the_others_are_renewed_a_few_at_a_time() {
     // Levels 0 to 3 built, due again all at once
     let built = |d: i64| d < 4;

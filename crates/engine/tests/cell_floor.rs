@@ -191,6 +191,45 @@ fn only_a_level_built_already_is_built_to_hold() {
 }
 
 #[test]
+fn a_level_whose_build_ends_short_of_the_point_below_is_as_good_as_not_built() {
+    // The point below goes from one part of a body to another in a frame (here along a face), out of level 2's build
+    over_a_cube(|mut map, settings, tunables| {
+        let (mut floor, mut motion) = (CellFloor::default(), Motion::default());
+        let ask = Action::Ask {
+            d: 2,
+            shown: 1.0,
+            coarse: false,
+            priority: -1.0,
+            urgent: true,
+            center: [0.5, 0.5, 0.0],
+            reach: 1.0,
+        };
+        floor.submitted(2, job(0.0, true));
+        // (whether level 2 is there, and whether a build of it asked for now holds)
+        let mut dive = |x: f64, height: f64, now: f64, done: Vec<Finished>| {
+            (map.foot, map.d, map.height) = ([x, 0.5, 0.0], [x - 0.5, 0.0], -height);
+            let camera = [x, 0.5, -height];
+            floor.tick(&mut motion, &map, camera, settings.clone(), &tunables, now, now, false, true, done).unwrap();
+            let holds = floor.build_ask_held(&ask, 1024.0).expect("after a tick").held.is_some();
+            (floor.is_there(2), holds)
+        };
+        // (down and a little forward)
+        dive(0.48, 0.3, 0.0, vec![]);
+        dive(0.49, 0.25, 0.05, vec![]);
+        let reaching = Built { window: 0.2, ..built() };
+        let done = Finished::Built { d: 2, world: "4 2 0 8 8".into(), built: Box::new(reaching), ran: Some(0.004) };
+        assert_eq!(dive(0.5, 0.2, 0.1, vec![done]), (true, true), "over its middle");
+        assert_eq!(dive(0.69, 0.16, 0.15, vec![]), (true, true), "just inside its end");
+        assert_eq!(
+            dive(0.71, 0.13, 0.2, vec![]),
+            (false, false),
+            "just past it: a quick build first, as a new level's"
+        );
+        assert_eq!(dive(0.6, 0.1, 0.25, vec![]), (true, true), "and back over it");
+    });
+}
+
+#[test]
 fn as_many_levels_are_renewed_at_a_time_as_the_new_ones_leave_builders() {
     over_a_cube(|mut map, settings, tunables| {
         let (mut floor, mut motion) = (CellFloor::default(), Motion::default());
