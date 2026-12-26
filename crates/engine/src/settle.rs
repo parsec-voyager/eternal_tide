@@ -134,17 +134,19 @@ pub enum Action {
 }
 
 /// The tick's decisions: the actions, the levels wanted (each with how much it shows and whether coarse, finest
-/// first), and whether a coarse level's bar holds the whole view (covered: no giant tint)
+/// first), whether a coarse level's bar holds the whole view (covered: no giant tint), and the levels drawn from a
+/// build that doesn't reach the drone's point below (absent: [`Levels::absent`])
 #[derive(Debug, Clone, Default)]
 pub struct Decided {
     pub actions: Vec<Action>,
     pub wanted: Vec<(i64, f64, bool)>,
     pub covered: bool,
+    pub absent: Vec<i64>,
 }
 
 /// Which levels' builds asked for in a tick (`asked`: level, priority) not to hand to the workers yet: while a level
-/// has no build at all, asked for or under way (`under_way`, levels), `most` of those that have one (`built`) are
-/// renewed at a time, the most pressing first.
+/// has no build where the drone is, asked for or under way (`under_way`, levels), `most` of those that have one
+/// (`built`: CellFloor::is_there()) are renewed at a time, the most pressing first.
 ///
 /// At a slow dive's start the three coarsest levels are due again in the same tick, half a second of the headset's
 /// processor or more each, just before a new level is wanted every sixth of a second: they took three builders of
@@ -463,6 +465,14 @@ impl Levels<'_> {
         }
     }
 
+    /// Whether level d, drawn, isn't there where the drone is: its build doesn't reach the point below. That point goes
+    /// from one part of a body to another in a frame: as the triangles monkey's slow dive starts, 5.3 across its head,
+    /// where level 2's build, made while the drone hovered, reached 4 round the point before. An old build is a little
+    /// off till it's renewed; this one is as good as none.
+    fn absent(&self, record: &Record) -> bool {
+        !Self::covers(record, py_dist(record.center, self.tick.foot), 0.0)
+    }
+
     /// What a build of level d asked for now puts right: (stake, how soon it's wanted)
     fn worth(&self, d: i64, shown: f64, quality: bool) -> (f64, f64) {
         let (t, u) = (self.tick, self.tunables);
@@ -666,5 +676,6 @@ pub fn decide(
             levels.ask(&mut actions, d, 0.0, false, (stake, levels.wide_in(d)));
         }
     }
-    Decided { actions, wanted: order, covered }
+    let absent = levels.drawn.iter().filter(|(_, (_, record))| levels.absent(record)).map(|(&d, _)| d).collect();
+    Decided { actions, wanted: order, covered, absent }
 }

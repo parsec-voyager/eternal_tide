@@ -41,6 +41,22 @@ own time (below), 3 s at rest and then the slow dive; changes over 1% / over 2% 
 
 The largest change was 4.8% at 4 times slow (two in one frame, else 3.7%) and 2.9% at the headset's speed.
 
+Worse at the headset's speed than on 21 December, and not by chance: in all 12 dives the largest was the same one, level
+2's lasting build 0.7 to 0.9 s in. As the dive starts, the point below goes 5.3 across the head in a frame, and level 2's
+build, made while the drone hovered, reaches 4: the level was missing there, but as it had a build it waited its turn
+(#192) and was then built to last, which takes twice as long (#39). Mended the same day: a level whose build ends short
+of the point below counts as missing (`CellFloor::is_there()`), a quick build at once and its lasting one after. Main
+1661b716 by turns with it; "off" is how far the picture is from the same dive's with builders that take no time, on
+average over its first 1.6 s:
+
+| builders | dives a side | 1661b716 | mended |
+| --- | --- | --- | --- |
+| 4 times slow | 10 | 6.7 / 1.9, 15.6%; off 5.0% | 8.2 / 1.7, 17.2%; off 3.7% |
+| 2.3 times (the headset's) | 12 | 4.1 / 1.0, 11.1%; off 1.8% | 2.9 / 0, 9.5%; off 1.4% |
+| the Mac's own speed | 3 | 1.0 / 0, 4.1%; off 0.4% | 0 / 0, 2.0%; off 0.4% |
+
+At 4 times slow the levels come right one by one, sooner, in more and smaller steps (a dive's largest 2.4% for 2.8%).
+
 What a jump is:
 - A dive starts with every coarse level due at once, and a new fine one wanted every quarter of a second. A level's
   first build is a quick one, made for the drone's height then, and it's swapped for its lasting one (made for all of the
@@ -70,6 +86,8 @@ Tried, none a gain (what's in is in the commits):
 - What's drawn: every level with no outlines, or all with them; the levels not hidden by depth; the surface drawn far
   behind (it lets through bars from beyond the body's edge); every plain build measuring the parts that sag away too.
 - One build split between the four builders: 3.2 / 1.8 for 4.5 / 1.2 at the headset's speed at best.
+- At the headset's speed (26 December, 3 dives a side each): the big levels renewed the finest first; a quick build first
+  for every level made while the drone hovered, or for those far behind (the picture's off for longer: more to build).
 - Builds a tenth sooner, the same to the bit (26 December, in for its own sake; the bars laid out for the renderer,
   `mesh_data.rs` `finish_pieces()`, and the points at bars' corners by uneven corners, `smooth.rs` `on_last_leaf()`):
   16.2% for 16.6% at 4 times slow, 11.8% for 12.3% at 2.3, 4 dives a side.
@@ -84,10 +102,9 @@ Left:
 Origin: the triangles monkey's jumps found by the repeated slow dives (`tools/floor_repeat.sh`), 14 December (the
 built floor had more); the Darb torus's small ones found by the dives with the builders slowed (`--build-slow`),
 19 December (the colors cut to bytes since the floors were first built).
-Last checked: 2026-12-26, b5a4a28d: 72 slow dives of the triangles monkey in the cloud, as in the table: present,
-smaller than on 21 December with the builders 4 times slow, not at the headset's speed. The other maps last on 25
-December (9a1dd7f with #192 and #201): the smooth monkey, the Penrose monkey and the knot, 2 dives each at the headset's
-speed, none over 1%.
+Last checked: 2026-12-26, the mend above on 1661b716 in the cloud, as in the second table: present, no more than on 21
+December at any speed. The smooth monkey, the Penrose monkey and the knot, 2 dives each at the headset's speed: none
+over 1%, with it and without.
 
 ### [~] Floor bars missing after flying far aside of where a level was built
 
