@@ -684,7 +684,7 @@ pub struct Plan<M: Motif<World> = CubeStars> {
     pub kappa: f64,
     pub fold: [[i64; 3]; 3],
     pub normal: V3,
-    /// How far over the sphere the camera is.
+    /// How far over the sphere the camera is (under 0 inside it).
     pub height: f64,
     /// The chart's references at the folded anchor and the domain's corner, scaled for the view.
     pub charts: WorldCharts,
@@ -804,6 +804,19 @@ pub(crate) fn levels_drawn<W, M: Motif<W>>(
     Some(Under { levels, base, base_cuts, covered: covering.is_some(), biggest })
 }
 
+/// How far a view reaches over a sphere of that radius from a camera so high over it: to the horizon, or from inside it
+/// (a height under 0) to its far side; no further than the clip end, and as far as the point below at the least.
+pub(crate) fn view_reach(height: f64, radius: f64, clip_end: f64) -> f64 {
+    let seen = if height < 0.0 {
+        2.0 * radius
+    } else if radius.is_finite() {
+        (py_max(height, 0.0) * (2.0 * radius + height)).sqrt()
+    } else {
+        f64::INFINITY
+    };
+    py_max(height.abs(), py_min(seen, clip_end))
+}
+
 impl Plan<CubeStars> {
     /// The stars' plan for a camera at map point `camera` (pixel_angle: radians a pixel spans; clip_end: how far the
     /// view reaches). None where the add-on raises: a view that is no number or is past a float's range, no finest
@@ -831,10 +844,7 @@ impl<M: Motif<World>> Plan<M> {
         let normal = world.normal();
         let height = world_math::height(world, camera);
         let radius = if world.n < 1000 { ldexp(world.rho, world.n) } else { f64::INFINITY };
-        // How far the view reaches over the sphere: to the horizon or the clip end
-        let above = py_max(height, 0.0);
-        let horizon = if radius.is_finite() { (above * (2.0 * radius + above)).sqrt() } else { f64::INFINITY };
-        let reach = py_max(height, py_min(horizon, clip_end));
+        let reach = view_reach(height, radius, clip_end);
         // Sample the view around the point below the camera, out to its reach: offsets in units, and units per map unit
         let toward = world_math::down(world, camera);
         let below = [0, 1, 2].map(|i| camera[i] + height * toward[i]);
@@ -842,7 +852,8 @@ impl<M: Motif<World>> Plan<M> {
         let length = norm(e1);
         e1 = e1.map(|x| x / length);
         let e2 = cross(normal, e1);
-        let radii: Vec<f64> = (0..20).map(|k| reach * ldexp(1.0, -2 * k)).filter(|r| *r > height * 1e-2).collect();
+        let radii: Vec<f64> =
+            (0..20).map(|k| reach * ldexp(1.0, -2 * k)).filter(|r| *r > height.abs() * 1e-2).collect();
         let step = 2.0 * PI / 6.0;
         let ring: Vec<V3> = (0..6)
             .map(|i| {

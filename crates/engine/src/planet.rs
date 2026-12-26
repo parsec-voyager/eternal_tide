@@ -13,6 +13,7 @@
 
 use crate::numbers::ldexp;
 use crate::sphere_chart::V3;
+use crate::sphere_world::ray_to_sphere;
 use std::collections::{HashMap, HashSet};
 use std::f64::consts::PI;
 
@@ -129,9 +130,8 @@ fn linspace(count: usize) -> Vec<f64> {
 /// the bottom), each sampling the level whose texels are about a pixel (planetColor()'s) and the next finer one where
 /// it blends them. The view: the camera (map coordinates, from the anchor's point), its rays by columns (a pixel at
 /// clip coordinates (x, y) looks along x rays[0] + y rays[1] + rays[2]) and a pixel's size in clip coordinates; the
-/// sphere: the anchor's normal, kappa = 1 / R (map units), rho (map units a unit) and n (N = 2^n units), the ray's hit
-/// worked out as the world's ray_hit() does it. bias: the levels coarser than a texel a pixel the planet is drawn at
-/// (the add-on's "planet_level_bias").
+/// sphere: the anchor's normal, kappa = 1 / R (map units), rho (map units a unit) and n (N = 2^n units). bias: the
+/// levels coarser than a texel a pixel the planet is drawn at (the add-on's "planet_level_bias").
 #[allow(clippy::too_many_arguments)]
 pub fn view_tiles(
     pyramid: &Grid,
@@ -147,7 +147,6 @@ pub fn view_tiles(
 ) -> Vec<Key> {
     let (xs, ys) = (linspace(grid.0), linspace(grid.1));
     let (k, c, na) = (kappa, camera, normal);
-    let q = k * dot(c, c) + 2.0 * dot(c, na);
     let tau = pyramid.tau();
     let finest = pyramid.finest();
     let shift = tau.log2() + bias;
@@ -156,13 +155,10 @@ pub fn view_tiles(
     for (j, y) in ys.iter().enumerate() {
         for (i, x) in xs.iter().enumerate() {
             let dir = [0, 1, 2].map(|r| x * rays[0][r] + y * rays[1][r] + rays[2][r]);
-            let a = k * dot(dir, dir);
-            let b = k * dot(dir, c) + dot(dir, na);
-            let disc = b * b - a * q;
-            if !(disc >= 0.0 && b < 0.0 && q > 0.0) {
+            let t = ray_to_sphere(na, k, c, dir);
+            if !t.is_finite() {
                 continue;
             }
-            let t = q / (-b + disc.sqrt());
             let p = [0, 1, 2].map(|r| c[r] + t * dir[r]);
             let pn = dot(p, na);
             let inside = 1.0 + k * (2.0 * pn + k * dot(p, p));

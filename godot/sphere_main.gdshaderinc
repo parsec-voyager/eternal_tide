@@ -78,7 +78,8 @@ ErView er_tile_view(int eye) {
 }
 
 // The sphere where the view's ray through clip coordinates at meets it (map coordinates, from the camera): the ray's
-// direction and the distance along it, or false if it misses (the nearer root as in the add-on's ray_hit())
+// direction and the distance along it, or false if it misses (the engine's sphere_world::ray_to_sphere(): from over the
+// sphere its near side, from inside it the one way out, neither losing digits however big the sphere is)
 bool rayHit(ErView view, vec2 at, out vec3 dir, out float t) {
 	dir = view.rays * vec3(at, 1.0);
 	vec3 c = view.camera;
@@ -89,10 +90,17 @@ bool rayHit(ErView view, vec2 at, out vec3 dir, out float t) {
 	float q = k * dot(c, c) + 2.0 * dot(c, nA);
 	float disc = b * b - a * q;
 	t = 0.0;
-	if (disc < 0.0 || b >= 0.0 || q <= 0.0) {
-		return false;
+	if (q > 0.0) {
+		if (disc < 0.0 || b >= 0.0) {
+			return false;
+		}
+		t = q / (sqrt(disc) - b);
+	} else if (b > 0.0) {
+		t = -q / (sqrt(disc) + b);
+	} else if (a > 0.0) {
+		// (away from the surface near it: through to the far side)
+		t = (sqrt(disc) - b) / a;
 	}
-	t = q / (-b + sqrt(disc));
 	return t > 0.0;
 }
 

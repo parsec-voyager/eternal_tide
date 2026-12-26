@@ -85,6 +85,8 @@ rooms_flight          | mac   | 200 | @pc=slow --map=res://maps/rooms.rooms.json
 rooms_log             | mac   | 120 | @pc=headless --map=res://maps/rooms.rooms.json --flight-log
 under_surface         | mac   | 120 | @beside @pc=beside --map=res://maps/mandelbrot.mandelbrot.json
 under_sphere          | mac   | 120 | @beside @pc=beside @test=under_surface --map=res://maps/sphere_cube.sphere.json
+under_floor           | mac   | 200 | @fps=60 @res=640x400 --window --map=res://maps/sphere_ico_sierpinski.sphere.json --shots=@out
+under_floor_mandelbrot | mac  | 200 | @fps=60 @res=640x400 --window @test=under_floor --map=res://maps/mandelbrot.mandelbrot.json --over=-0.743643887,0.131825904 --shots=@out
 far_out               | mac   | 120 | @pc=beside --map=res://maps/torus_strapwork.json
 far_out_sphere        | mac   | 120 | @pc=beside @test=far_out --map=res://maps/sphere_cube.sphere.json
 sphere_flight         | mac   | 300 | @beside @pc=slow --map=res://maps/sphere_cube.sphere.json
