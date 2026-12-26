@@ -989,8 +989,9 @@ struct TickCost {
     total: f64,
     parts: [f64; 8],
     /// Of the ground part, a substitution floor's rungs cut and near cuts made this tick (s); its placing is
-    /// SubPatches' own
+    /// SubPatches' own; and the tiles of those rungs
     sub_cuts: [f64; 2],
+    sub_tiles: usize,
     /// Levels written and their triangles, and the time they took (their nodes set); the corners uploaded and the
     /// time that took
     written: usize,
@@ -1371,7 +1372,7 @@ impl ErSurfaceMap {
                 (s.radius * self.detail * share).ceil().max(2.0)
             };
             let outlines = |d: i64| measured.as_ref().map(|m| m.outline_within(d)).filter(|&within| height < within);
-            let cut_before = [subs.rung_cuts.1, subs.near_cuts.1];
+            let (cut_before, tiles_before) = ([subs.rung_cuts.1, subs.near_cuts.1], subs.rung_tiles);
             // (a map that follows another's flight, hidden till it's whole (a reload): its first cuts over as many
             // frames as they take, a while of each (FIRST_CUTS). Nothing's lost with a tick left off here: with no
             // build asked for yet, all it had decided was to ask for some, which the next one decides again)
@@ -1408,6 +1409,7 @@ impl ErSurfaceMap {
                     let landing = self.floor.measured().and_then(|m| m.landing);
                     subs.cut_ahead(&map, &sub.here, &found, &today, foot_place, landing, self.motion.descent);
                     self.cost.sub_cuts = [subs.rung_cuts.1 - cut_before[0], subs.near_cuts.1 - cut_before[1]];
+                    self.cost.sub_tiles = subs.rung_tiles - tiles_before;
                     unbuilt.extend(drawn.unbuilt.iter().copied());
                     if left_why.is_empty() {
                         left_why = drawn.why.clone();

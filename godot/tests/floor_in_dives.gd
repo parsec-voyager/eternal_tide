@@ -8,12 +8,16 @@ extends Node
 ## And no tick cuts more than MOST polygons of a cells map's levels near the drone (the stats' "cuts so far"): in a dive
 ## the coarsest come to be cut together, each on every face about the foot, and all in one tick they were 8,000 polygons
 ## on the smooth knot, a frame of 58 ms on the user's Mac (25 December 2026; the maps in git cut no more than half that).
+## Nor does one tick cut more than MOST_TILES tiles of a substitution map's rungs (tick_cost()'s sub_rung_tiles): on the
+## smooth Penrose monkey, whose faces are squeezed here and there, they were cut up to 4 times as wide as the sight asks,
+## several levels in one tick, 24,744 tiles at the most (26 December 2026; now 2,415; the maps in git never show it).
 ## "FLOOR IN DIVES PASS", or how many of each and FAIL.
 
 const Args := preload("res://args.gd")
 ## How fast (heights a second, a climb's under 0) and how long (s) each part of the flight is
 const FLIGHT := [[2.0, 8.0], [6.0, 12.0], [-8.0, 8.0]]
 const MOST := 5000
+const MOST_TILES := 8000
 ## The least levels a flight goes through: less, and it wasn't flown
 const DEEP := 20
 
@@ -24,6 +28,8 @@ var watching := false
 var polygons := 0.0
 var most := 0.0
 var deepest := 0
+## The most tiles of rungs cut in a tick
+var most_tiles := 0.0
 var cuts := RegEx.create_from_string("cuts so far of (\\d+) polygons")
 var gone := RegEx.create_from_string("(\\d+) gone for a frame")
 var level := RegEx.create_from_string("finest Some\\((\\d+)\\)")
@@ -45,6 +51,7 @@ func _process(_delta: float) -> void:
 		var so_far := found.get_string(1).to_float()
 		most = maxf(most, so_far - polygons)
 		polygons = so_far
+	most_tiles = maxf(most_tiles, main.map.tick_cost().get("sub_rung_tiles", 0.0))
 	var finest := level.search(stats)
 	deepest = maxi(deepest, finest.get_string(1).to_int() if finest else 0)
 
@@ -54,6 +61,7 @@ func fly(path: String) -> void:
 		await get_tree().process_frame
 	polygons = 0.0
 	most = 0.0
+	most_tiles = 0.0
 	deepest = 0
 	var camera: Node = main.camera
 	camera.drone = false
@@ -67,10 +75,10 @@ func fly(path: String) -> void:
 	camera.autopilot = 0.0
 	var found := gone.search(String(main.map.stats()))
 	var blinks := found.get_string(1).to_int() if found else -1
-	var passed := blinks == 0 and most < MOST and deepest > DEEP
+	var passed := blinks == 0 and most < MOST and most_tiles < MOST_TILES and deepest > DEEP
 	failed += 0 if passed else 1
-	print("FLOOR IN DIVES %s: %s: %d levels gone for a frame, at most %d polygons cut near in a tick (of %d), down to level %d" % ["ok" if passed else "NOT",
-			path.get_file(), blinks, most, polygons, deepest])
+	print("FLOOR IN DIVES %s: %s: %d levels gone for a frame, at most %d polygons cut near in a tick (of %d) and %d tiles of rungs, down to level %d" % ["ok" if passed else "NOT",
+			path.get_file(), blinks, most, polygons, most_tiles, deepest])
 
 
 func run() -> void:

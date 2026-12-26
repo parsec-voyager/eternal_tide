@@ -1057,3 +1057,8 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-26 no test said when the headset is asked for its refresh rate: a second into every flight, though it had that rate,
   and the frames right then were long in half the flights' logs (found in a fast dive's log, one frame of 47 ms) ->
   `xr_refresh.gd` counts what's asked of a made-up headset: once, before anything's seen.
+- 12-26 nothing counted how wide a substitution floor's rungs are cut: up to 4 times what the sight asks where a smooth
+  map's faces are squeezed, several levels in one tick as a dive's coarsest come near (found in a fast dive's log in the
+  headset, 39 ms of one frame) -> `floor_in_dives.gd` holds the tiles cut in a tick (`sub_rung_tiles`), on the author's
+  smooth Penrose monkey alone, and `a_rung_is_cut_no_wider_where_faces_are_squeezed` (crates/godot/src/sub_patches.rs)
+  the two reaches.
