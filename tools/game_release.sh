@@ -98,8 +98,11 @@ for build in builds:
 PY
 
 # The Mac's, as it's downloaded: its signature as macOS checks it, then each map dived at for 8 s without a window, in a
-# home of its own (the game keeps its settings and last 12 flights there: these mustn't push the user's out)
+# home of its own (the game keeps its settings and last 12 flights there: these mustn't push the user's out). No Google
+# key of the owner's reaches it, neither their file (in their home) nor their environment's, so nothing's asked of Google,
+# which counts each start; the Earth isn't dived at, but has to be locked, as every download has it
 if [[ $(uname) == Darwin ]]; then
+  unset GOOGLE_MAPS_API_KEY
   try=$(mktemp -d)
   ditto -x -k "$out/$name-mac.zip" "$try"
   app="$try/$name-mac/Eternal Tide Drone Sim.app"
@@ -107,6 +110,7 @@ if [[ $(uname) == Darwin ]]; then
   codesign -d --entitlements - "$app" 2>&1 | grep -q disable-library-validation || fail "the Mac's app may not load its own extension"
   for file in "${files[@]}"; do
     map=$(basename "$file")
+    [[ $map != google_earth.* ]] || continue
     HOME=$try/home "$app/Contents/MacOS/Eternal Tide Drone Sim" --headless --log-file "$try/$map.txt" -- \
       --map="res://maps/$map" --autopilot=8 --flight-log > /dev/null 2>&1 || fail "$map ended with $?: $try/$map.txt"
     ! grep -E "^(SCRIPT )?ERROR|panicked" "$try/$map.txt" || fail "errors on $map: $try/$map.txt"
@@ -121,6 +125,8 @@ if [[ $(uname) == Darwin ]]; then
   grep "^BY HAND" "$try/hand.txt" || true
   grep -q "^BY HAND PASS" "$try/hand.txt" || fail "a world isn't flown by hand as it should be: $try/hand.txt"
   ! grep -E "^(SCRIPT )?ERROR|panicked" "$try/hand.txt" || fail "errors as it's flown by hand: $try/hand.txt"
+  [[ " ${files[*]##*/} " != *" google_earth."* ]] || grep -q "^BY HAND ok: Earth: locked" "$try/hand.txt" \
+    || fail "the Earth isn't locked: $try/hand.txt"
   rm -rf "$try"
 fi
 shasum -a 256 "${builds[@]}"

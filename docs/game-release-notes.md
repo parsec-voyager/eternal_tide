@@ -19,11 +19,14 @@ Unzip it, open READ ME.txt, and start with the first lesson: about 3 minutes. Fl
 - **VR on a PC:** only in a simulated headset.
 - **Mac:** flown on one computer, a MacBook Air M1. No other Mac yet.
 - **Quest:** flown on a Quest 3. Not on a Quest 3S.
+- **Earth:** flown before with the maker's own Google key, on the Mac and the Quest 3. The page where you put in yours is new: tried on a computer against a stand-in for Google, and never in a real headset.
 - All sound is off at first. It's in the menu.
 
 ## The worlds in it
 
-The Globe, The Knot, The Plain, The Forest, The Endless Rooms, The Mandelbrot Set, The Pyramid and The Menger Sponge. In the Quest, The Forest is drawn less sharply right beside its two biggest trees. The Menger Sponge asks a lot of a small graphics card. Google's 3D Earth isn't in it.
+The Globe, The Knot, The Plain, The Forest, The Endless Rooms, The Mandelbrot Set, The Pyramid, The Menger Sponge and Earth. In the Quest, The Forest is drawn less sharply right beside its two biggest trees. The Menger Sponge asks a lot of a small graphics card.
+
+**Earth** is Google's 3D photographs of the whole planet. It's locked until you put in a Google key of your own: [how to get one, what it costs and how to set a limit](https://github.com/parsec-voyager/eternal_tide/blob/game-v0.1.0/docs/google-key.md). It takes a Google account and a payment card. For most people it stays free. Google doesn't offer it to accounts billed in the European Economic Area. The other worlds need nothing.
 
 ## Something wrong?
 

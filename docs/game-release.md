@@ -31,8 +31,9 @@ releases beside it (tags `vX.Y.Z`, the add-on's wheels) are another matter: AGEN
 
    It takes the engine's libraries from that run, makes the four files, looks into each for the maps named and no others,
    the licenses and no key, flies the Mac's on every map, by the autopilot and as a player does (from the start menu, by
-   keys and a radio's sticks: `godot/tests/flown_by_hand.gd`), and makes the draft; one of that version from before is
-   deleted once the new one is there. GitHub refuses a release from `gh` at a commit whose workflows aren't `main`'s
+   keys and a radio's sticks: `godot/tests/flown_by_hand.gd`; the Earth isn't flown there, but has to be locked, and the
+   owner's own Google key is kept from it), and makes the draft; one of that version from before is deleted once the new one
+   is there. GitHub refuses a release from `gh` at a commit whose workflows aren't `main`'s
    ("workflow scope may be required"), so nothing that changes `.github/workflows` is merged from here till it's published.
 4. The files tried as a stranger would, from the draft's page: the Mac's downloaded with a browser, so macOS blocks it, and
    allowed as `docs/playing.txt` says; the Quest's put on (`adb install`), beside the daily app.
