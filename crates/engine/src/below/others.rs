@@ -290,7 +290,7 @@ impl<'a> Others<'a> {
                 let next = |s: usize| (s + 1) % corners.len();
                 (0..corners.len()).any(|s| {
                     on[s]
-                        && (mesh.across(g, s).is_some_and(there)
+                        && (self.led_from(g, s).is_some_and(there)
                             || on[next(s)] && self.round_a_corner(g, corners[next(s)], &there))
                 })
             }) else {
@@ -381,7 +381,7 @@ impl<'a> Others<'a> {
         let corners = mesh.face_corners(g);
         // (nor is a smooth surface folded at a side)
         let on = on_sides(uv, corners.len(), SMALL);
-        if !self.chart.flat() && (0..corners.len()).any(|s| on[s] && mesh.across(g, s).is_some_and(come)) {
+        if !self.chart.flat() && (0..corners.len()).any(|s| on[s] && self.led_from(g, s).is_some_and(come)) {
             return Ok(true);
         }
         let q = self.p.map(|x| x / self.world.rho);
@@ -414,6 +414,13 @@ impl<'a> Others<'a> {
         Ok(off > self.reach / self.world.rho * (1.0 + FLAT_TELLS) + 64.0 * f64::EPSILON * far)
     }
 
+    /// The face across a side of one that a walk comes over that side from: none where three faces or more share the
+    /// side and the one across it goes on to another of them
+    fn led_from(&self, g: usize, s: usize) -> Option<usize> {
+        let back = |&h: &usize| (0..self.mesh.sides(h)).any(|t| self.mesh.across(h, t) == Some(g));
+        self.mesh.across(g, s).filter(back)
+    }
+
     /// Whether a face come to is met round one of a face's corners, from side to side
     fn round_a_corner(&self, g: usize, vertex: usize, come: &dyn Fn(usize) -> bool) -> bool {
         let mut round = vec![g];
@@ -423,7 +430,7 @@ impl<'a> Others<'a> {
             next += 1;
             let corners = self.mesh.face_corners(f);
             for s in (0..corners.len()).filter(|&s| [corners[s], corners[(s + 1) % corners.len()]].contains(&vertex)) {
-                let Some(h) = self.mesh.across(f, s) else { continue };
+                let Some(h) = self.led_from(f, s) else { continue };
                 if come(h) {
                     return true;
                 }
