@@ -1072,10 +1072,12 @@ only if kept under it).
 The drone is a point on every map that kept it off its surface by its size (the user's, 25 December: grown big in the
 Menger sponge, it bounced from wall to wall): the solid fractals, the trees, the rooms, the sphere maps and the
 Mandelbrot floor. Nearer than a near plane its own size would cut (0.23 of its meters, 2.3 in the headset), it keeps its
-size and only what it flies into stops it (the core's `bump()`), and the camera is drawn smaller to fit
-(`Drone::fit_camera()`, over the Earth too). `tests/point_drone.gd`. Straighter on than 45 degrees it stops at a wall,
-else it slides on; it doesn't stop in a hole over a hundred times too narrow (random pushes in the sponge found ever
-smaller ones). Surface maps, the scenes and Blender never kept it off by its size, and stay as they were. To see in the
+size and nothing beside its way holds it, and the camera is drawn smaller to fit (`Drone::fit_camera()`, over the
+Earth too). `tests/point_drone.gd`. With Auto Scale on, what it flies at makes it smaller as it nears it, and never
+stops it (the core's `near()`, 26 December: grown too big in a dive, it stood still till it was shrunk; the user's, in
+the sponge; `tests/grown_dive.gd`). With it off it's stopped there (`bump()`): straighter on than 45 degrees it stops at
+a wall, else it slides on; it doesn't stop in a hole over a hundred times too narrow (random pushes in the sponge found
+ever smaller ones). Surface maps, the scenes and Blender never kept it off by its size, and stay as they were. To see in the
 headset: a wall from nearer than 2.3 m, where the world now stays the size it was as the drone grows.
 The add-on's Earth the same (add-on 939f1b3: `Tileset.step_meets_ground()`, `sphere.rest_clip_reach()`), checked
 headless and by the same tile test; left, flown there with streamed tiles.
@@ -1561,6 +1563,10 @@ Last checked: 24 December.
   branch a hundred forks too big, whose ball it had come through (each search went the long way round, slower the
   farther it was). What's thinner than a pixel isn't drawn. A twig comes in at a pixel's width, which on a still
   picture isn't seen; whether far twigs shimmer in the headset is to be looked at there.
+- To mend (found 26 December by a random flight, older than that day's changes): 309 decades down a tree or the forest,
+  past the smallest float, the way to the nearest branch is told as endless, and stays so: auto scale has nothing to go
+  by any more. On the screen a dive at full throttle comes there in 12 s with the drone's meter 1.5 times its height
+  (`zoom` -311 on the forest). The solid fractals and the Mandelbrot floor go on past it.
 - From Blender: a kind of piece is a collection, each copy an empty, moved, turned, mirrored and sized as any object,
   with a preview of a few generations. The rules the export writes put every piece where the preview shows it, to 3
   parts in 100,000 of its size, on 100 made-up designs (4,208 pieces), by the export and by the engine both. The

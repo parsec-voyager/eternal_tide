@@ -605,9 +605,9 @@ impl Drone {
 
     /// How near a surface (drone meters) the drone is too big for its place (Surroundings::close()): where the near plane
     /// of a camera its own size would cut it. From nearer than that it keeps its size, a point that only what it flies
-    /// into stops. (It was kept that far off every surface till 25 December 2026: in a gap narrower than twice that, each
-    /// wall threw it at the other, auto scale growing it for how far it was thrown, till it was out of the map or inside
-    /// it.)
+    /// at is in the way of: with auto scale it gets smaller as it nears that, without it stops there. (It was kept that
+    /// far off every surface till 25 December 2026: in a gap narrower than twice that, each wall threw it at the other,
+    /// auto scale growing it for how far it was thrown, till it was out of the map or inside it.)
     pub fn close(&self) -> f64 {
         self.clip_rest() * CLIP_CORNER
     }
