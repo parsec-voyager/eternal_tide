@@ -92,6 +92,11 @@ impl Wide {
         to_float(x, bits + self.exponent.clamp(-(1 << 40), 1 << 40)) / self.value
     }
 
+    /// Whether it's no more than another
+    pub fn at_most(self, other: Wide) -> bool {
+        self.over(other).float() <= 1.0
+    }
+
     /// Another number in this one's power of two
     pub fn share(self, other: Wide) -> f64 {
         Wide { value: other.value, exponent: other.exponent - self.exponent }.float()
