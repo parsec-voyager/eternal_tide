@@ -129,6 +129,48 @@ fn nothing_is_nearer_by_a_smooth_sheets_corner() {
     assert!(wrong.is_empty(), "{} of 2000:\n{}", wrong.len(), wrong.join("\n"));
 }
 
+/// ... and deep down, where a cell by it is one unit along the edges and next to none into the face: the point below is
+/// as near as one of the face out there that the drone's over. 61 halvings down it was the corner, 5 times too far
+#[test]
+fn nothing_is_nearer_by_a_smooth_sheets_corner_deep_down() {
+    let mut dice = Dice::new(12);
+    let mut wrong = Vec::new();
+    let map = made(cells(&sheet(2), "catmull_clark", "0 0 0 0 0", 2));
+    let chart = map.chart();
+    for f in 0..4 {
+        let vertex = (0..4)
+            .find(|&k| (0..4).all(|g| g == f || !map.mesh.face_corners(g).contains(&map.mesh.face_corners(f)[k])));
+        let corner = [[0, 0], [1, 0], [1, 1], [0, 1]][vertex.unwrap()];
+        for halvings in [30, 45, 60, 61, 62, 75, 90, 100] {
+            let n = IBig::ONE << halvings;
+            let [i, j] = corner.map(|x| IBig::from(x) * &n);
+            let world = World::new(n.clone(), map.rho, f, i, j);
+            // The face's points on its diagonal, a power of two of cells from the corner: the last within a unit
+            let spot = |[a, b]: &[IBig; 2]| {
+                let [i, j] = [(corner[0], a), (corner[1], b)].map(|(x, a)| if x == 0 { a.clone() } else { &n - a });
+                map.asked(|| world.offset(&chart, f, &i, &j)).unwrap()
+            };
+            let near = (0..halvings).take_while(|&k| length(spot(&[IBig::ONE << k, IBig::ONE << k])) < 1.0).last();
+            let out = IBig::ONE << near.unwrap();
+            for _ in 0..20 {
+                // (a drone some way over a point round there, up to a few cells along the edge)
+                let share = IBig::from(64 + dice.below(128));
+                let along = IBig::from(dice.below(7));
+                let way = &out * share / IBig::from(128);
+                let over = spot(&[&way + along, way]);
+                let up = [0, 1, 2].map(|_| 2.0 * dice.roll() - 1.0);
+                let at = [0, 1, 2].map(|k| over[k] + 0.3 * up[k]);
+                let height = found(&map, &world, at.map(|x| x * map.rho), None).height.abs();
+                let most = 0.3 * length(up);
+                if height > most * (1.0 + 1e-6) {
+                    wrong.push(format!("face {f}, {halvings} halvings: {height} for {most} at the most"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{} of 640:\n{}", wrong.len(), wrong.join("\n"));
+}
+
 /// Between two walls of a gap, however deep: from the last foot on one of them the other's once that's nearer by a 20th,
 /// come to fresh whichever is nearer
 #[test]
