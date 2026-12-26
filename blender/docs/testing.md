@@ -71,8 +71,8 @@ bug counts as fixed, the test gaps) are in [the game's](../../docs/testing.md); 
 - **Which maps a flight flies, draws or clicks:** `tools/checks/hidden_map.py` (25 s; in the CI too).
 - **How a sphere map's, a copies map's or a Mandelbrot floor's world is found and kept:** `tools/checks/which_map.py`
   (a few seconds; in the CI too).
-- **A sphere map's floor or the Mandelbrot floor, drawn, clicked or flown at:** `tools/checks/under_floor.py` (10 s; in
-  the CI too): from under it as from over it.
+- **A sphere map's floor or the Mandelbrot floor, drawn, clicked or flown at:** `tools/checks/under_floor.py` (10 s; on
+  GitHub too, and on one of its Macs with the label `mac-addon`): from under it as from over it.
 - **What the selected object's surface is, or how it's measured to:** `tools/checks/curve_surface.py` (5 s; in the
   CI too).
 - **Lens Clip:** `tools/checks/lens_clip_end.py` (a few seconds).
