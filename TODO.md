@@ -1033,7 +1033,8 @@ too); left as above (the add-on's Earth flown with streamed tiles).
 A sheet's own corner, say, of a single face. Toward it the ways along the edge and off it come together to one, so that
 a step off the edge is 2^-50 of one along it 100 halvings down, and floats have no digits left to tell them apart: the
 point below is a unit or more off the surface from some 110 on, and a floor takes 6 s to build at 120 and a minute at
-130 (0.6 at 100).
+130 (0.6 at 100). By a corner with one edge longer than the other the search ends at another point now and then, too
+far off: 1 in 1,200 at 85, 20 at 90, 105 at 100 (none down to 80; every fourth from 67 on till 26 December 2026).
 Where the mesh's points round such a corner lie so that the surface comes to a cusp there (one made-up mesh in the
 random dives did) a floor takes seconds from 50 on.
 A millionth of a side off a sheet's corner, tiles are as many times longer along the edge than across, and a floor takes
