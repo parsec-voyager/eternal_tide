@@ -1,14 +1,15 @@
 extends Node
 ## A new map's hold in the headset (main.gd --test=res://tests/xr_load.gd via user://launch_args; main.gd's load_hold:
-## hidden over black, not flown, till its first picture is whole). Each of MAPS is loaded LOADS times and flown for
-## AFTER s: "XR LOAD <map>" says how long load_map() itself took (no frame is drawn in it), how long the map was then made
-## ready off the frame (its loading(): a smooth map's chart), how long the hold was after, the frames drawn in both and
-## the longest, whether the map was ever shown or the drone moved in it, whether the view followed a head put aside
-## (xr.gd's test_head: a headset on a table doesn't move by itself), and the longest frame of the AFTER s once shown.
-## Then a hold kept on for the headset's pictures (one as short as a real one is over before a capture is taken):
-## "XR SHOT load_held" (black, the HUD over it), "XR SHOT load_held_panel" (the panel open), "XR SHOT load_shown".
-## XR LOAD PASS if every load_map() was under STILL_MOST and every hold ended by the map's surface coming in (not by
-## LOAD_HOLD_MOST), with nothing shown or flown in it and the view following.
+## hidden over black, not flown, till its first picture is whole, then drawn unseen till its frames come in time). Each
+## of MAPS is loaded LOADS times and flown for AFTER s: "XR LOAD <map>" says how long load_map() itself took (no frame
+## is drawn in it), how long the map was then made ready off the frame (its loading(): a smooth map's chart), how long
+## the hold was after and how long of that it was drawn unseen, the frames drawn in both and the longest, whether the
+## map was ever shown or the drone moved in it, whether the view followed a head put aside (xr.gd's test_head: a headset
+## on a table doesn't move by itself), and the longest frame of the AFTER s once shown. Then a hold kept on for the
+## headset's pictures (one as short as a real one is over before a capture is taken): "XR SHOT load_held" (black, the
+## HUD over it), "XR SHOT load_held_panel" (the panel open), "XR SHOT load_shown". XR LOAD PASS if every load_map() was
+## under STILL_MOST and every hold ended by the map's surface coming in (not by LOAD_HOLD_MOST), with nothing shown or
+## flown in it and the view following.
 
 const MAPS := ["darb_torus_smooth_frames", "knot_smooth", "monkey_penrose_smooth", "plane_penrose_frames", "darb_torus"]
 const LOADS := 2
@@ -90,6 +91,7 @@ func one(name: String) -> bool:
 	var longest := 0.0
 	var held := 0.0
 	var shown := false
+	var unseen := 0.0
 	var dark := true
 	var follows := true
 	var near := aside() if main.xr != null else 0.0
@@ -97,9 +99,14 @@ func one(name: String) -> bool:
 	var readied := 0.0
 	var ticked := 0
 	while main.load_hold >= 0.0:
-		held = main.load_hold
-		shown = shown or main.map.visible
-		dark = dark and black()
+		# (drawn unseen in the headset at its end, all black: main.gd's draw_unseen(), held to it by unseen_start.gd)
+		if main.unseen < 0.0:
+			held = main.load_hold
+			shown = shown or main.map.visible
+			dark = dark and black()
+		else:
+			unseen = main.unseen
+			dark = dark and main.fog_set["er_fog_distance"] == main.BLACK_FOG["er_fog_distance"] and main.environment.background_energy_multiplier == 0.0
 		if ticked == 2:
 			height = main.map.height()
 		elif ticked > 2:
@@ -129,7 +136,7 @@ func one(name: String) -> bool:
 		after = maxf(after, (now - last) / 1000.0)
 		last = now
 	var whole: bool = held < main.LOAD_HOLD_MOST - 0.1
-	print("XR LOAD %s: load_map %.0f ms%s, ready in %.2f s more, held %.2f s over %d frames (longest %.0f ms), %s, %s, %s, %s, then longest %.0f ms in %.0f s" % [
-		name, loading, "" if loading < STILL_MOST else " (the app STOOD STILL)", readied, held, frames, longest, "SHOWN in it" if shown else "hidden", "over black" if dark else "NOT over black", "FLOWN in it (height %.2f%% off)" % (moved * 100.0) if flown else "not flown",
+	print("XR LOAD %s: load_map %.0f ms%s, ready in %.2f s more, held %.2f s and drawn unseen %.2f s over %d frames (longest %.0f ms), %s, %s, %s, %s, then longest %.0f ms in %.0f s" % [
+		name, loading, "" if loading < STILL_MOST else " (the app STOOD STILL)", readied, held, unseen, frames, longest, "SHOWN in it" if shown else "hidden", "over black" if dark else "NOT over black", "FLOWN in it (height %.2f%% off)" % (moved * 100.0) if flown else "not flown",
 		"the view follows" if follows else "the view is STUCK", after, AFTER])
 	return loading < STILL_MOST and whole and dark and not shown and not flown and follows

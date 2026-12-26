@@ -413,6 +413,8 @@ func dress(node) -> void:
 	# A map exported before a setting existed gets it at the add-on's default, as an old .blend opened with a newer
 	# add-on does (the map's own settings stay)
 	node.fill_settings(JSON.stringify(schema_defaults()))
+	for item in at_defaults():
+		node.set_setting(item["group"], item["id"], JSON.stringify(schema[item["group"]][item["id"]]["default"]))
 	for saved in [profile["settings"], {} if map_name == put_aside else profile["maps"].get(map_name, {})]:
 		for group in saved:
 			# (the app's own kept for a map aren't the map's: attach() tells them)
@@ -421,6 +423,24 @@ func dress(node) -> void:
 			for id in saved[group]:
 				node.set_setting(group, id, JSON.stringify(saved[group][id]))
 	apply_device(node)
+
+
+## The settings that are at their default on the map flown whatever it was exported with (the layout's own_on: every map
+## but those it names). Bounded is on in all of the user's scenes, and so in every map made from them (theirs, 26
+## December 2026: "off by default for all maps except vr drone simple and zoom")
+func at_defaults() -> Array:
+	return items.values().filter(func(item: Dictionary) -> bool: return item.has("own_on") and not map_name in item["own_on"])
+
+
+## A node's map's own settings (group -> id -> value), which it starts with and Map Defaults goes back to: as it was
+## exported, but for those at their default (at_defaults())
+func own_settings(node) -> Dictionary:
+	var text: String = node.defaults_json()
+	var parsed = JSON.parse_string(text) if text != "" else null
+	var own: Dictionary = parsed if parsed is Dictionary else {}
+	for item in at_defaults():
+		own.get_or_add(item["group"], {})[item["id"]] = schema[item["group"]][item["id"]]["default"]
+	return own
 
 
 ## Every setting's default in the schema (group -> id -> value), the app's left out (they're Godot's own)
@@ -545,12 +565,11 @@ func scope_note(note: Dictionary, settings: Dictionary) -> void:
 		note["back"].visible = scopes.has("map")
 
 
-## A tab's settings saved for this map put back to the map's own (as it was exported), and forgotten
+## A tab's settings saved for this map put back to the map's own (own_settings()), and forgotten
 func map_defaults(page: Control) -> void:
 	if map == null:
 		return
-	var text: String = map.defaults_json()
-	var own = JSON.parse_string(text) if text != "" else null
+	var own := own_settings(map)
 	var saved: Dictionary = profile["maps"].get(map_name, {})
 	for w in widgets:
 		var item: Dictionary = w["item"]
@@ -567,7 +586,7 @@ func map_defaults(page: Control) -> void:
 			app_changed.emit(item["id"], app(item["id"]))
 		elif everywhere.has(item["id"]):
 			map.set_setting(item["group"], item["id"], JSON.stringify(everywhere[item["id"]]))
-		elif own is Dictionary and own.get(item["group"], {}).has(item["id"]):
+		elif own.get(item["group"], {}).has(item["id"]):
 			map.set_setting(item["group"], item["id"], JSON.stringify(own[item["group"]][item["id"]]))
 	if saved.is_empty():
 		profile["maps"].erase(map_name)

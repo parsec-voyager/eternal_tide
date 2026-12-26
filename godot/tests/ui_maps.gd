@@ -5,9 +5,10 @@ extends Node
 ## are kept by map, the app's own among them; a tab's Map Defaults
 ## puts its settings back to the map's own and forgets them; the Scaling tab's options are greyed while their switches
 ## are off, all the way up (an axis under Split Axes under Auto Scale); a setting a map was exported without is there at
-## its default; a map's card in Maps flies it, and Back to Start flies it again; a renamed map keeps its settings
-## and its picture; each tab says where its settings are saved as the map flown has them (the View tab's for every map,
-## its Mandelbrot section's for the map). Prints each step and PASS or FAIL, then quits. Headless is fine.
+## its default; Bounded is off however a map was exported, but on the two maps named for it; a map's card in Maps flies
+## it, and Back to Start flies it again; a renamed map keeps its settings and its picture; each tab says where its
+## settings are saved as the map flown has them (the View tab's for every map, its Mandelbrot section's for the map).
+## Prints each step and PASS or FAIL, then quits. Headless is fine.
 
 var main
 var failures := 0
@@ -47,6 +48,11 @@ func check(what: String, ok: bool) -> void:
 
 func setting(ui, group: String, id: String) -> Variant:
 	return ui.current().get(group, {}).get(id)
+
+
+## A setting of a map's flight (control_settings) as the map was exported
+func exported(map, id: String) -> Variant:
+	return JSON.parse_string(map.defaults_json()).get("control_settings", {}).get(id)
 
 
 func page_named(ui, name: String) -> Control:
@@ -176,6 +182,27 @@ func run() -> void:
 	ui.map_cards[other].emit_signal("pressed")
 	await get_tree().create_timer(0.3).timeout
 	check("a map's card flies it", main.map_path == other and ui.map_name == "plane_2x2_strapwork")
+	# Bounded: off on every map whatever it was exported with, but on the two the layout names (own_on)
+	check("a map exported with Bounded on starts with it off", exported(main.map, "bounded") == true
+		and setting(ui, "control_settings", "bounded") == false)
+	ui.change("control_settings", "bounded", true)
+	main.load_map(other)
+	await get_tree().create_timer(0.3).timeout
+	check("turned on there: on when it's flown again", setting(ui, "control_settings", "bounded") == true)
+	ui.map_defaults(page_named(ui, "Flight"))
+	check("Map Defaults: off again, and forgotten", setting(ui, "control_settings", "bounded") == false
+		and not ui.profile["maps"].has(ui.map_name))
+	var zoom := "user://zoom.json"
+	DirAccess.copy_absolute(other, zoom)
+	main.load_map(zoom)
+	await get_tree().create_timer(0.3).timeout
+	check("on the map zoom it's on, as exported", ui.map_name == "zoom" and setting(ui, "control_settings", "bounded") == true)
+	ui.change("control_settings", "bounded", false)
+	ui.map_defaults(page_named(ui, "Flight"))
+	check("and Map Defaults there: on again", setting(ui, "control_settings", "bounded") == true)
+	DirAccess.remove_absolute(zoom)
+	main.load_map(other)
+	await get_tree().create_timer(0.3).timeout
 	# (a sphere's and a fractal's cards showed "sphere cube.sphere" and "sierpinski.fractal" until 18 December 2026)
 	var plain := true
 	for path in ["res://maps/sphere_cube.sphere.json", "res://maps/sierpinski.fractal.json", "res://maps/zoom.scene.json", "res://maps/google_earth.earth.json", "res://maps/mandelbrot.mandelbrot.json"]:
