@@ -1346,45 +1346,21 @@ with the same defaults (the user, 25 December).
 - Not built, not asked for: the floor's bars have no outlines where one level lies over another, as Blender's have: the
   levels are drawn over one another by the stencil, after the solid things. Theirs would darken the fine levels most.
 
-### [~] A map's first second in the headset is late
+### [ ] A first dive over the smooth Penrose monkey is late near the surface in the headset
 
-In each of the 114 headset flights whose system log is kept (22 to 26 December) the first second had 3 to 66 frames for
-72: the middle one of the Penrose plane's 32 had 17, of the smooth Penrose monkey's 27 it had 52. In a dive begun at
-once over that one (26 December, c8acd601) 25 of 264 frames were long, against 5 and 2 in the next two dives, begun on
-the same map loaded again: a map quick to load is seen 0.2 s after the headset's session begins. Everything of it is
-drawn for the first time then, an app just started has the system's own work beside it, and the view is at its full
-size, since the system, which sizes it by how busy the graphics chip is, has seen nothing but black (it took it down to
-0.51 each way in that second).
-Now a surface map (the others aren't held black at their load) is drawn unseen first, all black, in the headset: in a
-fog of no reach and no light, each shader, piece and pixel at what it costs in flight, till 12 frames running have come
-in time, a second at the most (`draw_unseen()` in main.gd). So a new map is seen 0.2 to 1 s later than it was. In the
-cloud (`tests/unseen_start.gd`) four maps are drawn whole meanwhile (the two without 3D frames to the last triangle),
-black to the last pixel, with the fog off and with Blender's lines too, and the picture after it is the one without.
-To do in the headset, 3 minutes (penrose-monkey-stutter/ in the project's files): the same dives with it and with
-`--seen-at-once`: what it gains isn't measured.
-Origin: a map shown as soon as its surface is in, since 21 December; found in the headset's round of 26 December.
-Last checked: 2026-12-26, a5b604bc and this, in the cloud: as above.
-
-### [~] A long frame one second into a headset flight
-
-The app asked the headset for 72 frames a second a second into every flight, though the display had that rate each of
-the 119 times a log says so. In 23 of the 51 flights of 22 to 26 December in which the graphics chip had time to spare,
-that second's longest frame ended 1.03 to 1.18 s into the flight, right after the asking, 16 of the Penrose plane's 17
-among them (the next second's longest came as early in it in 11 of 59, as chance has it): 25 to 97 ms, most of them
-spent waiting for the headset, in the drawing or after it, the scripts no longer than ever. One was 27 ms over the round
-sphere, 5 ms of work for the chip. In the last, a dive at 16 heights a second over the smooth Penrose monkey, it was 47
-ms, 36.5 of them in the drawing, the chip 41 at one picture and 15 to 17 at the next, with fewer triangles than in the
-seconds after. Now it's asked for as the headset's session begins, the view still black, and at the first look in flight
-only if the display has another rate (`ask_refresh()`, `watch_refresh()`; `tests/xr_refresh.gd`). In the made-up
-headset, which tells a rate of 20, that's in the black before the map shows.
-In the headset on 26 December (c8acd601): the display is at the system's 90 as the session begins and at 72 by its log's
-first line, over a second before a dive, so no change of rate falls into one. In the Penrose plane's two flights that
-second's longest frame came at 1.28 and 2.00 s (in 22 of its 29 before at 1.03 to 1.18). But asked again at rest, 24
-times, it cost nothing (15.2 ms the longest frame after it, 14.9 with none), so whether the asking was it isn't sure.
-The smooth Darb torus's first dive had 9 long frames for 3 with the version before: the system counted 40 late ones in
-its first 4 s, 8 with the version before, and 10 to 71 in the 13 flights over it kept from before. It stays as it is.
-Origin: asked for since 12 December; the long frame found in the headset's fast dive of 26 December (4c2be835).
-Last checked: 2026-12-26, c8acd601, in the headset: as above.
+A surface map's first pictures are drawn unseen in the headset, in black, till they come in time (`draw_unseen()` in
+main.gd). Flown on 26 December (7d8c9c5e, 36 to 40 °C; dives at 16 heights a second begun as the map is seen, 4 s each,
+with it and with `--seen-at-once`), the first dive's long frames and the longest: the Penrose plane 2 and 27.5 ms, 15
+and 134.7 without it; the monkey, two runs each, 13 and 15, 32.3 and 29.1 ms, without it 26 and 15, 50.9 and 47.6. The
+dives after, on the map loaded again, are the same with it and without (0 to 8 long). It costs 0.27 s of black on the
+monkey, 1 s, the most it may, on the plane, and 0.15 to 0.18 s on a map loaded again.
+What's left is the monkey's: 12 of its first dive's long frames, 21 to 29 ms, lie 0.22 to 0.76 s in, in both runs, as
+the dive nears the surface. The drawing takes 10 to 23 ms of them and the graphics chip 16 to 23 in most: too much for
+it at the size the view is drawn, which the system makes smaller only after (to 0.55 and 0.79 each way in that second).
+In the dives after, that half second has 29 to 32 frames of 36 too, with the mend and without. A view that begins
+smaller, or gets smaller sooner, would mend it, less sharp as a map opens: the user's to say, and how isn't looked into.
+Origin: unknown; found in the headset's rounds of 26 December.
+Last checked: 2026-12-26, 7d8c9c5e, in the headset: as above.
 
 ### [ ] Should the frames count as ground for auto scale?
 
