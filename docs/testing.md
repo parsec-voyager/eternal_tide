@@ -1027,6 +1027,13 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   and beams, those across a fold from the drone (told by holding its levels to every point as near in a straight line)
   -> `both_walls_of_a_narrow_gap_have_their_frames` and `both_sides_of_a_bent_face_have_their_frames`
   (crates/surface/tests/frames_on_far_walls.rs): the same frames whichever side the point below the drone is taken on.
+- 12-26 a smooth Penrose or Darb map's levels drawn from their faces' models were never held against the surface by the
+  corners where three faces meet, or five and more: a level whose tiles start at such a corner had them off by nearly all
+  their distance, at any depth, however far from the corner the drone was: bars in the sky beside a cube, sheared or
+  missing on the monkey (found by a narrow gap's far wall, where only the pictures told, and by a random flight) ->
+  `crates/surface/tests/tiles_by_corners.rs`: every level those models may draw has its tiles on the surface, at places
+  chosen and at random ones. The first two mends passed at every chosen place and were wrong at 1 random one in 200, and
+  the first left coarse levels to builds that needn't have been, which only the count of levels in sight in a dive told.
 - 12-25 no test's drone had come to lie exactly on a surface but at a flight's start: a free move longer than the drone's
   height, as the tests that look from inside make one, ended there in place of going through, and the world looped 35
   to 50 levels deeper in that frame. The third such move in a row had meshes too wide for a float, by the luck of a

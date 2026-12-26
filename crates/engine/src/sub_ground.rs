@@ -22,9 +22,9 @@ use crate::kept::{Identity, In, Kept, places};
 use crate::level::{self, BadTiles, Child, Tiles, children, children_listed};
 use crate::levels::{self, Here, cut_levels};
 use crate::motif::LevelBars;
-use crate::numbers::{Element, Q5};
+use crate::numbers::{Element, Q5, Small};
 use crate::rule::Rule;
-use crate::smooth::{Stop, of_float};
+use crate::smooth::{Stop, of_float, to_float};
 use dashu::integer::{IBig, UBig};
 use dashu::rational::RBig;
 use std::collections::BTreeMap;
@@ -33,7 +33,7 @@ use std::sync::Arc;
 mod face_model;
 mod point_below;
 mod supertiles;
-pub use face_model::{FaceModels, face_model, fit_face, fitted, from_root, local, local_stray, pin};
+pub use face_model::{FaceModels, Source, face_model, fit_face, fitted, from_root, local, local_stray, pin, take_by};
 pub use point_below::{BelowAt, below_at, below_seen};
 pub use supertiles::{SuperBars, descendants, super_bars, tile_middle};
 
@@ -72,8 +72,33 @@ pub struct RungFace {
     /// The model's last fit: how far round where it was taken it was measured, and the most it strayed there
     pub fit: Option<Fit>,
     pub sides: Option<Vec<([f64; 2], f64)>>,
+    /// The face's extraordinary corners by its root (a smooth chart's; [`CORNER_REACH`]): by one the surface bends at
+    /// every size, so its model is taken from how far the corner is ([`Source`])
+    pub corners: Vec<Corner>,
     pub rows: Vec<usize>,
 }
+
+/// An extraordinary corner of a smooth chart's face: its (u, v), and its place from the face's root (level units)
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Corner {
+    pub uv: [f64; 2],
+    pub at: [f64; 2],
+}
+
+/// How far from a face's root (level units) an extraordinary corner of it counts as by it: some ten times as far as its
+/// tiles go before they're given another root ([`ROOT_NEAR`]). Past that the surface is one curve all over them.
+pub const CORNER_REACH: f64 = 16384.0;
+/// How near a shallow world's root (level units; its (u, v) floats) an extraordinary corner is the root's own place
+const SAME_CORNER: f64 = 1e-3;
+/// Nearer than this to an extraordinary corner (level units) a root's own model says nothing of the tiles round it
+const AT_CORNER: f64 = 0.5;
+/// How many times a model by an extraordinary corner is taken nearer the foot at most ([`take_by`]), and how near is
+/// near enough, of how far the corner is
+const TAKEN_BY: usize = 8;
+const CORNER_SHARE: f64 = 0.1;
+/// By an extraordinary corner a face's model that slides along the surface counts as off it by this share of the way
+/// (it may slide half a hundredth of the distance, then, where a bar may be off the surface by a two-thousandth)
+const CORNER_SLIDE: f64 = 0.1;
 
 /// A face model's fit (fitted()): where it was taken (level units from the root), how far round that it was measured
 /// (level units), and the most the surface strayed from it there (map units of the rung's world)
@@ -808,8 +833,17 @@ pub fn rung_of(map: &levels::Map, here: &Here, mut level: Kept) -> Result<Rung, 
             exact,
             fit: None,
             sides,
+            corners: Vec::new(),
             rows: vec![t],
         });
+    }
+    for face in faces.iter_mut().filter(|face| !face.exact) {
+        let Some(source) = Source::of(map, &level, face.face) else { continue };
+        face.corners = source.corners(face.face, world.n >= keep::FLOAT_N)?;
+        if !face.corners.is_empty() {
+            let sum = face.rows.iter().fold([0.0; 2], |a, &t| [a[0] + level.rel[t][0], a[1] + level.rel[t][1]]);
+            take_by(&source, face, sum.map(|x| x / face.rows.len() as f64), level.center)?;
+        }
     }
     Ok(Rung { level: Arc::new(level), faces })
 }
@@ -924,6 +958,7 @@ mod tests {
             exact: false,
             fit: None,
             sides: Some(vec![([1.0, 0.0], 5.0), ([-1.0, 0.0], 5.0), ([0.0, 1.0], 5.0), ([0.0, -1.0], 5.0)]),
+            corners: Vec::new(),
             rows: Vec::new(),
         };
         let clear = |face: &RungFace, foot: V3| {
@@ -968,6 +1003,7 @@ mod tests {
             exact: false,
             fit: None,
             sides: None,
+            corners: Vec::new(),
             rows: Vec::new(),
         };
         let off = |face: &RungFace, corners: [[f64; 2]; 3], l: [f64; 3]| -> f64 {
@@ -1033,15 +1069,18 @@ mod tests {
             exact: false,
             fit: None,
             sides: far_sides,
+            corners: Vec::new(),
             rows: Vec::new(),
         };
+        let placed = keep::Placed { place: [0.0; 3], uv: [u0, v0], rest: [0.0; 2] };
+        let source = Source { chart: &chart, skew: (ex, ey), root: placed, scale, small, unit: small.into() };
         let root = chart.points(&[0], &[u0], &[v0]).unwrap()[0];
         let truth = |x: f64, y: f64| -> V3 {
             let p = chart.points(&[0], &[u0 + small * (x - y * ex / ey)], &[v0 + small * y / ey]).unwrap()[0];
             std::array::from_fn(|k| scale / small * (p[k] - root[k]))
         };
         let apart = |a: V3, b: V3| (0..3).map(|k| (a[k] - b[k]).powi(2)).sum::<f64>().sqrt();
-        fit_face(&chart, (ex, ey), (u0, v0), scale, small, &mut face, [20.0, 10.0], 8.0, f64::INFINITY).unwrap();
+        fit_face(&source, &mut face, [20.0, 10.0], 8.0, f64::INFINITY).unwrap();
         // (its curve made wrong and its stray so measured: the model off away from where it's anchored)
         let wrong = [[0.0, 0.0, 0.5], [0.0, 0.0, 0.0], [0.0, 0.0, 0.5]];
         face.curve = wrong;
@@ -1050,19 +1089,19 @@ mod tests {
         // The foot 2 on, within the fit's reach: off there by some 1 (0.5 x 2^2 / 2), 0.25 at the most allowed: anchored
         let moved = [22.0, 10.0];
         assert!(apart(face.surface_at(moved), truth(22.0, 10.0)) > 0.5);
-        fit_face(&chart, (ex, ey), (u0, v0), scale, small, &mut face, moved, 8.0, 0.25).unwrap();
+        fit_face(&source, &mut face, moved, 8.0, 0.25).unwrap();
         assert_eq!(face.about, moved);
         assert!(apart(face.surface_at(moved), truth(22.0, 10.0)) < 1e-9);
         assert_eq!(face.curve, wrong, "the fit's curve kept");
         assert_eq!(face.fit.unwrap().about, fit.about, "the fit as it was");
         // A step on, within what the foot may be off by: as it was
-        fit_face(&chart, (ex, ey), (u0, v0), scale, small, &mut face, [22.01, 10.0], 8.0, 0.25).unwrap();
+        fit_face(&source, &mut face, [22.01, 10.0], 8.0, 0.25).unwrap();
         assert_eq!(face.about, moved);
         // Not cut to its face: anchored at the foot with the surface's curve there, the whole model the surface's
         face.sides = None;
         face.curve = wrong;
         let foot = [26.0, 13.0];
-        fit_face(&chart, (ex, ey), (u0, v0), scale, small, &mut face, foot, 8.0, 0.25).unwrap();
+        fit_face(&source, &mut face, foot, 8.0, 0.25).unwrap();
         assert_eq!(face.about, foot);
         for (x, y) in [(26.0, 13.0), (30.0, 15.0), (22.0, 9.0)] {
             assert!(apart(face.surface_at([x, y]), truth(x, y)) < 1e-9, "({x}, {y})");
@@ -1090,6 +1129,7 @@ mod tests {
             exact: false,
             fit: None,
             sides: None,
+            corners: Vec::new(),
             rows: Vec::new(),
         };
         let at = [40.0, -25.0];
@@ -1137,16 +1177,18 @@ mod tests {
             exact: false,
             fit: None,
             sides: far_sides,
+            corners: Vec::new(),
             rows: Vec::new(),
         };
+        let placed = keep::Placed { place: [0.0; 3], uv: [u0, v0], rest: [0.0; 2] };
+        let source = Source { chart: &chart, skew: (ex, ey), root: placed, scale, small, unit: small.into() };
         let root = chart.points(&[0], &[u0], &[v0]).unwrap()[0];
         let truth = |x: f64, y: f64| -> V3 {
             let p = chart.points(&[0], &[u0 + small * (x - y * ex / ey)], &[v0 + small * y / ey]).unwrap()[0];
             std::array::from_fn(|k| scale / small * (p[k] - root[k]))
         };
         let apart = |a: V3, b: V3| (0..3).map(|k| (a[k] - b[k]).powi(2)).sum::<f64>().sqrt();
-        let stray =
-            fit_face(&chart, (ex, ey), (u0, v0), scale, small, &mut face, [20.0, 10.0], 8.0, f64::INFINITY).unwrap();
+        let stray = fit_face(&source, &mut face, [20.0, 10.0], 8.0, f64::INFINITY).unwrap();
         assert!(stray < 1e-9, "a bilinear face strays {stray} from its model");
         assert_eq!(face.about, [20.0, 10.0]);
         for (x, y) in [(20.0, 10.0), (26.0, 13.0), (14.0, 2.0), (30.0, 20.0)] {
@@ -1155,21 +1197,20 @@ mod tests {
             assert!((back[0] - x).abs() < 1e-7 && (back[1] - y).abs() < 1e-7, "({x}, {y}) found at {back:?}");
         }
         // (kept: the foot 3 on, reach 8, within the fit's 12; taken again 10 on)
-        fit_face(&chart, (ex, ey), (u0, v0), scale, small, &mut face, [23.0, 10.0], 8.0, f64::INFINITY).unwrap();
+        fit_face(&source, &mut face, [23.0, 10.0], 8.0, f64::INFINITY).unwrap();
         assert_eq!(face.about, [20.0, 10.0]);
-        fit_face(&chart, (ex, ey), (u0, v0), scale, small, &mut face, [30.0, 10.0], 8.0, f64::INFINITY).unwrap();
+        fit_face(&source, &mut face, [30.0, 10.0], 8.0, f64::INFINITY).unwrap();
         assert_eq!(face.about, [30.0, 10.0]);
         // Not cut to its face: its root's bend, its model as it was
         face.sides = None;
         let kept = (face.about, face.curve);
-        let stray =
-            fit_face(&chart, (ex, ey), (u0, v0), scale, small, &mut face, [60.0, 10.0], 8.0, f64::INFINITY).unwrap();
+        let stray = fit_face(&source, &mut face, [60.0, 10.0], 8.0, f64::INFINITY).unwrap();
         assert_eq!((face.about, face.curve), kept);
         assert!((stray - face.bend * 64.0).abs() < 1e-12);
         // A face cut at its sides: fitted at the point of it nearest the foot, the ring on the face
         face.sides = Some(vec![([1.0, 0.0], 25.0), ([0.0, 1.0], 25.0), ([-1.0, 0.0], 0.0), ([0.0, -1.0], 0.0)]);
         face.fit = None;
-        fit_face(&chart, (ex, ey), (u0, v0), scale, small, &mut face, [40.0, 10.0], 8.0, f64::INFINITY).unwrap();
+        fit_face(&source, &mut face, [40.0, 10.0], 8.0, f64::INFINITY).unwrap();
         assert!((face.about[0] - 25.0).abs() < 1e-12 && (face.about[1] - 10.0).abs() < 1e-12, "{:?}", face.about);
     }
 
@@ -1197,6 +1238,7 @@ mod tests {
             exact: true,
             fit: None,
             sides: None,
+            corners: Vec::new(),
             rows: Vec::new(),
         };
         let root = chart.points(&[0], &[u0], &[v0]).unwrap()[0];
