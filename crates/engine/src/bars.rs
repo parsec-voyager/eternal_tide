@@ -418,20 +418,23 @@ fn cuts_along(polygon: &[[f64; 2]], spacing: f64, seen: [f64; 2], step: f64, spa
 
 /// A bar this many times the view's box wide (the box's half width) or more is cut down to it by halves
 /// (`Job::cut_to_box`): one narrower is cut to the box at once
-const BOX_WIDE: f64 = 4.0;
+pub(crate) const BOX_WIDE: f64 = 4.0;
 /// A bar is cut to the view's box as the flat polygon through its corners where the surface stands off that by no more
 /// than this share of the box's half width
 const FLAT_ENOUGH: f64 = 0.02;
+/// This many times the window's width off its middle a cell or a bar is far longer than the window is wide
+/// ([`crate::cells::cells`])
+pub(crate) const LONG: f64 = 16.0;
 /// A bar that stands off the flat polygon through its corners by more than this share of its width goes so far round a
 /// bend that it's halved before it's cut to the view's box
-const ROUND: f64 = 0.1;
+pub(crate) const ROUND: f64 = 0.1;
 /// ... and it's cut and halved so many times at most (a bar a million boxes wide takes some 20): then what's left of it
 /// is taken as it is
 const MOST_CUTS: usize = 256;
 
 /// A polygon of map points from a center with its level units carried along (five numbers a corner), cut to
 /// `sign x[axis] <= window` on each side of each axis (a box's six): cut in place, `spare` a buffer for it.
-fn clip_to_box(polygon: &mut Vec<[f64; 5]>, window: f64, spare: &mut Vec<[f64; 5]>) {
+pub(crate) fn clip_to_box(polygon: &mut Vec<[f64; 5]>, window: f64, spare: &mut Vec<[f64; 5]>) {
     for axis in 0..3 {
         for sign in [1.0, -1.0] {
             clip5(polygon, axis, sign, window, spare);
@@ -744,10 +747,10 @@ impl Job<'_> {
         pieces: Vec<Piece>,
         check: &[bool],
         camera: V3,
-        height: f64,
-        held: f64,
+        view: &View,
         m: &Measures,
     ) -> Result<(Vec<Piece>, bool, f64), Stop> {
+        let (height, held) = (view.height, view.held.map_or(1.0, |hold| hold.times));
         let given = pieces.len();
         let (mut done, mut now) = (Vec::with_capacity(given), Vec::new());
         for (piece, &checked) in pieces.into_iter().zip(check) {
@@ -765,9 +768,12 @@ impl Job<'_> {
         // rounds a halving of both, and the pieces by the foot are HELD_MORE more at most)
         let (rounds, more) =
             if held > 1.0 { (HALVINGS + 2 * held.log2().ceil().min(64.0) as usize, HELD_MORE) } else { (HALVINGS, 0) };
-        // (and those by an uneven corner come whole: up to as many more as they'd have been cut into ahead)
-        let uneven = now.iter().filter(|piece| self.uneven(piece.tile)).count();
-        let more = more + (uneven * MAX_PIECES as usize).min(HELD_MORE);
+        // (and those by an uneven corner come whole: up to as many more as they'd have been cut into ahead, and four
+        // times that for one far longer than the window is wide, halved ten times and more before it's as short as that)
+        let far = |p: &V3| away(*p, view.center) > LONG * view.window;
+        let whole = now.iter().filter(|piece| self.uneven(piece.tile));
+        let ahead = whole.map(|piece| if all.places(piece).iter().any(far) { 4 } else { 1 }).sum::<usize>();
+        let more = more + (ahead * MAX_PIECES as usize).min(HELD_MORE);
         // (a piece's corners from their middle, and a half's)
         let (mut c, mut half): (Vec<V3>, Vec<[f64; 2]>) = (Vec::new(), Vec::new());
         for _ in 0..rounds {
@@ -1534,15 +1540,7 @@ pub fn level_bars(
                                     && !(bend[piece.j] * size <= 0.5 * allowed[piece.j])
                         })
                         .collect();
-                    let (kept, halved, piece_lift) = job.halve_off(
-                        &mut all,
-                        pieces,
-                        &check,
-                        camera,
-                        view.height,
-                        view.held.map_or(1.0, |hold| hold.times),
-                        m,
-                    )?;
+                    let (kept, halved, piece_lift) = job.halve_off(&mut all, pieces, &check, camera, view, m)?;
                     pieces = kept;
                     out.split |= halved;
                     if piece_lift > out.lift {
