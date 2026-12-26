@@ -636,7 +636,8 @@ SHADER_MAIN = """
 // direction and the distance along it, or false if it misses (the engine's sphere_world::ray_to_sphere(): from over the
 // sphere its near side, from inside it the one way out, neither losing digits however big the sphere is). Under 3D tiles
 // (uMotif.z) it's only the ground under the drone's own, and from inside it there's none: a hillside falling away under
-// a fast drone leaves it under that ground for a moment, in the open air.
+// a fast drone leaves it under that ground for a moment, in the open air. (No return from within its branches: GitHub's
+// software Vulkan, Mesa 25.2's lavapipe, compiled those into a jump to nowhere, 26 December 2026.)
 bool rayHit(vec2 at, out vec3 dir, out float t)
 {
     dir = mat3(uRayMatrix) * vec3(at, 1.0);
@@ -647,22 +648,14 @@ bool rayHit(vec2 at, out vec3 dir, out float t)
     float b = k * dot(dir, c) + dot(dir, nA);
     float q = k * dot(c, c) + 2.0 * dot(c, nA);
     float disc = b * b - a * q;
+    float root = sqrt(max(disc, 0.0));
     t = 0.0;
     if (q > 0.0) {
-        if (disc < 0.0 || b >= 0.0) {
-            return false;
-        }
-        t = q / (sqrt(disc) - b);
+        t = disc >= 0.0 && b < 0.0 ? q / (root - b) : 0.0;
     }
-    else if (uMotif.z > 0.5) {
-        return false;
-    }
-    else if (b > 0.0) {
-        t = -q / (sqrt(disc) + b);
-    }
-    else if (a > 0.0) {
+    else if (uMotif.z < 0.5) {
         // (away from the surface near it: through to the far side)
-        t = (sqrt(disc) - b) / a;
+        t = b > 0.0 ? -q / (root + b) : (a > 0.0 ? (root - b) / a : 0.0);
     }
     return t > 0.0;
 }
