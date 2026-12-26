@@ -244,13 +244,13 @@ struct Entry {
 
 /// A face's grid of points near a walk (face_grid()): its offsets from the point it's found from (whole steps either
 /// way), each point's place (row-major, I first; NaN where a curved triangle has no point), for a triangle how far
-/// its long side is in steps of I + J, and the most steps it was let reach either way (face_grid()'s D)
+/// its long side is in steps of I + J, and the most steps it was let reach along I and along J (face_grid()'s D)
 pub(crate) struct Grid {
     pub(crate) di: (i64, i64),
     pub(crate) dj: (i64, i64),
     pub(crate) places: Vec<V3>,
     pub(crate) rem: f64,
-    pub(crate) steps: i64,
+    pub(crate) steps: [i64; 2],
 }
 
 /// A face's grid as the walk numbered its points: its face and first point (I, J), each point's row (-1: none,
@@ -987,7 +987,7 @@ impl Mesh {
         for (&k, o) in at.iter().zip(&offsets) {
             places[k] = [reference[0] + scale * o[0], reference[1] + scale * o[1], reference[2] + scale * o[2]];
         }
-        Ok(Grid { di: ri, dj: rj, places, rem, steps: di.max(dj) })
+        Ok(Grid { di: ri, dj: rj, places, rem, steps: [di, dj] })
     }
 
     /// The grid of face f's points within reach of the walk's origin, found from its point (I, J) placed at reference
@@ -1030,26 +1030,36 @@ impl Mesh {
             // begin with, and twice as many each time they fall short. (As many as floats said, 21 levels down straight
             // over a corner of eight triangles, were 700 either way for the 20 there are, more for each level further:
             // 9 s a floor at 40, 27 at 60. As many as the face's least stretch takes were 1000 for 30 by one of 32)
-            let grows = self.grows_by(f, i, j, m);
-            let local = match grows {
-                true => Some((FEW_STEPS, FEW_STEPS, 0.0)),
-                false => self.local_steps(chart, f, i, j, m, distance / scale)?,
-            };
-            if let Some((mut di, mut dj, step)) = local {
-                while di < d || dj < d {
-                    (di, dj) = (di.min(d), dj.min(d));
-                    let grid = self.grid(chart, f, i, j, m, reference, di, dj, scale)?;
-                    let step = if grows { Self::last_step(i, j, m, [di, dj], &grid) } else { step * scale };
-                    if !self.short_of(f, i, j, m, di, dj, &grid, reach + step)
-                        && !(grows && self.crossed(f, i, j, m, [di, dj], &grid, [0.0; 3], reach))
-                        && self.comes_to(f, i, j, m, [di, dj], &grid, reference, reach)
-                    {
+            if self.grows_by(f, i, j, m) {
+                // (each way by itself: by an open edge's corner of many faces steps grow off the edge alone. Both twice
+                // as many, 60 halvings down by one of seven triangles, were a million points a level, a thousand along
+                // the edge and as many off it, where a step is longer than the view is wide)
+                let mut steps = [FEW_STEPS.min(cap); 2];
+                loop {
+                    let grid = self.grid(chart, f, i, j, m, reference, steps[0], steps[1], scale)?;
+                    let short = self.short_of(f, i, j, m, steps, &grid, reach + Self::last_step(i, j, m, steps, &grid));
+                    let crossed = self.crossed_ways(f, i, j, m, steps, &grid, [0.0; 3], reach);
+                    let left = self.left_to_come(f, i, j, m, steps, &grid, reference, reach);
+                    let more = [0, 1].map(|w| steps[w] < cap && (crossed[w] || left[w] || short[w] && steps[w] < d));
+                    if more == [false; 2] {
                         return Ok(grid);
                     }
-                    if !grows {
-                        break;
+                    for w in 0..2 {
+                        if more[w] {
+                            steps[w] = (2 * steps[w]).min(if steps[w] < d { d } else { cap });
+                        }
                     }
-                    (di, dj) = (2 * di, 2 * dj);
+                }
+            }
+            if let Some((di, dj, step)) = self.local_steps(chart, f, i, j, m, distance / scale)?
+                && (di < d || dj < d)
+            {
+                let steps = [di.min(d), dj.min(d)];
+                let grid = self.grid(chart, f, i, j, m, reference, steps[0], steps[1], scale)?;
+                if self.short_of(f, i, j, m, steps, &grid, reach + step * scale) == [false; 2]
+                    && self.left_to_come(f, i, j, m, steps, &grid, reference, reach) == [false; 2]
+                {
+                    return Ok(grid);
                 }
             }
         }
@@ -1058,7 +1068,7 @@ impl Mesh {
             let grid = self.grid(chart, f, i, j, m, reference, d, d, scale)?;
             let goes_on = || {
                 self.crossed(f, i, j, m, [d; 2], &grid, [0.0; 3], reach)
-                    || !self.comes_to(f, i, j, m, [d; 2], &grid, reference, reach)
+                    || self.left_to_come(f, i, j, m, [d; 2], &grid, reference, reach) != [false; 2]
             };
             if d >= cap || !goes_on() {
                 return Ok(grid);
@@ -1076,10 +1086,11 @@ impl Mesh {
             })
     }
 
-    /// Whether a grid of so many steps either way of a point placed at reference has come to all of the face there may
-    /// be within reach: one of its points is, or it goes on as far as reaches past the walk's origin
+    /// Which way, I or J, a grid of so many steps either way of a point placed at reference has yet to come to all of
+    /// the face there may be within reach: neither once one of its points is, or it goes on as far as reaches past the
+    /// walk's origin
     #[allow(clippy::too_many_arguments)]
-    fn comes_to(
+    fn left_to_come(
         &self,
         f: usize,
         i: &IBig,
@@ -1089,9 +1100,11 @@ impl Mesh {
         grid: &Grid,
         reference: V3,
         reach: f64,
-    ) -> bool {
-        grid.places.iter().any(|&p| norm(p) <= reach)
-            || !self.crossed(f, i, j, m, steps, grid, reference, norm(reference) + reach)
+    ) -> [bool; 2] {
+        if grid.places.iter().any(|&p| norm(p) <= reach) {
+            return [false; 2];
+        }
+        self.crossed_ways(f, i, j, m, steps, grid, reference, norm(reference) + reach)
     }
 
     /// Whether any of the lines where a grid of di and dj steps either way stops short of the face's sides comes within
@@ -1148,7 +1161,7 @@ impl Mesh {
         ]
     }
 
-    /// A face's grid that so many steps either way (cap) held back, gone on with: the ways it stops short of what's
+    /// A face's grid that the most steps it was let reach held back, gone on with: the ways it stops short of what's
     /// within reach (r_out), up to as many steps as its cells there ask for, by their size and thinness (most). The
     /// steps a walk's center allows are told by its own cells, and by an uneven corner of a smooth map a face's may be
     /// several times finer than its neighbor's: a level's posts and beams stopped short on that side (until 26 December
@@ -1163,15 +1176,14 @@ impl Mesh {
         m: &IBig,
         reference: V3,
         [r_in, r_out]: [f64; 2],
-        cap: i64,
         mut grid: Grid,
         most: impl Fn(f64, f64) -> i64,
     ) -> Result<Grid, Stop> {
-        let mut steps = [cap; 2];
+        let mut steps = grid.steps;
         loop {
             let mut short = self.crossed_ways(f, i, j, m, steps, &grid, [0.0; 3], r_out);
             if short == [false; 2] {
-                if self.comes_to(f, i, j, m, steps, &grid, reference, r_out) {
+                if self.left_to_come(f, i, j, m, steps, &grid, reference, r_out) == [false; 2] {
                     return Ok(grid);
                 }
                 short = [true; 2];
@@ -1227,10 +1239,19 @@ impl Mesh {
         (count > 0.0).then(|| (length / count, height / count))
     }
 
-    /// Whether any of a grid's points where it stops short of the face's sides is within reach (within): then the
-    /// window goes on past it
+    /// Whether any of a grid's points where it stops short of the face's sides, along I and along J, is within reach
+    /// (within): then the window goes on past it
     #[allow(clippy::too_many_arguments)]
-    fn short_of(&self, f: usize, i: &IBig, j: &IBig, m: &IBig, di: i64, dj: i64, grid: &Grid, within: f64) -> bool {
+    fn short_of(
+        &self,
+        f: usize,
+        i: &IBig,
+        j: &IBig,
+        m: &IBig,
+        [di, dj]: [i64; 2],
+        grid: &Grid,
+        within: f64,
+    ) -> [bool; 2] {
         let (rows, width) = (grid.rows(), grid.width());
         let near = |x: usize, y: usize| -> bool {
             let p = grid.places[x * width + y];
@@ -1238,10 +1259,10 @@ impl Mesh {
             norm(p) <= within && !triangle_out
         };
         let (di, dj) = (whole(di), whole(dj));
-        (i > &di && (0..width).any(|y| near(0, y)))
-            || (&(i + &di) < m && (0..width).any(|y| near(rows - 1, y)))
-            || (j > &dj && (0..rows).any(|x| near(x, 0)))
-            || (&(j + &dj) < m && (0..rows).any(|x| near(x, width - 1)))
+        [
+            i > &di && (0..width).any(|y| near(0, y)) || &(i + &di) < m && (0..width).any(|y| near(rows - 1, y)),
+            j > &dj && (0..rows).any(|x| near(x, 0)) || &(j + &dj) < m && (0..rows).any(|x| near(x, width - 1)),
+        ]
     }
 
     /// How long the longest of a grid's steps is along the lines where it stops short of the face's sides, and from them
@@ -1510,12 +1531,12 @@ impl Mesh {
             let r_out = r_in + if other || !chart.flat() { ring.min(self.ring(f, m)) } else { ring };
             let k = self.sides[f];
             let mut grid = self.face_grid(chart, f, &ir, &jr, m, reference, r_out, cap, 1.0)?;
-            if grid.steps >= cap {
+            if grid.steps.iter().any(|&steps| steps >= cap) {
                 let most = |mean: f64, thin: f64| {
                     let long = (mean / thin).clamp(LEAST_STEPS, MOST_STEPS);
                     ((r_in / mean).min(FINER * radius) * long).ceil() as i64 + 16
                 };
-                grid = self.further(chart, f, &ir, &jr, m, reference, [r_in, r_out], cap, grid, most)?;
+                grid = self.further(chart, f, &ir, &jr, m, reference, [r_in, r_out], grid, most)?;
             }
             let (rows_n, width) = (grid.rows(), grid.width());
             let (di0, dj0) = (grid.di.0, grid.dj.0);

@@ -1326,20 +1326,26 @@ A way: hold each part's nearest face there as the drone's own is; the far-off po
 Origin: there since smooth maps have rules' tiles; found while mending the far walls' bare floors, 25 December 2026.
 Last checked: 2026-12-25, main f3f8935 and that change on it, in the cloud, in the game and the engine.
 
-### [ ] Past 100 halvings, right by the corner of a single face on a smooth map's open edge
+### [ ] Past 100 halvings, right by a corner on a smooth map's open edge, of a single face or of many
 
-A sheet's own corner, say. Toward it the ways along the edge and off it come together to one, so that a step off the
-edge is 2^-50 of one along it 100 halvings down, and floats have no digits left to tell them apart: the point below is a
-unit or more off the surface from some 110 on, and a floor takes 6 s to build at 120 and a minute at 130 (0.6 at 100).
+A sheet's own corner, say, of a single face. Toward it the ways along the edge and off it come together to one, so that
+a step off the edge is 2^-50 of one along it 100 halvings down, and floats have no digits left to tell them apart: the
+point below is a unit or more off the surface from some 110 on, and a floor takes 6 s to build at 120 and a minute at
+130 (0.6 at 100).
 Where the mesh's points round such a corner lie so that the surface comes to a cusp there (one made-up mesh in the
 random dives did) a floor takes seconds from 50 on.
 A millionth of a side off a sheet's corner, tiles are as many times longer along the edge than across, and a floor takes
 2 s from 47 on and 15 at 54 (the random dives' seed 150151, minutes long): bars bend along the edge, and each is cut
 to the view in many steps (`cut_to_box()`), each worked out exactly.
+By a corner of four triangles or three quads and more steps grow off the edge alone, and cells get longer than wide
+without end (30,000 times by seven triangles 60 halvings down, 10 billion at 130). Right by one, a cell off, a floor
+from nothing takes 1 to 4 s at 60 to 80 halvings, 3 to 9 at 100 and 7 to 36 at 130 (16 to 45 at 60 to 80 till 26
+December 2026), nearly all of it points worked out exactly. Past 100 the point below may be a hundredth or more too far
+off, too.
 A way: the points and the search in steps along the edge and off it, instead of the face's two ways. Hardly worth it:
-only a dive onto that very corner comes there. The random dives begin no deeper than 60 halvings on such a face.
+only a dive onto that very corner comes there. The random dives begin no deeper than 60 halvings on a face with either.
 Origin: there since smooth maps with borders are; found by the random dives, 25 December 2026.
-Last checked: 2026-12-26, main e5dd350, in the cloud, in the engine only.
+Last checked: 2026-12-26, main 1661b71 and that change on it, in the cloud, in the engine only.
 
 ### [ ] The code reviews of 17 and 18 December: their findings (read-only reviewers; each to check before fixing)
 
