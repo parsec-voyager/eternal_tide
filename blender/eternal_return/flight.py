@@ -223,7 +223,10 @@ def evaluated_mesh(obj):
     A curve's, a text's, a NURBS surface's or a metaball's (MADE_MESHES) is the mesh Blender draws of it, as converted to
     one: a curve with no thickness is its line, edges without faces. It's good until the next call for the same object
     (a few microseconds each: its arrays aren't copied). Until 25 December 2026 these had none, and were measured to
-    their origin."""
+    their origin.
+    A ray cast at the first, or a point looked for on it, has to be given the depsgraph too (depsgraph=): for one that
+    isn't a mesh object Blender else has the scene worked out before it looks, if anything in it has changed, in the
+    middle of the core's step."""
     if obj.type != 'MESH' and obj.type not in MADE_MESHES:
         return None
     found = obj.evaluated_get(bpy.context.view_layer.depsgraph)
@@ -258,7 +261,8 @@ def mesh_crossing(obj, start_location, end_location):
     margin = 8 * float(np.spacing(np.float32(np.abs(local_start).max() + local_length)))
     hit, _location, _normal, index = obj_eval.ray_cast(mathutils.Vector(local_start - direction * margin),
                                                        mathutils.Vector(direction),
-                                                       distance=local_length + 2 * margin)
+                                                       distance=local_length + 2 * margin,
+                                                       depsgraph=bpy.context.view_layer.depsgraph)
     if not hit:
         return None
 
@@ -899,7 +903,8 @@ class FlightFeatures:
         if uniform_scale:
             # Blender caches a BVH tree on the evaluated mesh, so this stays fast on dense meshes
             local_location = matrix_world.inverted_safe() @ camera_location
-            _found, local_point, _normal, _index = obj_eval.closest_point_on_mesh(local_location)
+            _found, local_point, _normal, _index = obj_eval.closest_point_on_mesh(
+                local_location, depsgraph=bpy.context.view_layer.depsgraph)
             return matrix_world @ local_point
 
         closest_point = self.get_world_bvh(selected_obj, mesh, linear).find_nearest(camera_location - origin)[0]
