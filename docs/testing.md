@@ -96,8 +96,9 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   share changes (`tests/xr_march_auto.gd` on the stand-in), and the real one's rate by `march_time.gd --auto`. The lens
   clip held out near them (the drone stays where it is), and over a sphere, the Mandelbrot floor and in the rooms:
   `tests/fractal_lens_clip.gd`. The drone grown 200 times too big for where it is, on the same maps: still while it
-  grows, through a hole it's aimed along, stopped at the wall it's pushed at, the near plane short of the surface all
-  along: `tests/point_drone.gd`. That a click at the wall ahead selects it, and at the sky lets go: `tests/march_click.gd`.
+  grows, through a hole it's aimed along, nearer every second to the wall it's pushed at with Auto Scale on and stopped
+  there with it off, the near plane short of the surface all along: `tests/point_drone.gd`. Grown at full throttle all
+  through a dive: `tests/grown_dive.gd`. That a click at the wall ahead selects it, and at the sky lets go: `tests/march_click.gd`.
   A test that dives at random has to pass with other random numbers too: another system's last digits make it another
   dive.
 - **The maps made of copies (`copies.rs`), and what's shared by every fractal (`place.rs`, `surface.rs`):** the
@@ -1068,3 +1069,8 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   headset, 39 ms of one frame) -> `floor_in_dives.gd` holds the tiles cut in a tick (`sub_rung_tiles`), on the author's
   smooth Penrose monkey alone, and `a_rung_is_cut_no_wider_where_faces_are_squeezed` (crates/godot/src/sub_patches.rs)
   the two reaches.
+- 12-26 the tests that grew the drone too big for its place grew it standing still, then held that what it was pushed at
+  stopped it, as it was built to: grown in a dive with Auto Scale on, it stood still in the middle of the dive, at full
+  throttle, till it was shrunk again (found by the user in the Menger sponge; their flight's log has it twice, 11 and 12
+  s, and 295 of 320 dives from its places did it) -> `grown_dive.gd`, at the headset's clip start, `point_drone.gd`'s
+  push with Auto Scale on, and `a_dive_goes_on_however_big_the_drone_is_made_in_it` (crates/core/tests/features.rs).

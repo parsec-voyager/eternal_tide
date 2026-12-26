@@ -111,6 +111,9 @@ point_sponge          | mac   | 200 | @pc=headless @test=point_drone --map=@made
 point_sponge_fixed    | mac   | 200 | @pc=headless @test=point_drone --map=@made:menger_in.march.json --fixed
 point_sponge_through  | mac   | 200 | @pc=headless @test=point_drone --map=@made:menger_in.march.json --through
 point_bulb            | mac   | 200 | @pc=headless @test=point_drone --map=@made:mandelbulb.march.json
+grown_dive            | mac   | 200 | --map=@made:menger.march.json
+grown_dive_box        | mac   | 200 | @test=grown_dive --map=@made:mandelbox.march.json
+grown_dive_mandelbrot | mac   | 120 | @test=grown_dive --map=res://maps/mandelbrot.mandelbrot.json
 march_click           | mac   | 200 | @pc=headless --map=@made:menger.march.json
 select_inside         | mac   | 200 | --map=@made:mandelbulb.march.json
 march_click_bulb      | mac   | 200 | @pc=headless @test=march_click --map=@made:mandelbulb.march.json

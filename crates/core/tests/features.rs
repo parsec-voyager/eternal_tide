@@ -1481,14 +1481,17 @@ fn a_drone_far_too_big_for_a_gap_flies_through_it() {
 
 #[test]
 fn a_drone_too_big_for_its_place_stops_at_what_it_flies_into() {
-    // Head on at the wall beside the slit, from 1 away at 10 and 1000 m/s, 10 units a meter (too big from 2.3): stopped
-    // short of it, still, its size as it was, and so it is up to 45 degrees aslant; more aslant, it goes on along the wall
-    // at the speed it has that way less what it lost into it, on over the slit too, and flown away again it's free
+    // Head on at the wall beside the slit, from 1 away at 10 and 1000 m/s, 10 units a meter (too big from 2.3), with auto
+    // scale off, or on and the drone as small as it may be: stopped short of it, still, its size as it was, and so it is
+    // up to 45 degrees aslant; more aslant, it goes on along the wall at the speed it has that way less what it lost into
+    // it, on over the slit too, and flown away again it's free
     let off = 0.05 * CLOSE * 10.0;
     for auto_scale in [true, false] {
         for speed in [10.0, 1000.0] {
             for aslant in [0.0, -0.5, -3.0] {
-                let (s, mut p, mut d) = by_the_slit([-1.0, 5.0, 0.0], 10.0, [speed, aslant * speed, 0.0], auto_scale);
+                let (mut s, mut p, mut d) =
+                    by_the_slit([-1.0, 5.0, 0.0], 10.0, [speed, aslant * speed, 0.0], auto_scale);
+                s.min_scale = if auto_scale { 10.0 } else { 0.0 };
                 let mut f = Features::new(1.0, 1e4);
                 let mut slit = Slit { half: 0.01 };
                 let mut far = 0.0;
@@ -1514,10 +1517,10 @@ fn a_drone_too_big_for_its_place_stops_at_what_it_flies_into() {
 
 #[test]
 fn a_drone_goes_into_no_place_a_hundred_times_too_narrow() {
-    // Along a slit it takes ten steps through: into one 50 times narrower than it's too big from and out again, and not
-    // into one 200 times narrower
+    // Along a slit it takes ten steps through, with auto scale off: into one 50 times narrower than it's too big from and
+    // out again, and not into one 200 times narrower
     for (half, through) in [(0.02 * CLOSE, true), (0.005 * CLOSE, false)] {
-        let (s, mut p, mut d) = by_the_slit([-0.05, 0.0, 0.0], 1.0, [10.0, 0.0, 0.0], true);
+        let (s, mut p, mut d) = by_the_slit([-0.05, 0.0, 0.0], 1.0, [10.0, 0.0, 0.0], false);
         let mut f = Features::new(0.1, 1e4);
         for _ in 0..20 {
             f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut Slit { half });
@@ -1559,7 +1562,7 @@ impl Surroundings for Cracked {
 #[test]
 fn a_drone_inside_a_solid_flies_free_till_it_is_out() {
     // One that let go of a solid and flew into it, selected again there or in one of the cracks on it: out of them as with
-    // nothing there (each step met the surface where it began, or a crack's), and stopped at it as ever once it's out
+    // nothing there (each step met the surface where it began, or a crack's), and kept out of it as ever once it's out
     for (auto_scale, from) in [(true, -3.0), (false, -3.0), (true, -0.5), (false, -0.5)] {
         let (s, mut p, mut d) = by_the_slit([from, 0.0, 0.0], 1.0, [10.0, 0.0, 0.0], auto_scale);
         let mut f = Features::new(0.1, 1e4);
@@ -1571,15 +1574,15 @@ fn a_drone_inside_a_solid_flies_free_till_it_is_out() {
         for _ in 0..100 {
             f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut Cracked);
         }
-        assert!(p.position[0] > 0.0 && d.velocity[0].abs() < 1e-6, "{auto_scale} {from}: not stopped: {p:?} {d:?}");
+        let stopped = d.velocity[0].abs() < 1e-6;
+        assert!(p.position[0] > 0.0 && stopped != auto_scale, "{auto_scale} {from}: in it again: {p:?} {d:?}");
     }
 }
 
 #[test]
 fn a_drone_out_of_a_tight_place_is_in_step_from_where_it_fits() {
     // At a wall, 100 times too big for where it is: flown away, it keeps its size till it's as far as it's big (CLOSE of
-    // its meters), and grows with its distance from there; back again, it shrinks to the size it had there, and keeps
-    // that however near it gets
+    // its meters), and grows with its distance from there; back again, it shrinks with it, on past the size it had there
     let mut wall = Slit { half: 1e-9 };
     let (s, mut p, mut d) = by_the_slit([-0.0023, 5.0, 0.0], 1.0, [-1.0, 0.0, 0.0], true);
     let mut f = Features::new(0.1, 1e4);
@@ -1587,9 +1590,57 @@ fn a_drone_out_of_a_tight_place_is_in_step_from_where_it_fits() {
         for _ in 0..200 {
             d.velocity = [speed, 0.0, 0.0];
             f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut wall);
-            let wanted = (-p.position[0] / CLOSE).max(1.0);
-            assert!((p.scale / wanted - 1.0).abs() < 0.02, "{p:?}: not {wanted}");
+            let wanted = (-p.position[0] / CLOSE).max(if speed < 0.0 { 1.0 } else { 0.0 });
+            assert!((p.scale / wanted - 1.0).abs() < 0.05, "{p:?}: not {wanted}");
         }
         assert!(speed > 0.0 || p.scale > 10.0, "not flown out: {p:?}");
+    }
+    assert!(p.scale < 0.5, "held off the wall: {p:?}");
+}
+
+#[test]
+fn a_dive_goes_on_however_big_the_drone_is_made_in_it() {
+    // At a wall, straight and up to 60 degrees aslant, from where the drone's nearly too big for how far off it is: grown
+    // sixfold a second all the way, it nears the wall by the same share each step from where it's too big on, as fast as
+    // one just that big, its size in step with the way left, its speed its own. (It was stopped a twentieth of that far
+    // off the wall, or wherever it was grown to, still, till it was shrunk again: the user's flight in the Menger sponge,
+    // 26 December 2026.) Shrunk by hand it slows down at once, and flown away it's free
+    for (aslant, speed) in [(0.0, 5.0), (1.0, 5.0), (1.732, 5.0), (0.0, 38.8), (1.732, 38.8), (0.0, 1000.0)] {
+        let mut wall = Slit { half: 1e-9 };
+        let long = f64::hypot(1.0, aslant);
+        let velocity = [speed / long, aslant * speed / long, 0.0];
+        let (s, mut p, mut d) = by_the_slit([-1.0, 0.1, 0.0], 0.9 / CLOSE, [0.0; 3], true);
+        let mut f = Features::new(0.1, 1e4);
+        f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut wall);
+        d.velocity = velocity;
+        let grown = Controls { scale: 6.0, ..controls() };
+        // (as fast as one that just fits, or as near as a step may come)
+        let pace = (speed * STEP / CLOSE).min(0.5);
+        let mut reached = 0;
+        for step in 0..30 {
+            let (way, scale) = (-p.position[0] * long, p.scale);
+            f.frame(&mut p, &mut d, &grown, &s, STEP, &mut wall);
+            let left = -p.position[0] * long / way;
+            let what = format!("{aslant} {speed}, step {step}: {left} of the way left, {p:?}");
+            assert!(left > 0.0 && d.velocity == velocity, "{what}");
+            reached += usize::from(CLOSE * scale > way);
+            if reached > 2 {
+                assert!((1.0 - left - pace).abs() < 1e-3, "{what}, not {}", 1.0 - pace);
+                assert!((p.scale * CLOSE / (way * left) / 6f64.powf(STEP) - 1.0).abs() < 1e-3, "{what}: its size");
+            }
+        }
+        assert!(reached > 10, "{aslant} {speed}: never too big");
+        let shrunk = Controls { scale: 1e-30, ..controls() };
+        for _ in 0..10 {
+            f.frame(&mut p, &mut d, &shrunk, &s, STEP, &mut wall);
+        }
+        let way = -p.position[0];
+        f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut wall);
+        assert!(-p.position[0] / way > 1.0 - 0.1 * pace, "{aslant} {speed}: no slower for being shrunk: {p:?}");
+        d.velocity = velocity.map(|x| -x);
+        for _ in 0..100 {
+            f.frame(&mut p, &mut d, &grown, &s, STEP, &mut wall);
+        }
+        assert!(-p.position[0] > 1.001 * way && d.velocity[0] < 0.0, "{aslant} {speed}: held: {p:?}");
     }
 }
