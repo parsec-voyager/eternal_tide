@@ -4,7 +4,7 @@ extends Node
 ## of numbers on any world from then on; a pilot who changes the device stays a pilot; the world drifts by behind the list,
 ## nobody flying, and Fly begins the flight, a pilot's from the map's own start and with its view; Esc pauses a flight under the list and goes on with it; the
 ## keyboard, a gamepad and a radio's steps go down the list and round, and press it; each page opens and goes back; the
-## settings come back to the menu, the credits to the settings; a world picked is flown; the Easy controls' menu button
+## settings come back to the menu, the credits to the settings; no page is too wide for the view; a world picked is flown; the Easy controls' menu button
 ## opens the menu, a pilot's the panel. "MENU PASS", or what's NOT so and FAIL.
 
 const Args := preload("res://args.gd")
@@ -94,6 +94,31 @@ func loaded() -> void:
 ## after a loop
 func altitude() -> float:
 	return float(JSON.parse_string(main.map.flight_state())["drone"]["readings"]["altitude"])
+
+
+## The menu's pages whose sheet goes past the view's right margin (as wide as its left one), each with how far: with
+## worlds of long names, and under the words the lesson ends on. In the headset the right end of the user's list of worlds
+## was cut off so (26 December 2026). For xr_first_start.gd too
+static func too_wide(menu) -> Array:
+	var maps: Array = menu.main.maps
+	var there := maps.size()
+	for i in range(4):
+		maps.append("res://maps/world_%d_of_a_name_far_too_long_for_its_card.json" % i)
+	# (the page that says no pilot's found shuts itself with nobody followed)
+	menu.set_process(false)
+	var out := []
+	for to in ["devices", "list", "worlds", "own", "credits", "following"]:
+		menu.worlds_title = "That's all you need. Fly anywhere."
+		menu.show_page(to)
+		for i in range(3):
+			await menu.get_tree().process_frame
+		for sheet in menu.root.get_children():
+			if sheet is PanelContainer and sheet.position.x + sheet.size.x > menu.root.size.x - sheet.position.x + 0.5:
+				out.append("%s by %.0f of %.0f" % [to, sheet.position.x + sheet.size.x - menu.root.size.x + sheet.position.x, menu.root.size.x])
+	menu.worlds_title = "Worlds"
+	menu.set_process(true)
+	maps.resize(there)
+	return out
 
 
 func run() -> void:
@@ -190,6 +215,9 @@ func run() -> void:
 		names[world["name"]] = true
 	check("each by a name of its own", names.size() == cards, names.keys())
 	check("the first of them is what a build without the app's own first map opens on", main.Menu.first_world(main.maps) == menu.worlds()[0]["path"], main.Menu.first_world(main.maps))
+	var wide: Array = await too_wide(menu)
+	check("no page is too wide for the view", wide.is_empty(), wide)
+	menu.show_page("worlds")
 	await key(KEY_ESCAPE)
 	check("Esc: back to the list", menu.page == "list", menu.page)
 	await press("Settings")

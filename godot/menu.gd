@@ -21,6 +21,8 @@ const NOTICES_PAGE := "https://github.com/parsec-voyager/eternal_tide/blob/main/
 const HEIGHT := 720.0
 const WIDTH := 1280.0
 const HEADSET_WIDTH := 520.0
+## The space round a sheet in the headset
+const EDGE := 20.0
 const INK := Color(0.04, 0.055, 0.165)
 const PAPER := Color(0.92, 0.93, 0.97)
 const DIM := Color(0.655, 0.67, 0.74)
@@ -481,7 +483,7 @@ func list_page() -> void:
 		add_haze()
 		add_title("Eternal Tide", Vector2(64.0, 30.0), 92)
 		add_title("Fly into worlds that never run out.", Vector2(68.0, 146.0), 27, false)
-	var column := glass_column(Rect2(20.0, 20.0, root.size.x - 40.0, 0.0) if headset else Rect2(64.0, 212.0, 440.0, 0.0))
+	var column := glass_column(Rect2(64.0, 212.0, 440.0, 0.0))
 	if headset or not home:
 		column.add_child(words("Eternal Tide" if home else "Paused", 34 if headset else 24, PAPER if headset else DIM))
 	var learned: bool = main.ui.profile["app"].get("lesson_done", false)
@@ -577,6 +579,7 @@ func worlds_page() -> void:
 	for world in worlds():
 		var card := Button.new()
 		card.text = world["name"]
+		card.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		card.custom_minimum_size = Vector2(0.0, 190.0)
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		card.add_theme_font_size_override("font_size", 21)
@@ -668,7 +671,7 @@ func devices_page() -> void:
 	var how := "Pull a trigger, or move any stick." if headset else "Press any key, or move any stick."
 	var cards: BoxContainer = VBoxContainer.new() if headset else HBoxContainer.new()
 	if headset:
-		var column := glass_column(Rect2(20.0, 20.0, root.size.x - 40.0, 0.0))
+		var column := glass_column(Rect2())
 		column.add_child(words(asked, 34, PAPER))
 		column.add_child(words(how, 22, DIM))
 		column.add_child(cards)
@@ -757,8 +760,12 @@ func add_haze() -> void:
 	root.add_child(haze)
 
 
-## A sheet of dark glass with a column in it (as high as what it holds, for a height of 0)
+## A sheet of dark glass with a column in it (as high as what it holds, for a height of 0). In the headset it's as wide as
+## the view, wherever it is on the screen: a sheet placed for the screen went past the narrow view's right edge. What's
+## in it wraps rather than widen it: a container grows to its widest line, and its right end is cut off
 func glass_column(at: Rect2) -> VBoxContainer:
+	if main.xr != null:
+		at = Rect2(EDGE, EDGE, root.size.x - 2.0 * EDGE, at.size.y)
 	var sheet := PanelContainer.new()
 	sheet.add_theme_stylebox_override("panel", main.ui.glass(GLASS, 14.0, Color(1.0, 1.0, 1.0, 0.14)))
 	sheet.position = at.position
@@ -772,7 +779,7 @@ func glass_column(at: Rect2) -> VBoxContainer:
 
 ## A page's sheet over the whole view (or as high as what it holds), its name at the top beside the way back
 func page_column(title: String, whole := true) -> VBoxContainer:
-	var edge := Vector2(20.0, 20.0) if main.xr != null else Vector2(64.0, 48.0)
+	var edge := Vector2(EDGE, EDGE) if main.xr != null else Vector2(64.0, 48.0)
 	var column := glass_column(Rect2(edge, (root.size - 2.0 * edge) * Vector2(1.0, 1.0 if whole else 0.0)))
 	column.add_theme_constant_override("separation", 14)
 	var head := HBoxContainer.new()
@@ -781,10 +788,13 @@ func page_column(title: String, whole := true) -> VBoxContainer:
 	var back := Button.new()
 	back.text = "Back"
 	back.add_theme_font_size_override("font_size", 22)
+	back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	dress(back, Color(1.0, 1.0, 1.0, 0.07))
 	back.pressed.connect(nav_back)
 	head.add_child(back)
-	var name_words := words(title, 34, PAPER)
+	# (in the headset a little smaller: the longest page's name fits a line)
+	var name_words := words(title, 34 if main.xr == null else 32, PAPER, true)
+	name_words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(name_words)
 	return column
 
@@ -794,6 +804,7 @@ func add_item(column: VBoxContainer, text: String, does: Callable, aside := "") 
 	var item := Button.new()
 	item.text = text
 	item.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	item.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	item.add_theme_font_size_override("font_size", 27)
 	dress(item, Color(1.0, 1.0, 1.0, 0.0))
 	if does.is_valid():
