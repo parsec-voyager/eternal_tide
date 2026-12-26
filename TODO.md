@@ -1279,14 +1279,16 @@ On the screen both lines are built (the panel's View tab, Lines; Cavity on, Outl
 2026). In the headset the pieces' own materials draw them (`edges.rs`), on the 3D frames, the rooms and the scene maps,
 with the same defaults (the user, 25 December).
 
-- Timed there twice on 25 December: 72 frames a second on all three maps, but Automatic Resolution draws the picture
-  smaller for the cavity. As first built, 9 to 10% smaller each way on `plane_penrose_frames`, 6 to 7% on
-  `ico_triangles`, nothing on `monkey_smooth`. With the lines worked out at the pieces' corners, 24 steps a pixel more
-  than without lines and no longer 145: still 10% on the first, 4% on the second. So the steps weren't what cost most.
-- Left: timed there once more (`tests/xr_lines.gd`, 8 minutes). Since then a pixel compares one number with the pixel
-  beside it for the lines, not eight: a GPU's texture unit does that, and by a reckoning eight a pixel are about what
-  they cost, 1 to 1.5 ms. If it costs as much as before, the corners are what's left. No lines on small pieces isn't
-  worth it: at the distances the headset draws, hardly any piece is under 10 pixels wide.
+- Timed there three times, 25 and 26 December: 72 frames a second and no late frame on all three maps, but Automatic
+  Resolution draws the picture smaller for the cavity. Each way, as first built (#262), with the lines worked out at the
+  pieces' corners (#278) and with one comparison a pixel for the texture unit in place of eight (#289):
+  `plane_penrose_frames` 9%, 10% and 10%; `ico_triangles` 6 to 7%, 4% and 6 to 7%; `monkey_smooth` nothing.
+- So neither a pixel's steps nor the texture unit was what cost most. The corners are what's left: likely, not shown. #289
+  works out more at each (338 steps for #278's 290) and may be a little the slower of the two: one flight each says so.
+- No more work on its speed for now. If it's taken up again: #278's way against #289's by turns in one app, and fewer
+  numbers a corner (28 bytes in five attributes). No lines on small pieces isn't worth it: at the distances the headset
+  draws, hardly any piece is under 10 pixels wide.
+- Left: a minute worn, by the user: do the far thin lines shimmer more with the cavity than without?
 - Not built there: lines on the trees and the solid fractals, an outline's outer half (it's on what's behind the piece)
   and outlines where one piece goes through another.
 - Not built, not asked for: the floor's bars have no outlines where one level lies over another, as Blender's have: the
