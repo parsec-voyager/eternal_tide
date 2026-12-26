@@ -27,6 +27,7 @@ mod address;
 pub mod cells;
 pub mod digits;
 mod disk;
+mod ends;
 mod near;
 mod place;
 mod rules;

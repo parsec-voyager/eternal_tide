@@ -17,6 +17,7 @@
 
 use super::cells::Whole;
 use super::disk::Disk;
+use super::ends::Bare;
 use super::{M3, add, columns, dot, length, less, times, turned};
 use crate::chart::V3;
 use crate::mandelbrot::{float_parts, shifted};
@@ -158,6 +159,8 @@ pub struct Spot {
     pub scale: f64,
     /// The color of the pieces it holds, if not their kinds'
     pub color: Option<u32>,
+    /// How far the ends of each kind's solids stand out of its own and the holder's (ends.rs), in that kind's units
+    pub(super) bare: Vec<Vec<Bare>>,
     exact: Exact,
 }
 
@@ -258,6 +261,8 @@ pub struct Kind {
     /// How wide the widest solid of all that is seen to be, half of it (Solid::wide())
     pub thickest: f64,
     pub color: Option<u32>,
+    /// How far each of its solids' ends stands out of its others (ends.rs)
+    pub(super) bare: Vec<Bare>,
 }
 
 /// A spot a piece may be the copy at, in the piece above it
@@ -368,7 +373,7 @@ fn spot(value: &Value, name: &str, names: &[&String]) -> Result<Spot, String> {
     let at = numbers(value.get("position"), &format!("{name}, position"))?;
     let exact = Exact::new(at, turn, mirror, scale);
     let (turn, id_hash, color) = (exact.turn(), text_hash(id), color(value, &name)?);
-    Ok(Spot { id: id.into(), id_hash, kinds, balls: Vec::new(), at, turn, scale, color, exact })
+    Ok(Spot { id: id.into(), id_hash, kinds, balls: Vec::new(), at, turn, scale, color, bare: Vec::new(), exact })
 }
 
 /// A piece's hash and a number more made into another hash (splitmix64's last steps). What a saved map's picks go by,
@@ -428,7 +433,8 @@ impl Rules {
             }
             let color = color(kind, name)?;
             let name = name.clone();
-            made.push(Kind { name, solids, spots, whole, center: [0.0; 3], radius: 0.0, thickest: 0.0, color });
+            let (center, bare) = ([0.0; 3], Vec::new());
+            made.push(Kind { name, solids, spots, whole, center, radius: 0.0, thickest: 0.0, color, bare });
         }
         let home = settings.get("home").and_then(Value::as_str).unwrap_or("");
         let home = names.iter().position(|name| *name == home).ok_or_else(|| format!("home: no kind {home:?}"))?;
@@ -438,6 +444,7 @@ impl Rules {
         rules.check_cycles()?;
         rules.settle_balls();
         rules.settle_thickest();
+        rules.settle_ends();
         if endless {
             rules.settle_climb()?;
         }

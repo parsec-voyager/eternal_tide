@@ -1509,9 +1509,15 @@ Last checked: 24 December.
   Since then: a cone's end is drawn without the half of its ball that's in the cone, a twig up to 3 pixels wide is two
   triangles (`copies_line.gdshader`), and what's outside the view isn't drawn (`copies/view.rs`). The crown's 1.63
   million triangles are 0.63 million that way and the cones' 2.01 million 0.92 million, by count, and the picture's the
-  same but for single pixels where twigs a pixel wide cross. To time in the headset. If it's still too slow: fewer
-  leaves, 34 a branch in place of 55, 27 in a tuft in place of 34 and smaller trees in the tufts (a quarter to a third;
-  that changes the look).
+  same but for single pixels where twigs a pixel wide cross. The next halving (26 December): each solid has as many
+  strips as its size asks for (`copies/cut.rs`), its shading worked out at each pixel for the round one it stands for,
+  and an end inside another solid isn't drawn (the engine's `copies/ends.rs`). At the two starts, by count: the crown's
+  661,000 are 362,000, the cones' 937,000 are 419,000 (a pointed twig as one triangle would spare 3 in 100 more, but
+  twice as many pixels then see past an edge). Held against the same view cut very finely, the picture is nearer to it
+  than before: the faint stripes along a near leaf are gone. A branch's pixel takes 154 steps in place of 108 (counted
+  in the cloud), a twig's and a leaf's no more. To time in the headset, both changes at once. If it's still too slow:
+  fewer leaves, 34 a branch in place of 55, 27 in a tuft in place of 34 and smaller trees in the tufts (a quarter to a
+  third; that changes the look).
 - Nothing in a tree moves or changes shape as the drone comes nearer, only new twigs come in: flown at made-up trees
   step by step, everything drawn before is still there, where it was.
 - The two old maps, Cantor Cubes and Sierpinski, are on it too (`copies/cells.rs`, `copies_cells.gdshaderinc`; the same
