@@ -6,8 +6,9 @@
 
 use super::address::{Name, Piece};
 use super::disk::Disk;
+use super::ends::Bare;
 use super::place::Place;
-use super::rules::{Kind, Rules, Solid, Spot, across, wide};
+use super::rules::{Kind, Rules, Spot, across, wide};
 use super::{M3, add, dot, length, less, times, turned};
 use crate::chart::V3;
 use crate::mandelbrot::{float_parts, shifted, to_float};
@@ -41,6 +42,8 @@ pub(super) struct Twig {
     pub x: V3,
     /// Rules::color()'s
     pub color: u32,
+    /// The kind of piece that holds it and which of its spots (None: the top)
+    pub above: Option<(usize, usize)>,
 }
 
 /// A solid of a bigger piece about the eye, in map units and axes: how far the eye is from its two ends' balls and its
@@ -52,6 +55,8 @@ pub(super) struct Limb {
     pub side: Option<Side>,
     pub disk: Option<Disk>,
     pub radii: [f64; 2],
+    /// How far its ends stand out of the solids about them (ends.rs)
+    pub bare: Bare,
     /// The radius of its piece's ball
     pub piece: f64,
     pub color: u32,
@@ -97,9 +102,11 @@ fn root(x: &IBig) -> IBig {
 }
 
 impl Limb {
-    /// Of a solid of a kind, from its piece's place of the eye: in fixed point, rounded to floats at the end
-    fn new(kind: &Kind, solid: &Solid, eye: &Point, turn: M3, reach: f64, [color, mark]: [u32; 2]) -> Limb {
-        let (bits, radii) = (eye.bits, solid.radii.map(|r| r / eye.unit.float()));
+    /// Of a kind's solid, how far its ends stand out (Rules::bare()) told for all of them, from its piece's place of the
+    /// eye: in fixed point, rounded to floats at the end
+    fn new(kind: &Kind, which: usize, bare: &[Bare], eye: &Point, turn: M3, reach: f64, looks: [u32; 2]) -> Limb {
+        let (solid, bare, [color, mark]) = (&kind.solids[which], bare[which], looks);
+        let (bits, [radii, bare]) = (eye.bits, [solid.radii, bare].map(|two| two.map(|r| r / eye.unit.float())));
         let piece = kind.radius / eye.unit.float();
         let fixed = |x: f64| {
             let (mantissa, power) = float_parts(x);
@@ -143,10 +150,10 @@ impl Limb {
                 ring: float(&(root(&(&past * &past + &up * &up)) - &thick)),
                 thick: radii[1],
             };
-            return Limb { ends: [from; 2], side: None, disk: Some(disk), radii, piece, color, mark };
+            return Limb { ends: [from; 2], side: None, disk: Some(disk), radii, bare, piece, color, mark };
         }
         if solid.lean.is_none() {
-            return Limb { ends: [from; 2], side: None, disk: None, radii, piece, color, mark };
+            return Limb { ends: [from; 2], side: None, disk: None, radii, bare, piece, color, mark };
         }
         let (to, _) = end(solid.to, solid.radii[1]);
         let (narrow, wide) = (fixed(solid.radii[1]), fixed(solid.radii[0]));
@@ -169,6 +176,7 @@ impl Limb {
             }),
             disk: None,
             radii,
+            bare,
             piece,
             color,
             mark,
@@ -358,11 +366,12 @@ impl<'a> Look<'a> {
         }
         let (size, reach) = (piece.size.over(self.unit), self.near.reach);
         let within = Wide::new(reach, 0).over(size).float();
-        for solid in &kind.solids {
+        let bare = rules.bare(piece.name.kind, piece.above);
+        for (which, solid) in kind.solids.iter().enumerate() {
             // (one with the eye so deep in it that all within reach is inside has nothing there either)
             if solid.away(x).0.abs() - off - ROUNDED * (length(x) + kind.radius) <= within {
                 let looks = [solid.color.unwrap_or(color), piece.name.mark()];
-                let limb = Limb::new(kind, solid, self.exact(), piece.turn, reach, looks);
+                let limb = Limb::new(kind, which, bare, self.exact(), piece.turn, reach, looks);
                 self.near.limbs.push(limb);
             }
         }
@@ -391,6 +400,6 @@ impl<'a> Look<'a> {
         if off * size > TWIG_OFF * self.near.reach {
             x = self.exact().floats();
         }
-        self.near.twigs.push(Twig { name: piece.name, turn: piece.turn, size, x, color });
+        self.near.twigs.push(Twig { name: piece.name, turn: piece.turn, size, x, color, above: piece.above });
     }
 }

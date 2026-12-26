@@ -53,7 +53,7 @@ pub struct Piece {
     /// Its unit in the home piece's
     pub size: Wide,
     /// The kind of piece that holds it and which of its spots (None: the top)
-    above: Option<(usize, usize)>,
+    pub(super) above: Option<(usize, usize)>,
 }
 
 impl Piece {
