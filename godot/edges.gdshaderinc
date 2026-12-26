@@ -1,6 +1,6 @@
 // Blender's cavity and outlines (lines.gd has what they are, and draws them on a screen) drawn by a solid thing's own
 // material, in the headset, whose renderer has no picture of the normals to draw them from: each of its mesh's corners
-// knows how far it is from its flat face's sides and how the faces past them look (the engine's edges.rs), and a
+// knows how deep it is under the faces past its flat face's sides and how they look (the engine's edges.rs), and a
 // pixel within reach of a side has the turn from the one face to the other, as Blender finds it from the pixels
 // beside. What a pixel can't know from its own piece is another piece's: the outline is drawn on the piece whose edge
 // it is, not on what's behind it, and not where two pieces go through each other.
@@ -40,6 +40,17 @@ float er_edge_lit(vec3 way, vec3 own, vec3 at, float wide, float shown, bool hol
 	return er_light;
 }
 
+// How far off a side is at a corner of the face, in the picture: across it or up and down, whichever is less, for each 1
+// that the eye's rays spread there, times how far before the eye the corner is (so that it goes evenly over the face, as
+// the GPU carries it). way, own, at: er_edge_lit()'s; deep: how deep the corner is under the face past the side (under 0:
+// over it). The side is where the two faces' planes meet, and what the eye sees on it is on the plane through it and the
+// eye.
+float er_edge_off(vec3 way, vec3 own, vec3 at, float deep) {
+	float er_own = dot(own, at);
+	vec2 er_plane = abs(own.xy * (dot(way, at) + deep) - way.xy * er_own);
+	return abs(deep * er_own) / max(max(er_plane.x, er_plane.y), 1e-6 * abs(deep));
+}
+
 // The same of a rounded face, whose normal (the eye's) turns from the pixel er_reach to the left to the one to the
 // right, and from under it to over it, less what's too little to see (lines.gd's SAME)
 float er_edge_round(vec3 normal) {
@@ -47,11 +58,13 @@ float er_edge_round(vec3 normal) {
 	return er_edge_bent(max(abs(er_turn) - 0.012, 0.0), er_turn < 0.0);
 }
 
-// What the lines make of a pixel's light. Of each of four sides: off, how far off it is (whatever in, the same over the
-// face); lit, er_edge_lit(). round: er_edge_round(), 0 on a flat face. (Worked out for each pixel of a piece in the
-// headset, so all that can be is worked out at its corners.)
-float er_edge_light(vec4 off, vec4 lit, float round) {
-	vec4 er_pixels = off / max(abs(dFdx(off)), abs(dFdy(off)));
+// What the lines make of a pixel's light. Of each of four sides: off, how far off it is, for each 1 the eye's rays
+// spread; lit, er_edge_lit(). across: how far across the pixel's own ray is spread; round: er_edge_round(), 0 on a flat
+// face. (Worked out for each pixel of a piece in the headset, so all that can be is worked out at its corners, and one
+// thing alone is held against the pixel beside: a GPU has its texture unit do that. How far a pixel is across can't come
+// from the view's size: a headset draws it smaller as it's loaded, and coarser toward its rim.)
+float er_edge_light(vec4 off, float across, vec4 lit, float round) {
+	vec4 er_pixels = off / abs(dFdx(across));
 	float er_light = 1.0 + round + dot(clamp(er_edge_lines.w + 0.5 - er_pixels, 0.0, 1.0), lit);
 	// (two ridges at a corner are no lighter than one)
 	return clamp(er_light, 0.0, 1.0 + min(er_edge_lines.x * er_edge_lines.x, 3.0));
