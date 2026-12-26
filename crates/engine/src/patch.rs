@@ -219,36 +219,48 @@ pub fn taylor_steps(
                 }
             }
         }
-        for q in t * per..(t + 1) * per {
-            let (fu, fv) = (du[q], dv[q]);
-            // du^a small^(a - 1) (a >= 1), dv^b small^b, and dv^b small^(b - 1) (b >= 1)
-            let mut step = [0.0; 3];
-            let mut u_power = fu;
-            for a in 1..n {
-                let mut v_power = 1.0;
-                let mut by_a = [0.0; 3];
-                for b in 0..n {
-                    for k in 0..3 {
-                        by_a[k] += v_power * taylor[(a * n + b) * 3 + k];
-                    }
-                    v_power = v_power * fv * small;
-                }
-                for k in 0..3 {
-                    step[k] += u_power * by_a[k];
-                }
-                u_power = u_power * fu * small;
-            }
-            let mut v_power = fv;
-            for b in 1..n {
-                for k in 0..3 {
-                    step[k] += v_power * taylor[b * 3 + k];
-                }
-                v_power = v_power * fv * small;
-            }
-            out.extend_from_slice(&step);
+        let (du, dv) = (&du[t * per..(t + 1) * per], &dv[t * per..(t + 1) * per]);
+        // (the smooth surfaces' own orders with their loops' lengths known to the compiler, as value() has them)
+        match n {
+            4 => taylor_sums(&taylor, 4, du, dv, small, &mut out),
+            5 => taylor_sums(&taylor, 5, du, dv, small, &mut out),
+            _ => taylor_sums(&taylor, n, du, dv, small, &mut out),
         }
     }
     Ok(out)
+}
+
+/// [`taylor_steps`]'s sums at each offset of one patch, its expansion `taylor`: put after `out`'s
+#[inline(always)]
+fn taylor_sums(taylor: &[f64], n: usize, du: &[f64], dv: &[f64], small: f64, out: &mut Vec<f64>) {
+    let taylor = &taylor[..n * n * 3];
+    for (&fu, &fv) in du.iter().zip(dv) {
+        // du^a small^(a - 1) (a >= 1), dv^b small^b, and dv^b small^(b - 1) (b >= 1)
+        let mut step = [0.0; 3];
+        let mut u_power = fu;
+        for a in 1..n {
+            let mut v_power = 1.0;
+            let mut by_a = [0.0; 3];
+            for b in 0..n {
+                for k in 0..3 {
+                    by_a[k] += v_power * taylor[(a * n + b) * 3 + k];
+                }
+                v_power = v_power * fv * small;
+            }
+            for k in 0..3 {
+                step[k] += u_power * by_a[k];
+            }
+            u_power = u_power * fu * small;
+        }
+        let mut v_power = fv;
+        for b in 1..n {
+            for k in 0..3 {
+                step[k] += v_power * taylor[b * 3 + k];
+            }
+            v_power = v_power * fv * small;
+        }
+        out.extend_from_slice(&step);
+    }
 }
 
 /// An expansion as rows of points, for the small sums below.

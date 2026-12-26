@@ -254,16 +254,15 @@ impl MeshBuilder {
     /// view (floor_view.rs). `both`: finish()'s own surfaces after them.
     pub fn finish_pieces(self, both: bool) -> MeshData {
         let Some(polygons) = &self.polygons else { return self.finish() };
-        let middles = middles(&self.positions, polygons);
-        let triangles = |list: &[u32]| list.iter().map(|&p| polygons[p as usize].1 as usize - 2).sum::<usize>();
-        let all: Vec<u32> = (0..polygons.len() as u32).filter(|&p| polygons[p as usize].1 >= 3).collect();
-        let mut lists = Vec::new();
-        halve(all, PIECE, &middles, &triangles, &mut lists);
+        let mut middles = middles(&self.positions, polygons);
+        let mut runs = Vec::new();
+        halve(&mut middles, 0, PIECE, &mut runs);
         let (mut surfaces, mut pieces) = (Vec::new(), Vec::new());
         let (mut positions, mut normals, mut colors, mut indices) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
-        for mut list in lists {
-            list.sort_unstable();
-            let corners: usize = list.iter().map(|&p| polygons[p as usize].1 as usize).sum();
+        for run in runs {
+            let list = &mut middles[run];
+            list.sort_unstable_by_key(|m| m.polygon);
+            let corners: usize = list.iter().map(|m| m.triangles as usize + 2).sum();
             if !positions.is_empty() && positions.len() + corners > CHUNK {
                 surfaces.push(surface(&positions, &normals, &colors, None, &indices));
                 positions.clear();
@@ -271,13 +270,14 @@ impl MeshBuilder {
                 colors.clear();
                 indices.clear();
             }
-            let first_index = indices.len();
-            for &p in &list {
-                let (first, size) = (polygons[p as usize].0 as usize, polygons[p as usize].1 as usize);
+            let (first_corner, first_index) = (positions.len(), indices.len());
+            for m in list {
+                let (first, size) = polygons[m.polygon as usize];
+                let from = first as usize..(first + size) as usize;
                 let at = positions.len() as u16;
-                positions.extend_from_slice(&self.positions[first..first + size]);
-                normals.extend_from_slice(&self.normals[first..first + size]);
-                colors.extend_from_slice(&self.colors[first..first + size]);
+                positions.extend_from_slice(&self.positions[from.clone()]);
+                normals.extend_from_slice(&self.normals[from.clone()]);
+                colors.extend_from_slice(&self.colors[from]);
                 for i in 1..size as u16 - 1 {
                     indices.extend([at, at + i, at + i + 1]);
                 }
@@ -286,7 +286,7 @@ impl MeshBuilder {
                 surface: surfaces.len() as u32,
                 first: first_index as u32,
                 count: (indices.len() - first_index) as u32,
-                ball: ball(&list, &self.positions, polygons),
+                ball: ball(&positions[first_corner..]),
             });
         }
         if !positions.is_empty() {
@@ -300,73 +300,69 @@ impl MeshBuilder {
     }
 }
 
-/// A list of polygons halved by their middles, across the widest way of them, till each half is `most`
-/// triangles or fewer (a half of one polygon stays)
-fn halve(
-    list: Vec<u32>,
-    most: usize,
-    middles: &[[f32; 3]],
-    triangles: &dyn Fn(&[u32]) -> usize,
-    out: &mut Vec<Vec<u32>>,
-) {
-    if list.len() < 2 || triangles(&list) <= most {
+/// A polygon as finish_pieces() sorts it: its middle, which it is and its triangles, side by side (a level's 100,000
+/// are gone through some ten times)
+#[derive(Clone, Copy)]
+struct Middle {
+    at: [f32; 3],
+    polygon: u32,
+    triangles: u32,
+}
+
+/// Polygons halved by their middles, across the widest way of them, till each half is `most` triangles or fewer (a half
+/// of one polygon stays): put in order in place, each half's run of them (from `first`) added to `out`
+fn halve(list: &mut [Middle], first: usize, most: usize, out: &mut Vec<std::ops::Range<usize>>) {
+    if list.len() < 2 || list.iter().map(|m| m.triangles as usize).sum::<usize>() <= most {
         if !list.is_empty() {
-            out.push(list);
+            out.push(first..first + list.len());
         }
         return;
     }
     let (mut low, mut high) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
-    for &p in &list {
+    for m in &*list {
         for a in 0..3 {
-            low[a] = low[a].min(middles[p as usize][a]);
-            high[a] = high[a].max(middles[p as usize][a]);
+            low[a] = low[a].min(m.at[a]);
+            high[a] = high[a].max(m.at[a]);
         }
     }
     let axis = (0..3).fold(0, |best, a| if high[a] - low[a] > high[best] - low[best] { a } else { best });
-    let mut sorted = list;
-    let half = sorted.len() / 2;
-    sorted.select_nth_unstable_by(half, |a, b| {
-        middles[*a as usize][axis].total_cmp(&middles[*b as usize][axis]).then(a.cmp(b))
-    });
-    let rest = sorted.split_off(half);
-    halve(sorted, most, middles, triangles, out);
-    halve(rest, most, middles, triangles, out);
+    let half = list.len() / 2;
+    list.select_nth_unstable_by(half, |a, b| a.at[axis].total_cmp(&b.at[axis]).then(a.polygon.cmp(&b.polygon)));
+    let (near, far) = list.split_at_mut(half);
+    halve(near, first, most, out);
+    halve(far, first + half, most, out);
 }
 
-/// Each polygon's middle (its first corner and how many it has)
-fn middles(positions: &[[f32; 3]], polygons: &[(u32, u32)]) -> Vec<[f32; 3]> {
-    polygons
-        .iter()
-        .map(|&(first, size)| {
-            let mut middle = [0.0f32; 3];
-            for p in &positions[first as usize..(first + size) as usize] {
-                for a in 0..3 {
-                    middle[a] += p[a] / size as f32;
-                }
+/// The middles of a mesh's polygons (each its first corner and how many it has) that have a triangle
+fn middles(positions: &[[f32; 3]], polygons: &[(u32, u32)]) -> Vec<Middle> {
+    let mut all = Vec::with_capacity(polygons.len());
+    for (polygon, &(first, size)) in polygons.iter().enumerate().filter(|(_, (_, size))| *size >= 3) {
+        let mut at = [0.0f32; 3];
+        for p in &positions[first as usize..(first + size) as usize] {
+            for a in 0..3 {
+                at[a] += p[a] / size as f32;
             }
-            middle
-        })
-        .collect()
+        }
+        all.push(Middle { at, polygon: polygon as u32, triangles: size - 2 });
+    }
+    all
 }
 
-/// The ball that holds a list of polygons: its middle and radius
-fn ball(list: &[u32], positions: &[[f32; 3]], polygons: &[(u32, u32)]) -> [f32; 4] {
+/// The ball that holds some corners: its middle and radius
+fn ball(corners: &[[f32; 3]]) -> [f32; 4] {
     let (mut low, mut high) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
-    let all = || {
-        list.iter().flat_map(|&p| {
-            let (first, size) = polygons[p as usize];
-            positions[first as usize..(first + size) as usize].iter()
-        })
-    };
-    for p in all() {
+    for p in corners {
         for a in 0..3 {
             low[a] = low[a].min(p[a]);
             high[a] = high[a].max(p[a]);
         }
     }
     let middle = [0, 1, 2].map(|a| 0.5 * (low[a] + high[a]));
-    let far =
-        all().map(|p| (0..3).map(|a| (p[a] - middle[a]) * (p[a] - middle[a])).sum::<f32>()).fold(0.0f32, f32::max);
+    let mut far = 0.0f32;
+    for p in corners {
+        let off = [p[0] - middle[0], p[1] - middle[1], p[2] - middle[2]];
+        far = far.max(off[0] * off[0] + off[1] * off[1] + off[2] * off[2]);
+    }
     // (a little over: the square root's and the sums' rounding)
     [middle[0], middle[1], middle[2], far.sqrt() * 1.0001 + f32::MIN_POSITIVE]
 }
@@ -380,18 +376,23 @@ fn surface(
     sides: Option<&[[u8; edges::BYTES]]>,
     indices: &[u16],
 ) -> Surface {
-    let mut vertex = Vec::with_capacity(20 * positions.len());
-    for x in positions.iter().flatten() {
-        vertex.extend(x.to_le_bytes());
+    // (each buffer made at its size, then written: sooner than its numbers added to its end one by one)
+    let mut vertex = vec![0; 20 * positions.len()];
+    let (places, turns) = vertex.split_at_mut(12 * positions.len());
+    for (to, x) in places.as_chunks_mut::<4>().0.iter_mut().zip(positions.as_flattened()) {
+        *to = x.to_le_bytes();
     }
-    for x in normals.iter().flatten() {
-        vertex.extend(x.to_le_bytes());
+    for (to, x) in turns.as_chunks_mut::<2>().0.iter_mut().zip(normals.as_flattened()) {
+        *to = x.to_le_bytes();
     }
     let attribute: Vec<u8> = match sides {
-        None => colors.iter().flatten().copied().collect(),
+        None => colors.as_flattened().to_vec(),
         Some(sides) => colors.iter().zip(sides).flat_map(|(c, s)| c.iter().chain(s)).copied().collect(),
     };
-    let index: Vec<u8> = indices.iter().flat_map(|i| i.to_le_bytes()).collect();
+    let mut index = vec![0; 2 * indices.len()];
+    for (to, i) in index.as_chunks_mut::<2>().0.iter_mut().zip(indices) {
+        *to = i.to_le_bytes();
+    }
     // The bounds as Godot's conversion grows them, corner by corner
     let mut aabb = Aabb::new(Vector3::new(positions[0][0], positions[0][1], positions[0][2]), Vector3::ZERO);
     for p in &positions[1..] {

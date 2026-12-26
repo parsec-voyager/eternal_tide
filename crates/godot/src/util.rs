@@ -283,10 +283,14 @@ pub(crate) fn polygon_normal(p: &[V3]) -> Vector3 {
     if p.len() < 3 {
         return Vector3::UP;
     }
+    // (each corner from the first: its own two terms are nothing)
+    let from = |q: &V3| [q[0] - p[0][0], q[1] - p[0][1], q[2] - p[0][2]];
     let mut n = [0.0; 3];
-    for k in 0..p.len() {
-        let [a, b] = [p[k], p[(k + 1) % p.len()]].map(|q| [0, 1, 2].map(|i| q[i] - p[0][i]));
+    let mut a = from(&p[1]);
+    for q in &p[2..] {
+        let b = from(q);
         n = [n[0] + a[1] * b[2] - a[2] * b[1], n[1] + a[2] * b[0] - a[0] * b[2], n[2] + a[0] * b[1] - a[1] * b[0]];
+        a = b;
     }
     let length = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
     if length > 0.0 {
