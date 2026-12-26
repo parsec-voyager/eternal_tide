@@ -7,7 +7,8 @@ that have to go with it.
   theirs is in what's built), each with the license file it's published with.
 - Godot and all it's made of, from Godot itself (Engine.get_copyright_info() and get_license_info()). It must be the
   version the game is exported with.
-- The rest, by hand (PARTS): the headset's plugin, Android's libraries, Syphon, the MatCaps.
+- The rest, by hand (PARTS): the headset's plugin, Android's libraries, Syphon, the MatCaps, Google's logo,
+  NASA's picture.
 
 Of a choice of licenses the first in CHOICE is taken. Run it again when Cargo.lock, Godot or a part changes:
 python/tests/test_tools.py fails while a crate's version here isn't Cargo.lock's.
@@ -49,6 +50,11 @@ PARTS = (
      "every build, the Blender wheel too. Copyright: The Rust Project Developers (see https://thanks.rust-lang.org)"),
     ("Blender's MatCaps basic_bright and fullmetal", "CC0-1.0", "https://www.blender.org",
      "game. By Blender's community, no notice asked for; named here with thanks"),
+    ("The Google Maps logo", "Google's trademark, not under this repo's license",
+     "https://developers.google.com/maps/documentation/tile/policies",
+     "game. Unchanged, as Google asks for beside its 3D tiles (Earth), and for nothing else"),
+    ("The Blue Marble", "public domain", "https://visibleearth.nasa.gov/collection/1484/blue-marble",
+     "game: Earth's picture in the menu. By NASA's Earth Observatory, no notice asked for; named here with thanks"),
 )
 
 LLVM_EXCEPTION = """---- LLVM Exceptions to the Apache 2.0 License ----

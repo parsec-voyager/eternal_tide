@@ -22,7 +22,7 @@ It's a work in progress, flown so far on an Apple silicon Mac and a Quest 3. The
 yet: the files under Releases are only its engine, packaged for the Blender add-on. To try it now,
 build the game and make its worlds in Blender with the
 [Eternal Tide add-on](blender/): [the guide](CONTRIBUTING.md) goes
-through both, and how to send in a change. The Earth also needs a Google Maps API key of your own.
+through both, and how to send in a change. The Earth also needs [a Google key of your own](docs/google-key.md).
 
 ## What's in this repo
 

@@ -17,6 +17,7 @@ mod edges;
 mod first_draws;
 mod floor_view;
 mod frames;
+mod google_key;
 mod low_pass;
 mod mandelbrot;
 mod map;

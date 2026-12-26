@@ -19,6 +19,7 @@ const Pads := preload("res://pads.gd")
 const Helm := preload("res://helm.gd")
 const Menu := preload("res://menu.gd")
 const Lesson := preload("res://lesson.gd")
+const EarthKey := preload("res://earth_key.gd")
 const Notice := preload("res://notice.gd")
 const Resolution := preload("res://resolution.gd")
 
@@ -147,6 +148,14 @@ const BLACK_FOG := {"er_fog_in_materials": true, "er_fog_distance": 1.0e-6, "er_
 	"er_fog_extinction": Vector3.ONE, "er_fog_airlight": Vector3.ONE, "er_glow_strength": Vector3.ZERO,
 	"er_sun_brightness": 0.0}
 var attribution: Label
+## Google's logo beside it on a map of its tiles, as its rules for them have it (developers.google.com's Map Tiles API
+## Policies): the file as Google gives it out, outlined for a view of any color, 18 of a screen's points high (and 2 of the
+## outline above and under), with 10 free beside it; the Earth's key (earth_key.gd); the map flown before this one
+const GOOGLE_LOGO := "res://menu/google_maps_logo.svg"
+const LOGO_HIGH := 22.0
+var google_mark: TextureRect
+var earth_key: Node
+var map_before := ""
 ## A pilot's --record-state=<file>: each frame's flight state as drawn (the map's flight_state(), after the frame's
 ## flight and the map's tick), a line {"t":<seconds flown>,"state":<the state>} (fly.gd's --replay-state plays them
 ## back); when it was last flushed
@@ -389,6 +398,9 @@ func _ready() -> void:
 	if not map_path in maps and not maps.is_empty() and not Array(Args.user()).any(func(a): return a.begins_with("--map=")):
 		map_path = Menu.first_world(maps)
 	print(Menu.version())
+	earth_key = EarthKey.new()
+	earth_key.start(self)
+	add_child(earth_key)
 	for device in Pads.connected():
 		print("controller %d: %s" % [device, Pads.name_of(device)])
 	helm = Helm.new(self)
@@ -399,10 +411,11 @@ func _ready() -> void:
 	ui = CanvasLayer.new()
 	ui.set_script(load("res://ui.gd"))
 	ui.map_paths = maps
+	ui.earth_key = earth_key
 	ui.helm = helm
 	add_child(ui)
 	ui.app_changed.connect(app_changed)
-	ui.map_chosen.connect(load_map)
+	ui.map_chosen.connect(choose_map.bind("settings"))
 	ui.thumbnail_wanted.connect(take_thumbnail)
 	ui.quit_wanted.connect(func() -> void: get_tree().quit())
 	ui.shut_wanted.connect(func() -> void:
@@ -416,8 +429,12 @@ func _ready() -> void:
 	# The app opened with nothing asked of it: over the world flown last
 	var opens: bool = Menu.at_start()
 	var last: String = ui.profile["app"].get("last_map", "")
-	if opens and not Array(Args.user()).any(func(a: String) -> bool: return a.begins_with("--map=")) and maps.has(last):
-		map_path = last
+	if not Array(Args.user()).any(func(a: String) -> bool: return a.begins_with("--map=")):
+		if opens and maps.has(last):
+			map_path = last
+		# (never one of Google's, which counts as a start of the player's: they're flown when they're picked)
+		if earth_key.of_google(map_path):
+			map_path = earth_key.next_map(map_path)
 	load_map(map_path)
 	var layer := CanvasLayer.new()
 	readout = Label.new()
@@ -442,6 +459,14 @@ func _ready() -> void:
 	attribution.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	attribution.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	layer.add_child(attribution)
+	google_mark = TextureRect.new()
+	google_mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	google_mark.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
+	google_mark.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	google_mark.visible = false
+	google_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	google_mark.accessibility_name = "Google Maps"
+	layer.add_child(google_mark)
 	hud = Control.new()
 	hud.set_script(load("res://hud.gd"))
 	hud.map = map
@@ -671,6 +696,15 @@ func hold_load(on: bool) -> void:
 		world_environment.environment = hold_environment if on else environment
 
 
+## A map picked by the player: flown, or one of Google's without their key: the page that asks for it, which goes back
+## there after (earth_key.gd's)
+func choose_map(path: String, back := "worlds") -> void:
+	if earth_key.locked(path):
+		earth_key.open(back, "", path)
+	else:
+		load_map(path)
+
+
 ## The held map drawn as it will be seen, but black, or as it is again: in a fog of no reach and no light (BLACK_FOG),
 ## which every material of a map's has all of itself in, and the lines (lines.gd), before a sky of no light. So each
 ## shader, piece and pixel of it costs what it will.
@@ -707,6 +741,8 @@ func load_map(path: String) -> void:
 	else:
 		if map != null:
 			map.queue_free()
+		if path != map_path:
+			map_before = map_path
 		map_path = path
 		reload.stamp = reload.stamp_of(path)
 		map = make_map(path)
@@ -1235,7 +1271,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		menu_button()
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_N and not maps.is_empty():
 		# (a press a map: held, its repeats went through 30 maps a second)
-		load_map(maps[(maps.find(map_path) + 1) % maps.size()])
+		load_map(earth_key.next_map(map_path))
 
 
 ## Whether it's a pilot's flight that's flown here, followed (--spectator or the panel's Follow a Pilot): never the
@@ -1389,6 +1425,8 @@ func show_view() -> void:
 		RenderingServer.global_shader_parameter_set("er_look_view", looking.global_transform.basis.orthonormalized().inverse())
 	# A map of Google's tiles says whose they are, always (their terms), text shown or not
 	var credit: String = map.attribution() if map.has_method("attribution") else ""
+	if google_mark.visible != googles():
+		show_mark(googles())
 	if credit != attribution.text:
 		attribution.text = credit
 		# (its height fitted to its lines anew: a control grows to fit what it holds and never shrinks back)
@@ -1400,6 +1438,33 @@ func show_view() -> void:
 		if not is_equal_approx(angle, sky_pixel_angle):
 			sky_pixel_angle = angle
 			sky_material.set_shader_parameter("pixel_angle", angle)
+
+
+## Google's logo drawn as many times its size (LOGO_HIGH)
+static func google_logo(times: float) -> Texture2D:
+	var image := Image.new()
+	image.load_svg_from_buffer(FileAccess.get_file_as_bytes(GOOGLE_LOGO), times)
+	return ImageTexture.create_from_image(image)
+
+
+## Whether it's a map of Google's tiles that's flown
+func googles() -> bool:
+	return map.has_method("of_google") and map.of_google()
+
+
+## Google's logo at the bottom left, with the tiles' credits beside it at a size to be read; or no logo
+func show_mark(shown: bool) -> void:
+	# (a screen's points: 2 pixels each on a Mac's)
+	var point := DisplayServer.screen_get_scale()
+	google_mark.visible = shown
+	google_mark.texture = google_logo(point) if shown else null
+	var size := google_mark.texture.get_size() if shown else Vector2.ZERO
+	google_mark.offset_left = 10.0 * point
+	google_mark.offset_right = google_mark.offset_left + size.x
+	google_mark.offset_bottom = -5.0 * point
+	google_mark.offset_top = google_mark.offset_bottom - size.y
+	attribution.add_theme_font_size_override("font_size", roundi(12.0 * (point if shown else 1.0)))
+	attribution.offset_left = google_mark.offset_right + 10.0 * point if shown else 10.0
 
 
 func _process(delta: float) -> void:
@@ -1432,25 +1497,31 @@ func _process(delta: float) -> void:
 	if link != null and not link.pilot and link.map_file != "" and link.map_file != map_path.get_file() \
 			and link.map_file != map_missing:
 		var path: String = "res://maps/".path_join(link.map_file)
-		if FileAccess.file_exists(path):
+		if FileAccess.file_exists(path) and not earth_key.locked(path):
 			load_map(path)
 			return
 		map_missing = link.map_file
-		push_warning("link: the pilot's map %s isn't among this machine's" % link.map_file)
+		push_warning("link: the pilot's map %s %s" % [link.map_file, "needs a Google key on this machine too" if FileAccess.file_exists(path) else "isn't among this machine's"])
+	# Google doesn't give its tiles to this key: another map, and why
+	if googles() and map.refused() in EarthKey.NO_USE:
+		earth_key.refused(map.refused())
+		return
 	# A map with no picture yet gets one of its view a few seconds in (not a headless run's: it draws nothing; nor one
 	# that can't be opened, which is no world to open the app on next time either)
 	if load_hold < 0.0 and map.problem() == "":
 		since_load += delta
 	# (the world the app opens on next time, once it's been up long enough to say it can be; not while the first question
 	# waits for its answer: a profile kept says it has been asked)
-	if since_load >= LAST_AFTER and not (ui.first_start and menu.home) and ui.profile["app"].get("last_map", "") != map_path:
+	# (nor one of Google's: the app doesn't open on those)
+	if since_load >= LAST_AFTER and not (ui.first_start and menu.home) and ui.profile["app"].get("last_map", "") != map_path and not earth_key.of_google(map_path):
 		ui.profile["app"]["last_map"] = map_path
 		ui.save()
-	# (once a load, once the view has all it takes, or without it after THUMBNAIL_MOST; the Earth's waits for its tiles)
+	# (once a load, once the view has all it takes, or without it after THUMBNAIL_MOST; the Earth's waits for its tiles.
+	# None by itself of Google's: its terms let nobody keep its pictures)
 	if not pictured and since_load >= THUMBNAIL_AFTER and (not map.has_method("settled") or map.settled() \
 			or (since_load >= THUMBNAIL_MOST and not map.is_class("ErEarth"))):
 		pictured = true
-		if not busy() and DisplayServer.get_name() != "headless" and not ui.has_thumbnail():
+		if not busy() and DisplayServer.get_name() != "headless" and not ui.has_thumbnail() and not googles():
 			take_thumbnail()
 	show_view()
 	show_readout()

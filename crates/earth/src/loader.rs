@@ -10,6 +10,7 @@
 
 use crate::content::{Content, Form, Trouble, decode_content};
 use crate::geo::M4;
+use crate::google::refusal;
 use crate::pace::{Pace, Went};
 use crate::records::{GLB, JSON, Records, content_kind, flatten, is_web};
 use std::collections::VecDeque;
@@ -92,11 +93,20 @@ pub struct Job {
     records: Option<Records>,
 }
 
-/// What couldn't be fetched or read: why (the key never in it), and the server's status if it gave one
+/// What couldn't be fetched or read: why (the key never in it), the server's status if it gave one, and whether it's
+/// who asks that a web server said no to (google::refusal(), or "offline": no server answered)
 #[derive(Debug, Clone)]
 pub struct Failed {
     pub message: String,
     pub status: Option<u16>,
+    pub refusal: Option<&'static str>,
+}
+
+impl Failed {
+    /// One that no server has to do with
+    fn here(message: String) -> Failed {
+        Failed { message, status: None, refusal: None }
+    }
 }
 
 // (a tileset's records beside a tile's content: one handed over a load, not kept in bulk)
@@ -166,11 +176,11 @@ impl Shared {
                 JSON => planet.tileset(url).map(|t| t.to_string().into_bytes()),
                 _ => Ok(Vec::new()),
             };
-            return (made.map_err(|message| Failed { message, status: None }), NO_LINE);
+            return (made.map_err(Failed::here), NO_LINE);
         }
         if !is_web(url) {
             let path = url.strip_prefix("file://").unwrap_or(url).split(['?', '#']).next().unwrap_or("");
-            let read = std::fs::read(path).map_err(|e| Failed { message: format!("{path}: {e}"), status: None });
+            let read = std::fs::read(path).map_err(|e| Failed::here(format!("{path}: {e}")));
             return (read, NO_LINE);
         }
         let target = match &self.key {
@@ -179,12 +189,13 @@ impl Shared {
         };
         let host = url.split("://").nth(1).and_then(|r| r.split('/').next()).unwrap_or("");
         // A kept-alive connection the server closed fails its next request: once more on another
-        let mut last = Failed { message: String::new(), status: None };
+        let mut last = Failed::here(String::new());
         for _attempt in 0..if root { 1 } else { 2 } {
             let (status, data, took) = match self.ask(&target, root) {
                 Ok(answer) => answer,
                 Err(error) => {
-                    last = Failed { message: self.redact(&format!("{host}: {error}")), status: None };
+                    let message = self.redact(&format!("{host}: {error}"));
+                    last = Failed { refusal: Some("offline"), ..Failed::here(message) };
                     // (not once more at once where nothing came for so long: the line's too full, or there is none)
                     match error {
                         ureq::Error::Timeout(_) => return (Err(last), Went::Stalled),
@@ -197,7 +208,7 @@ impl Shared {
             self.received.fetch_add(data.len() as u64, Ordering::Relaxed);
             if status != 200 {
                 let message = self.redact(&format!("HTTP {status}: {}", error_message(&data)));
-                return (Err(Failed { message, status: Some(status) }), Went::Untold);
+                return (Err(Failed { message, status: Some(status), refusal: refusal(status, &data) }), Went::Untold);
             }
             return (Ok(data), Went::Took(took));
         }
@@ -242,7 +253,7 @@ impl Shared {
                 None => {}
             }
             if self.stopped.load(Ordering::Relaxed) {
-                return Err(Failed { message: "the tiles let go".into(), status: None });
+                return Err(Failed::here("the tiles let go".into()));
             }
             waited = true;
             let look = Duration::from_secs_f64(LOOK);
@@ -364,7 +375,7 @@ fn decode(shared: Arc<Shared>) {
                 }
                 Ok(records) => Ok(Loaded::Tileset(records, None)),
                 // (a web server's came whole, or it wouldn't be here)
-                Err(message) => Err(Failed { message, status: is_web(&job.url).then_some(200) }),
+                Err(message) => Err(Failed { status: is_web(&job.url).then_some(200), ..Failed::here(message) }),
             }
         } else {
             // (whatever a tile's bytes can do, a panic too, is a failure of that tile, not the end of this thread:
@@ -378,7 +389,7 @@ fn decode(shared: Arc<Shared>) {
                 (Some(records), content) => Ok(Loaded::Tileset(records, content.ok())),
                 (None, Ok(content)) => Ok(Loaded::Tile(content)),
                 (None, Err(Trouble::Format(format))) => Ok(Loaded::Unread(format)),
-                (None, Err(Trouble::Broken(message))) => Err(Failed { message, status: None }),
+                (None, Err(Trouble::Broken(message))) => Err(Failed::here(message)),
             }
         };
         let mut queues = shared.queues.lock().unwrap_or_else(|e| e.into_inner());
