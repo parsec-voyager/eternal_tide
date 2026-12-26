@@ -1027,6 +1027,12 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   and beams, those across a fold from the drone (told by holding its levels to every point as near in a straight line)
   -> `both_walls_of_a_narrow_gap_have_their_frames` and `both_sides_of_a_bent_face_have_their_frames`
   (crates/surface/tests/frames_on_far_walls.rs): the same frames whichever side the point below the drone is taken on.
+- 12-26 `nothing_is_nearer_high_over_a_bent_map` holds the point below to a grid too coarse to show a search that ends
+  just short: as high over a smooth map by an uneven corner as it curves, up to 0.35% too far (found by a random dive,
+  seed 9202076) -> `the_search_ends_at_the_nearest_point_however_the_surface_curves`
+  (crates/surface/tests/nearest_fold.rs) goes on from where the search ends. Two more dives failed by the test's own
+  measure, not the game's: from a triangle's second or third corner on an open edge it took a tile for up to 15 times
+  as wide as it is across (`across()` in `random_dives.rs`).
 - 12-26 a smooth Penrose or Darb map's levels drawn from their faces' models were never held against the surface by the
   corners where three faces meet, or five and more: a level whose tiles start at such a corner had them off by nearly all
   their distance, at any depth, however far from the corner the drone was: bars in the sky beside a cube, sheared or
