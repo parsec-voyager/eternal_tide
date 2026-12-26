@@ -807,10 +807,11 @@ func fit_map(node: Node3D) -> void:
 			if argument.begins_with("--detail="):
 				detail = float(argument.trim_prefix("--detail="))
 		node.set_detail(detail / 100.0)
-	# And its View Reach: a surface map's frames built out ahead of the drone too (a test's --view-reach in place of the
-	# panel's)
+	# And its View Reach: a surface map's frames built out ahead of the drone too (a test's --view-reach, or
+	# --view-reach=off, the headset's own, in place of the panel's)
 	if node.has_method("set_view_reach"):
-		node.set_view_reach(bool(ui.app("view_reach")) or "--view-reach" in Args.user())
+		var args := Args.user()
+		node.set_view_reach("--view-reach" in args or bool(ui.app("view_reach")) and "--view-reach=off" not in args)
 	# And its frames' Piece Size: a piece drawn while it's that many pixels of a headset's eye or more, each level out
 	# to where its pieces are that size (A1 step 4, one rule for every level: in place of Detail's share of the map's
 	# reach, Whole Frame Levels and Most Pieces)
