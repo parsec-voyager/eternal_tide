@@ -25,10 +25,8 @@ const FINER: f64 = 30.0;
 /// What sticks out of the side by less than so many pixels isn't drawn, nor what's less than twice that wide where it
 /// comes out of the solids about it
 const LEAST: f64 = 0.5;
-/// A twig up to so many pixels wide, half of it, is from outline to outline in one piece; and if its second end is up
-/// to so many, it comes to a point there
+/// A twig up to so many pixels wide, half of it, is from outline to outline in one piece
 const THIN: f64 = 1.5;
-const POINT: f64 = 0.15;
 /// Past so many pixels, half of its width, or going on past the eye by more than so many times how far off it is, a
 /// cone is told by copies.gdshaderinc's numbers: a GPU's float32 and its own sines would show in the others
 const LARGE: f64 = 600.0;
@@ -37,8 +35,9 @@ const LONG: f64 = 1000.0;
 /// A level of detail
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Cut {
-    /// A twig a few pixels wide, in two triangles, or in one if it comes to a point (copies_line.gdshader)
-    Line { point: bool },
+    /// A twig a few pixels wide, in two triangles (copies_line.gdshader). In one, as big, it's out by most of a pixel at
+    /// its foot and its point, and twice as many of a tree's pixels see past an edge
+    Line,
     /// What shows of a cone: its side in so many strips, and of the balls at its ends so many rows of as many, the two
     /// ends' together (copies_twig.gdshader)
     Small { ways: usize, rows: usize },
@@ -64,8 +63,7 @@ const FOREVER: f64 = f64::INFINITY;
 /// The levels, each kind's from the fewest triangles to the most. (What shows of a cone: with these ways and rows The
 /// Forest's views have fewest triangles, for so many levels.)
 pub(super) const CUTS: [Cut; LEVELS] = [
-    Line { point: true },
-    Line { point: false },
+    Line,
     Leaf { pixels: 1.5, sides: 5 },
     Leaf { pixels: 2.2, sides: 6 },
     Leaf { pixels: 4.0, sides: 8 },
@@ -113,7 +111,7 @@ pub(super) const CUTS: [Cut; LEVELS] = [
     Disk { pixels: FOREVER, ways: 96, rows: 8, bands: 20 },
     InsideDisk { ways: 128, rows: 8, bands: 48 },
 ];
-pub(super) const LEVELS: usize = 48;
+pub(super) const LEVELS: usize = 47;
 /// How thick (pixels) the round edge of a disk may be for each of its bands squared: half a pixel off where half of the
 /// way round it is seen
 const EDGE: f64 = 0.8;
@@ -121,7 +119,7 @@ const EDGE: f64 = 0.8;
 impl Cut {
     pub fn triangles(&self) -> usize {
         match *self {
-            Line { point } => 2 - point as usize,
+            Line => 2,
             Small { ways, rows } => 2 * ways + 2 * (ways - 1) * rows,
             Large { strips, rows, ends, wedges, rings } => {
                 2 * strips * rows + ends.iter().filter(|&&end| end).count() * wedges * (2 * rings - 1)
@@ -213,8 +211,7 @@ pub(super) fn cone_level(shown: &Shown, balls: &[(V3, f64); 2], seen: &Seen) -> 
     let away = shown.away * shown.curve;
     let wide = 1.0 - away * cosine;
     if most <= THIN && !long && !ball && away > 0.0 && wide >= 0.0 {
-        let point = radii[1] <= POINT && radii[1] < radii[0];
-        return (first(|cut| *cut == Line { point }), 0);
+        return (first(|cut| *cut == Line), 0);
     }
     // How far round the side is seen: all round from right past its point, and none of it from behind its wider end
     let side = match (away > 0.0, wide > 0.0) {
@@ -294,10 +291,9 @@ mod tests {
                 assert!(matches!(level, Small { ways: own, rows: there } if own >= ways && there >= rows));
             }
         }
-        // A twig is one triangle or two; a branch has rows for the ends that show and no others
+        // A twig is two triangles; a branch has rows for the ends that show and no others
         let bare = [100.0; 2];
-        assert!(level([1.0, 0.1], 30.0, bare) == (Line { point: true }, 0));
-        assert!(level([1.0, 0.9], 30.0, bare) == (Line { point: false }, 0));
+        assert!(level([1.0, 0.9], 30.0, bare) == (Line, 0));
         assert!(level([5.0, 4.0], 60.0, [0.0; 2]) == (Small { ways: 3, rows: 0 }, 0));
         let ends = |bare| match level([5.0, 4.0], 60.0, bare) {
             (Small { rows, .. }, first) => [first, rows - first].map(|rows| rows > 0),

@@ -38,7 +38,7 @@ const GROUND: f64 = 400.0;
 
 pub(super) fn look_of(level: usize) -> Look {
     match CUTS[level] {
-        Cut::Line { .. } => Look::Line,
+        Cut::Line => Look::Line,
         Cut::Small { .. } => Look::Twig,
         Cut::Large { .. } => Look::Cone,
         Cut::Leaf { .. } => Look::Leaf,
@@ -54,7 +54,7 @@ fn share(k: usize, of: usize) -> f32 {
 
 fn mesh(level: usize) -> Gd<ArrayMesh> {
     match CUTS[level] {
-        Cut::Line { point } => line(point),
+        Cut::Line => small(1, 0),
         Cut::Small { ways, rows } => small(ways, rows),
         Cut::Large { strips, rows, ends, wedges, rings } => cone([strips, rows], ends, [wedges, rings]),
         Cut::Inside { strips, rows, wedges, rings, .. } => cone([strips, rows], [true, true], [wedges, rings]),
@@ -64,19 +64,7 @@ fn mesh(level: usize) -> Gd<ArrayMesh> {
     }
 }
 
-/// A twig's from outline to outline: across it, along it, and 1 if it comes to a point
-fn line(point: bool) -> Gd<ArrayMesh> {
-    let corner = |x: f32, y: f32| Vector3::new(x, y, point as u8 as f32);
-    let first = [corner(-1.0, 0.0), corner(1.0, 0.0)];
-    let (second, indices) = if point {
-        (vec![corner(0.0, 1.0)], vec![0, 1, 2])
-    } else {
-        (vec![corner(-1.0, 1.0), corner(1.0, 1.0)], vec![0, 1, 2, 1, 3, 2])
-    };
-    made(first.into_iter().chain(second).collect(), indices)
-}
-
-/// What shows of a small cone, as copies_twig.gdshader has it
+/// What shows of a small cone, as copies_twig.gdshader has it (one way and no rows: a twig, copies_line.gdshader's)
 fn small(ways: usize, rows: usize) -> Gd<ArrayMesh> {
     let (mut corners, mut indices) = (Vec::<Vector3>::new(), Vec::<i32>::new());
     // (a corner between the outlines says how much farther out it goes, by how far round they are, squared: 0.5 at
