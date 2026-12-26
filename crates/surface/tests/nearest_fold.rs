@@ -298,6 +298,80 @@ fn nothing_is_nearer_by_an_uneven_corner_of_one_face_deep_down() {
     assert!(wrong.is_empty(), "{} of {looked}:\n{}", wrong.len(), wrong.join("\n"));
 }
 
+/// ... and along an open edge, away from its corners, also where a face is long and thin: a drone over it or off it by a
+/// few cells is no higher than over the nearest point of the edge, or of the face. (90 of these 9,200 came out too far, up
+/// to 6 times, till 26 December 2026)
+#[test]
+fn nothing_is_nearer_along_a_smooth_sheets_open_edge_deep_down() {
+    let mut dice = Dice::new(14);
+    let mut wrong = Vec::new();
+    let mut looked = 0;
+    let uneven = |(points, faces): Mesh, dice: &mut Dice| -> Mesh {
+        let by = [4.0, 0.25, 0.5];
+        (points.into_iter().map(|p| [0, 1, 2].map(|k| by[k] * (p[k] + 0.6 * (dice.roll() - 0.5)))).collect(), faces)
+    };
+    for (name, mesh, chart) in [
+        ("quads", uneven(sheet(2), &mut dice), "catmull_clark"),
+        ("triangles", uneven(fan(3, true), &mut dice), "loop"),
+    ] {
+        let map = made(cells(&mesh, chart, "0 0 0 0 0", 2));
+        let chart = map.chart();
+        for f in 0..map.mesh.len() {
+            let sides = map.mesh.sides(f);
+            for side in 0..sides {
+                // (from a corner of the face along the side, and into the face)
+                let (from, along, into): ([i64; 2], [i64; 2], [i64; 2]) = match (sides, side) {
+                    (4, 1) => ([1, 0], [0, 1], [-1, 0]),
+                    (4, 2) => ([0, 1], [1, 0], [0, -1]),
+                    (3, 1) => ([1, 0], [-1, 1], [-1, 0]),
+                    (_, 0) => ([0, 0], [1, 0], [0, 1]),
+                    _ => ([0, 0], [0, 1], [1, 0]),
+                };
+                let on = |n: &IBig, [a, b]: [&IBig; 2]| {
+                    [0, 1].map(|w| IBig::from(from[w]) * n + a * IBig::from(along[w]) + b * IBig::from(into[w]))
+                };
+                let half = IBig::from(2);
+                let middle = on(&half, [&IBig::ONE, &IBig::ZERO]);
+                if map.mesh.params(&map.mesh.key(f, &middle[0], &middle[1], &half), &half).len() > 1 {
+                    continue;
+                }
+                for halvings in [36, 45, 60, 100] {
+                    let n = IBig::ONE << halvings;
+                    for _ in 0..100 {
+                        let start: IBig = (&n * IBig::from(100 + dice.below(800))) / IBig::from(1000);
+                        let [i, j] = on(&n, [&start, &IBig::from(dice.below(9))]);
+                        let world = World::new(n.clone(), map.rho, f, i, j);
+                        let spot = |a: i64, b: i64| {
+                            let [i, j] = on(&n, [&(&start + IBig::from(a)), &IBig::from(b)]);
+                            map.asked(|| world.offset(&chart, f, &i, &j)).unwrap().map(|x| map.rho * x)
+                        };
+                        // (as good as flat there: off the edge's line by its own way, and off the face)
+                        let edge = spot(0, 0);
+                        let ways = [less(spot(8, 0), spot(-8, 0)).map(|x| x / 16.0), less(spot(0, 1), edge)];
+                        let p = [0, 1, 2].map(|k| edge[k] + 6.0 * (dice.roll() - 0.5));
+                        let dot = |a: V3, b: V3| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+                        let off = less(p, edge);
+                        let (a, b, c) = (dot(ways[0], ways[0]), dot(ways[0], ways[1]), dot(ways[1], ways[1]));
+                        let (x, y) = (dot(ways[0], off), dot(ways[1], off));
+                        let inside = (a * y - b * x) / (a * c - b * b);
+                        let at = if inside > 0.0 { [(c * x - b * y) / (a * c - b * b), inside] } else { [x / a, 0.0] };
+                        let most = length([0, 1, 2].map(|k| off[k] - at[0] * ways[0][k] - at[1] * ways[1][k]));
+                        let height = found(&map, &world, p, None).height.abs();
+                        looked += 1;
+                        if height > most * (1.0 + 1e-3) + 1e-6 {
+                            wrong.push(format!(
+                                "{name}, face {f}, {halvings} halvings: {height} for {most} at the most, {}",
+                                height / most
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{} of {looked}:\n{}", wrong.len(), wrong.join("\n"));
+}
+
 /// Between two walls of a gap, however deep: from the last foot on one of them the other's once that's nearer by a 20th,
 /// come to fresh whichever is nearer
 #[test]
