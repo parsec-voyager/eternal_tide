@@ -35,9 +35,6 @@ const FINE: usize = 40;
 /// triangles, anywhere on a smooth map only so many (they stop short of a corner there, sooner than the exact points)
 const FLOATS: [usize; 2] = [24, 16];
 
-/// Down to this level a drone is about as high as the whole map's folds and curves are wide
-const TOP: i64 = 6;
-
 fn add(a: V3, b: V3) -> V3 {
     [0, 1, 2].map(|k| a[k] + b[k])
 }
@@ -365,19 +362,19 @@ impl Plain<'_> {
 
     /// The nearest point to one, from the point below it was said to have: from the nearest two of rings of points round
     /// that in each face round it, in ever smaller steps downhill
-    fn nearest(&self, p: V3, foot: &Spot) -> (f64, Spot) {
+    fn nearest(&self, p: V3, foot: &Spot, bases: &[Spot]) -> (f64, Spot) {
         let far = |s: &Spot| length(less(self.place(s), p));
         let height = far(foot);
         let mut best = (height, foot.clone());
-        for base in self.round(foot) {
-            let off = far(&base);
+        for base in bases {
+            let off = far(base);
             if off < best.0 {
                 best = (off, base.clone());
             }
             if off > 300.0 * height {
                 continue;
             }
-            let steps = self.steps(&base);
+            let steps = self.steps(base);
             let mut starts = vec![(off, 0.1 * height, base.clone())];
             for ring in -2..=6 {
                 let r = height * 2f64.powi(ring);
@@ -518,10 +515,8 @@ impl Host {
             return Err(format!("moved from {from}: the point below {off} off, {far} away"));
         }
         let now = self.height()?;
-        // (lower is another part of the map come to: a search from the last foot goes no further than the faces beside it)
-        // (... nor does the walk from the anchor's point: near the top a fold it sees from one world it may not from
-        // another. TODO.md, "The point below too far, high over a map")
-        if now / height > 1.06 && self.depth() > TOP {
+        // (lower is another fold as good as no nearer before, or what the last foot held it to)
+        if now / height > 1.06 {
             return Err(format!("moved from {from}: {now} high for {height}"));
         }
         Ok(())
@@ -574,12 +569,10 @@ impl Host {
             return Err(format!("OFF the point below is {off} off the surface, {height} down"));
         }
         let own = length(less(found.foot, self.at));
-        // ... and the nearest there is
-        let (nearest, there) = plain.nearest(self.at, &spot);
-        // (not high over a smooth map, where the drone is about as high as the surface curves: no face that only shares a
-        // corner is looked at there, nor one again: TODO.md, "The point below too far, high over a map")
-        let smooth = matches!(chart, Chart::Smooth(_));
-        if !(smooth && depth <= TOP) && own > nearest * if smooth { 1.02 } else { 1.003 } + 1e-9 {
+        // ... and the nearest there is, on any face where that's soon looked at, or it's a gap
+        let bases = if depth <= 5 || self.gap { plain.all(&spot, self.at) } else { plain.round(&spot) };
+        let (nearest, there) = plain.nearest(self.at, &spot, &bases);
+        if own > nearest * 1.003 + 1e-9 {
             return Err(format!(
                 "FAR {own} down (x{:.3}) on face {} at {:?}, {nearest} on {}",
                 own / nearest,
@@ -588,21 +581,12 @@ impl Host {
                 there.0
             ));
         }
-        // (within six levels of the top another of the map's folds may be nearer yet, if the last frame's foot was on it:
-        // the search come to fresh looks no further than round the anchor's point. The levels are drawn over that fold
-        // then, and there's nothing here to hold them to)
-        let another = height < nearest * 0.99 - 1e-9;
-        if height > own.max(nearest) * 1.055 + 1e-9 || another && depth > TOP {
+        if height > own.max(nearest) * 1.055 + 1e-9 || height < nearest * 0.99 - 1e-9 {
             return Err(format!("FLOWN {height} down, {own} come to fresh, {nearest} at the nearest"));
-        }
-        if another {
-            return Ok(());
         }
         // The levels: what's to be seen of each is there
         let k = map.k as f64;
         let sight = 1.25 * self.view;
-        // (the faces there: all of them where that's soon looked at, or it's a gap)
-        let bases = if depth <= 5 || self.gap { plain.all(&spot, self.at) } else { plain.round(&spot) };
         // (they're round the frames' own foot, which between two walls as near as each other may be on the other one)
         let foot = add(self.at, self.flown.way_down(&self.text, self.at)?);
         let drawn: Vec<(i64, V3, f64)> = self.places.clone();

@@ -41,6 +41,11 @@ pub const GLOBAL_BITS: usize = 40;
 const BESIDE: f64 = 1000.0;
 /// ... and taken, in a walk from the last foot, if it's nearer by this share of the height (the surface crate's STICK)
 const DIP: f64 = 0.05;
+/// Another of the mesh's folds or parts has a nearer point if it's nearer by this share of the height: more than a
+/// float's rounding of either
+const NEARER: f64 = 1e-6;
+/// ... looked for again from the one found so many times at most
+const FOLDS: usize = 4;
 /// Gauss-Newton steps of the search for the face below
 const SEARCH_STEPS: usize = 4;
 /// A walk told to start further from the point than this many of the start's face's ball's radii starts from the
@@ -122,13 +127,14 @@ fn smooth_points(chart: &Chart, face: &[i64], u: &[f64], v: &[f64]) -> Result<Ve
 
 /// What the search for the face below a far point needs of a mesh: a ball round each face (middle, radius) and each
 /// face's polynomial for the search (a smooth chart's: a regular face's own, an irregular one's fitted to it, order x
-/// order x 3 each; a flat chart searches its own patches)
+/// order x 3 each; a flat chart searches its own patches); and what the looks so far found far off
 #[derive(Debug, Clone)]
 pub struct Search {
     pub middle: Vec<V3>,
     pub radius: Vec<f64>,
     pub order: usize,
     pub patches: Option<Vec<f64>>,
+    pub far: FarOff,
 }
 
 /// An exact point as either chart has it: a flat one's whole numbers over one denominator, a smooth one's fractions
@@ -725,24 +731,14 @@ fn nearest(chart: &Chart, f: usize, i: &IBig, j: &IBig, n: &IBig, r: V3) -> Resu
     }
 }
 
-/// The point of the surface nearest map point p, from a search of every face (global_face()) and the walk from the
-/// face it finds: the nearest part of the whole body, where below() walks from where it's told to start and stays on
-/// the part it's over (a knot's strand, with another a hair away). Not on a level of 2^GLOBAL_BITS cells across or
-/// more, where the search's floats can't tell the level's points apart.
-pub fn below_anywhere(mesh: &Mesh, chart: &Chart, search: &Search, world: &World, p: V3) -> Result<Below, Stop> {
-    if chart.len() != mesh.len() || search.middle.len() != mesh.len() || search.radius.len() != mesh.len() {
-        return bad("a chart, search or mesh of other faces");
-    }
-    if world.n >= (IBig::ONE << GLOBAL_BITS) {
-        return bad("a level too fine for a search of every face");
-    }
-    let q = [p[0] / world.rho, p[1] / world.rho, p[2] / world.rho];
-    let start = global_face(mesh, chart, search, world, q)?;
-    below(mesh, chart, search, world, p, Some(start))
-}
-
-/// The point of the surface nearest map point p (from the anchor's point; map units), walked to from the anchor's
-/// point, or from start (face, I, J: a point of the world's level there), as the add-on's Below finds it.
+/// The point of the surface nearest map point p (from the anchor's point; map units), on whichever fold or part of it
+/// that is: from the anchor's point, or from start (face, I, J: a point of the world's level there), the last foot,
+/// whose fold it stays on till another is nearer by DIP.
+///
+/// It was where the walk from face to face ends ([`below_from`]), as the add-on's Below finds it. High over a map, where
+/// the drone is about as high as the surface curves, or beside another fold of it, that could be too far, by a half
+/// mostly, once 4.5 times: the drone was too big for where it was and flew too fast (crates/surface's random dives, 25
+/// December 2026).
 pub fn below(
     mesh: &Mesh,
     chart: &Chart,
@@ -751,11 +747,40 @@ pub fn below(
     p: V3,
     start: Option<(usize, IBig, IBig)>,
 ) -> Result<Below, Stop> {
-    walked(mesh, chart, search, world, p, start, None)
+    let from_foot = start.is_some();
+    let (mut at, mut seen) = walked(mesh, chart, search, world, p, start, None)?;
+    // (the old add-on's answers, which charts without the vertex fix are held to, are the walk's)
+    if matches!(chart, Chart::Smooth(smooth) if !smooth.vertex_fix) {
+        return Ok(at);
+    }
+    let hold = if from_foot { 1.0 - DIP } else { 1.0 - NEARER };
+    for _pass in 0..FOLDS {
+        let reach = hold * at.height.abs() * world.rho;
+        let others = Others::new(mesh, chart, search, world, p, reach)?;
+        let Some(nearer) = others.nearest(&|g| seen[g])? else { break };
+        at = nearer;
+        seen[at.face] = true;
+    }
+    Ok(at)
 }
 
-/// ... or, told which faces other walks came to (`come`), the point nearest of the rest of the mesh: it goes on none of
-/// those, nor leaves a start far from the point for the face the search of every face finds ([`Others`])
+/// The point below p on the fold of the surface that a point of it is on (start): where the walk from face to face ends
+/// that begins there, though another fold may be nearer. What a step from over that point goes through, and what's built
+/// ahead of a drone over it.
+pub fn below_from(
+    mesh: &Mesh,
+    chart: &Chart,
+    search: &Search,
+    world: &World,
+    p: V3,
+    start: (usize, IBig, IBig),
+) -> Result<Below, Stop> {
+    Ok(walked(mesh, chart, search, world, p, Some(start), None)?.0)
+}
+
+/// The point a walk from face to face comes to, and the faces it looked at. Told which faces other walks came to
+/// (`come`), the point nearest of the rest of the mesh: it goes on none of those, nor leaves a start far from the point
+/// for the face the search of every face finds ([`Others`])
 fn walked(
     mesh: &Mesh,
     chart: &Chart,
@@ -764,7 +789,7 @@ fn walked(
     p: V3,
     start: Option<(usize, IBig, IBig)>,
     come: Option<&dyn Fn(usize) -> bool>,
-) -> Result<Below, Stop> {
+) -> Result<(Below, Vec<bool>), Stop> {
     if chart.len() != mesh.len() || search.middle.len() != mesh.len() || search.radius.len() != mesh.len() {
         return bad("a chart, search or mesh of other faces");
     }
@@ -832,7 +857,7 @@ fn walked(
     if chart.flat()
         && let Some(at) = best.take()
     {
-        best = Some(round_about(mesh, chart, world, q, at, visited, from_foot)?);
+        best = Some(round_about(mesh, chart, world, q, at, &mut visited, from_foot)?);
     }
     // On a chart with the vertex fix:
     // - Past 2^CORNER_BITS cells across a face, a point found from far off (REBASE_CELLS cells, or REBASE_UNITS units:
@@ -943,6 +968,7 @@ fn walked(
                     if !(apart <= 1e-3 + 1e-9 * norm(vertex)) {
                         continue;
                     }
+                    visited[g] = true;
                     let mut other = look(g, &gi, &gj)?;
                     let least = best.as_ref().map_or(f64::INFINITY, |b| b.square);
                     if far(&other) {
@@ -977,7 +1003,7 @@ fn walked(
         Some(nm) if out[0] * nm[0] + out[1] * nm[1] + out[2] * nm[2] < 0.0 => -distance,
         _ => distance,
     };
-    Ok(Below { face: f, base: (ub, vb), d, base_offset, foot, normal, height })
+    Ok((Below { face: f, base: (ub, vb), d, base_offset, foot, normal, height }, visited))
 }
 
 /// The level's point of a face's side s nearest a point of the face (d steps from its base), in the face across it, g
@@ -1017,7 +1043,7 @@ fn round_about(
     world: &World,
     q: V3,
     mut at: Looked,
-    mut visited: Vec<bool>,
+    visited: &mut [bool],
     from_foot: bool,
 ) -> Result<Looked, Stop> {
     let n = &world.n;

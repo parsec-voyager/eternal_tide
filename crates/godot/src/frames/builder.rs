@@ -80,7 +80,7 @@ impl LevelJob {
         // The point below where the drone will be (the tick's lead), found here, off the frame; without one (a chart
         // that leaves the search to the host there), round the drone's own as the job has it
         let led: Option<Below> = lead.as_ref().and_then(|lead| {
-            map.asked(|| below(&map.mesh, &chart, &map.search, world, lead.p, Some(lead.start.clone()))).ok()
+            map.asked(|| below_from(&map.mesh, &chart, &map.search, world, lead.p, lead.start.clone())).ok()
         });
         match round {
             Round::Foot { foot, cell, kept, clock } => {

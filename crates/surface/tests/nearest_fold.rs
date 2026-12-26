@@ -1,0 +1,205 @@
+//! The point below is the nearest there is, on whichever fold of the surface or part of it that's on. The walk from face
+//! to face that finds it stays on the fold it begins on: high over a bent map it was up to 4.5 times too far, and between
+//! two walls a drone that came near the other one was still as big as it was far from the first (25 December 2026).
+
+mod common;
+
+use common::{Dice, Gap, Joined, Mesh, V3, cells, cube, icosahedron, length, less, made, sheet};
+use dashu::integer::IBig;
+use eternal_return_engine::below::{Below, Others, World, below, below_from};
+use eternal_return_engine::numbers::quotient;
+use eternal_return_surface::Surface;
+use eternal_return_surface::flown::Flown;
+use std::sync::Arc;
+
+type Start = Option<(usize, IBig, IBig)>;
+
+fn found(map: &Surface, world: &World, p: V3, start: Start) -> Below {
+    let chart = map.chart();
+    map.asked(|| below(&map.mesh, &chart, &map.search, world, p, start.clone())).unwrap()
+}
+
+/// High over a map: no point of the surface, of a grid of them on every face, is nearer than the one below
+#[test]
+fn nothing_is_nearer_high_over_a_bent_map() {
+    const GRID: usize = 20;
+    let bent = |(points, faces): Mesh, by: &dyn Fn(V3) -> V3| (points.into_iter().map(by).collect::<Vec<_>>(), faces);
+    let maps = [
+        ("a squashed ball", bent(icosahedron(), &|p| [p[0], p[1], 0.15 * p[2]]), "loop"),
+        ("a plank", bent(cube(), &|p| [2.0 * p[0], 0.2 * p[1], p[2]]), "catmull_clark"),
+        ("a wavy sheet", bent(sheet(4), &|p| [p[0], p[1], (4.0 * p[0]).sin() * (3.0 * p[1]).cos()]), "catmull_clark"),
+        (
+            "the same, flat faces",
+            bent(sheet(4), &|p| [p[0], p[1], (4.0 * p[0]).sin() * (3.0 * p[1]).cos()]),
+            "bilinear",
+        ),
+    ];
+    let mut dice = Dice::new(5);
+    let mut wrong = Vec::new();
+    for (name, mesh, chart) in maps {
+        let map = made(cells(&mesh, chart, "0 0 0 0 0", 2));
+        let sides = |f: usize| map.mesh.sides(f);
+        let grid = |f: usize| {
+            let of = sides(f);
+            let across = move |i: usize| if of == 3 { GRID - i } else { GRID };
+            (0..=GRID)
+                .flat_map(move |i| (0..=across(i)).map(move |j| (f as i64, [i, j].map(|x| x as f64 / GRID as f64))))
+        };
+        let spots: Vec<(i64, [f64; 2])> = (0..map.mesh.len()).flat_map(grid).collect();
+        let faces: Vec<i64> = spots.iter().map(|s| s.0).collect();
+        let [u, v] = [0, 1].map(|a| spots.iter().map(|s| s.1[a]).collect::<Vec<f64>>());
+        let surface = map.points(&faces, &u, &v).unwrap();
+        for _ in 0..400 {
+            let n = 1usize << dice.below(6);
+            let f = dice.below(map.mesh.len());
+            let i = dice.below(n + 1);
+            let j = dice.below(if sides(f) == 3 { n - i } else { n } + 1);
+            let world = World::new(IBig::from(n), map.rho, f, IBig::from(i), IBig::from(j));
+            let [u, v] = [i, j].map(|x| x as f64 / n as f64);
+            let anchor = map.points(&[f as i64], &[u], &[v]).unwrap()[0];
+            // (some way off a random point of the surface: up to as high as the map is wide)
+            let from = surface[dice.below(surface.len())];
+            let up = 1.5 * dice.roll() * dice.roll();
+            let at = [0, 1, 2].map(|k| from[k] + up * (2.0 * dice.roll() - 1.0));
+            let p = less(at, anchor).map(|x| x * n as f64 * map.rho);
+            let height = found(&map, &world, p, None).height.abs() / n as f64;
+            let nearest = surface.iter().map(|&x| length(less(x, at))).fold(f64::INFINITY, f64::min);
+            if height > nearest * (1.0 + 1e-6) + 1e-9 {
+                wrong.push(format!("{name}, {n} cells across: {height} for {nearest} at the most"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{} of 1600:\n{}", wrong.len(), wrong.join("\n"));
+}
+
+/// By the corner of a smooth sheet, which its open edge runs straight on through: no point of the edge or the face round
+/// it is nearer than the one below. It was the corner itself, up to a tenth too far (26 December 2026)
+#[test]
+fn nothing_is_nearer_by_a_smooth_sheets_corner() {
+    let mut dice = Dice::new(11);
+    let mut wrong = Vec::new();
+    let (points, quads) = sheet(2);
+    let halves = quads.iter().flat_map(|q| [vec![q[0], q[1], q[2]], vec![q[0], q[2], q[3]]]).collect();
+    for (name, mesh, chart) in
+        [("quads", (points.clone(), quads.clone()), "catmull_clark"), ("triangles", (points, halves), "loop")]
+    {
+        let lift = |p: V3| [p[0], p[1], 0.3 * (2.0 * p[0]).sin() * (1.7 * p[1]).cos()];
+        let map = made(cells(&(mesh.0.into_iter().map(lift).collect(), mesh.1), chart, "0 0 0 0 0", 2));
+        // (the corners only one face has)
+        let corners = |f: usize| map.mesh.face_corners(f);
+        let faces = |vertex: usize| (0..map.mesh.len()).filter(|&f| corners(f).contains(&vertex)).count();
+        let every: Vec<(usize, usize)> =
+            (0..map.mesh.len()).flat_map(|f| corners(f).iter().map(move |&vertex| (f, vertex))).collect();
+        let alone: Vec<(usize, usize)> = every.into_iter().filter(|&(_, vertex)| faces(vertex) == 1).collect();
+        assert!(alone.len() >= 2, "{name}");
+        for _ in 0..1000 {
+            let (f, vertex) = alone[dice.below(alone.len())];
+            let at = corners(f).iter().position(|&corner| corner == vertex).unwrap();
+            let n = 1i64 << (6 + dice.below(8));
+            let sides = map.mesh.sides(f);
+            let corner: [f64; 2] = if sides == 4 {
+                [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]][at]
+            } else {
+                [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]][at]
+            };
+            let [i, j] = corner.map(|x| IBig::from(x as i64 * n));
+            let world = World::new(IBig::from(n), map.rho, f, i, j);
+            // The face's points out to a dozen cells from the corner, closer together by it
+            let into = |[a, b]: [f64; 2]| match (sides, at) {
+                (3, 1) => [1.0 - a - b, b],
+                (3, 2) => [b, 1.0 - a - b],
+                _ => [(corner[0] - a).abs(), (corner[1] - b).abs()],
+            };
+            let steps = |k: usize| (k as f64 / 120.0).powi(2) * 12.0 / n as f64;
+            let spots: Vec<[f64; 2]> =
+                (0..=120).flat_map(|a| (0..=120).map(move |b| into([steps(a), steps(b)]))).collect();
+            let [u, v] = [0, 1].map(|k| spots.iter().map(|spot| spot[k]).collect::<Vec<f64>>());
+            let surface = map.points(&vec![f as i64; spots.len()], &u, &v).unwrap();
+            // (off a point of an edge or of the face within a few cells, up to two of them away from the face's own)
+            let from = surface[dice.below(40) * 121 + dice.below(40)];
+            let at = [0, 1, 2].map(|k| from[k] + 2.0 * (2.0 * dice.roll() - 1.0) / n as f64);
+            let p = less(at, surface[0]).map(|x| x * n as f64 * map.rho);
+            let height = found(&map, &world, p, None).height.abs() / n as f64;
+            let nearest = surface.iter().map(|&x| length(less(x, at))).fold(f64::INFINITY, f64::min);
+            if height > nearest * (1.0 + 1e-3) {
+                wrong.push(format!("{name}, {n} cells across, corner {vertex}: {height} for {nearest} at the most"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{} of 2000:\n{}", wrong.len(), wrong.join("\n"));
+}
+
+/// Between two walls of a gap, however deep: from the last foot on one of them the other's once that's nearer by a 20th,
+/// come to fresh whichever is nearer
+#[test]
+fn between_two_walls_the_nearer_one_is_below() {
+    for joined in [Joined::Wedge, Joined::Bottle, Joined::Case] {
+        for (smooth, triangles) in [(false, false), (true, false), (false, true), (true, true)] {
+            // (a smooth map's open edges aren't told so deep)
+            let depths: &[usize] = if smooth && joined != Joined::Case { &[8, 14] } else { &[8, 20, 45, 100] };
+            for &depth in depths {
+                let gap = Gap { joined, smooth, triangles, rule: None, depth, wide: 5.0 };
+                let what = format!("{joined:?}, smooth {smooth}, triangles {triangles}, {depth} down");
+                let (map, face, _) = gap.made(false, [0.35, 0.4]);
+                let (chart, search) = (map.chart(), &map.search);
+                let (_, world) = World::from_text(&map.text, map.rho, 2, &map.mesh).unwrap();
+                let near = &found(&map, &world, [0.0; 3], None);
+                assert_eq!(near.face, face, "{what}");
+                let there =
+                    map.asked(|| Others::new(&map.mesh, &chart, search, &world, near.foot, 9.0)?.next(&|f| f == face));
+                let there = &there.unwrap().unwrap_or_else(|| panic!("{what}: no far wall")).at;
+                let start = |at: &Below| Some((at.face, at.base.0.clone(), at.base.1.clone()));
+                let off = |p: V3, wall: &Below| {
+                    let from = start(wall).unwrap();
+                    map.asked(|| below_from(&map.mesh, &chart, search, &world, p, from)).unwrap().height.abs()
+                };
+                for (share, from, wanted) in [
+                    (0.3, None, near),
+                    (0.7, None, there),
+                    (0.7, start(near), there),
+                    (0.3, start(there), near),
+                    (0.505, None, there),
+                    (0.505, start(near), near),
+                    (0.495, start(there), there),
+                ] {
+                    // (eight levels down the walk itself goes round a wedge's fold to the other wall)
+                    if depth == 8 && (share - 0.5f64).abs() < 0.1 {
+                        continue;
+                    }
+                    // (that share of the way by how far off each wall is: they lean)
+                    let at = |t: f64| [0, 1, 2].map(|k| near.foot[k] + t * (there.foot[k] - near.foot[k]));
+                    let (mut low, mut high) = (0.0, 1.0);
+                    for _ in 0..40 {
+                        let t = 0.5 * (low + high);
+                        let (one, other) = (off(at(t), near), off(at(t), there));
+                        *(if one < share * (one + other) { &mut low } else { &mut high }) = t;
+                    }
+                    let p = at(low);
+                    let got = found(&map, &world, p, from);
+                    let off = off(p, wanted);
+                    assert_eq!(got.face, wanted.face, "{what}, {share} of the way: {} for {off}", got.height);
+                    assert!(got.height.abs() <= off * (1.0 + 1e-6), "{what}, {share}: {} for {off}", got.height);
+                }
+            }
+        }
+    }
+}
+
+/// A step through a wall thinner than the step is told, though its end is nearer the wall's far side: over that, and
+/// so no crossing by the nearest point alone
+#[test]
+fn a_step_right_through_a_thin_wall_is_told() {
+    let (points, faces) = cube();
+    let slab: Mesh = (points.into_iter().map(|p| [p[0], p[1], 0.01 * p[2]]).collect(), faces);
+    let map = Arc::new(made(cells(&slab, "bilinear", "0 0 0 0 0", 2)));
+    // (the top's face; 128 cells across its 2 units, so the slab is 1.28 map units thick)
+    let n = IBig::from(128);
+    let text = eternal_return_surface::world_text(7, &map.mesh.key(1, &IBig::from(50), &IBig::from(70), &n));
+    let mut flown = Flown::new(map);
+    let unit = 0.02 * quotient(&n, &IBig::from(1));
+    let (from, to) = flown.crossing(&text, [0.0, 0.0, 1.0], [0.0, 0.0, -unit - 2.0]).unwrap().expect("a crossing");
+    assert!((from - 1.0).abs() < 1e-6 && (to + unit + 2.0).abs() < 1e-6, "{from}, {to}");
+    // (and from past it back up)
+    let way = flown.way_down(&text, [0.0, 0.0, -unit - 2.0]).unwrap();
+    assert!((way[2] - 2.0).abs() < 1e-6, "{way:?}");
+}

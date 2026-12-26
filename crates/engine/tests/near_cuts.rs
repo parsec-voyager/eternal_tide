@@ -12,7 +12,7 @@ mod sub_map;
 
 use dashu::integer::IBig;
 use dashu::rational::RBig;
-use eternal_return_engine::below::{Below, World, below, elsewhere};
+use eternal_return_engine::below::{Below, World, below, below_from, elsewhere};
 use eternal_return_engine::chart::{Chart, V3};
 use eternal_return_engine::keep::{Center, FLOAT_N, place_from_root};
 use eternal_return_engine::kept::{In, Kept};
@@ -744,7 +744,9 @@ fn crossing(map: &SubMap, [a, b]: [(usize, f64, f64); 2], halvings: usize) -> (u
             let along = dot(n, m);
             let far = dot(m, other.foot.map(|x| map.rho * x)) / (1.0 - along * along);
             let to = [0, 1, 2].map(|k| far * (m[k] - along * n[k]));
-            let next = map.asked(|| below(&map.mesh, &chart, &map.search, &world, to, None)).unwrap();
+            // (on along its own shape: the other one is as near there)
+            let from = (own.face, own.base.0.clone(), own.base.1.clone());
+            let next = map.asked(|| below_from(&map.mesh, &chart, &map.search, &world, to, from.clone())).unwrap();
             let whole = |x: f64| IBig::try_from(x.round()).unwrap();
             face = next.face;
             point = [next.base.0 + whole(next.d[0]), next.base.1 + whole(next.d[1])];

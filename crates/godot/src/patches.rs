@@ -18,7 +18,7 @@
 use crate::map::Map;
 use crate::mesh_data::MeshBuilder;
 use crate::workers::Lane;
-use eternal_return_engine::below::{Below, FarOff, Others, World};
+use eternal_return_engine::below::{Below, Others, World};
 use eternal_return_engine::chart::{Chart, V3};
 use eternal_return_engine::ground::{Ground, Lattice, grounds};
 use eternal_return_engine::smooth::Stop;
@@ -316,8 +316,6 @@ pub struct Patches {
     near: BTreeMap<(i64, usize), Near>,
     /// The levels drawn as patches last tick (decide()), each with the mesh's part it was on, and whether outlined
     patched: BTreeMap<(usize, i64), bool>,
-    /// How far from the drone's foot the faces last looked at for one were (feet())
-    far: FarOff,
     shader_code: String,
     shaders: [Option<Gd<Shader>>; KINDS],
     /// How many triangles the patches placed last have
@@ -1040,7 +1038,7 @@ impl Patches {
     /// the levels are drawn under the drone (way()).
     #[allow(clippy::too_many_arguments)]
     fn feet(
-        &mut self,
+        &self,
         map: &Map,
         chart: &Chart,
         world: &Arc<World>,
@@ -1072,10 +1070,8 @@ impl Patches {
             .fold(0.0, f64::max);
         let foot = found.foot.map(|x| world.rho * x);
         let off = reach.min(sight);
-        let mut far = std::mem::take(&mut self.far);
         let more = map.asked(|| {
             let mut others = Others::new(&map.mesh, chart, &map.search, world, foot, off)?;
-            others.spare(&far);
             let mut more: Vec<Foot> = Vec::new();
             let on = |foot: &Foot, face: usize| foot.grounds.iter().any(|ground| ground.face == face);
             while let Some(there) = others.next(&|face| feet.iter().chain(&more).any(|foot| on(foot, face)))? {
@@ -1085,10 +1081,8 @@ impl Patches {
                 grounds.retain(|ground| !feet.iter().chain(&more).any(|foot| on(foot, ground.face)));
                 more.push(Foot { grounds, off: there.off });
             }
-            others.tell(&mut far);
             Ok(more)
         });
-        self.far = far;
         feet.extend(more?);
         Ok((feet, known))
     }

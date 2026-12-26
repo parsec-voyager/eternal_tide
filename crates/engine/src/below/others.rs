@@ -4,7 +4,6 @@
 //! Bare till 25 December 2026: the parts from 24 halvings down, the drone's own part at any depth.
 
 use super::*;
-use std::collections::BTreeMap;
 
 /// The floats' first look at a smooth face goes by its search polynomial: it's this share of the face's ball's radius
 /// off at most (fitted to the face, where no polynomial is its own)
@@ -14,8 +13,11 @@ const FLOATS_TELL: f64 = 1e-9;
 const FLAT_TELLS: f64 = 1e-12;
 /// A point this near a side of its face, of the face's parameters, is on it
 const ON_SIDE: f64 = 1e-12;
-/// Steps of either look at most
+/// No reach is told as further than this (map units)
+const FURTHEST: f64 = 1e300;
+/// Steps of either look at most, and where the first begins high over a face: at the nearest of so many points a side
 const STEPS: usize = 12;
+const GRID: usize = 4;
 /// The exact one goes down from the floats' lattice of so many bits across a face, so many bits of the world's size at a
 /// time: a walk from further off ends short of the point where a face's surface is told leaf by leaf
 const FLOAT_BITS: usize = 24;
@@ -30,6 +32,9 @@ const TOLD: f64 = 1e-12;
 /// come near that a walk round it comes to. Of a flat one, where that's told exactly, so many times nearer
 const SMALL: f64 = 1e-8;
 const FLAT_SMALL: f64 = 0.02;
+/// A face a walk looked at is looked at again for another of its own dips only from further off than this share of its
+/// ball's radius
+const DIPS: f64 = 1e-3;
 
 /// A point of the mesh nearest a map point that a walk from the point below doesn't come to, as [`below`] finds one, and
 /// how far it is from it (map units)
@@ -69,8 +74,6 @@ pub struct Others<'a> {
     near: Vec<(usize, Option<Told>)>,
     /// Those that are only beside what was come to ([`Others::beside`])
     beside: Vec<usize>,
-    /// How far off each face looked at is at least (the mesh's units)
-    looked: Vec<(usize, f64)>,
 }
 
 /// The point nearest p of each of the mesh's parts but face f's that comes within reach of it (map units from the
@@ -98,10 +101,39 @@ pub fn elsewhere(
     Ok(found)
 }
 
-/// How far off faces were from a point at least when they were last looked at, by the floats (the mesh's units): what
-/// spares the next look round a point near it all of them (a frame's, [`Others::spare`])
-#[derive(Debug, Clone, Default)]
-pub struct FarOff(BTreeMap<usize, (V3, f64)>);
+/// How far off each face was at least from a point when it was last looked at, by the floats (the mesh's units), by the
+/// map's faces: what spares the next look round a point near that one all of those further off, and a frame's looks most
+/// of theirs. Another thread at it, a look does without.
+#[derive(Debug, Default)]
+pub struct FarOff(Mutex<Vec<(V3, f64)>>);
+
+impl FarOff {
+    /// Leaves the faces that aren't further off s than a reach, for all it knows
+    fn spare(&self, s: V3, reach: f64, faces: &mut Vec<usize>) {
+        if let Ok(kept) = self.0.try_lock() {
+            faces.retain(|&g| {
+                kept.get(g).is_none_or(|&(at, off)| !(off - norm([0, 1, 2].map(|k| s[k] - at[k])) > reach))
+            });
+        }
+    }
+
+    /// A face was looked at from s: `off` away at least
+    fn tell(&self, s: V3, g: usize, off: f64) {
+        if let Ok(mut kept) = self.0.try_lock() {
+            if kept.len() <= g {
+                kept.resize(g + 1, ([0.0; 3], f64::NEG_INFINITY));
+            }
+            kept[g] = (s, off);
+        }
+    }
+}
+
+/// (what's kept is only for speed: a copy begins with nothing)
+impl Clone for FarOff {
+    fn clone(&self) -> FarOff {
+        FarOff::default()
+    }
+}
 
 /// A face's point nearest p by the floats: how far it is and by how much that may be off (the mesh's units), and where
 #[derive(Clone, Copy)]
@@ -123,25 +155,14 @@ impl<'a> Others<'a> {
         let a = world.anchor_float(chart)?;
         let to_mesh = 1.0 / (world.rho * int_float(&world.n));
         let s = [0, 1, 2].map(|k| a[k] + p[k] * to_mesh);
+        // (past 1,024 halvings a coarse level's tile is no float in map units, nor is a map unit one in the mesh's: a
+        // reach told by one was no number, and nothing was within it)
+        let reach = reach.min(FURTHEST);
         let mut near = faces_within(search, world, chart, p, reach)?;
+        search.far.spare(s, reach * to_mesh, &mut near);
         near.sort_by(|&g, &h| ball_from(search, g, s).total_cmp(&ball_from(search, h, s)));
         let near = near.into_iter().map(|g| (g, None)).collect();
-        Ok(Others { mesh, chart, search, world, p, reach, s, to_mesh, near, beside: Vec::new(), looked: Vec::new() })
-    }
-
-    /// Without a look at the faces that were too far off to be within reach now
-    pub fn spare(&mut self, far: &FarOff) {
-        let reach = self.reach * self.to_mesh;
-        let past = |g: &usize| {
-            let Some((at, off)) = far.0.get(g) else { return false };
-            off - norm([0, 1, 2].map(|k| self.s[k] - at[k])) > reach
-        };
-        self.near.retain(|(g, _)| !past(g));
-    }
-
-    /// How far off each face looked at so far is, for the looks to come
-    pub fn tell(&self, far: &mut FarOff) {
-        far.0.extend(self.looked.iter().map(|&(g, off)| (g, (self.s, off))));
+        Ok(Others { mesh, chart, search, world, p, reach, s, to_mesh, near, beside: Vec::new() })
     }
 
     /// A point within reach of p on a face that no walk came to yet (`come` says which faces they did), however deep the
@@ -187,16 +208,56 @@ impl<'a> Others<'a> {
                 self.near.remove(0);
             }
             let (sure, near) = (told.off + told.room <= reach, told.off <= reach + told.room);
-            let found = if sure || near && !(known[part] && self.joined(g, come)?) {
+            let found = if sure || near && !(known[part] && self.joined(g, told.uv, come)?) {
                 self.exactly(g, told.uv, come)?
             } else {
                 None
             };
-            if found.is_some() {
-                return Ok(found);
+            if let Some(there) = found {
+                // (the walk may go on to a nearer face beside this one, whose own part in reach the ways from there
+                // needn't come to: this one is asked after again. A bottle's bottom, seen from its neck)
+                let to = self.near.iter().position(|&(f, _)| f != g && f == there.at.face);
+                if let Some(at) = to.filter(|_| known[part]) {
+                    self.near[at] = (g, Some(told));
+                }
+                return Ok(Some(there));
             }
             if !known[part] {
                 self.near.retain(|&(g, _)| mesh.part_of(g) != part);
+            }
+        }
+        Ok(None)
+    }
+
+    /// The mesh's point nearest p if that's within reach, less than what a walk found that looked at the faces `seen`: on
+    /// another fold of the surface or another part of it, or in another dip of a bent face
+    pub(super) fn nearest(mut self, seen: &dyn Fn(usize) -> bool) -> Result<Option<Below>, Stop> {
+        let reach = self.reach * self.to_mesh;
+        let mut found: Vec<(usize, Told)> = Vec::new();
+        for at in 0..self.near.len() {
+            let (g, _) = self.near[at];
+            if seen(g) && reach < DIPS * self.search.radius[g] {
+                continue;
+            }
+            // (a face whose ball is further off than what there is has no nearer point)
+            if found.iter().any(|(_, told)| ball_from(self.search, g, self.s) > told.off + told.room) {
+                break;
+            }
+            let told = self.look(at)?;
+            // (what the floats can't tell from the walk's own point is that, on the faces it looked at)
+            if told.off + told.room <= reach || told.off <= reach + told.room && !seen(g) {
+                found.push((g, told));
+            }
+        }
+        found.sort_by(|(_, a), (_, b)| a.off.total_cmp(&b.off));
+        for (g, told) in found {
+            let sure = told.off + told.room <= reach;
+            if !sure && self.joined(g, told.uv, seen)? {
+                continue;
+            }
+            let there = self.exactly(g, told.uv, &|g| !sure && seen(g))?;
+            if let Some(there) = there {
+                return Ok(Some(there.at));
             }
         }
         Ok(None)
@@ -210,7 +271,8 @@ impl<'a> Others<'a> {
         }
         let told = self.told(g)?;
         self.near[at].1 = Some(told);
-        self.looked.push((g, told.off - told.room));
+        // (a little less: from far off the steps may end over another dip of the face than the nearest)
+        self.search.far.tell(self.s, g, told.off * (1.0 - ROOM) - told.room);
         Ok(told)
     }
 
@@ -224,7 +286,7 @@ impl<'a> Others<'a> {
             let Some(at) = self.near.iter().position(|&(g, told)| {
                 let Some(told) = told.filter(|told| told.off + told.room <= reach) else { return false };
                 let corners = mesh.face_corners(g);
-                let on = on_sides(told.uv, corners.len());
+                let on = on_sides(told.uv, corners.len(), ON_SIDE);
                 let next = |s: usize| (s + 1) % corners.len();
                 (0..corners.len()).any(|s| {
                     on[s]
@@ -239,50 +301,89 @@ impl<'a> Others<'a> {
         }
     }
 
-    /// A face's point nearest p, by Gauss-Newton steps kept on the face
+    /// A face's point nearest p, by Gauss-Newton steps kept on the face: from its middle, or where p may be over
+    /// another dip of it (a smooth face bends as far as a drone near a map's top is high) from the nearest of a grid's
     fn told(&self, f: usize) -> Result<Told, Stop> {
         let triangle = self.mesh.sides(f) == 3;
         let radius = self.search.radius[f];
-        let mut uv = if triangle { [1.0 / 3.0; 2] } else { [0.5; 2] };
-        let mut look = |frame: &dyn Fn(f64, f64) -> Result<(V3, V3, V3), Stop>| -> Result<f64, Stop> {
-            let mut off = f64::INFINITY;
+        let away = |x: V3| [0, 1, 2].map(|k| self.s[k] - x[k]);
+        let grid = || -> Result<(f64, [f64; 2]), Stop> {
+            let mut least = (f64::INFINITY, [0.0; 2]);
+            for at in (0..=GRID).flat_map(|i| (0..=if triangle { GRID - i } else { GRID }).map(move |j| [i, j])) {
+                let [u, v] = at.map(|x| x as f64 / GRID as f64);
+                let off = norm(away(search_frame(self.chart, self.search, f, u, v)?.0));
+                if off < least.0 {
+                    least = (off, [u, v]);
+                }
+            }
+            Ok(least)
+        };
+        // How far off it is where the steps end, from uv
+        let look = |frame: &dyn Fn(f64, f64) -> Result<(V3, V3, V3), Stop>, uv: &mut [f64; 2]| -> Result<f64, Stop> {
+            let step = |uv, (x, ju, jv): (V3, V3, V3)| nearest_step(uv, ju, jv, away(x), triangle);
+            let here = frame(uv[0], uv[1])?;
+            let mut off = norm(away(here.0));
+            let mut next = step(*uv, here);
             for _ in 0..STEPS {
-                let (x, ju, jv) = frame(uv[0], uv[1])?;
-                let r = [0, 1, 2].map(|k| self.s[k] - x[k]);
-                off = norm(r);
-                let next = nearest_step(uv, ju, jv, r, triangle);
                 let still = (next[0] - uv[0]).abs() + (next[1] - uv[1]).abs() <= 1e-13;
                 if still || !next.iter().all(|x| x.is_finite()) {
                     break;
                 }
-                uv = next;
+                let there = frame(next[0], next[1])?;
+                let far = norm(away(there.0));
+                if far <= off + FLAT_TELLS * radius {
+                    (*uv, off) = (next, far);
+                    next = step(*uv, there);
+                } else {
+                    // (over a bend it goes too far)
+                    next = [0, 1].map(|k| 0.5 * (uv[k] + next[k]));
+                }
             }
             Ok(off)
         };
-        let first = look(&|u, v| search_frame(self.chart, self.search, f, u, v))?;
+        let fitted = |u: f64, v: f64| search_frame(self.chart, self.search, f, u, v);
+        let (reach, dips) = (self.reach * self.to_mesh, DIPS * radius);
+        let mut uv = if triangle { [1.0 / 3.0; 2] } else { [0.5; 2] };
+        if reach > dips {
+            uv = grid()?.1;
+        }
+        let mut first = look(&fitted, &mut uv)?;
+        if reach <= dips && first > dips {
+            // (p is far from where the middle's steps end: they may have ended there at the furthest, not the nearest)
+            let (off, at) = grid()?;
+            if off < first {
+                uv = at;
+                first = look(&fitted, &mut uv)?;
+            }
+        }
         let Chart::Smooth(smooth) = self.chart else {
             return Ok(Told { off: first, room: FLAT_TELLS * (1.0 + norm(self.s)), uv });
         };
-        if !(first <= self.reach * self.to_mesh + ROOM * radius) {
-            return Ok(Told { off: first, room: 0.0, uv });
+        if !(first <= reach + ROOM * radius) {
+            return Ok(Told { off: first, room: ROOM * radius, uv });
         }
         let own = |u: f64, v: f64| {
             let found = smooth.evaluate(&[f as i64], &[u], &[v], &[(0, 0), (1, 0), (0, 1)], None)?;
             Ok([0, 1, 2].map(|k| [found[k][0], found[k][1], found[k][2]]).into())
         };
-        Ok(Told { off: look(&own)?, room: FLOATS_TELL * radius, uv })
+        Ok(Told { off: look(&own, &mut uv)?, room: FLOATS_TELL * radius, uv })
     }
 
     /// Whether a face not come to, as near as the reach for all the floats tell, is only beside those that were: round a
     /// corner it shares with one, across sides, and no nearer there than the way round (that's past the reach, or the
     /// walk had come round it)
-    fn joined(&self, g: usize, come: &dyn Fn(usize) -> bool) -> Result<bool, Stop> {
+    fn joined(&self, g: usize, uv: [f64; 2], come: &dyn Fn(usize) -> bool) -> Result<bool, Stop> {
         let radius = self.search.radius[g];
         if !(self.reach * self.to_mesh <= FLAT_SMALL * radius) {
             return Ok(false);
         }
         let (mesh, n) = (self.mesh, &self.world.n);
         let corners = mesh.face_corners(g);
+        // (nor is a smooth surface folded at a side)
+        let on = on_sides(uv, corners.len(), SMALL);
+        if !self.chart.flat() && (0..corners.len()).any(|s| on[s] && mesh.across(g, s).is_some_and(come)) {
+            return Ok(true);
+        }
         let q = self.p.map(|x| x / self.world.rho);
         // (from the nearest such corner, the way from which is told as many times better than the face's own floats tell
         // it as it's nearer)
@@ -338,6 +439,9 @@ impl<'a> Others<'a> {
     /// [`below`] does) in worlds round the same place, each BITS finer than the last
     fn exactly(&self, g: usize, [u, v]: [f64; 2], come: &dyn Fn(usize) -> bool) -> Result<Option<Elsewhere>, Stop> {
         let (world, mesh, chart) = (self.world, self.mesh, self.chart);
+        if world.n.bit_len() < FLOAT_BITS {
+            return self.in_a_finer(FLOAT_BITS - world.n.bit_len(), g, [u, v], come);
+        }
         let whole = int_float(&(IBig::ONE << FLOAT_BITS));
         let (i, j) = nearest_point(mesh.sides(g), u * whole, v * whole, whole);
         // Where it is so far: a face's lattice point, its offset from that, and how many cells there are across
@@ -365,6 +469,33 @@ impl<'a> Others<'a> {
         }
     }
 
+    /// ... in a world so many bits finer round the same anchor, told as this one's: a coarse level may have no point near
+    /// enough to walk from
+    fn in_a_finer(
+        &self,
+        bits: usize,
+        g: usize,
+        [u, v]: [f64; 2],
+        come: &dyn Fn(usize) -> bool,
+    ) -> Result<Option<Elsewhere>, Stop> {
+        let (world, scale) = (self.world, (bits as f64).exp2());
+        let finer = World::new(&world.n << bits, world.rho / scale, world.face, &world.u << bits, &world.v << bits);
+        let across = int_float(&finer.n);
+        let (i, j) = nearest_point(self.mesh.sides(g), u * across, v * across, across);
+        let start = (g, IBig::from(i as i64), IBig::from(j as i64));
+        let Some(at) = self.nearing(&finer, self.p, self.reach, start, come)? else { return Ok(None) };
+        let place = [int_float(&at.base.0) + at.d[0], int_float(&at.base.1) + at.d[1]];
+        let (i, j) = nearest_point(self.mesh.sides(at.face), place[0] / scale, place[1] / scale, across / scale);
+        let from = |x: &IBig, d: f64, i: f64| (int_float(&(x - (IBig::from(i as i64) << bits))) + d) / scale;
+        let d = [from(&at.base.0, at.d[0], i), from(&at.base.1, at.d[1], j)];
+        let base = (IBig::from(i as i64), IBig::from(j as i64));
+        let base_offset = world.offset(self.chart, at.face, &base.0, &base.1)?;
+        let foot = at.foot.map(|x| x / scale);
+        let off = world.rho * norm([0, 1, 2].map(|k| foot[k] - self.p[k] / world.rho));
+        let at = Below { base, d, base_offset, foot, height: at.height / scale, ..at };
+        Ok(Some(Elsewhere { at, off }))
+    }
+
     /// The point nearest p of what isn't come to yet, walked to from a lattice point of it and on from the lattice point
     /// nearest what each walk finds till that's it: none if it's out of reach
     fn nearing(
@@ -378,7 +509,7 @@ impl<'a> Others<'a> {
         let q = p.map(|x| x / world.rho);
         let apart = |a: V3, b: V3| norm([0, 1, 2].map(|k| a[k] - b[k]));
         for pass in 1..=PASSES {
-            let at = walked(self.mesh, self.chart, self.search, world, p, Some(start), Some(come))?;
+            let (at, _) = walked(self.mesh, self.chart, self.search, world, p, Some(start), Some(come))?;
             // (told from so far off: as much of it may be rounding)
             let (off, room) = (apart(at.foot, q), TOLD * apart(at.base_offset, q));
             if !(world.rho * (off - room) <= reach && at.d.iter().all(|d| d.is_finite())) {
@@ -395,9 +526,9 @@ impl<'a> Others<'a> {
     }
 }
 
-/// Which of a face's sides a point of it is on
-fn on_sides([u, v]: [f64; 2], sides: usize) -> [bool; 4] {
-    let on = |x: f64| x.abs() <= ON_SIDE;
+/// Which of a face's sides a point of it is on, or this near
+fn on_sides([u, v]: [f64; 2], sides: usize, near: f64) -> [bool; 4] {
+    let on = |x: f64| x.abs() <= near;
     if sides == 3 { [on(v), on(1.0 - u - v), on(u), false] } else { [on(v), on(1.0 - u), on(1.0 - v), on(u)] }
 }
 

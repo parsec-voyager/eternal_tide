@@ -5,7 +5,7 @@ use crate::floor::Clock;
 use crate::frames::{Ground, Stand, Work};
 use crate::{Surface, Today};
 use dashu::integer::IBig;
-use eternal_return_engine::below::{World, below};
+use eternal_return_engine::below::{World, below_from};
 use eternal_return_engine::chart::V3;
 use eternal_return_engine::levels::{Here, Levels as Kept};
 use eternal_return_engine::mesh::Whole;
@@ -222,7 +222,7 @@ impl Ground for OnSurface {
             let found = if moved {
                 let at = [0, 1, 2].map(|k| camera[k] + ahead[k]);
                 let from = (today.below.face, today.below.base.0.clone(), today.below.base.1.clone());
-                let walk = || below(&map.mesh, &chart, &map.search, world, at, Some(from.clone()));
+                let walk = || below_from(&map.mesh, &chart, &map.search, world, at, from.clone());
                 map.asked(walk).map_err(told)?
             } else {
                 today.below.clone()

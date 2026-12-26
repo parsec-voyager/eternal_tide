@@ -755,6 +755,7 @@ impl Surface {
             radius: floats(m, "radius")?,
             order: fitted.and_then(|s| s.get("order")).and_then(|o| o.as_u64()).unwrap_or(0) as usize,
             patches: fitted.map(|s| floats(s, "patches")).transpose()?,
+            far: Default::default(),
         };
         let w = field(data, "world")?;
         let world_text = field(w, "text")?.as_str().ok_or("the world's text")?.to_string();
