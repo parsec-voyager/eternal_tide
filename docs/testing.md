@@ -958,6 +958,9 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-26 no test had three faces on one side of a mesh but the random dives: the third of them, which no face leads to,
   could be bare beside the drone's (found by those) -> `a_third_face_on_a_side_has_its_cells`
   (crates/engine/tests/cells.rs), from each of the three.
+- 12-26 the point below by a smooth sheet's own corner was looked at to 13 halvings alone: past 60 it was the corner,
+  five times too far (found by the random dives) -> `nothing_is_nearer_by_a_smooth_sheets_corner_deep_down`
+  (crates/surface/tests/nearest_fold.rs), 30 to 100 halvings down.
 - 12-25 no test's cells were more than a few times longer than wide: on ones over some 9 to 1 (a wall, a plank, a
   building's faces as they are) a level's posts and beams stopped short on two sides (found by a code review) ->
   `the_walk_goes_as_far_across_long_thin_cells` (crates/engine/tests/mesh.rs), from squares to 100 to 1.
