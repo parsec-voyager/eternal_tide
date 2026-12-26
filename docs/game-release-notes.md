@@ -19,7 +19,7 @@ Unzip it, open READ ME.txt, and start with the first lesson: about 3 minutes. Fl
 - **VR on a PC:** only in a simulated headset.
 - **Mac:** flown on one computer, a MacBook Air M1. No other Mac yet.
 - **Quest:** flown on a Quest 3. Not on a Quest 3S.
-- **Earth:** flown before with the maker's own Google key, on the Mac and the Quest 3. The page where you put in yours is new, and so far it has only been tried against a stand-in for Google.
+- **Earth:** flown before with the maker's own Google key, on the Mac and the Quest 3. The page where you put in yours is new: tried on a computer against a stand-in for Google, and never in a real headset.
 - All sound is off at first. It's in the menu.
 
 ## The worlds in it
