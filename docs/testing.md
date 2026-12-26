@@ -96,8 +96,8 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   share changes (`tests/xr_march_auto.gd` on the stand-in), and the real one's rate by `march_time.gd --auto`. The lens
   clip held out near them (the drone stays where it is), and over a sphere, the Mandelbrot floor and in the rooms:
   `tests/fractal_lens_clip.gd`. The drone grown 200 times too big for where it is, on the same maps: still while it
-  grows, through a hole it's aimed along, nearer every second to the wall it's pushed at with Auto Scale on and stopped
-  there with it off, the near plane short of the surface all along: `tests/point_drone.gd`. Grown at full throttle all
+  grows, through a hole it's aimed along, flown on all the way at the wall it's pushed at with Auto Scale on and
+  stopped there with it off, the near plane short of the surface all along: `tests/point_drone.gd`. Grown at full throttle all
   through a dive: `tests/grown_dive.gd`. That a click at the wall ahead selects it, and at the sky lets go: `tests/march_click.gd`.
   A test that dives at random has to pass with other random numbers too: another system's last digits make it another
   dive.
@@ -1068,3 +1068,12 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   throttle, till it was shrunk again (found by the user in the Menger sponge; their flight's log has it twice, 11 and 12
   s, and 295 of 320 dives from its places did it) -> `grown_dive.gd`, at the headset's clip start, `point_drone.gd`'s
   push with Auto Scale on, and `a_dive_goes_on_however_big_the_drone_is_made_in_it` (crates/core/tests/features.rs).
+- 12-26 a dive into a solid was flown at one frame rate, 72, and at the headset's clip start alone in the hundreds: at
+  the screen's a fast step is longer than the drone is off its nearest wall, and at 3 of 31 other frame rates one ended in
+  the wall ahead, where there's nothing to measure to, and the drone flew on through the solid (found by `point_sponge`
+  on GitHub's Windows, whose frames come unevenly) -> `point_sponge_94`, at a frame rate that did it, and
+  `a_fast_drone_never_ends_up_in_the_wall_ahead` and `a_drone_flies_on_past_what_it_all_but_touches`
+  (crates/core/tests/features.rs). A test of a dive is tried at some 30 frame rates before it's believed (`--fixed-fps`).
+- 12-26 no test let go of the zoom in a dive with the drone too big for its place: it was shrunk by all it had flown once
+  more, 10^41 times in a step (found by a random flight) -> `a_dive_with_the_zoom_held_leaves_nothing_owed`
+  (crates/core/tests/features.rs).

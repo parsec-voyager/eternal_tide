@@ -838,7 +838,14 @@ impl Features {
         if let Some((point, floor)) = world.floor(pose.position) {
             Self::keep_off(pose, drone, point, floor);
         }
-        let Some(mut target) = world.measure(pose.position) else {
+        let mut target = world.measure(pose.position);
+        if target.is_none() && settings.auto_scale && !self.within && close.is_some() {
+            // (stop_at_surface() takes back a step through a wall, not one that ends in it, with nothing to measure to
+            // there: selected or not, the drone then flew on through the solid. 26 December 2026)
+            Self::back_out(start, pose, world);
+            target = world.measure(pose.position);
+        }
+        let Some(mut target) = target else {
             (self.pull, self.reference, self.selection, self.surface_start, self.aim, self.tidal) =
                 (None, None, None, None, None, None);
             (self.close, self.least, self.within) = (false, None, self.within && close.is_some());
@@ -935,7 +942,10 @@ impl Features {
                 // (and the size auto scale isn't to take it under is no more: settle() has the one it is now)
                 self.scale_about(pose, fits, None, true, false, looping, settings);
                 self.least = None;
-                self.ahead = (distance > 0.0).then_some(left / distance);
+                self.ahead = left.filter(|_| distance > 0.0).map(|left| left / distance);
+                // Nor does it owe auto scale the way it flew with the zoom held: it's in step already. (Owed too, it was
+                // shrunk by all of it once more as the zoom was let go, 10^41 times in one step, out in a forest.)
+                (self.reference, self.zoomed_apart) = (Some(distance), 1.0);
             }
         } else {
             // Turned back on, auto scale starts over from the distance then
@@ -1140,10 +1150,12 @@ impl Features {
 
     /// The drone a point with auto scale on (Surroundings::close(), here in world units): what it flies at, straight or
     /// aslant, it nears as one of the size that just fits that far off it would, by at most that share (most) of the way a
-    /// step. The share of its size that leaves it, and how far off what it flies at is then: from there on (far, how far
-    /// off that may be now) it's in step with that, as auto scale has it in step with the nearest surface where it isn't
-    /// too big. All of its size, with nothing ahead: past what isn't in its way it flies as fast as it's big. None: it may
-    /// not be as small as that (least: the share of its size it may be made), and is stopped, bump().
+    /// step. The share of its size that leaves it, and how far off what it flies at is then, if anything: from there on
+    /// (far, how far off that may be now) it's in step with that, as auto scale has it in step with the nearest surface
+    /// where it isn't too big. All of its size, with nothing ahead: past what isn't in its way it flies as fast as it's
+    /// big. But past something so near that its place is narrower than NARROWEST, it's made as small as that needs, each
+    /// step short enough to end at least half as far off as it began (or as NARROWEST). None: it may not be as small as
+    /// that (least: the share of its size it may be made), and is stopped, bump().
     ///
     /// (With auto scale on it was stopped too: grown in a dive to where it was too big for its place, it stood still in
     /// front of whatever it flew at till it was shrunk again. The user's flight in the Menger sponge, 26 December 2026.)
@@ -1154,23 +1166,65 @@ impl Features {
         most: f64,
         least: f64,
         world: &mut dyn Surroundings,
-    ) -> Option<(f64, f64)> {
-        let clear = Some((1.0, f64::INFINITY));
+    ) -> Option<(f64, Option<f64>)> {
         let way = sub(pose.position, start);
         let long = length(way);
-        if !(long > 0.0) {
-            return clear;
+        let began = Self::off(start, world);
+        if !(long > 0.0 && began > 0.0) {
+            return Some((1.0, None));
         }
         let ahead = times(way, 1.0 / long);
-        let Some(met) = Self::meets(start, times(ahead, long + far), world) else { return clear };
+        let met = Self::meets(start, times(ahead, long + far), world);
         // (on it already, there's nothing to go by)
-        if !(met > 0.0) || met < least * close {
+        if met.is_some_and(|met| !(met > 0.0)) {
             return None;
         }
-        let flown = (long * (met / close).min(1.0)).min(most * met);
+        let mut flown = met.map_or(long, |met| (long * (met / close).min(1.0)).min(most * met));
+        let narrow = NARROWEST * close;
+        let mut end = Self::off(add(start, times(ahead, flown)), world);
+        for _ in 0..NARROWING {
+            if end >= began.min(narrow) / 2.0 {
+                break;
+            }
+            flown /= 2.0;
+            end = Self::off(add(start, times(ahead, flown)), world);
+        }
+        if end < began.min(narrow) / 2.0 {
+            (flown, end) = (0.0, began);
+        }
+        // (as big as fits where the wall ahead of it is now, and no bigger than its place there lets it be)
+        let left = met.map(|met| met - flown);
+        let fits_ahead = met.map_or(1.0, |met| (met - flown) / if met < far { met.max(close) } else { close });
+        let fits = fits_ahead.min(end / narrow).min(1.0);
+        if fits < least {
+            return None;
+        }
         pose.position = add(start, times(ahead, flown));
-        let left = met - flown;
-        Some(((left / if met < far { met.max(close) } else { close }).min(1.0), left))
+        Some((fits, left))
+    }
+
+    /// How far p is from the selected object's surface; 0 in it, or on it as far as the host can tell
+    fn off(p: Vec3, world: &mut dyn Surroundings) -> f64 {
+        world.measure(p).and_then(|target| target.nearest).map_or(0.0, |nearest| length(sub(p, nearest)))
+    }
+
+    /// A step from start that ended in the selected solid, where there's nothing to measure to: taken back to halfway to
+    /// where it went in (stop_at_surface()), or nearer to its start if that's on it too
+    fn back_out(start: Vec3, pose: &mut Pose, world: &mut dyn Surroundings) {
+        let way = sub(pose.position, start);
+        let long = length(way);
+        if !(long > 0.0 && Self::off(start, world) > 0.0) {
+            return;
+        }
+        let mut share = Self::meets(start, way, world).map_or(1.0, |met| met / long);
+        for _ in 0..NARROWING {
+            share /= 2.0;
+            pose.position = add(start, times(way, share));
+            if Self::off(pose.position, world) > 0.0 {
+                return;
+            }
+        }
+        pose.position = start;
     }
 
     /// The drone a point with auto scale off (Surroundings::close(), here in world units), or where it can't be small

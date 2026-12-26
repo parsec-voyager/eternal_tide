@@ -106,6 +106,7 @@ march_box             | mac   | 200 | @pc @test=march_check --map=@made:mandelbo
 march_lines           | mac   | 200 | @pc @test=blender_lines --map=@made:mandelbulb_near.march.json --rounds=1
 march_lens_clip       | mac   | 200 | @pc=headless @test=fractal_lens_clip --map=@made:menger.march.json
 point_sponge          | mac   | 200 | @pc=headless @test=point_drone --map=@made:menger_in.march.json
+point_sponge_94       | mac   | 200 | @fps=94 @test=point_drone --map=@made:menger_in.march.json
 point_sponge_fixed    | mac   | 200 | @pc=headless @test=point_drone --map=@made:menger_in.march.json --fixed
 point_sponge_through  | mac   | 200 | @pc=headless @test=point_drone --map=@made:menger_in.march.json --through
 point_bulb            | mac   | 200 | @pc=headless @test=point_drone --map=@made:mandelbulb.march.json

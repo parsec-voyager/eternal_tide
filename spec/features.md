@@ -51,8 +51,11 @@ A jump (a wrap, a loop, the host's own rescale) moves the pose a step ago with i
    (the move times the way to it / `close`, by no more than auto scale's most of the way a step), and once that's nearer
    than `close` it's made as much smaller (after step 9, which leaves it its size there): it's never stopped, and never
    flies through. It keeps its velocity. While it nears something it stays in step with that, so shrinking it by hand
-   slows it at once. With nothing in its way it keeps its size and its speed. Where the scale's lower limit doesn't let
-   it be as small as that (a scene that doesn't loop), it's stopped as with auto scale off.
+   slows it at once. With nothing in its way it keeps its size and its speed. But where a step ends nearer anything
+   than 1% of `close` it's made as small as it takes for that to be 1%, and the step is halved till it ends at least half
+   as far off as it began, or as that 1%. Where the scale's lower limit doesn't let it be as small as all that (a scene
+   that doesn't loop), it's stopped as with auto scale off. The way it nears with the zoom control held isn't owed to
+   auto scale as that's let go.
    With auto scale off, what's in its way stops it: 5% of `close` off its surface, or 5% of the way
    across to what's opposite where that's less, and no further off than what's beside it there (where it is, if that's
    nearer). The speed into the surface is removed, and as much of the speed along it (so straighter on than 45 degrees
@@ -72,6 +75,8 @@ A jump (a wrap, a loop, the host's own rescale) moves the pose a step ago with i
    nearer than half the lower bound (`default_clip_start` x scale). A host whose selected object moved since the last
    step says where that took the step's start (`surface_start_moved`), so a surface moving over the drone stops it too.
    What's shown between the steps then goes from there, not from where the drone was in the world, past the surface now.
+   One that ended in a solid whose host tells nothing in there (`close` told, nothing to `measure`), the drone outside
+   it before, goes back the same.
 6. **Tidal lock**: the drone turned about its camera by how much the way to its point (origin, or nearest point with
    its To Surface, along its Split Axes) changed since the last step; not across a selection change or more than
    `TIDAL_LOCK_MOST` (90 degrees), nor when its To Surface or Split Axes are switched (the way jumps then).
