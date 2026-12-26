@@ -1294,6 +1294,23 @@ with the same defaults (the user, 25 December).
 - Not built, not asked for: the floor's bars have no outlines where one level lies over another, as Blender's have: the
   levels are drawn over one another by the stencil, after the solid things. Theirs would darken the fine levels most.
 
+### [~] A long frame one second into a headset flight
+
+The app asked the headset for 72 frames a second a second into every flight, though the display had that rate each of
+the 119 times a log says so. In 23 of the 51 flights of 22 to 26 December in which the graphics chip had time to spare,
+that second's longest frame ended 1.03 to 1.18 s into the flight, right after the asking, 16 of the Penrose plane's 17
+among them (the next second's longest came as early in it in 11 of 59, as chance has it): 25 to 97 ms, most of them
+spent waiting for the headset, in the drawing or after it, the scripts no longer than ever. One was 27 ms over the round
+sphere, 5 ms of work for the chip. In the last, a dive at 16 heights a second over the smooth Penrose monkey, it was 47
+ms, 36.5 of them in the drawing, the chip 41 at one picture and 15 to 17 at the next, with fewer triangles than in the
+seconds after. Now it's asked for as the headset's session begins, the view still black, and at the first look in flight
+only if the display has another rate (`ask_refresh()`, `watch_refresh()`; `tests/xr_refresh.gd`). In the made-up
+headset, which tells a rate of 20, that's in the black before the map shows.
+To do in the headset, 2 minutes (penrose-monkey-stutter/ in the project's files): that it was the asking is read off the
+logs, not tried by itself.
+Origin: asked for since 12 December; the long frame found in the headset's fast dive of 26 December (4c2be835).
+Last checked: 2026-12-26, cf039e07, in the cloud: as above.
+
 ### [ ] Should the frames count as ground for auto scale?
 
 ## 5. New combinations and engines

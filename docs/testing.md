@@ -1054,3 +1054,6 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   to 50 levels deeper in that frame. The third such move in a row had meshes too wide for a float, by the luck of a
   height's last digit, on GitHub's Mac (`late_pipelines.gd`) -> `free_through.gd`, and
   `a_polygon_past_a_floats_range_is_left_out` (crates/godot/src/mesh_data.rs).
+- 12-26 no test said when the headset is asked for its refresh rate: a second into every flight, though it had that rate,
+  and the frames right then were long in half the flights' logs (found in a fast dive's log, one frame of 47 ms) ->
+  `xr_refresh.gd` counts what's asked of a made-up headset: once, before anything's seen.

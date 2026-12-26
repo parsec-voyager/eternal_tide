@@ -73,7 +73,8 @@ log buffer: `adb logcat -G 16M`.
 - Godot 4.7's separate render thread doesn't run on the Quest ("Rendering thread not supported by this display
   server"): rendering falls back to the main thread.
 - The Quest's display can switch from 72 to 90 Hz by itself (stretches of 15 s or more), the app then at exactly 45
-  fps; `xr.gd` asks for 72 from its first second (`watch_refresh`). Check the refresh rate before reading fps.
+  fps; `xr.gd` asks for 72 as the session begins, the view still black (`ask_refresh`: asked for in flight, it seems to
+  cost a long frame). Check the refresh rate before reading fps.
 - Dynamic resolution (the vendors plugin's default, `xr/openxr/extensions/meta/dynamic_resolution`) is on, and
   every headset frame rate rides on it: off, the fast dives fell from 50.1 to 33.0 fps (plane_penrose_frames) and
   61.1 to 42.9 (monkey_triangles_smooth). The system picks the drawn size by GPU load: 88% each way at light load, 50%
