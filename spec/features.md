@@ -44,9 +44,16 @@ A jump (a wrap, a loop, the host's own rescale) moves the pose a step ago with i
 2. **Physics** (`spec/physics.md`) in the frame's axes, gravity's pull as the last step left it (with nothing selected,
    down the frame's Z at its strength); the move is scaled into world units by the drone's scale. While orbiting
    (the switch on, something selected as of the last step) only the throttle flies: orbit turns the drone itself.
-   **Too big for its place**, the drone is a point: where the step before left it nearer the selected surface than
-   `close` (in its own meters: where a near plane its own size would cut the surface), or anywhere with auto scale off,
-   what's in the way of the move, and nothing beside it, stops it: 5% of `close` off its surface, or 5% of the way
+   **Too big for its place**, the drone is a point, that only what's in the way of its move is anything to: where the
+   step before left it nearer the selected surface than `close` (in its own meters: where a near plane its own size
+   would cut the surface), or anywhere with auto scale off.
+   With auto scale on it nears that, met at any slant, as a drone of the size that just fits that far off it would
+   (the move times the way to it / `close`, by no more than auto scale's most of the way a step), and once that's nearer
+   than `close` it's made as much smaller (after step 9, which leaves it its size there): it's never stopped, and never
+   flies through. It keeps its velocity. While it nears something it stays in step with that, so shrinking it by hand
+   slows it at once. With nothing in its way it keeps its size and its speed. Where the scale's lower limit doesn't let
+   it be as small as that (a scene that doesn't loop), it's stopped as with auto scale off.
+   With auto scale off, what's in its way stops it: 5% of `close` off its surface, or 5% of the way
    across to what's opposite where that's less, and no further off than what's beside it there (where it is, if that's
    nearer). The speed into the surface is removed, and as much of the speed along it (so straighter on than 45 degrees
    it stops there); the rest of the move goes on along it as slowed, for up to 4 surfaces. A step that ends nearer the

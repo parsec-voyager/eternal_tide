@@ -1,8 +1,9 @@
 extends Node
 ## A drone far too big for where it is, on a map it bumps into (main.gd --map=<a .march, .copies, .rooms, .sphere or
 ## .mandelbrot map> --test=res://tests/point_drone.gd --profile=<a test's own> [--fixed] [--through] [--as-big],
-## --headless too): it's a point. Grown by hand, it stays where it is; flown on, it stops at what's ahead of it and never
-## goes in; and the near plane stays short of the surface all along. It was kept a share of its size off every surface: in
+## --headless too): it's a point. Grown by hand, it stays where it is; flown on, it nears what's ahead of it all the way,
+## scaled down with it, and with Auto Scale off it stops there; it never goes in; and the near plane stays short of the
+## surface all along. It was kept a share of its size off every surface: in
 ## a gap narrower than that each wall threw it at the other, auto scale growing it for how far it was thrown, till it was
 ## out of the map or inside it (the user's flight in the Menger sponge, 25 December 2026). --fixed: with Auto Scale off.
 ## --through: the map starts it in a hole it looks along, and it flies out of that instead of at the nearest surface.
@@ -20,6 +21,8 @@ const STOPPED := 1.0e-3
 const CORNER := 2.3
 ## Flown through the hole, it's this many times as far from any surface as in it
 const OUT := 10.0
+## Nearing the surface, it's this much nearer each second (powers of ten)
+const NEARS := 1.0
 
 var main: Node
 var extra := {}
@@ -63,6 +66,11 @@ func size() -> float:
 	return main.map.drone_scale() / main.map.height()
 
 
+## How far the surface is (a power of ten, meters: a map's loops left out)
+func altitude() -> float:
+	return float(JSON.parse_string(main.map.flight_state())["drone"]["readings"]["altitude"])
+
+
 func run() -> void:
 	while main.map == null or main.load_hold >= 0.0 or main.map.height() <= 0.0:
 		await get_tree().process_frame
@@ -90,15 +98,23 @@ func run() -> void:
 	var up: Vector3 = main.map.up() if main.map.has_method("up") else Vector3.UP
 	var way: Vector3 = Vector3.FORWARD if words.has("--through") else -(up * main.camera.global_transform.basis.orthonormalized())
 	extra = {"thrust": 50.0, "thrust_x": way.x, "thrust_y": way.y, "thrust_z": way.z}
-	await wait(FLY_SECONDS)
+	var nears := true
+	var above := altitude()
+	for second in int(FLY_SECONDS):
+		await wait(1.0)
+		nears = nears and altitude() < above - NEARS
+		above = altitude()
 	var after: float = main.map.height()
 	var speed: float = main.map.velocity().length()
 	watching = false
 	main.camera.extra = {}
 	var flown := speed < STOPPED and after < before * (1.0 + STILL)
+	if not words.has("--fixed"):
+		flown = nears
 	if words.has("--through"):
 		flown = after > OUT * before
 	var passed := grown > 0.9 * big and drift < STILL and flown and cut == 0 and inside == 0
-	print("POINT DRONE %s: %.0f times too big it moved %.7f doublings; flown on, from %s to %s off the surface, at %.4f m/s; %d frames with the near plane past the surface, %d inside it" % [
-		"PASS" if passed else "FAIL", grown, drift, String.num_scientific(before), String.num_scientific(after), speed, cut, inside])
+	print("POINT DRONE %s: %.0f times too big it moved %.7f doublings; flown on, from %s to %s off the surface (%s), at %.4f m/s; %d frames with the near plane past the surface, %d inside it" % [
+		"PASS" if passed else "FAIL", grown, drift, String.num_scientific(before), String.num_scientific(after),
+		"nearer every second" if nears else "not nearer every second", speed, cut, inside])
 	get_tree().quit(0 if passed else 1)
