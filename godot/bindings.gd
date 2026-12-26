@@ -113,4 +113,4 @@ func switches() -> void:
 	if pressed("spectator_view"):
 		main.pilot_view = (main.pilot_view + 1) % 4
 	if pressed("next_map") and not main.maps.is_empty():
-		main.load_map(main.maps[(main.maps.find(main.map_path) + 1) % main.maps.size()])
+		main.load_map(main.earth_key.next_map(main.map_path))
