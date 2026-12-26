@@ -996,6 +996,10 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   straight side, a cylinder's end of 128 was cut to a hundred triangles and quads of all sizes, and a smooth one came
   out crumpled (found mending Blender's freeze on such cylinders) -> `round_faces_are_left_whole`
   (crates/surface/tests/polygons.rs), whose test of a level's frames by a corner of many faces has one of 128 now.
+- 12-26 no test held a level's 3D frames near a smooth mesh's corner to all there are within its reach: on a plain box's
+  1 level in 20 there lacked some, on the smooth monkeys 1 in 80, by up to half (found while the frames were put on a
+  mesh's other parts) -> `a_level_by_a_corner_has_every_point_within_reach` (crates/surface/tests/whole_levels.rs): no
+  point within reach lacks a neighbor, by every corner of four smooth shapes, so none is missing, whatever stopped it.
 - 12-25 no test's drone had come to lie exactly on a surface but at a flight's start: a free move longer than the drone's
   height, as the tests that look from inside make one, ended there in place of going through, and the world looped 35
   to 50 levels deeper in that frame. The third such move in a row had meshes too wide for a float, by the luck of a
