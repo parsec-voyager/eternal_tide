@@ -1027,6 +1027,12 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   and beams, those across a fold from the drone (told by holding its levels to every point as near in a straight line)
   -> `both_walls_of_a_narrow_gap_have_their_frames` and `both_sides_of_a_bent_face_have_their_frames`
   (crates/surface/tests/frames_on_far_walls.rs): the same frames whichever side the point below the drone is taken on.
+- 12-26 `nothing_is_nearer_high_over_a_bent_map` holds the point below to a grid too coarse to show a search that ends
+  just short: as high over a smooth map by an uneven corner as it curves, up to 0.35% too far (found by a random dive,
+  seed 9202076) -> `the_search_ends_at_the_nearest_point_however_the_surface_curves`
+  (crates/surface/tests/nearest_fold.rs) goes on from where the search ends. Two more dives failed by the test's own
+  measure, not the game's: from a triangle's second or third corner on an open edge it took a tile for up to 15 times
+  as wide as it is across (`across()` in `random_dives.rs`).
 - 12-25 no test's drone had come to lie exactly on a surface but at a flight's start: a free move longer than the drone's
   height, as the tests that look from inside make one, ended there in place of going through, and the world looped 35
   to 50 levels deeper in that frame. The third such move in a row had meshes too wide for a float, by the luck of a
