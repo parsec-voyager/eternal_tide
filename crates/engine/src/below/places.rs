@@ -7,17 +7,14 @@ use super::*;
 /// stays (a loop or a recenter makes it anew)
 #[derive(Debug, Default)]
 pub struct Places {
-    here: Option<String>,
+    here: Option<WorldText>,
     /// Today's world as the places were worked out in: its face, cells across and anchor
     at: Option<(usize, IBig, IBig, IBig)>,
-    /// Each world's place by its text, and the today it was last asked in (let go after two todays unasked). (Found
-    /// by the text's hash: a text is as long as the dive is deep, every world anything drawn was built in is asked
-    /// for each tick, and found in an ordered map each was compared with a dozen others, most of them alike a long
-    /// way in: 0.1 ms of a frame 950 levels down the Penrose plane and 0.9 at 2,500, 22 December 2026)
-    of: crate::hash::Map<String, (V3, f64, u64)>,
+    /// Each world's place by its text, and the today it was last asked in (let go after PLACES_UNASKED unasked)
+    of: crate::hash::Map<WorldText, (V3, f64, u64)>,
     /// Each world asked for in today's or the last today's, by its text: its levels, and the world made of it (its
     /// anchor's exact point worked out once, kept with it), and the today it was last asked in (`todays`' count)
-    worlds: crate::hash::Map<String, (i64, World, u64)>,
+    worlds: crate::hash::Map<WorldText, (i64, World, u64)>,
     todays: u64,
     /// Today's world and its levels, for the next today's step from it
     last: Option<(World, i64)>,
@@ -55,8 +52,41 @@ impl Places {
         k: i64,
         here_text: &str,
         here: &World,
-        world: &str,
+        world: &WorldText,
     ) -> Result<(V3, f64), Stop> {
+        self.enter(chart, k, here_text, here);
+        self.placed(mesh, chart, k, here, world)
+    }
+
+    /// Each of those worlds placed in today's, as [`Places::place`] places one, for what's asked of them next: today's
+    /// text is held against the last one once for them all
+    pub fn place_all<'a>(
+        &mut self,
+        mesh: &Mesh,
+        chart: &Chart,
+        k: i64,
+        here_text: &str,
+        here: &World,
+        worlds: impl Iterator<Item = &'a WorldText>,
+    ) -> Result<(), Stop> {
+        self.enter(chart, k, here_text, here);
+        for world in worlds {
+            self.placed(mesh, chart, k, here, world)?;
+        }
+        Ok(())
+    }
+
+    /// Today's text, for keeping: the letters shared with everything else kept from today, once anything's been placed
+    /// in it
+    pub fn todays_text(&self, here_text: &str) -> WorldText {
+        match &self.here {
+            Some(here) if **here == *here_text => here.clone(),
+            _ => here_text.into(),
+        }
+    }
+
+    /// Today's world from here on: if it's another than the last, each place kept moved into it
+    fn enter(&mut self, chart: &Chart, k: i64, here_text: &str, here: &World) {
         if self.here.as_deref() != Some(here_text) {
             // Another today. After a loop it's the same anchor's point a level finer (or coarser), and a world's
             // place there is its place before times k, as is its scale: with k 2 exactly so, bit for bit what
@@ -102,7 +132,7 @@ impl Places {
                 }
                 _ => self.of.clear(),
             }
-            self.here = Some(here_text.to_owned());
+            self.here = Some(here_text.into());
             self.at = Some(now);
             // (the worlds the last today asked for kept: a dive's giant levels' answers and walk are a world a loop,
             // all of them placed again each today, and made again from their texts each was an exact point as deep
@@ -124,6 +154,18 @@ impl Places {
                 self.of.retain(|_, (_, _, asked)| *asked >= least);
             }
         }
+    }
+
+    /// The world of that text placed in today's (here), entered before
+    fn placed(
+        &mut self,
+        mesh: &Mesh,
+        chart: &Chart,
+        k: i64,
+        here: &World,
+        world: &WorldText,
+    ) -> Result<(V3, f64), Stop> {
+        let here_text = self.here.as_ref().expect("entered");
         // (today's own: where it is in itself)
         if world == here_text {
             return Ok(([0.0; 3], 1.0));
@@ -138,12 +180,12 @@ impl Places {
             here_text.split_whitespace().next().and_then(|w| w.parse().ok()).ok_or_else(|| bad(here_text))?;
         if !self.worlds.contains_key(world) {
             let (then, other) = World::from_text(world, here.rho, k, mesh).ok_or_else(|| bad(world))?;
-            self.worlds.insert(world.to_owned(), (then, other, self.todays));
+            self.worlds.insert(world.clone(), (then, other, self.todays));
         }
         let (then, other, asked) = self.worlds.get_mut(world).expect("just kept");
         *asked = self.todays;
         let found = here.place_of(chart, other, k, levels, *then)?;
-        self.of.insert(world.to_owned(), (found.0, found.1, todays));
+        self.of.insert(world.clone(), (found.0, found.1, todays));
         Ok(found)
     }
 }

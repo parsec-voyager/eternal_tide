@@ -159,7 +159,7 @@ impl ErSurfaceMap {
                     }
                     finished.push(Finished::Built {
                         d: pending.d,
-                        world: pending.text,
+                        world: pending.text.into(),
                         built: Box::new(built),
                         ran: Some(pending.ran),
                     });

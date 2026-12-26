@@ -6,7 +6,7 @@
 //! workers. At a start, or with no workers, the host builds here and now and tells the records what it wrote. Then
 //! finish(): where each level wanted is placed, the tint, and the order the levels are pushed apart in.
 
-use crate::below::{Places, World};
+use crate::below::{Places, World, WorldText};
 use crate::chart::{Chart, V3};
 use crate::giants::{Giants, Here, Tint};
 use crate::inside::CellMotif;
@@ -39,7 +39,7 @@ pub struct Job {
 /// if known), or failed
 #[derive(Debug, Clone)]
 pub enum Finished {
-    Built { d: i64, world: String, built: Box<Built>, ran: Option<f64> },
+    Built { d: i64, world: WorldText, built: Box<Built>, ran: Option<f64> },
     Failed { d: i64 },
 }
 
@@ -195,11 +195,10 @@ impl CellFloor {
             Finished::Failed { .. } => None,
         });
         let last = motion.last.iter().map(|last| &last.world);
-        for world in self.records.worlds().chain(self.giants.worlds()).chain(last).chain(built) {
-            self.places.place(map.mesh, map.chart, map.k, map.text, map.world, world)?;
-        }
+        let worlds = self.records.worlds().chain(self.giants.worlds()).chain(last).chain(built);
+        self.places.place_all(map.mesh, map.chart, map.k, map.text, map.world, worlds)?;
         let last_place = match motion.last.as_ref() {
-            Some(last) if last.world != map.text => {
+            Some(last) if *last.world != *map.text => {
                 Some(self.places.place(map.mesh, map.chart, map.k, map.text, map.world, &last.world)?)
             }
             _ => None,
@@ -277,7 +276,7 @@ impl CellFloor {
                 Finished::Failed { d } => self.forget_job(d),
                 Finished::Built { d, world, built, ran } => {
                     if let Some(job) = self.take_job(d) {
-                        self.records.set_ready(d, &world, *built);
+                        self.records.set_ready(d, world, *built);
                         motion.costs.took(if job.coarse { "floor coarse" } else { "floor plain" }, ran, 1.0);
                         if job.urgent {
                             motion.took("floor", collected_at - job.asked);
