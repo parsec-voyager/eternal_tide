@@ -43,14 +43,13 @@ fn tick(drawable: i64, plain: i64, finest: i64) -> Tick {
         floor_wait: 0.1,
         sight: 100.0,
         sight_ahead: 100.0,
-        radius: 4.0,
-        tile0: 1.0,
         px0: 50.0,
         finest,
         plain,
         drawable,
         first_level: drawable,
         shrink: levels.clone().map(|d| 0.5f64.powi(d as i32)).collect(),
+        across: levels.clone().map(|d| 4.0 * 0.5f64.powi(d as i32)).collect(),
         outline_within: levels.map(|d| 0.5 * 0.5f64.powi(d as i32)).collect(),
         fade: vec![],
         min_bar_px: 1.0,
@@ -219,14 +218,13 @@ fn recorded_tick(v: &Value) -> Tick {
         floor_wait: float(&v[8]),
         sight: float(&v[9]),
         sight_ahead: float(&v[10]),
-        radius: float(&v[11]),
-        tile0: float(&v[12]),
         px0: float(&v[13]),
         finest: int(&v[14]),
         plain: int(&v[15]),
         drawable: int(&v[16]),
         first_level: int(&v[16]),
         shrink: floats(&v[17]),
+        across: floats(&v[17]).iter().map(|shrink| float(&v[11]) * float(&v[12]) * shrink).collect(),
         outline_within: floats(&v[18]),
         fade: floats(&v[19]),
         min_bar_px: float(&v[20]),
@@ -341,7 +339,7 @@ fn a_level_built_to_hold_is_asked_again_only_once_the_dive_has_outrun_it_or_left
         camera_soon: [aside, 0.0, height],
         sight: 100.0 * height,
         sight_ahead: 100.0 * height,
-        tile0: 1e6,
+        across: vec![4e6, 2e6],
         outline_within: vec![1e9; 2],
         ..tick(0, 1, 1)
     };
@@ -398,6 +396,7 @@ fn diving() -> Tick {
         descent: -4.3,
         floor_wait: 0.5,
         shrink: levels.clone().map(|d| 0.5f64.powi(d)).collect(),
+        across: levels.clone().map(|d| 4.0 * 0.5f64.powi(d)).collect(),
         outline_within: levels.map(|d| 0.5 * 0.5f64.powi(d)).collect(),
         ..tick(0, 0, 6)
     }
@@ -438,7 +437,7 @@ fn a_dive_builds_the_levels_it_comes_to_within_a_builds_wait_and_keeps_those_und
     // Hovering or climbing, the finest alone; what was built ahead of the dive is kept
     let still = Tick { descent: 0.0, ..diving() };
     assert_eq!(dive(1.0, &still, ready(), &[5]), (vec![6], vec![], vec![]));
-    let higher = Tick { finest: 3, shrink: vec![0.5; 8], ..still };
+    let higher = Tick { finest: 3, shrink: vec![0.5; 8], across: vec![2.0; 8], ..still };
     let decided = decide(&higher, &Tunables { ahead: 1.0, ..tunables() }, vec![], ready(), &[8]);
     assert!(decided.actions.contains(&Action::Drop { d: 8 }) && decided.actions.contains(&Action::Cancel { d: 8 }));
 }

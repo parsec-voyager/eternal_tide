@@ -9,7 +9,7 @@ use crate::chart::V3;
 use crate::mesh::Mesh;
 use crate::numbers::{int_float, log_int, log_sum, quotient};
 use crate::rule::Rule;
-use crate::settle::{fade, py_max, py_min};
+use crate::settle::{AHEAD_LEVELS, fade, py_max, py_min};
 use dashu::integer::IBig;
 
 /// Tiles past this (map units) are measured from a deeper level: a float's range runs out
@@ -124,9 +124,28 @@ pub struct Measured<'a> {
     pub drawable: i64,
     strip: f64,
     settings: Settings,
+    /// How far levels reach (from the first of these on) where their tiles get smaller on the way ([`Measured::across`])
+    own: (i64, Vec<f64>),
 }
 
 impl Measured<'_> {
+    /// How far off `radius` (the settings') of level d's tiles reach (map units), however far the sight is: by a tile's
+    /// size where the drone is, or by a corner of many faces, where tiles get smaller on the way out, by theirs so far
+    /// out: as many of them as elsewhere. (By their size at the corner a level is of ever more tiles, the coarser it is
+    /// the more: 30 halvings down over a corner of eight triangles the game took 1.5 GB in a try, where it takes 0.4,
+    /// and over one of thirteen more than there was, 13.)
+    pub fn across(&self, d: i64) -> f64 {
+        let told = self.settings.radius * self.tile0 * self.shrink(d);
+        let own = usize::try_from(d - self.own.0).ok().and_then(|at| self.own.1.get(at));
+        own.map_or(told, |&own| py_min(told, own))
+    }
+
+    /// How far off they reach beside how far they would by their size where the drone is: 1 but by a corner of many faces
+    pub fn across_share(&self, d: i64) -> f64 {
+        let told = self.settings.radius * self.tile0 * self.shrink(d);
+        if told.is_finite() && told > 0.0 { py_min(self.across(d) / told, 1.0) } else { 1.0 }
+    }
+
     /// Level d's tile size in level r's
     pub fn shrink(&self, d: i64) -> f64 {
         self.shrink.shrink_float(d - self.r, 0)
@@ -194,9 +213,9 @@ fn log_ends(n: &IBig, under: &Under) -> [[f64; 2]; 2] {
 }
 
 /// How long a step of the face's parameters is where the drone is, beside how long the face's sides say
-/// ([`Mesh::pinched`]): 1 but by a smooth surface's corners of few faces. At most, that is, within the drone's height
-/// of the point below (from high up the surface about such a corner is what's in view, not the point's own) and
-/// `out` (map units over rho, the world's)
+/// ([`Mesh::pinched`]): 1 but by a smooth surface's uneven corners, less by one of few faces and more by one of many.
+/// As far out, that is, as the drone's height off the point below (from high up the surface about such a corner is
+/// what's in view, not the point's own) and `out` (map units over rho, the world's)
 pub fn pinch(
     mesh: &Mesh,
     corner_edges: &[f64],
@@ -236,7 +255,11 @@ impl Pinched {
     /// Where the drone is, on a world of n cells across a face (levels of them), its map's rho
     pub fn at(mesh: &Mesh, corner_edges: &[f64], n: &IBig, levels: i64, rho: f64, under: &Under) -> Pinched {
         let (edge, ends) = (edge(mesh, corner_edges, n, under), log_ends(n, under));
-        let across = levels as f64 * std::f64::consts::LN_2;
+        Pinched::on(mesh, under, ends, (rho, edge), levels as f64 * std::f64::consts::LN_2)
+    }
+
+    /// ... the face's sides `edge` long (the mesh's units) and `across` (its log) times as long in the world's
+    fn on(mesh: &Mesh, under: &Under, ends: [[f64; 2]; 2], (rho, edge): (f64, f64), across: f64) -> Pinched {
         let mut off = [0.0; 4];
         (0..mesh.sides(under.face)).for_each(|k| off[k] = mesh.log_off_corner(under.face, k, ends));
         let height = (under.height.abs() / edge).ln() - across;
@@ -245,10 +268,15 @@ impl Pinched {
 
     /// How big a tile is there that would be `size` by its face's (map units)
     pub fn size(&self, mesh: &Mesh, size: f64) -> f64 {
+        self.size_across(mesh, size, 1.0)
+    }
+
+    /// How big one is, so many of them out
+    fn size_across(&self, mesh: &Mesh, size: f64, many: f64) -> f64 {
         let mut own = size;
         for _ in 0..SIZE_ROUNDS {
-            let out = log_sum(self.height, own.ln() - self.side);
-            let last = std::mem::replace(&mut own, size * mesh.pinched(self.face, out, |k| self.off[k]));
+            let next = size * self.within(mesh, many * own);
+            let last = std::mem::replace(&mut own, next);
             // (Not ">": a size that isn't a number is what it is)
             #[allow(clippy::neg_cmp_op_on_partial_ord)]
             if !((own / last - 1.0).abs() > SIZE_NEAR) {
@@ -256,6 +284,11 @@ impl Pinched {
             }
         }
         own
+    }
+
+    /// How pinched the surface is within `out` (map units) and the drone's height of the point below
+    fn within(&self, mesh: &Mesh, out: f64) -> f64 {
+        mesh.pinched(self.face, log_sum(self.height, out.ln() - self.side), |k| self.off[k])
     }
 }
 
@@ -294,8 +327,21 @@ pub fn measure<'a>(
     let log_level = |x: f64| py_max(x, 1e-300).ln() / shrink.log_loop();
     let near_px = px0 * height / height.max(settings.near);
     let finest = 0.max(r + log_level(near_px / settings.min_bar_px).ceil() as i64);
-    let plain = finest.min(0.max(r + log_level(settings.radius * tile0 / settings.sight).ceil() as i64));
-    let drawable = plain.min(0.max(r + log_level(tile0 / (GIANT * settings.sight)).ceil() as i64));
+    // (by a corner of many faces a level's tiles are smaller out at the sight: by those it's told whether it's plain, or
+    // a giant one)
+    let pinched = mesh.is_subdivided().then(|| {
+        let (edge, across) = (edge(mesh, corner_edges, n, under), shrink.log_shrink(0, levels));
+        Pinched::on(mesh, under, log_ends(n, under), (rho, edge), across)
+    });
+    let smaller = pinched.map_or(1.0, |p| py_min(p.within(mesh, settings.sight) / p.within(mesh, 0.0), 1.0));
+    let far_tile = tile0 * smaller;
+    let plain = finest.min(0.max(r + log_level(settings.radius * far_tile / settings.sight).ceil() as i64));
+    let drawable = plain.min(0.max(r + log_level(far_tile / (GIANT * settings.sight)).ceil() as i64));
+    let own = pinched.filter(|_| smaller < 1.0).map_or(vec![], |p| {
+        let side = tile0 / p.within(mesh, 0.0);
+        let own = |d: i64| p.size_across(mesh, side * shrink.shrink_float(d - r, 0), settings.radius);
+        (drawable..=finest + AHEAD_LEVELS).map(|d| settings.radius * own(d)).collect()
+    });
     let speed = (velocity[0] * velocity[0] + velocity[1] * velocity[1] + velocity[2] * velocity[2]).sqrt();
     let ahead = [velocity[0] * flown, velocity[1] * flown, velocity[2] * flown];
     let foot_soon = [foot[0] + ahead[0], foot[1] + ahead[1], foot[2] + ahead[2]];
@@ -320,5 +366,6 @@ pub fn measure<'a>(
         drawable,
         strip,
         settings,
+        own: (drawable, own),
     }
 }

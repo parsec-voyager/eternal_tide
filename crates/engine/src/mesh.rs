@@ -55,6 +55,8 @@ const LEAST_STEPS: f64 = 4.0;
 const MOST_STEPS: f64 = 10.5;
 /// About how far off a face's corners, of its parameters, its bounds are told ([`Mesh::growth`])
 const TOLD_FROM: f64 = 0.35;
+/// A face's grid ([`Mesh::face_grid`]) from a point by a corner toward which steps grow is tried with so many first
+const FEW_STEPS: i64 = 4;
 /// How many times a level's radius off, in cells of its own, a point may be left out by a corner of many faces
 /// ([`Mesh::near`]), and what that is: one whose power is less than this (seven quads or more, thirteen triangles)
 const PAST: f64 = 1.25;
@@ -523,16 +525,18 @@ impl Mesh {
     /// How long a step of face f's parameters is beside how long its sides say, at most, `out` (of a side's length)
     /// from a point of it on the surface; `off` tells how far the point is from each of the face's corners
     /// ([`Mesh::log_off_corner`]). Both by their logs: past a float's range deep down. Less than 1 by a subdivision's
-    /// corners of few faces alone, toward which steps shrink ([`Mesh::corner_powers`]), by one on an open edge the way
-    /// they shrink most: tiles are longer than that along the edge, and any finer they're speckle, thinner across than
-    /// a pixel and without end. (By a corner of many they grow, as slowly as the 0.26th power by one of 14: left out,
-    /// tiles there are drawn as big as their face's.)
+    /// corners of few faces, toward which steps shrink ([`Mesh::corner_powers`]), by one on an open edge the way they
+    /// shrink most: tiles are longer than that along the edge, and any finer they're speckle, thinner across than a
+    /// pixel and without end. More than 1 by those of many, toward which steps grow, as the 0.14th power of the way by
+    /// five quads, the 0.25th by thirteen triangles. (Left out, till 25 December 2026, tiles there were taken for as
+    /// big as their face's: 30 halvings down straight over a corner of eight triangles a floor's finest levels were
+    /// four too coarse, and most of the ground had no bars.)
     pub fn pinched(&self, f: usize, out: f64, off: impl Fn(usize) -> f64) -> f64 {
         if !self.subdivided {
             return 1.0;
         }
         let by = |k: usize| {
-            let Some([_, power]) = self.corner_powers(f, k).filter(|&[_, most]| most > 0.0) else { return 1.0 };
+            let Some([_, power]) = self.corner_powers(f, k).filter(|&[_, most]| most != 0.0) else { return 1.0 };
             // (steps s^a long s off the corner: a way of w on the surface takes s to (s^(1 + a) + (1 + a) w)^(1 / (1 + a)))
             let (whole, told) = (1.0 + power, TOLD_FROM.ln());
             let way = log_sum(whole * (off(k) - told).min(0.0), whole.ln() + out - told);
@@ -997,15 +1001,30 @@ impl Mesh {
             u128::try_from(low + high + IBig::ONE).unwrap_or(u128::MAX)
         };
         if extent(i).saturating_mul(extent(j)) > LOCAL_LEAST {
-            if let Some((di, dj, step)) = self.local_steps(chart, f, i, j, m, distance / scale)? {
-                if di < d || dj < d {
-                    let (di, dj) = (di.min(d), dj.min(d));
+            // By a corner toward which steps grow they're longer than floats say, or than those a little off it: few to
+            // begin with, and twice as many each time they fall short. (As many as floats said, 21 levels down straight
+            // over a corner of eight triangles, were 700 either way for the 20 there are, more for each level further:
+            // 9 s a floor at 40, 27 at 60. As many as the face's least stretch takes were 1000 for 30 by one of 32)
+            let grows = self.grows_by(f, i, j, m);
+            let local = match grows {
+                true => Some((FEW_STEPS, FEW_STEPS, 0.0)),
+                false => self.local_steps(chart, f, i, j, m, distance / scale)?,
+            };
+            if let Some((mut di, mut dj, step)) = local {
+                while di < d || dj < d {
+                    (di, dj) = (di.min(d), dj.min(d));
                     let grid = self.grid(chart, f, i, j, m, reference, di, dj, scale)?;
-                    if !self.short_of(f, i, j, m, di, dj, &grid, reach + step * scale)
+                    let step = if grows { Self::last_step(i, j, m, [di, dj], &grid) } else { step * scale };
+                    if !self.short_of(f, i, j, m, di, dj, &grid, reach + step)
+                        && !(grows && self.crossed(f, i, j, m, [di, dj], &grid, [0.0; 3], reach))
                         && self.comes_to(f, i, j, m, [di, dj], &grid, reference, reach)
                     {
                         return Ok(grid);
                     }
+                    if !grows {
+                        break;
+                    }
+                    (di, dj) = (2 * di, 2 * dj);
                 }
             }
         }
@@ -1021,6 +1040,15 @@ impl Mesh {
             }
             d = d.saturating_mul(2).min(cap);
         }
+    }
+
+    /// Whether a point is by a corner of its face toward which steps grow without end, within a hundredth of a side
+    fn grows_by(&self, f: usize, i: &IBig, j: &IBig, m: &IBig) -> bool {
+        let ends = [i, j].map(|x| [quotient(x, m), quotient(&(m - x), m)]);
+        self.subdivided
+            && (0..self.sides[f]).any(|k| {
+                self.corner_powers(f, k).is_some_and(|[least, _]| least < 0.0) && self.off_corner(f, k, ends) < 1e-2
+            })
     }
 
     /// Whether a grid of so many steps either way of a point placed at reference has come to all of the face there may
@@ -1094,6 +1122,32 @@ impl Mesh {
             || (&(i + &di) < m && (0..width).any(|y| near(rows - 1, y)))
             || (j > &dj && (0..rows).any(|x| near(x, 0)))
             || (&(j + &dj) < m && (0..rows).any(|x| near(x, width - 1)))
+    }
+
+    /// How long the longest of a grid's steps is along the lines where it stops short of the face's sides, and from them
+    /// to the lines before
+    fn last_step(i: &IBig, j: &IBig, m: &IBig, [di, dj]: [i64; 2], grid: &Grid) -> f64 {
+        let (rows, width) = (grid.rows(), grid.width());
+        let (di, dj) = (whole(di), whole(dj));
+        let stops = [
+            (i > &di).then_some((0, 1, true)),
+            (&(i + &di) < m).then_some((rows - 1, rows - 2, true)),
+            (j > &dj).then_some((0, 1, false)),
+            (&(j + &dj) < m).then_some((width - 1, width - 2, false)),
+        ];
+        let mut longest = 0.0f64;
+        for (last, before, row) in stops.into_iter().flatten() {
+            let place =
+                |line: usize, along: usize| grid.places[if row { line * width + along } else { along * width + line }];
+            let step = |a: V3, b: V3| norm([0, 1, 2].map(|k| a[k] - b[k]));
+            for along in 0..if row { width } else { rows } {
+                longest = longest.max(step(place(last, along), place(before, along)));
+                if along > 0 {
+                    longest = longest.max(step(place(last, along), place(last, along - 1)));
+                }
+            }
+        }
+        longest
     }
 
     /// The surface's normal at a key: its face's, or on an edge or a corner, the mean of its faces' (each as the
