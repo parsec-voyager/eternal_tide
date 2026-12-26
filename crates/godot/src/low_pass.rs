@@ -5,20 +5,28 @@
 //! Mandelbrot floor's (mandelbrot.rs) use these; only the sphere maps' ask for a headset's own count (headset()).
 
 use crate::earth::{HEADSET_HALF_HEIGHT, HEADSET_TANGENTS};
+use crate::sphere::passes::headset;
 use godot::classes::camera_3d::KeepAspect;
-use godot::classes::{Camera3D, Viewport};
+use godot::classes::{Camera3D, DisplayServer, Engine, Viewport};
 use godot::prelude::*;
 use std::collections::VecDeque;
 use std::time::Instant;
 
-/// Auto resolution (the add-on's auto_resolution.py). A frame slower than MISSED_FRAME missed the display's refresh
-/// (it took two, 33 ms at 60 Hz; flight jitters a few ms around 16.7 without missing any). MISSED_TO_LOWER of the last
-/// RECENT_FRAMES lower the resolution a step (a lone hitch doesn't), and FAST_FRAMES_TO_RAISE in a row without a miss
-/// raise it a step. A step up that turns out too slow doubles the wait before trying it again (up to
-/// MAX_RAISE_WAIT), so a resolution on the edge doesn't pulse. Frames further apart than IN_FLIGHT seconds aren't
-/// frames in a row (a tenth of a second till 24 December 2026: a PC at under ten frames a second, the one that needs it
-/// most, never had its resolution lowered).
-const MISSED_FRAME: f64 = 0.025;
+/// Auto resolution (the add-on's auto_resolution.py). A frame later than it's due by more than MISSED_FRAME of a refresh
+/// missed the display's (at 60 Hz it took two, 33 ms; flight jitters a few ms around 16.7 without missing any). It's due
+/// at the next refresh, or the first one after the game's own cap lets it go (held_to(); till 25 December 2026 25 ms
+/// were too many on any screen: at 30 Hz, or a cap of 30, every frame was late, and the picture went to its least and
+/// stayed there). MISSED_TO_LOWER of the last RECENT_FRAMES lower the resolution a step (a lone hitch doesn't), and
+/// FAST_FRAMES_TO_RAISE in a row without a miss raise it a step. A step up that turns out too slow doubles the wait
+/// before trying it again (up to MAX_RAISE_WAIT), so a resolution on the edge doesn't pulse. Frames further apart than
+/// IN_FLIGHT seconds aren't frames in a row (a tenth of a second till 24 December 2026: a PC at under ten frames a
+/// second, the one that needs it most, never had its resolution lowered).
+const MISSED_FRAME: f64 = 0.5;
+/// The refresh interval (s) of a screen that doesn't tell its rate, or has a quicker one (the picture isn't made coarser
+/// for more than 60 frames a second), and with a headset on, where the monitor isn't waited for; and how often the screen
+/// is asked (s)
+const REFRESH: f64 = 1.0 / 60.0;
+const ASKED: f64 = 1.0;
 const RECENT_FRAMES: usize = 12;
 const MISSED_TO_LOWER: usize = 2;
 const FAST_FRAMES_TO_RAISE: usize = 60;
@@ -53,6 +61,10 @@ pub(crate) struct AutoResolution {
     /// The last step was up, so slowing down now means it was one too far
     raised: bool,
     last_draw: Option<Instant>,
+    /// The screen's refresh interval (s), when it was asked, and how long after the last a frame is due (s: held_to())
+    screen: f64,
+    asked: Option<Instant>,
+    due: f64,
     /// A headset's refresh interval (s), if it's one that's drawn to (headset())
     headset: Option<f64>,
     /// Frames since the resolution last changed, and the last frames' lengths (s) (a headset's)
@@ -71,6 +83,9 @@ impl AutoResolution {
             raise_wait: FAST_FRAMES_TO_RAISE,
             raised: false,
             last_draw: None,
+            screen: REFRESH,
+            asked: None,
+            due: REFRESH,
             headset: None,
             since_change: 0,
             intervals: VecDeque::new(),
@@ -101,9 +116,32 @@ impl AutoResolution {
         self.resolution.unwrap_or(top)
     }
 
+    /// The pace frames are held to now: the screen's, or the headset's (headset()), or that of the game's own cap (frames
+    /// a second, 0 for none: the spectator view's, and a PC's headset's while it's asleep, xr.gd). On a screen a capped
+    /// frame waits for a refresh too, the first after its time.
+    fn held_to(&mut self, screen: f64, cap: f64) {
+        let capped = if cap > 0.0 { 1.0 / cap } else { 0.0 };
+        let due = match self.headset {
+            Some(refresh) => refresh.max(capped),
+            // (a cap at the screen's own rate, told a little apart, is no refresh more)
+            None => screen * (capped / screen - 0.05).ceil().max(1.0),
+        };
+        if due != self.due {
+            // The frame it changed in was held to neither, and a headset's frames before it were held to the old
+            (self.due, self.last_draw) = (due, None);
+            self.intervals.clear();
+        }
+    }
+
     /// As a frame draws: only frames drawn one after another, as in flight, change the resolution
     pub(crate) fn drawn(&mut self, top: f64, on: bool) {
         let now = Instant::now();
+        if on {
+            if self.asked.is_none_or(|asked| (now - asked).as_secs_f64() >= ASKED) {
+                (self.asked, self.screen) = (Some(now), screen_refresh());
+            }
+            self.held_to(self.screen, Engine::singleton().get_max_fps() as f64);
+        }
         if let Some(last) = self.last_draw {
             let interval = (now - last).as_secs_f64();
             if interval < IN_FLIGHT && on {
@@ -116,7 +154,8 @@ impl AutoResolution {
     fn adjust(&mut self, interval: f64, top: f64) {
         let top = top.clamp(MIN_RESOLUTION, 1.0);
         let current = self.current(top, true);
-        if let Some(refresh) = self.headset {
+        if self.headset.is_some() {
+            let refresh = self.due;
             if self.intervals.len() == HEADSET_FRAMES {
                 self.intervals.pop_front();
             }
@@ -152,7 +191,7 @@ impl AutoResolution {
             }
             return;
         }
-        let missed = interval > MISSED_FRAME;
+        let missed = interval > self.due + MISSED_FRAME * self.screen;
         if self.recent_missed.len() == RECENT_FRAMES {
             self.recent_missed.pop_front();
         }
@@ -172,6 +211,12 @@ impl AutoResolution {
             self.fast_frames = 0;
         }
     }
+}
+
+/// The refresh interval of the screen the game's window is on (s), REFRESH at the least
+fn screen_refresh() -> f64 {
+    let rate = if headset().is_some() { 0.0 } else { DisplayServer::singleton().screen_get_refresh_rate() as f64 };
+    if rate > 1.0 { REFRESH.max(1.0 / rate) } else { REFRESH }
 }
 
 /// A view's lens: the tangents of its half angles across and up, and its pixels to a unit of tangent
@@ -207,13 +252,75 @@ mod tests {
     fn headset() -> AutoResolution {
         let mut auto = AutoResolution::new();
         auto.headset(Some(72.0));
+        auto.held_to(REFRESH, 0.0);
         auto
     }
 
+    /// Frames of a headset's so much longer than its refresh
     fn frames(auto: &mut AutoResolution, count: usize, slow: f64) {
         for _ in 0..count {
             auto.adjust(slow / 72.0, 1.0);
         }
+    }
+
+    /// A screen refreshing at a rate, the game's frames capped or not (0)
+    fn screen(auto: &mut AutoResolution, rate: f64, cap: f64) {
+        auto.screen = REFRESH.max(1.0 / rate);
+        auto.held_to(auto.screen, cap);
+    }
+
+    /// Frames that come when they're due leave the picture whole, whatever they're held to; twice as late, it's lowered
+    #[test]
+    fn a_slow_pace_isnt_a_slow_card() {
+        for (rate, cap) in [(60.0, 0.0), (144.0, 0.0), (30.0, 0.0), (23.976, 0.0), (60.0, 30.0), (144.0, 30.0)] {
+            let mut auto = AutoResolution::new();
+            screen(&mut auto, rate, cap);
+            let due = 1.0 / rate.min(60.0).min(if cap > 0.0 { cap } else { 60.0 });
+            for i in 0..600 {
+                auto.adjust(due * [1.1, 0.9][i % 2], 1.0);
+            }
+            assert_eq!(auto.current(1.0, true), 1.0, "{rate} Hz, capped at {cap}");
+            for _ in 0..RECENT_FRAMES {
+                auto.adjust(2.0 * due, 1.0);
+            }
+            assert!(auto.current(1.0, true) < 0.8, "{rate} Hz, capped at {cap}: twice as long");
+        }
+    }
+
+    /// The spectator view's 50 a second on a screen of 60: a frame in six waits for a second refresh
+    #[test]
+    fn a_cap_between_two_refreshes() {
+        let mut auto = AutoResolution::new();
+        screen(&mut auto, 60.0, 50.0);
+        for i in 0..600 {
+            auto.adjust(if i % 5 == 0 { 2.0 / 60.0 } else { 1.0 / 60.0 }, 1.0);
+        }
+        assert_eq!(auto.current(1.0, true), 1.0);
+    }
+
+    /// A PC's headset asleep, its frames held to 30 a second, and awake again: whole all along, and none of the sleep's
+    /// frames counted once it's awake
+    #[test]
+    fn a_sleeping_headset_keeps_the_picture_whole() {
+        let mut auto = AutoResolution::new();
+        auto.headset(Some(90.0));
+        auto.held_to(REFRESH, 30.0);
+        for _ in 0..300 {
+            auto.adjust(1.0 / 30.0, 1.0);
+        }
+        assert_eq!(auto.current(1.0, true), 1.0);
+        auto.last_draw = Some(Instant::now());
+        auto.held_to(REFRESH, 0.0);
+        assert!(auto.last_draw.is_none(), "the frame it wakes in isn't judged");
+        for _ in 0..2 * HEADSET_FRAMES {
+            auto.adjust(1.0 / 90.0, 1.0);
+            assert_eq!(auto.current(1.0, true), 1.0);
+        }
+        // (awake, 30 a second is slow)
+        for _ in 0..HEADSET_FRAMES {
+            auto.adjust(1.0 / 30.0, 1.0);
+        }
+        assert!(auto.current(1.0, true) < 1.0);
     }
 
     /// A headset's view 9% slow that one step mends is lowered that one step: the second's frames after it are

@@ -16,6 +16,7 @@ use eternal_return_engine::chart::Chart;
 use eternal_return_engine::keep::{self, FLOAT_N};
 use eternal_return_engine::kept::{In, Kept};
 use eternal_return_engine::levels::{Here, Levels, Map};
+use eternal_return_engine::motif::LevelBars;
 use eternal_return_engine::sub_ground::{self, Children, ROOT_NEAR, Rung, ZeroPlaces};
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -694,4 +695,102 @@ fn a_rung_cut_wider_round_another_place_has_the_same_tiles_in_the_window() {
     }
     println!("{held} tiles the same");
     assert!(held > 500, "only {held} tiles compared");
+}
+
+/// A face of a rung with no tile near a box (sub_ground::tiles_near(): the host neither measures nor cuts those) has
+/// none of the level's tiles in it nor in any smaller one: no point of a tile, and near() cuts nothing of tiles covered
+/// whole
+#[test]
+fn a_face_with_no_tile_near_a_box_has_none_in_it() {
+    let (mut bare, mut held, mut looked) = (0, 0, 0);
+    for name in ["sphere_penrose", "darb_torus"] {
+        let map = sub_map(name);
+        let chart = Chart::Flat(&map.chart);
+        let of = map_of(&map, &chart);
+        let rule = map.rule;
+        // (each kind's tile as one bar: a ring of its own reach round its middle, all of the tile inside)
+        let ring = |kind: usize, share: f64| {
+            (0..12).map(move |k| {
+                let (sin, cos) = (std::f64::consts::TAU * k as f64 / 12.0).sin_cos();
+                [
+                    rule.middles[kind][0] + share * rule.radii[kind] * cos,
+                    rule.middles[kind][1] + share * rule.radii[kind] * sin,
+                ]
+            })
+        };
+        let whole: Vec<LevelBars> = (0..rule.radii.len())
+            .flat_map(|kind| [false, true].map(|mirror| (kind, mirror)))
+            .map(|(kind, mirror)| LevelBars {
+                kind: kind as i64,
+                mirror,
+                polygons: ring(kind, 0.999).flatten().collect(),
+                counts: vec![12],
+                codes: vec![0],
+                width: 12,
+                span: 2.0 * rule.radii[kind],
+                probe: vec![0],
+            })
+            .collect();
+        let runs = read("levels.json");
+        for run in runs["runs"].as_array().unwrap().iter().filter(|run| run["map"] == name) {
+            for text in run["worlds"].as_array().unwrap().iter().map(|t| t.as_str().unwrap()) {
+                let (levels, world) = World::from_text(text, map.rho, 2, &map.mesh).unwrap();
+                let here = Here { text, world: &world, levels };
+                for ask in run["ops"].as_array().unwrap().iter().filter(|op| op["op"] == "tiles") {
+                    let (d, foot) = (ask["d"].as_i64().unwrap(), point(&ask["center"]));
+                    if d < 1 {
+                        continue;
+                    }
+                    let unit = |d: i64| map.rho * rule.shrink_float(d, levels);
+                    let window = 12.0 * unit(d);
+                    let under = below(&map.mesh, &chart, &map.search, &world, foot, None).unwrap();
+                    let foot = under.foot.map(|x| x * map.rho);
+                    let (store, need) = (Levels::default(), 12.0 * unit(d - 1) + 2.0 * window);
+                    store.kept_levels(&of, &here, &under, d - 1, foot, &|_| need, Some(d - 1)).unwrap();
+                    let Some(parent) = store.kept(&of, &here, d - 1, foot, need).unwrap() else { continue };
+                    let rung = sub_ground::cut_rung(&of, &here, &under, Some(parent), d, window, foot).unwrap();
+                    let tiles = &rung.level.tiles;
+                    for face in &rung.faces {
+                        // (round the foot, and off the level's tiles by more and more)
+                        let under = sub_ground::from_root(face, foot);
+                        let places = [0.0, 9.0, 13.0, 17.0, 25.0]
+                            .into_iter()
+                            .flat_map(|off| [[off, 0.0], [0.0, off], [-off, 0.0], [0.0, -off]])
+                            .map(|off| [under[0] + off[0], under[1] + off[1]]);
+                        for (at, half) in places.flat_map(|at| [0.5, 1.0, 2.0, 4.0, 8.0].map(|half| (at, half))) {
+                            looked += 1;
+                            if sub_ground::tiles_near(rule, &rung, face, at, half) {
+                                held += 1;
+                                continue;
+                            }
+                            bare += 1;
+                            for &t in &face.rows {
+                                let turn = rule.orient[tiles.rot[t] as usize][tiles.mirror[t] as usize];
+                                for p in ring(tiles.kind[t] as usize, 1.0) {
+                                    let off = [0, 1]
+                                        .map(|a| rung.level.rel[t][a] + turn[a][0] * p[0] + turn[a][1] * p[1] - at[a]);
+                                    assert!(
+                                        off[0].abs() > half || off[1].abs() > half,
+                                        "{name} level {d}, face {}: a tile's point {off:?} in the box of {half}",
+                                        face.face
+                                    );
+                                }
+                            }
+                            for half in [half, 0.3 * half] {
+                                let near =
+                                    sub_ground::near(rule, &rung, face, &whole, None, -1.0, 1.0, at, half, 0.1 * half);
+                                assert!(
+                                    near.is_none_or(|near| near.sizes.is_empty()),
+                                    "{name} level {d}, face {}: tiles in the box of {half}",
+                                    face.face
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    println!("{looked} boxes: {held} with tiles near them, {bare} with none");
+    assert!(held > 100 && bare > 100, "{held} boxes with tiles near them, {bare} with none");
 }

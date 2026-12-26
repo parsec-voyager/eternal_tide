@@ -217,7 +217,8 @@ func page() -> void:
 		there(put)
 	if headset:
 		how = side(sides, 1.0)
-	if place() == "" and not headset:
+	var steps := place() == "" and not headset
+	if steps:
 		for k in range(STEPS.size()):
 			how.add_child(menu.words("%d.  %s" % [k + 1, STEPS[k]], size, menu.PAPER, true))
 	# (where a headset waits for a key, a phone's page says it; and there's no room for it with something wrong to say)
@@ -225,10 +226,12 @@ func page() -> void:
 		how.add_child(menu.words(COST, size - 2, menu.DIM, true))
 	if not alone():
 		link(how, "How to get a key, step by step" + (" (on the computer's screen)" if headset else ""), GUIDE)
-	how.add_child(menu.words("Earth is made with features and content of Google Maps. Google's terms and privacy policy hold for them:", size - 3, menu.DIM, true))
+	# (under the key's place where the steps are beside it: under those a 16:9 window ends before them)
+	var under := put if steps else how
+	under.add_child(menu.words("Earth is made with features and content of Google Maps. Google's terms and privacy policy hold for them:", size - 3, menu.DIM, true))
 	var links := HBoxContainer.new()
 	links.add_theme_constant_override("separation", 10)
-	how.add_child(links)
+	under.add_child(links)
 	link(links, "Google's terms", TERMS, 17)
 	link(links, "Privacy policy", PRIVACY, 17)
 

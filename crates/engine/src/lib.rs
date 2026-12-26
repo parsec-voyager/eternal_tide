@@ -44,9 +44,6 @@
 //! - [`settle`]: a floor's tick in flight, its decisions: what to write, recolor, ask for, let go and cancel.
 //! - [`rooms`]: endless rooms, flat or in curved (hyperbolic) space: a room mirrored across its walls without end, which
 //!   room the drone is in and where in it, the rooms round it, the nearest beam.
-//! - [`fractal`]: an endless digit fractal (a Sierpinski tetrahedron, Cantor dust) filling space: its cells kept by
-//!   their digits at an exact anchor, what each draws for the eye, the closest point on that, the levels built round
-//!   the eye and how a loop or a recenter relabels them, and the anchor's loops and made-up digits.
 //! - [`frames`]: the 3D frames' builds due in a tick: which levels, out to how far, round where, at what priority.
 //! - [`inside`]: which of a level's bars a point is in, and how far from their edges (the giant levels' tint).
 //! - [`smooth`]: a smooth chart's points in floats: regular faces' patches, irregular faces' trees walked down to the
@@ -98,6 +95,7 @@
 //! - [`subdivide`]: a face's exact subdivision.
 //! - [`supply`], [`supply_bounds`]: a smooth chart's needs answered from the mesh, and the faces' balls, sigmas and
 //!   bends.
+//! - [`turns`]: a lock whose next turn is always the frame's when it asks, the builders' after it.
 //! - [`weights`]: a smooth chart's points as blends of others, and many of them as a matrix.
 //! - [`hash`]: the Fx hash map the engine's maps of whole-number keys use.
 //! - [`view`]: which of a frames level's pieces are shown: near the point below the camera, or in its view.
@@ -117,7 +115,6 @@ pub mod closest;
 pub mod copies;
 pub mod faces;
 pub mod floor;
-pub mod fractal;
 pub mod frames;
 pub mod giant;
 pub mod giants;
@@ -172,5 +169,6 @@ pub mod surface;
 pub mod threads;
 pub mod tick;
 pub mod tiling;
+pub mod turns;
 pub mod view;
 pub mod weights;

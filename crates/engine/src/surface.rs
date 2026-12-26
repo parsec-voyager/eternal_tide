@@ -78,24 +78,29 @@ pub trait Surface {
     /// How far along the ray from from along way (a unit vector) meets the surface, within far, a pixel being pixel
     /// radians (None: it doesn't): marched as the solid fractals' shaders march it
     fn meets(&self, from: V3, way: V3, pixel: f64, far: f64) -> Option<f64> {
-        let pixel = self.nearer() * pixel;
-        let (mut along, mut clear_before, mut went) = (0.0, 0.0, 0.0);
-        for _ in 0..MOST_STEPS {
-            let clear = self.stride([0, 1, 2].map(|k| from[k] + way[k] * along), FINE * pixel * along);
-            if went > clear_before && clear + clear_before < went {
-                along += clear_before - went;
-                (went, clear_before) = (0.0, 0.0);
-                continue;
-            }
-            if clear < TOUCH * pixel * along {
-                return Some(along);
-            }
-            (went, clear_before) = (self.relax() * clear, clear);
-            along += went;
-            if along > far {
-                return None;
-            }
-        }
-        Some(along)
+        met(self, from, way, pixel, far)
     }
+}
+
+/// [`Surface::meets`], by balls: each step as far as nothing is nearer to where it starts
+pub fn met(surface: &(impl Surface + ?Sized), from: V3, way: V3, pixel: f64, far: f64) -> Option<f64> {
+    let pixel = surface.nearer() * pixel;
+    let (mut along, mut clear_before, mut went) = (0.0, 0.0, 0.0);
+    for _ in 0..MOST_STEPS {
+        let clear = surface.stride([0, 1, 2].map(|k| from[k] + way[k] * along), FINE * pixel * along);
+        if went > clear_before && clear + clear_before < went {
+            along += clear_before - went;
+            (went, clear_before) = (0.0, 0.0);
+            continue;
+        }
+        if clear < TOUCH * pixel * along {
+            return Some(along);
+        }
+        (went, clear_before) = (surface.relax() * clear, clear);
+        along += went;
+        if along > far {
+            return None;
+        }
+    }
+    Some(along)
 }

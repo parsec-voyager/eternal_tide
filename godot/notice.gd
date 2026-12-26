@@ -54,7 +54,7 @@ func missing() -> bool:
 	# (--drone's is flown from the keys; the headset's camera is always a drone's, xr.gd)
 	if camera.spectator or camera.adrift or (camera.drone and main.xr == null) or camera.autopilot > 0.0 or not camera.sticks.is_empty() or not camera.held.is_empty():
 		return false
-	return main.gamepad.device() < 0
+	return main.helm.joypad() < 0
 
 
 ## What's wrong now ([what, what to do about it, why]), empty with nothing wrong or something open over the view

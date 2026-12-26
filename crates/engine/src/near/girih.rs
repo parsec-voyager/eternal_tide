@@ -161,12 +161,12 @@ pub(super) fn pieces_near(
                 if !other.iter().all(|c| i64::try_from(c).is_ok()) {
                     continue;
                 }
-                if let Some(&j) = by_key.get(&(other_group, other.map(|c| small(&c)))) {
-                    if !beyond[j] {
-                        target[i] = j;
-                        moved = true;
-                        break;
-                    }
+                if let Some(&j) = by_key.get(&(other_group, other.map(|c| small(&c))))
+                    && !beyond[j]
+                {
+                    target[i] = j;
+                    moved = true;
+                    break;
                 }
             }
             if beyond[i] && !moved {

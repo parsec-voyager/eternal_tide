@@ -3,26 +3,9 @@
 
 use super::*;
 
-/// The part of a polygon (corners in turn) on the inner side of the plane x[axis] = reach (sign 1) or -reach (sign
-/// -1): Sutherland-Hodgman, in floats
-fn clip_float(polygon: &[V3], axis: usize, sign: f64, reach: f64) -> Vec<V3> {
-    let inside = |p: &V3| reach - sign * p[axis];
-    let mut out = Vec::with_capacity(polygon.len() + 1);
-    for (k, a) in polygon.iter().enumerate() {
-        let b = &polygon[(k + 1) % polygon.len()];
-        let (da, db) = (inside(a), inside(b));
-        if da >= 0.0 {
-            out.push(*a);
-        }
-        if (da >= 0.0) != (db >= 0.0) {
-            let t = da / (da - db);
-            out.push([0, 1, 2].map(|i| a[i] + (b[i] - a[i]) * t));
-        }
-    }
-    out
-}
-
-/// clip_float() for corners that each carry their place on the face (u, v), a new corner's along the side as its point
+/// The part of a polygon (corners in turn, each with its place on the face, u and v) on the inner side of the plane
+/// x[axis] = reach (sign 1) or -reach (sign -1): Sutherland-Hodgman, in floats, a new corner's place along the side as
+/// its point
 fn clip_placed(polygon: &[(V3, [f64; 2])], axis: usize, sign: f64, reach: f64) -> Vec<(V3, [f64; 2])> {
     let inside = |p: &V3| reach - sign * p[axis];
     let mut out = Vec::with_capacity(polygon.len() + 1);
@@ -122,6 +105,78 @@ fn flat_at(corners: &[V3], (a, b): (i64, i64), k: i64) -> V3 {
     [0, 1, 2].map(|x| origin[x] + s * (e1[x] - origin[x]) + t * (e2[x] - origin[x]))
 }
 
+/// The point (a, b) of a bilinear cell with these corners, its sides cut in k (a triangle's is flat)
+fn bilinear_at(corners: &[V3], (a, b): (i64, i64), k: i64) -> V3 {
+    let &[c0, c1, c2, c3] = corners else { return flat_at(corners, (a, b), k) };
+    let (s, t) = (a as f64 / k as f64, b as f64 / k as f64);
+    [0, 1, 2].map(|x| (1.0 - t) * ((1.0 - s) * c0[x] + s * c1[x]) + t * ((1.0 - s) * c3[x] + s * c2[x]))
+}
+
+/// How far two points are from each other
+fn apart(a: &V3, b: &V3) -> f64 {
+    ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
+}
+
+/// How far a bilinear quad with these corners is off its two triangles at its middle: a quarter of the gap between its
+/// diagonals' middles
+fn fold(corners: &[V3]) -> f64 {
+    let gap = [0, 1, 2].map(|a| corners[0][a] + corners[2][a] - corners[1][a] - corners[3][a]);
+    (gap[0] * gap[0] + gap[1] * gap[1] + gap[2] * gap[2]).sqrt() / 4.0
+}
+
+/// A flat polygon, each corner with its place on the face (u, v), cut to the cube `reach` each way about the base
+fn clipped(mut polygon: Vec<(V3, [f64; 2])>, reach: f64) -> Vec<(V3, [f64; 2])> {
+    for axis in 0..3 {
+        for sign in [1.0, -1.0] {
+            polygon = clip_placed(&polygon, axis, sign, reach);
+        }
+    }
+    polygon
+}
+
+/// The polygons of a flat chart's cell (its corners, each with its place on the face) no more than REACHED_SHARE of the
+/// reach across: its lattice's cells under it, split and left out as [`World::face_about`]'s walk does and in its order,
+/// their corners told from this one's. A flat chart's cell is bilinear, so they're its corners' own mix, off the
+/// lattice's exact points by a float's rounding of the reach, hundreds of millions of times under the rounding of the
+/// mesh they go into. (Each worked out exactly, numbers of as many digits as the drone is deep, they were nearly all of
+/// a build: 17 ms on the Penrose plane, the two surfaces' threads never at rest in a dive, over half of all its
+/// background work, 26 December 2026.) `looked`: the walk's count of cells looked at
+fn cells_told(
+    top: Vec<(V3, [f64; 2])>,
+    split: &[Vec<(i64, i64)>],
+    k: i64,
+    reach: f64,
+    looked: &mut usize,
+    out: &mut Vec<Vec<(V3, [f64; 2])>>,
+) {
+    let mut cells = vec![top];
+    while let Some(cell) = cells.pop() {
+        *looked += 1;
+        let corners: Vec<V3> = cell.iter().map(|(p, _)| *p).collect();
+        if past(&corners, reach, 0.0) {
+            continue;
+        }
+        let across = size(&corners);
+        let bent = || {
+            let (bend, away) = (fold(&corners), away(&corners));
+            bend > FLAT * away && bend > BEND_LEAST * across && across > CELL_LEAST * away
+        };
+        if *looked < CELLS_MOST && (across > CELL_SHARE * reach || (corners.len() == 4 && bent())) {
+            let (o, e1, e2) = (cell[0].1, cell[1].1, cell[cell.len() - 1].1);
+            let at = |&(a, b): &(i64, i64)| {
+                let (s, t) = (a as f64 / k as f64, b as f64 / k as f64);
+                (bilinear_at(&corners, (a, b), k), [0, 1].map(|i| o[i] + s * (e1[i] - o[i]) + t * (e2[i] - o[i])))
+            };
+            cells.extend(split.iter().map(|child| child.iter().map(at).collect::<Vec<_>>()));
+            continue;
+        }
+        let polygon = clipped(cell, reach);
+        if polygon.len() >= 3 {
+            out.push(polygon);
+        }
+    }
+}
+
 /// The cells so many levels below one with these corners that may reach the cube, as if the surface were flat over it:
 /// each its corners, in the cell's own sides cut in k^levels, in the order a walk of them all would come to them
 /// (`split`: a cell's [`children`]; `swells`: a cell may swell by its own size)
@@ -192,8 +247,11 @@ impl World {
     /// them (0.4 to 0.6 s a build on the smooth monkey): they're its float points down to FLOAT_BITS, where floats
     /// hold them, and its exact ones below, asked for the curve only where it may come to that. A cell wholly past one side of the
     /// cube is left out (a bilinear cell lies within its corners' hull; a smooth chart's within its own size of it),
-    /// so the split follows the camera down a few cells a level. Corners are World::offset_at()'s floats, each rounded once (infinite past a float's range: such a
-    /// cell is split till its corners are near).
+    /// so the split follows the camera down a few cells a level. Corners are World::offset_at()'s floats, each rounded
+    /// once (infinite past a float's range: such a cell is split till its corners are near), down to the first cells no
+    /// more than REACHED_SHARE of the reach across. Where the face is bilinear over one of those (a flat chart's always
+    /// is, a smooth one's to BEND_LEAST of the cell from some 30 levels down) the cells under it are told from its
+    /// corners ([`cells_told`]).
     ///
     /// Far above the cells drawn an exact walk's cells are only looked at for whether they reach the cube, some 95 a
     /// level. Where the surface is flat over one, those some 30 levels below it that do are told from its corners
@@ -329,10 +387,17 @@ impl World {
             None => vec![(start, IBig::ONE, false)],
         };
         let mut reached = floats.is_none().then(Vec::new);
-        let (mut out, mut looked) = (Vec::new(), 0);
-        // (each polygon's corners' places on the face, u and v, when shaded)
-        let mut places: Vec<Vec<[f64; 2]>> = Vec::new();
+        // (each polygon's corners with their places on the face, u and v)
+        let (mut out, mut looked) = (Vec::<Vec<(V3, [f64; 2])>>::new(), 0);
+        let placed = |corners: &[V3], cell: &[Corner], m: &IBig| -> Vec<(V3, [f64; 2])> {
+            corners.iter().zip(cell).map(|(p, (i, j))| (*p, [quotient(i, m), quotient(j, m)])).collect()
+        };
         let split = children(sides, k as i64);
+        // The next lattice's points that tell how far the face is off a cell: at its sides' middles and a quad's middle
+        let probes: Vec<(i64, i64)> = {
+            let (k, h) = (k as i64, (k as i64 / 2).max(1));
+            if sides == 3 { vec![(h, 0), (0, h), (k - h, h)] } else { vec![(h, h), (h, 0), (0, h), (h, k), (k, h)] }
+        };
         while let Some((cell, m, mut kept_over)) = cells.pop() {
             looked += 1;
             let corners = place(&cell.iter().map(|(i, j)| (i, j)).collect::<Vec<_>>(), &m)?;
@@ -402,6 +467,23 @@ impl World {
             if !kept_over && across <= REACHED_SHARE * reach {
                 reached.iter_mut().for_each(|all| all.push((cell.clone(), m.clone())));
                 kept_over = true;
+                // (all below it told from its corners where the face is bilinear over it: a flat chart's is, a smooth
+                // one's if the next lattice's points say so)
+                let (mut told, finer) = (floats.is_none(), &m * &kb);
+                if smooth && told {
+                    for &probe in &probes {
+                        let at = step(&kb, probe);
+                        let point = place(&[(&at.0, &at.1)], &finer)?[0];
+                        told &= apart(&point, &bilinear_at(&corners, probe, k as i64)) <= BEND_LEAST * across;
+                        if !told {
+                            break;
+                        }
+                    }
+                }
+                if told {
+                    cells_told(placed(&corners, &cell, &m), &split, k as i64, reach, &mut looked, &mut out);
+                    continue;
+                }
             }
             // Its cells on the next lattice, k times finer
             let finer = &m * &kb;
@@ -412,47 +494,21 @@ impl World {
             // (past FLOAT_BITS a smooth chart's exact points, dear, are asked only where its curve may come to that:
             // off a cell that's 1 / m of its face by its size over m at most, a face that turns by a few radians)
             let curved = smooth && (floats.is_some() || across / int_float(&m) > FLAT * away);
-            if may && !splits && (curved || (!smooth && sides != 3)) && looked < CELLS_MOST {
-                // How far the face is off the cell's flat polygon. A flat chart's quad: its corners' own bend (its two
-                // triangles' fold is off the bilinear cell's middle by a quarter of the gap between its diagonals'
-                // middles). A smooth chart's cell: how far the next lattice's points are off it, at its middle (a
-                // quad's, against its fold: the polygon is drawn as a fan from its first corner) and its sides'
-                // middles (a side's counts for more, SIDE_SHARE).
+            if may && !splits && curved && looked < CELLS_MOST {
+                // How far the face is off the cell's flat polygon: how far the next lattice's points are off it, at its
+                // middle (a quad's, against its fold: the polygon is drawn as a fan from its first corner) and its
+                // sides' middles (a side's counts for more, SIDE_SHARE). (A flat chart's: cells_told())
+                let at: Vec<Corner> = probes.iter().map(|&place| step(&kb, place)).collect();
+                let points = place(&at.iter().map(|(i, j)| (i, j)).collect::<Vec<_>>(), &finer)?;
                 let mut bend = 0.0f64;
-                if smooth {
-                    let h = (k / 2).max(1);
-                    let places: &[(i64, i64, f64)] = if sides == 3 {
-                        &[(h, 0, SIDE_SHARE), (0, h, SIDE_SHARE), (k - h, h, SIDE_SHARE)]
+                for (&(a, b), point) in probes.iter().zip(points) {
+                    let (flat, share) = if sides != 3 && a == b {
+                        let s = a as f64 / k as f64;
+                        ([0, 1, 2].map(|x| corners[0][x] + s * (corners[2][x] - corners[0][x])), 1.0)
                     } else {
-                        &[(h, h, 1.0), (h, 0, SIDE_SHARE), (0, h, SIDE_SHARE), (h, k, SIDE_SHARE), (k, h, SIDE_SHARE)]
+                        (bilinear_at(&corners, (a, b), k), SIDE_SHARE)
                     };
-                    let at: Vec<Corner> = places.iter().map(|&(a, b, _)| step(&kb, (a, b))).collect();
-                    let points = place(&at.iter().map(|(i, j)| (i, j)).collect::<Vec<_>>(), &finer)?;
-                    for (&(a, b, share), point) in places.iter().zip(points) {
-                        let (s, t) = (a as f64 / k as f64, b as f64 / k as f64);
-                        let off = (0..3)
-                            .map(|x| {
-                                let flat = if sides == 3 {
-                                    corners[0][x]
-                                        + s * (corners[1][x] - corners[0][x])
-                                        + t * (corners[2][x] - corners[0][x])
-                                } else if a == b {
-                                    corners[0][x] + s * (corners[2][x] - corners[0][x])
-                                } else {
-                                    (1.0 - s) * (1.0 - t) * corners[0][x]
-                                        + s * (1.0 - t) * corners[1][x]
-                                        + s * t * corners[2][x]
-                                        + (1.0 - s) * t * corners[3][x]
-                                };
-                                (point[x] - flat).powi(2)
-                            })
-                            .sum::<f64>()
-                            .sqrt();
-                        bend = bend.max(off / share);
-                    }
-                } else {
-                    let gap = [0, 1, 2].map(|a| corners[0][a] + corners[2][a] - corners[1][a] - corners[3][a]);
-                    bend = (gap[0] * gap[0] + gap[1] * gap[1] + gap[2] * gap[2]).sqrt() / 4.0;
+                    bend = bend.max(apart(&point, &flat) / share);
                 }
                 splits = bend > FLAT * away && bend > BEND_LEAST * across && across > CELL_LEAST * away;
             }
@@ -464,41 +520,21 @@ impl World {
             if !kept_over {
                 reached.iter_mut().for_each(|all| all.push((cell.clone(), m.clone())));
             }
-            if shaded {
-                // (each corner with its place on the face, cut at the cube's sides as its point is)
-                let mut polygon: Vec<(V3, [f64; 2])> =
-                    corners.iter().zip(&cell).map(|(p, (i, j))| (*p, [quotient(i, &m), quotient(j, &m)])).collect();
-                for axis in 0..3 {
-                    for sign in [1.0, -1.0] {
-                        polygon = clip_placed(&polygon, axis, sign, reach);
-                    }
-                }
-                if polygon.len() >= 3 {
-                    out.push(polygon.iter().map(|(p, _)| *p).collect());
-                    places.push(polygon.iter().map(|(_, uv)| *uv).collect());
-                }
-                continue;
-            }
-            let mut polygon = corners;
-            for axis in 0..3 {
-                for sign in [1.0, -1.0] {
-                    polygon = clip_float(&polygon, axis, sign, reach);
-                }
-            }
+            let polygon = clipped(placed(&corners, &cell, &m), reach);
             if polygon.len() >= 3 {
                 out.push(polygon);
             }
         }
         let reached = reached.map(Reached);
+        let points = out.iter().map(|polygon| polygon.iter().map(|(p, _)| *p).collect()).collect();
         if !shaded {
-            return Ok((out, Vec::new(), reached));
+            return Ok((points, Vec::new(), reached));
         }
         // The normals asked of the chart at once, and laid out as the polygons are
-        let (us, vs): (Vec<f64>, Vec<f64>) = places.iter().flatten().map(|[u, v]| (*u, *v)).unzip();
-        let found = chart.normals(&vec![f as i64; us.len()], &us, &vs)?;
-        let mut at = found.into_iter();
-        let normals = places.iter().map(|polygon| polygon.iter().filter_map(|_| at.next()).collect()).collect();
-        Ok((out, normals, reached))
+        let (us, vs): (Vec<f64>, Vec<f64>) = out.iter().flatten().map(|(_, [u, v])| (*u, *v)).unzip();
+        let mut found = chart.normals(&vec![f as i64; us.len()], &us, &vs)?.into_iter();
+        let normals = out.iter().map(|polygon| found.by_ref().take(polygon.len()).collect()).collect();
+        Ok((points, normals, reached))
     }
 }
 
@@ -530,6 +566,45 @@ mod tests {
                 assert!(!reached.is_empty() || cells.is_empty(), "face {f}, {levels} levels down");
                 assert!(reached.len() < 100, "{} cells kept", reached.len());
                 last = Some(reached);
+            }
+        }
+    }
+
+    /// The cells under a small one told from its corners are the lattice's own points: on a flat triangle and a bent
+    /// quad, cut in 2 and in 3 a level, 20 and 700 levels down, each corner of each whole cell against its exact point,
+    /// to a float's rounding of the reach
+    #[test]
+    fn cells_told_from_a_small_ones_corners_are_the_lattices_points() {
+        let positions = [[0.0; 3], [0.3090170025, 0.95105654, 0.0], [-1.0, 0.0, 0.0], [-0.7, 1.0, 0.2]];
+        for (sides, k, levels) in [3, 4]
+            .into_iter()
+            .flat_map(|sides| [2i64, 3].into_iter().flat_map(move |k| [20usize, 700].map(|levels| (sides, k, levels))))
+        {
+            let corners = if sides == 3 { vec![0, 1, 2] } else { vec![0, 1, 3, 2] };
+            let flat = crate::chart::Bilinear::new(&positions, &[corners]).unwrap();
+            let chart = Chart::Flat(&flat);
+            let n = IBig::from(k).pow(levels);
+            let world = World::new(n.clone(), 1.18, 0, &n * IBig::from(311) / 997, &n * IBig::from(402) / 997);
+            // (the cell with the anchor in it, k^5 of the world's across, its places from there on the lattice's)
+            let (fine, wide) = (IBig::from(k).pow(5), k.pow(5) as f64);
+            let at = |s: f64, t: f64| {
+                let [i, j] = [(&world.u, s), (&world.v, t)]
+                    .map(|(x, by)| (x / &fine) * &fine + IBig::from((by * wide).round() as i64));
+                world.offset_at(&chart, 0, &i, &j, &n).unwrap().map(|x| world.rho * x)
+            };
+            let around: &[[f64; 2]] = if sides == 3 {
+                &[[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]]
+            } else {
+                &[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]
+            };
+            let top: Vec<(V3, [f64; 2])> = around.iter().map(|&[s, t]| (at(s, t), [s, t])).collect();
+            let reach = 2.0 * wide;
+            let (mut looked, mut out) = (0, Vec::new());
+            cells_told(top, &children(sides, k), k, reach, &mut looked, &mut out);
+            assert!(out.len() >= 4 && looked > out.len(), "{} cells of {looked} looked at", out.len());
+            for (point, [s, t]) in out.iter().flatten() {
+                let off = apart(point, &at(*s, *t));
+                assert!(off < 1e-13 * reach, "{sides} sides, {k} a level, {levels} down: ({s}, {t}) is {off} off");
             }
         }
     }

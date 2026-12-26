@@ -636,7 +636,7 @@ impl Levels {
         // Where the drone is over the surface, and where it will be when a build asked for now is written (soon)
         let foot = ground.foot();
         let velocity = motion.velocity(&stand.text, foot, Some(ground.camera()), h, ask.now, ask.workers, |last| {
-            let then = Stand { text: last.world.clone(), levels: 0, world: None };
+            let then = Stand { text: last.world.to_string(), levels: 0, world: None };
             ground.place(&then).unwrap_or(([f64::NAN; 3], f64::NAN))
         });
         // In flight, or once something is drawn, a level's builds go to the workers, if the ground's can: it stays as
@@ -947,10 +947,20 @@ impl Levels {
         let built = self.slots.get(&level).and_then(|s| s.as_ref()).zip(places.get(&level)).map(
             |(standing, &(offset, scale))| {
                 let (center, up, cell) = standing.center;
-                Built { level, n: standing.stand.levels, radius: standing.radius, center, up, cell, offset, scale }
+                Built {
+                    level,
+                    n: standing.stand.levels,
+                    radius: standing.radius,
+                    spare: 0.0,
+                    center,
+                    up,
+                    cell,
+                    offset,
+                    scale,
+                }
             },
         );
-        Level { level, size, early: early.get(&level).copied(), first_radius, built }
+        Level { level, size, early: early.get(&level).copied(), first_radius, rolled: None, built }
     }
 
     /// The giant levels' builds finished on the workers, taken in

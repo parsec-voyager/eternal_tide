@@ -8,7 +8,7 @@
 //!   points out on whichever the map has.
 
 use crate::numbers::{ExactPoint, Q5, Small, int_float, integer_ratio, quotient};
-use crate::smooth::{COARSE_DEPTH, Smooth, Stop};
+use crate::smooth::{COARSE_DEPTH, Kind, Smooth, Stop, to_float};
 use dashu::integer::IBig;
 use dashu::rational::RBig;
 
@@ -426,7 +426,7 @@ pub fn nearest_in_face(a: V3, b: V3, w: V3, inv_n: f64, r: V3, limits: [f64; 4])
         if !fixed.is_finite() {
             return None;
         }
-        Some(if s % 2 == 0 {
+        Some(if s.is_multiple_of(2) {
             (times(fixed, b), add(a, times(fixed, tw)), lo_u, hi_u, [0.0, fixed], [1.0, 0.0])
         } else {
             (times(fixed, a), add(b, times(fixed, tw)), lo_v, hi_v, [fixed, 0.0], [0.0, 1.0])
@@ -457,6 +457,22 @@ pub fn nearest_in_triangle(a: V3, b: V3, r: V3, lo_u: f64, lo_v: f64, room: f64)
     let place = |c: [f64; 2]| add(times(c[0], a), times(c[1], b));
     (best_on_sides(&sides, place, r).unwrap_or(d), d, order)
 }
+
+/// A face's polynomial at a point of it ([`Chart::polynomial`]): its first derivatives (d/du, d/dv), its second (d2/du2,
+/// d2/du dv, d2/dv2), the rest each over its factorials ([`HIGH`]: the point du, dv off is their sum over du^a dv^b,
+/// with the first and second), and how far round the point it's the surface ([`Smooth::piece_reach`]). A flat chart's
+/// face is bilinear: no higher orders, and all of it.
+pub struct Polynomial {
+    pub first: [V3; 2],
+    pub second: [V3; 3],
+    pub high: [V3; HIGH.len()],
+    pub piece: f64,
+}
+
+/// The orders past the second of a smooth face's polynomial (d^a/du^a d^b/dv^b): a bicubic patch's (Catmull-Clark's)
+/// and a quartic's (Loop's) together, each 0 in the other
+pub const HIGH: [(usize, usize); 12] =
+    [(3, 0), (2, 1), (1, 2), (0, 3), (4, 0), (3, 1), (2, 2), (1, 3), (0, 4), (3, 2), (2, 3), (3, 3)];
 
 /// The shape the tiles are on: a mesh's flat or twisted faces, or its smooth limit surface. A smooth chart's
 /// irregular faces' trees are given as they're asked for, by its giver ([`crate::smooth::Giver`]); with none its answer
@@ -516,13 +532,31 @@ impl Chart<'_> {
         }
     }
 
-    /// Faces' third derivatives at (u, v): d3/du3, d3/du2 dv, d3/du dv2, d3/dv3, three numbers a point each (a flat
-    /// chart's face is bilinear: none). On the face: past its sides a smooth chart's go only to the second.
-    pub fn third_derivatives(&self, face: &[i64], u: &[f64], v: &[f64]) -> Result<Vec<Vec<f64>>, Stop> {
-        match self {
-            Chart::Smooth(chart) => chart.evaluate(face, u, v, &[(3, 0), (2, 1), (1, 2), (0, 3)], None),
-            Chart::Flat(_) => Ok((0..4).map(|_| vec![0.0; face.len() * 3]).collect()),
+    /// All of face f's polynomial at (u, v) on it, in one pass ([`Polynomial`])
+    pub fn polynomial(&self, f: usize, u: f64, v: f64) -> Result<Polynomial, Stop> {
+        let mut out = Polynomial {
+            first: [[0.0; 3]; 2],
+            second: [[0.0; 3]; 3],
+            high: [[0.0; 3]; HIGH.len()],
+            piece: f64::INFINITY,
+        };
+        let Chart::Smooth(chart) = self else {
+            let found = self.derivatives(&[f as i64], &[u], &[v])?;
+            let vector = |which: usize| [found[which][0], found[which][1], found[which][2]];
+            (out.first, out.second) = ([vector(0), vector(1)], [vector(2), vector(3), vector(4)]);
+            return Ok(out);
+        };
+        const LOW: [(usize, usize); 5] = [(1, 0), (0, 1), (2, 0), (1, 1), (0, 2)];
+        let orders: Vec<_> = LOW.into_iter().chain(HIGH).collect();
+        let found = chart.evaluate(&[f as i64], &[u], &[v], &orders, None)?;
+        let vector = |which: usize| [found[which][0], found[which][1], found[which][2]];
+        (out.first, out.second) = ([vector(0), vector(1)], [vector(2), vector(3), vector(4)]);
+        for (i, (a, b)) in HIGH.into_iter().enumerate() {
+            let factorials = ((1..=a).product::<usize>() * (1..=b).product::<usize>()) as f64;
+            out.high[i] = vector(LOW.len() + i).map(|x| x / factorials);
         }
+        out.piece = chart.piece_reach(f, u, v)?;
+        Ok(out)
     }
 
     /// Faces' first and second derivatives at (u, v): d/du, d/dv, d2/du2, d2/du dv, d2/dv2, three numbers a point
@@ -551,17 +585,51 @@ impl Chart<'_> {
     /// [`crate::centers::centers`] takes them as long as a face, by the floats' (these sent faces' points thousands of
     /// faces away)
     pub fn derivatives_at(&self, f: usize, (u, v): (&RBig, &RBig), step: &RBig) -> Result<Vec<Vec<f64>>, Stop> {
-        let float = |x: &RBig| quotient(x.numerator(), &IBig::from(x.denominator().clone()));
-        let (at_u, at_v) = (float(u), float(v));
+        let (at_u, at_v) = (to_float(u), to_float(v));
+        if !self.floats_blur(f, at_u, at_v) {
+            return self.derivatives(&[f as i64], &[at_u], &[at_v]);
+        }
+        let mut found = self.derivatives_over(f, (u, v), step)?;
+        let step = to_float(step);
+        found[2..].iter_mut().flatten().for_each(|x| *x /= step);
+        Ok(found)
+    }
+
+    /// [`Chart::derivatives_at`] with the second ones over a step so long: times `step`, which may be under a float's
+    /// range where they're past it
+    pub fn derivatives_over(&self, f: usize, (u, v): (&RBig, &RBig), step: &RBig) -> Result<Vec<Vec<f64>>, Stop> {
+        let (at_u, at_v) = (to_float(u), to_float(v));
         if let Chart::Smooth(chart) = self
             && chart.floats_blur(f, at_u, at_v)
         {
-            let found = chart.orders(f, u, v, step)?;
-            let step = float(step);
-            let second = found.second.map(|by| by.map(|x| x / step));
-            return Ok(found.first.iter().chain(&second).map(|by| by.to_vec()).collect());
+            let (first, second) = chart.orders_past(f, u, v, step)?;
+            return Ok(first.iter().chain(&second).map(|by| by.to_vec()).collect());
         }
-        self.derivatives(&[f as i64], &[at_u], &[at_v])
+        let mut found = self.derivatives(&[f as i64], &[at_u], &[at_v])?;
+        let step = to_float(step);
+        found[2..].iter_mut().flatten().for_each(|x| *x *= step);
+        Ok(found)
+    }
+
+    /// [`Smooth::floats_blur`]; never on a flat chart
+    fn floats_blur(&self, f: usize, u: f64, v: f64) -> bool {
+        matches!(self, Chart::Smooth(chart) if chart.floats_blur(f, u, v))
+    }
+
+    /// Whether face f is a triangle (its parameters' sum 1 at most)
+    pub fn triangle(&self, f: usize) -> bool {
+        match self {
+            Chart::Smooth(chart) => chart.kinds[f] == Kind::Triangle,
+            Chart::Flat(chart) => chart.sides[f] == 3,
+        }
+    }
+
+    /// Face f's extraordinary corners' (u, v): none on a flat chart
+    pub fn irregular_corners(&self, f: usize) -> Vec<[f64; 2]> {
+        match self {
+            Chart::Smooth(chart) => chart.irregular_corners(f).collect(),
+            Chart::Flat(_) => Vec::new(),
+        }
     }
 
     /// Faces' points at float (u, v) (a smooth chart's walked down its irregular faces' trees as far as

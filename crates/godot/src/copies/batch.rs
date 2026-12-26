@@ -5,7 +5,8 @@
 //! thread is asked for the next one while the last is still whole, and the frame never waits for it.
 
 use super::cells::{self, whole_kinds};
-use super::mesh::{LARGE, LEVELS, Look, Seen, disk_level_of, level_of, look_of};
+use super::cut::{LEVELS, Seen, cone_level, disk_level};
+use super::mesh::{Look, look_of};
 use super::view::{Aim, BANDS, Ends};
 use crate::panic_message;
 use crate::workers::slowed;
@@ -22,13 +23,6 @@ use std::time::Instant;
 pub(super) const FLOATS: usize = 16;
 /// Lengths past this many units are as good as endless (a GPU's float32 still holds their squares)
 const ENDLESS: f64 = 1.0e15;
-/// How far off a solid's side is over how far off its axis, both as if they went on for ever: under 1 for what's seen
-/// of a straight one from beside it (half of it), up to 2 for a pointed one from past its point (all of it)
-const ROUND: f64 = 1.1;
-
-/// A solid that goes on past the eye by more than so many times how far off it is isn't told by where its ends are: a
-/// GPU's float32 would lose how far off its side is
-const LONG: f64 = 1000.0;
 
 /// What a batch is asked for by: what the engine picks by, how many map units its own unit is, how far the view's near
 /// plane reaches (map units: a solid nearer than that is drawn from inside too), and the view, if there's one
@@ -121,10 +115,11 @@ fn balls(shown: &Shown) -> [(V3, f64); 2] {
         .map(|(radius, along)| (sum(normal, -shown.away - radius, down, along), radius))
 }
 
-/// The numbers of a solid that's small beside how far off it is (copies_small.gdshaderinc)
-fn small(shown: &Shown, size: f64) -> [f32; FLOATS] {
+/// The numbers of a solid that's small beside how far off it is (copies_small.gdshaderinc), rows being how many of its
+/// mesh's rows are its first end's
+fn small(shown: &Shown, balls: &[(V3, f64); 2], rows: usize, size: f64) -> [f32; FLOATS] {
     let place = |v: V3| axes(v.map(|x| x / size));
-    let [(from, _), (to, _)] = balls(shown);
+    let [(from, _), (to, _)] = *balls;
     let (axis, [first, second]) = (axes(shown.axis), shown.radii);
     let columns = if shown.flat {
         [place(from), axis, [((first - second) / size) as f32, (second / size) as f32, 0.0], [0.0; 3]]
@@ -138,7 +133,7 @@ fn small(shown: &Shown, size: f64) -> [f32; FLOATS] {
         }
     }
     floats[12..14].copy_from_slice(&light(shown.color));
-    floats[15] = shown.mark as f32;
+    (floats[14], floats[15]) = (rows as f32, shown.mark as f32);
     floats
 }
 
@@ -168,30 +163,27 @@ impl Batch {
             aim.off += picked.slack;
         }
         let band = |balls| order.aim.as_ref().map_or(0, |aim| aim.band(balls));
-        let mut instances: [Instances; LEVELS] = Default::default();
-        let solids = picked.solids.iter().map(|shown| (band(balls(shown)), shown.distance(), shown));
-        for (band, far, shown) in ordered(solids) {
-            // (as near as it comes while the next batch is on its way: ErCopies::MARGIN)
-            let inside = far - 0.5 * picked.slack < order.near;
+        let mut instances: [Instances; LEVELS] = std::array::from_fn(|_| Instances::default());
+        // (as near as they come while the next batch is on its way: ErCopies::MARGIN)
+        let nearer = 0.5 * picked.slack;
+        let mut inside_any = false;
+        let mut solids = Vec::with_capacity(picked.solids.len());
+        for shown in &picked.solids {
+            let far = shown.distance();
+            inside_any |= far - nearer < order.near;
+            solids.push((band(balls(shown)), far, shown));
+        }
+        for (band, far, shown) in ordered(solids.into_iter()) {
+            let inside = far - nearer < order.near;
             // (under 0 in it: its wall is so far off all the same)
-            let [first, second] = shown.radii.map(|radius| radius / (far.abs() * picked.thin));
-            let pixels = first.max(second);
-            let seen = if inside {
-                Seen::Inside
-            } else if shown.away <= 0.0 || shown.away * shown.curve > ROUND {
-                Seen::Round
-            } else {
-                Seen::Half
-            };
-            let level = if shown.flat {
-                disk_level_of(pixels, 2.0 * second, inside)
-            } else if shown.along.iter().any(|along| along.abs() > LONG * far.abs()) && !inside {
-                LARGE
-            } else {
-                level_of(pixels, second, seen)
-            };
+            let far = far.abs();
+            let seen =
+                Seen { far, pixels: 1.0 / (far * picked.thin), turn: (nearer / far).min(0.5), inside, inside_any };
+            let balls = balls(shown);
+            let (level, rows) =
+                if shown.flat { (disk_level(shown, &seen), 0) } else { cone_level(shown, &balls, &seen) };
             let told = match look_of(level) {
-                Look::Twig | Look::Line | Look::Leaf => small(shown, order.size),
+                Look::Twig | Look::Line | Look::Leaf => small(shown, &balls, rows, order.size),
                 _ => instance(shown, order.size),
             };
             instances[level].add(band, &told);

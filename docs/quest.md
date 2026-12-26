@@ -73,15 +73,17 @@ log buffer: `adb logcat -G 16M`.
 - Godot 4.7's separate render thread doesn't run on the Quest ("Rendering thread not supported by this display
   server"): rendering falls back to the main thread.
 - The Quest's display can switch from 72 to 90 Hz by itself (stretches of 15 s or more), the app then at exactly 45
-  fps; `xr.gd` asks for 72 from its first second (`watch_refresh`). Check the refresh rate before reading fps.
-- Dynamic resolution (the vendors plugin's default, `xr/openxr/extensions/meta/dynamic_resolution`) is on, and
-  every headset frame rate rides on it: off, the fast dives fell from 50.1 to 33.0 fps (plane_penrose_frames) and
-  61.1 to 42.9 (monkey_triangles_smooth). The system picks the drawn size by GPU load: 88% each way at light load, 50%
-  at the least (VrApi's `SF=`), so a view too heavy at "full resolution" has a quarter of its pixels. Godot doesn't
-  tell scripts the size: `xr_region.rs` reads it. It follows the load a second or two late: a heavy view right after a
-  light one is drawn at the light one's size at first, three times the pixels (one frame of 313 ms, the solid fractals').
-  A GPU saving may show as a sharper picture before it shows as fps. Shaders: see
-  [pitfalls.md](pitfalls.md) (never place anything by `SCREEN_UV` in the headset).
+  fps; `xr.gd` asks for 72 as the session begins, the view still black (`ask_refresh`: a frame seems to
+  be late right after it's first asked for). Check the refresh rate before reading fps.
+- Dynamic resolution (the vendors plugin's default, `xr/openxr/extensions/meta/dynamic_resolution`) is on, and every
+  headset frame rate rides on it: off, the fast dives fell from 50.1 to 33.0 fps (plane_penrose_frames) and 61.1 to
+  42.9 (monkey_triangles_smooth). The system picks the drawn size by GPU load: 88% each way at light load, 50% at the
+  least (VrApi's `SF=`), so a view too heavy at "full resolution" has a quarter of its pixels. Godot doesn't tell
+  scripts the size: `xr_region.rs` reads it. It follows the load a second or two late: a heavy view right after a
+  light one is drawn at the light one's size at first, three times the pixels (one frame of 313 ms, the solid
+  fractals'). A new map comes after black, the lightest there is, so it's drawn unseen, in black, till its frames come
+  in time (main.gd's `draw_unseen()`; `--seen-at-once`: not). A GPU saving may show as a sharper picture before it
+  shows as fps. Shaders: see [pitfalls.md](pitfalls.md) (never place anything by `SCREEN_UV` in the headset).
 - A viewport drawn with `UPDATE_ONCE` into an OpenXR composition layer gets a new static swapchain each draw: use
   `draw_now()` (`UPDATE_ALWAYS` one frame, then `DISABLED`) for anything redrawn often.
 - Never hide or free an OpenXR composition layer by its `visible` or `queue_free()`: use `xr.gd`'s `hide_layer()`,
@@ -160,6 +162,7 @@ log buffer: `adb logcat -G 16M`.
   preloaded and `FD_GPU_ID=740`): a small program that makes a pipeline of the shader's SPIR-V reads its machine code by
   `VK_KHR_pipeline_executable_properties`: the cycles of a loop's round, its loads from memory, its registers. It isn't
   Qualcomm's own compiler, so it says which of two is the cheaper and why, not what a frame takes: the Mandelbox close up
-  came to under half the cycles by it, and to 0.7 of the time in the headset.
+  came to under half the cycles by it, and to 0.7 of the time in the headset. Next time it was right where software
+  drawing wasn't: the Mandelbox deep down 15% dearer by it and a quarter cheaper in software, 10% dearer in the headset.
 - The headset's settings change its frame rates (antialiasing above all): compare fps only between runs with the
   same settings ([testing.md](testing.md)).

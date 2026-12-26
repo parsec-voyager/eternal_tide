@@ -30,4 +30,5 @@ for system in "${systems[@]}"; do
   export "CC_${system//-/_}=$stand_in/cc" "AR_${system//-/_}=$stand_in/cc"
 done
 cargo check "${targets[@]}" -p eternal_return_godot
-cargo check --tests "${targets[@]}" -p eternal_return_core -p eternal_return_engine -p eternal_return_flight -p eternal_return_earth
+cargo check --tests "${targets[@]}" -p eternal_return_core -p eternal_return_engine -p eternal_return_flight \
+  -p eternal_return_earth -p eternal_return_surface

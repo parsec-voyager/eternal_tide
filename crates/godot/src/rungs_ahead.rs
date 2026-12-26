@@ -15,7 +15,7 @@
 
 use crate::map::Map;
 use dashu::integer::IBig;
-use eternal_return_engine::below::{World, below};
+use eternal_return_engine::below::{World, below_from};
 use eternal_return_engine::chart::V3;
 use eternal_return_engine::keep::FLOAT_N;
 use eternal_return_engine::kept::{In, Kept};
@@ -133,7 +133,7 @@ fn cut(job: &Job, each: &mut dyn FnMut(i64, Made) -> bool) {
         };
         if last.as_ref().is_none_or(|(round, _)| *round != ask.round) {
             let found =
-                map.asked_apart(|| below(&map.mesh, &chart, &map.search, &job.world, ask.round, Some(start.clone())));
+                map.asked_apart(|| below_from(&map.mesh, &chart, &map.search, &job.world, ask.round, start.clone()));
             let Ok(found) = found else { break };
             start = (found.face, found.base.0.clone(), found.base.1.clone());
             last = Some((ask.round, found));

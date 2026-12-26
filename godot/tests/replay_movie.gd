@@ -77,7 +77,9 @@ func film() -> void:
 		main.lines.reach = maxi(1, roundi(size.x / 1440.0))
 	main.show_text(false)
 	main.hud.visible = false
-	if map.has_method("set_resolution"):
+	if map.has_method("set_auto_resolution"):
+		map.set_resolution(1.0) # (a solid fractal's: held there)
+	elif map.has_method("set_resolution"):
 		map.set_resolution(1.0, false)
 	# (the pictures' colors are the screen's, sRGB, and said to be)
 	var pipe := OS.execute_with_pipe(ffmpeg, ["-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",

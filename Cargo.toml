@@ -4,7 +4,7 @@ members = ["crates/core", "crates/engine", "crates/earth", "crates/flight", "cra
 # sets PYO3_BUILD_EXTENSION_MODULE and the macOS linker flags an extension module needs; built by plain cargo it
 # would try to link libpython instead. The Godot host (crates/godot) is built on its own too: `cargo build --release -p
 # eternal_return_godot`.
-default-members = ["crates/core", "crates/engine", "crates/earth", "crates/flight"]
+default-members = ["crates/core", "crates/engine", "crates/earth", "crates/flight", "crates/surface"]
 resolver = "3"
 
 # Clippy's lints this code keeps as its own way (TODO's "Clippy at none", 15 December 2026), everything else mended:
@@ -21,7 +21,7 @@ needless_range_loop = "allow"
 version = "0.35.0"
 license = "MIT"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.94"
 
 [profile.release]
 # The binding's per-call cost is mostly FFI overhead; LTO lets the small physics functions inline into it.

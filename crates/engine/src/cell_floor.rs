@@ -6,7 +6,7 @@
 //! workers. At a start, or with no workers, the host builds here and now and tells the records what it wrote. Then
 //! finish(): where each level wanted is placed, the tint, and the order the levels are pushed apart in.
 
-use crate::below::{Places, World};
+use crate::below::{Places, World, WorldText};
 use crate::chart::{Chart, V3};
 use crate::giants::{Giants, Here, Tint};
 use crate::inside::CellMotif;
@@ -39,7 +39,7 @@ pub struct Job {
 /// if known), or failed
 #[derive(Debug, Clone)]
 pub enum Finished {
-    Built { d: i64, world: String, built: Box<Built>, ran: Option<f64> },
+    Built { d: i64, world: WorldText, built: Box<Built>, ran: Option<f64> },
     Failed { d: i64 },
 }
 
@@ -122,6 +122,8 @@ pub struct CellFloor {
     pub(crate) measured: Option<Measured<'static>>,
     /// How far down the drone dives in a build's wait, as the last tick had it (settle::Levels::sinking(): build_ask())
     pub(crate) sinking: f64,
+    /// The levels drawn whose build doesn't reach the point below, as the last tick had it (settle::Levels::absent())
+    absent: Vec<i64>,
 }
 
 /// What a tick hands settle::decide(): the tick measured, the drone's velocity and how far it flies in a build's wait,
@@ -150,14 +152,13 @@ pub(crate) fn settle_tick(
         floor_wait,
         sight: m.sight,
         sight_ahead: m.sight_ahead,
-        radius: settings.radius,
-        tile0: m.tile0,
         px0: m.px0,
         finest: m.finest,
         plain: m.plain,
         drawable,
         first_level: drawable,
         shrink: levels.clone().map(|d| m.shrink(d)).collect(),
+        across: levels.clone().map(|d| m.across(d)).collect(),
         outline_within: levels.map(|d| m.outline_within(d)).collect(),
         fade: settings.fade.clone(),
         min_bar_px: settings.min_bar_px,
@@ -194,11 +195,10 @@ impl CellFloor {
             Finished::Failed { .. } => None,
         });
         let last = motion.last.iter().map(|last| &last.world);
-        for world in self.records.worlds().chain(self.giants.worlds()).chain(last).chain(built) {
-            self.places.place(map.mesh, map.chart, map.k, map.text, map.world, world)?;
-        }
+        let worlds = self.records.worlds().chain(self.giants.worlds()).chain(last).chain(built);
+        self.places.place_all(map.mesh, map.chart, map.k, map.text, map.world, worlds)?;
         let last_place = match motion.last.as_ref() {
-            Some(last) if last.world != map.text => {
+            Some(last) if *last.world != *map.text => {
                 Some(self.places.place(map.mesh, map.chart, map.k, map.text, map.world, &last.world)?)
             }
             _ => None,
@@ -252,6 +252,7 @@ impl CellFloor {
     /// The tick's decisions carried out on the records and jobs (what's the host's, the objects and workers, is not
     /// done here: its Asks are left to it)
     pub(crate) fn apply(&mut self, decided: &settle::Decided) {
+        self.absent.clone_from(&decided.absent);
         for action in &decided.actions {
             match *action {
                 Action::Write { d, shown } => {
@@ -275,7 +276,7 @@ impl CellFloor {
                 Finished::Failed { d } => self.forget_job(d),
                 Finished::Built { d, world, built, ran } => {
                     if let Some(job) = self.take_job(d) {
-                        self.records.set_ready(d, &world, *built);
+                        self.records.set_ready(d, world, *built);
                         motion.costs.took(if job.coarse { "floor coarse" } else { "floor plain" }, ran, 1.0);
                         if job.urgent {
                             motion.took("floor", collected_at - job.asked);
@@ -308,14 +309,23 @@ impl CellFloor {
         })
     }
 
+    /// Whether level d has a build, drawn or waiting to be, and one that reaches the drone's point below
+    /// (settle::Levels::absent())
+    pub fn is_there(&self, d: i64) -> bool {
+        self.records.is_built(d) && !self.absent.contains(&d)
+    }
+
     /// build_ask(), made to hold as the drone dives on ([`BuildAsk::held`]: cut for a drone up to `times` lower on the
-    /// course it's on, down to where its point below comes to). A level with no build yet is asked for as it is: made to
-    /// hold it takes 2 to 3 times as long, and till it lands the level isn't there at all. The triangles monkey's slow
-    /// dive, the builders 4 times slow: its first 3 seconds, each level's first build one that holds, had 4.7 changes
-    /// over 2% of the picture a dive, most of them levels landing late, and 0.3 this way (23 December 2026).
+    /// course it's on, down to where its point below comes to). A level with no build yet where the drone is
+    /// (is_there()) is asked for as it is: made to hold it takes 2 to 3 times as long, and till it lands the level
+    /// isn't there at all. The triangles monkey's slow dive, the builders 4 times slow: its first 3 seconds, each
+    /// level's first build one that holds, had 4.7 changes over 2% of the picture a dive, most of them levels landing
+    /// late, and 0.3 this way (23 December 2026). And 2.3 times slow, as the headset's: level 2, its build out of reach
+    /// as the dive starts, came 0.7 s into it, 2.5% of the picture in a frame of every dive; this way 0.4 s in, 1%
+    /// (26 December 2026).
     pub fn build_ask_held(&self, action: &Action, times: f64) -> Option<BuildAsk> {
         let ask = self.build_ask(action)?;
-        if !self.records.is_built(ask.d) {
+        if !self.is_there(ask.d) {
             return Some(ask);
         }
         Some(match self.measured.as_ref().and_then(|m| Some((m.foot_soon, m.landing?))) {
@@ -324,7 +334,7 @@ impl CellFloor {
         })
     }
 
-    /// How many levels can be renewed at a time while another has no build (settle::renewals_held_back()), of the
+    /// How many levels can be renewed at a time while another isn't there (settle::renewals_held_back()), of the
     /// host's `builders`: as many as the new levels leave free, one at least. A dive, or a climb, comes to a new level
     /// every time its height goes by the levels' ratio, and each is built once.
     pub fn renewals_at_a_time(&self, motion: &Motion, builders: usize) -> usize {
@@ -524,7 +534,6 @@ pub fn build(
     let measures =
         crate::bars::Measures { bar_flatness, push_share, push_step, push_least_height, push_least_sin, split_ahead };
     let window = ask.reach * if ask.coarse { c.box_corner } else { 1.0 };
-    let others = crate::below::other_parts(map.mesh, map.chart, map.search, world, ask.center, window, below.face, &m)?;
     let cells_ask = crate::cells::Ask {
         m: &m,
         scale,
@@ -532,7 +541,7 @@ pub fn build(
         window,
         cap: c.cell_reach,
         start: (below.face, i, j),
-        others,
+        others: Some(map.search),
     };
     let floor_ask = crate::cells::FloorAsk {
         coarse: ask.coarse,

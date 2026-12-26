@@ -9,6 +9,7 @@
 //! - content: a tile's model (glb) and texture (JPEG) decoded.
 //! - loader: the threads that fetch and decode.
 //! - google: where Google's tiles are asked for, the player's key, and why Google says no.
+//! - pace: how many requests go at once, by what the line carries.
 //! - ground: a tile's triangles, searched straight down and for their nearest point.
 //! - tileset: the tree, what a view draws of it (the selection), what's loaded and dropped, the ground.
 //! - flight: the ground's height, the valley level auto scale measures over, the floor that holds the drone off.
@@ -23,6 +24,7 @@ pub mod google;
 pub mod ground;
 pub mod loader;
 pub mod made_up;
+pub mod pace;
 pub mod records;
 pub mod shape;
 pub mod synthetic;

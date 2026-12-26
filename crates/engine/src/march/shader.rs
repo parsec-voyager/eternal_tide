@@ -175,7 +175,7 @@ impl Lines<'_> {
 }
 
 /// The function of one round: of an offset from the camera's round i, or (plain) of a point itself; by how much it
-/// stretches there, and what it adds to the point's color
+/// stretches there, what it adds to the point's color and, of a list with a [`steps::Cube`], where it folds
 fn round(formula: &Formula, layout: &Layout, plain: bool) -> String {
     let mut lines = Lines { math: &formula.math, layout, text: String::new() };
     let (name, first) = if plain { ("round_plain", "") } else { ("round_from", "int i, ") };
@@ -199,10 +199,31 @@ fn round(formula: &Formula, layout: &Layout, plain: bool) -> String {
     };
     let [x, y, z] = formula.out;
     let by = if plain { String::new() } else { format!("{} + ", layout.at(&formula.math, formula.stretch)) };
+    let head = format!("void {name}({first}inout vec3 d, vec3 c, out float by, out float tone");
+    let text = format!("{text}\tby = {by}n{};\n\ttone = {tone};\n\td = vec3(n{x}, n{y}, n{z});\n", formula.stretch);
+    let Some(cube) = &formula.cube else { return format!("{head}) {{\n{text}}}\n") };
+    // (where it folds, for march_arcs.gdshaderinc: steps::View::folds())
+    let three = |of: &dyn Fn(usize) -> String| format!("vec3({}, {}, {})", of(0), of(1), of(2));
+    let held = |k: usize| if plain { format!("n{}", cube.held[k]) } else { format!("s{}", cube.clamps[k]) };
+    let end = |k: usize, end: usize| {
+        let Op::Clamp(_, low, high) = formula.math.ops[cube.clamps[k]] else { unreachable!() };
+        if plain { number([low, high][end]) } else { layout.name(Told::Clamp(cube.clamps[k], 1 + end)) }
+    };
+    let to = |k: usize| {
+        let n = cube.folded[k];
+        if plain { format!("n{n}") } else { format!("{} + n{n}", layout.at(&formula.math, n)) }
+    };
     format!(
-        "void {name}({first}inout vec3 d, vec3 c, out float by, out float tone) {{\n{text}\tby = {by}n{};\n\ttone = {tone};\n\t\
-         d = vec3(n{x}, n{y}, n{z});\n}}\n",
-        formula.stretch
+        "{head}, out Folds folds) {{\n{text}\tfolds = Folds({}, {}, {}, {}, {}, {}, {});\n}}\n\
+         {head}) {{\n\tFolds folds;\n\t{name}({}d, c, by, tone, folds);\n}}\n",
+        three(&held),
+        three(&|k| end(k, 0)),
+        three(&|k| end(k, 1)),
+        three(&to),
+        held(3),
+        end(3, 0),
+        end(3, 1),
+        if plain { "" } else { "i, " },
     )
 }
 
@@ -231,7 +252,7 @@ pub fn write(formula: &Formula, pass: Pass) -> String {
     let layout = Layout::new(formula);
     let stride = layout.stride();
     let left = if formula.power > 1.0 { "0.5 * r * log(r)" } else { "(r - WITHIN)" };
-    let cube = formula.cube.unwrap_or(steps::Cube { share: 0.0, half: 0.0 });
+    let cube = formula.cube.as_ref();
     let numbers = [
         ("BAILOUT", formula.bailout),
         ("WITHIN", formula.within),
@@ -240,8 +261,8 @@ pub fn write(formula: &Formula, pass: Pass) -> String {
         ("NEARER", formula.nearer()),
         ("CLEAR", steps::CLEAR),
         ("CAREFUL", steps::CAREFUL),
-        ("SHARE", cube.share),
-        ("HALF", cube.half),
+        ("SHARE", cube.map_or(0.0, |cube| cube.share)),
+        ("HALF", cube.map_or(0.0, |cube| cube.half)),
         ("GROWN", formula.adds as u8 as f64),
     ];
     let mut text = String::from(if pass != Pass::Main {
@@ -263,10 +284,23 @@ pub fn write(formula: &Formula, pass: Pass) -> String {
     writeln!(text, "uniform vec4 splits[{}];\nuniform vec4 starts[{}];", 2 * MOST_SPLITS, 4 * MOST_STARTS).unwrap();
     writeln!(text, "vec3 orbit_at(int i) {{\n\treturn orbit[{stride} * i + {}].xyz;\n}}", layout.point).unwrap();
     writeln!(text, "float left(float r) {{\n\treturn {left};\n}}").unwrap();
+    if let Some(cube) = cube {
+        // Where a round folds: the numbers that its box does, and the crease under and over each (as if folded, by their
+        // distance from anything near); what they're folded to; the square its ball goes by, and that one's rims
+        text += "#define FOLDS\nstruct Folds {\n\tvec3 at;\n\tvec3 low;\n\tvec3 high;\n\tvec3 to;\n\tfloat square;\n\tfloat inner;\n\t\
+                 float outer;\n};\n";
+        writeln!(text, "const float SIGN = {};", number(cube.by.signum())).unwrap();
+        writeln!(text, "const float SQUARE = {};", number(1.0 / (cube.by.abs() * cube.outer))).unwrap();
+        writeln!(text, "const float RIMS = {};", number(1.0 / (3.0 * cube.outer.sqrt()))).unwrap();
+    }
     text += &round(formula, &layout, false);
     text += &round(formula, &layout, true);
-    let main = pass.include();
-    writeln!(text, "#include \"res://march_steps.gdshaderinc\"\n#include \"res://{main}.gdshaderinc\"").unwrap();
+    text += "#include \"res://march_steps.gdshaderinc\"\n";
+    if cube.is_some() {
+        text += "#include \"res://march_near.gdshaderinc\"\n";
+        text += "#include \"res://march_arcs.gdshaderinc\"\n";
+    }
+    writeln!(text, "#include \"res://{}.gdshaderinc\"", pass.include()).unwrap();
     text
 }
 

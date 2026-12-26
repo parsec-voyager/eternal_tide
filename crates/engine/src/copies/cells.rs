@@ -76,7 +76,7 @@ impl Shape {
         match self {
             Shape::Cube => {
                 let mut out = [0.0; 3];
-                out[face / 2] = if face % 2 == 0 { -1.0 } else { 1.0 };
+                out[face / 2] = if face.is_multiple_of(2) { -1.0 } else { 1.0 };
                 (out, HALF)
             }
             Shape::Tetra => {

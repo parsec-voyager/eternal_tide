@@ -44,13 +44,15 @@ pub struct Look {
     pub fade: Vec<f64>,
 }
 
-/// A tick asked for: the world and the point below, the camera (map units), how far the levels are drawn at most (map
-/// units), the time, whether it's a flight's start, whether builds go to the workers, and how long the builds made here
-/// may take (s) before those that only better a level drawn already wait for the next tick
+/// A tick asked for: the world and the point below, the camera (map units), how far the levels are drawn at most and how
+/// near anything is (map units: the camera's clip start; 0: from the drone's height on), the time, whether it's a
+/// flight's start, whether builds go to the workers, and how long the builds made here may take (s) before those that
+/// only better a level drawn already wait for the next tick
 pub struct Ask<'a> {
     pub today: &'a Today,
     pub camera: V3,
     pub sight: f64,
+    pub near: f64,
     pub look: &'a Look,
     pub now: f64,
     pub start: bool,
@@ -187,6 +189,12 @@ impl Levels {
         self.floor.floor.records.counts()
     }
 
+    /// How far a level drawn says it holds what's to be seen of it, round its middle, in the units it was built in
+    /// ([`Drawn::places`] has both)
+    pub fn window(&self, d: i64) -> Option<f64> {
+        self.floor.floor.records.window(d)
+    }
+
     /// A tick: what's finished taken in, the levels wanted where the drone is now, those due asked of the workers (or
     /// built here), and what's to change of what's drawn. `owner`: the map's number in the pool. The motion is the
     /// map's, shared with its 3D frames.
@@ -235,8 +243,7 @@ impl Levels {
             radius: look.radius,
             min_bar_px: look.min_bar_px,
             sight: ask.sight,
-            // (the drone's height is no less than that already: flown.rs's seen())
-            near: 0.0,
+            near: ask.near,
             fade: look.fade.clone(),
             fade_grain: map.fade_grain,
             fade_steps: map.fade_steps,
@@ -302,7 +309,7 @@ impl Levels {
                 Ok(found) => {
                     let (world, laid, built) = *found;
                     self.ready.insert(d, laid);
-                    out.push(Finished::Built { d, world, built: Box::new(built), ran: Some(done.ran) });
+                    out.push(Finished::Built { d, world: world.into(), built: Box::new(built), ran: Some(done.ran) });
                 }
                 Err(error) => {
                     eprintln!("Eternal Tide: level {d}'s build failed on a worker: {error}");
@@ -425,7 +432,7 @@ impl Levels {
         }
         let (laid, built) = build(map, kept, ask.today, at, Clock::at(ask.now))?;
         self.ready.insert(d, laid);
-        self.floor.floor.records.set_ready(d, &ask.today.text, built);
+        self.floor.floor.records.set_ready(d, ask.today.text.as_str(), built);
         self.floor.floor.records.write(d, shown);
         self.write(d, shown, drawn);
         Ok(())
@@ -463,14 +470,13 @@ impl Levels {
             descent: 0.0,
             sight: m.sight,
             sight_ahead: m.sight,
-            radius: settings.radius,
-            tile0: m.tile0,
             px0: m.px0,
             finest: m.finest,
             plain: m.plain,
             drawable,
             first_level: drawable,
             shrink: levels.clone().map(|d| m.shrink(d)).collect(),
+            across: levels.clone().map(|d| m.across(d)).collect(),
             outline_within: levels.map(|d| m.outline_within(d)).collect(),
             fade: settings.fade.clone(),
             min_bar_px: settings.min_bar_px,

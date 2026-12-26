@@ -23,13 +23,15 @@ Blender starts. Then, from the add-on's folder, `blender/`:
 
 A script has `bpy`, `C` (`bpy.context`), `D` (`bpy.data`) and `slider()` (below), runs in Object Mode with the biggest
 3D view as its context, and needs no popup: what it prints comes back to the agent. If it fails, all it did is taken
-back and the error comes back.
+back and the error comes back. An operator in it is called without an undo step of its own (no `True` after
+`'EXEC_DEFAULT'`): the change is one step.
 
 ## Rules for agents
 
 - **The switch is the user's.** If it's off, ask for it once. If they'd rather not, write the change as a script they
   run themselves (AGENTS.md, "Working with Blender").
-- **Name the file you mean.** `begin` refuses if another one is open. Never work around that: ask.
+- **Name the file you mean.** `begin` refuses if another one is open, and if two Blenders have one of that name: then
+  give its path. Never work around that: ask.
 - **One idea a step, small enough to see,** its label in the user's words, for what they'll see ("taller arches", not
   "set Socket_4"). Agent and label together fit in 63 bytes. Look at the picture before saying it's done.
 - **Read before you write.** The user edits their maps: look up what a setting is now (`read`) and change only what was
@@ -41,6 +43,9 @@ back and the error comes back.
   the others set, to values of its own, and removes what the others added. The user goes back and forth with Ctrl+Z
   and Ctrl+Shift+Z, or in Edit > Undo History, and stays at the one they like. `status` marks it with `>`. The next
   change goes on from there, and drops the steps after it: only make it once they've picked.
+- **Try nothing out while the user is back among the steps.** A change that fails drops the steps after theirs too,
+  though all it did is taken back: Blender's undo has no other way. Look things up with `read` first. The reply names
+  the steps that went; make them again if they're still wanted.
 - **End the turn** with `done` as soon as you wait for the user or stop, also after a failure: other agents wait for it.
   A turn runs out after 15 minutes without a request. One the user ended (End Turn) isn't begun again without asking.
 - **When Blender is busy** (the user flies, plays the timeline, renders, is moving something or in Edit Mode) a change

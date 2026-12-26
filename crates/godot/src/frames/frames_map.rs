@@ -9,7 +9,6 @@ use super::*;
 pub struct FramesMap {
     pub first: i64,
     pub build: f64,
-    pub ahead: f64,
     pub margin: f64,
     pub exact_from: f64,
     pub window: f64,
@@ -50,6 +49,9 @@ pub struct FramesMap {
     /// Frames are on every step-th level from the first: a substitution rule's level_step (Penrose's 2), else 1 (set
     /// by the map's loading, which knows the rule)
     pub step: i64,
+    /// Whether the pieces' own materials draw the lines at their edges (edges::own() as the map's node was made, which
+    /// sets it before its frames are)
+    pub lines: bool,
 }
 
 impl FramesMap {
@@ -124,7 +126,6 @@ pub fn load(data: &Value) -> Result<Option<FramesMap>, String> {
     Ok(Some(FramesMap {
         first: number(s, "first_level")? as i64,
         build: number(s, "build")?,
-        ahead: number(s, "ahead")?,
         margin: number(s, "margin")?,
         exact_from: number(s, "exact_from")?,
         window: number(s, "window")?,
@@ -160,5 +161,6 @@ pub fn load(data: &Value) -> Result<Option<FramesMap>, String> {
         shell_step: number(c, "shell_step")?,
         overbuilt: number(c, "overbuilt")?,
         step: 1,
+        lines: false,
     }))
 }

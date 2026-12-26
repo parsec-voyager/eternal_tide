@@ -59,14 +59,15 @@ fn clip_steps(kind: Kind, d: [f64; 2], limits: [f64; 4], along: bool) -> [f64; 2
 
 /// Which sides offsets d (steps) is past, the furthest first. With a gradient (the step's derivatives of half the
 /// distance squared to the target: the target nearer across a side if they point out), the sides d sits on with the
-/// surface still nearer across them; without, by d alone (ju, jv: units a step).
+/// surface still nearer across them; without, by d alone (ju, jv: units a step). `slack`: how near a side is on it, in
+/// steps: one along the parameters, and a triangle's long one.
 fn past_sides_of(
     kind: Kind,
     d: [f64; 2],
     limits: [f64; 4],
     gradient: Option<[f64; 2]>,
     units: [f64; 2],
-    slack: f64,
+    [near, slack]: [f64; 2],
 ) -> Vec<usize> {
     let [lo_u, hi_u, lo_v, hi_v] = limits;
     let mut past: Vec<(usize, f64)> = Vec::new();
@@ -86,21 +87,21 @@ fn past_sides_of(
             past.extend(values.iter().enumerate().filter(|(_, x)| **x > 0.0).map(|(s, x)| (s, *x)));
         }
         (Kind::Quad, Some([gu, gv])) => {
-            if d[1] <= lo_v && gv > 0.0 {
+            if d[1] <= lo_v + near && gv > 0.0 {
                 past.push((0, gv));
             }
-            if d[0] >= hi_u && gu < 0.0 {
+            if d[0] >= hi_u - near && gu < 0.0 {
                 past.push((1, -gu));
             }
-            if d[1] >= hi_v && gv < 0.0 {
+            if d[1] >= hi_v - near && gv < 0.0 {
                 past.push((2, -gv));
             }
-            if d[0] <= lo_u && gu > 0.0 {
+            if d[0] <= lo_u + near && gu > 0.0 {
                 past.push((3, gu));
             }
         }
         (Kind::Triangle, Some([gu, gv])) => {
-            if d[1] <= lo_v && gv > 0.0 {
+            if d[1] <= lo_v + near && gv > 0.0 {
                 past.push((0, gv));
             }
             // (on the long side to within rounding: clipped onto it, d's two parts add up to its room or a last
@@ -109,7 +110,7 @@ fn past_sides_of(
             if d[0] + d[1] >= hi_u - (ON_LONG_SIDE * hi_u.abs().max(1.0)).max(slack) && gu + gv < 0.0 {
                 past.push((1, -(gu + gv)));
             }
-            if d[0] <= lo_u && gu > 0.0 {
+            if d[0] <= lo_u + near && gu > 0.0 {
                 past.push((2, gu));
             }
         }
@@ -122,11 +123,64 @@ fn dot3(a: V3, b: V3) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
+/// Gauss-Newton's step: the t for which off + t_u by_u + t_v by_v is the least. By the way the one derivative leaves
+/// the other's line, not by the determinant of their products: by an open edge's corner of one face the two are one way
+/// but for 1e-8 of them 50 halvings down, whose square a determinant has no digits for, and what it had instead ended a
+/// search 4.3 units over the surface for 0.7.
+fn both_ways(by: [V3; 2], off: V3) -> [f64; 2] {
+    let long = if dot3(by[0], by[0]) >= dot3(by[1], by[1]) { 0 } else { 1 };
+    let k = patch::in_range(dot3(by[long], by[long])).sqrt();
+    let [first, second, off] = [by[long], by[1 - long], off].map(|x| x.map(|x| k * x));
+    let along = |x: V3| dot3(first, x) / dot3(first, first);
+    let less = |x: V3, t: f64| [0, 1, 2].map(|i| x[i] - t * first[i]);
+    // (twice: what the first leaves of the one along the other is a rounding of it)
+    let once = less(second, along(second));
+    let rest = less(once, along(once));
+    let of_first = along(second) + along(once);
+    let t = -dot3(rest, off) / dot3(rest, rest);
+    let mut step = [t; 2];
+    step[long] = -along(off) - t * of_first;
+    step
+}
+
+/// By a corner of a face whose two sides there are one line, the way into the face that goes as far along the one as back
+/// along the other, a cell's steps, and where it goes from (steps from the corner): where the line is nearest the target,
+/// `off` the corner. None where they aren't one line, or go the same way. (by: the surface's derivatives at the corner)
+fn between_edges(kind: Kind, corner: (f64, f64), by: [V3; 2], off: V3) -> Option<([f64; 2], [f64; 2])> {
+    let sides = match (kind, corner) {
+        (Kind::Triangle, (1.0, 0.0)) => [[-1.0, 0.0], [-1.0, 1.0]],
+        (Kind::Triangle, (0.0, 1.0)) => [[0.0, -1.0], [1.0, -1.0]],
+        _ => [[1.0 - 2.0 * corner.0, 0.0], [0.0, 1.0 - 2.0 * corner.1]],
+    };
+    let k = patch::in_range(dot3(by[0], by[0]).max(dot3(by[1], by[1]))).sqrt();
+    let [first, second] = sides.map(|way: [f64; 2]| [0, 1, 2].map(|x| k * (way[0] * by[0][x] + way[1] * by[1][x])));
+    let (a, b, c) = (dot3(first, first), dot3(first, second), dot3(second, second));
+    if !(b < 0.0 && a * c - b * b <= LINED * a * c) {
+        return None;
+    }
+    // (steps along the second side for each along the first)
+    let share = (a / c).sqrt();
+    let along = k * dot3(first, off) / a;
+    let from = if along > 0.0 { sides[0].map(|x| x * along) } else { sides[1].map(|x| x * -along * share) };
+    let way = [0, 1].map(|x| (sides[0][x] + share * sides[1][x]) / share.max(1.0));
+    Some((way, from))
+}
+
 /// A step from offsets d (steps, on the face) that brings the surface nearer the target and doesn't leave the face:
 /// Gauss-Newton's, or where that would cross a side d is on, the best of those along the parameters and along a
 /// triangle's long side. None where there's none: d is the nearest there is about it. (by_u, by_v: the surface's
-/// derivatives at d, by a step or a stride of them, as the step told is; off: its place there from the target.)
-fn step_nearer(kind: Kind, d: [f64; 2], limits: [f64; 4], by_u: V3, by_v: V3, off: V3) -> Option<[f64; 2]> {
+/// derivatives at d, by a step or a stride of them, as the step told is; off: its place there from the target.) With
+/// `one_way`, never Gauss-Newton's: the best of those, and of the way the surface goes furthest by a step. (By an uneven
+/// corner of an open edge steps one way may be nothing beside those another, 1e-13 of them: Gauss-Newton's goes 1e13 the
+/// first way for want of a hair, and halved till it isn't too far it's nothing the second.)
+fn step_nearer(
+    kind: Kind,
+    d: [f64; 2],
+    limits: [f64; 4],
+    [by_u, by_v]: [V3; 2],
+    off: V3,
+    one_way: bool,
+) -> Option<[f64; 2]> {
     let [lo_u, hi_u, lo_v, hi_v] = limits;
     let stays = |w: [f64; 2]| {
         let low = (d[0] > lo_u || w[0] >= 0.0) && (d[1] > lo_v || w[1] >= 0.0);
@@ -143,19 +197,22 @@ fn step_nearer(kind: Kind, d: [f64; 2], limits: [f64; 4], by_u: V3, by_v: V3, of
     let (gu, gv) = (dot3(by_u, off), dot3(by_v, off));
     let least = 1e-12 * dot3(off, off);
     let k = patch::in_range(guu.max(gvv));
-    let (a, b, c, p, q) = (k * guu, k * guv, k * gvv, k * gu, k * gv);
-    let det = a * c - b * b;
-    let whole = [(b * q - c * p) / det, (b * p - a * q) / det];
-    if stays(whole) {
+    let (a, b, c) = (k * guu, k * guv, k * gvv);
+    let whole = both_ways([by_u, by_v], off);
+    if !one_way && stays(whole) {
         return (-(whole[0] * gu + whole[1] * gv) > least).then_some(whole);
     }
-    let along: &[[f64; 2]] = match kind {
-        Kind::Quad => &[[1.0, 0.0], [0.0, 1.0]],
-        Kind::Triangle => &[[1.0, 0.0], [0.0, 1.0], [1.0, -1.0]],
-    };
+    // (the metric's own way: half the angle whose tangent is 2 b / (a - c))
+    let furthest = (0.5 * (2.0 * b).atan2(a - c)).sin_cos();
+    let along = [[1.0, 0.0], [0.0, 1.0], [1.0, -1.0], [furthest.1, furthest.0]];
+    let along = along.into_iter().enumerate().filter(|(way, _)| match way {
+        2 => kind == Kind::Triangle,
+        3 => one_way,
+        _ => true,
+    });
     let mut best = None;
     let mut most = least;
-    for w in along {
+    for (_, w) in along {
         let slope = w[0] * gu + w[1] * gv;
         let t = -slope / (w[0] * w[0] * guu + 2.0 * w[0] * w[1] * guv + w[1] * w[1] * gvv);
         let w = [t * w[0], t * w[1]];
@@ -175,10 +232,11 @@ impl Expansion {
         d: [f64; 2],
         limits: [f64; 4],
         r: V3,
+        one_way: bool,
     ) -> Result<Option<[f64; 2]>, Stop> {
         let x = self.point(order, d)?;
-        let (by_u, by_v) = (self.derivative(order, d, 1, 0)?, self.derivative(order, d, 0, 1)?);
-        let step = step_nearer(kind, d, limits, by_u, by_v, [0, 1, 2].map(|k| x[k] - r[k]));
+        let by = [self.derivative(order, d, 1, 0)?, self.derivative(order, d, 0, 1)?];
+        let step = step_nearer(kind, d, limits, by, [0, 1, 2].map(|k| x[k] - r[k]), one_way);
         // (found in the patch's own strides, as the derivatives are)
         Ok(step.map(|step| step.map(|x| self.stride * x)))
     }
@@ -206,13 +264,31 @@ fn stand_in(d: [f64; 2]) -> f64 {
     0.5f64.max(BORDER_SHARE * d[0].abs().max(d[1].abs()))
 }
 
+/// Once a float walk (Smooth::nearest()) has gone on for so many rounds, half of each step and twice it are tried too
+const SLOW_ROUNDS: usize = 5;
+
+/// By a corner on a border, a search's floats look so many levels further down for each level the point is nearer the
+/// corner (Smooth::depth_by()): where cells there grow as the power p of how far the corner is, how much they bend goes
+/// as the power p - 2 of it, and what a piece k levels down is off by as 2^-2k of that: 1 - p / 2 of a level, p from
+/// 1/2
+const CORNER_SHARE: f64 = 0.75;
+
 /// How many patches' expansions a deep search's base keeps, the newest (Base::patches): a search takes some tens
 const PATCHES_KEPT: usize = 256;
 /// By a corner, a deep search's step cut under this share of itself is a poor one (Smooth::nearest())
 const SMALL_SHARE: f64 = 1.0 / 16.0;
+/// ... as is by an open edge's corner one that brings the surface no nearer the target than by this share of the way: of
+/// two ways that are one line but for a hair the leaf's own search went the wrong one, some thousand cells of 2.5e12, for
+/// 4e-11 of the way a pass, all 12 of them
+const HARDLY: f64 = 1e-6;
+/// ... and a step along a valley is brought back into it by so many at most
+const BACK_STEPS: usize = 3;
 /// A point of the surface has the target straight over it, for a search by a face's corner to end there, if the way to
 /// the target goes along the surface by less than this share of itself (its height then right to one part in 2 million)
 const STRAIGHT_OVER: f64 = 1e-3;
+/// A face's two ways at a point are one line where the square of the sine between them is no more than this (some 6
+/// degrees)
+const LINED: f64 = 1e-2;
 /// A target no further to the side of a point's normal than this share of its distance is straight over it (its
 /// distance is then the surface's to 5e-5 of itself)
 const STRAIGHT: f64 = 1e-2;
@@ -305,15 +381,15 @@ impl Smooth {
     }
 
     /// Whether, by a border and by a corner, the piece just in from each point stands in for the one it hasn't
-    /// ([`Smooth::steps_expansion`]): on a chart with borders, as every map flown has it (without vertex_fix the search
-    /// is the add-on's old one, to the letter, which had no answer there)
+    /// ([`Smooth::steps_expansion`]): on a chart with pieces no split makes regular, as every map flown has it (without
+    /// vertex_fix the search is the add-on's old one, to the letter, which had no answer there)
     fn stands_in(&self) -> bool {
-        self.border && self.vertex_fix
+        self.rough && self.vertex_fix
     }
 
-    /// How many steps the point d steps from the base (I, J) is from the nearest of its face's sides that are borders
-    /// (open, or between a quad and a triangle); infinite with none
-    fn off_border(&self, face: usize, (i, j, n): (&IBig, &IBig, &IBig), d: [f64; 2]) -> f64 {
+    /// How many steps the point d steps from the base (I, J) is from the nearest of its face's sides between a quad and a
+    /// triangle, and its open ones too if asked; infinite with none
+    fn off_border(&self, face: usize, (i, j, n): (&IBig, &IBig, &IBig), d: [f64; 2], open: bool) -> f64 {
         let kind = self.kinds[face];
         let off = match kind {
             Kind::Quad => {
@@ -323,16 +399,16 @@ impl Smooth {
                 [int_float(j) + d[1], int_float(&(n - i - j)) - d[0] - d[1], int_float(i) + d[0], f64::INFINITY]
             }
         };
-        let border = |beyond: i64| beyond < 0 || self.kinds[beyond as usize] != kind;
+        let border = |beyond: i64| if beyond < 0 { open } else { self.kinds[beyond as usize] != kind };
         let sides = self.sides.beyond[face].iter().take(kind.corners().len());
         sides.zip(off).filter(|(beyond, _)| border(**beyond)).fold(f64::INFINITY, |least, (_, off)| least.min(off))
     }
 
     /// How far in the piece is to be that stands in by a border for the point d steps from the base (I, J), if the point
-    /// is so near one that it has none of its own
+    /// is so near one that it has none of its own (by a side between a quad and a triangle)
     fn by_border(&self, face: usize, base: (&IBig, &IBig, &IBig), d: [f64; 2]) -> Option<f64> {
         let least = stand_in(d);
-        (self.stands_in() && self.off_border(face, base, d) < 0.5 * least).then_some(least)
+        (self.stands_in() && self.off_border(face, base, d, false) < 0.5 * least).then_some(least)
     }
 
     /// The point d steps from the base (I, J), moved `by` steps toward its face's middle: off whichever of the face's
@@ -411,9 +487,9 @@ impl Smooth {
     /// took 130 us, most of it the base's exact point and the same expansion again every Newton round. The lattice
     /// point is also given as whole numbers (I, J, N): U = I / N, V = J / N, h = 1 / N.
     ///
-    /// By a border no piece is ever regular (along an open edge, a side between a quad and a triangle): the piece just in
-    /// from the point stands in for it there, each point's own ([`Smooth::inward`], [`BORDER_SHARE`]): on a level of 2^32
-    /// cells and more the surface leaves its patch by less than anything drawn there.
+    /// By a side between a quad and a triangle no piece is ever regular: the piece just in from the point stands in for
+    /// it there, each point's own ([`Smooth::inward`], [`BORDER_SHARE`]): on a level of 2^32 cells and more the surface
+    /// leaves its patch by less than anything drawn there.
     /// (Till 25 December 2026 the search had no answer there, nor by a corner of such a chart whose half step in lies on
     /// a side: a dive onto one stopped the map at 32 halvings, and a flight over such a line below that.)
     #[allow(clippy::too_many_arguments)]
@@ -529,7 +605,7 @@ impl Smooth {
         // (the stand-in's Jacobian, half a step in: the cell's size, worked out for the search anyway; a base with a
         // leaf of its own isn't an extraordinary vertex)
         let e = self.steps_expansion(face, (u, v, h), (i, j, n), s0, [0.0, 0.0], known)?.e;
-        if self.off_border(face, (i, j, n), [0.0, 0.0]) > 0.0 {
+        if self.off_border(face, (i, j, n), [0.0, 0.0], false) > 0.0 {
             let (end, ..) = self.walked(face, (i, j, n), [0.0, 0.0], known)?;
             if !matches!(known.nodes[end].way, Way::End { leaf: None, .. }) {
                 return Ok(None);
@@ -559,8 +635,8 @@ impl Smooth {
         Ok(Some((halvings, away < cell)))
     }
 
-    /// The ways along the face's open sides (no face beyond) a point is on and a step from it goes out past
-    fn open_sides(&self, face: usize, (u, v): (f64, f64), (du, dv): (f64, f64)) -> Vec<(f64, f64)> {
+    /// The ways along the face's open sides (no face beyond) a point is on, those a step from it goes out past or `all`
+    fn open_sides(&self, face: usize, (u, v): (f64, f64), (du, dv): (f64, f64), all: bool) -> Vec<(f64, f64)> {
         if !self.border {
             return Vec::new();
         }
@@ -572,34 +648,41 @@ impl Smooth {
             Kind::Triangle => vec![(v, -dv, (1.0, 0.0)), (1.0 - u - v, du + dv, (-1.0, 1.0)), (u, -du, (0.0, 1.0))],
         };
         let open = self.sides.beyond[face].iter().map(|&beyond| beyond < 0);
-        let held = sides.into_iter().zip(open).filter(|&((off, out, _), open)| open && off <= 1e-15 && out > 0.0);
+        let on = |(off, out): (f64, f64)| off <= 1e-15 && (all || out > 0.0);
+        let held = sides.into_iter().zip(open).filter(|&((off, out, _), open)| open && on((off, out)));
         held.map(|((_, _, way), _)| way).collect()
     }
 
-    /// Whether a point is nearest, of its face's corners, an extraordinary one no border comes to: the pieces about it
-    /// are regular ones as they are on a chart without borders, and as deep as FLOAT_DEPTH a walk ends on one. (As deep
-    /// as by a border only, 24 splits, what stands in for the surface at a walk's end was many cells wide 25 to 32
-    /// levels down: one open edge anywhere on a map, and the point below by every such corner of it was up to 3% of the
-    /// height off the surface, and told cells away from where it is; found by crates/surface's random dives, 25
-    /// December 2026.)
-    fn by_inner_corner(&self, face: usize, u: f64, v: f64) -> bool {
-        let Some(off) = self.off_corners.as_ref().filter(|_| self.vertex_fix) else { return false };
+    /// How many levels down a search's floats look for a regular piece by a point: so many (depth) by a border, and
+    /// more where the point is nearest, of its face's corners, an extraordinary one. By one no border comes to the
+    /// pieces about it are regular ones as they are on a chart without borders, and as deep as BELOW_DEPTH a walk ends
+    /// on one. (As deep as by a border only, 24 splits, what stands in for the surface at a walk's end was many cells
+    /// wide 25 to 32 levels down: one open edge anywhere on a map, and the point below by every such corner of it was
+    /// up to 3% of the height off the surface, and told cells away from where it is; found by crates/surface's random
+    /// dives, 25 December 2026.)
+    ///
+    /// By a corner on a border a level further down for each the point is nearer it, or most of one: toward some of
+    /// them cells grow without end, and bend with them. (With quads and triangles round the corner of a house's roof
+    /// the height was 1 part in 600 out 25 levels down, a few cells from it.)
+    fn depth_by(&self, face: usize, u: f64, v: f64, depth: usize) -> usize {
+        let most = if self.rough { depth } else { FLOAT_DEPTH };
+        let Some(off) = self.off_corners.as_ref().filter(|_| self.vertex_fix) else { return most };
         let away = |c: &(f64, f64)| (u - c.0).abs() + (v - c.1).abs();
-        let corners = self.kinds[face].corners().iter().enumerate();
-        let nearest = corners.min_by(|a, b| away(a.1).total_cmp(&away(b.1)));
-        nearest.is_some_and(|(c, _)| off.shrink[face][c] > 0.0)
+        let corners = self.kinds[face].corners().iter().map(away).enumerate();
+        let Some((c, away)) = corners.min_by(|a, b| a.1.total_cmp(&b.1)) else { return most };
+        if off.shrink[face][c] > 0.0 {
+            BELOW_DEPTH
+        } else if self.rough {
+            BELOW_DEPTH.min(depth + (CORNER_SHARE * -away.max(1e-300).log2()).max(0.0) as usize)
+        } else {
+            most
+        }
     }
 
     /// A point's place and Jacobian in its face (not past its sides), as a walk's Newton steps want them.
     fn point_frame(&self, face: usize, u: f64, v: f64, depth: usize) -> Result<(V3, V3, V3), Stop> {
         let mut found = [[0.0; 3]; 3];
-        let depth = if self.by_inner_corner(face, u, v) {
-            BELOW_DEPTH
-        } else if self.border {
-            depth
-        } else {
-            FLOAT_DEPTH
-        };
+        let depth = self.depth_by(face, u, v, depth);
         self.at(face, u, v, &[(0, 0), (1, 0), (0, 1)], depth, &mut found)?;
         Ok((found[0], found[1], found[2]))
     }
@@ -635,7 +718,7 @@ impl Smooth {
             let mut d = free;
             let length = |x: V3| dot3(x, x).sqrt();
             let units = [length([e[order * 3], e[order * 3 + 1], e[order * 3 + 2]]), length([e[3], e[4], e[5]])];
-            let past = past_sides_of(kind, d, limits, None, units, 0.0);
+            let past = past_sides_of(kind, d, limits, None, units, [0.0; 2]);
             if !past.is_empty() {
                 let mut best: Option<([f64; 2], f64)> = None;
                 for (origin, direction, low, high) in &sides {
@@ -716,16 +799,18 @@ impl Smooth {
             let mut starts = VecDeque::from([(true, (uf, vf)), (false, kind.middle())]);
             while let Some((first, start)) = starts.pop_front() {
                 let (mut s, mut t) = kind.clamp(start.0, start.1);
-                for _ in 0..24 {
+                for round in 0..24 {
                     let (x, ju, jv) = self.point_frame(face, s, t, depth)?;
                     let e = [x[0] - target[0], x[1] - target[1], x[2] - target[2]];
                     let (g11, g12, g22) = (dot3(ju, ju), dot3(ju, jv), dot3(jv, jv));
                     let (c1, c2) = (dot3(ju, e), dot3(jv, e));
                     let det = g11 * g22 - g12 * g12;
-                    if !(det > 1e-300) {
+                    let none = !(det > 1e-300);
+                    if none && !(self.vertex_fix && self.border) {
                         break;
                     }
-                    let (du, dv) = (-(g22 * c1 - g12 * c2) / det, -(g11 * c2 - g12 * c1) / det);
+                    let newton = (-(g22 * c1 - g12 * c2) / det, -(g11 * c2 - g12 * c1) / det);
+                    let (du, dv) = if none { (0.0, 0.0) } else { newton };
                     // A step is taken only if it brings the surface no further from the target, halved till it does (where
                     // the derivatives are a stand-in, by an extraordinary vertex, a whole step went far off the surface and
                     // was kept: the smooth Darb torus's point below 5e5 units for 3, 9 December 2026; checked only from the
@@ -737,9 +822,12 @@ impl Smooth {
                         // (held at an open edge the step goes out past, it goes along the edge: brought back to the
                         // nearest parameters on it, as below, it ended far short of the nearest point there, where the
                         // face's two ways aren't square to each other: heights up to 4 times too much off the rim of an
-                        // open mesh, 25 December 2026)
+                        // open mesh, 25 December 2026. Where its two ways are one line, by a corner the open edge runs
+                        // straight on through, no step tells which way along it to go: both are tried, and taken if
+                        // that brings it nearer. It ended on the corner, up to a tenth too far, 26 December 2026)
+                        let lined = none || det <= LINED * g11 * g22;
                         let mut least = here * (1.0 + 1e-12);
-                        for way in self.open_sides(face, (s, t), (du, dv)) {
+                        for way in self.open_sides(face, (s, t), (du, dv), lined) {
                             let along = [0, 1, 2].map(|k| way.0 * ju[k] + way.1 * jv[k]);
                             let mut by = -dot3(along, e) / dot3(along, along);
                             while (by * way.0).abs().max((by * way.1).abs()) > 1e-15 {
@@ -753,6 +841,9 @@ impl Smooth {
                                 by *= 0.5;
                             }
                         }
+                        if lined && least > here * (1.0 - 1e-6) {
+                            moved = None;
+                        }
                         let mut share = if moved.is_some() { 0.0 } else { 1.0 };
                         while (share * du).abs().max((share * dv).abs()) > 1e-15 {
                             let (cs, ct) = kind.clamp(s + share * du, t + share * dv);
@@ -760,10 +851,32 @@ impl Smooth {
                             let there =
                                 (y[0] - target[0]).powi(2) + (y[1] - target[1]).powi(2) + (y[2] - target[2]).powi(2);
                             if there <= here * (1.0 + 1e-12) {
-                                moved = Some((cs, ct));
+                                (least, moved) = (there, Some((cs, ct)));
                                 break;
                             }
                             share *= 0.5;
+                        }
+                        // (Where the target is about as high over the surface as that curves, a step is up to twice as long
+                        // as the way there, or ever shorter than it: the walk went back and forth over the nearest point
+                        // and ended up to 0.35% too far, 26 December 2026. Not where the two ways are as good as one,
+                        // and not out to a side: from either the walk may find no way on)
+                        let turns: &[f64] = if round < SLOW_ROUNDS || lined { &[] } else { &[0.5, 2.0] };
+                        for turn in turns {
+                            let mut by = share * turn;
+                            while (by * du).abs().max((by * dv).abs()) > 1e-15 {
+                                let to = (s + by * du, t + by * dv);
+                                if kind.clamp(to.0, to.1) != to {
+                                    break;
+                                }
+                                let y = self.point_frame(face, to.0, to.1, depth)?.0;
+                                let off = [y[0] - target[0], y[1] - target[1], y[2] - target[2]];
+                                if dot3(off, off) < least {
+                                    (least, moved) = (dot3(off, off), Some(to));
+                                    by *= turn;
+                                } else {
+                                    break;
+                                }
+                            }
                         }
                     } else {
                         moved = Some(kind.clamp(s + du, t + dv));
@@ -878,6 +991,8 @@ impl Smooth {
                     Ok((x[0] - r[0]).powi(2) + (x[1] - r[1]).powi(2) + (x[2] - r[2]).powi(2))
                 };
                 let mut passes = 3;
+                // (where the passes go on from: by a border's corner from two, each to its end)
+                let mut starts = vec![d];
                 // By a corner (vertex_fix), as on the shallow side: a start from the points 3^k cells off it into
                 // the face (along its diagonal and its two sides), each on its own leaf (the corner's own expansion
                 // is a stand-in where an extraordinary vertex is: Newton from it went millions of units off, the
@@ -924,16 +1039,36 @@ impl Smooth {
                         // open edge steps are as long by the corner as elsewhere, into the face by one of many faces
                         // they grow without end toward it, so the foot along the edge was past a second valley: 4.7
                         // for 3 by a corner of five on the triangle monkey's, 25 December 2026)
-                        let mut ways = [(1.0, 1.0), (1.0, 0.0), (0.0, 1.0)];
-                        if self.stands_in() {
+                        // (each way a cell's steps, and from where: the corner's own steps and so many)
+                        let mut ways = vec![([du, dv], [0.0; 2]), ([du, 0.0], [0.0; 2]), ([0.0, dv], [0.0; 2])];
+                        // (how many of the ways, the first, go into the face, by a border; and whether the very first
+                        // is the one between two edges that are one line)
+                        let (mut inner, mut between) = (0, false);
+                        if self.border {
                             // (from a triangle's corner at u = 1 or v = 1, (1, 1) is along its long side)
                             let (mu, mv) = kind.middle();
                             let (a, b) = ((mu - corner.0).abs(), (mv - corner.1).abs());
-                            ways[0] = (a / a.max(b), b / a.max(b));
+                            ways[0].0 = [du * a / a.max(b), dv * b / a.max(b)];
+                            // (By a corner of one face, whose edges are one line, the points about as near the target
+                            // are one line into the face, 1e10 cells long and hardly one wide 67 halvings down: between
+                            // the edges as they're long, and from over the target. With the face's own middle alone,
+                            // which it is by a corner as long one way as the other, nearly every fourth search from 67
+                            // halvings on ended short, up to a thousand times too far, till 26 December 2026)
+                            let here =
+                                self.steps_expansion(face, (&u, &v, &h), (i, j, n), s0, at_corner, &mut known)?;
+                            let by = [(1, 0), (0, 1)].map(|(a, b)| here.derivative(order, at_corner, a, b));
+                            let [by_u, by_v] = by;
+                            let x = here.point(order, at_corner)?;
+                            let off = [0, 1, 2].map(|k| (r[k] - x[k]) * here.stride);
+                            let way = between_edges(kind, corner, [by_u?, by_v?], off);
+                            between = way.is_some();
+                            ways.splice(0..0, way);
+                            inner = ways.len() - 2;
                         }
                         // The nearest point of all tried, the base's own first
                         let mut best = (far(d, &mut known)?, d);
-                        for ways in ways.chunks(if self.stands_in() { 1 } else { ways.len() }) {
+                        let (mut into, mut along) = (Vec::new(), None);
+                        for (which, ways) in ways.chunks(if self.border { 1 } else { ways.len() }).enumerate() {
                             let mut rungs: Vec<Option<(f64, [f64; 2])>> = vec![None; top + 1];
                             let mut rung = |k: usize, known: &mut Expansions| -> Result<f64, Stop> {
                                 if let Some((square, _)) = rungs[k] {
@@ -941,13 +1076,18 @@ impl Smooth {
                                 }
                                 let cells = 3f64.powi(k as i32);
                                 let mut nearest = (f64::INFINITY, at_corner);
-                                for (a, b) in ways {
-                                    let start = clip_steps(
-                                        kind,
-                                        [at_corner[0] + du * a * cells, at_corner[1] + dv * b * cells],
-                                        limits,
-                                        self.vertex_fix,
-                                    );
+                                for (way, from) in ways {
+                                    let at = [0, 1].map(|k| at_corner[k] + from[k] + way[k] * cells);
+                                    let mut start = clip_steps(kind, at, limits, self.vertex_fix);
+                                    if between && which == 0 {
+                                        // (back over the line the edges bend away from by there)
+                                        let here =
+                                            self.steps_expansion(face, (&u, &v, &h), (i, j, n), s0, start, known)?;
+                                        if let Some(step) = here.step_nearer(kind, order, start, limits, r, true)? {
+                                            let to = [start[0] + step[0], start[1] + step[1]];
+                                            start = clip_steps(kind, to, limits, true);
+                                        }
+                                    }
                                     let square = far(start, known)?;
                                     if square.is_finite() && square < nearest.0 {
                                         nearest = (square, start);
@@ -973,86 +1113,163 @@ impl Smooth {
                             for k in (low.floor() as usize)..=(high.ceil() as usize).min(top) {
                                 rung(k, &mut known)?;
                             }
-                            for (square, start) in rungs.iter().flatten() {
-                                if *square < best.0 {
-                                    best = (*square, *start);
+                            let nearest = rungs.iter().flatten().min_by(|a, b| a.0.total_cmp(&b.0));
+                            if let Some(&(square, start)) = nearest {
+                                if square < best.0 {
+                                    best = (square, start);
+                                }
+                                if which < inner {
+                                    into.push(start);
+                                }
+                                let off = |open: bool| self.off_border(face, (i, j, n), start, open);
+                                if self.border && off(true) < 0.5 && off(false) >= 0.5 {
+                                    along = Some(start);
                                 }
                             }
                         }
-                        d = best.1;
+                        // (By a border from the way into the face too, though a point of an edge is nearer: into it by
+                        // a corner of one face, whose edges are one line, steps shrink as the way to it does, to 1e-17
+                        // of those along the edges by it 61 halvings down, and from there a search finds no way in: it
+                        // ended at the corner, 0.55 over the surface for 0.11)
+                        starts = vec![best.1];
+                        // (And from the way along an open edge, though a point into the face is nearer: right by a
+                        // corner of many faces the surface bends as it does further off, and may have two dips there,
+                        // one by the edge and one into the face)
+                        for start in into.into_iter().chain(along) {
+                            if !starts.contains(&start) {
+                                starts.push(start);
+                            }
+                        }
                         passes = 12;
                     }
                 }
-                // (with vertex_fix, the distance at d: the last step's, once one's taken)
-                let mut here: Option<f64> = None;
-                for _ in 0..passes {
-                    let patch_here = self.steps_expansion(face, (&u, &v, &h), (i, j, n), s0, d, &mut known)?;
-                    free = patch_here.nearest(order, r, d)?;
-                    let mut aim = free;
-                    let mut moved = clip_steps(kind, aim, limits, self.vertex_fix);
-                    // (Along a border the foot nearest the target isn't the free one pushed back onto the side, where
-                    // the face's parameters aren't square to each other: with that alone each pass's step was halved
-                    // again and again, and all of them left it 1 part in 500 too far. There's no face beyond to go on in)
-                    if moved != free && self.by_border(face, (i, j, n), moved).is_some() {
-                        let along = patch_here.step_nearer(kind, order, d, limits, r)?;
-                        if let Some(step) = along {
-                            aim = [d[0] + step[0], d[1] + step[1]];
-                            moved = clip_steps(kind, aim, limits, true);
-                        }
-                    }
-                    if self.vertex_fix {
-                        let now = match here {
-                            Some(square) => square,
-                            None => far(d, &mut known)?,
-                        };
-                        let mut share = 1.0;
-                        let mut there = far(moved, &mut known)?;
-                        while !(there <= now * (1.0 + 1e-12)) {
-                            share *= 0.5;
-                            if share < 1e-9 {
-                                (moved, there) = (d, now);
-                                break;
-                            }
-                            moved = clip_steps(
-                                kind,
-                                [d[0] + share * (aim[0] - d[0]), d[1] + share * (aim[1] - d[1])],
-                                limits,
-                                self.vertex_fix,
-                            );
-                            there = far(moved, &mut known)?;
-                        }
-                        // (No step toward the leaf's own nearest point, or hardly one: it may lie leaves away, where
-                        // the leaf isn't the surface. A step nearer where d is, if there is any)
-                        if passes > 3 && share < SMALL_SHARE {
-                            if let Some(step) = patch_here.step_nearer(kind, order, d, limits, r)? {
-                                let mut share = 1.0;
-                                while share > SMALL_SHARE * SMALL_SHARE {
-                                    let to = [d[0] + share * step[0], d[1] + share * step[1]];
-                                    let to = clip_steps(kind, to, limits, true);
-                                    let square = far(to, &mut known)?;
-                                    if square < there {
-                                        (moved, there) = (to, square);
-                                        break;
+                let mut ends: Option<(f64, [f64; 2], [f64; 2])> = None;
+                for start in starts {
+                    d = start;
+                    // (with vertex_fix, the distance at d: the last step's, once one's taken)
+                    let mut here: Option<f64> = None;
+                    for _ in 0..passes {
+                        let patch_here = self.steps_expansion(face, (&u, &v, &h), (i, j, n), s0, d, &mut known)?;
+                        free = patch_here.nearest(order, r, d)?;
+                        let mut aim = free;
+                        let mut moved = clip_steps(kind, aim, limits, self.vertex_fix);
+                        // (Along a border the foot nearest the target isn't the free one pushed back onto the side, where
+                        // the face's parameters aren't square to each other: with that alone each pass's step was halved
+                        // again and again, and all of them left it 1 part in 500 too far. There's no face beyond to go on in)
+                        let on_border = |d| self.off_border(face, (i, j, n), d, true) < 0.5 * stand_in(d);
+                        if moved != free && self.border && self.vertex_fix && on_border(moved) {
+                            // (And where the step from d leaves the face, on from the side where it's brought back to:
+                            // that may be further off than d is, where the face's two ways are nearly one, and with three
+                            // passes, each half of the way there, the search ended up to 6 times too far by the open
+                            // edges of long thin faces, till 26 December 2026)
+                            let mut from = d;
+                            for _ in 0..2 {
+                                let patch =
+                                    self.steps_expansion(face, (&u, &v, &h), (i, j, n), s0, from, &mut known)?;
+                                let Some(step) = patch.step_nearer(kind, order, from, limits, r, false)? else {
+                                    if from == moved {
+                                        aim = moved;
                                     }
-                                    share *= 0.5;
+                                    break;
+                                };
+                                aim = [from[0] + step[0], from[1] + step[1]];
+                                moved = clip_steps(kind, aim, limits, true);
+                                if moved == aim {
+                                    break;
+                                }
+                                from = moved;
+                            }
+                        }
+                        if self.vertex_fix {
+                            let now = match here {
+                                Some(square) => square,
+                                None => far(d, &mut known)?,
+                            };
+                            let mut share = 1.0;
+                            let mut there = far(moved, &mut known)?;
+                            while !(there <= now * (1.0 + 1e-12)) {
+                                share *= 0.5;
+                                if share < 1e-9 {
+                                    (moved, there) = (d, now);
+                                    break;
+                                }
+                                moved = clip_steps(
+                                    kind,
+                                    [d[0] + share * (aim[0] - d[0]), d[1] + share * (aim[1] - d[1])],
+                                    limits,
+                                    self.vertex_fix,
+                                );
+                                there = far(moved, &mut known)?;
+                            }
+                            // (No step toward the leaf's own nearest point, or hardly one: it may lie leaves away, where
+                            // the leaf isn't the surface. A step nearer where d is, if there is any. By an uneven corner of
+                            // an open edge steps one way may be hundreds of times those another, and the points as near the
+                            // target one bent valley: each step along it is brought back into it before it's told; or the
+                            // derivatives are one way to the last digit, and tell nothing of the other)
+                            let ended = |there: f64| !(now - there > 1e-12 * now);
+                            if passes > 3 && (share < SMALL_SHARE || self.border && !(now - there > HARDLY * now)) {
+                                for one_way in [false, true] {
+                                    let step = patch_here.step_nearer(kind, order, d, limits, r, one_way)?;
+                                    let Some(step) = step.filter(|_| !one_way || self.border) else { continue };
+                                    let mut share = 1.0;
+                                    while share
+                                        > if one_way || !self.border { SMALL_SHARE * SMALL_SHARE } else { 1e-12 }
+                                    {
+                                        let to = [d[0] + share * step[0], d[1] + share * step[1]];
+                                        let mut to = clip_steps(kind, to, limits, true);
+                                        let mut square = far(to, &mut known)?;
+                                        for _ in 0..if self.border { BACK_STEPS } else { 0 } {
+                                            if square < there {
+                                                break;
+                                            }
+                                            let patch = self.steps_expansion(
+                                                face,
+                                                (&u, &v, &h),
+                                                (i, j, n),
+                                                s0,
+                                                to,
+                                                &mut known,
+                                            )?;
+                                            let Some(back) = patch.step_nearer(kind, order, to, limits, r, true)?
+                                            else {
+                                                break;
+                                            };
+                                            to = clip_steps(kind, [to[0] + back[0], to[1] + back[1]], limits, true);
+                                            square = far(to, &mut known)?;
+                                        }
+                                        if square < there {
+                                            (moved, there) = (to, square);
+                                            break;
+                                        }
+                                        share *= if one_way || !self.border { 0.5 } else { 0.25 };
+                                    }
                                 }
                             }
+                            here = Some(there);
+                            // (By a corner, the passes end where a step no longer brings the surface nearer the target
+                            // by more than a rounding: one held at a face's side crept along it by halved steps, all 12
+                            // passes of some 15 points each, each point a leaf of its own)
+                            if passes > 3 && ended(there) {
+                                d = moved;
+                                break;
+                            }
                         }
-                        here = Some(there);
-                        // (By a corner, the passes end where a step no longer brings the surface nearer the target
-                        // by more than a rounding: one held at a face's side crept along it by halved steps, all 12
-                        // passes of some 15 points each, each point a leaf of its own)
-                        if passes > 3 && !(now - there > 1e-12 * now) {
-                            d = moved;
+                        let room = 1e-12 * (1.0 + d[0].abs().max(d[1].abs()));
+                        let same = (moved[0] - d[0]).abs() <= room && (moved[1] - d[1]).abs() <= room;
+                        d = moved;
+                        // (not by a border's corner: a hair of the way into the face can be some cells, each a unit
+                        // along the edge)
+                        if same && !(passes > 3 && self.border) {
                             break;
                         }
                     }
-                    let room = 1e-12 * (1.0 + d[0].abs().max(d[1].abs()));
-                    let same = (moved[0] - d[0]).abs() <= room && (moved[1] - d[1]).abs() <= room;
-                    d = moved;
-                    if same {
-                        break;
+                    let square = here.unwrap_or(0.0);
+                    if ends.is_none_or(|(least, ..)| square < least) {
+                        ends = Some((square, d, free));
                     }
+                }
+                if let Some((_, at, from)) = ends {
+                    (d, free) = (at, from);
                 }
                 // (a target further off than a cell, its foot within the first one all the same: right over the vertex)
                 Ok(finer.filter(|_| d[0].abs().max(d[1].abs()) <= 1.0).map(|(halvings, _)| halvings))
@@ -1103,7 +1320,8 @@ impl Smooth {
         let unit = |x: V3| x.map(|c| c / length(x));
         let normal = cross(unit(by_u), unit(by_v));
         let straight = dot3(normal, off).abs() >= (1.0 - STRAIGHT * STRAIGHT).sqrt() * length(normal) * length(off);
-        // (Shallow, d is the float parameters' difference in steps: good to the face's 2^-53, a few of them)
+        // (Shallow, d is the float parameters' difference in steps: good to the face's 2^-53, a few of them. A search
+        // held at a side comes to it by halved steps, and may end that near it, not on it)
         let past = past_sides_of(
             kind,
             d,
@@ -1111,12 +1329,13 @@ impl Smooth {
             Some(gradient),
             [0.0, 0.0],
             if shallow {
-                count * (0.5f64).powi(50)
+                let rounding = count * (0.5f64).powi(50);
+                [if self.vertex_fix { rounding } else { 0.0 }, rounding]
             } else if self.vertex_fix {
                 // (deep, d's two parts can be 1e20 steps and more along a long side from a base on it)
-                ON_LONG_SIDE * d[0].abs().max(d[1].abs())
+                [0.0, ON_LONG_SIDE * d[0].abs().max(d[1].abs())]
             } else {
-                0.0
+                [0.0; 2]
             },
         );
         let found = Nearest { d, free, past, place, straight };

@@ -34,6 +34,7 @@
 //! Fractals VI: The Mandelbox" (2011); following one exact orbit by its neighbors' offsets is K. I. Martin's perturbation of the
 //! Mandelbrot set (2013), taken here to three dimensions.
 
+pub mod arcs;
 pub mod bulb;
 pub mod curve;
 pub mod folds;
@@ -42,7 +43,7 @@ pub mod steps;
 
 use crate::chart::V3;
 pub use crate::place::{Place, Wide};
-use crate::surface::{RELAX, Surface};
+use crate::surface::{self, RELAX, Surface};
 use std::ops::{Add, Mul, Neg, Sub};
 use std::sync::Arc;
 
@@ -228,6 +229,13 @@ impl Surface for View {
             View::Steps(view) => view.formula.nearer(),
         }
     }
+
+    fn meets(&self, from: V3, way: V3, pixel: f64, far: f64) -> Option<f64> {
+        match self {
+            View::Steps(view) if let Some(cube) = &view.formula.cube => view.met_by(cube, from, way, pixel, far),
+            _ => surface::met(self, from, way, pixel, far),
+        }
+    }
 }
 
 /// A fractal as last worked out, for a flight about it in map units: its view about the map point eye, a view unit size map
@@ -276,6 +284,10 @@ impl Surface for Seen {
 
     fn nearer(&self) -> f64 {
         self.view.nearer()
+    }
+
+    fn meets(&self, from: V3, way: V3, pixel: f64, far: f64) -> Option<f64> {
+        Some(self.size * self.view.meets(self.in_view(from), way, pixel, far / self.size)?)
     }
 }
 

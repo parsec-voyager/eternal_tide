@@ -5,7 +5,8 @@ mod common;
 use common::{Mesh, cells, cube, fan, made, prism, regular, sheet};
 use eternal_return_surface::floor::Look;
 use eternal_return_surface::flown::{Ask, Flown, Tick};
-use std::collections::BTreeSet;
+use eternal_return_surface::laid::Laid;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -80,6 +81,33 @@ fn corners(tick: &Tick) -> usize {
     written.iter().filter_map(|(_, _, laid)| laid.as_ref()).map(|laid| laid.vertices.len() / 3).sum()
 }
 
+/// Lens clip pushed out so many times the drone's height, a start has none of the levels whose bars are too thin to show
+/// from there on: its finest is the one a drone so far up has, or the next, and the others are as they were. (Blender's
+/// floor went on down to the drone's height, or to a tenth of the clip start: a tenth to a sixth of its polygons were
+/// cut away unseen.)
+#[test]
+fn no_level_is_built_that_the_clip_start_hides() {
+    let low = 0.4 * 2f64.powi(-12);
+    // (the clip end is a hundred thousand times its start: how many levels are over the drone goes by that)
+    let start = |height: f64, clip: f64, near: f64| {
+        let mut map = Flown::new(Arc::new(made(cells(&cube(), "bilinear", TOP, 2))));
+        map.near = near;
+        let levels = tick_at(&mut map, [1.0, 1.0, height], 1e5 * clip, true, 60.0).levels.unwrap();
+        let corners = |laid: &Option<Laid>| laid.as_ref().unwrap().vertices.len() / 3;
+        levels.written.iter().map(|(d, _, laid)| (*d, corners(laid))).collect::<BTreeMap<_, _>>()
+    };
+    for times in [1.0, 16.0, 64.0, 512.0] {
+        let clip = times * low;
+        let (all, drawn, up) = (start(low, clip, 0.0), start(low, clip, clip), start(clip, clip, 0.0));
+        let [finest, up] = [&drawn, &up].map(|levels| *levels.keys().last().unwrap());
+        assert!((up..=up + 1).contains(&finest), "{times} heights off: down to level {finest}, a drone there {up}");
+        assert_eq!(drawn, all.range(..=finest).map(|(d, corners)| (*d, *corners)).collect(), "{times} heights off");
+        let [all, drawn] = [all, drawn].map(|levels| levels.values().sum::<usize>());
+        println!("the clip start {times} heights off: {drawn} corners of {all}");
+        assert!(times == 1.0 || drawn * 20 < all * 19, "{times} heights off: {drawn} corners of {all}");
+    }
+}
+
 /// A drone on the surface, or a hair over or under it, wants the levels one a millionth of its sight up does, a tenth of
 /// the add-on's clip start: nothing that near is drawn. At height 0 they were a thousand, the bars round the camera cut
 /// down to nothing, and the start took all the memory there was. (The nearly 0 first: there it only wanted too many,
@@ -110,9 +138,10 @@ fn a_drone_on_the_surface_builds_no_more_than_one_a_hair_over_it() {
 /// each time its trees lacked something, and a shape by a corner of n faces had 36 n^2 weights, nearly all of them 0.)
 #[test]
 fn round_and_dense_smooth_maps_take_seconds() {
-    let maps: [(&str, Mesh, &str); 3] = [
+    let maps: [(&str, Mesh, &str); 4] = [
         ("22,500 quads", sheet(150), "catmull_clark"),
         ("a cylinder of 128 sides", prism(&regular(128), false), "catmull_clark"),
+        ("a cylinder of 256 sides", prism(&regular(256), false), "catmull_clark"),
         ("a corner of 128 triangles", fan(128, false), "loop"),
     ];
     for (name, mesh, chart) in maps {

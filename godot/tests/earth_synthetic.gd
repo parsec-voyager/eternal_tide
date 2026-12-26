@@ -3,10 +3,12 @@ extends Node
 ## --test=res://tests/earth_synthetic.gd --profile=<a test's own>; no network, no Google): a mountain where the map
 ## starts, a plain around it (eternal_return_earth::synthetic). The drone put 2 km over the plain: the view settles,
 ## the ground is 2 km away; a coarser Tile Error set in the panel shows fewer tiles, and the finer one more
-## again; then a dive at full throttle into the ground: the floor holds the drone off it (never under, never nearer
-## than most of the floor); then the next map flown and the Earth again: a new node, its tiles streamed again (over
-## the web they'd be in the run's first session: the earth crate's tests/stream.rs a_session_a_run). Prints each step
-## and EARTH PASS or FAIL, then quits. Windowed (a headless run draws no view to select tiles for).
+## again; then a dive at full throttle into the ground: the drone shrinks in step with its distance all the way down, till
+## the floor holds it 1 m off (never under, never nearer), grown twenty times as big there too; and from a meter over
+## the plain the mountain 50 km away still shows, far past the drone's clip end; then the next map flown and the Earth
+## again: a new node, its tiles streamed again (over the web they'd be in the run's first session: the earth crate's
+## tests/stream.rs a_session_a_run). Prints each step and EARTH PASS or FAIL, then quits. Windowed (a headless run
+## draws no view to select tiles for).
 
 var main
 var failures := 0
@@ -78,18 +80,52 @@ func run() -> void:
 	main.camera.sticks = [1.0, 0.0, 0.0, 0.0]
 	main.camera.drone = true
 	var least := INF
+	# The drone's distance over its size, the last 100 m down
+	var step := [INF, 0.0]
 	var until := Time.get_ticks_msec() + 12000.0
 	while Time.get_ticks_msec() < until:
 		await get_tree().process_frame
 		var d: float = map.ground_distance()
 		if not is_nan(d):
 			least = minf(least, d)
+			if d < 100.0:
+				step = [minf(step[0], d / map.drone_scale()), maxf(step[1], d / map.drone_scale())]
 	var final_distance: float = map.ground_distance()
-	var clip: float = map.clip_start()
 	print("EARTH after the dive: %s" % map.stats())
 	check("the drone never went under the ground", least > 0.0, "nearest %.3f m" % least)
-	check("it came down to the floor", final_distance < 30.0 * clip, "%.3f m from the ground, clip start %.3f" % [final_distance, clip])
-	check("and no nearer than the clip start", least > clip, "nearest %.3f m, clip start %.3f" % [least, clip])
+	check("it came down to 1 m", absf(final_distance - 1.0) < 0.03, "%.3f m from the ground" % final_distance)
+	check("and no nearer", least > 0.97, "nearest %.3f m" % least)
+	# (it stopped shrinking 10 m up and flew the rest at one size: the user, 25 December 2026)
+	check("in step with its distance all the way", step[1] < 1.1 * step[0], "%.2f to %.2f times its size away" % step)
+	# As close whatever its size: zoomed until it's twenty times as big for its distance
+	main.camera.sticks = []
+	var size: float = map.drone_scale()
+	for k in 2000:
+		if map.drone_scale() > 20.0 * size:
+			break
+		map.fly_controls(PackedFloat64Array(), {"scale": 1.0}, 1.0 / 60.0)
+	await wait(0.5)
+	check("a big drone stays as near", map.drone_scale() > 15.0 * size and absf(map.ground_distance() - 1.0) < 0.03,
+		"%.3f m from the ground, %.1f times as big" % [map.ground_distance(), map.drone_scale() / size])
+	# The view reaches as far as the ground shows, not as far as the drone's clip end, which cut it off sharp: the
+	# mountain 50 km south stands out from the sky over it (the air's color, all of one)
+	map.look_from(latitude + 0.45, longitude, 501.5, 180.0, -20.0)
+	for k in 6000:
+		if map.drone_scale() < map.ground_distance() / 14.0:
+			break
+		map.fly_controls(PackedFloat64Array(), {"scale": -1.0}, 1.0 / 60.0)
+	await settle(10.0)
+	await RenderingServer.frame_post_draw
+	var picture := get_viewport().get_texture().get_image()
+	var focal: float = 0.5 * picture.get_width() / tan(deg_to_rad(0.5 * map.fov()))
+	var at_height := func(degrees: float) -> Color:
+		var up := focal * tan(deg_to_rad(20.0 + degrees))
+		return picture.get_pixel(picture.get_width() / 2, int(0.5 * picture.get_height() - up))
+	var mountain: Color = at_height.call(1.0)
+	var sky: Color = at_height.call(6.0)
+	var apart := absf(mountain.r - sky.r) + absf(mountain.g - sky.g) + absf(mountain.b - sky.b)
+	check("the mountain past the clip end shows", map.clip_end() < 4.0e4 and apart > 0.02,
+		"%.3f from the sky's color, clip end %.1f km" % [apart, map.clip_end() / 1000.0])
 	# Maps cycled on (N) and back onto the Earth (its card in the Maps tab): a new node, which takes the run's
 	# --tiles= as the first did (args.gd's, as the headset's file gives them) and streams its tiles again
 	main.camera.sticks = []

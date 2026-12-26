@@ -377,6 +377,10 @@ fn plans_and_buffers() {
                 continue;
             }
             let got = got.unwrap_or_else(|| panic!("{at}: no plan"));
+            // (from inside the sphere the add-on saw no floor: sphere_sierpinski_plan.rs's plans_from_inside() has those)
+            if float(&want["height"]) < 0.0 {
+                continue;
+            }
             plans += 1;
             // Whole numbers, flags and the levels drawn: exactly
             assert_eq!(got.finest, want["finest"].as_i64().unwrap(), "{at}: the finest level");

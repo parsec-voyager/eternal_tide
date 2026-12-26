@@ -50,9 +50,8 @@ For the headset, see [docs/quest.md](docs/quest.md).
 
 ## Make a map and fly it
 
-Maps are made in Blender with the [Eternal Tide add-on](blender/). You
-need Blender 5.2, Python 3.11 or later, and zsh (a Mac has it). Install the add-on from its source: the 0.1.0 download
-is older than the button used here. From inside `eternal_tide`:
+Maps are made in Blender with the [Eternal Tide add-on](blender/). You need Blender 5.2, Python 3.11 or later, and zsh
+(a Mac has it). Install the add-on from its source: there's no download of it at the moment. From inside `eternal_tide`:
 
 ```
 cd blender
@@ -113,8 +112,9 @@ flies, [suggest it first](https://github.com/parsec-voyager/eternal_tide/issues/
 something that won't fit. What's already decided about the look is in [docs/design.md](docs/design.md), and what's left
 to do is in [TODO.md](TODO.md).
 
-**Finding your way:** [docs/modules.md](docs/modules.md) has a line on every source file, `spec/` has the math, and
-[docs/pitfalls.md](docs/pitfalls.md) has the traps others fell into.
+**Finding your way:** [docs/modules.md](docs/modules.md) has a line on every source file of the engine and the game (the
+add-on's say in their own opening comments what they do), `spec/` has the math, and [docs/pitfalls.md](docs/pitfalls.md)
+has the traps others fell into.
 
 **Before you send it:**
 1. Run `cargo fmt --all`, and the tests near your change, such as

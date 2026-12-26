@@ -25,11 +25,11 @@ only where no tile is yet, behind everything). Auto scale measures the drone's h
 ground: its height over the valley it's in, the lowest ground around it (follow_base()), so it skims mountain tops at the
 pace of their height over the valley, slows down into the valley, and can use the slopes as ramps. The map's origin is
 lifted to the ground's height under the drone (the lift), so the drone stays near it, in float32, flying low over
-mountains as anywhere. A floor just beyond the drone camera's lens clip over their ground (the "tiles_floor" setting)
-holds the drone off it: flown into it, it glides along it. Dives stop where tiles have no more detail in any case
-(tiles3d.DEEPEST_UNIT).
+mountains as anywhere. A floor over their ground, just beyond the drone camera's lens clip (the "tiles_floor" setting) and
+a meter up at the least ("tiles_least"), holds the drone off it: flown into it, it glides along it. Dives stop where
+tiles have no more detail in any case (tiles3d.DEEPEST_UNIT).
 
-The world is kept in two parts, like an endless map's (endless.py): N = 2^n units from the cube's center to a face, and
+The world is kept in two parts: N = 2^n units from the cube's center to a face, and
 the anchor A, a whole point of the cube's surface, both exact whole numbers that grow without limit; and everything
 else in map units around A's point on the sphere, the map's origin, in floats that stay within the view. The sphere's
 radius is R = rho N (rho, map units per unit, a setting), its center at -R n(A) in map coordinates, which are the
@@ -53,7 +53,6 @@ level in between per pixel. Then a little sunlight, so the globe reads as round,
 The map's object (an empty, at the map's origin) holds:
 - "sphere": its settings (see DEFAULTS), written by the map's build script
 - "sphere_state": "n a0 a1 a2", n and the anchor's coordinates in hex (they can be any size)
-- "sphere_version": counts the state's writes, so an undo, which puts an older one back, is noticed
 - "sphere_lift": the map's origin's height over the sphere, a share of its radius R (0 without tiles): the origin is the
   anchor's point lifted R lift along its normal, so the sphere's center is at -R (1 + lift) n(A)
 """
@@ -84,7 +83,6 @@ except ImportError:          # tests import it by itself
 
 PROPERTY = "sphere"
 STATE = "sphere_state"
-VERSION = "sphere_version"
 LIFT = "sphere_lift"
 
 # The "sphere" property's keys:
@@ -106,6 +104,8 @@ LIFT = "sphere_lift"
 # - tiles_floor: how far over the tiles' ground the drone is held, as a share of how far the drone camera's lens clip
 #   reaches (clip_reach(), floor_of()): flown into it, it glides along it, and the clip never cuts into the ground. 0 for
 #   none: the drone stops at the ground instead, like at any surface (crossing())
+# - tiles_least: ... and how far at the least, meters, a drone of any size. (The Godot host's floor is this alone: its auto
+#   scale measures to the nearest ground, so the drone is small wherever it's near it, and its clip with it.)
 # - tiles_base: the lowest the valley level auto scale measures the drone's height over can be, in meters
 #   (follow_base()): the Dead Sea's shore, the lowest ground the tiles show (their heights are over WGS84's ellipsoid,
 #   within about 100 m of sea level; the ocean's floor isn't in them). It's also what the valley's reach is measured from.
@@ -114,8 +114,8 @@ LIFT = "sphere_lift"
 #   everywhere, so auto scale measures plain height over the lowest ground on Earth
 DEFAULTS = {"rho": 1.0, "resolution": 1.0, "auto_resolution": True, "show_info": False,
             "motif": sphere_sierpinski.MOTIF, "planet": "", "planet_handoff": 2.0, "planet_level_bias": 0.5,
-            "tiles": "", "tiles_error": tiles3d.ERROR, "tiles_motion": True, "tiles_floor": 1.1, "tiles_base": -430.0,
-            "tiles_valley": 2.0}
+            "tiles": "", "tiles_error": tiles3d.ERROR, "tiles_motion": True, "tiles_floor": 1.1, "tiles_least": 1.0,
+            "tiles_base": -430.0, "tiles_valley": 2.0}
 
 
 # The motifs (the "motif" setting) the core plans a floor's levels for, each on either layout
@@ -126,6 +126,11 @@ def motif_of(obj):
     """obj's motif (its "motif" setting, or DEFAULTS' if there's none by that name)"""
     name = setting(obj, "motif")
     return name if name in MOTIFS else DEFAULTS["motif"]
+
+
+# Whether the core's rays and plans from inside a sphere have its floor (after 0.35.0); by an older one a view from
+# inside is planned from as far over it, and a click there is on it (Floor.plan_for(), select_if_looking_at_it())
+FROM_INSIDE = math.isfinite(tiling._native.SphereWorld("0 1 0 0", 1.0).ray_hit((-0.5, 0.0, 0.0), (1.0, 0.0, 0.0)))
 
 
 def normal_of(world):
@@ -628,7 +633,11 @@ vec4 foldInfo(mat3 F)
 
 SHADER_MAIN = """
 // The sphere where the ray through clip coordinates at meets it (map coordinates, from the camera, uCamera): the ray's
-// direction and the distance along it, or false if it misses (the nearer root as in ray_hit())
+// direction and the distance along it, or false if it misses (the engine's sphere_world::ray_to_sphere(): from over the
+// sphere its near side, from inside it the one way out, neither losing digits however big the sphere is). Under 3D tiles
+// (uMotif.z) it's only the ground under the drone's own, and from inside it there's none: a hillside falling away under
+// a fast drone leaves it under that ground for a moment, in the open air. (No return from within its branches: GitHub's
+// software Vulkan, Mesa 25.2's lavapipe, compiled those into a jump to nowhere, 26 December 2026.)
 bool rayHit(vec2 at, out vec3 dir, out float t)
 {
     dir = mat3(uRayMatrix) * vec3(at, 1.0);
@@ -639,11 +648,15 @@ bool rayHit(vec2 at, out vec3 dir, out float t)
     float b = k * dot(dir, c) + dot(dir, nA);
     float q = k * dot(c, c) + 2.0 * dot(c, nA);
     float disc = b * b - a * q;
+    float root = sqrt(max(disc, 0.0));
     t = 0.0;
-    if (disc < 0.0 || b >= 0.0 || q <= 0.0) {
-        return false;
+    if (q > 0.0) {
+        t = disc >= 0.0 && b < 0.0 ? q / (root - b) : 0.0;
     }
-    t = q / (-b + sqrt(disc));
+    else if (uMotif.z < 0.5) {
+        // (away from the surface near it: through to the far side)
+        t = b > 0.0 ? -q / (root + b) : (a > 0.0 ? (root - b) / a : 0.0);
+    }
     return t > 0.0;
 }
 
@@ -898,6 +911,9 @@ def make_shader(layout, motif, composite=False, write_depth=True, tiles=False):
     import gpu
     # The chart's, the fold's, the motif's and the planet's numbers, the core's own: it plans the levels with them
     numbers = tiling._native.sphere_defines(layout, motif)
+    # (a core before 0.35.0 has neither, and finds the planet's tiles as if they were these)
+    numbers.setdefault("LAT_GUARD", numbers["POLE_GUARD"])
+    numbers.setdefault("PAGE_APART", 0)
     table, most_levels = numbers.pop("SERIES_TABLE"), numbers.pop("MAX_LEVELS")
     vertices = numbers.pop("ICO_VERTICES", ())
     info = gpu.types.GPUShaderCreateInfo()
@@ -974,7 +990,8 @@ def values_buffer(plan, camera, ray_matrix, world_from_map, view_projection, pix
 
 # ----- the map's object -----
 
-# object name -> (its version, its SphereWorld: the core's, which loops and moves change and drawing reads)
+# map object's session_uid -> (what it was read from, its SphereWorld: the core's, which loops and moves change and
+# drawing reads)
 _worlds = {}
 _floor = None        # the Floor drawing (its shader and cached plans)
 
@@ -1110,18 +1127,27 @@ def meters_of(obj, world, p):
     return origin_meters(world, lift_of(obj)) + np.asarray(p, dtype=float) / map_scale(world)
 
 
-def ground_of(obj):
+def ground_of(obj, floor=None):
     """What the flight asks of the ground under the drone on obj's 3D tiles (the core's EarthGround, flight.rs in the
     engine's earth crate): it keeps the nearest point found and the valley level from tick to tick. With obj's settings
-    as they are."""
-    ground = _grounds.get(obj.name)
+    as they are, its floor that many meters (or the least there is, which auto scale measures down to)."""
+    ground = _grounds.get(obj.session_uid)
     if ground is None:
-        ground = _grounds[obj.name] = tiling._native.EarthGround()
-    ground.set(*(float(setting(obj, name)) for name in ("tiles_base", "tiles_valley", "tiles_floor")))
+        ground = _grounds[obj.session_uid] = tiling._native.EarthGround()
+    if floor is None:
+        floor = max(0.0, float(setting(obj, "tiles_least")))
+    ground.set(float(setting(obj, "tiles_base")), float(setting(obj, "tiles_valley")), floor)
     return ground
 
 
-_grounds = {}        # object name -> ground_of()'s
+_grounds = {}        # map object's session_uid -> ground_of()'s
+
+# What the core's floor_move() takes after the point: nothing; in core 0.35.0 and before how far the lens clip reaches,
+# which its floor was a share of (a floor in meters is that share of a meter)
+FLOOR_REACH = () if hasattr(getattr(tiling._native, "EarthGround", None), "least") else (1.0,)
+# The most of the floor that's the lens clip's, a share of the drone's height over the valley level: auto scale grows the
+# drone as the floor lifts it, and the clip with it, so one that reached as far as the drone is high would lift it for ever
+FLOOR_MOST = 0.5
 
 
 def ground_height(obj, world, p):
@@ -1140,13 +1166,20 @@ def setting(obj, name):
     return DEFAULTS[name] if value is None else value
 
 
+def written_as(obj):
+    """What obj's world is read from: its state and its radius"""
+    return obj[STATE], float(setting(obj, "rho"))
+
+
 def world_of(obj):
-    """obj's world (the core's SphereWorld), read again if its properties changed under it (an undo)"""
-    cached = _worlds.get(obj.name)
-    version = obj.get(VERSION, 0)
-    if cached is None or cached[0] != version:
-        world = tiling._native.SphereWorld(obj[STATE], float(setting(obj, "rho")))
-        _worlds[obj.name] = cached = (version, world)
+    """obj's world (the core's SphereWorld), read again if the file has another for it now: an undo, or its state or
+    its radius changed by hand or by a script. (Until 25 December 2026 it was known by the object's name and a count of
+    the flight's own writes: a map deleted and made again under its name went on as the old one, and the next loop
+    wrote that over it.)"""
+    written = written_as(obj)
+    cached = _worlds.get(obj.session_uid)
+    if cached is None or cached[0] != written:
+        cached = _worlds[obj.session_uid] = (written, tiling._native.SphereWorld(*written))
     return cached[1]
 
 
@@ -1154,27 +1187,30 @@ def save(obj, world, lift=None):
     obj[STATE] = world.text()
     if lift is not None:
         obj[LIFT] = float(lift)
-    version = obj.get(VERSION, 0) + 1
-    obj[VERSION] = version
-    _worlds[obj.name] = (version, world)
+    _worlds[obj.session_uid] = (written_as(obj), world)
 
 
 def sphere_objects(scene):
     return [obj for obj in scene.objects if is_sphere(obj)]
 
 
+def shown_spheres(scene):
+    """The sphere maps drawn in the scene: not those hidden or out of the view layer"""
+    return [obj for obj in sphere_objects(scene) if obj.visible_get()]
+
+
 def to_map(obj):
     """(origin, M, M inverse): world point w is map point M_inv (w - origin), as float64 arrays. A flight tick asks
     some fifteen times, the object's matrix the same each time: its inverse is kept for it."""
     matrix = np.array(obj.matrix_world, dtype=np.float64)
-    last = _to_map.get(obj.name)
+    last = _to_map.get(obj.session_uid)
     if last is None or not np.array_equal(last[0], matrix):
         linear = matrix[:3, :3]
-        last = _to_map[obj.name] = (matrix, (matrix[:3, 3], linear, np.linalg.inv(linear)))
+        last = _to_map[obj.session_uid] = (matrix, (matrix[:3, 3], linear, np.linalg.inv(linear)))
     return last[1]
 
 
-_to_map = {}          # object name -> to_map()'s last: the object's matrix, and what it gave
+_to_map = {}          # map object's session_uid -> to_map()'s last: the object's matrix, and what it gave
 
 
 def map_point(obj, world_point):
@@ -1196,7 +1232,7 @@ def map_vector(obj, world_vec):
 
 def surface_vector(obj, camera_world):
     """From a camera (world space) to the nearest point of the sphere straight below it (world space), without
-    cancellation: what auto scale measures to, with or without its Mesh setting (the map's object's origin is the
+    cancellation: what auto scale measures to, with or without its To Surface (the map's object's origin is the
     anchor's point, which moves, and the sphere's center can be any distance away), and the way down for tidal lock and
     the horizon. With 3D tiles, the drone's height alone, over the valley it's in (base_height()): measured to their
     nearest ground (ground_vector()), the drone slowed down for every mountain it came near, and crawled over their
@@ -1210,8 +1246,8 @@ def surface_vector(obj, camera_world):
 
 
 def base_height(obj, world, p):
-    """How far map point p is over the valley level (follow_base()), in map units, at least 10 meters: the height auto
-    scale measures with 3D tiles (surface_vector())"""
+    """How far map point p is over the valley level (follow_base()), in map units, at least "tiles_least" (10 meters in
+    core 0.35.0 and before): the height auto scale measures with 3D tiles (surface_vector())"""
     return ground_of(obj).base_height(meters_of(obj, world, p)) * map_scale(world)
 
 
@@ -1265,7 +1301,8 @@ def center_vector(obj, camera_world):
 
 def crossing(obj, start_world, end_world):
     """If a move from start to end (world space) crosses the sphere's surface, the heights of its ends above it (world
-    units, signed), else None (see Surroundings.crossing()). With 3D tiles, their ground under the start,
+    units, signed), else None (see Surroundings.crossing()): into it, or out of it from inside, as a mesh's faces are
+    crossed from either side (flight.mesh_crossing()). With 3D tiles, their ground under the start,
     where they're drawn, taken as level across the move, and at the bottom of their dives a clip_start of the drone
     camera over it: their dives stop (loop_factor()), and there, flying on into the ground brought the drone within
     its clip_start of it, which hid it."""
@@ -1304,22 +1341,25 @@ def crossing(obj, start_world, end_world):
         if loop_factor(obj, 2.0) == 1.0:
             standoff = drone_clip_start()
     h0, h1 = h0 * scale - standoff, h1 * scale - standoff
-    return (h0, h1) if h0 > 0.0 >= h1 else None
+    outward = h0 < 0.0 <= h1 and not setting(obj, "tiles")
+    return (h0, h1) if h0 > 0.0 >= h1 or outward else None
 
 
 def floor_of(obj, p=None):
     """The floor over the sphere's 3D tiles' ground, meters: the "tiles_floor" setting's share of how far the drone
-    camera's lens clip reaches (lens_reach()), 0 without tiles or a floor. No nearer than that, the ground is never
-    inside the lens clip, whichever way the drone looks. In the clip's reach rather than meters, since auto scale
-    doesn't shrink the drone as it nears the ground (surface_vector()): a meter's floor under a drone grown to skim the
-    Alps would be inside its clip, and the ground under it cut away. For a drone at map point p, no more than a share of
-    its height over the valley level (the core's Ground::floor_of())."""
+    camera's lens clip reaches (lens_reach()), and no less than "tiles_least", 0 without tiles or a floor. No nearer than
+    that, the ground is never inside the lens clip, whichever way the drone looks. In the clip's reach rather than meters
+    alone, since auto scale doesn't shrink the drone as it nears the ground (surface_vector()): a meter's floor under a
+    drone grown to skim the Alps would be inside its clip, and the ground under it cut away. For a drone at map point p,
+    the clip's part is no more than FLOOR_MOST of its height over the valley level."""
     share = max(0.0, float(setting(obj, "tiles_floor"))) if setting(obj, "tiles") else 0.0
     if share == 0.0:
         return 0.0
     world = world_of(obj)
-    reach = lens_reach(obj, world)
-    return share * reach if p is None else ground_of(obj).floor_of(meters_of(obj, world, p), reach)
+    floor = share * lens_reach(obj, world)
+    if p is not None:
+        floor = min(floor, FLOOR_MOST * ground_of(obj).base_height(meters_of(obj, world, p)))
+    return max(floor, float(setting(obj, "tiles_least")))
 
 
 def lens_reach(obj, world):
@@ -1341,11 +1381,12 @@ def floor_move(obj, camera_world):
     Auto scale measures the drone's height over the valley (surface_vector()), not to the ground, so the floor is the
     lens clip's reach, which grows with the drone: over the mountains, where it's big for how near the ground is, it
     skims their tops further up, and on the valley's floor it comes down close."""
-    if floor_of(obj) == 0.0:
+    p = map_point(obj, camera_world)
+    floor = floor_of(obj, p)
+    if floor == 0.0:
         return None
     world = world_of(obj)
-    point = meters_of(obj, world, map_point(obj, camera_world))
-    move = ground_of(obj).floor_move(tiles_of(obj).core, point, lens_reach(obj, world))
+    move = ground_of(obj, floor).floor_move(tiles_of(obj).core, meters_of(obj, world, p), *FLOOR_REACH)
     return None if move is None else world_vector(obj, np.array(move) * map_scale(world))
 
 
@@ -1500,21 +1541,30 @@ def recenter_move(obj, camera_world):
 
 def select_if_looking_at_it(scene, camera, rig_names=("Drone", "Drone_Camera", "clip_end")):
     """From ER_OT_Fly.click(), after its click at the view's center: if it selected nothing (but the drone rig)
-    and the drone camera's view center meets a sphere, select that sphere's object, as a click would have if it were a
-    mesh"""
+    and the drone camera's view center meets a sphere, select that sphere's object, the nearest one's, as a click would
+    have if they were meshes. (Until 25 December 2026 it took the first in the file.)"""
     import bpy
     if camera is None or any(o.name not in rig_names for o in bpy.context.selected_objects):
         return
-    for obj in sphere_objects(scene):
+
+    def distance(obj):
+        """How far ahead the sphere is, in the camera's lengths whatever the map's scale (inf: not ahead)"""
         world = world_of(obj)
         c = lifted(world, map_point(obj, camera.matrix_world.translation), lift_of(obj))
-        forward = map_vector(obj, np.array(camera.matrix_world.to_3x3())[:, 2] * -1.0)
-        if np.isfinite(world.ray_hit(c, forward)):
-            for o in bpy.context.selected_objects:
-                o.select_set(False)
-            obj.select_set(True)
-            bpy.context.view_layer.objects.active = obj
-            return
+        ahead = map_vector(obj, np.array(camera.matrix_world.to_3x3())[:, 2] * -1.0)
+        height = world.height(c)
+        if height < 0.0 and not FROM_INSIDE:
+            return -height / float(np.linalg.norm(ahead))
+        return world.ray_hit(c, ahead)
+
+    ahead = {obj: distance(obj) for obj in shown_spheres(scene)}
+    nearest = min(ahead, key=ahead.get, default=None)
+    if nearest is None or not np.isfinite(ahead[nearest]):
+        return
+    for obj in bpy.context.selected_objects:
+        obj.select_set(False)
+    nearest.select_set(True)
+    bpy.context.view_layer.objects.active = nearest
 
 
 # A frame's plan is made again once the camera has moved this share of its height, or its height changed by it
@@ -1543,12 +1593,12 @@ class Floor:
         self.composite_batch = batch_for_shader(cube[1], 'TRIS', triangle)
         self.offscreens = {}       # by size, for the lower resolution pass and the tile pass
         self.auto = auto_resolution.AutoResolution()
-        self.plans = {}            # object name -> (key, plan, level buffer)
+        self.plans = {}            # map object's session_uid -> (key, plan, level buffer)
         self.values = None         # kept until the next draw, past this one's use of it
         self.last_through = None   # when a view looking through the drone camera last drew
         self.plan_ms = 0.0
         self.empty_textures = None # for the planet's samplers without a planet
-        self.planet_views = {}     # object name -> (key, camera, ray matrix, the tiles it needed)
+        self.planet_views = {}     # map object's session_uid -> (key, camera, ray matrix, the tiles it needed)
 
     def shaders_for(self, layout, motif):
         """A layout's and motif's shaders (make_shader()): the main pass, the composite, the lower resolution pass, the
@@ -1566,13 +1616,16 @@ class Floor:
         chart's numbers for the shader) and its level buffer, kept while the camera stays within PLAN_MOVE of its height
         of where it was made (the shader gets the camera's place every frame; the plan only says which levels to draw
         and how to scale them)"""
-        h = max(abs(world.height(camera)), 1e-300)
+        height = world.height(camera)
+        if height < 0.0 and not FROM_INSIDE:
+            camera = np.asarray(camera) + 2.0 * height * np.array(world.down(camera))
+        h = max(abs(height), 1e-300)
         step = h * PLAN_MOVE
         key = (world.text(), motif, round(math.log2(h) / PLAN_MOVE),
                tuple(np.round(np.asarray(camera) / step).astype(np.int64)),
                round(math.log2(max(pixel_angle, 1e-30)) * 8), round(math.log2(max(clip_end, 1e-30)) * 8),
                planet.pyramid.folder if planet is not None else None, handoff)
-        cached = self.plans.get(obj.name)
+        cached = self.plans.get(obj.session_uid)
         if cached is not None and cached[0] == key:
             return cached[1], cached[2]
         start = time.perf_counter()
@@ -1581,7 +1634,7 @@ class Floor:
                           (planet.tiles.finest_texel, handoff) if planet is not None else None)
         levels = gpu.types.GPUUniformBuf(np.frombuffer(plan.level_rows(), np.float32))
         self.plan_ms = (time.perf_counter() - start) * 1000.0
-        self.plans[obj.name] = (key, plan, levels)
+        self.plans[obj.session_uid] = (key, plan, levels)
         return plan, levels
 
     def draw(self, context, scene, obj):
@@ -1722,7 +1775,12 @@ class Floor:
         camera_m = origin_meters(world, lift) + camera / s
         forward = np.linalg.solve(world_from_map, -view[2, :3])
         forward /= np.linalg.norm(forward)
-        planes = tiles3d.view_planes(view_projection, world_from_map, s)
+        # As far as the ground shows, past the view's clip end if that's nearer (tiles3d.far_row()), in world units
+        per_meter = s * float(np.linalg.norm(np.asarray(world_from_map)[:3, 0]))
+        clip_end = window[2][3] / (window[2][2] + 1.0)
+        end = max(clip_end, tiles3d.sight(float(np.linalg.norm(camera_m)) - tiles3d.RADIUS) * per_meter)
+        planes = np.vstack([tiles3d.view_planes(view_projection, world_from_map, s, far=False),
+                            [*-forward, end / per_meter]])
         # Pixels per unit of the view's tangent, up the view: a tile's screen-space error is its error times this
         # over its distance
         K = 0.5 * window[1][1] * height
@@ -1737,7 +1795,7 @@ class Floor:
         shown = tileset.select(f"{obj.name} {width}x{height}", camera_m, forward, planes, K,
                                float(setting(obj, "tiles_error")), drone_view, around,
                                bool(setting(obj, "tiles_motion")))
-        values = tiles3d.frame_values(view_projection, world_from_map, fog)
+        values = tiles3d.frame_values(view_projection, world_from_map, fog, tiles3d.far_row(window, clip_end, end))
         with target():
             gpu.state.depth_test_set('LESS_EQUAL')
             gpu.state.depth_mask_set(True)
@@ -1751,13 +1809,13 @@ class Floor:
         if not plan.on_planet:
             return []
         key = (world.text(), planet.pyramid.folder, bias, tuple(pixel_size))
-        last = self.planet_views.get(obj.name)
+        last = self.planet_views.get(obj.session_uid)
         if (last is not None and last[0] == key
                 and np.max(np.abs(camera - last[1])) < VIEW_MOVE * max(plan.height, 1e-300)
                 and np.max(np.abs(ray_matrix - last[2])) < VIEW_TURN * np.max(np.abs(ray_matrix))):
             return last[3]
         needed = planet.tiles.view(world, camera, ray_matrix.T, pixel_size, bias)
-        self.planet_views[obj.name] = (key, np.array(camera), np.array(ray_matrix), needed)
+        self.planet_views[obj.session_uid] = (key, np.array(camera), np.array(ray_matrix), needed)
         return needed
 
     def planet_textures(self, planet):
@@ -1803,7 +1861,7 @@ class Floor:
             tiles3d.draw_attribution(tileset, ui_scale)
         if not setting(obj, "show_info"):
             return
-        plan = self.plans.get(obj.name)
+        plan = self.plans.get(obj.session_uid)
         if plan is None and tileset is None:
             return
         if plan is not None:
@@ -1858,16 +1916,15 @@ def draw_spheres():
     context = bpy.context
     if context.region_data is None:
         return
-    for obj in sphere_objects(context.scene):
-        if obj.visible_get():
-            floor().draw(context, context.scene, obj)
+    for obj in shown_spheres(context.scene):
+        floor().draw(context, context.scene, obj)
 
 
 def draw_info():
     import bpy
     if _floor is None:
         return
-    for obj in sphere_objects(bpy.context.scene):
+    for obj in shown_spheres(bpy.context.scene):
         _floor.draw_info(obj, bpy.context.preferences.system.ui_scale)
 
 

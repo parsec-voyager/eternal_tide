@@ -4,7 +4,7 @@ description = "Eternal Tide's Earth: OGC 3D Tiles (Google's Photorealistic 3D Ti
 version.workspace = true
 license.workspace = true
 edition.workspace = true
-rust-version = "1.94"
+rust-version.workspace = true
 publish = false
 
 # Free of any host's types, as the engine crate: the Godot host draws what it selects and flies the drone over the

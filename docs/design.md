@@ -24,6 +24,11 @@ it, as long as loops stay seamless. The maps are flown live, so frame rate alway
 - **Nothing vanishes when flown into.** A piece stays drawn when the camera is close to it or inside it: seeing a
   solid's inside walls (or the near plane cutting it open) is right. Things go only past the clip end, into fog, or
   by the fine levels' sinking with distance. No view backface culling (it also hides the HUD).
+- **The drone is a point where it bumps into things** (the user's, 25 December): however big it's been made, it goes
+  through any gap and only what it flies into is in its way, with nothing beside it pushing it. The camera is drawn as
+  small as its place takes instead (`Drone::fit_camera()`), so no wall is cut open. With Auto Scale on it's never
+  stopped, however big it's been made: it gets smaller as it nears what it flies at (26 December, a dive in the sponge
+  that stood still till the drone was shrunk). With Auto Scale off it keeps its size and stops there.
 - **Every motif can be reached from every other by scale.** With finer levels drawn on top, a dive shows the finest
   level covering the point, so every motif (black too) must be part of every level's drawing with some area, not
   only a background left over.
@@ -39,7 +44,8 @@ it, as long as loops stay seamless. The maps are flown live, so frame rate alway
   outlined bars (the outline in the floor's color), 3D parts as the torus's open frames.
 - **A map is shown once its first picture is whole** (21 December 2026): a short wait at load, over black, rather
   than the sky showing where the map's own surface will be till it's built. On the Mac a smooth map waits about half
-  a second, the others a fifth; at most 3 s (main.gd's `load_hold`).
+  a second, the others a fifth; at most 3 s (main.gd's `load_hold`), and in the headset up to a second more, till
+  its frames come in time (`draw_unseen()`).
 
 ## Inside a surface
 
@@ -48,7 +54,7 @@ reaches through it (sunk post feet, beam undersides, coarse levels' long beams c
 That look is kept; never hide frames from inside. Its rule: the cut on a frame never moves with distance (the floor
 never moves relative to the frames, and smaller and smaller frames appear as you get closer). Built in the geometry,
 not by a fragment discard (which cost the headset 2.3 ms a frame): each piece drawn up to its own ground from inside
-(`frames/solids.rs`'s `under_mesh()`, `cut_at_ground()`, `under_shader()`; `set_frames_cut(false)` to test without).
+(`frames/solids.rs`'s `under_ground()`, `cut_at_ground()`, `under_shader()`; `set_frames_cut(false)` to test without).
 Nothing based on the floor's depth works: the drawn surface is off the true one by more than a far frame's foot is
 deep. The inside look may be redesigned later (to show more of a frame from inside, sink the pieces deeper, a fixed
 share of their size).
@@ -57,6 +63,11 @@ The user's standard test, for any change to the floor or frames: on a surface ma
 through the surface into the solid, select the map again from inside, and let auto scale dive toward the surface
 from inside. Both hosts draw floor and frames right from there. (With Select Nearest on, a surface map can't be let
 go of, so the test needs it off.)
+
+The sphere maps and the Mandelbrot floor are flown into the same way, in both hosts: the floor is drawn from both its
+sides, and selected again, it holds the drone on the side it's on. Till 26 December 2026 it was drawn from over it
+alone, and in the game selecting it from under it put the drone back over it (the user's bug: "the floor disappears and
+i just see the frames").
 
 ## Settings
 
@@ -76,11 +87,11 @@ go of, so the test needs it off.)
   translucent settings panel. In Blender the HUD and Drone subpanels are closed by default.
 - A new feature's options in Blender's side panel go under their own toggle (`ui_features.feature_options()`:
   indented, greyed while off), never on the same row as other toggles. Auto Scale's options are never greyed.
-- The horizon's "down": the selected object (its origin, or with the Horizon's own Mesh switch its closest surface
+- The horizon's "down": the selected object (its origin, or with the Horizon's own To Surface its closest surface
   point), else the physics' gravity; latitude circles every 15 degrees and a zenith dot.
 - The velocity marker is on by default on every map; an X when flying backward.
 - Gravity: the drone's own Gravity input is the only strength; negative pulls toward the selected object (its own
-  Mesh switch).
+  To Surface).
 - The HUD in renders: both, switchable.
 - Orbit's and zoom's pivot on sphere and surface maps is the map's true center (the planet's core, the mesh's
   origin), not the crosshair's point. Where there's none to go about (an endless plane, or a map so deep that the center
@@ -106,8 +117,10 @@ go of, so the test needs it off.)
   Darb-i Imam tile given as one face is drawn whole.
 - The endless Inferno: round columns over square piers, random rather than steered, a random start.
 - Lines on the screen: Blender's Solid view's cavity (every edge a thin light line), without its outlines, which took
-  the color from the small far frames (17 to 19% darker; the cavity 5 to 12% lighter). Both are settings; neither in
-  the headset. Picked from pictures beside Blender's, 23 December 2026.
+  the color from the small far frames (17 to 19% darker; the cavity 5 to 12% lighter). Both are settings. Picked from
+  pictures beside Blender's, 23 December 2026. In the headset the cavity alone too (25 December, from pictures), on by
+  default there as well: 72 frames a second hold with it, and the user takes the Penrose plane drawn a tenth smaller
+  each way for it.
 - The Earth's haze: real air (clear-air Rayleigh scattering plus a haze layer).
 
 ## Color
@@ -195,8 +208,9 @@ Godot gets what Blender's side panel offers, not a copy of it.
   pointer and by the sticks of whatever flies.
 - **One schema drives every widget:** the add-on's `tools/export_settings_schema.py` reads Blender's properties
   (names, descriptions as tooltips, ranges, defaults, enums, groups) into `godot/settings_schema.json`;
-  `godot/ui_layout.json` lays the panel out and adds Godot's own settings (tags show sections per device). The panel
-  edits the same settings the map's export wrote; a clicked object's scaling config still applies on top.
+  `godot/ui_layout.json` lays the panel out and adds Godot's own settings (tags show sections per device, and per
+  kind of map: a setting shows where it does something). The panel edits the same settings the map's export wrote; a
+  clicked object's scaling config still applies on top.
 
 ## Sound
 

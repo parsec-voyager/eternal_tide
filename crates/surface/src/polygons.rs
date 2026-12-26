@@ -18,8 +18,18 @@ use eternal_return_engine::rule::Rule;
 use std::collections::HashMap;
 use std::f64::consts::TAU;
 
-/// The widest corner a tile may have (radians, 175 degrees): past it a face is cut at the corner
+/// The widest corner a tile may have (radians, 175 degrees): past it a face is cut at the corner, but for a round face's
+/// of many sides ([`widest`])
 const WIDEST: f64 = 175.0 / 360.0 * TAU;
+
+/// The widest corner a face of so many has tiles at: [`WIDEST`], or one that turns by half as much as each of a regular
+/// face's does. (A round face of over 72 sides has only corners wider than WIDEST: cut at every one till 25 December
+/// 2026, a cylinder's end of 128 was some hundred triangles and quads of all sizes, strewn over it. A corner in a
+/// straight side turns by next to nothing, however many there are. Blender's Penrose floor cuts by a limit of its own:
+/// tile_object.py's.)
+fn widest(count: usize) -> f64 {
+    WIDEST.max((0.5 - 0.5 / count as f64) * TAU)
+}
 
 /// Whether a mesh has a face the lattice has no cells for
 pub fn needed(corners: &[Vec<usize>]) -> bool {
@@ -143,7 +153,7 @@ impl CornerTiles {
     }
 }
 
-/// A face cut from corner to corner until it's convex with no corner wider than [`WIDEST`]: at its widest corner first,
+/// A face cut from corner to corner until it's convex with no corner wider than [`widest`]: at its widest corner first,
 /// to the corner that leaves the widest angles beside the cut. As it is where no cut stays inside it (it crosses
 /// itself, or is flat to a line).
 fn convex(face: &[usize], positions: &[V3]) -> Vec<Vec<usize>> {
@@ -158,8 +168,8 @@ fn convex(face: &[usize], positions: &[V3]) -> Vec<Vec<usize>> {
     let way = |i: usize, j: usize| [flat[j][0] - flat[i][0], flat[j][1] - flat[i][1]];
     let next = |i: usize| (i + 1) % count;
     let wide: Vec<f64> = (0..count).map(|i| turn(way(i, next(i)), way(i, (i + count - 1) % count))).collect();
-    let widest = (0..count).fold(0, |most, i| if wide[i] > wide[most] { i } else { most });
-    if wide[widest] <= WIDEST {
+    let first = (0..count).fold(0, |most, i| if wide[i] > wide[most] { i } else { most });
+    if wide[first] <= widest(count) {
         return whole();
     }
     // Which side of the line from i to j corner k is on
@@ -176,11 +186,11 @@ fn convex(face: &[usize], positions: &[V3]) -> Vec<Vec<usize>> {
         })
     };
     let mut best: Option<(f64, usize)> = None;
-    for j in (0..count).filter(|&j| j != widest && j != next(widest) && next(j) != widest) {
+    for j in (0..count).filter(|&j| j != first && j != next(first) && next(j) != first) {
         // The angles the cut leaves on either side of it, at both its ends
-        let (a, b) = (turn(way(widest, next(widest)), way(widest, j)), turn(way(j, next(j)), way(j, widest)));
-        let least = a.min(wide[widest] - a).min(b).min(wide[j] - b);
-        if least > 1e-6 && best.is_none_or(|(most, _)| least > most) && !crossed(widest, j) {
+        let (a, b) = (turn(way(first, next(first)), way(first, j)), turn(way(j, next(j)), way(j, first)));
+        let least = a.min(wide[first] - a).min(b).min(wide[j] - b);
+        if least > 1e-6 && best.is_none_or(|(most, _)| least > most) && !crossed(first, j) {
             best = Some((least, j));
         }
     }
@@ -188,7 +198,7 @@ fn convex(face: &[usize], positions: &[V3]) -> Vec<Vec<usize>> {
     let part = |from: usize, to: usize| -> Vec<usize> {
         (0..=(to + count - from) % count).map(|k| face[(from + k) % count]).collect()
     };
-    [part(widest, j), part(j, widest)].iter().flat_map(|part| convex(part, positions)).collect()
+    [part(first, j), part(j, first)].iter().flat_map(|part| convex(part, positions)).collect()
 }
 
 /// A face's corners in the plane it lies in, or lies nearest to, counterclockwise. None for one of no area.

@@ -9,15 +9,15 @@ use godot::prelude::*;
 
 /// What the Godot host adds to the drone: its camera as a Basis in Godot's axes, and the readouts with Godot's clock
 pub trait GodotDrone {
-    fn camera_basis(&self, flight: Option<&Flight>) -> Basis;
+    fn camera_basis(&self) -> Basis;
     fn readouts(&self, flight: &Flight) -> String;
     fn readouts_over(&self, flight: &Flight, altitude: Option<f64>) -> String;
 }
 
 impl GodotDrone for Drone {
     /// The camera's rotation (shown) in Godot's axes: the drone's, then the camera's own on it
-    fn camera_basis(&self, flight: Option<&Flight>) -> Basis {
-        let r = self.camera_rotation(flight);
+    fn camera_basis(&self) -> Basis {
+        let r = self.camera_rotation();
         let column = |j: usize| godot_axes([r[0][j], r[1][j], r[2][j]]);
         Basis::from_cols(column(0), column(1), column(2))
     }
@@ -141,7 +141,7 @@ fn deadzone_band(flight: &Flight, axis: i64) -> Option<(f64, f64)> {
     Some((-deadzone, deadzone))
 }
 
-/// For link.gd: `ErFlight.blend(a, b, t)`
+/// For link.gd, `ErFlight.blend(a, b, t)`, and for fly.gd's replay, `ErFlight.whole(states, at)`
 #[derive(GodotClass)]
 #[class(base = Object, no_init)]
 pub struct ErFlight {}
@@ -152,6 +152,15 @@ impl ErFlight {
     #[func]
     fn blend(a: GString, b: GString, t: f64) -> GString {
         GString::from(blend_states(&a.to_string(), &b.to_string(), t.max(0.0)).as_str())
+    }
+
+    /// The state at a place in a flight's log as flight_state() told it (rooms::told::whole()); one that can't be made
+    /// whole as it stands there, which follow() then says is wrong
+    #[func]
+    fn whole(states: PackedStringArray, at: i64) -> GString {
+        let text = |k: usize| states.get(k).unwrap_or_default().to_string();
+        crate::rooms::told::whole(at.max(0) as usize, text)
+            .map_or_else(|_| states.get(at.max(0) as usize).unwrap_or_default(), |state| GString::from(state.as_str()))
     }
 }
 
@@ -179,7 +188,7 @@ pub fn refused(node: &mut Gd<Node3D>, class: &str, error: &str) {
     node.set_meta(PROBLEM, &error.to_variant());
 }
 
-/// The flight #[func]s every map class has alike (ErSurfaceMap, ErSphere, ErEarth, ErFractal, ErMandelbrot, ErScene),
+/// The flight #[func]s every map class has alike (ErSurfaceMap, ErSphere, ErEarth, ErMandelbrot, ErScene),
 /// written once as a second #[godot_api] block of the class's: each class has a `live` (map::Live), a `drone` and a
 /// `host_clip_start`, a follow_state(), a placing(), and GodotDrone and godot's prelude in scope where it's called. (Six
 /// copies of each had been edited one by one: the code review of 16 December 2026.) $center is where the map's center is
@@ -365,7 +374,7 @@ macro_rules! flight_funcs {
             /// The camera's rotation (Godot's axes): the drone's, then the camera's own on it
             #[func]
             fn camera_basis(&self) -> Basis {
-                self.drone.camera_basis(self.live.flight.as_ref().ok())
+                self.drone.camera_basis()
             }
 
             /// The drone's size: map units a drone meter (its shown pose's scale), what a VR host's world scale follows

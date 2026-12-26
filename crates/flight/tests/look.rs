@@ -59,14 +59,14 @@ fn unit(a: V3) -> V3 {
 }
 
 /// The view as shown: its right, up and ahead
-fn view(live: &Live, drone: &Drone) -> [V3; 3] {
-    let r = drone.camera_rotation(live.flight.as_ref().ok());
+fn view(drone: &Drone) -> [V3; 3] {
+    let r = drone.camera_rotation();
     [[r[0][0], r[1][0], r[2][0]], [r[0][1], r[1][1], r[2][1]], [-r[0][2], -r[1][2], -r[2][2]]]
 }
 
 /// How far the view is rolled over the ground with that way up, and tipped from level (degrees)
-fn roll_and_tip(live: &Live, drone: &Drone, up: V3) -> (f64, f64) {
-    let [right, over, ahead] = view(live, drone);
+fn roll_and_tip(drone: &Drone, up: V3) -> (f64, f64) {
+    let [right, over, ahead] = view(drone);
     (dot(right, up).atan2(dot(over, up)).to_degrees(), dot(ahead, up).asin().to_degrees())
 }
 
@@ -83,23 +83,23 @@ fn a_new_drones_view_starts_level_and_turns_as_the_hand_does() {
     let mut world = ball(10.0);
     let up = unit([0.3, -0.5, 0.8]);
     let mut drone = Drone::new(Some(flight), up.map(|x| 20.0 * x), 1.0);
-    let start = view(&live, &drone);
+    let start = view(&drone);
     fly(&live, &mut drone, &given([0.0; 2], Some(up), &[]), &mut world);
-    let (roll, tip) = roll_and_tip(&live, &drone, up);
+    let (roll, tip) = roll_and_tip(&drone, up);
     assert!(roll.abs() < 1e-6, "rolled {roll}");
     assert!((tip - dot(start[2], up).asin().to_degrees()).abs() < 1e-6, "the way it looked is kept: {tip}");
     // To the right: about the way up, as far as asked; up: as far as asked, and never past straight up
     let across = |a: V3| unit([0, 1, 2].map(|k| a[k] - dot(a, up) * up[k]));
-    let before = across(view(&live, &drone)[2]);
+    let before = across(view(&drone)[2]);
     for _ in 0..30 {
         fly(&live, &mut drone, &given([0.02, 0.0], Some(up), &[]), &mut world);
     }
-    let after = across(view(&live, &drone)[2]);
+    let after = across(view(&drone)[2]);
     let turned = dot(cross(after, before), up).atan2(dot(before, after));
     assert!((turned - 0.6).abs() < 1e-9, "turned {turned} rad to the right, asked for 0.6");
-    let (_, was) = roll_and_tip(&live, &drone, up);
+    let (_, was) = roll_and_tip(&drone, up);
     fly(&live, &mut drone, &given([0.0, 0.2], Some(up), &[]), &mut world);
-    let (roll, tip) = roll_and_tip(&live, &drone, up);
+    let (roll, tip) = roll_and_tip(&drone, up);
     assert!(
         (tip - was - 0.2_f64.to_degrees()).abs() < 1e-6 && roll.abs() < 1e-6,
         "tipped {was} to {tip}, rolled {roll}"
@@ -107,7 +107,7 @@ fn a_new_drones_view_starts_level_and_turns_as_the_hand_does() {
     for _ in 0..60 {
         fly(&live, &mut drone, &given([0.0, 0.2], Some(up), &[("tip_most", 1.5)]), &mut world);
     }
-    let (roll, tip) = roll_and_tip(&live, &drone, up);
+    let (roll, tip) = roll_and_tip(&drone, up);
     assert!((tip - 1.5_f64.to_degrees()).abs() < 1e-6 && roll.abs() < 1e-3, "tipped {tip}, rolled {roll}");
 }
 
@@ -138,7 +138,7 @@ fn the_horizon_is_kept_round_a_ball() {
         round += length(cross(last, up)).atan2(dot(last, up)).to_degrees();
         last = up;
         if i > 60 {
-            let (roll, tip) = roll_and_tip(&live, &drone, up);
+            let (roll, tip) = roll_and_tip(&drone, up);
             worst = (worst.0.max(roll.abs()), worst.1.max(tip.abs()));
         }
     }
@@ -159,27 +159,27 @@ fn a_meshs_edge_and_a_pilots_roll_are_eased_over() {
         fly(&pilot, &mut drone, &[("yaw", 1.0), ("pitch", 0.4)], &mut world);
     }
     let up = [0.0, 0.0, 1.0];
-    let (rolled, _) = roll_and_tip(&live, &drone, up);
+    let (rolled, _) = roll_and_tip(&drone, up);
     assert!(rolled.abs() > 5.0, "the pilot left it rolled {rolled}");
     let mut steepest: f64 = 0.0;
     let mut settle = |drone: &mut Drone, up: V3| {
         for _ in 0..300 {
-            let was = view(&live, drone);
+            let was = view(drone);
             fly(&live, drone, &given([0.0; 2], Some(up), &[]), &mut world);
-            steepest = steepest.max(between(was, view(&live, drone)) / DT);
+            steepest = steepest.max(between(was, view(drone)) / DT);
         }
     };
     settle(&mut drone, up);
-    assert!(roll_and_tip(&live, &drone, up).0.abs() < 0.1);
+    assert!(roll_and_tip(&drone, up).0.abs() < 0.1);
     // The ground's way up turned by 40 degrees at once, as at an edge of a mesh
     let edge = unit([0.0, 40.0_f64.to_radians().sin(), 40.0_f64.to_radians().cos()]);
-    let (_, tip) = roll_and_tip(&live, &drone, up);
+    let (_, tip) = roll_and_tip(&drone, up);
     settle(&mut drone, edge);
-    let (roll, now) = roll_and_tip(&live, &drone, edge);
+    let (roll, now) = roll_and_tip(&drone, edge);
     assert!(roll.abs() < 0.1 && (now - tip).abs() < 0.1, "over the edge: rolled {roll}, tipped {now} from {tip}");
     // (upside down at once too, as through a surface)
     settle(&mut drone, edge.map(|x| -x));
-    let (roll, now) = roll_and_tip(&live, &drone, edge.map(|x| -x));
+    let (roll, now) = roll_and_tip(&drone, edge.map(|x| -x));
     assert!(roll.abs() < 0.1 && (now - tip).abs() < 0.1, "turned over: rolled {roll}, tipped {now} from {tip}");
     assert!(steepest < 400.0, "{steepest:.0} degrees a second");
 }
@@ -189,11 +189,11 @@ fn with_no_ground_it_turns_freely() {
     let live = live();
     let mut nothing = |_: V3| -> Option<Target> { None };
     let mut drone = Drone::new(live.flight.as_ref().ok(), [0.0, 0.0, 20.0], 1.0);
-    let start = view(&live, &drone);
+    let start = view(&drone);
     for _ in 0..50 {
         fly(&live, &mut drone, &given([0.0, 0.05], None, &[]), &mut nothing);
     }
-    let turned = between(start, view(&live, &drone));
+    let turned = between(start, view(&drone));
     assert!((turned - 2.5_f64.to_degrees()).abs() < 1e-6, "turned {turned}");
     // (what isn't a number turns nothing)
     let was = drone.pose;

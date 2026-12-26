@@ -2,7 +2,8 @@
 # quit_check.sh <out folder> [<map>...]: the app closed with work still under way. A line for each quit; its status is 1
 # if one didn't end well.
 # - On Linux, without a window: right after a map's loaded, a little later, in a dive, just after another map's begun to
-#   load and with a map's picture being saved. Godot takes the engine out of memory as it closes, and a thread still at
+#   load, with a map's picture being saved and with much work of low priority waiting for a thread (Godot, left to
+#   itself, then never closes). Godot takes the engine out of memory as it closes, and a thread still at
 #   work in it then falls: in the headset, seldom, "Fatal signal 11 ... (er map let go)". Linux wouldn't let go of it by
 #   itself: tools/quit_check.c has it do so, and names the threads that fall. The line says how long the app took to let
 #   go; never is a FAIL too.
@@ -67,6 +68,7 @@ if [[ -z $mac ]]; then
         for after in 0 0.3 1 5; do quit $map after_$after --after=$after; done
         quit $map dive --after=4 --autopilot=60 --dive=8
         quit $map picture --after=1 --picture
+        quit $map busy --after=1 --busy
         quit $map then_another --after=0.2 --then=$maps[1]
     done
 fi

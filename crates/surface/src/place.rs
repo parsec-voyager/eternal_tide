@@ -7,7 +7,7 @@ use crate::flown::Flown;
 use crate::{Surface, Today, world_text};
 use dashu::integer::IBig;
 use dashu::rational::RBig;
-use eternal_return_engine::below::{Below, World, below, cell_place, nearest_point_exact};
+use eternal_return_engine::below::{Below, World, below, below_from, cell_place, nearest_point_exact};
 use eternal_return_engine::chart::V3;
 use eternal_return_engine::numbers::quotient;
 use eternal_return_engine::smooth::Stop;
@@ -38,8 +38,20 @@ impl Surface {
     /// distance, and the chart is asked for the normal there
     pub(crate) fn below(&self, world: &World, p: V3, start: Option<(usize, IBig, IBig)>) -> Result<Below, Stop> {
         let chart = self.chart();
-        let mut found = self.asked(|| below(&self.mesh, &chart, &self.search, world, p, start.clone()))?;
+        let found = self.asked(|| below(&self.mesh, &chart, &self.search, world, p, start.clone()))?;
+        self.sided(world, p, found)
+    }
+
+    /// The point below p on the fold of the surface another is on ([`below_from`]), its height signed the same
+    fn below_from(&self, world: &World, p: V3, over: &Below) -> Result<Below, Stop> {
+        let (chart, start) = (self.chart(), (over.face, over.base.0.clone(), over.base.1.clone()));
+        let found = self.asked(|| below_from(&self.mesh, &chart, &self.search, world, p, start.clone()))?;
+        self.sided(world, p, found)
+    }
+
+    fn sided(&self, world: &World, p: V3, mut found: Below) -> Result<Below, Stop> {
         if found.normal.is_none() {
+            let chart = self.chart();
             let step = quotient(&IBig::ONE, &world.n);
             let at = |base: &IBig, d: f64| (quotient(base, &world.n) + d * step).clamp(0.0, 1.0);
             let (u, v) = (at(&found.base.0, found.d[0]), at(&found.base.1, found.d[1]));
@@ -169,13 +181,17 @@ impl Flown {
     /// over 0), else None
     pub fn crossing(&mut self, text: &str, start: V3, end: V3) -> Result<Option<(f64, f64)>, String> {
         let rho = self.map.rho;
-        let over = self.under(text, start)?.below.height;
+        let today = self.under(text, start)?;
+        let over = today.below.height;
         // (a move starting under the surface, or shorter than the height it starts at, can't cross it: its end's point
         // below isn't needed, a millisecond or two on a smooth map)
         if over <= 0.0 || over > length([0, 1, 2].map(|k| end[k] - start[k])) / rho {
             return Ok(None);
         }
-        let end = self.under(text, end)?.below.height;
+        // (through the fold it starts over, though another may be nearer its end: a wall's far side)
+        let end =
+            self.map.below_from(&today.world, end, &today.below).map_err(|e| format!("the point below: {e:?}"))?;
+        let end = end.height;
         Ok((end <= 0.0).then_some((over * rho, end * rho)))
     }
 

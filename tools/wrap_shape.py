@@ -2,13 +2,16 @@
 (crates/earth/src/shape.rs), for an Earth map's "shape" (docs/earth.md).
 
     python3 tools/wrap_shape.py <mesh.obj> <out.shape> [--flat] [--turn lat,lon,roll] [--front x,y,z] [--voxel km]
+                                                    [--most 100]
 
 The mesh: one closed surface without handles, z up, any size: the shape's area is made the Earth's. A shape with eyes or
 other parts of its own is joined into one first. Its triangles are taken as they are, so a smooth shape comes finely cut
 (80,000 or so, even); with --flat they're the shape's own flat faces, cut finely here, their edges kept sharp.
 --turn: where on the Earth the shape's front is (degrees; --front: the point of the mesh it's nearest to, the mesh's
 front, -y, unless given), and how far north is turned from the shape's up there. --voxel: how coarse the air's field is
-(100 km).
+(100 km). A mesh with a triangle of no area (a point on another's edge, as joins and decimation leave them) is refused,
+and nothing is written if the result isn't to be used: with a triangle turned over, or ground more than --most times its
+size on Earth (100), as a broken mesh has it, or one with a long thin limb: next to nothing of the Earth lands on that.
 
 How: a dipole solved for on the surface with the cotangent Laplacian (Haker et al. 2000) and wrapped onto the sphere;
 the side about each pole solved again from its rim, by turns, since the dipole squeezes one pole to nothing; then the
@@ -138,7 +141,7 @@ def wrapped(points, faces):
     share = whole / whole.sum()
     print(f"angles: longest over shortest stretch {(ratio * share).sum():.4f} on average, 99% of faces under "
           f"{np.quantile(ratio, 0.99):.3f}, {turned.sum()} of {len(faces)} faces turned over")
-    return ways
+    return ways, turned.sum()
 
 
 def turned(points, ways, front, place):
@@ -186,7 +189,7 @@ def cut(points, faces, size):
         flat = np.stack([(np.array([out[i] for i in ring]) - points[a]) @ axis for axis in (x, y)], 1)
         count = len(ring)
         around = np.stack([np.arange(count), (np.arange(count) + 1) % count], 1)
-        made = triangle.triangulate({"vertices": flat, "segments": around}, f"pYYq28a{0.5 * size * size:.9f}")
+        made = triangle.triangulate({"vertices": flat, "segments": around}, f"pYYq28a{0.5 * size * size:.12f}")
         index = ring + list(range(len(out), len(out) + len(made["vertices"]) - count))
         out.extend(points[a] + u * x + v * y for u, v in made["vertices"][count:])
         small += [[index[i] for i in t] for t in made["triangles"]]
@@ -228,6 +231,7 @@ def main():
     parser.add_argument("--turn", default="0,0,0")
     parser.add_argument("--front")
     parser.add_argument("--voxel", type=float, default=100.0)
+    parser.add_argument("--most", type=float, default=100.0)
     options = parser.parse_args()
     numbers = lambda text: np.array([float(x) for x in text.split(",")])  # noqa: E731
 
@@ -240,7 +244,15 @@ def main():
     used = len(np.unique(faces))
     if (counts != 2).any() or used - len(shared) + len(faces) != 2 or used != len(points):
         sys.exit("the mesh: not one closed surface without holes or handles")
+    # (its area 1 from here on, so nothing below depends on the size it was drawn in)
+    drawn = np.sqrt(areas(points, faces)[1].sum())
+    points = points / drawn
     corners = points[faces]
+    none = np.flatnonzero(~(areas(points, faces)[1] > 1e-10))
+    if len(none):
+        at = ", ".join(f"{i + 1} (at {', '.join(f'{x:.4g}' for x in corners[i].mean(0) * drawn)})" for i in none[:5])
+        sys.exit(f"the mesh: faces of no area, {len(none)} in all: {at}{', ...' if len(none) > 5 else ''}. "
+                 "Merge or dissolve their points (in Blender: Mesh, Clean Up, Degenerate Dissolve)")
     if (corners[:, 0] * np.cross(corners[:, 1], corners[:, 2])).sum() < 0:
         faces = faces[:, [0, 2, 1]]
 
@@ -252,8 +264,8 @@ def main():
     if options.flat:
         points, faces, own = cut(points, faces, np.sqrt(areas(points, faces)[0].sum() / 60000))
     print(f"{len(points)} points, {len(faces)} triangles")
-    ways = wrapped(points, faces)
-    front = numbers(options.front) if options.front else points[np.argmin(points[:, 1])]
+    ways, over = wrapped(points, faces)
+    front = numbers(options.front) / drawn if options.front else points[np.argmin(points[:, 1])]
     ways = turned(points, ways, front, numbers(options.turn))
 
     # The shape's area the Earth's, its middle the origin; and each point's scale, its faces' area over theirs on Earth
@@ -262,6 +274,10 @@ def main():
     points = (points - (points * weights[:, None]).sum(0) / weights.sum()) * unit
     weights *= unit**2
     scale = np.sqrt(weights / (areas(ways, faces)[0] * EARTH**2))
+    if over or not scale.max() <= options.most:
+        sys.exit(f"nothing written: {over} triangles are turned over, and the ground is up to {scale.max():.4g} times "
+                 f"its size on Earth (--most {options.most:g}). Is a smooth shape cut too coarsely, or does "
+                 "the mesh have thin triangles or a thin limb?")
     up, creased = ups(points, faces, own, normals)
 
     # The air's field: each voxel's distance off the shape (km), and the ground's scale nearest it (octaves), blurred:

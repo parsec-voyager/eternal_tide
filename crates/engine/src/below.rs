@@ -20,11 +20,15 @@ use dashu::integer::IBig;
 use dashu::rational::{RBig, Relaxed};
 use std::sync::{Mutex, OnceLock};
 
+mod others;
 mod places;
 mod surface_about;
+mod world_text;
+pub use others::{Bent, Elsewhere, FarOff, Others, elsewhere, feet};
 pub use places::Places;
 use places::loops_between;
 pub use surface_about::Reached;
+pub use world_text::WorldText;
 
 /// The walk crosses at most this many faces
 pub const WALK_HOPS: usize = 12;
@@ -34,25 +38,16 @@ pub const WALK_REACH: f64 = 2.0;
 pub const WALK_SHARE: f64 = 0.25;
 /// ... and never on a level of 2^40 cells across or more
 pub const GLOBAL_BITS: usize = 40;
-/// In a world of more bits than this the mesh's other parts are looked for exactly ([`elsewhere`])
-const FLOAT_PARTS_BITS: usize = 24;
-/// The floats' search for them is this share of a face's ball's radius off at most (a smooth face's search polynomial is
-/// fitted to it where no polynomial is its own)
-const PARTS_ROOM: f64 = 0.05;
-/// ... and the exact one goes down from there so many bits of the world's size at a time: a walk from further off ends
-/// short of the point where a face's surface is told leaf by leaf
-const PARTS_BITS: usize = 64;
-/// At each it walks on from the lattice point nearest what it found so many times at most ...
-const PARTS_PASSES: usize = 8;
-/// ... till it's no more than so many cells from there, or this share of the way to the point looked from (a float's
-/// digits hold a thousandth of that)
-const PARTS_NEAR: f64 = 1024.0;
-const PARTS_TOLD: f64 = 1e-12;
 /// On a flat chart, a face beside the point below's is looked at only if the side or the corner they share is within so
 /// many heights of the point: past that the two would have to lie all but on each other for it to be nearer
 const BESIDE: f64 = 1000.0;
 /// ... and taken, in a walk from the last foot, if it's nearer by this share of the height (the surface crate's STICK)
 const DIP: f64 = 0.05;
+/// Another of the mesh's folds or parts has a nearer point if it's nearer by this share of the height: more than a
+/// float's rounding of either
+const NEARER: f64 = 1e-6;
+/// ... looked for again from the one found so many times at most
+const FOLDS: usize = 4;
 /// Gauss-Newton steps of the search for the face below
 const SEARCH_STEPS: usize = 4;
 /// A walk told to start further from the point than this many of the start's face's ball's radii starts from the
@@ -70,6 +65,9 @@ const REBASE_PASSES: usize = 3;
 /// On a level the floats' search goes on, a nearest point this near a face's corner (its parameters) is taken for the
 /// corner's own: the other faces round it are looked at too
 const BY_VERTEX: f64 = 1e-6;
+/// Under a camera no further from an open edge's corner of many faces than this many times its height the surface may
+/// have a dip on another of them, though the point below is straight under it
+const BENT: f64 = 16.0;
 /// A point of a level of more bits than this is told by the rings of the corner it's by, if it's by an extraordinary
 /// one (World::offset_by_corner()): on coarser ones the walk to it is short
 const CORNER_WALK_BITS: usize = 64;
@@ -96,7 +94,9 @@ const FLAT: f64 = 0.002;
 /// units wide, of a far reach, lay off the surface by as much as 1,250 units, a camera 6 over it. The near surface hid
 /// it, but for a view that begins further off than the ground, through which it was seen.)
 const ON_IT: f64 = 1.0 / 16384.0;
-/// A cell is never split for a bend under this share of its size (a float's rounding of its corners)
+/// A cell is never split for a bend under this share of its size (a float's rounding of its corners), and where a smooth
+/// chart's cell is bilinear to it the cells under it are told from its corners: off by a tenth of a rounding of the
+/// mesh's own floats at most
 const BEND_LEAST: f64 = 1e-9;
 /// A smooth chart's cells are its float points while a face is no more than 2^FLOAT_BITS cells across at the world's
 /// level: a float's rounding of a point, times that many units a mesh unit, is still thousands of times under a drone's
@@ -134,13 +134,15 @@ fn smooth_points(chart: &Chart, face: &[i64], u: &[f64], v: &[f64]) -> Result<Ve
 
 /// What the search for the face below a far point needs of a mesh: a ball round each face (middle, radius) and each
 /// face's polynomial for the search (a smooth chart's: a regular face's own, an irregular one's fitted to it, order x
-/// order x 3 each; a flat chart searches its own patches)
+/// order x 3 each; a flat chart searches its own patches); what the looks so far found far off, and which faces bend
 #[derive(Debug, Clone)]
 pub struct Search {
     pub middle: Vec<V3>,
     pub radius: Vec<f64>,
     pub order: usize,
     pub patches: Option<Vec<f64>>,
+    pub far: FarOff,
+    pub bent: Bent,
 }
 
 /// An exact point as either chart has it: a flat one's whole numbers over one denominator, a smooth one's fractions
@@ -255,6 +257,19 @@ impl World {
         }
     }
 
+    /// The offsets kept let go: a world whose surface is no longer built, though what was built in it is still drawn and
+    /// holds it. Asked again, they're worked out again.
+    pub fn let_go_offsets(&self) {
+        // (freed off the lock: thousands of numbers of as many digits as the dive is deep)
+        let old = std::mem::take(&mut *self.offsets.lock().unwrap());
+        drop(old);
+    }
+
+    /// How many offsets are kept
+    pub fn offsets_kept(&self) -> usize {
+        self.offsets.lock().unwrap().len()
+    }
+
     /// A world from its text (the add-on's World.text(), what a map and every record keep: its levels n, then its
     /// anchor's key (kind, a, b, c: Mesh::key()'s, the kind 0 a vertex, 1 an edge, 2 a point inside a face) in hex), on
     /// a mesh whose faces split k x k a level, its map's rho: its levels and the world, its anchor's place the first
@@ -300,6 +315,17 @@ impl World {
         }
         let found = Self::exact(chart, self.face, &self.u, &self.v, &self.n)?;
         Ok(self.anchor.get_or_init(|| found))
+    }
+
+    /// The world about the same place n cells across a face, fewer than this one's: its anchor the lattice point by this
+    /// one's, map units as many of its own units. With how big this one's map units are in its, and where this one's
+    /// anchor's point is (its map units).
+    pub(crate) fn coarser(&self, chart: &Chart, n: IBig) -> Result<(World, f64, V3), Stop> {
+        let [i, j] = [&self.u, &self.v].map(|x| x * &n / &self.n);
+        let share = quotient(&n, &self.n);
+        let own = World::new(n, self.rho, self.face, i, j);
+        let here = own.offset_at(chart, self.face, &self.u, &self.v, &self.n)?.map(|x| self.rho * x);
+        Ok((own, share, here))
     }
 
     /// How many levels finer this world is than `was`, if it is the same anchor's point at another level (a loop, or
@@ -660,159 +686,6 @@ fn found_nearer(
     Ok((held || norm([0, 1, 2].map(|k| q[k] - offset[k])) < than).then_some((f, i, j, offset)))
 }
 
-/// Where a walk of level m's cells within reach of p (map units from the anchor's point) starts on each of the mesh's
-/// parts that comes so near, but the part of face f, which it walks from the point below: the part's point nearest p,
-/// as a face and the level's lattice point nearest there. A walk goes from face to face across their sides, so it never
-/// leaves the part it's on: over one of the monkey's eyes only the eye had the floor's pattern, the head bare, and over
-/// the head the eyes were (23 December 2026). In a world of over 2^FLOAT_PARTS_BITS cells across, whose points the
-/// search's floats can't tell apart, by elsewhere().
-#[allow(clippy::too_many_arguments)]
-pub fn other_parts(
-    mesh: &Mesh,
-    chart: &Chart,
-    search: &Search,
-    world: &World,
-    p: V3,
-    reach: f64,
-    f: usize,
-    m: &IBig,
-) -> Result<Vec<(usize, IBig, IBig)>, Stop> {
-    let mut starts = Vec::new();
-    if mesh.part_count() < 2 {
-        return Ok(starts);
-    }
-    if world.n.bit_len() > FLOAT_PARTS_BITS {
-        for there in elsewhere(mesh, chart, search, world, p, reach, f)? {
-            let of = |base: &IBig, d: f64| {
-                let d = crate::numbers::float_rational(d).ok_or_else(|| Stop::Bad("a point with no place".into()))?;
-                Ok::<_, Stop>((RBig::from(base.clone()) + d) * RBig::from(m.clone()) / RBig::from(world.n.clone()))
-            };
-            let there = there.at;
-            let (u, v) = (of(&there.base.0, there.d[0])?, of(&there.base.1, there.d[1])?);
-            let (i, j) = nearest_point_exact(mesh.sides(there.face), &u, &v, m);
-            starts.push((there.face, i, j));
-        }
-        return Ok(starts);
-    }
-    let a = world.anchor_float(chart)?;
-    let to_mesh = 1.0 / (world.rho * int_float(&world.n));
-    let s = [a[0] + p[0] * to_mesh, a[1] + p[1] * to_mesh, a[2] + p[2] * to_mesh];
-    let near = faces_within(search, world, chart, p, reach)?;
-    let m = int_float(m);
-    for part in (0..mesh.part_count()).filter(|&part| part != mesh.part_of(f)) {
-        let faces = near.iter().copied().filter(|&g| mesh.part_of(g) == part);
-        if let Some((square, g, u, v)) = nearest_of(mesh, chart, search, s, faces)?
-            && square.sqrt() <= reach * to_mesh
-        {
-            let (i, j) = nearest_point(mesh.sides(g), u * m, v * m, m);
-            starts.push((g, IBig::from(i as i64), IBig::from(j as i64)));
-        }
-    }
-    Ok(starts)
-}
-
-/// The point of another part of the mesh nearest a map point ([`elsewhere`]), as [`below`] finds one, and how far it is
-/// from it (map units)
-#[derive(Debug, Clone)]
-pub struct Elsewhere {
-    pub at: Below,
-    pub off: f64,
-}
-
-/// The point nearest p (map units from the anchor's point) of each of the mesh's parts but face f's that comes within
-/// reach of it, however deep the world: from the floats' search of the part's faces, which says where it is to some
-/// PARTS_ROOM of a face, walked to exactly (as [`below`] does) in worlds round the same place, each PARTS_BITS finer than
-/// the last. Where one of the monkey's eyes meets its head, only the part the drone was over had a pattern from 24
-/// halvings down: the other was bare (25 December 2026).
-pub fn elsewhere(
-    mesh: &Mesh,
-    chart: &Chart,
-    search: &Search,
-    world: &World,
-    p: V3,
-    reach: f64,
-    f: usize,
-) -> Result<Vec<Elsewhere>, Stop> {
-    let mut found = Vec::new();
-    if mesh.part_count() < 2 {
-        return Ok(found);
-    }
-    let a = world.anchor_float(chart)?;
-    let to_mesh = 1.0 / (world.rho * int_float(&world.n));
-    let s = [a[0] + p[0] * to_mesh, a[1] + p[1] * to_mesh, a[2] + p[2] * to_mesh];
-    // (the nearest first: nearest_of() passes over those that can't be nearer than what it has)
-    let mut near = faces_within(search, world, chart, p, reach)?;
-    near.sort_by(|&g, &h| ball_from(search, g, s).total_cmp(&ball_from(search, h, s)));
-    for part in (0..mesh.part_count()).filter(|&part| part != mesh.part_of(f)) {
-        let faces = near.iter().copied().filter(|&g| mesh.part_of(g) == part);
-        let Some((square, g, u, v)) = nearest_of(mesh, chart, search, s, faces)? else { continue };
-        if !(square.sqrt() <= reach * to_mesh + PARTS_ROOM * search.radius[g]) {
-            continue;
-        }
-        let whole = int_float(&(IBig::ONE << FLOAT_PARTS_BITS));
-        let (i, j) = nearest_point(mesh.sides(g), u * whole, v * whole, whole);
-        // Where it is so far: a face's lattice point, its offset from that, and how many cells there are across
-        let mut there = (g, (IBig::from(i as i64), IBig::from(j as i64)), [0.0; 2], IBig::ONE << FLOAT_PARTS_BITS);
-        loop {
-            let left = world.n.bit_len().saturating_sub(there.3.bit_len() + PARTS_BITS);
-            let own;
-            let (coarser, to, within) = if left == 0 {
-                (world, p, reach)
-            } else {
-                // (the world as many bits coarser, its anchor the lattice point by this one's)
-                let n = &world.n >> left;
-                let [i, j] = [&world.u, &world.v].map(|x| x * &n / &world.n);
-                let share = quotient(&n, &world.n);
-                own = World::new(n, world.rho, world.face, i, j);
-                let here = own.offset_at(chart, world.face, &world.u, &world.v, &world.n)?;
-                (&own, [0, 1, 2].map(|k| world.rho * here[k] + share * p[k]), share * reach)
-            };
-            let (face, base, d, m) = &there;
-            let scale = quotient(&coarser.n, m);
-            let base = (&base.0 * &coarser.n / m, &base.1 * &coarser.n / m);
-            let [i, j] = beside(mesh.sides(*face), &base, d.map(|x| scale * x), &coarser.n);
-            let Some(at) = nearing(mesh, chart, search, coarser, to, within, (*face, i, j))? else { break };
-            if left == 0 {
-                let off = coarser.rho * norm([0, 1, 2].map(|k| at.foot[k] - to[k] / coarser.rho));
-                found.push(Elsewhere { at, off });
-                break;
-            }
-            there = (at.face, at.base, at.d, coarser.n.clone());
-        }
-    }
-    Ok(found)
-}
-
-/// The point of a part of the mesh nearest p, walked to from a lattice point of it and on from the lattice point nearest
-/// what each walk finds till that's it: none if it's out of reach
-fn nearing(
-    mesh: &Mesh,
-    chart: &Chart,
-    search: &Search,
-    world: &World,
-    p: V3,
-    reach: f64,
-    mut start: (usize, IBig, IBig),
-) -> Result<Option<Below>, Stop> {
-    let q = p.map(|x| x / world.rho);
-    let apart = |a: V3, b: V3| norm([0, 1, 2].map(|k| a[k] - b[k]));
-    for pass in 1..=PARTS_PASSES {
-        let at = walked(mesh, chart, search, world, p, Some(start), false)?;
-        // (told from so far off: as much of it may be rounding)
-        let (off, room) = (apart(at.foot, q), PARTS_TOLD * apart(at.base_offset, q));
-        if !(world.rho * (off - room) <= reach && at.d.iter().all(|d| d.is_finite())) {
-            break;
-        }
-        let near = at.d[0].abs().max(at.d[1].abs()) <= PARTS_NEAR || apart(at.foot, at.base_offset) <= room;
-        if near || pass == PARTS_PASSES {
-            return Ok(Some(at));
-        }
-        let [i, j] = beside(mesh.sides(at.face), &at.base, at.d, &world.n);
-        start = (at.face, i, j);
-    }
-    Ok(None)
-}
-
 /// How far point s (the mesh's own coordinates) is from a face's ball: no point of the face is nearer (under 0 in it)
 fn ball_from(search: &Search, f: usize, s: V3) -> f64 {
     let m = search.middle[f];
@@ -879,24 +752,14 @@ fn nearest(chart: &Chart, f: usize, i: &IBig, j: &IBig, n: &IBig, r: V3) -> Resu
     }
 }
 
-/// The point of the surface nearest map point p, from a search of every face (global_face()) and the walk from the
-/// face it finds: the nearest part of the whole body, where below() walks from where it's told to start and stays on
-/// the part it's over (a knot's strand, with another a hair away). Not on a level of 2^GLOBAL_BITS cells across or
-/// more, where the search's floats can't tell the level's points apart.
-pub fn below_anywhere(mesh: &Mesh, chart: &Chart, search: &Search, world: &World, p: V3) -> Result<Below, Stop> {
-    if chart.len() != mesh.len() || search.middle.len() != mesh.len() || search.radius.len() != mesh.len() {
-        return bad("a chart, search or mesh of other faces");
-    }
-    if world.n >= (IBig::ONE << GLOBAL_BITS) {
-        return bad("a level too fine for a search of every face");
-    }
-    let q = [p[0] / world.rho, p[1] / world.rho, p[2] / world.rho];
-    let start = global_face(mesh, chart, search, world, q)?;
-    below(mesh, chart, search, world, p, Some(start))
-}
-
-/// The point of the surface nearest map point p (from the anchor's point; map units), walked to from the anchor's
-/// point, or from start (face, I, J: a point of the world's level there), as the add-on's Below finds it.
+/// The point of the surface nearest map point p (from the anchor's point; map units), on whichever fold or part of it
+/// that is: from the anchor's point, or from start (face, I, J: a point of the world's level there), the last foot,
+/// whose fold it stays on till another is nearer by DIP.
+///
+/// It was where the walk from face to face ends ([`below_from`]), as the add-on's Below finds it. High over a map, where
+/// the drone is about as high as the surface curves, or beside another fold of it, that could be too far, by a half
+/// mostly, once 4.5 times: the drone was too big for where it was and flew too fast (crates/surface's random dives, 25
+/// December 2026).
 pub fn below(
     mesh: &Mesh,
     chart: &Chart,
@@ -905,11 +768,40 @@ pub fn below(
     p: V3,
     start: Option<(usize, IBig, IBig)>,
 ) -> Result<Below, Stop> {
-    walked(mesh, chart, search, world, p, start, true)
+    let from_foot = start.is_some();
+    let (mut at, mut seen) = walked(mesh, chart, search, world, p, start, None)?;
+    // (the old add-on's answers, which charts without the vertex fix are held to, are the walk's)
+    if matches!(chart, Chart::Smooth(smooth) if !smooth.vertex_fix) {
+        return Ok(at);
+    }
+    let hold = if from_foot { 1.0 - DIP } else { 1.0 - NEARER };
+    for _pass in 0..FOLDS {
+        let reach = hold * at.height.abs() * world.rho;
+        let others = Others::new(mesh, chart, search, world, p, reach)?;
+        let Some(nearer) = others.nearest(&|g| seen[g])? else { break };
+        at = nearer;
+        seen[at.face] = true;
+    }
+    Ok(at)
 }
 
-/// ... and whether a start far from the point may be left for the face the search of every face finds, on any of the
-/// mesh's parts
+/// The point below p on the fold of the surface that a point of it is on (start): where the walk from face to face ends
+/// that begins there, though another fold may be nearer. What a step from over that point goes through, and what's built
+/// ahead of a drone over it.
+pub fn below_from(
+    mesh: &Mesh,
+    chart: &Chart,
+    search: &Search,
+    world: &World,
+    p: V3,
+    start: (usize, IBig, IBig),
+) -> Result<Below, Stop> {
+    Ok(walked(mesh, chart, search, world, p, Some(start), None)?.0)
+}
+
+/// The point a walk from face to face comes to, and the faces it looked at. Told which faces other walks came to
+/// (`come`), the point nearest of the rest of the mesh: it goes on none of those, nor leaves a start far from the point
+/// for the face the search of every face finds ([`Others`])
 fn walked(
     mesh: &Mesh,
     chart: &Chart,
@@ -917,8 +809,8 @@ fn walked(
     world: &World,
     p: V3,
     start: Option<(usize, IBig, IBig)>,
-    anywhere: bool,
-) -> Result<Below, Stop> {
+    come: Option<&dyn Fn(usize) -> bool>,
+) -> Result<(Below, Vec<bool>), Stop> {
     if chart.len() != mesh.len() || search.middle.len() != mesh.len() || search.radius.len() != mesh.len() {
         return bad("a chart, search or mesh of other faces");
     }
@@ -938,7 +830,8 @@ fn walked(
             // 50 to 120 ms of a frame in the headset as a climb reached a map's top (the user's flight of 10
             // December 2026).
             let apart = norm([q[0] - offset[0], q[1] - offset[1], q[2] - offset[2]]);
-            let far = anywhere && *n < (IBig::ONE << GLOBAL_BITS) && apart > FAR_START * search.radius[f] * n_float;
+            let far =
+                come.is_none() && *n < (IBig::ONE << GLOBAL_BITS) && apart > FAR_START * search.radius[f] * n_float;
             let nearer = if far { found_nearer(mesh, chart, search, world, q, apart)? } else { None };
             nearer.unwrap_or((f, i, j, offset))
         }
@@ -956,7 +849,10 @@ fn walked(
     // (where the walk starts, and whether from the last foot: what the vertex fix's looks round a vertex go by)
     let first = (f, ub.clone(), vb.clone());
     let mut best: Option<Looked> = None;
-    let mut visited = vec![false; mesh.len()];
+    let mut visited = match come {
+        Some(come) => (0..mesh.len()).map(come).collect(),
+        None => vec![false; mesh.len()],
+    };
     for _hop in 0..WALK_HOPS {
         visited[f] = true;
         let r = [q[0] - base_offset[0], q[1] - base_offset[1], q[2] - base_offset[2]];
@@ -982,7 +878,7 @@ fn walked(
     if chart.flat()
         && let Some(at) = best.take()
     {
-        best = Some(round_about(mesh, chart, world, q, at, visited, from_foot)?);
+        best = Some(round_about(mesh, chart, world, q, at, &mut visited, from_foot)?);
     }
     // On a chart with the vertex fix:
     // - Past 2^CORNER_BITS cells across a face, a point found from far off (REBASE_CELLS cells, or REBASE_UNITS units:
@@ -1073,7 +969,21 @@ fn walked(
             let near_corner = corner && if deep { !carried && off < 1e-2 } else { off < BY_VERTEX };
             // (nor where the camera is straight over the point: that is its foot, whichever face it's on. Deep down the
             // surface about it is as good as flat, and a flight by a vertex searched every face round it each tick)
-            if (on_corner || near_corner) && !(deep && at.straight) {
+            // (But by an open edge's corner of many faces, where steps grow off the edge alone, it isn't: it bends as
+            // it does further off, and where the mesh is folded there two faces may each have a dip under a camera
+            // about as high over them as it's far from the corner. The first was up to 60% too far, once 12 times,
+            // until 26 December 2026)
+            let bent = || -> Result<bool, Stop> {
+                let k =
+                    (0..mesh.sides(at.face)).find(|&k| mesh.corner_ends(at.face, k).map(|end| end as f64) == [ru, rv]);
+                let powers = k.and_then(|k| mesh.corner_powers(at.face, k));
+                if !powers.is_some_and(|[least, most]| least != most && least < 0.0) {
+                    return Ok(false);
+                }
+                let vertex = world.offset(chart, at.face, &cu, &cv)?;
+                Ok(norm([0, 1, 2].map(|k| q[k] - vertex[k])) <= BENT * at.square.sqrt())
+            };
+            if (on_corner || near_corner) && (!(deep && at.straight) || bent()?) {
                 let key: Key = mesh.key(at.face, &cu, &cv, n);
                 let from = at.face;
                 // (its own face too, unless the point is the look from the vertex already)
@@ -1081,7 +991,7 @@ fn walked(
                 // (the vertex where the face puts it: another face's corner for the same key must be there too)
                 let vertex = world.offset(chart, from, &cu, &cv)?;
                 for g in 0..mesh.len() {
-                    if g == from && !own {
+                    if g == from && !own || come.is_some_and(|come| come(g)) {
                         continue;
                     }
                     let Some((gi, gj)) = mesh.param_in(&key, n, g) else { continue };
@@ -1093,6 +1003,7 @@ fn walked(
                     if !(apart <= 1e-3 + 1e-9 * norm(vertex)) {
                         continue;
                     }
+                    visited[g] = true;
                     let mut other = look(g, &gi, &gj)?;
                     let least = best.as_ref().map_or(f64::INFINITY, |b| b.square);
                     if far(&other) {
@@ -1127,7 +1038,7 @@ fn walked(
         Some(nm) if out[0] * nm[0] + out[1] * nm[1] + out[2] * nm[2] < 0.0 => -distance,
         _ => distance,
     };
-    Ok(Below { face: f, base: (ub, vb), d, base_offset, foot, normal, height })
+    Ok((Below { face: f, base: (ub, vb), d, base_offset, foot, normal, height }, visited))
 }
 
 /// The level's point of a face's side s nearest a point of the face (d steps from its base), in the face across it, g
@@ -1167,7 +1078,7 @@ fn round_about(
     world: &World,
     q: V3,
     mut at: Looked,
-    mut visited: Vec<bool>,
+    visited: &mut [bool],
     from_foot: bool,
 ) -> Result<Looked, Stop> {
     let n = &world.n;
@@ -1267,8 +1178,8 @@ mod tests {
         for (step, here) in todays.into_iter().enumerate() {
             let world = today(here);
             for other in others.into_iter().chain(todays[..step].iter().copied()) {
-                let found = kept.place(&mesh, &chart, 2, here, &world, other).unwrap();
-                let again = Places::default().place(&mesh, &chart, 2, here, &world, other).unwrap();
+                let found = kept.place(&mesh, &chart, 2, here, &world, &other.into()).unwrap();
+                let again = Places::default().place(&mesh, &chart, 2, here, &world, &other.into()).unwrap();
                 let size = again.0.iter().fold(again.1, |m, x| m.max(x.abs()));
                 let same = if exact[step] {
                     (0..3).all(|c| found.0[c].to_bits() == again.0[c].to_bits())

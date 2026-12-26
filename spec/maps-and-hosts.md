@@ -17,11 +17,11 @@ One JSON file a map. The host picks its reader by the file name's suffix (`godot
 |---|---|---|---|
 | `.json` (none of the below) | surface map | `ErSurfaceMap`, `crates/godot/src/map.rs:Map::load` | add-on `tools/export_map.py` |
 | `.sphere.json` | sphere map | `ErSphere`, `crates/godot/src/sphere.rs:ErSphere::load` | core `tools/sphere_map.py` (by hand, flight from an exported surface map) |
-| `.fractal.json` | the Sierpinski tetrahedron or the Cantor cubes, in an older form | `ErCopies`, read as a `.copies.json` (`crates/engine/src/copies/digits.rs:copies_map`) | add-on `tools/export_map.py:fractal_of` |
+| `.fractal.json` | the Sierpinski tetrahedron or the Cantor cubes, in an older form | `ErCopies`, read as a `.copies.json` (`crates/engine/src/copies/digits.rs:copies_map`) | none any more (the add-on's, until 24 December 2026) |
 | `.mandelbrot.json` | Mandelbrot floor | `ErMandelbrot`, `crates/godot/src/mandelbrot.rs:ErMandelbrot::load` | core `tools/mandelbrot_map.py` (by hand) |
 | `.march.json` | solid fractal | `ErMarch`, `crates/godot/src/march.rs:ErMarch::load` | core `tools/march_map.py` (by hand) |
 | `.rooms.json` | endless rooms | `ErRooms`, `crates/godot/src/rooms.rs:ErRooms::load` | core `tools/rooms_map.py` (by hand, flight from an exported surface map) |
-| `.copies.json` | map made of copies of itself (a tree) | `ErCopies`, `crates/godot/src/copies.rs:ErCopies::load` | add-on `export_map.py:copies_of`; core `tools/copies_map.py` (by hand) |
+| `.copies.json` | map made of copies of itself (a tree, a solid fractal) | `ErCopies`, `crates/godot/src/copies.rs:ErCopies::load` | add-on `export_map.py:copies_of`, `fractal_of`; core `tools/copies_map.py` (by hand) |
 | `.earth.json` | Earth of 3D tiles | `ErEarth`, `crates/godot/src/earth.rs:ErEarth::load` | add-on `tools/export_earth.py` |
 | `.scene.json` | scene of objects | `ErScene`, `crates/godot/src/scene.rs` (`load`) | add-on `tools/export_scene.py` |
 
@@ -30,7 +30,7 @@ The exported maps live in `godot/maps/` (not in git). Small copies of one map of
 Conventions, all kinds:
 - Numbers are JSON numbers (f64). Vectors are lists of 3, quaternions lists of 4 as (w, x, y, z), colors lists of 4
   (RGBA). Positions are in the map's own axes, Blender's (Z up); Godot turns its drawing root -90 degrees about X
-  (`sphere.rs`, `fractal.rs`: `set_rotation_degrees(-90, 0, 0)`).
+  (`sphere.rs`, `lib.rs`: `set_rotation_degrees(-90, 0, 0)`).
 - "Required" below means the reader returns an error without it (`map.rs:field`, `number`, `floats`, `ints`).
   "Optional" fields have the default given.
 - A missing `scene` (or one that makes no flight) loads the map with no drone to fly: free flight only
@@ -51,6 +51,13 @@ Written by `tools/export_common.py` (add-on), from the add-on's `flight_settings
 
 The exporters apply the selected object's scaling config to the settings before writing them
 (`export_common.py:apply_scaling_config`), so `scene` is the flight as it starts.
+
+A map's units are its object's own: one of them is as many of the scene's as the object's scale.
+`export_map.py:flown_from` writes `rig.drone_scale`, `scene.unit_scale` and `auto_scale_max_distance` (in the settings,
+`config` and `configs.default`) in the map's units, and refuses a stretched, skewed or mirrored object. What stays in
+the scene's goes into the map's by `configs` (below), or is no use to a map (`wrap_range`, `min_scale`, `max_scale`).
+In maps exported before 25 December 2026 those three are in the scene's units too: the same, unless the object was
+scaled.
 
 `scene` (`flight_settings.py:scene_settings`): the groups `control_settings`, `control_axes`, `stick_rates`,
 `drone_physics`, `drone_hud` (`SETTINGS_GROUPS`), each every property of the add-on's PropertyGroup by its identifier
@@ -80,11 +87,12 @@ the add-on's defaults (`Live::fill`, from `godot/settings_schema.json`, written 
 
 | Field | Type | Meaning | Default |
 |---|---|---|---|
-| `drone_scale` | number | world units a drone meter at the start | 1 (also for 0 or less) |
+| `drone_scale` | number | the map's units a drone meter at the start | 1 (also for 0 or less) |
 | `clip` | [start, end] | the camera's clip planes, drone meters | [0.1, 10000] |
 | `lens` | {`lens` mm, `sensor` mm, `fit` text, `aspect`} | the field of view (`scene.rs:field_of_view`) | none; `fit` AUTO, `aspect` 16/9 |
 | `camera_rotation` | quaternion | the camera's turn in the map's axes at the start | none (drone unturned) |
-| `camera` | quaternion | the camera's turn on the drone | identity |
+| `camera` | quaternion | the camera's turn on the drone, at `camera_tilt` | identity |
+| `camera_tilt` | number (rad) | the Camera Tilt that turn was measured at (a host's that measures its rig in flight); the exporters write none | the map's own `drone_physics.camera_tilt` |
 
 `configs` (`export_common.py:configs`; `scene.rs:configs`): `default` (the scene's `default_config` Text as a table, or
 null: applied when the drone lets go), `frame_inverse` (4 rows of 4: the map object's inverse matrix; default
@@ -156,21 +164,17 @@ The drone starts at `camera`, sized `DRONE_HEIGHT` (10) of its meters under its 
 
 ### The digit fractals' older form (`<name>.fractal.json`)
 
-Read by `crates/engine/src/copies/digits.rs:copies_map` (`crates/engine/src/fractal.rs:Fractal::from_settings`) as a map
-made of copies, below; written by the add-on's `tools/export_map.py:fractal_of`. `horizon`, `pool`, `reach`, `accent`
-and how the cells open (`open`, `middle`, `bud`) say nothing any more.
+Read by `crates/engine/src/copies/digits.rs:copies_map` as a map made of copies, below; written by the add-on until 24
+December 2026, which exports a `.copies.json` since. What else such a file has isn't read: `horizon`, `pool`, `reach`,
+`accent`, and in `endless` what said how the cells opened (`open`, `middle`, `bud`, `finest`, `margin`) and which digits
+were made up (`random`).
 
 | Field | Type | Meaning | Required |
 |---|---|---|---|
-| `endless` | table | the add-on's endless settings: `factor` (whole, at least 2), `axes` (must be [0, 1, 2]), `step`, `fractal` {`cell`, `kept` (digit triples), `open` [r_in, r_out], `palette` (at least one color a kept digit), `window`, `finest`, `margin`, `closed`, `middle` (lists of {`kind`: `tetra` or `octa`, `size`}), `bud` (default false)}, `random` (optional {`from`, `to`, `background`, `background_depth` (12)}) | yes |
-| `camera` | [x, y, z] | the start, map units from the object's origin | yes |
-| `shapes` | {`closed`, `middle`} | each cell shape's mesh: `positions`, `faces`, `tints` (required), `parts` (optional accent flags) | yes |
-| `anchor` | text | the exact anchor, three whole numbers (hex) | no ("") |
-| `horizon` | whole | | no |
-| `pool` | whole | level objects held at once | no (16) |
-| `reach` | number > 0 | how far the fog lets levels draw | no (infinite) |
-| `accent` | number | the accent faces' turn of hue | no (0) |
-| `name`, `kind`, `format`, flight block | | | no |
+| `endless` | table | the add-on's endless settings: `factor` (whole, 2 to 64), `axes` (must be [0, 1, 2]), `step`, `fractal` {`cell`, `window`, `kept` (digit triples), `palette` (at least one color a kept digit), `closed` (one {`kind`: `tetra` or `box`, `size`: 0.5}), `pixels` (optional: the whole shape's)} | yes |
+| `shapes` | {`closed`} | the closed shape's mesh: `positions`, `faces`, `tints` (the faces' colors) | yes |
+| `anchor` | text | the exact anchor, three whole numbers (hex, or decimal) | no ("") |
+| the rest | | a `.copies.json`'s own fields | |
 
 ### Mandelbrot floor (`<name>.mandelbrot.json`)
 
@@ -254,9 +258,10 @@ in these rooms, and the scale's limits hold without a loop (`Live::set_hold_limi
 ### Map made of copies of itself (`<name>.copies.json`)
 
 `copies.rs:ErCopies::load`; written by the add-on's `tools/export_map.py` from a design in Blender
-(`tools/copies_design.py` there), and by `tools/copies_map.py`. A tree is a branch with smaller copies of the tree at
-its tip, and those with theirs: the file has each kind of piece once, and where it holds which others. A map point p is
-at `center` + `unit` p of the home piece, so a map can start any number of digits down.
+(`tools/copies_design.py` there) or a solid fractal's object (`copies.py`, which keeps `rules`, `center` and `unit` on
+it in this very form), and by `tools/copies_map.py`. A tree is a branch with smaller copies of the tree at its tip, and
+those with theirs: the file has each kind of piece once, and where it holds which others. A map point p is at `center` +
+`unit` p of the home piece, so a map can start any number of digits down.
 
 | Field | Type | Meaning | Required (default) |
 |---|---|---|---|
@@ -280,9 +285,9 @@ another. The rules are refused by what's wrong with them (`Rules::from_settings`
 kinds, an endless map whose limbs would fill the room about it, an unknown kind.
 
 A digit fractal's file (`kind` `fractal`: a `.fractal.json`) is read as the same fractal made of copies, seen from the
-same place (`digits.rs:copies_map`): its cells that are kept are the copies,
-its closed shape's tints the faces' colors, its palette the shades, and `endless.fractal.pixels`, if there, the whole
-shape's. What says how its cells open up isn't used, as nothing changes shape here.
+same place (`digits.rs:copies_map`): its cells that are kept are the copies, its closed shape's tints the faces' colors,
+its palette the shades, and `endless.fractal.pixels`, if there, the whole shape's. What says how its cells open up isn't
+used, as nothing changes shape here.
 
 The drone starts sized by how far the surface is, not by `rig.drone_scale`. What's thinner than a pixel isn't drawn,
 nor a disk less than two pixels across. A start inside a branch loads with a warning: the branch's wall holds the drone
@@ -301,7 +306,7 @@ copies' `id`s tell which piece that is. Without one of them, the flight starts o
 | `name` | text | | yes |
 | `camera` | [x, y, z] | the start, ECEF meters | yes |
 | `tiles` | text | `google`, or a tileset's URL or path (`res://`, `user://` made global) | yes |
-| `earth` | {`error`, `motion`, `scale_by`, `valley`, `floor`, `base`} | the tiles' screen-space error, whether motion counts, auto scale by `surface` or `valley`, the valley's reach, the floor, the lowest valley level (m) | no (16, true, `surface`, 2, 1.1, -430) |
+| `earth` | {`error`, `motion`, `scale_by`, `valley`, `least`, `base`} | the tiles' screen-space error, whether motion counts, auto scale by `surface` or `valley`, the valley's reach, how near the ground the drone may come (m; 0: no floor), the lowest valley level (m) | no (16, true, `surface`, 2, 1, -430) |
 | `air` | {`color`, `distance`, `extinction`, `haze_height`, `clear`, `clear_height`} | the Earth's air | no (the node's own) |
 | `kind`, `format`, flight block | | `rig.drone_scale` is in meters | |
 
@@ -311,11 +316,14 @@ tilesets for tests (`crates/earth/src/synthetic.rs`: a patch of terrain 2 degree
 Google's tiles asks for them only with `--tiles=google`: without a `--tiles=` it has none.
 
 The `earth` table becomes a settings group `earth` (`tiles_error`, `tiles_motion`, `tiles_scale_by`, `tiles_valley`,
-`tiles_floor`, `tiles_base`: `ErEarth::apply_earth`).
+`tiles_least`, `tiles_base`: `ErEarth::apply_earth`). Files written before 25 December 2026 have a `floor`, a share of
+the lens clip's reach, which isn't read any more.
 
 ### Scene of objects (`<name>.scene.json`)
 
-`scene.rs` (`ErScene`'s load); written by `tools/export_scene.py` beside `<name>.glb` (the meshes, no materials) and
+`scene.rs` (`ErScene`'s load); written by `tools/export_scene.py` beside `<name>.glb` (the meshes, no materials: what's
+in view that has a surface, an object's copies of others joined in one with it, each a node right under the scene; until
+25 December 2026 a parented object's in its parent's, which the load takes out of it) and
 `<name>.triangles` (every triangle, 9 little-endian f64 each, world units, objects in `order`).
 
 | Field | Type | Meaning | Required |
@@ -323,7 +331,7 @@ The `earth` table becomes a settings group `earth` (`tiles_error`, `tiles_motion
 | `name` | text | | yes |
 | `colors` | {`outline`, `background`} | RGBA | yes |
 | `camera` | [x, y, z] | the start, world units | yes |
-| `objects` | table: name to {`location`, `color`, `triangles`, `rotation`, `size`, `flat`, `config`, `target`, `level`} | each object's origin (required), color (sRGB RGBA, required), its count of triangles (required for objects in `order`), rotation (default identity), size (default 0), flat shading (default false), scaling config (or null), the object a click on it selects instead (or null) | yes |
+| `objects` | table: name to {`location`, `color`, `triangles`, `node`, `rotation`, `size`, `flat`, `config`, `target`, `level`} | each object's origin (required), color (sRGB RGBA, required), its count of triangles (required for objects in `order`), its node's name in the glTF (null with nothing to draw; default, for a map exported until 25 December 2026: its own name, with `_` for `.:@/"%`), rotation (default identity), size (default 0), flat shading (default false), scaling config (or null), the object a click on it selects instead (or null) | yes |
 | `order` | list of names | the objects in the triangles file's order | yes |
 | `triangles`, `glb` | text | the files beside it | yes |
 | `selected` | text or null | selected at the start, after a pinned `selected_obj` | no |
@@ -337,8 +345,8 @@ The triangles file must hold exactly as many triangles as `order`'s objects coun
 
 | Call | What it does |
 |---|---|
-| `Live::new(settings, rig, configs, surface)` | the flight derived (`flight: Result<Flight, String>`); `surface`: a map whose loops are the host's (every kind but a scene): the scene's loop is forced off (`derive`) |
-| `set_hold_limits(on)` | hold the scene's scale limits where it doesn't loop (never on a surface map); off at first |
+| `Live::new(settings, rig, configs, surface)` | the flight derived (`flight: Result<Flight, String>`); `surface`: a map whose loops are the host's (every kind but a scene): the scene's loop is forced off, and its wrap, since such a world doesn't repeat (`derive`) |
+| `set_hold_limits(on)` | hold the scene's scale limits where it doesn't loop; on a surface map only while the host can't loop it, whose loops start past them; off at first |
 | `apply_config(config)` | a scaling config applied as a click applies it (below) |
 | `set(group, prop, value)` | one setting changed; refused (and undone) if the type differs or the flight fails |
 | `fill(defaults)` | settings the map lacks, at defaults (group to property to value) |
@@ -347,6 +355,11 @@ The triangles file must hold exactly as many triangles as `order`'s objects coun
 Binding: `_native.Scene(settings, rig, configs=None, surface=False, hold_limits=False)` (JSON text in), with `error`
 (None or the reason), `hold_limits`, `settings` (JSON text), `set(group, prop, value_json)`, `apply_config(json)`,
 `fill(json)` (`py_drone.rs:PyScene`).
+
+Camera Tilt turns the camera on the drone about its own X (`derive`: `rig.camera`, turned by as much as the setting is
+from the tilt it was measured at), as the add-on's rig does. A change in flight tilts the view, and the drone flies on as
+it was. The view a flight starts with is the map's at any tilt, and one flown by the Easy controls is where the hand has
+it: there the drone turns under the camera (`drone.rs:mount`).
 
 ### Float64 and float32 hosts
 
@@ -359,7 +372,10 @@ at most `max_scale / min_scale`.
 ### The drone: `Drone` (`crates/flight/src/drone.rs`)
 
 `Drone::new(flight, position, scale)`: the camera at `position` (world or map units, f64), `scale` world units a drone
-meter, turned as `rig.camera_rotation` less `rig.camera`, its clip planes `rig.clip` times `scale`.
+meter, turned as `rig.camera_rotation` less the camera's turn on the drone (Camera Tilt's), its clip planes `rig.clip`
+times `scale`. Level (`pose.frame`: what Angle and Horizon level to) is the view a flight starts with, turned by tidal
+lock and orbit from there; after the Easy controls, which rest those, it's the view they hand over.
+`stand(position, view)`: put somewhere else, looking another way, as at a start.
 `set_host_clip_start(drone_meters)`: the host's own clip start (its depth buffer's) in place of the scene's.
 
 `frame(flight, features, axes, overrides, dt, surroundings) -> Frame { steps, distance }`:
@@ -407,14 +423,14 @@ point below's heights.
 | `shown()` | the pose to draw now, between the last two steps |
 | `shown_velocity()` | the velocity at the moment of the pose drawn (a host that records the flight at its frames) |
 | `shown_clip()` | the clip planes to draw now (world units) |
-| `view(flight)`, `camera_rotation(flight)` | where the camera looks, its 3 x 3 rotation (shown) |
+| `view()`, `camera_rotation()` | where the camera looks, its 3 x 3 rotation (shown) |
 | `view_scale()` | world units a viewer's meter (`shown().scale * shown_camera_scale()`: the camera's own size, at the moment of the pose drawn) |
 | `fog_distance(scene)` | the fog's distance for the scene's (drone m), following lens clip |
 | `readouts_with(flight, clock)` | the HUD's readout lines |
 | `features.flown` | what the last step's physics was given: the commands, the parameters, the share of its move made (a host that records inputs) |
-| `state()` / `follow(state)` | the drone as drawn, as JSON (the spectator view's), and set to one (held: no step flown); with `jumps`, the core's count of its wraps and loops: `blend_states()` blends no two states with one between them |
+| `state()` / `follow(state)` | the drone as drawn, as JSON (the spectator view's), and set to one (held: no step flown); with `camera`, the camera's turn on the drone (a state without one, logged before 25 December 2026, keeps the map's), and `jumps`, the core's count of its wraps and loops: `blend_states()` blends no two states with one between them |
 
-Binding: `pose`, `shown()`, `shown_velocity()`, `clip`, `shown_clip()`, `view(scene)`, `readouts(scene, clock)`, `flown`,
+Binding: `pose`, `shown()`, `shown_velocity()`, `clip`, `shown_clip()`, `view()`, `readouts(scene, clock)`, `flown`,
 `state()`, `follow(json)`.
 
 ### Relabels and rides: the host's own moves
@@ -494,6 +510,7 @@ All under `vectors/`; formats in [vectors.md](vectors.md).
 | `engine/` | the map engine against the add-on's Python, exactly (bars, below, levels, frames, spheres, fractals, Mandelbrot, whole maps `map_<name>.json`) | `crates/engine/tests/*.rs` (`common::vectors`, `common/sub_map.rs`), parts in `python/tests/test_engine.py` |
 | `flight/` | `scene_monkey_smooth.json`: a map's `scene`, `rig`, `configs` | `crates/flight/tests/hold_limits.rs`, `python/tests/test_engine.py` (`test_drone`) |
 | `maps/` | one small map file of each kind, copied from `godot/maps/` | `crates/flight/tests/maps.rs` |
+| `starts/` | flights of those maps in every flight mode, as Blender flew them | `blender/tools/checks/same_start.py`, `godot/tests/same_start.gd` |
 
 `crates/flight/tests/maps.rs` holds each file in `vectors/maps/` to the required fields and types this spec lists for
 its kind (by suffix), and checks its flight block makes a flight (`Live::new`), with its `config` and its

@@ -22,8 +22,8 @@
 # the store's, and stays off GitHub like it. Lost, a new one does, but people have to remove the old app first.
 #
 # It needs, in godot/bin/, this machine's own extension and the Quest's (docs/quest.md, "Building and installing"; or
-# GitHub's, `gh run download <run> -n godot-android-arm64 -D godot/bin/android/arm64`); a JDK (JAVA_HOME) and the
-# Android SDK (ANDROID_HOME), by default the Mac's; and GODOT, as game_copy.sh has it.
+# GitHub's, `gh run download <run> -n godot-android-arm64 -D godot/bin/android/arm64`), built from this checkout's Rust
+# code; a JDK (JAVA_HOME) and the Android SDK (ANDROID_HOME), by default the Mac's; and GODOT, as game_copy.sh has it.
 set -euo pipefail
 source "$(dirname "$0")/game_copy.sh"
 (( $# >= 2 )) || usage

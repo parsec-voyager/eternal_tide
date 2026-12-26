@@ -21,13 +21,13 @@ extends Node
 ## Radio Panel and its Assign: a radio sends its first eight channels as axes and the rest as buttons), or its stick
 ## command (both sticks held down and inward, as the HUD's gimbals show them, for RADIO_HOLD s), and while it's open either
 ## stick moves through it and its click presses (radio_panel()); the flight goes on meanwhile with the radio's
-## controls as they were when the panel opened (fly.gd's radio_rests, kept_axes).
+## controls as they were when the panel opened (fly.gd's radio_rests, helm.gd).
 ## A press is taken from its event as well as the button's state each frame: a tap shorter than a frame still counts.
-##
-## Also says what flies (Fly With) to fly.gd: a radio's axes only while a radio does (joypad_flies).
+## Which joypad flies, what the flight goes on with meanwhile and whose a press is: helm.gd.
 
 const Pads := preload("res://pads.gd")
 const Bindings := preload("res://bindings.gd")
+const Helm := preload("res://helm.gd")
 ## The pad's controls by the names the panel's bindings use (inputs()), and the analog ones that add to the throttle
 const CONTROLS := ["left_x", "left_y", "right_x", "right_y", "dpad_x", "dpad_y", "left_trigger", "right_trigger", "lb",
 	"rb", "a", "b", "x", "y", "left_stick", "right_stick", "back", "menu"]
@@ -51,44 +51,36 @@ var main
 var binds: RefCounted
 ## The throttle's switch: 0 off, 1 forward, -1 back
 var direction := 0
-## The flight it's for (main.loads)
-var flight := -1
+## The turn it's for (helm.gd's look()): another flight, or another device meanwhile, and it's off
+var turn := -1
 ## Whether the pad flew last frame (its effects are taken back when it stops)
 var flying := false
 ## A test's controls in place of a pad's (tests/bindings_check.gd)
 var test_inputs := {}
 ## The buttons pressed since the last frame (by their events)
 var tapped := {}
-## The panel's buttons as they were last frame (A, B, the bumpers), while the pad works the panel
-var panel_was := {}
-## How long a radio's stick command has been held, and whether it has done its work (until the sticks let go)
-var radio_held := 0.0
-var radio_done := false
+## A radio's "buttons" (take_radio()): its click, its panel button and its stick command, and the turn they're for
+var radio: RefCounted
+var radio_turn := -1
+## How long a radio's stick command has been held (under 0: it isn't, or it has done its work)
+var radio_held := -1.0
 ## Where each radio stick axis rests ([right x, right y, left y, left x]; empty until taken), where a stick without a
-## spring last moved the panel from, how long the panel has been open, and the click as it was last frame
+## spring last moved the panel from, and how long the panel has been open
 var radio_rest := []
 var radio_at := []
 var radio_since := 0.0
-var radio_clicked := false
 ## A test's radio click in place of a radio's (null: the radio's own)
 var test_click = null
-## The radio's panel button as it was last frame (null: not seen yet), how long it has been down, and a test's in its
-## place
-var radio_button_was = null
-var radio_button_since := 0.0
-var test_button = null
+## How long the radio's panel button has been down
+var radio_switch := 0.0
 ## radio_note()'s lines so far this run, and the wait till its next
 const RADIO_NOTES := 120
 ## Whether this run is a test's (main.gd --test=)
 var testing := false
 var radio_notes := 0
 var radio_note_wait := 0.0
-## The pad's effects as they last were while it flew: what the flight goes on with while the panel has the pad
-var kept_effects := {}
 ## A test's radio sticks in place of a radio's ([right x, right y, left y, left x], as the HUD's gimbals)
 var test_sticks := []
-## A test's gamepad flown by its axes when none is connected (tests/pad_by_axes.gd: the joypad whose events it makes)
-var test_pad := -1
 ## The pad's controls this frame for the Easy controls to fly by (easy.gd), while they fly and the panel hasn't the pad
 var easy_inputs := {}
 
@@ -102,40 +94,14 @@ func start(owner_main) -> void:
 	# After xr.gd's controls (-10: it clears the effects while the Quest controllers don't fly), before fly.gd reads them
 	process_priority = -9
 	binds = Bindings.new(main, "pad_", CONTROLS)
+	radio = Helm.Buttons.new(main.helm)
 	# (main.gd's, read from the headset's launch file too: the command line alone left a headset's test writing
 	# radio_panel.txt with a radio in. The code review of 17 December 2026)
 	testing = main.testing
 
 
-## The pad that flies: the first Godot knows as a gamepad (a radio connected too is a joystick it doesn't), else the
-## first there is; -1 with none
-func device() -> int:
-	var pads := Pads.connected()
-	for pad in pads:
-		if Input.is_joy_known(pad):
-			return pad
-	return pads[0] if not pads.is_empty() else -1
-
-
-## The controls back with the flight after the headset's own menu had them (xr.gd's controls_back()): the throttle's
-## switch off, and what's held now, or a radio's switch flipped meanwhile, isn't a new press
-func let_go() -> void:
-	direction = 0
-	kept_effects = {}
-	radio_button_was = null
-	radio_done = true
-	radio_rest = []
-	radio_since = 0.0
-	var pad := device() if test_inputs.is_empty() else 0
-	if pad >= 0:
-		var now: Dictionary = inputs(pad) if test_inputs.is_empty() else test_inputs
-		binds.rest(now)
-		for id in ["a", "b", "lb", "rb"]:
-			panel_was[id] = now[id]
-
-
 func _input(event: InputEvent) -> void:
-	if event is InputEventJoypadButton and event.pressed and event.device == device():
+	if event is InputEventJoypadButton and event.pressed and event.device == Pads.gamepad():
 		tapped[event.button_index] = true
 
 
@@ -152,6 +118,13 @@ func fly(effects: Dictionary) -> void:
 	if main.xr != null:
 		given.merge(main.xr.head_shift)
 	main.camera.extra = given
+
+
+## The pad's controls this frame, a test's in their place, its buttons looked at for presses (binds)
+func read(pad: int) -> Dictionary:
+	var now: Dictionary = inputs(pad) if test_inputs.is_empty() else test_inputs.duplicate()
+	binds.take(now)
+	return now
 
 
 ## The pad's controls this frame: the sticks (up and right positive), the D-pad as two axes, the triggers (0 to 1), the
@@ -179,16 +152,27 @@ func inputs(pad: int) -> Dictionary:
 func radio_sticks() -> Array:
 	if not test_sticks.is_empty():
 		return test_sticks
-	var pads := Pads.connected()
-	if pads.is_empty() or main.map == null:
+	var pad := Pads.radio()
+	if pad < 0 or main.map == null:
 		return []
-	if Input.is_joy_known(pads[0]):
-		return Pads.gimbals(pads[0])
+	if Pads.is_gamepad(pad):
+		return Pads.gimbals(pad)
 	var out := []
 	for a in [0, 1, 2, 3]:
-		var raw: float = main.camera.axis(pads[0], a)
+		var raw: float = main.camera.axis(pad, a)
 		out.append(0.0 if is_nan(raw) else clampf(raw, -1.0, 1.0))
 	return out
+
+
+## A radio's presses this frame, whatever has it (sticks: radio_sticks()): its click, the button that opens the panel, and
+## its stick command: both sticks down and inward, the left one down and right, the right one down and left. Taken
+## whichever way the radio's axes count (one whose sticks read up or left as the greater asks nothing different of the
+## hands): both sticks all the way to a corner, the same way up or down, opposite ways across
+func take_radio(sticks: Array) -> void:
+	var command: bool = (main.ui.app("radio_panel") == "sticks" and sticks.size() == 4
+		and sticks.all(func(at: float) -> bool: return absf(at) >= RADIO_PUSH) and sticks[1] * sticks[2] > 0.0 and sticks[0] * sticks[3] < 0.0)
+	var button := int(main.ui.app("radio_panel_button"))
+	radio.take({"click": radio_click(), "command": command, "button %d" % button: button >= 0 and Input.is_joy_button_pressed(Pads.radio(), button)})
 
 
 ## A radio and the panel: its stick command opens and shuts it, and while it's open its sticks move through it and
@@ -198,61 +182,54 @@ func radio_sticks() -> Array:
 ## faster the further (both sticks off at once move nothing: the command's way in). One that stays where it's put
 ## (a throttle without a spring: taken as such when it rests more than RADIO_SPRUNG off its middle once the panel has
 ## been open RADIO_SETTLE s) moves it a step for every RADIO_DEAD of its travel it's moved, either way.
-func radio_panel(delta: float) -> void:
-	var sticks := radio_sticks()
+func radio_panel(sticks: Array, delta: float) -> void:
 	var way := String(main.ui.app("radio_panel"))
 	main.camera.radio_rests = main.ui.is_open and way != "" and not sticks.is_empty()
+	if radio_turn != main.helm.look():
+		radio_turn = main.helm.turn
+		radio_held = -1.0
+		radio_switch = 0.0
+		radio_rest = []
+		radio_since = 0.0
 	if sticks.is_empty() or (way == "" and not main.menu.is_open):
-		radio_held = 0.0
 		return
 	# The radio's panel button (the panel's Radio Panel: a switch or button, learned by its Assign): its press opens
 	# the panel and the next shuts it; let go after RADIO_SWITCH s or more, it was a switch flipped back, and the panel
 	# shuts with it (a switch: on is open, off is shut; a button: each press the other)
-	var down := radio_button() if way == "button" else false
-	if radio_button_was == null:
-		radio_button_was = down
-	if down and not radio_button_was:
-		radio_button_since = 0.0
+	var button := "button %d" % int(main.ui.app("radio_panel_button"))
+	if way == "button" and radio.pressed(button):
 		main.menu_button()
-	elif down:
-		radio_button_since += delta
-	elif radio_button_was and radio_button_since >= RADIO_SWITCH and main.ui.is_open:
-		main.toggle_panel()
-	radio_button_was = down
-	# Both sticks down and inward: the left one down and right, the right one down and left. Taken whichever way the
-	# radio's axes count (one whose sticks read up or left as the greater asks nothing different of the hands): both
-	# sticks all the way to a corner, the same way up or down, opposite ways across
-	var command: bool = way == "sticks" and (absf(sticks[0]) >= RADIO_PUSH and absf(sticks[1]) >= RADIO_PUSH and absf(sticks[2]) >= RADIO_PUSH
-		and absf(sticks[3]) >= RADIO_PUSH and sticks[1] * sticks[2] > 0.0 and sticks[0] * sticks[3] < 0.0)
-	radio_note(sticks, command)
-	main.camera.commanding = command
-	if command:
-		radio_held += delta
-		if radio_held >= RADIO_HOLD and not radio_done:
-			radio_done = true
-			main.menu_button()
+	if way == "button" and radio.held(button):
+		radio_switch += delta
 	else:
+		if way == "button" and radio_switch >= RADIO_SWITCH and main.ui.is_open:
+			main.toggle_panel()
+		radio_switch = 0.0
+	# The stick command, held long enough
+	if not radio.held("command"):
+		radio_held = -1.0
+	elif radio.pressed("command"):
 		radio_held = 0.0
-		radio_done = false
-	var pressed := radio_click()
+	radio_note(sticks, radio.held("command"))
+	if radio_held >= 0.0:
+		radio_held += delta
+		if radio_held >= RADIO_HOLD:
+			radio_held = -1.0
+			main.menu_button()
 	var front: CanvasLayer = main.front()
-	if command or radio_done or not front.is_open:
+	if radio.held("command") or not front.is_open:
 		radio_rest = []
 		radio_since = 0.0
-		radio_clicked = pressed
 		return
 	# Where each stick rests, taken once the command's sticks have had time to spring back
 	radio_since += delta
 	if radio_rest.is_empty():
-		radio_clicked = pressed
 		if radio_since < RADIO_SETTLE:
 			return
 		radio_rest = sticks.duplicate()
 		radio_at = sticks.duplicate()
-	# The click: a press
-	if pressed and not radio_clicked:
+	if radio.pressed("click"):
 		front.nav("press")
-	radio_clicked = pressed
 	var off := [0.0, 0.0, 0.0, 0.0]
 	for k in range(4):
 		if absf(radio_rest[k]) <= RADIO_SPRUNG:
@@ -291,24 +268,14 @@ func radio_note(sticks: Array, command: bool) -> void:
 			radio_held, "open" if main.ui.is_open else "shut"])
 
 
-## Whether the radio's panel button is down (the app's radio_panel_button: one of the buttons a radio sends its
-## channels 9 and up as)
-func radio_button() -> bool:
-	if test_button != null:
-		return bool(test_button)
-	var pads := Pads.connected()
-	var button := int(main.ui.app("radio_panel_button"))
-	return button >= 0 and not pads.is_empty() and Input.is_joy_button_pressed(pads[0], button)
-
-
 ## Whether a radio's click is pressed (the flight's click control, by its own axis, invert and deadzone)
 func radio_click() -> bool:
 	if test_click != null:
 		return bool(test_click)
-	var pads := Pads.connected()
-	if pads.is_empty() or main.map == null or not main.map.has_method("click_pressed") or main.map.click_axis() < 0:
+	var pad := Pads.radio()
+	if pad < 0 or main.map == null or not main.map.has_method("click_pressed") or main.map.click_axis() < 0:
 		return false
-	var raw: float = main.camera.axis(pads[0], main.map.click_axis())
+	var raw: float = main.camera.axis(pad, main.map.click_axis())
 	return not is_nan(raw) and main.map.click_pressed(raw)
 
 
@@ -316,12 +283,10 @@ func radio_click() -> bool:
 ## the left stick or the D-pad moves through it, A presses, the bumpers change tabs, B shuts it. Whether the panel has
 ## the pad this frame (open: the pad flies nothing).
 func pad_panel(now: Dictionary, delta: float) -> bool:
-	if binds.just_pressed("panel", now):
+	if binds.pressed("panel"):
 		main.menu_button()
 	var front: CanvasLayer = main.front()
 	if not front.is_open:
-		for id in ["a", "b", "lb", "rb"]:
-			panel_was[id] = now[id]
 		return false
 	var x: float = now["dpad_x"] if absf(now["dpad_x"]) > 0.5 else now["left_x"]
 	var y: float = now["dpad_y"] if absf(now["dpad_y"]) > 0.5 else now["left_y"]
@@ -330,32 +295,38 @@ func pad_panel(now: Dictionary, delta: float) -> bool:
 	else:
 		front.nav_sticks(x, y, delta, 0.5, main.ui.NAV_FIRST)
 	for pair in [["a", "press"], ["lb", "tab_prev"], ["rb", "tab_next"], ["b", "shut"]]:
-		var held: bool = now[pair[0]]
-		if held and not panel_was.get(pair[0], false):
-			if pair[1] == "shut":
-				# (a choice's list or the number pad first, then the panel)
-				if not front.nav_back():
-					main.toggle_panel()
-			else:
-				front.nav(pair[1])
-		panel_was[pair[0]] = held
+		if not binds.buttons.pressed(pair[0]):
+			continue
+		if pair[1] != "shut":
+			front.nav(pair[1])
+		elif not front.nav_back():
+			# (a choice's list or the number pad first, then the panel)
+			main.toggle_panel()
 	return true
 
 
+## Whether anything of a pad is touched
+func touched(now: Dictionary) -> bool:
+	return now.values().any(func(at) -> bool: return at if at is bool else absf(at) > 0.25)
+
+
 ## A frame of the menu (menu.gd): whatever's connected works it, whichever flies: a gamepad as it does the panel, a radio
-## by either stick and its click
+## by either stick and its click; with both, the gamepad while it's touched
 func work_menu(delta: float) -> void:
-	flying = false
-	direction = 0
-	kept_effects = {}
-	var pad := device() if test_inputs.is_empty() else 0
-	if test_sticks.is_empty() and pad >= 0 and (not test_inputs.is_empty() or Input.is_joy_known(pad)):
-		var now: Dictionary = inputs(pad) if test_inputs.is_empty() else test_inputs.duplicate()
-		pad_panel(now, delta)
-		binds.rest(now)
-	else:
+	stop()
+	main.helm.keep({})
+	var sticks := radio_sticks()
+	take_radio(sticks)
+	var pad := Pads.gamepad() if test_inputs.is_empty() else 0
+	var with_radio: bool = not test_sticks.is_empty() or (Pads.radio() >= 0 and not Pads.is_gamepad(Pads.radio()))
+	if test_sticks.is_empty() and pad >= 0 and (not test_inputs.is_empty() or Pads.is_gamepad(pad)):
+		var now := read(pad)
+		if touched(now) or not with_radio:
+			pad_panel(now, delta)
+			return
+	if with_radio:
 		tapped.clear()
-		radio_panel(delta)
+		radio_panel(sticks, delta)
 
 
 ## A frame of the Easy controls: the pad works the panel as ever, and what it has flies by easy.gd's rules, whichever of
@@ -363,77 +334,81 @@ func work_menu(delta: float) -> void:
 func easy_process(delta: float) -> void:
 	main.camera.radio_rests = false
 	main.camera.shown_sticks = []
-	flying = false
-	direction = 0
-	var pad := device() if test_inputs.is_empty() else 0
-	if pad < 0 or (test_inputs.is_empty() and not Input.is_joy_known(pad)):
+	stop()
+	var pad := Pads.gamepad() if test_inputs.is_empty() else 0
+	if pad < 0 or (test_inputs.is_empty() and not Pads.is_gamepad(pad)):
 		tapped.clear()
 		return
-	var now: Dictionary = inputs(pad) if test_inputs.is_empty() else test_inputs.duplicate()
+	var now := read(pad)
 	if not pad_panel(now, delta):
 		easy_inputs = now
-	binds.rest(now)
+
+
+## A frame of a radio flown: fly.gd reads its axes, and here it works the panel. (A gamepad flown by its axes works it as
+## a gamepad does, its Panel button, its left stick or D-pad, A and B: a radio's way in is by its click's axis and a
+## switch of its own, which a gamepad hasn't)
+func radio_process(delta: float) -> void:
+	var sticks := radio_sticks()
+	take_radio(sticks)
+	var pad := Pads.radio()
+	if test_sticks.is_empty() and pad >= 0 and Pads.is_gamepad(pad):
+		main.camera.radio_rests = pad_panel(read(pad), delta)
+	else:
+		radio_panel(sticks, delta)
+
+
+## The pad flies no more: its throttle's switch off
+func stop() -> void:
+	flying = false
+	direction = 0
 
 
 func _process(delta: float) -> void:
-	var mode := String(main.ui.app("fly_with"))
-	main.camera.joypad_flies = mode == "joypad"
-	main.camera.keyed = mode == "keyboard"
+	# (every frame, whatever flies: a device picked and the one before picked again is another turn)
+	main.helm.look()
 	easy_inputs = {}
 	if main.menu.is_open:
 		work_menu(delta)
 		return
-	if main.easy.on():
+	var with: String = main.helm.with()
+	if with == "easy":
 		easy_process(delta)
 		return
-	if mode == "joypad":
-		# A gamepad flown by its axes works the panel as a gamepad does (its Panel button, its left stick or D-pad,
-		# A and B): a radio's way in is by its click's axis and a switch of its own, which a gamepad hasn't
-		var first: Array = [test_pad] if test_pad >= 0 else Pads.connected()
-		if test_sticks.is_empty() and not first.is_empty() and (test_pad >= 0 or Input.is_joy_known(first[0])):
-			var read := inputs(first[0])
-			main.camera.radio_rests = pad_panel(read, delta)
-			if main.camera.radio_rests:
-				binds.rest(read)
-		else:
-			radio_panel(delta)
+	if with == "joypad":
+		radio_process(delta)
 	else:
 		main.camera.radio_rests = false
-	var pad := device() if test_inputs.is_empty() else 0
-	if mode != "gamepad" or pad < 0:
-		# (its buttons pressed meanwhile aren't presses once it flies: kept, they shut the panel that switched to it
-		# and started the throttle on its first frame; the code review of 17 December 2026)
+	var pad := Pads.gamepad() if test_inputs.is_empty() else 0
+	if with != "gamepad" or pad < 0:
+		# (its buttons pressed meanwhile aren't presses once it flies)
 		tapped.clear()
 		if flying:
-			flying = false
-			direction = 0
+			stop()
 			main.camera.extra = {}
 			main.camera.shown_sticks = []
 			main.ui.pad_state = {}
 		return
 	flying = true
-	var now: Dictionary = inputs(pad) if test_inputs.is_empty() else test_inputs.duplicate()
+	var now := read(pad)
 	# The HUD's gimbals: the sticks as they are (the radio's axes: the right gimbal's x, y, the left's y, x)
 	main.camera.shown_sticks = [now["right_x"], now["right_y"], now["left_y"], now["left_x"]]
-	# The throttle's switch, by its two buttons, is off in a new flight: one started with the panel open too (a map
-	# chosen in it flew on with what the pad had on, its throttle, until the panel shut: the code review of 17
-	# December 2026; tests/pad_switches.gd)
-	if flight != main.loads:
-		flight = main.loads
+	# The throttle's switch, by its two buttons, is off in a new flight, one started with the panel open too
+	# (tests/pad_switches.gd)
+	if turn != main.helm.look():
+		turn = main.helm.turn
 		direction = 0
-		kept_effects = {}
 	# Its Panel button opens and shuts the panel; while it's open the pad works it and flies nothing
 	if pad_panel(now, delta):
-		binds.rest(now)
 		# (the flight goes on as the pad's controls were when the panel took it: its throttle, if it was on)
-		fly(kept_effects)
+		var kept: Dictionary = main.helm.kept()
+		fly(kept)
 		now["click"] = binds.clicked
 		now["orbit"] = binds.orbiting
-		now["throttle"] = float(kept_effects.get("thrust", 0.0)) / Bindings.THRUST_FULL
+		now["throttle"] = float(kept.get("thrust", 0.0)) / Bindings.THRUST_FULL
 		main.ui.pad_state = now
 		return
-	var forward: bool = binds.just_pressed("throttle_forward", now)
-	var back: bool = binds.just_pressed("throttle_back", now)
+	var forward: bool = binds.pressed("throttle_forward")
+	var back: bool = binds.pressed("throttle_back")
 	if forward or back:
 		direction = 0 if direction != 0 else (1 if forward else -1)
 	var more := 0.0
@@ -448,8 +423,8 @@ func _process(delta: float) -> void:
 	if throttle != 0.0:
 		effects["thrust"] = throttle * Bindings.THRUST_FULL
 	fly(effects)
-	kept_effects = effects
-	binds.switches(now)
+	main.helm.keep(effects)
+	binds.switches()
 	# The panel's Gamepad table, live
 	now["click"] = binds.clicked
 	now["orbit"] = binds.orbiting

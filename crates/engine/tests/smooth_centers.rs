@@ -132,7 +132,7 @@ fn point_below(map: &str, file: &str, least_cases: usize) -> usize {
         };
         let window = float(&case["window"]);
         let found =
-            map.asked(|| centers(&map.mesh, &map.chart(), &map.faces, &world, &under, foot, window, &[])).unwrap();
+            map.asked(|| centers(&map.mesh, &map.chart(), &map.faces, &world, &under, foot, window, None)).unwrap();
         let wanted = case["out"].as_array().unwrap();
         // The same faces, placed in the same order (a deep level 0 takes their tiles in it)
         assert_eq!(

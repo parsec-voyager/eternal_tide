@@ -4,8 +4,8 @@ extends Node
 ## With the radio or the gamepad gone the view stood still without a word, and Esc only hid the mouse; a map that
 ## couldn't be opened was an empty sky (the whole repo's review, 25 December 2026). Here: a gamepad and a radio that
 ## aren't there are said to be missing after a while, once, and again when one's lost again; Esc opens the menu with the
-## free camera too, which a click gives the mouse, and gets it back; a file of each kind of map cut short is said to be
-## unopenable, over the view and in the panel, with why; one that breaks while it's flown leaves the flight as it was
+## free camera too, which a click gives the mouse, and gets it back; a file of each kind of map cut short, or empty, is
+## said to be unopenable, over the view and in the panel, with why; one that breaks while it's flown leaves the flight as it was
 ## and says so, till it's mended. --shots=<folder>: a picture of each line there. Prints "CANT FLY PASS" or what's NOT so
 ## and FAIL.
 
@@ -128,19 +128,19 @@ func controllers() -> void:
 	await click()
 	check("a click gives the free camera the mouse", Input.mouse_mode == Input.MOUSE_MODE_CAPTURED, Input.mouse_mode)
 	await escapes("the mouse the free camera's")
-	Pads.made.assign([RADIO])
+	Pads.made = {RADIO: ["Made-up radio", false]}
 	main.ui.change("app", "fly_with", "joypad")
 	await frames(3)
 	check("a radio there: the mouse is let go", Input.mouse_mode == Input.MOUSE_MODE_VISIBLE, Input.mouse_mode)
 	await click()
 	check("and a click leaves it be while the drone's flown", Input.mouse_mode == Input.MOUSE_MODE_VISIBLE, Input.mouse_mode)
-	Pads.made.clear()
+	Pads.made = null
 	await until(func() -> bool: return main.notice.sheet.visible)
 	check("the radio lost: it's said", (await said()).begins_with("No radio connected\n"), await said())
 	await shot("no radio")
-	Pads.made.assign([RADIO])
+	Pads.made = {RADIO: ["Made-up radio", false]}
 	check("the radio back: nothing more", await said() == "", await said())
-	Pads.made.clear()
+	Pads.made = null
 	main.ui.change("app", "fly_with", "gamepad")
 	main.ui.change("app", "controls", "easy")
 	await get_tree().create_timer(main.notice.FIND_FOR + 1.0).timeout
@@ -162,6 +162,11 @@ func unopened(whole: String) -> void:
 		check("half%s: it can't be opened, and why" % ending, says.begins_with("half%s can't be opened\n" % ending) and says.get_slice_count("\n") == 3 and says.get_slice("\n", 2).length() > 10, says)
 		check("half%s: the panel says so too" % ending, "half%s can't be opened" % ending in main.ui.message.text, main.ui.message.text)
 		check("half%s: not loaded, by the map's own word" % ending, not main.map.loaded() and main.map.problem() != "", main.map.problem())
+	write(FOLDER.path_join("nothing.json"), "")
+	quietly(true)
+	main.load_map(FOLDER.path_join("nothing.json"))
+	quietly(false)
+	check("a file with nothing in it: that's what's said", "it's empty" in await said(), await said())
 	var view := get_viewport().get_visible_rect()
 	check("the sheet's whole in the view", view.encloses(main.notice.sheet.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, main.notice.sheet.size)), main.notice.sheet.get_global_rect())
 	await escapes("a map that can't be opened")

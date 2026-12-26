@@ -34,10 +34,11 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   after the merge.
 - **The Rust tests** elsewhere: `cargo nextest run --cargo-profile quick` (cargo-nextest: `brew install cargo-nextest`),
   or `cargo test --profile quick` without it. The quick profile leaves out the link-time optimization, which was done
-  over again for each of 65 test programs (79 s to build in place of 354, on 4 cores), and the tests run as fast; nextest
-  runs all the files' tests side by side (2 minutes in place of 6). `.config/nextest.toml` has the two that hold an
-  answer to a time, run alone. What ships is still built by the release profile, and main's Python tests run on that (a
-  pull request's on a wheel of the quick one).
+  over again for each test program (79 s to build 65 of them in place of 354, on 4 cores), and the tests run as fast;
+  nextest runs all the files' tests side by side (2 minutes in place of 6). They're those of the workspace's
+  `default-members` (Cargo.toml): a new crate with tests belongs there, and `test_tools.py` says so if it isn't.
+  `.config/nextest.toml` has the two that hold an answer to a time, run alone. What ships is still built by the release
+  profile, and main's Python tests run on that (a pull request's on a wheel of the quick one).
 - **The game's tests side by side:** on the user's Mac `tools/regress.sh` flies those marked `@beside` in
   `tools/regress_tests.txt` three at once (`LANES=1` one after another), the others alone before them, while the Mac is
   cool. Most of their time is waiting for a map or flying it in real time. One that doesn't pass beside others is flown
@@ -80,8 +81,9 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
 - **Built against build-free floors:** `tools/floor_truth.sh`.
 - **The panel's Cavity and Outlines, or a solid material:** `tests/blender_lines.gd` on a map with frames, a scene map
   and a fractal one, and on a solid fractal (which hands them its pixels' normals itself, `march_lined.gdshaderinc`):
-  off, the picture is as without them; on, each line's strength is Blender's. It prints what they cost, with
-  `--rendering-method mobile` that they do nothing there.
+  off, the picture is as without them; on, each line's strength is Blender's. It prints what they cost. With
+  `--rendering-method mobile` it's the headset's way, the materials' own lines (`edges.rs`): on a map with frames, a
+  sphere, the rooms and a scene map.
 - **The solid fractals (`march.rs`, `march_*.gdshader`):** the engine's test (`cargo test -p eternal_return_engine
   --test march`: every distance against whole numbers, to 250 decades down, at corners, edges and creases too), and the
   picture against the engine by `tests/march_check.gd` with `--drone`, on a few maps `tools/march_map.py` starts deep
@@ -91,19 +93,27 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   --region=0.7 --bend=0.67`. What they cost a frame (the trees too: `--maps=fork.copies`): `tests/march_time.gd`, which
   tells the pixels each time was for. Automatic resolution in a headset (`march_share.rs`): its rule on a made-up
   headset (`cargo test -p eternal_return_godot march_share`), the picture there in both eyes all along while the
-  share changes (`tests/xr_march_auto.gd` on the stand-in), and the real one's rate by `march_time.gd --auto`. The lens clip held out near them (the drone stays where it is):
-  `tests/fractal_lens_clip.gd`.
+  share changes (`tests/xr_march_auto.gd` on the stand-in), and the real one's rate by `march_time.gd --auto`. The lens
+  clip held out near them (the drone stays where it is), and over a sphere, the Mandelbrot floor and in the rooms:
+  `tests/fractal_lens_clip.gd`. The drone grown 200 times too big for where it is, on the same maps: still while it
+  grows, through a hole it's aimed along, flown on all the way at the wall it's pushed at with Auto Scale on and
+  stopped there with it off, the near plane short of the surface all along: `tests/point_drone.gd`. Grown at full throttle all
+  through a dive: `tests/grown_dive.gd`. That a click at the wall ahead selects it, and at the sky lets go: `tests/march_click.gd`.
   A test that dives at random has to pass with other random numbers too: another system's last digits make it another
   dive.
 - **The maps made of copies (`copies.rs`), and what's shared by every fractal (`place.rs`, `surface.rs`):** the
   engine's tests, `--test copies` (places against fractions and whole numbers, the search against every piece looked
   at, and that nothing drawn moves or changes on the way in) and `--test march`. The random ones run one seed; after a
-  change to the numbers or the search run some hundred others (about a minute):
-  `COPIES_SEEDS="100 on from 1" cargo test --release -p eternal_return_engine --test copies`. In the game, on maps
+  change to the numbers or the search run some hundred others (six minutes on 4 cores):
+  `COPIES_SEEDS="100 on from 1" cargo test --profile quick -p eternal_return_engine --test copies`. Of those hundred two
+  ask too much of a map, on any version so far (26 December 2026): `a_place_is_kept_in_a_map_made_anew` of a place that
+  has a shorter name in the changed map, `dust_drawn_stays_as_it_is_on_the_way_in` of a dust with 5 of 8 places kept,
+  drawn coarser. In the game, on maps
   `tools/copies_map.py` starts deep, in a mirrored copy and inside a branch (for disks, its `forest`: from over it,
   among the trees, a hair off the island's rim, on and in the ground, deep in a crown): the picture against the engine
   by `tests/march_check.gd` with `--drone`, a dive and the way back by `tests/copies_flight.gd` (no error, no jump, a
-  view picked a way back the same as one picked anew), what's outside the view left out by `tests/copies_view.gd`
+  view picked a way back the same as one picked anew), a dive that goes on past the smallest float by
+  `tests/deep_dive.gd`, what's outside the view left out by `tests/copies_view.gd`
   (turned views the same to the pixel with everything drawn), and each eye's picture by `tests/xr_copies.gd`. A map
   without a top is climbed and come home in by `tests/copies_climb.gd` (a hundred branches up, then back to the start by
   the engine's numbers: the same view, the same distance), which leaves its states for `march_check.gd --state=`. Their
@@ -118,6 +128,23 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   and no colors: those are `copies_flight.gd`'s, in a window. At a small one its pixels are big and the pieces picked
   few pixels wide, which finds more (`--resolution 320x180`). The panel's lines leave them alone:
   `tests/blender_lines.gd --none`.
+- **The point below, a level's cells or tiles, its 3D frames, or what of the floor is built:** two random tests over odd
+  shapes, corners, seams, folds, open edges and faces turned inside out on purpose, each held to plain searches of its
+  own. `crates/surface/tests/random_dives.rs`: short dives to 130 levels down, with a check after every frame (every
+  tenth over Penrose or Darb tiles). `random_places.rs` beside it: single places, a third each the point below, a Penrose
+  or Darb map's levels as the game draws them from its faces' models, and a level's 3D frames. Every run of the Rust
+  tests makes the same 200 dives and 240 places, half a minute and ten seconds; after such a change make some thousands
+  of others (3 to 5 minutes a thousand dives on 4 cores, one a thousand places):
+  `DIVES="2000 on from 100000" cargo test --release -p eternal_return_surface --test random_dives`, and `PLACES="..."`
+  with `--test random_places`. One that fails says its seed, and `DIVES="1 on from <seed>"` makes it again.
+  Each night GitHub makes 5,000 dives and 9,000 places no run made before, on main (`.github/workflows/dives.yml`), and
+  the run's page lists what failed; a night that fails mails whoever last changed its hour, and no pull request waits
+  for it. New ones by hand, before a release or for a branch: `gh workflow run dives.yml --ref <branch>`, with
+  `-f dives="20000 on from 100000" -f places=0` for ones of your own.
+  The first twenty thousand dives found six faults no test or review had seen, among them heights up to half off and a
+  floor squashed onto one line. A fault found gets a small test of its own beside its mend: a seed is another dive as
+  soon as a shape or a check is added. What they let pass, places by what can be seen in flight, says so where it's let
+  pass. They don't see jumps from frame to frame or colors, and use no builder threads.
 - **Engine optimizations meant to keep results:** cut both ways in place over a pilot's flight replay and compare
   (tiles and window); the engine's tests for pure arithmetic.
 - **The core, its Python binding or a vector:** the Rust tests ("Quick tests" above has the quickest way) and
@@ -130,6 +157,13 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
 - **Threaded code:** run concurrency tests 24 copies at once on the Mac before pushing, and the branch on Windows on ARM
   too (`gh workflow run wheels.yml --ref <branch>`): a race once showed only on that slow machine, which runs for main
   and a release, not for a pull request.
+- **What reads a keyboard, gamepad, radio or Quest controller (`helm.gd` says who flies), and the panel's own devices:**
+  `tests/who_flies.gd` (devices plugged, pulled out and swapped, the panel opened and shut in between), and
+  `tests/xr_handover.gd` in a made-up headset. `tests/joypads.gd` makes up a radio or a gamepad for a test, down to the
+  events Godot sends for a real one: none has to be plugged in, and one that is doesn't count.
+- **The panel's numbers and what it shows:** `tests/ui_typed.gd` types them; `tests/loop_shown.gd` holds the Loop and
+  Scale Limits shown on each kind of map against what they do there. A setting that does nothing on a kind of map isn't
+  shown there (`"on"` in `ui_layout.json`).
 - **The menu, the lesson or the Easy controls:** `tests/menu_check.gd` (with `--menu`), `tests/lesson_check.gd` (a
   made-up beginner flies it with each device), `tests/lesson_lets_go.gd` (what the lesson turned stops with it, whatever
   flies), `tests/easy_controls.gd`, `tests/menu_watching.gd` (a Mac that follows a pilot: with `--menu --spectator`),
@@ -143,7 +177,7 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   `scaling_3d_scale` too (`low_pass::lens()`). A test's or a movie's view is always drawn whole, without
   `--auto-resolution`.
 - **What the game says where it can't run (`start.gd`):** `tools/start_check.sh <out>` (Linux): with no Vulkan, with the
-  extension away, and drawn by the processor.
+  extension away, and drawn by the processor. `tests/pressed_as_it_loads.gd`: keys pressed before the first frame.
 - **The headset's code, for a PC's headset too** (`xr.gd`, `menu.gd`, the settings' defaults, `vr_controllers.tres`):
   `tools/regress.sh <out> standin`, 8 minutes on any Linux machine, no headset and no graphics chip needed (what to
   install: `tools/stand_in_headset.sh`'s head). It flies the PC headset's test (`pc_headset`: its own defaults, every
@@ -166,6 +200,12 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   autopilot's dive and by the sticks; `--with=<file>` for another shape under the drone). A tree without a top fails its
   CLIMB with "another SIZE": the drone grows past its start there, as it's meant to. One run at a time: they share a
   folder.
+- **How a flight starts, a flight mode, Camera Tilt, or what the drone's flight reads of a map's settings:**
+  `tests/same_start.gd` (20 s, headless): the repo's maps flown in every flight mode by the sticks, the view, the speed
+  and the readouts held to flights of the same maps in Blender (`vectors/starts/flights.json`, which the add-on's
+  `tools/checks/same_start.py -- --write` writes). When the flight is meant to change, it changes in both, and the file
+  is written anew. For maps of your own: the check with `--write <file> <maps>`, the test with
+  `--flights=<file> --maps-in=<folder>`.
 - **A new thread, a map let go, or a function of a script's handed to Godot to call later:** `tools/quit_check.sh <out>`:
   the app closed right after a load, in a dive and in a map's change, with the engine really taken out of memory as the
   headset does (Linux; a thread still at work then falls and is named), and as a map's picture is read and saved (Linux
@@ -222,7 +262,7 @@ tests, its window drawn by Metal, on this repo's own maps and those its tools ma
   ("Finished changes in groups", below). Rather by hand, with no more than the change needs, than by the label, which
   flies everything, 40 minutes:
   - What the engine works out for a floor, a frame, a sphere's pieces or the Mandelbrot's search: `-f what=engine`, 7
-    minutes. 18 of its tests go by a Mac's math to the last bit (`built.rs`, `sphere_pieces.rs`, `sub_tick.rs` ...), and
+    minutes. 15 of its tests go by a Mac's math to the last bit (`built.rs`, `sphere_pieces.rs`, `motif.rs` ...), and
     everywhere else they're skipped.
   - A shader, a material, the order things are drawn in, the renderer's settings, a new Godot: Metal draws them there. The
     picture tests of what's drawn so, say `frames_view frames_inside arch_pop still_view fog_match` for the floor and the
@@ -256,15 +296,17 @@ PC, or one anywhere, shows before the merge and without a Mac.
 - A push flies them on Linux, and only those its change can break: a change to the endless rooms alone flies no tree,
   one to `main.gd` flies all (`tools/tests_for.py`, which has the rules; `python3 tools/tests_for.py origin/main` names
   them for the checkout you're in). Up to three machines share them, some 8 minutes. A draft's push flies none.
-- All of them, on Windows too, and the slow ones, fly on `main` after each merge and when they're started by hand: `gh
-  workflow run game.yml --ref <branch>`, or with `-f tests="ui_keys arch_pop"` only those named, on Linux and Windows.
+- All of them, on Windows too, and the slow ones, fly for a group (below), on `main` after a merge that no group has
+  tested, and when they're started by hand: `gh workflow run game.yml --ref <branch>`, or with `-f tests="ui_keys
+  arch_pop"` only those named, on Linux and Windows.
 - A new kind of map, or a part of the game split out of another: give it its line in `tools/tests_for.py`. Until then a
   change to it flies everything.
 - Before the merge everything is flown once, for a group of finished changes together ("Finished changes in groups",
   below).
 - What's made as it ships (the extension for Windows and for the Quest, the exported games, the Quest's app) is made
-  after the merge, by hand, and in a pull request that changes how it's made (`tools/what_to_run.py`). In every other
-  one the code and its tests are only compiled for Windows and the Quest ("the game's Rust code").
+  with those: for a group, after a merge without one, by hand, and in a pull request that changes how it's made
+  (`tools/what_to_run.py`). In every other one the code and its tests are only compiled for Windows and the Quest ("the
+  game's Rust code").
 - They have no graphics chip. The game is drawn by the processor (Vulkan by Mesa's lavapipe), 2 to 20 pictures a second:
   every shader is compiled and every picture is right, but nothing there is timed. (All but right: where two triangles
   meet, a picture drawn over the whole view has its diagonal, a block of 4 by 2 pixels whose first one is the other
@@ -344,10 +386,13 @@ right after.
 
 ## The flight recorder
 
-The game logs every flight to `user://flights/<when>_<map>.jsonl`, from the pilot's first touch of a control; the last
-12 are kept. It records the drone's state 10 times a second (what `--replay-state` follows) and, each second, fps,
-the longest frame and where its time went (tick parts, the flight's step, process, render and GPU ms), the process's
-memory (`process_mb`), triangles and draw calls, and the map's stats line.
+The game logs every flight to `user://flights/<when>_<map>.jsonl`, from the pilot's first touch of a control in it (a
+map only looked at has none); the last 12 are kept. It records the drone's state 10 times a second (what
+`--replay-state` follows) and, each second, fps, the longest frame and where its time went (tick parts, the flight's
+step, process, render and GPU ms), the process's memory (`process_mb`), triangles and draw calls, and the map's stats
+line. That's 35 to 55 MB an hour. Past 64 MB the states come half as often, past 128 a quarter, so a game left running
+doesn't fill the disk. In the endless rooms a state says only what's new of the walls crossed since the line before
+(`crates/godot/src/rooms/told.rs`); fly.gd's replay reads it back whole.
 
 - `tools/flights.sh pull` copies the headset's flights (it must be awake) to `flights/quest/` and the Mac's to
   `flights/mac/` (git-ignored); `list`; `report [<flight>]` (`tools/flight_report.py`: `--all`, or `--around
@@ -443,7 +488,8 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-03 the Earth had no network-free test -> `--tiles=synthetic`, `tests/earth_synthetic.gd`, crates/earth's tests.
 - 12-04 one picture is not two eyes (the Earth's orb at different angles per eye) -> look at both halves of the
   headset's `.full.png` for anything placed by where the eye is.
-- 12-04 a controller's whole way in was never tested -> `tests/radio_panel.gd` moves a connected joystick's real axes.
+- 12-04 a controller's whole way in was never tested -> `tests/radio_panel.gd` moves a joystick's axes (since 12-25 a
+  made-up one's, everywhere: it had run only by hand, a radio plugged in).
 - 12-05 per-frame script errors hidden behind a PASS -> every test counts script errors into its verdict.
 - 12-05 nothing compared the plain surface with the design -> `tests/surface_under_design.gd`.
 - 12-06 one map, one aim -> `tests/click_what_you_see.gd` on all maps of a kind before saying a kind works.
@@ -654,6 +700,10 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   corner's surface is the same picture smaller at each halving, so a place at 50 halvings is the check for its like at
   900: compare the two pictures. Try corners 1 to 3 of a face too, where u or v is 1: a float there tells nothing under
   2^-53.
+- 12-25 the tests of a smooth map's corners held the slopes there to exact points and never looked at what they cost: made
+  exact, a coarse level's cost each of hundreds of faces the first pieces of its exact tree in one tick, 121 ms in the
+  headset (found by the release's soak) -> `a_level_of_few_cells_asks_for_no_exact_pieces_at_a_corner`
+  (smooth_corners.rs) counts what's asked for.
 - 12-24 no test, and no flight but one in Blender, had been both past 1,075 halvings and by a smooth map's corner of
   three to five faces: a step of the finest level there is under 2^-1074, 0 as a float, and the floor stopped with "a
   lattice with no step" -> `deep_by_corners.rs` (crates/surface): the floor by such corners at 1,100 halvings is the
@@ -704,6 +754,9 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-25 a spectator was only ever sent what a pilot sends: a state with a world 100,000 levels down, or a packet said to
   be 4 GB, hung it or filled its memory, from anyone on the network (found by a code review) -> `follow_refused.gd`
   hands each kind of map worlds no flight comes to, `link_strangers.gd` the cable what isn't a pilot's.
+- 12-25 no test grew the drone bigger than the hole it was in: kept off every wall by its size, it was thrown from one to
+  the other and out of the sponge (found by the user) -> regress `point_sponge` and those beside it, and `features.rs`'s
+  `a_drone_grown_between_two_walls_stays_where_it_is`.
 - 12-24 `xr_shape_sky.gd` held every view to the display's rate at its start: the headset had the app at 90 Hz for its
   first half second, so four views at 72 were told slow (most likely: the rate it read was never said) -> it's read at
   each view, and said.
@@ -754,6 +807,18 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   answered no control, in no map, without a word -> `follow_nobody.gd`.
 - 12-25 a download was only flown by the autopilot, on a new profile: neither of those two showed -> `flown_by_hand.gd`, in
   the exported app too (`tools/game_release.sh`).
+- 12-25 every test touched its first key with the game long up: a key, a mouse button or a trigger pressed as it loaded
+  closed it in its first frame (the node that looks at the computer first, `start.gd`, was still there, and any key
+  closes its message), in the headset 2 starts of 2 -> `pressed_as_it_loads.gd`, and a key at the start of
+  `flown_by_hand.gd`, so in the exported app too.
+- 12-25 the frames held for a shader's first pipeline (0.1 to 0.35 s in the user's flights of 22 December) passed in every
+  test: the headset keeps the pipelines from one run to the next, and a flight's first round isn't judged. The mend
+  passed the headset on 23 December and was then forgotten, and two new shaders (#201) put a frame of 60 ms into the
+  knot's dives on the Mac, 25 to 31 before -> `late_pipelines.gd` counts every pipeline made after a surface map's first
+  picture, however short its frame.
+- 12-25 the app was only closed with a map loaded: closed while The Forest loaded, it stayed for good with no window, 5 of
+  30 times on Linux. Godot 4.7.2 never ends if work of low priority (its shaders') is still queued as it begins to close
+  -> `tools/quit_check.sh`'s `busy`, which hung every time.
 - 12-25 no smooth map had been made with more than some hundred faces, or with a face of more than a few dozen sides:
   Blender's Tile Selected Object froze for 17 s on a cylinder of 128 sides, and for minutes past 20,000 faces (found by a
   code review) -> `round_and_dense_smooth_maps_take_seconds` (crates/surface/tests/flown.rs), a limit ten times what they
@@ -764,15 +829,16 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   anything, and `test_battery_gone` and `test_named` (python/tests/test_tools.py).
 - 12-25 no test opened a map that can't be opened, nor flew with the radio unplugged: an empty sky, or a view that stood
   still, and not a word of why; Esc only hid the mouse then -> `cant_fly.gd`. The exporters wrote such maps as well: a
-  tree the engine refuses, a scene with no camera -> `copies_problem()` asked first (test_engine.py's
-  `test_copies_map`), blender/tools/copies_check.py and ci_register.py.
+  tree the engine refuses, a scene with no camera or nothing to draw -> `copies_problem()` asked first
+  (test_engine.py's `test_copies_map`), blender/tools/copies_check.py, ci_register.py and scene_export.py.
 - 12-25 no tree had been flown through whose copies lie in each other: with three branches at 0.75 the game stood still in
   the crown, its memory filling (found by a code review) -> `a_crown_of_copies_in_each_other_is_flown_through`
   (crates/engine/tests/copies.rs), all a frame asks at each place of a way through.
 - 12-25 a level's cells by a smooth map's corner of three to five faces were held to nothing but one another: bars at the
   edge of what a level draws were missing there, now and then all of a face's (found by random dives) ->
   `every_cell_in_reach_by_a_corner_is_found` (crates/surface/tests/cells_by_corners.rs), every cell round such corners
-  looked at one by one.
+  looked at one by one. The same for a triangle's long side, past which a level that only just came over it had no bars
+  -> `every_cell_in_reach_over_a_long_side_is_found` (the same file).
 - 12-25 the point below on flat maps was only asked over boxes, beside whose sides no other face is nearer: by a corner
   whose faces fold up and down, off an open mesh's rim and beside a room's wall the height was up to 2.7 times too much
   (found by a code review, and by random dives) -> `no_other_face_round_a_corner_is_nearer`
@@ -793,6 +859,15 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   the ground, seen through the part that's cut -> `ground_near_edge.gd` (where the surface ends, against where the view
   begins), and `a_smooth_maps_own_surface_about_the_camera_however_deep` (cold_chart.rs) out to a thousand times the
   usual reach, over no corner of a cell: the corners are on the surface however coarse the cells are.
+- 12-25 no test held a key down, looked at a map without flying it, nor flew for longer than some minutes: a second of N
+  let go of all the flights kept, and an hour in the endless rooms logged half a gigabyte (found by a code review) ->
+  regress `flights_kept` and `rooms_log`, which flies 20 minutes in 2 s: a flight's physics alone, stepped by the test,
+  go that fast.
+- 12-25 a watcher was tested with one pilot, on one map after another of the pilot's: with two it flipped between them,
+  and with a map of its own it never came back (found by a code review) -> regress `pilots_followed`, whose pilots are
+  made up, a packet a frame each.
+- 12-25 the settings' file was tested whole, cut and empty, never with a value of another kind in it: one could stop the
+  game at its start (found by a code review) -> regress `profile_kinds`.
 - 12-25 the bulb's told distance was held to be no nearer than a step, never to be no further than a drone sized by it
   can use: halfway between two walls it was told thousands of times too far, and the drone stood still for good, 5 of 8
   dives between 50 and 117 decades down -> `a_drone_between_two_walls_can_move` (crates/engine/tests/march.rs). To see
@@ -803,3 +878,248 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   Penrose monkey's 3D frames gone altogether -> `where_two_shapes_cross_both_stay_however_deep`
   (crates/engine/tests/near_cuts.rs) and `where_two_parts_cross_both_have_cells_however_deep` (cells.rs), down to 1,060
   and 1,100 halvings, and `crossing_parts.gd` in the game, which puts a second part through a map's face.
+- 12-25 nothing asked in every tick whether each level of the floor is drawn by something: on a substitution map one
+  whose cut near the drone was put off was let go for a frame (found by a code review), and one due to be cut near, too
+  bent for that, was drawn by nothing till its build was there. And no test had a limit on what one tick may cut: 36 cuts
+  at once on the knot, 58 ms of the Mac's frame (found by timing the lesson's world) -> the stats count both ("gone for a
+  frame", "cuts so far of ... polygons") and `floor_in_dives.gd` holds them. Either is only seen on a map of the author's
+  own, `knot_smooth` and `monkey_penrose_smooth`: the maps in git cut a fifth as much. The count's own first mistake: 25
+  levels gone on that monkey, nearly all with no bar in sight any more. A level is only gone where something of it was to
+  be seen.
+- 12-25 the tests of `crates/surface` ran only where someone ran them by hand: `cargo nextest run`, GitHub's and the
+  Mac's, takes the workspace's `default-members`, and that crate wasn't one -> it is, and `test_every_crates_tests_run`
+  (python/tests/test_tools.py) holds every crate with tests to it.
+- 12-25 what's built was never counted with the clip start pushed out: the game's floor has gone by it since 12 December,
+  Blender's went on building the levels too fine to show from there on (found by a code review) ->
+  `no_level_is_built_that_the_clip_start_hides` (crates/surface/tests/flown.rs) and `test_surface_map`
+  (python/tests/test_engine.py).
+- 12-25 no test flew a scene map of its own (their files aren't in git), and none anywhere had an object parented to
+  another: each was drawn far from where it's hit (found by a code review) -> regress `scene_places`, which makes up its
+  maps.
+- 12-25 nothing ever changed Camera Tilt in the game, nor flew the same sticks in both programs: the setting turned
+  nothing, or the drone instead of the camera, for as long as the game has had it (found by a code review) ->
+  `crates/flight/tests/tilt.rs`, and `same_start.gd` with the add-on's `tools/checks/same_start.py`.
+- 12-25 a game made for others went by the checkout's commit whatever extension lay in `godot/bin/`, which git doesn't
+  track: one of last week's would have gone out as today's (a code review) -> the extension has the name of its Rust
+  code in it (crates/godot/build.rs) and the build scripts refuse another's (`need_extension` in game_copy.sh);
+  `test_builds_code` in python/tests/test_tools.py.
+- 12-25 the push check read added text lines and messages alone: a .blend holding the folder it was saved in, a file
+  named after somebody, a commit signed with a real address, a GitHub token or a keystore went through, and a pattern
+  with a bracket left open switched the rest of the search off in silence (a code review) -> it reads those too, unpacks
+  what's packed, and refuses what it can't read; `tools/git-hooks/test.sh` has each.
+- 12-25 the Easy controls were flown and the pilot's were flown, never one after the other round a globe: Angle and
+  Horizon then leveled the view upside down (found by a code review) -> `after_easy_level_is_the_view_its_handed_over_with`
+  (crates/flight/tests/level.rs).
+- 12-25 the tick of every Penrose and Darb-i Imam floor was held by no test a pull request runs: its three were held to
+  a Mac's last bit and skipped everywhere else, and three of the things it does were held by none anywhere (found by a
+  code review, 20 faults put in on purpose) -> `sub_tick.rs` (crates/engine/tests) to 1e-13 of a number's size, on every
+  system, with a climb that must leave no finer levels behind, a giant level's edge come upon, and how far a level is
+  kept against how far its build reaches. Another machine's last digit is no reason to skip a test: say how far off it
+  may be.
+- 12-25 the two tests that a fast drone doesn't fly through the map could not fail: one began ten of its meters off,
+  where auto scale keeps it and a frame is three meters, the other flew where the ground is always far (the same review,
+  with both guards taken out of the core) -> `fast_at_what_you_see.gd` begins a quarter of a meter off, and
+  `fast_approach_surface` flies a surface map. Before a test of a guard is called done, take the guard out and see it
+  fail.
+- 12-25 no picture was taken straight over a corner of an open edge: right there pieces of bars were drawn dark, or lit
+  from below, their normal told by their first three corners, which on a bar cut where it bends lie in a line (found in
+  pictures for another mend) -> `a_corner_along_a_bars_side_leaves_its_normal` (crates/godot/src/util.rs).
+- 12-25 the random dives turned away from a smooth map's corners on an open edge below 5 halvings, for nothing said how
+  fast steps shrink there: levels were chosen up to thousands of times too fine, millions of points of them, and two
+  faults in the point below lay hidden behind it -> they go down them at any depth, and `corner_powers.rs`
+  (crates/surface/tests) holds the powers against the surface's own steps and the subdivision's, a floor's points
+  against a bound, 80 halvings down, and the point below against the surface. A place a test turns away from is a place
+  with a bug: say it in TODO.md, and take the way round out with the mend.
+- 12-25 what a floor and the point below cost along a smooth map's borders was held by nothing: no piece there was ever
+  regular, and each place was walked to down a tree of its own, up to a quarter of a second a floor along an open edge,
+  and seconds deep down by a side between quads and triangles -> `a_piece_on_an_open_edge_is_its_polynomial`
+  (crates/engine/tests/subdivide.rs): one is regular, exactly; and
+  `a_side_between_quads_and_triangles_is_told_by_a_few_shapes` (crates/engine/src/supply.rs): its pieces come from
+  their shapes' tables. Counts, not times: a test held to a time fails on a busy machine.
+- 12-25 the point below by an uneven corner of an open edge was only asked for from a few cameras straight along the
+  faces: past 32 halvings, from anywhere else, it was up to 25 times too far (found by random places, from a line in
+  TODO.md that called it rare) -> `over_any_place_by_an_open_edges_corner_the_point_below_is_no_further`
+  (crates/surface/tests/deep_by_borders.rs).
+- 12-25 every test's mesh had its faces wound alike: a face turned inside out, as a mesh modeled by hand can have, was
+  up to 5% of its side away from its neighbors on a smooth map (found by a code review) ->
+  `turned_faces_leave_the_surface_the_same` (crates/surface/tests/turned_faces.rs) and two more beside it, every fifth
+  of the random dives, and `turned()` in the add-on's `tools/checks/tile_shapes.py`.
+- 12-25 every test asked of a level's bars only those wholly within its window, or held them to the old add-on's, which
+  left out a bar whose middle was past it: by a tile as big as the window a bar ended a third to nine tenths of the way
+  out, and where the surface goes round a bend within a coarse level's box a wide bar was missing whole (found by the
+  random dives) -> they look for random points of every level's bars that come into the window, coarse levels' too
+  (`bar_at()` in crates/surface/tests/random_dives.rs: 70 dives of 800 failed), and three tests in bars.rs.
+- 12-25 only a mesh's other parts were ever looked for on their own: a face of the drone's own part near it, joined to
+  the ground below only by a long way round, had no pattern (the far wall of a narrow gap; found by the random dives,
+  which looked past it) -> every tenth of those is in a gap now, a wedge, a bottle or a closed case;
+  `a_rules_tiles_are_on_the_far_wall_too` (crates/surface/tests/narrow_gaps.rs) for a rule's tiles, 9 to 130 levels
+  down; and `crossing_parts.gd` flies between two walls of one part as well.
+- 12-25 no test looked at the 3D frames where two parts of a mesh cross: on the triangles monkey and the smooth one they
+  stood on the part under the drone alone, the other's floor bare of them (found by the pictures of the floor's own mend
+  there) -> `both_parts_have_their_frames_at_the_crease` (crates/surface/tests/frames_on_far_walls.rs): two boxes through
+  each other, flat and smooth, 12 to 1,060 halvings down: posts on both, and the same pieces whichever part's point is
+  taken for the one below. The real monkey said what the boxes couldn't: an eye's cells are a third as big as the
+  head's, and out to the head's reach it had up to 20 times the bars.
+- 12-25 the random dives let the point below be further off than the nearest there is in a map's top levels: high over a
+  bent map it was up to 4.5 times too far, between two walls the drone kept the size the first one gave it (found by
+  those dives) -> no exceptions in `random_dives.rs`, and crates/surface/tests/nearest_fold.rs: no point of a fine grid
+  over four bent maps is nearer, nor by a smooth sheet's corners, the nearer of two walls 8 to 100 levels down, and a
+  step through a thin wall is told.
+- 12-26 no test had three faces on one side of a mesh but the random dives: the third of them, which no face leads to,
+  could be bare beside the drone's (found by those) -> `a_third_face_on_a_side_has_its_cells`
+  (crates/engine/tests/cells.rs), from each of the three.
+- 12-26 the point below by a smooth sheet's own corner was looked at to 13 halvings alone: past 60 it was the corner,
+  five times too far (found by the random dives) -> `nothing_is_nearer_by_a_smooth_sheets_corner_deep_down`
+  (crates/surface/tests/nearest_fold.rs), 30 to 100 halvings down.
+- 12-25 no test's cells were more than a few times longer than wide: on ones over some 9 to 1 (a wall, a plank, a
+  building's faces as they are) a level's posts and beams stopped short on two sides (found by a code review) ->
+  `the_walk_goes_as_far_across_long_thin_cells` (crates/engine/tests/mesh.rs), from squares to 100 to 1.
+- 12-25 nothing said how long a frame of the Mandelbrot's dive takes in Blender, nor what a dive's long work was past
+  the game's own references: Blender iterated one all at once every 2 s, both hosts made the skip-ahead tables on the
+  frame's thread, and on a PC the search met subnormal numbers from 1e152 to 1e165, 25 times as slow (all three found
+  by timing whole dives) -> `a_dive_is_drawn_with_no_long_work` and `a_search_is_as_quick_where_squares_are_tiny`
+  (crates/engine/tests/mandelbrot.rs), which count the work or hold one time against another, never a clock alone.
+- 12-25 no test looked at a floor straight over a smooth map's corner of many faces deep down: its levels got coarser
+  beside the drone with every halving, and by 40 over a corner of thirteen triangles the ground was bare (found by
+  numbers taken beside the random dives) -> `a_floor_over_a_corner_of_many_faces_holds_as_much_at_any_depth`
+  (crates/surface/tests/corner_powers.rs), which holds the floor's size from both sides and its build's time against
+  one near the surface: the first try had 5 times the memory for its far levels, and floors of half a minute.
+- 12-26 the powers by which steps shrink toward a smooth map's corners were held against the surface's, and by one
+  quad's the surface's log was let through as a slow power: tiles there were taken for 6 times too small, and the
+  ground had as many times fewer bars (found by a random dive, seed 150151) ->
+  `tiles_by_every_corner_are_as_big_as_told` (crates/surface/tests/corner_powers.rs) holds the sizes themselves, a
+  millionth of a side off every corner.
+- 12-25 `xr_clip` held the drone's scaling for 3 to 5 s by the clock, and a flight goes on by 0.13 s a frame at most: on
+  a slow machine of GitHub's, a frame a second while it scales, that was six frames and 2.9 times the scale where it
+  asks for 3, twice in one evening -> it holds on till the scale has changed enough, 10 s longer at most. A test that
+  waits for something to happen in a flight waits for that, not for a time.
+- 12-25 no test put the cube carpet's or the round gasket's plans deep over a cut-out's own edge, and the recorded ones
+  held the engine to the add-on's fault there: from 42 halvings under a corner one side lost its color (found by a code
+  review), and from some 100 the whole ground was drawn in the outline's near black (found on the way) ->
+  `a_carpets_edges_keep_their_colors_however_deep` and `an_edge_shows_however_deep`
+  (crates/engine/tests/sphere_sierpinski_plan.rs), against the pattern worked out by its digits, to 1,100 halvings.
+- 12-25 `sphere_modes.gd` waits a few frames after it changes the lower resolution, so it never saw a change's first
+  frame, drawn with every pixel: a sharp flash, and the dearest frame there is, at every step Automatic Resolution takes
+  because frames are late (found by a code review) -> `sphere_steps.gd` holds a step's first frame to the same view
+  settled: 15 to 22% of its pixels were another color.
+- 12-25 the largest face any test cut into tiles had 32 sides: past 72 every corner of a round one was taken for one in a
+  straight side, a cylinder's end of 128 was cut to a hundred triangles and quads of all sizes, and a smooth one came
+  out crumpled (found mending Blender's freeze on such cylinders) -> `round_faces_are_left_whole`
+  (crates/surface/tests/polygons.rs), whose test of a level's frames by a corner of many faces has one of 128 now.
+- 12-26 no test held a level's 3D frames near a smooth mesh's corner to all there are within its reach: on a plain box's
+  1 level in 20 there lacked some, on the smooth monkeys 1 in 80, by up to half (found while the frames were put on a
+  mesh's other parts) -> `a_level_by_a_corner_has_every_point_within_reach` (crates/surface/tests/whole_levels.rs): no
+  point within reach lacks a neighbor, by every corner of four smooth shapes, so none is missing, whatever stopped it.
+- 12-26 nothing looked at a sphere's floor or the Mandelbrot floor from under it, or selected it there
+  (`under_surface` flies there and draws nothing): it wasn't drawn, and the drone was put over it (found by the user's
+  flight) -> `under_floor.gd` on a sphere and the Mandelbrot floor: the floor's share of the picture from under it, the
+  drone where it was as it's selected, and a dive there; `sphere_shader_check.gd`: each sphere shader's picture from
+  inside the mirror image of the one from over it; `rays_from_inside` and `plans_from_inside`
+  (crates/engine/tests/sphere_world.rs, sphere_sierpinski_plan.rs).
+- 12-26 no test let go of a 3D fractal, flew into it and selected it again there, as a click at the sky and one back at
+  it do: once a drone too big for its place was made a point, stopped by what it flies into alone, each move from inside
+  met the surface where it began, and one from a crack of it its walls. With Auto Scale off the drone was held there for
+  good in half the tries, with it on now and then (found by reading what else had changed with the rooms' fault below) ->
+  `select_inside.gd`: 24 times let go of, into it, selected and on; and `a_drone_inside_a_solid_flies_free_till_it_is_out`
+  (crates/core/tests/features.rs).
+- 12-26 no test let go of orbit in a beam of the endless rooms, which its round goes on through: once a drone too big for
+  its place was made a point, the drone put out of the beam was taken for one that had come through it, and was taken
+  back in, held there for good (found by random flights, which count the frames spent inside) -> `orbit_into_beam.gd`:
+  five times into a beam, and out again and on.
+- 12-26 no test built a floor a cell off an open edge's corner of many faces, only straight over one, where cells are as
+  long as wide: off it, 60 halvings down by one of seven triangles, they're 30,000 times longer, and a floor took 16 s
+  (found by a random dive, seed 171120, that didn't end) ->
+  `the_cells_by_an_open_edges_corner_of_many_faces_are_those_that_come_near`, their count, the time and that none lacks,
+  and `the_bars_by_an_open_edges_corner_of_many_faces_are_where_the_surface_has_them`
+  (crates/surface/tests/corner_powers.rs).
+- 12-26 no test looked for a nearer point than the point below by an open edge's corner of many faces, 33 halvings down
+  and more: where the mesh is folded there, two faces each had a nearest point, and the search stopped at the first, at
+  17 of 4,320 random places up to 60% too far off and once 12 times (found by a random dive, seed 623392) ->
+  `nothing_is_nearer_than_the_point_below_by_an_open_edges_corner_of_many_faces`
+  (crates/surface/tests/corner_powers.rs), against a grid of the surface's own points. On a smooth bowl it passed without
+  the mend: a test of a search needs a shape with more than one place to end.
+- 12-26 a test that takes what a walk from face to face comes to for all there is can't see what it doesn't come to:
+  `whole_levels.rs`, a day old, passed while a level by the smooth monkey's ears lacked up to three quarters of its posts
+  and beams, those across a fold from the drone (told by holding its levels to every point as near in a straight line)
+  -> `both_walls_of_a_narrow_gap_have_their_frames` and `both_sides_of_a_bent_face_have_their_frames`
+  (crates/surface/tests/frames_on_far_walls.rs): the same frames whichever side the point below the drone is taken on.
+- 12-26 `nothing_is_nearer_high_over_a_bent_map` holds the point below to a grid too coarse to show a search that ends
+  just short: as high over a smooth map by an uneven corner as it curves, up to 0.35% too far (found by a random dive,
+  seed 9202076) -> `the_search_ends_at_the_nearest_point_however_the_surface_curves`
+  (crates/surface/tests/nearest_fold.rs) goes on from where the search ends. Two more dives failed by the test's own
+  measure, not the game's: from a triangle's second or third corner on an open edge it took a tile for up to 15 times
+  as wide as it is across (`across()` in `random_dives.rs`).
+- 12-26 a smooth Penrose or Darb map's levels drawn from their faces' models were never held against the surface by the
+  corners where three faces meet, or five and more: a level whose tiles start at such a corner had them off by nearly all
+  their distance, at any depth, however far from the corner the drone was: bars in the sky beside a cube, sheared or
+  missing on the monkey (found by a narrow gap's far wall, where only the pictures told, and by a random flight) ->
+  `crates/surface/tests/tiles_by_corners.rs`: every level those models may draw has its tiles on the surface, at places
+  chosen, and `random_places.rs` beside it at random ones. The first two mends passed at every chosen place and were wrong at 1 random one in 200, and
+  the first left coarse levels to builds that needn't have been, which only the count of levels in sight in a dive told.
+- 12-26 the tests of the point below by a sheet's own corner had square sheets alone, by whose corner the points about
+  as near the drone lie down the face's middle, where the search looks: by a corner with one edge longer than the other
+  every fourth came out too far from 67 halvings down, up to a thousand times (found by a random dive, seed 300554) ->
+  `nothing_is_nearer_by_an_uneven_corner_of_one_face_deep_down` (crates/surface/tests/nearest_fold.rs). A made-up shape
+  for a test is made uneven, unless it's the evenness that's tested.
+- 12-26 nothing held that a smooth Penrose or Darb map opened part of the way down has ground at all: the random dives
+  flew cells maps alone, and the tests that open a rule's map there look at the tiles a level has, not for the drone's
+  own face among them. Under 24 halvings one place in a thousand was bare: the face bulged out of the ball round its
+  corners, by which a level's faces are chosen (found by random dives over made-up Penrose maps, 3 of 3,000) ->
+  `a_smooth_rule_map_opened_deep_has_its_ground` (crates/surface/tests/opened_deep.rs), on a box ten times as long as
+  wide, whose ends a smooth surface draws in out of their balls.
+- 12-26 by a smooth map's open edge every test's faces were about as long as wide: by a long thin one, whose two ways are
+  nearly one, 1 place in 100 along the edge had the point below up to 6 times too far, more than 33 halvings down (found
+  by a random dive, seed 9400984) -> `nothing_is_nearer_along_a_smooth_sheets_open_edge_deep_down`
+  (crates/surface/tests/nearest_fold.rs).
+- 12-25 no test's drone had come to lie exactly on a surface but at a flight's start: a free move longer than the drone's
+  height, as the tests that look from inside make one, ended there in place of going through, and the world looped 35
+  to 50 levels deeper in that frame. The third such move in a row had meshes too wide for a float, by the luck of a
+  height's last digit, on GitHub's Mac (`late_pipelines.gd`) -> `free_through.gd`, and
+  `a_polygon_past_a_floats_range_is_left_out` (crates/godot/src/mesh_data.rs).
+- 12-26 no test said when the headset is asked for its refresh rate: a second into every flight, though it had that rate,
+  and the frames right then were long in half the flights' logs (found in a fast dive's log, one frame of 47 ms) ->
+  `xr_refresh.gd` counts what's asked of a made-up headset: once, before anything's seen.
+- 12-26 nothing counted how wide a substitution floor's rungs are cut: up to 4 times what the sight asks where a smooth
+  map's faces are squeezed, several levels in one tick as a dive's coarsest come near (found in a fast dive's log in the
+  headset, 39 ms of one frame) -> `floor_in_dives.gd` holds the tiles cut in a tick (`sub_rung_tiles`), on the author's
+  smooth Penrose monkey alone, and `a_rung_is_cut_no_wider_where_faces_are_squeezed` (crates/godot/src/sub_patches.rs)
+  the two reaches.
+- 12-26 no test said how a map's first pictures come in the headset: the first second of every flight's log there had 3
+  to 66 frames for 72, a map quick to load in plain view (found in the logs of a round of dives) -> `unseen_start.gd`
+  holds the map drawn unseen till its frames come in time (main.gd's `draw_unseen()`): black to the last pixel, drawn
+  whole, not flown, its fog and picture after it the ones without. A test in the headset or the made-up one that reads
+  the map's fog or its picture waits for `main.load_hold < 0.0` first (`xr_far.gd` didn't: 9 of 9 squares black).
+- 12-26 the tests that grew the drone too big for its place grew it standing still, then held that what it was pushed at
+  stopped it, as it was built to: grown in a dive with Auto Scale on, it stood still in the middle of the dive, at full
+  throttle, till it was shrunk again (found by the user in the Menger sponge; their flight's log has it twice, 11 and 12
+  s, and 295 of 320 dives from its places did it) -> `grown_dive.gd`, at the headset's clip start, `point_drone.gd`'s
+  push with Auto Scale on, and `a_dive_goes_on_however_big_the_drone_is_made_in_it` (crates/core/tests/features.rs).
+- 12-26 a dive into a solid was flown at one frame rate, 72, and at the headset's clip start alone in the hundreds: at
+  the screen's a fast step is longer than the drone is off its nearest wall, and at 3 of 31 other frame rates one ended in
+  the wall ahead, where there's nothing to measure to, and the drone flew on through the solid (found by `point_sponge`
+  on GitHub's Windows, whose frames come unevenly) -> `point_sponge_94`, at a frame rate that did it, and
+  `a_fast_drone_never_ends_up_in_the_wall_ahead` and `a_drone_flies_on_past_what_it_all_but_touches`
+  (crates/core/tests/features.rs). A test of a dive is tried at some 30 frame rates before it's believed (`--fixed-fps`).
+- 12-26 no test let go of the zoom in a dive with the drone too big for its place: it was shrunk by all it had flown once
+  more, 10^41 times in a step (found by a random flight) -> `a_dive_with_the_zoom_held_leaves_nothing_owed`
+  (crates/core/tests/features.rs).
+- 12-26 no test asked where the drone is as the zoom is let go near a globe's ground: far under it, about whose center it
+  was zoomed, and each step after ended there too, half as deep and the drone half as big (found by random flights: 1,153
+  of 54,000 frames inside the globe) -> `zoomed_about_a_globes_center_the_drone_stays_over_the_ground`
+  (crates/core/tests/features.rs). A rare fault is looked for by where the drone may never be, a frame at a time, in
+  flights with every control held at random.
+- 12-26 the trees were held to whole numbers 243 decades down and no further, and a dive in the game to some 10: past
+  the smallest float every distance was endless, for good (found by a random flight), and by a leaf's edge the way to it
+  was lost at 160 decades (found by the download's check, in one of its dives of 36 s) ->
+  `a_wall_is_where_it_is_however_deep` and `deep_down_and_far_up_the_nearest_is_what_whole_numbers_say`, 900 generations
+  either way (crates/engine/tests/copies.rs), and `deep_dive.gd` in the game, over the forest and the fork.
+- 12-26 `march_check.gd` had trees looked at from beside a branch's side and from in it, never from right by its round
+  end or a disk's edge: the wall was drawn askew there from some 10 decades down, and then not at all, the sky in its
+  place (found by the test above, which holds what's drawn to whole numbers too) -> `copies_fork_end`.
+- 12-26 the freeze of a drone grown in a dive was looked for on the maps whose way of holding it off was new, not on
+  those with the older one (the steps taken back at what they'd go through): in the Cantor Cubes, the Sierpinski and the
+  Gem Galaxy it stood still the same, 1.1 to 1.7 s of a 4 s dive at each of 7 frame rates (found by random flights in a
+  code review that asked each frame "does it move at full throttle?") -> `grown_dive_cells`, `grown_dive_tetra`, and
+  `a_drone_grown_too_big_flies_on_at_what_it_would_fly_through` (crates/core/tests/features.rs). A freeze mended on one
+  kind of map is tried on every kind: `grown_dive.gd` flies any. On the smooth maps it stands while their floor isn't
+  ready in the first seconds, grown or not: let them load first.

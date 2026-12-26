@@ -1,19 +1,16 @@
 extends Node
 ## A gamepad flown by its axes, as a radio is (Fly With: the screen's own choice; main.gd
-## --test=res://tests/pad_by_axes.gd --profile=<a test's own>, in a window, with a gamepad Godot has a layout for
-## connected): the test moves the pad's sticks and presses its buttons as Godot's input itself reports them
-## (Input.parse_input_event), and checks the HUD's gimbals show each stick on its own side the right way up (they went
+## --test=res://tests/pad_by_axes.gd --profile=<a test's own>, in a window; the gamepad made up, joypads.gd): the test
+## moves the pad's sticks and presses its buttons as Godot's input itself reports them, and checks the HUD's gimbals show each stick on its own side the right way up (they went
 ## by the axes' order, a radio's: the left stick on the right gimbal, the right one on the left turned on its side),
 ## and that the panel is worked the gamepad's way (its Panel button opens it, the left stick moves through it, A
-## presses, B shuts it). With no controller connected the panel's part alone is tried, by a made-up pad's events (a
-## real one may fall asleep mid-test). Prints each step and "PAD BY AXES PASS" or FAIL.
+## presses, B shuts it). Prints each step and "PAD BY AXES PASS" or FAIL.
 
-const Pads := preload("res://pads.gd")
-const MADE_UP := 9
+const Joypads := preload("res://tests/joypads.gd")
 
 var main: Node
 var failures := 0
-var pad := -1
+var pad := 9
 ## Where the test holds the sticks (Godot's axes: left x, left y, right x, right y, down and right positive)
 var held := [0.0, 0.0, 0.0, 0.0]
 
@@ -30,19 +27,11 @@ func check(what: String, ok: bool, got = null) -> void:
 
 
 func move(axis: int, value: float) -> void:
-	var event := InputEventJoypadMotion.new()
-	event.device = pad
-	event.axis = axis
-	event.axis_value = value
-	Input.parse_input_event(event)
+	Joypads.move(pad, axis, value)
 
 
 func press(button: int, down: bool) -> void:
-	var event := InputEventJoypadButton.new()
-	event.device = pad
-	event.button_index = button
-	event.pressed = down
-	Input.parse_input_event(event)
+	Joypads.press(pad, button, down)
 
 
 ## So many seconds passed, the sticks kept where the test last put them (a real pad's sticks flicker, and each
@@ -69,37 +58,27 @@ func gimbals() -> Array:
 func run() -> void:
 	while main.map == null:
 		await get_tree().process_frame
-	for known in Pads.connected():
-		if Input.is_joy_known(known):
-			pad = known
-			break
-	var real := pad >= 0 and pad == Pads.connected()[0]
-	if not real:
-		# No gamepad first among the controllers (none, or a radio): the panel's part alone, by a made-up pad's events
-		# (gamepad.gd's test_pad); the HUD's gimbals go by the controllers connected, and need a real gamepad
-		pad = MADE_UP
-		main.gamepad.test_pad = MADE_UP
-		print("PAD BY AXES: no gamepad connected first (joypads: %s): the gimbals not tried, the panel by a made-up pad's events" % [Pads.connected().map(func(p): return Input.get_joy_name(p))])
-	print("PAD BY AXES: the gamepad is %s; Fly With %s" % [Input.get_joy_name(pad) if real else "made up", main.ui.app("fly_with")])
+	Joypads.none()
+	Joypads.plug(pad, "Made-up gamepad", true)
+	main.ui.change("app", "fly_with", "joypad")
 	var ui = main.ui
 	var view: Viewport = ui.get_viewport()
 	await wait(0.3)
-	if real:
-		# The HUD's gimbals: [right x, right y, left y, left x], right and up positive
-		held = [0.0, -1.0, 0.0, 0.0]
-		await wait(0.2)
-		check("the left stick up: the left gimbal's dot up", gimbals() == [0.0, 0.0, 1.0, 0.0], gimbals())
-		held = [1.0, 0.0, 0.0, 0.0]
-		await wait(0.2)
-		check("the left stick right: the left gimbal's dot right", gimbals() == [0.0, 0.0, 0.0, 1.0], gimbals())
-		held = [0.0, 0.0, 0.0, 1.0]
-		await wait(0.2)
-		check("the right stick down: the right gimbal's dot down", gimbals() == [0.0, -1.0, 0.0, 0.0], gimbals())
-		held = [0.0, 0.0, -1.0, 0.0]
-		await wait(0.2)
-		check("the right stick left: the right gimbal's dot left", gimbals() == [-1.0, 0.0, 0.0, 0.0], gimbals())
-		held = [0.0, 0.0, 0.0, 0.0]
-		await wait(0.3)
+	# The HUD's gimbals: [right x, right y, left y, left x], right and up positive
+	held = [0.0, -1.0, 0.0, 0.0]
+	await wait(0.2)
+	check("the left stick up: the left gimbal's dot up", gimbals() == [0.0, 0.0, 1.0, 0.0], gimbals())
+	held = [1.0, 0.0, 0.0, 0.0]
+	await wait(0.2)
+	check("the left stick right: the left gimbal's dot right", gimbals() == [0.0, 0.0, 0.0, 1.0], gimbals())
+	held = [0.0, 0.0, 0.0, 1.0]
+	await wait(0.2)
+	check("the right stick down: the right gimbal's dot down", gimbals() == [0.0, -1.0, 0.0, 0.0], gimbals())
+	held = [0.0, 0.0, -1.0, 0.0]
+	await wait(0.2)
+	check("the right stick left: the right gimbal's dot left", gimbals() == [-1.0, 0.0, 0.0, 0.0], gimbals())
+	held = [0.0, 0.0, 0.0, 0.0]
+	await wait(0.3)
 	# The panel, the gamepad's way
 	check("at rest the panel is shut", not ui.is_open, ui.is_open)
 	await tap(JOY_BUTTON_START)

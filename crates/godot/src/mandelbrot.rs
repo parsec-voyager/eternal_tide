@@ -20,9 +20,9 @@
 //! ORBIT_BUDGET of the frame's thread, and handed over as a
 //! float texture a complex number a texel. A search keeps looking for a longer-lived reference near the drone,
 //! SEARCH_STEPS a frame, iterating its candidates as offsets from the current reference (the engine's References: the
-//! add-on's, frame for frame). A reference taken is drawn by a few frames later, once its texture and skip-ahead tables
-//! are made, a piece a frame (the add-on makes them all in the frame it's taken: a few milliseconds of a long orbit's);
-//! the one before is drawn until then, the same picture.
+//! add-on's, frame for frame). A reference taken is drawn by a few frames later, once its skip-ahead tables are worked
+//! out, on a thread of their own (the engine's Drawing), and their textures and the orbit's made, one a frame; the one
+//! before is drawn until then, the same picture.
 //!
 //! The map's colors, its settings as the add-on's: palette "earth" (the set is land, the rest ocean, shallow near the
 //! coast and deep far from it) or "rainbow" (bands of color by iteration count, color_density cycles an iteration,
@@ -51,9 +51,10 @@
 //! The floor is selected as a surface map's is (map::Selection): a click whose ray meets it within the clip end selects
 //! it, one at the sky lets go of it, and so does letting go of the click with Auto Deselect; let go, nothing is
 //! measured (no auto scale, tidal lock, gravity toward it or horizon level with it) and the drone flies free at its
-//! size, through the floor too (Around's floor holds it only while selected: tests/deselect_through.gd). The world's
-//! scaling by powers of two goes on either way: it's by
-//! the drone's height, not its scale, and relabels the world without moving the drone.
+//! size, through the floor too (Around's floor holds it only while selected: tests/deselect_through.gd). From under it
+//! the floor is drawn as from over it, seen through as a drawing on glass is, and selected again there, it holds the
+//! drone on the side it's on. The world's scaling by powers of two goes on either way, on both sides: it's by the
+//! drone's height, not its scale, and relabels the world without moving the drone.
 //!
 //! A follower (the spectator view) takes a pilot's world (the mapping), pose, look and selection each frame
 //! (flight_state(), follow()), flies nothing and never scales its world itself; its reference orbits are its own.
@@ -67,8 +68,8 @@ use dashu::integer::IBig;
 use eternal_return_core::features::{Surroundings, Target};
 use eternal_return_engine::chart::V3;
 use eternal_return_engine::mandelbrot::{
-    CENTER_MARGIN, Fixed, Handover, MAX_ITERATIONS, Mapping, ORBIT_STEPS, Orbit, References, SKIP_WIDTH, SkipTables,
-    decimal, frexp, skip_tables,
+    CENTER_MARGIN, Drawing, Fixed, Handover, MAX_ITERATIONS, Made, Mapping, ORBIT_STEPS, Orbit, SKIP_WIDTH, Skips,
+    decimal, frexp,
 };
 use eternal_return_engine::numbers::ldexp;
 use eternal_return_engine::place::MOST_BITS;
@@ -85,6 +86,7 @@ use godot::prelude::*;
 use serde_json::Value;
 use std::cell::OnceCell;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 /// The reference orbit is a texture this many texels wide, one complex number a texel
@@ -106,9 +108,6 @@ const SET_WIDTH: f64 = 3.0;
 const LOW: f64 = 1.0;
 const HIGH: f64 = 4194304.0;
 const LOOP: f64 = 1024.0;
-/// How far the lens clip reaches over its clip start (its corners' distance, about): the drone is kept that far over
-/// the floor, so the near plane never cuts it
-const CLIP_CORNER: f64 = 2.3;
 /// The earth palette, in sRGB (as a color picker shows them): ocean from deep to the surf at the coast, shoals (coast
 /// finer than a pixel), beach, land
 const EARTH_COLORS: [(&str, [u8; 3]); 7] = [
@@ -464,41 +463,16 @@ struct Look {
 
 // ----- reference orbits -----
 
-/// A reference orbit as the GPU draws by it: its exact c and length (the engine's reference may have moved on to the
-/// next while the next's textures are made), its values' texture, and its skip-ahead tables, with the tables for another
-/// scale being made
+/// A reference orbit as the GPU draws by it: its values' texture and its skip-ahead tables, unless it goes without
 struct Drawn {
-    c: Fixed,
-    length: usize,
+    orbit: Arc<Orbit>,
     texture: Option<Gd<ImageTexture>>,
     skip: Option<Skip>,
-    making: Option<Making>,
 }
 
-/// Skip-ahead tables being made a piece a frame (worked out, their factors' texture, their radii's), drawn by once
-/// whole: each piece of a long orbit's takes up to a millisecond or so, all of them at once a few
-struct Making {
-    log2_units_per_height: f64,
-    c_max: f64,
-    tables: Option<Option<SkipTables>>,
-    ab: Option<Option<Gd<ImageTexture>>>,
-}
-
-/// What a call of Drawn::update_skip() did
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Tables {
-    /// Nothing: the tables are for this scale (or near enough)
-    Kept,
-    /// A piece made, more to come
-    Making,
-    /// The last piece made: the new tables are drawn by from now
-    Made,
-}
-
-/// A reference's skip-ahead tables (the engine's skip_tables()) as textures: for offsets of c up to c_max, made at a
-/// view's scale. No levels where the orbit is too short for any, or past float64's range.
+/// A reference's skip-ahead tables (the engine's Skips) as textures. No levels where the orbit is too short for any, or
+/// past float64's range.
 struct Skip {
-    log2_units_per_height: f64,
     c_max: f64,
     levels: usize,
     count: usize,
@@ -508,80 +482,65 @@ struct Skip {
     log_r: Option<Gd<ImageTexture>>,
 }
 
-/// Floats as a texture, width across
-fn float_texture(values: &[f32], width: usize, format: Format) -> Option<Gd<ImageTexture>> {
+/// What's drawn by next (the engine's Made: another reference, or tables for another scale), its textures made one a
+/// frame, up to a millisecond each of a long orbit's: its orbit's (the one there, for the same orbit), the tables'
+/// factors', their radii's. The reference and tables before are drawn by until it's whole.
+struct Next {
+    made: Made,
+    texture: Option<Option<Gd<ImageTexture>>>,
+    ab: Option<Option<Gd<ImageTexture>>>,
+}
+
+/// Floats, by their bytes, as a texture, width across
+fn float_texture(bytes: &[u8], width: usize, format: Format) -> Option<Gd<ImageTexture>> {
     let channels = match format {
         Format::RF => 1,
         Format::RGF => 2,
         _ => 4,
     };
-    let bytes: Vec<u8> = values.iter().flat_map(|x| x.to_le_bytes()).collect();
-    let rows = values.len() / (channels * width);
-    Image::create_from_data(width as i32, rows as i32, false, format, &PackedByteArray::from(bytes.as_slice()))
+    let rows = bytes.len() / (4 * channels * width);
+    Image::create_from_data(width as i32, rows as i32, false, format, &PackedByteArray::from(bytes))
         .and_then(|image| ImageTexture::create_from_image(&image))
 }
 
-impl Drawn {
-    fn new(orbit: &Orbit) -> Drawn {
-        let rows = orbit.values.len().div_ceil(ORBIT_WIDTH);
-        let mut values: Vec<f32> = orbit.values.iter().flat_map(|z| [z[0] as f32, z[1] as f32]).collect();
-        values.resize(2 * rows * ORBIT_WIDTH, 0.0);
-        let texture = float_texture(&values, ORBIT_WIDTH, Format::RGF);
-        Drawn { c: orbit.c.clone(), length: orbit.values.len(), texture, skip: None, making: None }
+/// An orbit's values as a texture, a complex number a texel, its last row filled up with 0s
+fn orbit_texture(orbit: &Orbit) -> Option<Gd<ImageTexture>> {
+    let mut bytes: Vec<u8> = orbit.values.iter().flatten().flat_map(|&x| (x as f32).to_ne_bytes()).collect();
+    bytes.resize(orbit.values.len().div_ceil(ORBIT_WIDTH) * ORBIT_WIDTH * 8, 0);
+    float_texture(&bytes, ORBIT_WIDTH, Format::RGF)
+}
+
+impl Next {
+    /// Drawn by after there, if that's the same orbit's: then its texture is there already
+    fn new(made: Made, there: Option<&Drawn>) -> Next {
+        let texture = there.filter(|there| Arc::ptr_eq(&there.orbit, &made.orbit)).map(|there| there.texture.clone());
+        Next { made, texture, ab: None }
     }
 
-    /// Skip-ahead tables for the orbit (its own values), for offsets up to SKIP_NEAR heights at twice this view's scale,
-    /// remade once the view has zoomed a factor of 2 either way (zoomed in, they'd hold, but jump less than they
-    /// could): a piece a call, or all of them at once. Until they're whole the old ones are drawn by, which hold for
-    /// offsets up to their own c_max (a pixel further out only skips less).
-    fn update_skip(&mut self, orbit: &[[f64; 2]], log2_units_per_height: f64, at_once: bool) -> Tables {
-        let near = |log2: f64| (log2_units_per_height - log2).abs() < 1.0;
-        if self.skip.as_ref().is_some_and(|skip| near(skip.log2_units_per_height)) {
-            self.making = None;
-            return Tables::Kept;
+    /// The next texture made; what to draw by, with the last
+    fn step(&mut self) -> Option<Drawn> {
+        let Some(texture) = self.texture.clone() else {
+            self.texture = Some(orbit_texture(&self.made.orbit));
+            return None;
+        };
+        let mut skip = None;
+        if let Some(skips) = self.made.skips.as_ref().filter(|skips| skips.levels > 0) {
+            let Some(ab) = self.ab.clone() else {
+                self.ab = Some(float_texture(&skips.ab, SKIP_WIDTH, Format::RGBAF));
+                return None;
+            };
+            let Skips { c_max, levels, count, span, max_log_r, .. } = *skips;
+            let log_r = float_texture(&skips.log_r, SKIP_WIDTH, Format::RF);
+            skip = Some(Skip { c_max, levels, count, span, max_log_r, ab, log_r });
         }
-        if !self.making.as_ref().is_some_and(|making| near(making.log2_units_per_height)) {
-            let c_max = 2.0 * SKIP_NEAR * 2f64.powf(log2_units_per_height);
-            self.making = Some(Making { log2_units_per_height, c_max, tables: None, ab: None });
-        }
-        let making = self.making.as_mut().expect("the tables being made");
+        Some(Drawn { orbit: self.made.orbit.clone(), texture, skip })
+    }
+
+    /// All of them made at once
+    fn whole(mut self) -> Drawn {
         loop {
-            match (&making.tables, &making.ab) {
-                (None, _) => {
-                    let c_max = making.c_max;
-                    making.tables = Some(if c_max > 0.0 { skip_tables(orbit, c_max) } else { None });
-                }
-                (Some(Some(tables)), None) => making.ab = Some(float_texture(&tables.ab, SKIP_WIDTH, Format::RGBAF)),
-                (Some(tables), ab) => {
-                    let (log2_units_per_height, c_max) = (making.log2_units_per_height, making.c_max);
-                    self.skip = Some(match (tables, ab) {
-                        (Some(tables), Some(ab)) => Skip {
-                            log2_units_per_height,
-                            c_max,
-                            levels: tables.levels,
-                            count: tables.count,
-                            span: tables.span,
-                            max_log_r: tables.max_log_r,
-                            ab: ab.clone(),
-                            log_r: float_texture(&tables.log_r, SKIP_WIDTH, Format::RF),
-                        },
-                        _ => Skip {
-                            log2_units_per_height,
-                            c_max,
-                            levels: 0,
-                            count: 0,
-                            span: 0,
-                            max_log_r: -1.0e30,
-                            ab: None,
-                            log_r: None,
-                        },
-                    });
-                    self.making = None;
-                    return Tables::Made;
-                }
-            }
-            if !at_once {
-                return Tables::Making;
+            if let Some(drawn) = self.step() {
+                return drawn;
             }
         }
     }
@@ -685,11 +644,13 @@ pub struct ErMandelbrot {
     /// How far you see at scale 1 (drone meters), and the fog's color (linear)
     fog: f64,
     fog_color: [f64; 3],
-    /// The reference, the next one being iterated and the search for a better one (the engine's); the reference drawn
-    /// by, and the next one's drawing while it's made
-    references: References,
+    /// The reference, the next one being iterated and the search for a better one, and which is to be drawn by with what
+    /// tables (the engine's); the one drawn by, the next while its textures are made, and the one after it if that's
+    /// there already
+    drawing: Drawing,
     drawn: Option<Drawn>,
     next: Option<Next>,
+    then: Option<Made>,
     /// A test's --over=<re>,<im>: the drone is held over that c (moved across the floor onto it every frame)
     over: Option<Fixed>,
     floor: Option<Gd<MeshInstance3D>>,
@@ -731,6 +692,9 @@ pub struct ErMandelbrot {
     references_held: bool,
     /// Whether the floor is selected, and the configs a click and letting go of it apply
     selected: Selection,
+    /// The side of the floor the drone was on when it was selected, under it (true) or over it, which it's held on while
+    /// it's selected; None while it's let go
+    under: Option<bool>,
     live: Live,
     host_clip_start: Option<f64>,
     drone: Drone,
@@ -757,23 +721,13 @@ pub struct ErMandelbrot {
     base: Base<Node3D>,
 }
 
-/// The next reference's drawing, made a piece a frame after it's taken (the frame it's taken iterated its orbit's last
-/// steps): its orbit's texture, then its skip-ahead tables a piece a frame (from a copy of its values: the engine may
-/// take another meanwhile); drawn by from the frame it's whole, the reference before drawn until then (it still holds:
-/// one that doesn't is replaced at once). One taken meanwhile is made next, so the drawing keeps up however often
-/// references are taken.
-// (Making's buffers beside a unit Wanted: one at a time, moved rarely)
-#[allow(clippy::large_enum_variant)]
-enum Next {
-    Wanted,
-    Making { drawn: Drawn, values: Vec<[f64; 2]>, then: bool },
-}
-
-/// What the references did so far: references made at once (the first, and any too far or imprecise to keep),
-/// finished orbits taken and dropped, searches begun and their finds, and references drawn by (each new drawing)
+/// What the references did so far: references made at once (the first, and any too far or imprecise to keep with no
+/// spare ready), spares taken, finished orbits taken and dropped, searches begun and their finds, and references drawn
+/// by (each new drawing)
 #[derive(Default)]
 struct Counts {
     replaced: u64,
+    spares: u64,
     taken: u64,
     dropped: u64,
     searches: u64,
@@ -817,20 +771,20 @@ struct Worst {
     look: Timing,
 }
 
-/// What the drone flies over, for the core's features: the floor, the plane z = 0, and whether it's selected
+/// What the drone flies over, for the core's features: the floor, the plane z = 0, and the side of it the drone is held
+/// on while it's selected (ErMandelbrot's under)
 struct Around {
-    /// How near the floor the drone may come (world units)
-    keep: f64,
-    selected: bool,
+    /// How near the floor the drone is too big for its place (Drone::close(): drone meters), and its size
+    close: f64,
+    size: f64,
+    under: Option<bool>,
 }
 
 impl Surroundings for Around {
     /// The floor from p, while it's selected (let go, nothing): the point straight below, which everything measures to
     /// (zoom scales about it too)
     fn measure(&mut self, p: V3) -> Option<Target> {
-        if !self.selected {
-            return None;
-        }
+        self.under?;
         let below = [p[0], p[1], 0.0];
         Some(Target {
             origin: below,
@@ -842,17 +796,25 @@ impl Surroundings for Around {
     }
 
     fn crossing(&mut self, a: V3, b: V3) -> Option<(f64, f64)> {
-        (a[2] > 0.0 && b[2] <= 0.0).then_some((a[2], b[2]))
+        ((a[2] > 0.0 && b[2] <= 0.0) || (a[2] < 0.0 && b[2] >= 0.0)).then_some((a[2], b[2]))
     }
 
-    /// The drone no lower than keep over the floor while it's selected (let go, the drone flies through it, as
-    /// through a surface map's floor): kept off a point far under where it is, by that much more
+    fn close(&self) -> Option<f64> {
+        self.under.map(|_| self.close)
+    }
+
+    /// The drone put back on its side of the floor while it's selected (zoomed through it; let go, the drone flies
+    /// through it, as through a surface map's), to where it's not too big: kept off a point far past the floor from
+    /// where it is, by that much more. (Until 26 December 2026 the side was always over it: a drone under it was thrown
+    /// out as the floor was selected again.)
     fn floor(&mut self, p: V3) -> Option<(V3, f64)> {
-        if !self.selected {
+        let side = if self.under? { -1.0 } else { 1.0 };
+        if side * p[2] > 0.0 {
             return None;
         }
-        let under = 2.0 * p[2].abs() + self.keep;
-        Some(([p[0], p[1], -under], under + self.keep))
+        let keep = self.close * self.size;
+        let past = 2.0 * p[2].abs() + keep;
+        Some(([p[0], p[1], -side * past], past + keep))
     }
 }
 
@@ -868,9 +830,10 @@ impl INode3D for ErMandelbrot {
             max_iterations: 200,
             fog: 23000.0,
             fog_color: [0.114, 0.352, 0.913],
-            references: References::default(),
+            drawing: Drawing::default(),
             drawn: None,
             next: None,
+            then: None,
             over: None,
             floor: None,
             material: None,
@@ -896,6 +859,7 @@ impl INode3D for ErMandelbrot {
             frozen: false,
             references_held: false,
             selected: Selection::new(&Value::Null),
+            under: None,
             live: Live::none(),
             host_clip_start: None,
             drone: Drone::default(),
@@ -923,6 +887,7 @@ impl INode3D for ErMandelbrot {
         let began = Instant::now();
         self.hold_over();
         self.keep_in_range();
+        self.drone.fit_camera(self.selected.on.then_some(self.drone.shown().position[2].abs()));
         self.update_reference();
         self.show_look();
         self.draw();
@@ -1106,18 +1071,19 @@ impl ErMandelbrot {
         }
     }
 
-    /// The drone's height kept between LOW and HIGH: the world scaled by a power of two about the point below, which
-    /// lands on the origin (the drone's pose and the mapping together, so the view's the same). A follower's world is
-    /// its pilot's alone: it never scales on its own.
+    /// The drone's height, over the floor or under it, kept between LOW and HIGH: the world scaled by a power of two
+    /// about the point below, which lands on the origin (the drone's pose and the mapping together, so the view's the
+    /// same). A follower's world is its pilot's alone: it never scales on its own.
     fn keep_in_range(&mut self) {
         if self.following {
             return;
         }
         let Some(mapping) = self.mapping.as_mut() else { return };
         let p = self.drone.pose.position;
-        let s = if p[2] > 0.0 && p[2] < LOW {
+        let height = p[2].abs();
+        let s = if height > 0.0 && height < LOW {
             LOOP
-        } else if p[2] > HIGH {
+        } else if height > HIGH {
             1.0 / LOOP
         } else {
             return;
@@ -1130,17 +1096,19 @@ impl ErMandelbrot {
 
     /// The reference kept near the point below the drone, and a longer-lived one searched for near it (the add-on's
     /// Floor.update(): the engine's References, frame for frame). The frame's thread does a piece of work a frame: a
-    /// chunk of the search or of the next orbit, then once that's taken its texture, then its skip-ahead tables a
-    /// piece a frame (Next), the reference before drawn by until the new one's drawing is whole, so no frame draws by
-    /// half of each. One made at once (the first, or one replacing a reference that can't be drawn by any more) is
-    /// drawn by at once, its tables made in the same frame, as the add-on's.
+    /// chunk of the search or of the next orbit, and one texture of what's drawn by next (Next), what was before drawn
+    /// by until it's whole, so no frame draws by half of each. Skip-ahead's tables, and a spare reference for a dive
+    /// quicker than its searches, are worked out on threads of their own (the engine's Drawing). A reference made at
+    /// once (the first, or one replacing a reference that can't be drawn by any more with no spare ready) is drawn by
+    /// at once, its tables made in the same frame.
     fn update_reference(&mut self) {
         let Some(mapping) = self.mapping.as_ref() else { return };
         let p = self.drone.shown().position;
-        if !(p[2] > 0.0) {
+        let height = p[2].abs();
+        if !(height > 0.0) {
             return;
         }
-        let log2_uph = mapping.log2_units() + p[2].log2();
+        let log2_uph = mapping.log2_units() + height.log2();
         self.log2_units_per_height = log2_uph;
         self.zoom_log10 = (SET_WIDTH / 2.0).log10() - log2_uph * std::f64::consts::LOG10_2;
         self.max_iterations = ((self.iterations as f64 + self.iterations_per_decade * self.zoom_log10.max(0.0))
@@ -1148,48 +1116,49 @@ impl ErMandelbrot {
             .min(MAX_ITERATIONS);
         // The add-on's units a height: the units a meter times the height, none past float64's range (where it stops
         // keeping the reference)
-        let units_per_height = ldexp(mapping.mantissa, mapping.exponent) * p[2];
+        let units_per_height = ldexp(mapping.mantissa, mapping.exponent) * height;
         if !(units_per_height > 0.0 && units_per_height.is_finite()) || (self.references_held && self.drawn.is_some()) {
             return;
         }
         let below = mapping.c_at([p[0], p[1]]);
         let began = Instant::now();
-        let (had_search, had_job) = (self.references.search.is_some(), self.references.job.is_some());
-        let orbit_before = self.references.job.as_ref().map(|job| job.values.len());
-        let change = self.references.update_stepping(&below, units_per_height, self.max_iterations, self.orbit_steps);
+        let references = &self.drawing.references;
+        let (had_search, had_job) = (references.search.is_some(), references.job.is_some());
+        let orbit_before = references.job.as_ref().map(|job| job.values.len());
+        // (with room for the view to zoom out twice as far before they're made again)
+        let reach = self.skip_ahead.then_some(2.0 * SKIP_NEAR);
+        let (change, made) =
+            self.drawing.update(&below, units_per_height, self.max_iterations, self.orbit_steps, reach);
+        let references = &self.drawing.references;
         // The next orbit's steps a frame kept to ORBIT_BUDGET of the frame's thread, by what this frame's took
         // (ORBIT_STEPS at most: a step costs with the orbit's bits, and a headset's cores are several times
         // slower)
-        if let (Some(before), Some(after)) = (orbit_before, self.references.job.as_ref().map(|job| job.values.len()))
+        if let (Some(before), Some(after)) = (orbit_before, references.job.as_ref().map(|job| job.values.len()))
             && after > before
         {
             let fits = (after - before) as f64 * ORBIT_BUDGET / began.elapsed().as_secs_f64().max(1e-9);
             self.orbit_steps =
                 ((0.5 * (self.orbit_steps as f64 + fits)) as usize).clamp(ORBIT_STEPS_LEAST, ORBIT_STEPS);
         }
-        let Some(reference) = self.references.reference.as_ref() else { return };
-        let (searching, job) = (self.references.search.is_some(), self.references.job.is_some());
+        let (searching, job) = (references.search.is_some(), references.job.is_some());
         let (counts, worst) = (&mut self.counts, &mut self.worst);
+        if change == Some(Handover::Replaced) {
+            (self.next, self.then) = (None, None);
+            self.drawn = made.map(|made| Next::new(made, None).whole());
+            if counts.replaced > 0 {
+                worst.replaced.add(began.elapsed().as_secs_f64());
+            }
+            (counts.replaced, counts.drawn) = (counts.replaced + 1, counts.drawn + 1);
+            return;
+        }
+        self.then = made.or(self.then.take());
         match change {
-            Some(Handover::Replaced) => {
-                let mut drawn = Drawn::new(reference);
-                if self.skip_ahead {
-                    drawn.update_skip(&reference.values, log2_uph, true);
-                }
-                (self.drawn, self.next) = (Some(drawn), None);
-                if counts.replaced > 0 {
-                    worst.replaced.add(began.elapsed().as_secs_f64());
-                }
-                (counts.replaced, counts.drawn) = (counts.replaced + 1, counts.drawn + 1);
+            Some(Handover::Spare) => {
+                counts.spares += 1;
                 return;
             }
-            Some(Handover::Taken) => {
-                // (this frame iterated its orbit's last steps: its drawing begins next frame, or once the one under
-                // way is drawn)
-                match self.next.as_mut() {
-                    Some(Next::Making { then, .. }) => *then = true,
-                    _ => self.next = Some(Next::Wanted),
-                }
+            Some(_) => {
+                // (its orbit had its last steps iterated this frame: no texture on top of them)
                 counts.taken += 1;
                 worst.orbit.add(began.elapsed().as_secs_f64());
                 return;
@@ -1206,32 +1175,18 @@ impl ErMandelbrot {
             }
             None => {}
         }
-        // A piece of the next reference's drawing, or else of the tables for a new scale
+        // A texture of the next reference's drawing, or of the tables for a new scale
         let piece = Instant::now();
-        match self.next.take() {
-            Some(Next::Wanted) => {
-                let (drawn, values) = (Drawn::new(reference), reference.values.clone());
-                self.next = Some(Next::Making { drawn, values, then: false });
-                worst.next.add(piece.elapsed().as_secs_f64());
-            }
-            Some(Next::Making { mut drawn, values, then }) => {
-                if !self.skip_ahead || drawn.update_skip(&values, log2_uph, false) != Tables::Making {
-                    (self.drawn, counts.drawn) = (Some(drawn), counts.drawn + 1);
-                    self.next = then.then_some(Next::Wanted);
-                } else {
-                    self.next = Some(Next::Making { drawn, values, then });
-                }
-                worst.next.add(piece.elapsed().as_secs_f64());
-            }
-            None => {
-                if self.skip_ahead
-                    && let Some(drawn) = self.drawn.as_mut()
-                    && drawn.update_skip(&reference.values, log2_uph, false) != Tables::Kept
-                {
-                    worst.tables.add(piece.elapsed().as_secs_f64());
-                }
-            }
+        if self.next.is_none() {
+            self.next = self.then.take().map(|made| Next::new(made, self.drawn.as_ref()));
         }
+        let Some(next) = self.next.as_mut() else { return };
+        let another = !self.drawn.as_ref().is_some_and(|drawn| Arc::ptr_eq(&drawn.orbit, &next.made.orbit));
+        if let Some(drawn) = next.step() {
+            (self.drawn, self.next) = (Some(drawn), None);
+            counts.drawn += u64::from(another);
+        }
+        (if another { &mut worst.next } else { &mut worst.tables }).add(piece.elapsed().as_secs_f64());
     }
 
     /// The shader for the palette and filaments set put on the floor's material (both passes draw with it), made the
@@ -1267,7 +1222,8 @@ impl ErMandelbrot {
     fn draw(&mut self) {
         let (Some(mapping), Some(drawn)) = (self.mapping.as_ref(), self.drawn.as_ref()) else { return };
         let pose = self.drone.shown();
-        let height = pose.position[2];
+        // (from under it as from over it: the floor is drawn on both its sides)
+        let height = pose.position[2].abs();
         // (by missed frames in a headset too: the sphere maps' averaging there, low_pass's headset(), was never asked
         // of the set, which holds the headset's rate by this count, 3 December 2026)
         let resolution = self.auto.current(self.resolution, self.auto_resolution);
@@ -1294,13 +1250,13 @@ impl ErMandelbrot {
             return;
         }
         // The mesh is in camera heights about the point below the camera, which stays at the origin
-        floor.set_position(godot_axes([0.0, 0.0, -height]));
+        floor.set_position(godot_axes([0.0, 0.0, -pose.position[2]]));
         floor.set_scale(Vector3::ONE * height as f32);
         // Offsets go to the GPU in units of 2^exponent, about the view's size under the drone
         let exponent = (mapping.log2_units() + height.log2()).floor() as i64;
         let units_scaled = ldexp(mapping.mantissa * height, mapping.exponent - exponent);
         let here = mapping.c_at([pose.position[0], pose.position[1]]);
-        let from_reference = here.minus_scaled(&drawn.c, exponent);
+        let from_reference = here.minus_scaled(&drawn.orbit.c, exponent);
         let mut set = |name: &'static str, value: Variant| material.set(name, value);
         set("camera_from_reference", Vector2::new(from_reference[0] as f32, from_reference[1] as f32).to_variant());
         set("units_per_height", (units_scaled as f32).to_variant());
@@ -1309,7 +1265,7 @@ impl ErMandelbrot {
         set("max_iterations", (self.max_iterations as i32).to_variant());
         set("min_iterations", (self.iterations as i32).to_variant());
         set("iterations_per_decade", (self.iterations_per_decade as f32).to_variant());
-        set("orbit_length", (drawn.length as i32).to_variant());
+        set("orbit_length", (drawn.orbit.values.len() as i32).to_variant());
         let skip = drawn.skip.as_ref().filter(|skip| skip_ahead && skip.levels > 0);
         set("skip_levels", (skip.map_or(0, |skip| skip.levels) as i32).to_variant());
         if let Some((skip, ab, log_r)) = skip.and_then(|skip| Some((skip, skip.ab.as_ref()?, skip.log_r.as_ref()?))) {
@@ -1365,7 +1321,10 @@ impl ErMandelbrot {
     fn fly_frame(&mut self, axes: &[f64], keys: &BTreeMap<String, f64>, dt: f64) {
         self.selected.nearest(&mut self.live);
         let Ok(flight) = self.live.flight.as_ref() else { return };
-        let mut around = Around { keep: self.drone.features.clip_start * CLIP_CORNER, selected: self.selected.on };
+        // (the side it's on as it's selected; let go, it's on neither)
+        let under = self.under.unwrap_or(self.drone.pose.position[2] < 0.0);
+        self.under = self.selected.on.then_some(under);
+        let mut around = Around { close: self.drone.close(), size: self.drone.pose.scale, under: self.under };
         self.drone.frame(flight, &flight.features, axes, &|name: &str| keys.get(name).copied(), dt, &mut around);
     }
 
@@ -1429,6 +1388,7 @@ impl ErMandelbrot {
             self.clock = clock;
         }
         self.following = true;
+        self.under = None;
         self.selected.follow(&mut self.live, &state);
         Ok(())
     }
@@ -1567,16 +1527,17 @@ impl ErMandelbrot {
         (self.color_density, self.color_speed) = (density, speed);
     }
 
-    /// The references as they are (a test's): what they've done (each count), what's under way (the next reference's
-    /// drawing being made among it), the reference's length and bits, and for each kind of frame (Worst) the worst
+    /// The references as they are (a test's): what they've done (each count), what's under way (what's to
+    /// be drawn by next being made among it), the reference's length and bits, and for each kind of frame (Worst) the worst
     /// time it took (ms), how many there were and how many took over a millisecond
     #[func]
     fn reference_state(&self) -> VarDictionary {
         let mut state = VarDictionary::new();
-        let r = &self.references;
+        let r = &self.drawing.references;
         let (c, w) = (&self.counts, &self.worst);
         for (name, count) in [
             ("replaced", c.replaced),
+            ("spares", c.spares),
             ("taken", c.taken),
             ("dropped", c.dropped),
             ("searches", c.searches),
@@ -1587,7 +1548,7 @@ impl ErMandelbrot {
         }
         state.set("searching", r.search.is_some());
         state.set("job", r.job.is_some());
-        state.set("making", self.next.is_some());
+        state.set("making", self.drawing.making() || self.next.is_some() || self.then.is_some());
         state.set("job_needed", r.job_needed);
         if let Some(reference) = r.reference.as_ref() {
             state.set("length", reference.values.len() as i64);
@@ -1636,12 +1597,11 @@ impl ErMandelbrot {
     /// sky, nothing selected. A follower's selection is its pilot's (follow()): nothing.
     #[func]
     fn select_center(&mut self) {
-        let Ok(flight) = self.live.flight.as_ref() else { return };
-        if self.following {
+        if self.following || self.live.flight.is_err() {
             return;
         }
-        let (from, way) = (self.drone.shown().position, self.drone.view(Some(flight)));
-        let hit = ray_meets(from, way, self.drone.features.clip_end, |p| Some(p[2]));
+        let (from, way) = (self.drone.shown().position, self.drone.view());
+        let hit = ray_meets(from, way, self.drone.features.clip_end, |p| Some(p[2].abs()));
         self.selected.click(&mut self.live, hit);
     }
 
@@ -1660,16 +1620,16 @@ impl ErMandelbrot {
         GString::from(self.selected.name(&self.name).unwrap_or_default())
     }
 
-    /// How far the camera is over the floor (map units)
+    /// How far the camera is over the floor (map units; under 0 under it)
     #[func]
     fn height(&self) -> f64 {
         self.drone.shown().position[2]
     }
 
-    /// The way up (Godot's axes)
+    /// The way up off the floor at the camera (Godot's axes): down, from under it (as a surface map's)
     #[func]
     fn up(&self) -> Vector3 {
-        godot_axes([0.0, 0.0, 1.0])
+        godot_axes([0.0, 0.0, if self.height() < 0.0 { -1.0 } else { 1.0 }])
     }
 
     /// The sky's color: the fog's, which the floor fades into toward its horizon
@@ -1736,7 +1696,8 @@ impl ErMandelbrot {
     #[func]
     fn stats(&self) -> GString {
         let ms = if self.ticks > 0 { 1000.0 * self.spent / self.ticks as f64 } else { 0.0 };
-        let reference = self.references.reference.as_ref().map_or(String::from("no reference"), |r| {
+        let references = &self.drawing.references;
+        let reference = references.reference.as_ref().map_or(String::from("no reference"), |r| {
             format!(
                 "reference {} long{} at {} bits",
                 r.values.len(),
@@ -1745,14 +1706,14 @@ impl ErMandelbrot {
             )
         });
         let c = &self.counts;
-        let under_way = match (self.references.search.is_some(), self.references.job.is_some()) {
+        let under_way = match (references.search.is_some(), references.job.is_some()) {
             (true, _) => " (searching)",
             (_, true) => " (one under way)",
             _ => "",
         };
         GString::from(
             format!(
-                "zoom 1e{:.1}, {} iterations, {}{}, resolution {:.2}{}, skip-ahead {}, {reference}, {} orbits ({} at once, {} taken of {} searches){under_way}, {} loops, height {:.3e}, drone x{:.3e}, tick {:.2} ms, worst tick {:.2} ms",
+                "zoom 1e{:.1}, {} iterations, {}{}, resolution {:.2}{}, skip-ahead {}, {reference}, {} orbits ({} at once, {} spares, {} taken of {} searches){under_way}, {} loops, height {:.3e}, drone x{:.3e}, tick {:.2} ms, worst tick {:.2} ms",
                 self.zoom_log10,
                 self.max_iterations,
                 if self.look.rainbow { "rainbow" } else { "earth" },
@@ -1760,8 +1721,9 @@ impl ErMandelbrot {
                 self.drawn_resolution,
                 if self.auto_resolution { " auto" } else { "" },
                 self.drawn.as_ref().and_then(|d| d.skip.as_ref()).filter(|_| self.skip_ahead).map_or(String::from("off"), |s| format!("{} levels", s.levels)),
-                c.replaced + c.taken,
+                c.replaced + c.spares + c.taken,
                 c.replaced,
+                c.spares,
                 c.taken,
                 c.searches,
                 self.loops,

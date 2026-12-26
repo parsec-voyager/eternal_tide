@@ -84,10 +84,10 @@ pub struct Held {
 
 /// The tick: the drone's height and point below now and when a build asked for now lands (soon), the camera then,
 /// its velocity and speed, how far it flies in a build's wait (flown, in s of velocity), the map's descent rate and
-/// the floor's wait, the sight now and climbing ahead, the levels' radius in tiles, level r's tile and bars' width
-/// under the drone, the levels drawn (finest, plain, drawable), each level's size (shrink, from `first_level` on, up to
-/// AHEAD_LEVELS past the finest) and outline reach, the fade band, the least bars' width shown, and what a coarse and a
-/// plain build cost.
+/// the floor's wait, the sight now and climbing ahead, level r's bars' width under the drone, the levels drawn (finest,
+/// plain, drawable), each level's size (shrink, from `first_level` on, up to AHEAD_LEVELS past the finest), how far its
+/// tiles reach however far the sight is (across) and its outline reach, the fade band, the least bars' width shown, and
+/// what a coarse and a plain build cost.
 #[derive(Debug, Clone)]
 pub struct Tick {
     pub height: f64,
@@ -101,14 +101,13 @@ pub struct Tick {
     pub floor_wait: f64,
     pub sight: f64,
     pub sight_ahead: f64,
-    pub radius: f64,
-    pub tile0: f64,
     pub px0: f64,
     pub finest: i64,
     pub plain: i64,
     pub drawable: i64,
     pub first_level: i64,
     pub shrink: Vec<f64>,
+    pub across: Vec<f64>,
     pub outline_within: Vec<f64>,
     pub fade: Vec<f64>,
     pub min_bar_px: f64,
@@ -135,17 +134,19 @@ pub enum Action {
 }
 
 /// The tick's decisions: the actions, the levels wanted (each with how much it shows and whether coarse, finest
-/// first), and whether a coarse level's bar holds the whole view (covered: no giant tint)
+/// first), whether a coarse level's bar holds the whole view (covered: no giant tint), and the levels drawn from a
+/// build that doesn't reach the drone's point below (absent: [`Levels::absent`])
 #[derive(Debug, Clone, Default)]
 pub struct Decided {
     pub actions: Vec<Action>,
     pub wanted: Vec<(i64, f64, bool)>,
     pub covered: bool,
+    pub absent: Vec<i64>,
 }
 
 /// Which levels' builds asked for in a tick (`asked`: level, priority) not to hand to the workers yet: while a level
-/// has no build at all, asked for or under way (`under_way`, levels), `most` of those that have one (`built`) are
-/// renewed at a time, the most pressing first.
+/// has no build where the drone is, asked for or under way (`under_way`, levels), `most` of those that have one
+/// (`built`: CellFloor::is_there()) are renewed at a time, the most pressing first.
 ///
 /// At a slow dive's start the three coarsest levels are due again in the same tick, half a second of the headset's
 /// processor or more each, just before a new level is wanted every sixth of a second: they took three builders of
@@ -306,9 +307,12 @@ impl Levels<'_> {
         self.tick.outline_within[(d - self.tick.first_level) as usize]
     }
 
+    fn across(&self, d: i64) -> f64 {
+        self.tick.across[(d - self.tick.first_level) as usize]
+    }
+
     fn window(&self, d: i64) -> f64 {
-        let t = self.tick;
-        py_min(t.sight, t.radius * t.tile0 * self.shrink(d))
+        py_min(self.tick.sight, self.across(d))
     }
 
     /// Level d's build: its middle, how far it reaches, how far its middle is past where the drone will be
@@ -318,7 +322,7 @@ impl Levels<'_> {
         let margin = (self.tunables.build_slack - 1.0) * window;
         let past = py_min(margin, t.speed * t.flown);
         let lead = t.speed * t.flown + past;
-        let reach = py_max(window + margin, py_min(t.sight_ahead, t.radius * t.tile0 * self.shrink(d)));
+        let reach = py_max(window + margin, py_min(t.sight_ahead, self.across(d)));
         let center = if lead != 0.0 { [0, 1, 2].map(|k| t.foot[k] + t.velocity[k] * (lead / t.speed)) } else { t.foot };
         (center, reach)
     }
@@ -364,10 +368,10 @@ impl Levels<'_> {
             return Some(1.0);
         }
         let steps = self.fade_steps(d);
-        if let Some((_, record)) = self.drawn.get(&d) {
-            if (steps - record.shown * self.tunables.fade_steps).abs() < 0.5 + self.tunables.fade_hold {
-                return Some(record.shown);
-            }
+        if let Some((_, record)) = self.drawn.get(&d)
+            && (steps - record.shown * self.tunables.fade_steps).abs() < 0.5 + self.tunables.fade_hold
+        {
+            return Some(record.shown);
         }
         Some(steps.round_ties_even() / self.tunables.fade_steps)
     }
@@ -461,6 +465,14 @@ impl Levels<'_> {
         }
     }
 
+    /// Whether level d, drawn, isn't there where the drone is: its build doesn't reach the point below. That point goes
+    /// from one part of a body to another in a frame: as the triangles monkey's slow dive starts, 5.3 across its head,
+    /// where level 2's build, made while the drone hovered, reached 4 round the point before. An old build is a little
+    /// off till it's renewed; this one is as good as none.
+    fn absent(&self, record: &Record) -> bool {
+        !Self::covers(record, py_dist(record.center, self.tick.foot), 0.0)
+    }
+
     /// What a build of level d asked for now puts right: (stake, how soon it's wanted)
     fn worth(&self, d: i64, shown: f64, quality: bool) -> (f64, f64) {
         let (t, u) = (self.tick, self.tunables);
@@ -492,10 +504,11 @@ impl Levels<'_> {
         let t = self.tick;
         let cost = if coarse { t.cost_coarse } else { t.cost_plain };
         let priority = priority(stake, needed_in, t.floor_wait, cost, self.tunables.urgency_time);
-        if let Some(ready) = self.ready.get(&d) {
-            if ready.coarse >= coarse && !self.due(d, ready) {
-                return;
-            }
+        if let Some(ready) = self.ready.get(&d)
+            && ready.coarse >= coarse
+            && !self.due(d, ready)
+        {
+            return;
         }
         let (center, reach) = self.plan(d);
         actions.push(Action::Ask { d, shown, coarse, priority, urgent: needed_in <= t.floor_wait, center, reach });
@@ -568,14 +581,15 @@ pub fn decide(
             }
         }
     }
-    if let Some((gap, d)) = behind {
-        if gap > 1e-9 && wrote < tunables.write_faces {
-            let shown = levels.shown_of(d).unwrap_or(0.0);
-            let record = &mut levels.drawn.get_mut(&d).unwrap().1;
-            record.shown = shown;
-            wrote += record.faces;
-            actions.push(Action::Recolor { d, shown });
-        }
+    if let Some((gap, d)) = behind
+        && gap > 1e-9
+        && wrote < tunables.write_faces
+    {
+        let shown = levels.shown_of(d).unwrap_or(0.0);
+        let record = &mut levels.drawn.get_mut(&d).unwrap().1;
+        record.shown = shown;
+        wrote += record.faces;
+        actions.push(Action::Recolor { d, shown });
     }
     wrote += levels.write_ready(&mut actions, wrote, false);
     // What to draw: the plain levels showing anything, then the coarse ones out to the sight, until one's bar holds the
@@ -637,12 +651,13 @@ pub fn decide(
         if !fresh.contains(&d) && entry.as_ref().is_none_or(|record| levels.due(d, record)) {
             levels.ask(&mut actions, d, shown, coarse, levels.worth(d, shown, false));
         }
-        if let Some((true, record)) = levels.drawn.get_mut(&d) {
-            if (record.shown - shown).abs() > 1e-9 && wrote < tunables.write_faces {
-                record.shown = shown;
-                wrote += record.faces;
-                actions.push(Action::Recolor { d, shown });
-            }
+        if let Some((true, record)) = levels.drawn.get_mut(&d)
+            && (record.shown - shown).abs() > 1e-9
+            && wrote < tunables.write_faces
+        {
+            record.shown = shown;
+            wrote += record.faces;
+            actions.push(Action::Recolor { d, shown });
         }
     }
     // The next finer levels built ahead of need, kept until they fade in (write_ready()): diving, a new level comes in
@@ -661,5 +676,6 @@ pub fn decide(
             levels.ask(&mut actions, d, 0.0, false, (stake, levels.wide_in(d)));
         }
     }
-    Decided { actions, wanted: order, covered }
+    let absent = levels.drawn.iter().filter(|(_, (_, record))| levels.absent(record)).map(|(&d, _)| d).collect();
+    Decided { actions, wanted: order, covered, absent }
 }

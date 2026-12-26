@@ -99,6 +99,12 @@ er_sun_light={
 "value": 0.5
 }
 
+; Blender's cavity and outlines as the solid things' own materials draw them (edges.gdshaderinc), set by main.gd
+er_edge_lines={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 1)
+}
+
 ; The Earth's air (air.gdshaderinc), set by ErEarth every frame; er_air.w 0: no air (any other map)
 er_air={
 "type": "vec4",
@@ -123,4 +129,10 @@ er_air_clear={
 er_air_color={
 "type": "vec3",
 "value": Vector3(0.114, 0.352, 0.913)
+}
+
+; The depth of the Earth's tiles past the far plane (far.gdshaderinc), set by ErEarth every frame
+er_far_depth={
+"type": "vec3",
+"value": Vector3(1e+30, 0, 0)
 }

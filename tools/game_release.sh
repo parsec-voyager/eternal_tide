@@ -31,6 +31,13 @@ grep -q "eternal-tide-$version-" "$notes" || fail "$notes isn't $version's"
 ran=$(gh api "repos/$repo/actions/runs/$run" -q '"\(.name) \(.conclusion) \(.head_branch) \(.head_sha)"')
 [[ $ran == "game success main $commit" ]] || fail "run $run is: $ran, and this checkout $commit"
 ! gh api "repos/$repo/git/ref/tags/$tag" > /dev/null 2>&1 || fail "$tag is out already: a new version in godot/project.godot first"
+# (GitHub takes no release from gh's login at a commit whose workflows aren't main's: "workflow scope may be required",
+# 26 December 2026, with everything made and tested)
+if [[ -n ${DRAFT-1} ]]; then
+  git fetch -q origin main
+  git diff --quiet "$commit" origin/main -- .github/workflows \
+    || fail "main's workflows have changed since $commit: GitHub would refuse the release. Take a commit since then"
+fi
 
 # The maps: none that isn't published (Blender's monkey, the user's word, 23 December 2026), and nothing of this computer
 # or of its owner's keys in them
@@ -120,9 +127,11 @@ shasum -a 256 "${builds[@]}"
 
 [[ -n ${DRAFT-1} ]] || { echo "ALL PASSED: $out (nothing sent to GitHub)"; exit 0; }
 # A draft: nobody but the owner sees it or its files, and its tag is made only as it's published. Marked a test version
-# (a pre-release), so the engine's stays the "latest" one. One of this version from before gives way to it
-old=$(gh api "repos/$repo/releases?per_page=100" -q ".[] | select(.draft and .tag_name == \"$tag\") | .id")
-for id in $old; do gh api -X DELETE "repos/$repo/releases/$id"; done
+# (a pre-release), so the engine's stays the "latest" one. One of this version from before gives way to it, once it's
+# there (found by its title too: a draft whose text was edited by hand came out with another tag)
+title="Eternal Tide $version, an early test version"
+old=$(gh api "repos/$repo/releases?per_page=100" -q ".[] | select(.draft and (.tag_name == \"$tag\" or .name == \"$title\")) | .id")
 gh release create "$tag" "${builds[@]}" --repo "$repo" --draft --prerelease --target "$commit" \
-  --title "Eternal Tide $version, an early test version" --notes-file "$notes"
+  --title "$title" --notes-file "$notes"
+for id in $old; do gh api -X DELETE "repos/$repo/releases/$id"; done
 echo "ALL PASSED: the draft $tag is at https://github.com/$repo/releases, for the user's yes"

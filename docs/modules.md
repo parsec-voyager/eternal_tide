@@ -33,13 +33,15 @@ The floor's tick and decisions:
 
 The point below and the map's surface:
 - `below.rs`: the point of a mesh's surface nearest a point; `below/places.rs` (where each world's map is in
-  today's), `below/surface_about.rs` (the map's own surface about a point as cells).
+  today's), `below/world_text.rs` (a world's text shared, and found by its hash), `below/surface_about.rs` (the map's own
+  surface about a point as cells), `below/others.rs` (the near faces no walk from the point below comes to: other parts,
+  and the same part by a way round; and the fold that's nearest of all).
 - `chart.rs`: charts (the shape a mesh's faces stand for); `patch.rs`: polynomial patches.
 - `smooth.rs`: a smooth chart's points in floats (subdivision limit surfaces); `smooth/exact.rs` (exactly),
   `smooth/steps.rs` (a lattice's steps on it), `smooth/nearest.rs` (a face's nearest point).
 - `subdivide.rs`: a few faces split by their scheme's rules, exactly. `supply.rs`, `supply_bounds.rs`: what a
-  smooth chart's trees ask for, and its faces' bounds, answered from the mesh itself. `weights.rs`: its points as
-  blends of others.
+  smooth chart's trees ask for, and its faces' bounds, answered from the mesh itself. `turns.rs`: the lock the frame
+  and the builders ask it through, the frame's turn always next. `weights.rs`: its points as blends of others.
 - `threads.rs`: the threads started here that nobody waits for, for a host to see them end.
 - `numbers.rs`: exact numbers (for scales no float can hold) and their way back to floats.
 - `closest.rs`: the nearest point of a set of triangles, and the first a ray hits.
@@ -47,7 +49,8 @@ The point below and the map's surface:
 
 Floors:
 - `floor.rs`: a surface map's plain floor near the camera.
-- `cells.rs`: a square or triangle map's cells near a point. `ground.rs`: a cells map's levels with no build.
+- `cells.rs`: a square or triangle map's cells near a point. `ground.rs`: a cells map's levels with no build: where each
+  is, on the surface by all of its polynomial at the foot, and how far that holds.
 - `rule.rs`: substitution rules (the data in `crates/engine/rules/*.json`). `keep.rs`, `kept.rs`, `level.rs`,
   `levels.rs`: a substitution map's tiles near the drone and its levels kept between builds.
 - `sub_ground.rs`: a substitution map's levels with no build; `sub_ground/face_model.rs`,
@@ -76,21 +79,23 @@ scaled), `surface.rs` (what a flight asks of its surface: how far the nearest is
 where a move or a ray meets it).
 - Solid fractals: `march.rs` (what a view and a ray ask of one), `march/folds.rs` (the Menger sponge by folding),
   `march/bulb.rs` (the Mandelbulb), `march/curve.rs` (a number with its slopes and second-order curve, for any
-  formula), `march/steps.rs` (any other, as a list of steps: the Mandelbox), `march/shader.rs` (such a list's shader,
-  written from the same arithmetic).
+  formula), `march/steps.rs` (any other, as a list of steps: the Mandelbox), `march/arcs.rs` (long steps along a ray for
+  those that fold at a box and a ball), `march/shader.rs` (such a list's shader, written from the same arithmetic).
 - Maps made of copies of themselves (trees, a forest): `copies.rs` (a flight in one), `copies/rules.rs` (a map's kinds
   of piece and their copies, read and checked), `copies/disk.rs` (a flat round piece as an eye sees it: the ground, a
   leaf), `copies/address.rs` (which piece, by the steps up and down from home), `copies/place.rs` (the place in a
   piece), `copies/near.rs` (the pieces near an eye), `copies/search.rs` (the nearest of them, the first a line meets),
-  `copies/shown.rs` (which solids are drawn from an eye, and the numbers each is drawn from), `copies/cells.rs` (kinds
-  that are nothing but smaller copies on a lattice: the Cantor cubes, the Sierpinski tetrahedron), `copies/digits.rs`
-  (those two's old map files read as copies).
+  `copies/shown.rs` (which solids are drawn from an eye, and the numbers each is drawn from), `copies/ends.rs` (how far a
+  solid's ends stand out of the others, so that those inside aren't drawn), `copies/cells.rs` (kinds that are nothing but
+  smaller copies on a lattice: the Cantor cubes, the Sierpinski tetrahedron), `copies/digits.rs` (those two's old map
+  files read as copies).
 
-Others: `rooms.rs` (endless rooms, flat or in curved space: which room the drone is in and where in it, the rooms
-round it, the nearest beam; `rooms/beams.rs`: the beams' surface, measured and as triangles, and the first one a ray
-meets; `rooms/sight.rs`: the rooms in view from a place; `rooms/marks.rs`: points kept as the drone flies on, for a
-click, orbit and the way home), `fractal.rs` (endless digit fractals), `mandelbrot.rs` (the Mandelbrot floor's exact
-numbers), `hash.rs` (the engine's fast hash).
+Others: `rooms.rs` (endless rooms, flat or in curved space: which room the drone is in and where in it, the rooms round
+it, the nearest beam; `rooms/beams.rs`: the beams' surface, measured and as triangles, and the first one a ray meets;
+`rooms/sight.rs`: the rooms in view from a place; `rooms/marks.rs`: points kept as the drone flies on, for a click,
+orbit and the way home), `mandelbrot.rs` (the Mandelbrot floor's exact numbers; `mandelbrot/drawing.rs`: the reference
+orbit and skip-ahead tables a floor is drawn from, the next ones made on threads of their own), `hash.rs` (the engine's
+fast hash).
 
 ## crates/surface (a surface map flown, whoever draws it)
 
@@ -113,11 +118,12 @@ on the GPU.
 ## crates/earth (Google's 3D tiles)
 
 `google.rs` (where Google's are, the player's key, why it's refused), `tileset.rs` (the tileset streamed: its tree,
-tiles loaded, what a view draws, the ground), `loader.rs` (fetching and decoding threads), `records.rs` (a tileset's
-JSON flattened), `content.rs` (a tile's glTF decoded), `ground.rs` (a tile's ground for rays and nearest points), `flight.rs` (what the flight asks of the
-tiles), `geo.rs` (the Earth's shape, as an ellipsoid for Godot, a sphere for the add-on or any shape it's wrapped
-onto), `shape.rs` (that shape, read from its file), `synthetic.rs` (a small made-up tileset for tests), `made_up.rs` (a
-whole made-up planet), `threads.rs` (those nobody waits for, for a host to see them end). See [earth.md](earth.md).
+tiles loaded, what a view draws, the ground), `loader.rs` (fetching and decoding threads), `pace.rs` (how many requests
+at once the line carries), `records.rs` (a tileset's JSON flattened), `content.rs` (a tile's glTF decoded), `ground.rs`
+(a tile's ground for rays and nearest points), `flight.rs` (what the flight asks of the tiles), `geo.rs` (the Earth's
+shape, as an ellipsoid for Godot, a sphere for the add-on or any shape it's wrapped onto), `shape.rs` (that shape, read
+from its file), `synthetic.rs` (a small made-up tileset for tests), `made_up.rs` (a whole made-up planet), `threads.rs`
+(those nobody waits for, for a host to see them end). See [earth.md](earth.md).
 
 ## crates/godot (the Godot extension)
 
@@ -126,7 +132,8 @@ Surface maps (`ErSurfaceMap`):
   `placeable()`, `drawn_within()`, `linear_uniform()`). `readouts.rs`: the stats line, the trace, what tests ask.
 - `reloaded.rs`: where the drone is, found again on the map loaded again from a changed file.
 - `map.rs`: a map file as the add-on's `tools/export_map.py` writes it, loaded.
-- `patches.rs`: a cells map's floor levels drawn with no builds. `sub_patches.rs`: a substitution map's.
+- `patches.rs`: a cells map's floor levels drawn with no builds, and every floor level's draw order, kept from frame to
+  frame (`Ranks`). `sub_patches.rs`: a substitution map's.
   `rungs_ahead.rs`: the thread that cuts a dive's next levels' tiles for it (`--rungs-ahead=0`: none).
 - `built_levels.rs`: the floor's built levels, uploaded as they land. `floor_view.rs`: their pieces outside
   the view blanked (laid by `mesh_data.rs`'s `finish_pieces()` as they're built). `workers.rs`: the floor's build threads.
@@ -142,20 +149,24 @@ Surface maps (`ErSurfaceMap`):
 - `pace.rs`: a dive's pace held to what the frames can take (Ease Fast Dives).
 - `view_share.rs`: how many of its pixels a screen's view is drawn in, by what the graphics card keeps up with (any
   map's; `godot/resolution.gd` sets it).
+- `first_draws.rs`: a surface map's shaders drawn once with its first picture, so no later frame waits for their
+  pipelines.
+- `edges.rs`: Blender's cavity and outlines in the headset: each mesh's corners know how deep they are under the faces
+  past their flat face's sides and how those look, and the material draws the lines from that.
 - `low_pass.rs`: a floor drawn through a lower-resolution pass (auto resolution). `march_low.rs`: the solid fractals'
   own, both of a headset's eyes in one picture, and the coarser pass before it that its rays start from;
   `march_share.rs`: how big that picture is in a headset, by what it keeps up with.
   `xr_region.rs`: the part of its pixels a headset draws the view in.
 
 Other map kinds: `sphere.rs` (`ErSphere`; `sphere/globe.rs`, `sphere/passes.rs`), `planet.rs` (a sphere map's planet
-tiles), `fractal.rs` (`ErFractal`, the digit fractals' older drawing: no map is flown on it any more), `mandelbrot.rs`
-(`ErMandelbrot`), `march.rs` (`ErMarch`, the solid fractals), `rooms.rs` (`ErRooms`: endless rooms; `rooms/look.rs`, its
-drawing, to move onto the tree engine's), `copies.rs` (`ErCopies`, maps made of copies of themselves; `copies/batch.rs`:
-what's drawn, picked on a thread of its own; `copies/view.rs`: what of that is outside the view and isn't drawn;
-`copies/mesh.rs`: a solid's levels of detail; `copies/cells.rs`: the pieces a ray is followed into), `solid.rs` (what
-the solid fractals and those have alike: selection, the height, a follower), `earth.rs` (`ErEarth`), `google_key.rs`
-(`ErGoogleKey`: the player's key for it, found, tried and kept), `scene.rs`
-(`ErScene`: a Blender scene of objects).
+tiles), `mandelbrot.rs` (`ErMandelbrot`), `march.rs` (`ErMarch`, the solid fractals), `rooms.rs` (`ErRooms`: endless
+rooms; `rooms/look.rs`, its drawing, to move onto the tree engine's; `rooms/told.rs`: the walls crossed as a flight's
+log has them), `copies.rs` (`ErCopies`, maps made of copies of themselves; `copies/batch.rs`: what's drawn, picked on a
+thread of its own; `copies/view.rs`: what of that is outside the view and isn't drawn; `copies/cut.rs`: a solid's levels
+of detail, and which it takes; `copies/mesh.rs`: their meshes; `copies/cells.rs`: the pieces a ray is followed into),
+`solid.rs` (what the solid fractals and those have alike: selection, the height, a follower), `earth.rs` (`ErEarth`),
+`google_key.rs` (`ErGoogleKey`: the player's key for it, found, tried and kept), `scene.rs` (`ErScene`: a Blender scene
+of objects).
 
 The rest: `drone.rs` (the drone's Godot side; the flight functions every map class has), `syphon.rs` (Syphon out on
 the Mac), `window.rs` (test windows kept behind), `process.rs` (the process's memory for the flight log),
@@ -185,7 +196,9 @@ what comes back is what changed of what's drawn, as the arrays Blender keeps. It
   pause under the headset's own menu. `xr_screen.gd`: the picture of its HUD's shapes and text, the text laid out a piece
   a frame.
 - `ui.gd`: the settings panel, from `ui_layout.json`; profiles. `hud.gd`: the screen's HUD.
-- `gamepad.gd`, `bindings.gd`, `pads.gd`: controllers and their bindings. `easy.gd`: the Easy controls, one hand
+- `gamepad.gd`, `bindings.gd`, `pads.gd`: controllers and their bindings. `helm.gd`: who has the controls: which device
+  flies, what a flight goes on with while the panel or a menu has it, and whose a press is; whatever reads a controller
+  asks it. `easy.gd`: the Easy controls, one hand
   pushing and the other looking, on every device (the engine's side: `look.rs` in crates/flight).
 - `menu.gd`: the start menu and the pause menu, over a live world; `worlds.json` and `worlds/` name and picture the
   worlds it lists. `lesson.gd`: the first lesson, through three of the knot's gates
@@ -212,4 +225,5 @@ what comes back is what changed of what's drawn, as the arrays Blender keeps. It
   `copies_cube`, `copies_tetra` and `copies_cells`: the Cantor cubes and the Sierpinski tetrahedron, a few triangles to
   find a piece and each pixel's ray followed on inside).
 - `lines.gd`: Blender's outlines and cavity on the screen's picture, a compute shader on the camera's compositor.
+  `edges.gdshaderinc`: the same in the headset, drawn by the solid things' own materials (`edges.rs`).
 - `tests/`: about 190 test scripts; [testing.md](testing.md) says which to run when.

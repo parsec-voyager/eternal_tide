@@ -1,17 +1,17 @@
 extends Node
 ## A radio working the panel through the whole of its way in (main.gd --test=res://tests/radio_panel.gd
-## --profile=<a test's own>, in a window, with a radio or any plain joystick connected): the test moves that
-## joystick's axes as Godot's input itself reports them (Input.parse_input_event of its motion events: what the device
-## sends when its sticks move), so everything a real stick goes through is in it: the panel's own taking of a flying
+## --profile=<a test's own>, in a window; the radio made up, joypads.gd): the test moves its axes as Godot's input itself
+## reports them (its motion events: what the device sends when its sticks move), so everything a real stick goes through
+## is in it: the panel's own taking of a flying
 ## controller's events, fly.gd's axis(), which axes the sticks are, the stick command, the sticks in the panel, the
 ## click. (tests/bindings_check.gd gives gamepad.gd its sticks ready made, and passed while a real radio did nothing.)
-## Prints each step and "RADIO PANEL PASS" or FAIL, then quits; "RADIO PANEL: no joystick" and quits without one.
+## Prints each step and "RADIO PANEL PASS" or FAIL, then quits.
 
-const Pads := preload("res://pads.gd")
+const Joypads := preload("res://tests/joypads.gd")
 
 var main: Node
 var failures := 0
-var pad := -1
+var pad := 9
 ## Where the test holds the sticks (axes 0 to 3) and the click (axis 7)
 var held := [0.0, 0.0, 0.0, 0.0]
 var held_click := -1.0
@@ -30,20 +30,12 @@ func check(what: String, ok: bool, got = null) -> void:
 
 ## The joystick's axis moved to a position, as its own event
 func move(axis: int, value: float) -> void:
-	var event := InputEventJoypadMotion.new()
-	event.device = pad
-	event.axis = axis
-	event.axis_value = value
-	Input.parse_input_event(event)
+	Joypads.move(pad, axis, value)
 
 
 ## The joystick's button pressed or let go, as its own event
 func press(button: int, down: bool) -> void:
-	var event := InputEventJoypadButton.new()
-	event.device = pad
-	event.button_index = button
-	event.pressed = down
-	Input.parse_input_event(event)
+	Joypads.press(pad, button, down)
 
 
 func sticks(right_x: float, right_y: float, left_y: float, left_x: float) -> void:
@@ -71,15 +63,12 @@ func wait(seconds: float) -> void:
 func run() -> void:
 	while main.map == null:
 		await get_tree().process_frame
+	Joypads.none()
+	Joypads.plug(pad, "Made-up radio")
+	main.ui.change("app", "fly_with", "joypad")
 	await wait(0.5)
-	var pads := Pads.connected()
-	if pads.is_empty():
-		print("RADIO PANEL: no joystick connected: nothing tried")
-		get_tree().quit()
-		return
-	pad = pads[0]
-	print("RADIO PANEL: the joystick is %s; Fly With %s; Radio Panel %s; the flight's axes: throttle %d yaw %d pitch %d roll %d click %d" % [
-		Input.get_joy_name(pad), main.ui.app("fly_with"), main.ui.app("radio_panel"), main.map.stick_axis("throttle"),
+	print("RADIO PANEL: Radio Panel %s; the flight's axes: throttle %d yaw %d pitch %d roll %d click %d" % [
+		main.ui.app("radio_panel"), main.map.stick_axis("throttle"),
 		main.map.stick_axis("yaw"), main.map.stick_axis("pitch"), main.map.stick_axis("roll"), main.map.click_axis()])
 	var ui = main.ui
 	var view: Viewport = ui.get_viewport()
@@ -206,7 +195,7 @@ func run() -> void:
 	sticks(0.0, 0.0, 0.0, 0.0)
 	move(5, -0.8)
 	await wait(0.3)
-	var kept: PackedFloat64Array = main.camera.kept_axes
+	var kept: PackedFloat64Array = main.helm.kept_axes()
 	check("the panel open: the flight keeps the controls as they were (axis 5 at 0.37, whatever it does since)",
 		main.camera.radio_rests and kept.size() > 5 and absf(kept[5] - 0.37) < 0.02 and absf(kept[1]) < 0.05, [main.camera.radio_rests, kept])
 	move(5, 0.0)

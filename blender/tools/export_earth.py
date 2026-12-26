@@ -99,7 +99,9 @@ def main():
         "tiles": source,
         "camera": start,
         "earth": {"error": float(sphere.setting(obj, "tiles_error")), "base": float(sphere.setting(obj, "tiles_base")),
-                  "valley": float(sphere.setting(obj, "tiles_valley")), "floor": float(sphere.setting(obj, "tiles_floor")),
+                  "valley": float(sphere.setting(obj, "tiles_valley")),
+                  # (0: no floor, as here)
+                  "least": float(sphere.setting(obj, "tiles_least")) if sphere.setting(obj, "tiles_floor") else 0.0,
                   "motion": bool(sphere.setting(obj, "tiles_motion"))},
         "air": {"color": [float(c) for c in tuple(scene.get("fog_color", (0.114, 0.352, 0.913)))[:3]],
                 "distance": float(scene.get("fog_distance", 23000.0)),

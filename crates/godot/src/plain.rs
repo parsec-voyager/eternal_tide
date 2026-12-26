@@ -125,6 +125,13 @@ pub(crate) fn shaders(cut: bool) -> [Gd<Shader>; 2] {
 /// drawn (MapAround's crossing()): twice the share its cells may be off the chart's own surface by (the engine's FLAT)
 /// and a half more
 pub(crate) const SURFACE_OFF: f64 = 0.005;
+/// A surface isn't asked for again sooner than this after the last ask (s): some three frames, two halvings of a dive at
+/// 32 heights a second and under one at the speeds flown for the view. A build is done within a frame since its cells
+/// are told in floats (World::face_about(), 26 December 2026), and asked for at every level each was a new mesh to
+/// upload and swap in: 120 a second for the two surfaces of the Penrose plane, 0.13 ms of the frame's thread each here.
+/// (Worked out exactly, a build deep down that plane took 17 ms here, and the headset takes some 4 times as long: what it
+/// draws is no older than before.)
+const SURFACE_REST: f64 = 0.04;
 /// The map's own surface is uploaded this many corners a tick (some 0.3 ms of one on this Mac)
 const SURFACE_CHUNK: usize = 8192;
 
@@ -315,8 +322,7 @@ impl PlainSurface {
     }
 
     /// Asked for again about the camera out to `reach` (map units) if it's `stale`: not while the last build is still
-    /// being uploaded (it would be asked for again), nor sooner than --surface-every=<s> after the last ask (a test's:
-    /// what the builders' cores cost the rest)
+    /// being uploaded (it would be asked for again), nor sooner than surface_every() after the last ask
     fn ask(&mut self, a: &Around, stale: bool, reach: f64) {
         self.stale = stale;
         let rested = self.asked.is_none_or(|at| at.elapsed().as_secs_f64() >= surface_every());
@@ -455,19 +461,6 @@ fn surface_about(
     (Some(mesh.finish()), all)
 }
 
-/// The nearest point of the surface as it's drawn (its polygons, its base and its units' size in the world now) to
-/// p, if it's clearly nearer than far, the point below's distance: by more than twice what the drawn surface may be
-/// off the chart's own there (SURFACE_OFF of its distance from where it was built about) and a tenth of far. Auto
-/// scale measures to the point below the part of the body the drone is over (the add-on's way); beside another part,
-/// a knot's next strand a hair away, it left the drone a hundred times too big for where it was, and when the search
-/// came round to the nearer part the drone shrank 128 times in a frame (6 December 2026).
-pub(crate) fn nearer_part(rays: &rays::Rays, base: V3, scale: f64, p: V3, far: f64) -> Option<V3> {
-    let from = [0, 1, 2].map(|a| (p[a] - base[a]) / scale);
-    let (near, at) = rays.nearest(from, 0.9 * far / scale)?;
-    let band = SURFACE_OFF * at.iter().map(|x| x * x).sum::<f64>().sqrt();
-    (near + 2.0 * band < 0.9 * far / scale).then(|| [0, 1, 2].map(|a| base[a] + scale * at[a]))
-}
-
 /// The map's own surface as drawn: the world it was built in (its text), and its base point and reach placed in the
 /// world now, and how many times bigger its mesh's units are here (1 in the world it was built in)
 pub(crate) struct SurfaceShown {
@@ -549,6 +542,7 @@ impl SurfaceBuilder {
                     println!("the surface's build panicked: {}", panic_message(&*panic));
                     (None, Vec::new())
                 });
+                job.map.surface_built_in(&job.world);
                 let SurfaceJob { world, text, levels, base, reach, .. } = job;
                 let rays = Arc::new(rays::Rays::new(&cells));
                 let (ran, asked) = (began.elapsed().as_secs_f64(), map::asked_tally());
@@ -576,11 +570,14 @@ impl SurfaceBuilder {
         Some(done)
     }
 }
-/// The least time between two asks of a plain surface's builder (--surface-every=<s>, a test's; 0 by default)
+
+/// The least time between two asks of a plain surface's builder: SURFACE_REST, or --surface-every=<s> (a test's: what the
+/// builders' cores and the swaps cost the rest)
 fn surface_every() -> f64 {
     static EVERY: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
     *EVERY.get_or_init(|| {
-        user_args().iter().find_map(|a| a.strip_prefix("--surface-every=").and_then(|v| v.parse().ok())).unwrap_or(0.0)
+        let given = user_args().iter().find_map(|a| a.strip_prefix("--surface-every=").and_then(|v| v.parse().ok()));
+        given.unwrap_or(SURFACE_REST)
     })
 }
 

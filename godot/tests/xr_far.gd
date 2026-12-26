@@ -54,6 +54,9 @@ func sky_light(eye: Vector3) -> Vector3:
 
 func run() -> void:
 	await wait(4.0)
+	# (while a new map is held and then drawn unseen, the fog is all black: main.gd's draw_unseen())
+	while main.load_hold >= 0.0:
+		await get_tree().process_frame
 	# In drawn units (the headset draws the map at main.render_scale: a drone meter a unit)
 	var size: float = main.map.drone_scale() * main.render_scale
 	var distance: float = main.map.fog_distance() * main.fog_scale * main.render_scale

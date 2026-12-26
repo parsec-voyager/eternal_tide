@@ -18,11 +18,11 @@ clip planes. <repo> is the blender folder of a checkout from before that (a work
 git log --grep=@<OWN_FLIGHT> finds, its wheels fetched). The two don't match to the bit: that flight's physics
 stepped a frame at a time (1/60 s), the core's steps 0.01 s at a time.
 
-The maps (MAPS: dives at a surface map, a sphere, the Earth, an endless fractal, a Mandelbrot floor and an Earth of 3D
-tiles) fly the same way, the map's loops and recenters the add-on's, relabeling the core's drone. Two flights' places don't compare (each loop and recenter relabels the world, the
-two a frame apart at times), so they're compared by what a relabel leaves as it was: the drone's height over the map in
-drone scales, and its depth (log2 of its true scale); and each flight's worst change of them from one frame to the next,
-a jump at a loop showing there. Over a Mandelbrot floor, also how far each flight's drone moves in the set from one
+The maps (MAPS: dives at a surface map, a sphere, the Earth, a solid fractal, a Mandelbrot floor and an Earth of 3D
+tiles) fly the same way, the map's loops and recenters the add-on's, relabeling the core's drone. Two flights' places
+don't compare (each loop and recenter relabels the world, the two a frame apart at times), so they're compared by what a
+relabel leaves as it was: the drone's height over the map in drone scales, and its depth (log2 of its true scale); and
+each flight's worst change of them from one frame to the next, a jump at a loop showing there. Over a Mandelbrot floor, also how far each flight's drone moves in the set from one
 frame to the next (the c under it and the zoom): a floor that didn't follow a loop jumps there.
 
 Run with the system Python, from anywhere:
@@ -117,7 +117,7 @@ for _name, (_dive, _end, _held, _turned) in TURNED.items():
         dict(MAPS[_dive][1]["sticks"][0], **_rest), *MAPS[_dive][1]["sticks"][1:], {"t": _end, "throttle": 0.6},
         {"t": _end + 0.5, "throttle": 0.0}, dict(_rest, t=_end + 2.0),
         dict({_key: 0.5 for _key in _rest}, t=_end + 2.1)]))
-# A dive on the torus from 3 units off, tidal lock on with its Mesh off once the map is clicked: it keeps the way to the
+# A dive on the torus from 3 units off, tidal lock on, not To Surface, once the map is clicked: it keeps the way to the
 # map's center, however far that is (tools/probes/settings_change.py), and doesn't turn the view when the center passes
 # out of zoom's and orbit's reach (some 40 levels down, at 8 s), nor when orbit is held from 11 s on and let go again
 MAPS["torus_orbit"] = (MAPS["darb_dive"][0], {

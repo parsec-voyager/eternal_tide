@@ -6,7 +6,7 @@
 
 use dashu::integer::IBig;
 use dashu::rational::RBig;
-use eternal_return_engine::below::{Search, World, below, elsewhere, other_parts};
+use eternal_return_engine::below::{Search, World, below, elsewhere};
 use eternal_return_engine::cells::{Ask, SQUARE, cells};
 use eternal_return_engine::chart::{Bilinear, Chart, V3};
 use eternal_return_engine::ground::grounds;
@@ -86,7 +86,7 @@ fn a_cubes_cells_near_a_point() {
         window,
         cap: 1024,
         start: (start.0, IBig::from(start.1), IBig::from(start.2)),
-        others: Vec::new(),
+        others: None,
     };
 
     // At the face's middle: 32 cells round it on face 0 alone, its root there
@@ -138,15 +138,22 @@ fn a_mesh_of_two_parts_has_its_cells_on_both() {
     let anchor = [0.5, 0.5, 0.0];
     let middle =
         faces.iter().map(|f| [0, 1, 2].map(|k| f.iter().map(|&v| positions[v][k]).sum::<f64>() / 4.0)).collect();
-    let search = Search { middle, radius: vec![0.5f64.sqrt(); 12], order: 0, patches: None };
+    let search = Search {
+        middle,
+        radius: vec![0.5f64.sqrt(); 12],
+        order: 0,
+        patches: None,
+        far: Default::default(),
+        bent: Default::default(),
+    };
     let m = IBig::from(8);
     // By the edge x = 1 of face 0: the other cube's nearest side is 320 map units off
     let center = [448.0, 0.0, 0.0];
-    let others = |window: f64| other_parts(&mesh, &flat, &search, &world, center, window, 0, &m).unwrap();
+    let others = |window: f64| elsewhere(&mesh, &flat, &search, &world, center, window, 0).unwrap();
     assert!(others(300.0).is_empty(), "the other cube out of reach");
     let window = 600.0;
     assert_eq!(others(window).len(), 1);
-    assert_eq!(mesh.part_of(others(window)[0].0), 1);
+    assert_eq!(mesh.part_of(others(window)[0].at.face), 1);
     let ask = Ask {
         m: &m,
         scale: 128.0,
@@ -154,7 +161,7 @@ fn a_mesh_of_two_parts_has_its_cells_on_both() {
         window,
         cap: 1024,
         start: (0, IBig::from(4), IBig::from(8)),
-        others: others(window),
+        others: Some(&search),
     };
     let found = cells(&mesh, &flat, &world, &ask).unwrap();
     let mut got: Vec<(i64, i64, i64)> = (0..found.face.len())
@@ -168,6 +175,51 @@ fn a_mesh_of_two_parts_has_its_cells_on_both() {
     let wanted = brute_force(&positions, &faces, 8, 1024.0, anchor, center, window);
     assert!(wanted.iter().any(|c| c.0 >= 6));
     assert_eq!(got, wanted);
+}
+
+/// Where three faces share a side, two of them lead over it to each other and the third to one of those: its cells are
+/// there whichever face the walk starts on. It counted as come to over that side, and was bare (26 December 2026)
+#[test]
+fn a_third_face_on_a_side_has_its_cells() {
+    // A floor of two squares and a wall on the side between them
+    let positions: Vec<V3> = [[0, 0, 0], [0, 1, 0], [-1, 0, 0], [-1, 1, 0], [1, 0, 0], [1, 1, 0], [0, 0, 1], [0, 1, 1]]
+        .map(|p| p.map(f64::from))
+        .to_vec();
+    let faces = vec![vec![2, 0, 1, 3], vec![0, 4, 5, 1], vec![0, 1, 7, 6]];
+    let chart = Bilinear::new(&positions, &faces).unwrap();
+    let mesh = Mesh::new(faces.clone(), vec![1.0; 3], vec![1.0; 3], vec![0.0; 3]).unwrap();
+    let flat = Chart::Flat(&chart);
+    let middle: Vec<V3> =
+        faces.iter().map(|f| [0, 1, 2].map(|k| f.iter().map(|&v| positions[v][k]).sum::<f64>() / 4.0)).collect();
+    let anchors = middle.clone();
+    let search = Search {
+        middle,
+        radius: vec![0.5f64.sqrt(); 3],
+        order: 0,
+        patches: None,
+        far: Default::default(),
+        bent: Default::default(),
+    };
+    let m = IBig::from(8);
+    // (from the middle of the side, on each face)
+    for (f, start) in [[8, 4], [0, 4], [4, 0]].into_iter().enumerate() {
+        let world = World::new(IBig::from(1024), 1.0, f, IBig::from(512), IBig::from(512));
+        let center = [0, 1, 2].map(|k| 1024.0 * ([0.0, 0.5, 0.0][k] - anchors[f][k]));
+        let start = (f, IBig::from(start[0]), IBig::from(start[1]));
+        let ask = Ask { m: &m, scale: 128.0, center, window: 300.0, cap: 1024, start, others: Some(&search) };
+        let found = cells(&mesh, &flat, &world, &ask).unwrap();
+        let mut got: Vec<(i64, i64, i64)> = (0..found.face.len())
+            .map(|c| {
+                let root = found.roots.iter().find(|r| r.face as i64 == found.face[c]).unwrap();
+                let (i, j) = (i64::try_from(&root.i).unwrap(), i64::try_from(&root.j).unwrap());
+                (found.face[c], i + found.coef[c][0], j + found.coef[c][1])
+            })
+            .collect();
+        got.sort();
+        let wanted = brute_force(&positions, &faces, 8, 1024.0, anchors[f], center, 300.0);
+        assert!((0..3).all(|g| wanted.iter().any(|cell| cell.0 == g)));
+        assert_eq!(got, wanted, "from face {f}");
+    }
 }
 
 /// Where two parts of a mesh cross, a deep level's cells are on both: the other part's point nearest the drone is found
@@ -186,7 +238,14 @@ fn where_two_parts_cross_both_have_cells_however_deep() {
     let flat = Chart::Flat(&chart);
     let middle =
         faces.iter().map(|f| [0, 1, 2].map(|k| f.iter().map(|&v| positions[v][k]).sum::<f64>() / 4.0)).collect();
-    let search = Search { middle, radius: vec![0.5f64.sqrt(); 12], order: 0, patches: None };
+    let search = Search {
+        middle,
+        radius: vec![0.5f64.sqrt(); 12],
+        order: 0,
+        patches: None,
+        far: Default::default(),
+        bent: Default::default(),
+    };
     // The first cube's top, and the second one's side
     let on = |f: usize, k: usize, x: f64| faces[f].iter().all(|&v| positions[v][k] == x);
     let top = (0..6).find(|&f| on(f, 2, 1.0)).unwrap();
@@ -230,10 +289,8 @@ fn where_two_parts_cross_both_have_cells_however_deep() {
         }
         // ... and a build's cells start there
         let m = IBig::ONE << (halvings - 1);
-        let starts = other_parts(&mesh, &flat, &search, &world, foot, 8.0, top, &m).unwrap();
-        assert_eq!(starts.len(), 1, "{halvings} halvings");
-        let (f, i, j) = &starts[0];
-        let start = world.offset_at(&flat, *f, i, j, &m).unwrap();
-        assert!(*f == side && [0, 1, 2].iter().all(|&k| (start[k] - at.foot[k]).abs() <= 1.0 + 1e-6), "{start:?}");
+        let (f, i, j) = found[0].on_level(&mesh, &world, &m).unwrap();
+        let start = world.offset_at(&flat, f, &i, &j, &m).unwrap();
+        assert!(f == side && [0, 1, 2].iter().all(|&k| (start[k] - at.foot[k]).abs() <= 1.0 + 1e-6), "{start:?}");
     }
 }

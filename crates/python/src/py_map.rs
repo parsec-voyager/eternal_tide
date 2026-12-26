@@ -59,6 +59,12 @@ impl SurfaceMap {
         Ok(SurfaceMap { flown: Mutex::new((Flown::new(Arc::new(map)), Looks::new())) })
     }
 
+    /// How near the camera draws anything (map units: its clip start), for the ticks from now on: levels of design whose
+    /// bars are too thin to show there aren't built (0, as at first: down to the drone's height).
+    fn set_near(&self, near: f64) {
+        self.lock().0.near = near;
+    }
+
     /// A tick of everything the map draws on its surface: its world's text, the camera (map units from the anchor), how
     /// far the drone sees (map units), the share of that the floor is drawn out to, how many cells of the plain surface
     /// make that, how the levels are drawn ((focal, half_width, outline, radius, min_bar_px, fade), or None for none),

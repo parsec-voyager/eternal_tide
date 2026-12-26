@@ -81,9 +81,11 @@
 //! The sphere is selected as a surface map's floor is (map::Selection): a click whose ray meets the sphere within the
 //! clip end selects it, one at the sky lets go of it, and so does letting go of the click with Auto Deselect; let go,
 //! nothing is measured (no auto scale, tidal lock, gravity toward it or horizon level with it) and the drone flies free
-//! at its size, still held over the sphere (Around's floor). The world's loops and recenters go on either way: they're
-//! by the drone's height, not its scale, and relabel the world without moving the drone, so a drone let go that flies
-//! down to the sphere, or is shrunk there by the scale control, still keeps its numbers near 1.
+//! at its size, through the sphere too, as through a surface map's floor. From inside it the floor is drawn as from
+//! over it (sphere_main.gdshaderinc's rayHit()), and selected again there, it holds the drone on the side it's on
+//! (Around's floor). The world's loops and recenters go on either way, on both sides: they're by the drone's height,
+//! not its scale, and relabel the world without moving the drone, so a drone let go that flies down to the sphere, or
+//! is shrunk there by the scale control, still keeps its numbers near 1.
 //!
 //! A follower (the spectator view: flight_state(), follow()) is in its pilot's world, the world's exact text, with the
 //! drone at the pilot's pose and the sphere selected as the pilot's is; it neither loops nor recenters on its own, and
@@ -100,7 +102,7 @@ use eternal_return_core::features::{Surroundings, Target};
 use eternal_return_engine::chart::V3;
 use eternal_return_engine::motion::Motion;
 use eternal_return_engine::numbers::ldexp;
-use eternal_return_engine::planet::{GRID, Handoff, Key, planet_rows, view_tiles};
+use eternal_return_engine::planet::{GRID, Handoff, Key, fitting, planet_rows, view_tiles};
 use eternal_return_engine::settle::Tunables;
 use eternal_return_engine::sphere_ico::{self as ico, IcoPlan, IcoStars, IcoWorld};
 use eternal_return_engine::sphere_plan::{CubeStars, Frame, MAX_LEVELS, Plan, clamp32, level_buffer, sphere_rows};
@@ -200,9 +202,6 @@ const RECENTER_HEIGHTS: f64 = 2.0;
 /// height to this share (the add-on's PLAN_MOVE): the shader gets the camera's place every frame, the plan only says
 /// which levels to draw and how to scale them
 const PLAN_MOVE: f64 = 0.05;
-/// How far the lens clip reaches over its clip start (its corners' distance, about): the drone is kept that far over
-/// the sphere, so the near plane never cuts it
-const CLIP_CORNER: f64 = 2.3;
 /// The sun without the scene's (the add-on's, map axes)
 const DEFAULT_SUN: V3 = [0.35, -0.45, 0.82];
 
@@ -317,6 +316,9 @@ pub struct ErSphere {
     planet_drawn: Option<(Arc<str>, V3, [[f64; 3]; 3])>,
     /// Whether the sphere is selected, and the configs a click and letting go of it apply
     selected: Selection,
+    /// The side of the sphere the drone was on when it was selected, inside it (true) or over it, which it's held on
+    /// while it's selected; None while it's let go
+    inside: Option<bool>,
     live: Live,
     host_clip_start: Option<f64>,
     drone: Drone,
@@ -331,12 +333,14 @@ pub struct ErSphere {
     base: Base<Node3D>,
 }
 
-/// What the drone flies over, for the core's features: the sphere, and whether it's selected
+/// What the drone flies over, for the core's features: the sphere, and the side of it the drone is held on while it's
+/// selected (ErSphere's inside)
 struct Around<'a> {
     world: &'a Globe,
-    /// How near the sphere the drone may come (map units)
-    keep: f64,
-    selected: bool,
+    /// How near the sphere the drone is too big for its place (Drone::close(): drone meters), and its size
+    close: f64,
+    size: f64,
+    inside: Option<bool>,
 }
 
 impl Surroundings for Around<'_> {
@@ -344,9 +348,7 @@ impl Surroundings for Around<'_> {
     /// to (surface_only), and its center, which zoom and orbit scale and turn about, as the add-on's surface_vector()
     /// and center_vector() (the point below past float32's range)
     fn measure(&mut self, p: V3) -> Option<Target> {
-        if !self.selected {
-            return None;
-        }
+        self.inside?;
         let below = point_below(self.world, p)?;
         Some(Target {
             origin: center(self.world).unwrap_or(below),
@@ -357,24 +359,38 @@ impl Surroundings for Around<'_> {
         })
     }
 
-    /// A step down through the sphere (the add-on's crossing()): the heights of its ends, the first over it and the
-    /// last not
+    /// A step into the sphere: the height of its start, and as far past the sphere as the rest of it is to what's before.
+    /// (By the heights of both its ends, as the add-on's crossing() has it, a step right through a small globe and out on
+    /// its other side went unseen.)
     fn crossing(&mut self, a: V3, b: V3) -> Option<(f64, f64)> {
-        let (s, e) = (self.world.height(a), self.world.height(b));
-        (s > 0.0 && e <= 0.0).then_some((s, e))
+        let met = self.world.ray_hit(a, [0, 1, 2].map(|i| b[i] - a[i]));
+        let height = self.world.height(a);
+        (met <= 1.0).then_some((height, height * (1.0 - met) / met))
     }
 
-    /// The drone no lower than keep over the sphere while it's selected (let go, the drone flies through it, as
-    /// through a surface map's floor): kept off a point straight under it, as far under the sphere as twice its
-    /// height and keep, by that much and keep (the sphere flat there, at the drone's size)
+    fn close(&self) -> Option<f64> {
+        self.inside.map(|_| self.close)
+    }
+
+    /// The drone put back on its side of the sphere while it's selected (zoomed through it; let go, the drone flies
+    /// through it, as through a surface map's floor), to where it's not too big: kept off a point straight past the
+    /// sphere, as far past it as twice its height and that, by that much more (the sphere flat there, at the drone's
+    /// size). (Until 26 December 2026 the side was always over it: a drone inside was thrown out as the sphere was
+    /// selected again.)
     fn floor(&mut self, p: V3) -> Option<(V3, f64)> {
-        if !self.selected {
+        let side = if self.inside? { -1.0 } else { 1.0 };
+        let (h, d) = (side * self.world.height(p), self.world.down(p).map(|x| side * x));
+        if h > 0.0 {
             return None;
         }
-        let (h, d) = (self.world.height(p), self.world.down(p));
-        let under = 2.0 * h.abs() + self.keep;
-        let point = [0, 1, 2].map(|i| p[i] + (h + under) * d[i]);
-        point.iter().all(|x| x.is_finite()).then_some((point, under + self.keep))
+        let mut keep = self.close * self.size;
+        if side < 0.0 {
+            // (as far in as halfway to the center at the most: further, it would be out on the other side)
+            keep = keep.min(0.5 / self.world.kappa());
+        }
+        let past = 2.0 * h.abs() + keep;
+        let point = [0, 1, 2].map(|i| p[i] + (h + past) * d[i]);
+        point.iter().all(|x| x.is_finite()).then_some((point, past + keep))
     }
 }
 
@@ -414,6 +430,7 @@ impl INode3D for ErSphere {
             planet_under: (false, 0),
             planet_drawn: None,
             selected: Selection::new(&Value::Null),
+            inside: None,
             live: Live::none(),
             host_clip_start: None,
             drone: Drone::default(),
@@ -439,8 +456,10 @@ impl INode3D for ErSphere {
         let began = Instant::now();
         self.keep_world();
         if let Some(world) = self.world.as_ref() {
-            // (how far from the surface, over it or under: the height's log under it was not a number, in the stats)
-            let h = world.height(self.drone.shown().position).abs().max(f64::MIN_POSITIVE);
+            // (how far from the surface, over it or inside)
+            let height = world.height(self.drone.shown().position).abs();
+            self.drone.fit_camera(self.selected.on.then_some(height));
+            let h = height.max(f64::MIN_POSITIVE);
             self.zoom_log10 = world.n() as f64 * std::f64::consts::LOG10_2 + (world.rho() / h).log10();
         }
         self.tick_frames();
@@ -622,6 +641,7 @@ impl ErSphere {
             frames_map.first = frames_map.first.max(1);
             // (a giant level's beams bent as the instanced levels' are: map.rs's)
             frames_map.giant.shape.bend = Some(eternal_return_engine::pieces::Bend::Curve);
+            frames_map.lines = crate::edges::own();
             let tunables = crate::map::tunables(field(&data, "constants")?)?;
             let mut root = Node3D::new_alloc();
             root.set_name("frames");
@@ -666,10 +686,10 @@ impl ErSphere {
         if power >= 1.0 { (power as usize).min(MOST_LOOP_POWER) } else { 1 }
     }
 
-    /// The world kept about the drone (the add-on's loop() and recenter_move()): a dive under LOW units, a climb over
-    /// LOW L^2 (no higher than the globe), then a recenter if the drone has left the anchor's point; each time the
-    /// drone moved and scaled with the world, so the view is the same. A follower's world is its pilot's alone: it
-    /// neither loops nor recenters on its own.
+    /// The world kept about the drone (the add-on's loop() and recenter_move()): a dive under LOW units from the sphere,
+    /// over it or inside, a climb over LOW L^2 (no higher than the globe), then a recenter if the drone has left the
+    /// anchor's point; each time the drone moved and scaled with the world, so the view is the same. A follower's world
+    /// is its pilot's alone: it neither loops nor recenters on its own.
     fn keep_world(&mut self) {
         if self.following {
             return;
@@ -678,7 +698,7 @@ impl ErSphere {
         let high = LOW * ldexp(1.0, 2 * power as i64);
         for _ in 0..MOST_LOOPS {
             let Some(world) = self.world.as_ref() else { return };
-            let units = world.height(self.drone.pose.position) / world.rho();
+            let units = world.height(self.drone.pose.position).abs() / world.rho();
             let looped =
                 if units > 0.0 && units < LOW { self.dive_loop(power) } else { units > high && self.climb_loop(power) };
             if !looped {
@@ -744,15 +764,16 @@ impl ErSphere {
             text: &self.text,
             levels: world.n(),
             camera,
-            forward: self.drone.view(self.live.flight.as_ref().ok()),
+            forward: self.drone.view(),
             // (the nearest the view draws anything, the clip start if lens clip has pushed it further than the
             // drone's height: the frames' detail goes by it)
-            h: world.height(camera).abs().max(1e-300).max(self.drone.features.clip_start),
+            h: world.height(camera).abs().max(1e-300).max(self.drone.shown_clip().0),
             clip_end: self.drone.features.clip_end,
             piece_cells: self.frames_host.piece_cells(),
             reach_most: self.frames_host.reach_most,
             reach: false,
             most: self.frames_host.pieces_most,
+            ahead_most: 0.0,
             lod: self.frames_host.lod,
             whole: 1,
         };
@@ -883,7 +904,7 @@ impl ErSphere {
         match (self.tiles.as_mut(), views, tile_rows.as_ref()) {
             (Some(pass), Some(views), Some(_)) => {
                 tiles = [width, tall, across as f64, up as f64];
-                ready = pass.run(Vector2i::new(views.len() as i32 * across as i32, up as i32));
+                ready = pass.run(Vector2i::new(views.len() as i32 * across as i32, up as i32), false);
             }
             (Some(pass), ..) => pass.stop(),
             _ => {}
@@ -952,7 +973,9 @@ impl ErSphere {
         let mut low_read = false;
         match (self.low.as_mut(), self.low_camera.as_mut(), low_view.as_ref()) {
             (Some(low), Some(eye), Some(view)) => {
-                low_read = low.run(view.size);
+                // (read on the frame it's resized too, as the Mandelbrot floor's is: its viewport is drawn before the
+                // view's. Auto Resolution's every step was a frame of every pixel, just as frames were slow already)
+                low_read = low.run(view.size, true);
                 // (the viewport's shape gives the lens its width)
                 eye.set_keep_aspect_mode(KeepAspect::HEIGHT);
                 eye.set_fov((2.0 * view.up.atan()).to_degrees() as f32);
@@ -1016,8 +1039,11 @@ impl ErSphere {
         }
         self.selected.nearest(&mut self.live);
         let (Ok(flight), Some(world)) = (self.live.flight.as_ref(), self.world.as_ref()) else { return };
-        let keep = self.drone.features.clip_start * CLIP_CORNER;
-        let mut around = Around { world, keep, selected: self.selected.on };
+        // (the side it's on as it's selected; let go, it's on neither)
+        let inside = self.inside.unwrap_or_else(|| world.height(self.drone.pose.position) < 0.0);
+        self.inside = self.selected.on.then_some(inside);
+        let (close, size) = (self.drone.close(), self.drone.pose.scale);
+        let mut around = Around { world, close, size, inside: self.inside };
         self.drone.frame(flight, &flight.features, axes, &|name: &str| keys.get(name).copied(), dt, &mut around);
     }
 
@@ -1087,6 +1113,7 @@ impl ErSphere {
             }
         }
         self.following = true;
+        self.inside = None;
         self.selected.follow(&mut self.live, &state);
         Ok(())
     }
@@ -1331,7 +1358,7 @@ impl ErSphere {
     fn relabel(&mut self, kind: GString) -> bool {
         let power = self.loop_power();
         let Some(world) = self.world.as_ref() else { return false };
-        let units = world.height(self.drone.pose.position) / world.rho();
+        let units = world.height(self.drone.pose.position).abs() / world.rho();
         match kind.to_string().as_str() {
             "loop" if units > 0.0 && units < ldexp(LOW, power as i64) => self.dive_loop(power),
             "loop" => self.climb_loop(power),
@@ -1379,12 +1406,13 @@ impl ErSphere {
     /// sky, nothing selected. A follower's selection is its pilot's (follow()): nothing.
     #[func]
     fn select_center(&mut self) {
-        let (Ok(flight), Some(world)) = (self.live.flight.as_ref(), self.world.as_ref()) else { return };
+        let (Ok(_), Some(world)) = (self.live.flight.as_ref(), self.world.as_ref()) else { return };
         if self.following {
             return;
         }
-        let (from, way) = (self.drone.shown().position, self.drone.view(Some(flight)));
-        let hit = ray_meets(from, way, self.drone.features.clip_end, |p| Some(world.height(p)));
+        let (from, way) = (self.drone.shown().position, self.drone.view());
+        // (from inside as from over it: at the far side past the clip end, nothing)
+        let hit = ray_meets(from, way, self.drone.features.clip_end, |p| Some(world.height(p).abs()));
         self.selected.click(&mut self.live, hit);
     }
 
@@ -1403,18 +1431,20 @@ impl ErSphere {
         GString::from(self.selected.name(&self.name).unwrap_or_default())
     }
 
-    /// How far the camera is over the sphere (map units; 0 without a world)
+    /// How far the camera is over the sphere (map units; under 0 inside it, 0 without a world)
     #[func]
     fn height(&self) -> f64 {
         self.world.as_ref().map_or(0.0, |world| world.height(self.drone.shown().position))
     }
 
-    /// The way up from the camera (Godot's axes): away from the sphere's center; zero without a world
+    /// The way up off the sphere at the camera (Godot's axes): away from its center, or from inside toward it (as a
+    /// surface map's); zero without a world
     #[func]
     fn up(&self) -> Vector3 {
-        self.world
-            .as_ref()
-            .map_or(Vector3::ZERO, |world| godot_axes(world.down(self.drone.shown().position).map(|x| -x)))
+        let Some(world) = self.world.as_ref() else { return Vector3::ZERO };
+        let at = self.drone.shown().position;
+        let side = if world.height(at) < 0.0 { 1.0 } else { -1.0 };
+        godot_axes(world.down(at).map(|x| side * x))
     }
 
     /// The background's color without a sky of the scene's: the sky's color (sRGB), else a plain one

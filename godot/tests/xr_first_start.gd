@@ -4,9 +4,10 @@ extends Node
 ## page says answers it does: a trigger pulled (with the beam off its cards; on one, it's that card's) or a stick moved
 ## says the Quest controllers, a gamepad's or a radio's stick or button says that; a stick still held over from the page
 ## before says nothing till it's let go; A presses the card that's lit. What says so presses nothing of the list that
-## comes. A pilot's flight from the menu begins as the map does. "XR FIRST PASS", or what's NOT so and FAIL.
+## comes. No page of the menu is too wide for the panel. A pilot's flight from the menu begins as the map does. "XR FIRST PASS", or what's NOT so and FAIL.
 
 const Controls := preload("res://tests/easy_controls.gd")
+const MenuCheck := preload("res://tests/menu_check.gd")
 ## The Quest controllers at rest
 const REST := {"left_x": 0.0, "left_y": 0.0, "right_x": 0.0, "right_y": 0.0, "left_trigger": 0.0, "right_trigger": 0.0,
 	"left_grip": 0.0, "right_grip": 0.0, "a": false, "b": false, "x": false, "y": false, "left_stick": false,
@@ -158,6 +159,8 @@ func run() -> void:
 	await hold({"a": true})
 	await hold({})
 	check("A presses the card that's lit (%s)" % lit, menu.page == "list" and main.ui.app("controls") == "easy", [menu.page, main.ui.app("controls")])
+	var wide: Array = await MenuCheck.too_wide(menu)
+	check("no page of the menu is too wide for the panel", wide.is_empty(), wide)
 	# A pilot's flight from the menu
 	main.ui.change("app", "controls", "pilot")
 	for path in [main.map_path] + ([main.Lesson.MAP] if FileAccess.file_exists(main.Lesson.MAP) else []):

@@ -15,6 +15,10 @@ const PHASES := [[-1.0, 3.0], [0.0, 2.0], [1.0, 5.0], [0.0, 2.0], [-1.0, 2.0], [
 ## The most a plane may stray, a share of itself, and the least the scale is to change (times)
 const SAME := 0.01
 const SCALED := 3.0
+## How much longer than its time a phase is held for the scale to change by that (s): a flight goes on by 0.13 s a frame
+## at most, however long the frame took, so on a slow machine (GitHub's, a frame a second while it scales) 5 s of it
+## were six frames, and 2.9 times
+const HELD_ON := 10.0
 
 var main
 var effect := 0.0
@@ -37,10 +41,17 @@ func _process(_delta: float) -> void:
 		main.camera.extra["scale"] = effect
 
 
-func wait(seconds: float) -> void:
+func drone_scale() -> float:
+	return main.map.drone_scale() if main.map.has_method("drone_scale") else 1.0
+
+
+## So many seconds, or longer (HELD_ON) till the drone's scale has changed so many times over since
+func wait(seconds: float, times := 1.0) -> void:
 	var until := Time.get_ticks_msec() + seconds * 1000.0
 	var next := 0.0
-	while Time.get_ticks_msec() < until:
+	var from := drone_scale()
+	var changed := func() -> float: return maxf(drone_scale() / from, from / drone_scale())
+	while Time.get_ticks_msec() < until or (changed.call() < times and Time.get_ticks_msec() < until + HELD_ON * 1000.0):
 		if Time.get_ticks_msec() >= next:
 			next = Time.get_ticks_msec() + EVERY * 1000.0
 			report()
@@ -55,7 +66,7 @@ func planes() -> Array:
 
 func report() -> void:
 	var e := func(x: float) -> String: return String.num_scientific(snappedf(x, 10.0 ** (floor(log(absf(x) + 1e-300) / log(10.0)) - 3)))
-	var size: float = main.map.drone_scale() if main.map.has_method("drone_scale") else 1.0
+	var size := drone_scale()
 	var cam: Camera3D = main.camera
 	var line := "XR CLIP scale %s | camera %s..%s" % [e.call(size), e.call(cam.near), e.call(cam.far)]
 	if main.xr != null:
@@ -83,7 +94,7 @@ func run() -> void:
 	for k in range(PHASES.size()):
 		effect = PHASES[k][0]
 		print("XR CLIP phase %d: scale effect %+.0f for %.0f s" % [k, effect, PHASES[k][1]])
-		await wait(PHASES[k][1])
+		await wait(PHASES[k][1], SCALED if effect != 0.0 else 1.0)
 		print("XR SHOT %d" % k)
 	effect = 0.0
 	var wrong := []

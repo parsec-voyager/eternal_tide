@@ -60,6 +60,16 @@ its exact form, the form for small offsets, its derivative and its shader are ma
   |s| x or more a round later, as much as the round stretched, so x over the stretch is a distance at once, where the
   ball about the whole wants the orbit followed 4 or 5 rounds more, and it's closer. The nearest points of 1,188 places
   were 0.90 of it away at the least, so 0.9 of it is gone. The light still goes by the ball: the cube's flat sides show.
+- A ray's way in one step (25 December 2026, worked out here): stepping by the ball that's clear about its point, a ray
+  along a wall creeps, one in seven of a close view's for over 64 steps. But a box fold mirrors, a ball fold leaves a
+  point, scales it or turns the ball inside out, and all of these take a circle's arc to an arc, a line's one too. So up
+  to the first crease its orbit crosses, what a round makes of the whole ray is an arc, told by a few numbers a round
+  makes of the last one's, and where it comes too near the cube its orbits stay in is a square root away. It needs 0.9
+  steps for 9.3 close up. The point itself, added each round, bends the arcs a little: that counts in a view as wide as the
+  whole alone, where a step is kept short enough. How far a point surely is stays another matter: what a round stretches
+  holds up to its creases, so stepping by the whole told distance let 1 ray in 2,000 past an edge; by the smaller ball a
+  bound gives, 1 in 30,000 (1 in 5,000 before). `march/arcs.rs` has the arithmetic. It's for the lists that fold at a box
+  and a ball with a scale over 1; the sponge has no need of it, the Mandelbulb's powers bend a line into no arc.
 - Coloring that shifts little as the drone nears: a quarter of the palette for each round a point spends in the ball
   fold's inner radius. Seen from 4 times nearer, colors move by 0.7 of what they vary by over a view; by where the orbit
   is round an axis, 1.3.

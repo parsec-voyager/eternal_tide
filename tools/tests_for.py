@@ -27,15 +27,18 @@ ALL = [".github/workflows/game.yml", "tools/what_to_run.py", "tools/tests_for.py
        "crates/earth/src/threads.rs"]
 # What regress_ci.sh tries before the tests, whichever they are (regress_verdicts.sh): the fewest
 VERDICTS = ["tools/regress_verdicts.sh"]
+# The flights of Blender's that same_start is held to: the fewest too, which it's among
+STARTS = ["vectors/starts/*"]
 NONE = ["*.md", "*.uid", "docs/*", "crates/*/tests/*", "crates/python/*", "python/*", "blender/*", "spec/*",
         "flights/*", "tools/*", "vectors/engine/*", "vectors/features/*", "vectors/flight/*", "vectors/physics/*",
         "vectors/rates/*", "LICENSE", "THIRD_PARTY.txt", "pyproject.toml", "*.gitignore", ".config/*", ".github/*",
         "godot/export_presets.cfg"]
 # One short flight on a map of each kind, and every map of the repo's opened: flown with whatever else is chosen
-ALWAYS = ["replay_smooth*", "xr_maps_*", "ui_maps"]
+ALWAYS = ["replay_smooth*", "same_start", "xr_maps_*", "ui_maps"]
 # The panel, the menus and the controls, whatever the map
 INTERFACE = ["ui_*", "menu_*", "pad_*", "bindings_check", "hud_clock", "xr_hud_stub", "pointed_throttle",
-             "easy_controls", "sound_check", "profile_*", "link_switch", "cant_fly"]
+             "easy_controls", "sound_check", "profile_*", "link_*", "pilots_followed", "cant_fly", "pressed_as_it_loads",
+             "who_flies", "loop_shown"]
 # A kind of map's own files: measured on 24 December 2026, by which functions of the Rust code each test runs. The first
 # line that has a file counts, so a file that two kinds share stands above those of one
 KINDS = [
@@ -44,8 +47,7 @@ KINDS = [
     (["crates/engine/src/march.rs", "crates/engine/src/place.rs", "crates/godot/src/march_low.rs",
       "crates/godot/src/solid.rs"], "march copies"),
     (["crates/engine/src/planet.rs", "crates/godot/src/planet.rs", "godot/air*"], "sphere earth"),
-    (["crates/engine/src/copies*", "crates/engine/src/fractal.rs", "crates/godot/src/copies*", "godot/copies*",
-      "tools/copies_map.py"], "copies"),
+    (["crates/engine/src/copies*", "crates/godot/src/copies*", "godot/copies*", "tools/copies_map.py"], "copies"),
     (["crates/engine/src/march/*", "crates/godot/src/march.rs", "crates/godot/src/march_share.rs",
       "godot/march_*", "tools/march_map.py"], "march"),
     (["crates/engine/src/sphere_*", "crates/godot/src/sphere*", "crates/godot/src/frames/sphere_worlds.rs",
@@ -66,15 +68,15 @@ KINDS = [
         "near*", "patch.rs", "records.rs", "rule.rs", "rule_giants.rs", "smooth*", "sub_*", "subdivide.rs", "supply*",
         "tick.rs", "tiling.rs")]
      + [f"crates/godot/src/{name}.rs" for name in (
-         "built_levels", "floor_view", "meshes", "pace", "patches", "plain", "rays", "readouts", "rungs_ahead",
-         "sub_patches", "warmer")]
+         "built_levels", "first_draws", "floor_view", "meshes", "pace", "patches", "plain", "rays", "readouts",
+         "rungs_ahead", "sub_patches", "warmer")]
      + ["crates/surface/*", "tools/curved_maps.py"], "surface earth"),
 ]
 # A kind's older files, by what ends their names
 OLDER = {"fractal": "copies"}
 # The scripts that few tests do more with than load them
 SCRIPTS = {
-    "bindings.gd gamepad.gd pads.gd": INTERFACE,
+    "bindings.gd gamepad.gd helm.gd pads.gd": INTERFACE,
     "earth_key.gd key_by_wifi.gd": ["google_key", "menu_check", "attribution_wrap"],
     "easy.gd": INTERFACE,
     "hud.gd": INTERFACE + ["attribution_wrap", "earth_synthetic", "fast_approach", "follow_refused", "orbit_height",
@@ -156,7 +158,7 @@ def of_file(file, tests):
             kinds = set(kinds.split())
             return [test for test in tests if tests[test].kinds & kinds
                     and not ("surface" in kinds and one_of(test, INTERFACE))]
-    if one_of(file, VERDICTS):
+    if one_of(file, VERDICTS + STARTS):
         return [test for test in tests if one_of(test, ALWAYS)]
     if one_of(file, NONE):
         return []

@@ -15,6 +15,7 @@ use crate::near::NORMALS_CANCEL;
 use crate::numbers::{log_sum, quotient};
 use crate::patch;
 use crate::smooth::{BORDER_DEPTH, COARSE_DEPTH, Stop, shifted};
+use crate::subdivide::shrinks_round;
 use dashu::base::BitTest;
 use dashu::integer::IBig;
 use dashu::rational::RBig;
@@ -45,8 +46,25 @@ fn inward(sides: usize, s: usize) -> &'static [(i64, i64)] {
     if sides == 4 { INWARD_QUAD[s] } else { INWARD_TRIANGLE[s] }
 }
 
+/// How many steps either way a face's grid goes at most, and a few more, for each cell of the radius asked
+/// ([`Mesh::near`]): as many of the shortest steps from the walk's center as the mean one is long, between these. On
+/// cells 20 to 1 that's ten and a half: up to there every point within the radius is found, and on longer cells still
+/// those within as many cells of a square's size, the ones a level is chosen by, up to some 110 to 1. (It was the least
+/// until 25 December 2026: from some 9 to 1 a level's posts and beams stopped short on two sides.)
+const LEAST_STEPS: f64 = 4.0;
+const MOST_STEPS: f64 = 10.5;
+/// How many times finer than the cells by a walk's center those of a face it comes to may be, and still have as many
+/// steps as they ask for ([`Mesh::further`])
+const FINER: f64 = 4.0;
 /// About how far off a face's corners, of its parameters, its bounds are told ([`Mesh::growth`])
 const TOLD_FROM: f64 = 0.35;
+/// Toward the corner of a single quad on an open edge steps off the edge shrink as the way there, but for its log: this
+/// much of a step more each time the way is e times shorter, from [`TOLD_FROM`] on. (The subdivision leaves a quarter
+/// there of the edge's bend and of the surface's both. Without it tiles there were taken for too small, 6 times a
+/// millionth of a side off the corner, and the ground had as many times fewer bars than elsewhere.)
+const ONE_QUAD: f64 = 0.4;
+/// A face's grid ([`Mesh::face_grid`]) from a point by a corner toward which steps grow is tried with so many first
+const FEW_STEPS: i64 = 4;
 /// How many times a level's radius off, in cells of its own, a point may be left out by a corner of many faces
 /// ([`Mesh::near`]), and what that is: one whose power is less than this (seven quads or more, thirteen triangles)
 const PAST: f64 = 1.25;
@@ -55,26 +73,59 @@ const MANY_FACES: f64 = -0.25;
 /// Nearer an uneven corner than this, of its face's parameters, the surface's derivatives in floats are a stand-in's
 /// ([`Mesh::uneven`]; they're rounding from some three times nearer)
 const FLOATS_FROM: f64 = 1e-7;
+/// A level of fewer cells across a face than 2 to this is coarse to [`Mesh::ring`]
+const COARSE_BITS: usize = 12;
 
-/// [`Mesh::corner_power`] by a vertex of these faces and edges
-fn power_by(corners: &[Vec<usize>], faces: &[(usize, usize)], edges: &[usize]) -> Option<f64> {
+/// [`Mesh::corner_powers`] by a vertex of these faces and edges, where they're faces of one kind
+fn powers_by(corners: &[Vec<usize>], faces: &[(usize, usize)], edges: &[usize]) -> Option<[f64; 2]> {
     let n = faces.len();
     let sides = corners[faces.first()?.0].len();
-    if n < 3 || edges.len() != n || faces.iter().any(|&(f, _)| corners[f].len() != sides) {
+    if faces.iter().any(|&(f, _)| corners[f].len() != sides) {
         return None;
     }
-    Some(-shrink_by(n, sides).log2() - 1.0)
+    if edges.len() == n && n >= 3 {
+        return Some([power(shrink_by(n, sides)); 2]);
+    }
+    if edges.len() != n + 1 {
+        return None;
+    }
+    // An open edge's: what shrinks as in a mesh of twice as many faces, mirrored in the edge, whose points stay on it
+    // (its waves round the corner, the longest ones), and the edge's own curve, by a half and then a quarter
+    let mut shrinks = vec![0.5, 0.25];
+    shrinks.extend((1..n).take(2).map(|wave| turned_by(wave as f64 / (2 * n) as f64, sides)));
+    shrinks.sort_by(|a, b| b.total_cmp(a));
+    Some(open_powers([shrinks[0], shrinks[1]]))
+}
+
+/// The power of the way to a corner steps go as, each split of whose surface leaves this much of what's by it
+/// ([`shrink_by`])
+fn power(shrink: f64) -> f64 {
+    let power = -shrink.log2() - 1.0;
+    // (a rounding off 0 is a regular corner's)
+    if power.abs() < 1e-9 { 0.0 } else { power }
+}
+
+/// [`Mesh::corner_powers`] by a corner on an open edge, by how the surface shrinks the two ways it goes there, the most
+/// of it left first. (Along the edge steps are as long as anywhere, however they grow on either side of it.)
+fn open_powers(shrinks: [f64; 2]) -> [f64; 2] {
+    [power(shrinks[0]).min(0.0), power(shrinks[1]).max(0.0)]
 }
 
 /// How big each split of a subdivision's surface leaves the faces round a corner of `n` of them beside the last: half by
 /// a regular one, less by one of fewer (the second eigenvalue of the step there of Loop's scheme, for faces of three
 /// `sides`, or of Catmull and Clark's)
 pub fn shrink_by(n: usize, sides: usize) -> f64 {
-    let turn = (std::f64::consts::TAU / n as f64).cos();
+    turned_by(1.0 / n as f64, sides)
+}
+
+/// ... and of what's round it the wave that many times (a share) round from one face to the next: 1/n is the surface's
+/// own tilt, 2/n a saddle
+fn turned_by(share: f64, sides: usize) -> f64 {
+    let turn = (std::f64::consts::TAU * share).cos();
     if sides == 3 {
         0.375 + 0.25 * turn
     } else {
-        (5.0 + turn + (std::f64::consts::PI / n as f64).cos() * (2.0 * (9.0 + turn)).sqrt()) / 16.0
+        (5.0 + turn + (std::f64::consts::PI * share).cos() * (2.0 * (9.0 + turn)).sqrt()) / 16.0
     }
 }
 
@@ -107,7 +158,8 @@ pub struct Mesh {
     edge_sides: Vec<Vec<(usize, usize, bool)>>,
     vertex_faces: Vec<Vec<(usize, usize)>>,
     vertex_edges: Vec<Vec<usize>>,
-    vertex_power: Vec<Option<f64>>,
+    /// ([`Mesh::corner_powers`], by each vertex)
+    vertex_powers: Vec<Option<[f64; 2]>>,
     subdivided: bool,
     sigma_lo: Vec<f64>,
     sigma_hi: Vec<f64>,
@@ -171,27 +223,98 @@ pub struct Near {
     pub center_row: usize,
 }
 
+/// Where a walk goes on that it doesn't come to from face to face: a face, a point (I, J) of the level there, and its
+/// place from the center (the level's own units)
+#[derive(Debug, Clone)]
+pub struct Start {
+    pub face: usize,
+    pub point: (IBig, IBig),
+    pub place: V3,
+}
+
+/// What a walk ([`Mesh::near_from`]) has come to so far, for whoever says where it's to go on
+pub struct Walked<'a> {
+    done: &'a [bool],
+    grids: &'a [FaceRows],
+    grid_of: &'a [Option<usize>],
+    /// How far its points go from its center (the level's own units)
+    pub reach: f64,
+}
+
+impl Walked<'_> {
+    pub fn came_to(&self, f: usize) -> bool {
+        self.done[f]
+    }
+
+    /// The faces it came to, in turn (one it came to again more than once)
+    pub fn faces(&self) -> impl ExactSizeIterator<Item = usize> {
+        self.grids.iter().map(|grid| grid.face)
+    }
+
+    /// Whether it has the point (I, J) of a face it came to
+    pub fn has(&self, f: usize, i: &IBig, j: &IBig) -> bool {
+        self.grid_of[f].is_some_and(|at| {
+            let first = &self.grids[at].origin;
+            let place = (small(&(i - &first.0)), small(&(j - &first.1)));
+            matches!(place, (Some(x), Some(y)) if FaceRows::row(self.grids, at, x, y).is_some())
+        })
+    }
+}
+
+/// Where a walk enters a face ([`Mesh::near_from`]): a point (I, J) of it, its place, and what goes for the part of the
+/// mesh it's on (how far its points go, how many steps either way a face's grid may go by its center's cells, whether
+/// it's another part than the drone's)
+#[derive(Clone)]
+struct Entry {
+    point: (IBig, IBig),
+    place: V3,
+    part: (f64, i64, bool),
+}
+
 /// A face's grid of points near a walk (face_grid()): its offsets from the point it's found from (whole steps either
 /// way), each point's place (row-major, I first; NaN where a curved triangle has no point), for a triangle how far
-/// its long side is in steps of I + J, and the most steps it was let reach either way (face_grid()'s D)
+/// its long side is in steps of I + J, and the most steps it was let reach along I and along J (face_grid()'s D)
 pub(crate) struct Grid {
     pub(crate) di: (i64, i64),
     pub(crate) dj: (i64, i64),
     pub(crate) places: Vec<V3>,
     pub(crate) rem: f64,
-    pub(crate) steps: i64,
+    pub(crate) steps: [i64; 2],
 }
 
 /// A face's grid as the walk numbered its points: its face and first point (I, J), each point's row (-1: none,
-/// row-major, count x width), whether it's inside the face (not on its sides), and the face's sides
+/// row-major, count x width), whether it's inside the face (not on its sides), and the face's sides. A face walked again
+/// (on another of its folds) has a grid for each time, `origin` the first's in all: how far a grid's own first point is
+/// from that (shift), and the one before it
 struct FaceRows {
     face: usize,
     origin: (IBig, IBig),
+    shift: (i64, i64),
+    before: Option<usize>,
     rows: Vec<i64>,
     count: usize,
     width: usize,
     inner: Vec<bool>,
     sides: usize,
+}
+
+impl FaceRows {
+    /// The row of a face's point (x, y) steps from its first grid's first, in the last of its grids (at) or one before,
+    /// and whether it's inside the face
+    fn row(grids: &[FaceRows], at: usize, x: i64, y: i64) -> Option<(usize, bool)> {
+        let mut next = Some(at);
+        while let Some(grid) = next.map(|at| &grids[at]) {
+            let (x, y) = (x - grid.shift.0, y - grid.shift.1);
+            if (0..grid.count as i64).contains(&x) && (0..grid.width as i64).contains(&y) {
+                let q = x as usize * grid.width + y as usize;
+                if grid.rows[q] >= 0 {
+                    return Some((grid.rows[q] as usize, grid.inner[q]));
+                }
+            }
+            next = grid.before;
+        }
+        None
+    }
 }
 
 impl Near {
@@ -311,8 +434,8 @@ impl Mesh {
                 edges
             })
             .collect();
-        let vertex_power = vertex_faces.iter().zip(&vertex_edges).map(|(round, edges)| power_by(&faces, round, edges));
-        let vertex_power = vertex_power.collect();
+        let powers = vertex_faces.iter().zip(&vertex_edges).map(|(round, edges)| powers_by(&faces, round, edges));
+        let vertex_powers = powers.collect();
         let sigma_most = sigma_hi.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
         let parts = parts(&side_edge, &edge_sides);
         Ok(Mesh {
@@ -323,7 +446,7 @@ impl Mesh {
             edge_sides,
             vertex_faces,
             vertex_edges,
-            vertex_power,
+            vertex_powers,
             subdivided: false,
             sigma_lo,
             sigma_hi,
@@ -368,9 +491,19 @@ impl Mesh {
     /// On a subdivision's surface (Loop's or Catmull and Clark's), the power of the way to face f's corner k a step of
     /// the face's parameters shrinks as toward it: 0 by a regular corner (six triangles, four quads), more by one of
     /// fewer faces (by three triangles as the way itself, by four its 0.42th power), and less by one of more, where
-    /// steps grow (by 14 its -0.26th). None by a border, and where quads and triangles meet.
+    /// steps grow (by 14 its -0.26th). None where steps one way shrink or grow otherwise than those another
+    /// ([`Mesh::corner_powers`]).
     pub fn corner_power(&self, f: usize, k: usize) -> Option<f64> {
-        self.vertex_power[self.corners[f][k]]
+        self.corner_powers(f, k).filter(|[least, most]| least == most).map(|[power, _]| power)
+    }
+
+    /// The least and the greatest of those powers, over the ways a step may go: the same by a corner with faces of one
+    /// kind all round it. By one on an open edge steps along the edge are as long as anywhere, and those off it shrink
+    /// (by one quad or triangle as the way itself, by two triangles as its 0.42th power) or grow (by four triangles
+    /// or three quads or more). None where not even that is known: by a vertex its faces don't go round one by one, and
+    /// where quads and triangles meet till the mesh is told that it's a subdivision's ([`Mesh::subdivided`]).
+    pub fn corner_powers(&self, f: usize, k: usize) -> Option<[f64; 2]> {
+        self.vertex_powers[self.corners[f][k]]
     }
 
     /// How many times as far as by its face's greatest stretch ([`Mesh::sigma_hi`], told off its corners) what lies
@@ -382,7 +515,7 @@ impl Mesh {
     pub fn growth(&self, f: usize, ends: [[f64; 2]; 2], about: f64, r: f64) -> f64 {
         let (mut least, mut most) = (1.0f64, 1.0f64);
         for k in 0..self.sides[f] {
-            let Some(power) = self.corner_power(f, k) else { continue };
+            let Some([power, _]) = self.corner_powers(f, k) else { continue };
             let off = self.off_corner(f, k, ends);
             if power > 1e-9 {
                 // (a triangle's corner is off by its height's share: a step across it is up to 1.16 times as much)
@@ -407,7 +540,7 @@ impl Mesh {
     /// no derivatives of it, nearer than FLOATS_FROM.
     pub fn uneven(&self, f: usize, ends: [[f64; 2]; 2], r: f64) -> bool {
         (0..self.sides[f]).any(|k| {
-            self.corner_power(f, k).is_some_and(|power| power.abs() > 1e-9)
+            self.corner_powers(f, k).is_some_and(|powers| powers != [0.0; 2])
                 && self.off_corner(f, k, ends) < (2.0 * r).max(FLOATS_FROM)
         })
     }
@@ -416,6 +549,43 @@ impl Mesh {
     /// ([`crate::cells::grown`]) go by it from here
     pub fn subdivided(&mut self) {
         self.subdivided = true;
+        let mut known: Map<(Vec<usize>, bool), Option<[f64; 2]>> = Map::default();
+        for x in 0..self.vertex_faces.len() {
+            let Some((sizes, open)) = self.mixed_round(x) else { continue };
+            let powers = known.entry((sizes, open)).or_insert_with_key(|(sizes, open)| {
+                let shrinks = shrinks_round(sizes, *open)?;
+                Some(if *open { open_powers(shrinks) } else { [power(shrinks[0]), power(shrinks[1])] })
+            });
+            self.vertex_powers[x] = *powers;
+        }
+    }
+
+    /// How many sides the faces round a vertex have in order, from the open edge or the one they read least from (and
+    /// whether it's on an open edge), where they're quads and triangles both
+    fn mixed_round(&self, x: usize) -> Option<(Vec<usize>, bool)> {
+        let (faces, edges) = (&self.vertex_faces[x], &self.vertex_edges[x]);
+        let open = edges.len() == faces.len() + 1;
+        let first = self.sides[faces.first()?.0];
+        if !open && edges.len() != faces.len() || faces.iter().all(|&(f, _)| self.sides[f] == first) {
+            return None;
+        }
+        // (each face's two edges there, and from one face over the other edge to the next)
+        let sides =
+            |(f, c): (usize, usize)| [self.side_edge[f][c], self.side_edge[f][(c + self.sides[f] - 1) % self.sides[f]]];
+        let rim = |e: usize| self.edge_sides[e].len() == 1;
+        let (mut at, mut from) = match open {
+            true => faces.iter().find_map(|&t| sides(t).into_iter().find(|&e| rim(e)).map(|e| (t, e)))?,
+            false => (faces[0], sides(faces[0])[0]),
+        };
+        let mut sizes = vec![self.sides[at.0]];
+        while sizes.len() < faces.len() {
+            from = sides(at).into_iter().find(|&e| e != from)?;
+            at = faces.iter().copied().find(|&t| t != at && sides(t).contains(&from))?;
+            sizes.push(self.sides[at.0]);
+        }
+        let turned = |r: usize| [&sizes[r..], &sizes[..r]].concat();
+        let least = (0..if open { 1 } else { sizes.len() }).map(turned).min()?;
+        Some((least, open))
     }
 
     pub fn is_subdivided(&self) -> bool {
@@ -425,18 +595,29 @@ impl Mesh {
     /// How long a step of face f's parameters is beside how long its sides say, at most, `out` (of a side's length)
     /// from a point of it on the surface; `off` tells how far the point is from each of the face's corners
     /// ([`Mesh::log_off_corner`]). Both by their logs: past a float's range deep down. Less than 1 by a subdivision's
-    /// corners of few faces alone, toward which steps shrink ([`Mesh::corner_power`]). (By a corner of many they grow,
-    /// as slowly as the 0.26th power by one of 14: left out, tiles there are drawn as big as their face's.)
+    /// corners of few faces, toward which steps shrink ([`Mesh::corner_powers`]), by one on an open edge the way they
+    /// shrink most: tiles are longer than that along the edge, and any finer they're speckle, thinner across than a
+    /// pixel and without end. More than 1 by those of many, toward which steps grow, as the 0.14th power of the way by
+    /// five quads, the 0.25th by thirteen triangles. (Left out, till 25 December 2026, tiles there were taken for as
+    /// big as their face's: 30 halvings down straight over a corner of eight triangles a floor's finest levels were
+    /// four too coarse, and most of the ground had no bars.)
     pub fn pinched(&self, f: usize, out: f64, off: impl Fn(usize) -> f64) -> f64 {
         if !self.subdivided {
             return 1.0;
         }
         let by = |k: usize| {
-            let Some(power) = self.corner_power(f, k).filter(|&power| power > 1e-9) else { return 1.0 };
+            let Some([_, power]) = self.corner_powers(f, k).filter(|&[_, most]| most != 0.0) else { return 1.0 };
             // (steps s^a long s off the corner: a way of w on the surface takes s to (s^(1 + a) + (1 + a) w)^(1 / (1 + a)))
             let (whole, told) = (1.0 + power, TOLD_FROM.ln());
-            let way = log_sum(whole * (off(k) - told).min(0.0), whole.ln() + out - told);
-            (way.min(0.0) * power / whole).exp().max(1e-300)
+            let from = whole * (off(k) - told).min(0.0);
+            let way = |slower: f64| log_sum(from, whole.ln() + out - told - slower).min(0.0) / whole;
+            if self.sides[f] == 4 && self.corner_faces(f, k) == 1 {
+                // (by one quad's as the way there times its log: ONE_QUAD)
+                let slower = |way: f64| (1.0 - ONE_QUAD * way).ln();
+                let way = way(slower(way(0.0)));
+                return (way + slower(way)).exp().max(1e-300);
+            }
+            (way(0.0) * power).exp().max(1e-300)
         };
         (0..self.sides[f]).map(by).product()
     }
@@ -588,9 +769,19 @@ impl Mesh {
         self.parts[f]
     }
 
+    /// The biggest stretch of any face's Jacobian: a level's cells in the mesh's units are nowhere longer, times M
+    pub fn sigma_most(&self) -> f64 {
+        self.sigma_most
+    }
+
     /// How many parts the mesh is in
     pub fn part_count(&self) -> usize {
         self.parts.iter().max().map_or(0, |last| last + 1)
+    }
+
+    /// The faces round a corner of the mesh
+    pub fn faces_at(&self, vertex: usize) -> impl Iterator<Item = usize> {
+        self.vertex_faces[vertex].iter().map(|&(f, _)| f)
     }
 
     /// The face across face f's side s (None at the mesh's rim)
@@ -853,7 +1044,7 @@ impl Mesh {
         for (&k, o) in at.iter().zip(&offsets) {
             places[k] = [reference[0] + scale * o[0], reference[1] + scale * o[1], reference[2] + scale * o[2]];
         }
-        Ok(Grid { di: ri, dj: rj, places, rem, steps: di.max(dj) })
+        Ok(Grid { di: ri, dj: rj, places, rem, steps: [di, dj] })
     }
 
     /// The grid of face f's points within reach of the walk's origin, found from its point (I, J) placed at reference
@@ -892,15 +1083,40 @@ impl Mesh {
             u128::try_from(low + high + IBig::ONE).unwrap_or(u128::MAX)
         };
         if extent(i).saturating_mul(extent(j)) > LOCAL_LEAST {
-            if let Some((di, dj, step)) = self.local_steps(chart, f, i, j, m, distance / scale)? {
-                if di < d || dj < d {
-                    let (di, dj) = (di.min(d), dj.min(d));
-                    let grid = self.grid(chart, f, i, j, m, reference, di, dj, scale)?;
-                    if !self.short_of(f, i, j, m, di, dj, &grid, reach + step * scale)
-                        && self.comes_to(f, i, j, m, [di, dj], &grid, reference, reach)
-                    {
+            // By a corner toward which steps grow they're longer than floats say, or than those a little off it: few to
+            // begin with, and twice as many each time they fall short. (As many as floats said, 21 levels down straight
+            // over a corner of eight triangles, were 700 either way for the 20 there are, more for each level further:
+            // 9 s a floor at 40, 27 at 60. As many as the face's least stretch takes were 1000 for 30 by one of 32)
+            if self.grows_by(f, i, j, m) {
+                // (each way by itself: by an open edge's corner of many faces steps grow off the edge alone. Both twice
+                // as many, 60 halvings down by one of seven triangles, were a million points a level, a thousand along
+                // the edge and as many off it, where a step is longer than the view is wide)
+                let mut steps = [FEW_STEPS.min(cap); 2];
+                loop {
+                    let grid = self.grid(chart, f, i, j, m, reference, steps[0], steps[1], scale)?;
+                    let short = self.short_of(f, i, j, m, steps, &grid, reach + Self::last_step(i, j, m, steps, &grid));
+                    let crossed = self.crossed_ways(f, i, j, m, steps, &grid, [0.0; 3], reach);
+                    let left = self.left_to_come(f, i, j, m, steps, &grid, reference, reach);
+                    let more = [0, 1].map(|w| steps[w] < cap && (crossed[w] || left[w] || short[w] && steps[w] < d));
+                    if more == [false; 2] {
                         return Ok(grid);
                     }
+                    for w in 0..2 {
+                        if more[w] {
+                            steps[w] = (2 * steps[w]).min(if steps[w] < d { d } else { cap });
+                        }
+                    }
+                }
+            }
+            if let Some((di, dj, step)) = self.local_steps(chart, f, i, j, m, distance / scale)?
+                && (di < d || dj < d)
+            {
+                let steps = [di.min(d), dj.min(d)];
+                let grid = self.grid(chart, f, i, j, m, reference, steps[0], steps[1], scale)?;
+                if self.short_of(f, i, j, m, steps, &grid, reach + step * scale) == [false; 2]
+                    && self.left_to_come(f, i, j, m, steps, &grid, reference, reach) == [false; 2]
+                {
+                    return Ok(grid);
                 }
             }
         }
@@ -909,7 +1125,7 @@ impl Mesh {
             let grid = self.grid(chart, f, i, j, m, reference, d, d, scale)?;
             let goes_on = || {
                 self.crossed(f, i, j, m, [d; 2], &grid, [0.0; 3], reach)
-                    || !self.comes_to(f, i, j, m, [d; 2], &grid, reference, reach)
+                    || self.left_to_come(f, i, j, m, [d; 2], &grid, reference, reach) != [false; 2]
             };
             if d >= cap || !goes_on() {
                 return Ok(grid);
@@ -918,10 +1134,20 @@ impl Mesh {
         }
     }
 
-    /// Whether a grid of so many steps either way of a point placed at reference has come to all of the face there may
-    /// be within reach: one of its points is, or it goes on as far as reaches past the walk's origin
+    /// Whether a point is by a corner of its face toward which steps grow without end, within a hundredth of a side
+    fn grows_by(&self, f: usize, i: &IBig, j: &IBig, m: &IBig) -> bool {
+        let ends = [i, j].map(|x| [quotient(x, m), quotient(&(m - x), m)]);
+        self.subdivided
+            && (0..self.sides[f]).any(|k| {
+                self.corner_powers(f, k).is_some_and(|[least, _]| least < 0.0) && self.off_corner(f, k, ends) < 1e-2
+            })
+    }
+
+    /// Which way, I or J, a grid of so many steps either way of a point placed at reference has yet to come to all of
+    /// the face there may be within reach: neither once one of its points is, or it goes on as far as reaches past the
+    /// walk's origin
     #[allow(clippy::too_many_arguments)]
-    fn comes_to(
+    fn left_to_come(
         &self,
         f: usize,
         i: &IBig,
@@ -931,9 +1157,11 @@ impl Mesh {
         grid: &Grid,
         reference: V3,
         reach: f64,
-    ) -> bool {
-        grid.places.iter().any(|&p| norm(p) <= reach)
-            || !self.crossed(f, i, j, m, steps, grid, reference, norm(reference) + reach)
+    ) -> [bool; 2] {
+        if grid.places.iter().any(|&p| norm(p) <= reach) {
+            return [false; 2];
+        }
+        self.crossed_ways(f, i, j, m, steps, grid, reference, norm(reference) + reach)
     }
 
     /// Whether any of the lines where a grid of di and dj steps either way stops short of the face's sides comes within
@@ -945,11 +1173,27 @@ impl Mesh {
         i: &IBig,
         j: &IBig,
         m: &IBig,
-        [di, dj]: [i64; 2],
+        steps: [i64; 2],
         grid: &Grid,
         of: V3,
         within: f64,
     ) -> bool {
+        self.crossed_ways(f, i, j, m, steps, grid, of, within) != [false; 2]
+    }
+
+    /// [`Mesh::crossed`], of the lines where I stops and of those where J does
+    #[allow(clippy::too_many_arguments)]
+    fn crossed_ways(
+        &self,
+        f: usize,
+        i: &IBig,
+        j: &IBig,
+        m: &IBig,
+        [di, dj]: [i64; 2],
+        grid: &Grid,
+        of: V3,
+        within: f64,
+    ) -> [bool; 2] {
         let (rows, width) = (grid.rows(), grid.width());
         let point = |x: usize, y: usize| {
             let out = self.sides[f] == 3 && (grid.di.0 + x as i64 + grid.dj.0 + y as i64) as f64 > grid.rem;
@@ -968,16 +1212,106 @@ impl Mesh {
         let row = |x: usize| (0..width).map(|y| point(x, y)).collect();
         let column = |y: usize| (0..rows).map(|x| point(x, y)).collect();
         let (di, dj) = (whole(di), whole(dj));
-        (i > &di && near(row(0)))
-            || (&(i + &di) < m && near(row(rows - 1)))
-            || (j > &dj && near(column(0)))
-            || (&(j + &dj) < m && near(column(width - 1)))
+        [
+            (i > &di && near(row(0))) || (&(i + &di) < m && near(row(rows - 1))),
+            (j > &dj && near(column(0))) || (&(j + &dj) < m && near(column(width - 1))),
+        ]
     }
 
-    /// Whether any of a grid's points where it stops short of the face's sides is within reach (within): then the
-    /// window goes on past it
+    /// A face's grid that the most steps it was let reach held back, gone on with: the ways it stops short of what's
+    /// within reach (r_out), up to as many steps as its cells there ask for, by their size and thinness (most). The
+    /// steps a walk's center allows are told by its own cells, and by an uneven corner of a smooth map a face's may be
+    /// several times finer than its neighbor's: a level's posts and beams stopped short on that side (until 26 December
+    /// 2026).
     #[allow(clippy::too_many_arguments)]
-    fn short_of(&self, f: usize, i: &IBig, j: &IBig, m: &IBig, di: i64, dj: i64, grid: &Grid, within: f64) -> bool {
+    fn further(
+        &self,
+        chart: &Chart,
+        f: usize,
+        i: &IBig,
+        j: &IBig,
+        m: &IBig,
+        reference: V3,
+        [r_in, r_out]: [f64; 2],
+        mut grid: Grid,
+        most: impl Fn(f64, f64, bool) -> i64,
+    ) -> Result<Grid, Stop> {
+        let mut steps = grid.steps;
+        loop {
+            let mut short = self.crossed_ways(f, i, j, m, steps, &grid, [0.0; 3], r_out);
+            if short == [false; 2] {
+                if self.left_to_come(f, i, j, m, steps, &grid, reference, r_out) == [false; 2] {
+                    return Ok(grid);
+                }
+                short = [true; 2];
+            }
+            // (the cells wanted, or, with none of them on the lines, those of the ring round them)
+            let cells = |reach: f64| Self::cells_where_it_stops(i, j, m, steps, short, &grid, reach);
+            let most = cells(r_in)
+                .map(|(mean, thin)| most(mean, thin, true))
+                .or_else(|| cells(r_out).map(|(mean, thin)| most(mean, thin, false)))
+                .unwrap_or(0);
+            let next =
+                [0, 1].map(|way| if short[way] { (2 * steps[way]).min(most).max(steps[way]) } else { steps[way] });
+            if next == steps {
+                return Ok(grid);
+            }
+            steps = next;
+            grid = self.grid(chart, f, i, j, m, reference, steps[0], steps[1], 1.0)?;
+        }
+    }
+
+    /// How long a grid's steps are, and how thin its cells (a cell's height over its longer side: a skewed one's may be
+    /// far less than its shorter side), on the whole along the lines where it stops short the ways asked, by their
+    /// places within reach
+    fn cells_where_it_stops(
+        i: &IBig,
+        j: &IBig,
+        m: &IBig,
+        [di, dj]: [i64; 2],
+        ways: [bool; 2],
+        grid: &Grid,
+        reach: f64,
+    ) -> Option<(f64, f64)> {
+        let (rows, width) = (grid.rows(), grid.width());
+        let (di, dj) = (whole(di), whole(dj));
+        let stops = [
+            (ways[0] && i > &di).then_some((0, 1, true)),
+            (ways[0] && &(i + &di) < m).then_some((rows - 1, rows - 2, true)),
+            (ways[1] && j > &dj).then_some((0, 1, false)),
+            (ways[1] && &(j + &dj) < m).then_some((width - 1, width - 2, false)),
+        ];
+        let (mut length, mut height, mut count) = (0.0, 0.0, 0.0);
+        for (last, before, row) in stops.into_iter().flatten() {
+            let place =
+                |line: usize, along: usize| grid.places[if row { line * width + along } else { along * width + line }];
+            for n in 1..if row { width } else { rows } {
+                let at = place(last, n);
+                let [across, along] = [place(before, n), place(last, n - 1)].map(|p| [0, 1, 2].map(|k| at[k] - p[k]));
+                let (a, b) = (norm(across), norm(along));
+                let thin = norm(cross(across, along)) / a.max(b);
+                // (a curved triangle's places past its long side are no numbers)
+                if thin > 0.0 && norm(at) <= reach {
+                    (length, height, count) = (length + 0.5 * (a + b), height + thin, count + 1.0);
+                }
+            }
+        }
+        (count > 0.0).then(|| (length / count, height / count))
+    }
+
+    /// Whether any of a grid's points where it stops short of the face's sides, along I and along J, is within reach
+    /// (within): then the window goes on past it
+    #[allow(clippy::too_many_arguments)]
+    fn short_of(
+        &self,
+        f: usize,
+        i: &IBig,
+        j: &IBig,
+        m: &IBig,
+        [di, dj]: [i64; 2],
+        grid: &Grid,
+        within: f64,
+    ) -> [bool; 2] {
         let (rows, width) = (grid.rows(), grid.width());
         let near = |x: usize, y: usize| -> bool {
             let p = grid.places[x * width + y];
@@ -985,10 +1319,36 @@ impl Mesh {
             norm(p) <= within && !triangle_out
         };
         let (di, dj) = (whole(di), whole(dj));
-        (i > &di && (0..width).any(|y| near(0, y)))
-            || (&(i + &di) < m && (0..width).any(|y| near(rows - 1, y)))
-            || (j > &dj && (0..rows).any(|x| near(x, 0)))
-            || (&(j + &dj) < m && (0..rows).any(|x| near(x, width - 1)))
+        [
+            i > &di && (0..width).any(|y| near(0, y)) || &(i + &di) < m && (0..width).any(|y| near(rows - 1, y)),
+            j > &dj && (0..rows).any(|x| near(x, 0)) || &(j + &dj) < m && (0..rows).any(|x| near(x, width - 1)),
+        ]
+    }
+
+    /// How long the longest of a grid's steps is along the lines where it stops short of the face's sides, and from them
+    /// to the lines before
+    fn last_step(i: &IBig, j: &IBig, m: &IBig, [di, dj]: [i64; 2], grid: &Grid) -> f64 {
+        let (rows, width) = (grid.rows(), grid.width());
+        let (di, dj) = (whole(di), whole(dj));
+        let stops = [
+            (i > &di).then_some((0, 1, true)),
+            (&(i + &di) < m).then_some((rows - 1, rows - 2, true)),
+            (j > &dj).then_some((0, 1, false)),
+            (&(j + &dj) < m).then_some((width - 1, width - 2, false)),
+        ];
+        let mut longest = 0.0f64;
+        for (last, before, row) in stops.into_iter().flatten() {
+            let place =
+                |line: usize, along: usize| grid.places[if row { line * width + along } else { along * width + line }];
+            let step = |a: V3, b: V3| norm([0, 1, 2].map(|k| a[k] - b[k]));
+            for along in 0..if row { width } else { rows } {
+                longest = longest.max(step(place(last, along), place(before, along)));
+                if along > 0 {
+                    longest = longest.max(step(place(last, along), place(last, along - 1)));
+                }
+            }
+        }
+        longest
     }
 
     /// The surface's normal at a key: its face's, or on an edge or a corner, the mean of its faces' (each as the
@@ -1075,11 +1435,10 @@ impl Mesh {
         Ok(out)
     }
 
-    /// The radius in the level's own units (radius times the mean step from center to its neighbors, or as far as
+    /// The radius in the level's own units (radius times `step`, the mean one from center to its neighbors, or as far as
     /// [`Mesh::past_corner`] has it if that's less) and the reach a point has to be within to be a neighbor of one
     /// inside it
-    fn reach(&self, chart: &Chart, m: &IBig, center: &Key, radius: f64) -> Result<(f64, f64), Stop> {
-        let step = self.cell_at(chart, m, center)?;
+    fn reach(&self, chart: &Chart, m: &IBig, center: &Key, radius: f64, step: f64) -> Result<(f64, f64), Stop> {
         let r_in = (radius * step).min(self.past_corner(chart, m, center, radius, step)?);
         Ok((r_in, r_in + 2.0 * self.sigma_most))
     }
@@ -1129,13 +1488,19 @@ impl Mesh {
     /// A level's cells at its point center (M cells across a face): the mean distance to its neighbors, in the level's
     /// own units, which [`Mesh::near`] counts its radius in
     pub fn cell_at(&self, chart: &Chart, m: &IBig, center: &Key) -> Result<f64, Stop> {
+        Ok(self.steps_at(chart, m, center)?.0)
+    }
+
+    /// The mean distance from a level's point center to its neighbors, in the level's own units, and the least
+    fn steps_at(&self, chart: &Chart, m: &IBig, center: &Key) -> Result<(f64, f64), Stop> {
         let neighbors = self.neighbors(center, m);
-        let mut total = 0.0;
+        let (mut total, mut least) = (0.0, f64::INFINITY);
         for (_key, f, (i0, j0), (i1, j1)) in &neighbors {
             let (si, sj) = (small(&(i1 - i0)).unwrap_or(0) as f64, small(&(j1 - j0)).unwrap_or(0) as f64);
-            total += norm(Self::grid_offsets(chart, *f, i0, j0, m, &[si], &[sj])?[0]);
+            let step = norm(Self::grid_offsets(chart, *f, i0, j0, m, &[si], &[sj])?[0]);
+            (total, least) = (total + step, least.min(step));
         }
-        Ok(total / neighbors.len().max(1) as f64)
+        Ok((total / neighbors.len().max(1) as f64, least))
     }
 
     /// A level's points (M cells across a face) near its point center out to radius cells (the mean distance from
@@ -1143,14 +1508,68 @@ impl Mesh {
     /// their ranks: in each face reached, the grid of its points within reach, from a point of it already placed, then
     /// the faces across the sides its points within reach are on, from those points.
     pub fn near(&self, chart: &Chart, m: &IBig, center: &Key, radius: f64) -> Result<Near, Stop> {
+        self.near_from(chart, m, center, radius, false, &mut |_| Ok(None))
+    }
+
+    /// How far a walk's points go from its center where it goes on from a point `at` (the level's own units): out to
+    /// radius of the smaller cells of the two. And the cells there, the mean step to at's neighbors and the least
+    pub(crate) fn goes(
+        &self,
+        chart: &Chart,
+        m: &IBig,
+        at: &Key,
+        radius: f64,
+        walked: &Walked,
+    ) -> Result<([f64; 2], f64), Stop> {
+        let (mean, least) = self.steps_at(chart, m, at)?;
+        Ok(([mean, least], walked.reach.min(self.reach(chart, m, at, radius, mean)?.0)))
+    }
+
+    /// How much further than a point within a walk's reach a neighbor of it on face f is at most: two of the face's
+    /// longest steps; or the mesh's on a coarse level, where the walk may need as much to go round a bend, and by a
+    /// corner of many faces, where steps grow without end (sigma_hi is told off it)
+    fn ring(&self, f: usize, m: &IBig) -> f64 {
+        2.0 * if m.bit_len() <= COARSE_BITS { self.sigma_most } else { self.longest(f) }
+    }
+
+    /// A level's longest step on face f (the level's own units), or the mesh's where f has no longest: by a corner of
+    /// many faces
+    pub(crate) fn longest(&self, f: usize) -> f64 {
+        let grows = |k: usize| self.corner_power(f, k).is_some_and(|power| power < -1e-9);
+        if self.subdivided && (0..self.sides[f]).any(grows) { self.sigma_most } else { self.sigma_hi[f] }
+    }
+
+    /// [`Mesh::near`], its walk gone on with where it doesn't come to from face to face: each time it's done, `more` says
+    /// the next point to go on from, or that there's none. There it goes out to radius of the smaller cells of the two.
+    /// (A monkey's eye's are a third as big as its head's: out to the head's radius it had up to 20 times the pieces.)
+    /// A walk there or on another part than the drone's (other: center's too), or on a curved mesh, takes in no more
+    /// round its points than its faces' own steps ask for ([`Mesh::ring`]): by the mesh's longest, 8 units where the
+    /// eye's cells are 0.6, it was 2,400 points for the 160 wanted.
+    pub fn near_from(
+        &self,
+        chart: &Chart,
+        m: &IBig,
+        center: &Key,
+        radius: f64,
+        other: bool,
+        more: &mut dyn FnMut(&Walked) -> Result<Option<Start>, Stop>,
+    ) -> Result<Near, Stop> {
         if chart.len() != self.len() {
             return bad(format!("a chart of {} faces for a mesh of {}", chart.len(), self.len()));
         }
         if *m <= IBig::ZERO {
             return bad("a level of no cells");
         }
-        let (r_in, r_out) = self.reach(chart, m, center, radius)?;
-        let cap = 4 * radius.ceil() as i64 + 16;
+        let (mean, least) = self.steps_at(chart, m, center)?;
+        let (r_in, r_out) = self.reach(chart, m, center, radius, mean)?;
+        let ring = r_out - r_in;
+        // (on long thin cells the radius, in mean steps, is many of the short ones; not where cells only get smaller
+        // away from center, by a corner of many faces: there it would be many times the usual points)
+        let most_steps = |mean: f64, least: f64| {
+            let long = (mean / least).clamp(LEAST_STEPS, MOST_STEPS);
+            (radius.ceil() * long).ceil() as i64 + 16
+        };
+        let cap = most_steps(mean, least);
         let inv_m = quotient(&IBig::ONE, m);
         let mut points: Vec<Point> = Vec::new();
         let mut places: Vec<V3> = Vec::new();
@@ -1159,16 +1578,49 @@ impl Mesh {
         let mut index: Map<Key, usize> = Map::default();
         let mut grids: Vec<FaceRows> = Vec::new();
         let mut grid_of: Vec<Option<usize>> = vec![None; self.len()];
-        let mut queue: VecDeque<(usize, IBig, IBig, V3)> =
-            self.params(center, m).into_iter().map(|(f, i, j)| (f, i, j, [0.0; 3])).collect();
+        // The faces to walk, in turn, and where each is entered: at the nearest to center of the points it shares with
+        // those walked so far. (It was at the first met, often one at the edge of what's within reach, and a grid's
+        // steps ran out on the way back.)
+        let mut queue: VecDeque<usize> = VecDeque::new();
+        let mut entered: Vec<Option<Entry>> = vec![None; self.len()];
+        for (f, i, j) in self.params(center, m) {
+            queue.push_back(f);
+            entered[f] = Some(Entry { point: (i, j), place: [0.0; 3], part: (r_in, cap, other) });
+        }
+        let mut goes: Vec<f64> = Vec::new();
         let mut done = vec![false; self.len()];
-        while let Some((f, ir, jr, reference)) = queue.pop_front() {
+        loop {
+            let Some(f) = queue.pop_front() else {
+                let walked = Walked { done: &done, grids: &grids, grid_of: &grid_of, reach: r_in };
+                let Some(Start { face, point, place }) = more(&walked)? else { break };
+                let at = self.key(face, &point.0, &point.1, m);
+                let ([mean, least], goes) = self.goes(chart, m, &at, radius, &walked)?;
+                queue.push_back(face);
+                entered[face] = Some(Entry { point, place, part: (goes, most_steps(mean, least), true) });
+                // (it may be another fold of a face walked)
+                done[face] = false;
+                continue;
+            };
             if done[f] {
                 continue;
             }
             done[f] = true;
+            let Some(Entry { point: (ir, jr), place: reference, part }) = entered[f].take() else { continue };
+            let (r_in, cap, other) = part;
+            let r_out = r_in + if other || !chart.flat() { ring.min(self.ring(f, m)) } else { ring };
             let k = self.sides[f];
-            let grid = self.face_grid(chart, f, &ir, &jr, m, reference, r_out, cap, 1.0)?;
+            let mut grid = self.face_grid(chart, f, &ir, &jr, m, reference, r_out, cap, 1.0)?;
+            if grid.steps.iter().any(|&steps| steps >= cap) {
+                let most = |mean: f64, thin: f64, wanted: bool| {
+                    let long = (mean / thin).clamp(LEAST_STEPS, MOST_STEPS);
+                    // (where the surface bends the way to a point within reach is longer than it's far. Not on cells
+                    // so long or fine that they have no more steps than these: they'd have twice the points)
+                    let held = mean > MOST_STEPS * thin || r_in > mean * FINER * radius;
+                    let bend = if wanted && !held && !chart.flat() { 2.0 } else { 1.0 };
+                    ((r_in / mean).min(FINER * radius) * long * bend).ceil() as i64 + 16
+                };
+                grid = self.further(chart, f, &ir, &jr, m, reference, [r_in, r_out], grid, most)?;
+            }
             let (rows_n, width) = (grid.rows(), grid.width());
             let (di0, dj0) = (grid.di.0, grid.dj.0);
             let origin = (&ir + whole(di0), &jr + whole(dj0));
@@ -1197,6 +1649,25 @@ impl Mesh {
                 }
             }
             let mut rows = vec![-1i64; rows_n * width];
+            // (a face's points are told from its first grid's first)
+            let before = grid_of[f];
+            let (origin, shift) = match before.map(|at| &grids[at].origin) {
+                None => (origin, (0, 0)),
+                Some(first) => {
+                    let shift = (small(&(&origin.0 - &first.0)), small(&(&origin.1 - &first.1)));
+                    let (Some(x), Some(y)) = shift else { continue };
+                    for q in 0..rows_n * width {
+                        if !keep[q] {
+                            continue;
+                        }
+                        let (i, j) = (x + (q / width) as i64, y + (q % width) as i64);
+                        if let Some((row, _)) = before.and_then(|at| FaceRows::row(&grids, at, i, j)) {
+                            (rows[q], keep[q]) = (row as i64, false);
+                        }
+                    }
+                    (first.clone(), (x, y))
+                }
+            };
             // Inside the face: its own points, all at once
             let inside: Vec<usize> = (0..rows_n * width).filter(|&q| keep[q] && inner[q]).collect();
             let (u0, v0) = (quotient(&ir, m), quotient(&jr, m));
@@ -1208,7 +1679,7 @@ impl Mesh {
                 let n = cross(ju, jv);
                 let length = norm(n).max(1e-300);
                 rows[q] = points.len() as i64;
-                points.push(Point::Inside(f, (q / width) as i64, (q % width) as i64));
+                points.push(Point::Inside(f, shift.0 + (q / width) as i64, shift.1 + (q % width) as i64));
                 places.push(grid.places[q]);
                 normals.push([n[0] / length, n[1] / length, n[2] / length]);
             }
@@ -1216,7 +1687,8 @@ impl Mesh {
             let shared: Vec<usize> = (0..rows_n * width).filter(|&q| keep[q] && !inner[q]).collect();
             let mut fresh: Vec<(usize, Key)> = Vec::new();
             for &q in &shared {
-                let (i, j) = (&origin.0 + whole((q / width) as i64), &origin.1 + whole((q % width) as i64));
+                let (i, j) = (shift.0 + (q / width) as i64, shift.1 + (q % width) as i64);
+                let (i, j) = (&origin.0 + whole(i), &origin.1 + whole(j));
                 let key = self.key(f, &i, &j, m);
                 let row = match index.get(&key) {
                     Some(&row) => row,
@@ -1232,12 +1704,15 @@ impl Mesh {
                 };
                 rows[q] = row as i64;
                 for s in self.sides_on(f, &i, &j, m) {
-                    if let Some(g) = self.across(f, s) {
-                        if !done[g] {
-                            if let Some((ig, jg)) = self.param_in(&key, m, g) {
-                                queue.push_back((g, ig, jg, grid.places[q]));
-                            }
-                        }
+                    let place = grid.places[q];
+                    let nearer = |then: &Entry| norm(place) < norm(then.place);
+                    if let Some(g) = self.across(f, s)
+                        && !done[g]
+                        && entered[g].as_ref().is_none_or(nearer)
+                        && let Some(point) = self.param_in(&key, m, g)
+                        && entered[g].replace(Entry { point, place, part }).is_none()
+                    {
+                        queue.push_back(g);
                     }
                 }
             }
@@ -1247,27 +1722,25 @@ impl Mesh {
                     normals[*row] = n;
                 }
             }
+            goes.resize(points.len(), r_in);
             grid_of[f] = Some(grids.len());
-            grids.push(FaceRows { face: f, origin, rows, count: rows_n, width, inner, sides: k });
+            grids.push(FaceRows { face: f, origin, shift, before, rows, count: rows_n, width, inner, sides: k });
         }
         // A key's row: a shared one's by key, one inside a face by its face's grid
         let row_of = |key: &Key| -> Option<usize> {
             match key {
                 Key::Face(f, i, j) => {
-                    let grid = &grids[grid_of[*f]?];
-                    let (x, y) = (small(&(i - &grid.origin.0))?, small(&(j - &grid.origin.1))?);
-                    if x < 0 || y < 0 || x >= grid.count as i64 || y >= grid.width as i64 {
-                        return None;
-                    }
-                    let q = x as usize * grid.width + y as usize;
-                    if grid.inner[q] && grid.rows[q] >= 0 { Some(grid.rows[q] as usize) } else { None }
+                    let at = grid_of[*f]?;
+                    let first = &grids[at].origin;
+                    let (x, y) = (small(&(i - &first.0))?, small(&(j - &first.1))?);
+                    FaceRows::row(&grids, at, x, y).filter(|&(_, inside)| inside).map(|(row, _)| row)
                 }
                 _ => index.get(key).copied(),
             }
         };
         let count = points.len();
         let center_row = row_of(center).ok_or_else(|| Stop::Bad("the center isn't among the points found".into()))?;
-        let inner: Vec<bool> = places.iter().map(|&p| norm(p) <= r_in).collect();
+        let inner: Vec<bool> = places.iter().zip(&goes).map(|(&p, &r_in)| norm(p) <= r_in).collect();
         let slopes = self.slopes(chart, &points, m)?;
         // Neighbors: inside a face from its grid, along its steps; a shared point's by key
         let shared: Vec<(usize, Vec<Key>)> = points
@@ -1287,6 +1760,7 @@ impl Mesh {
             .unwrap_or(4);
         let mut neighbors = vec![-1i64; count * width];
         for grid in &grids {
+            let last = grid_of[grid.face].filter(|&at| grids[at].before.is_some());
             for x in 0..grid.count {
                 for y in 0..grid.width {
                     let q = x * grid.width + y;
@@ -1295,7 +1769,11 @@ impl Mesh {
                     }
                     for (slot, &(sx, sy)) in steps(grid.sides).iter().enumerate() {
                         let (tx, ty) = (x as i64 + sx, y as i64 + sy);
-                        let there = if tx < 0 || ty < 0 || tx >= grid.count as i64 || ty >= grid.width as i64 {
+                        let there = if let Some(at) = last {
+                            // (of a face walked more than once, one grid's points go on in another)
+                            let (x, y) = (grid.shift.0 + tx, grid.shift.1 + ty);
+                            FaceRows::row(&grids, at, x, y).map_or(-1, |(row, _)| row as i64)
+                        } else if tx < 0 || ty < 0 || tx >= grid.count as i64 || ty >= grid.width as i64 {
                             -1
                         } else {
                             grid.rows[tx as usize * grid.width + ty as usize]
@@ -1480,7 +1958,7 @@ impl Whole {
     /// Its points within radius cells of center and a ring more, as [`Mesh::near`] gives a level's: every point within
     /// reach in a straight line, in the whole lattice's order, places in the level's own units from center
     pub fn near(&self, mesh: &Mesh, chart: &Chart, m: &IBig, center: &Key, radius: f64) -> Result<Near, Stop> {
-        let (r_in, r_out) = mesh.reach(chart, m, center, radius)?;
+        let (r_in, r_out) = mesh.reach(chart, m, center, radius, mesh.cell_at(chart, m, center)?)?;
         let c = *self.index.get(center).ok_or_else(|| Stop::Bad("the center isn't a point of the level".into()))?;
         let mf = crate::numbers::int_float(m);
         let from = self.places[c];

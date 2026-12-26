@@ -6,8 +6,9 @@
 
 use super::address::{Name, Piece};
 use super::disk::Disk;
+use super::ends::Bare;
 use super::place::Place;
-use super::rules::{Kind, Rules, Solid, Spot, across, wide};
+use super::rules::{Kind, Rules, Spot, across, wide};
 use super::{M3, add, dot, length, less, times, turned};
 use crate::chart::V3;
 use crate::mandelbrot::{float_parts, shifted, to_float};
@@ -25,6 +26,14 @@ const OFF: f64 = 1.0e-13;
 const TWIG_OFF: f64 = 1.0e-14;
 /// No way to a solid's middle line is told nearer to it than this share of the reach
 const MIDDLE: f64 = 1.0e-30;
+/// As far as a neighborhood reaches (map units): a float still holds what's as good as flat there (ROUND)
+const FARTHEST: f64 = 1.0e280;
+/// A solid that's as round as a ball this many times the reach or more, where it's nearest the eye, is as good as flat:
+/// told as a wall that ends WALL reaches from there ([`Limb::wall`]). To be drawn it's flat sooner: a millionth of the
+/// view's reach is far under a pixel there
+const ROUND: f64 = 1.0e12;
+pub(super) const ROUND_DRAWN: f64 = 1.0e6;
+const WALL: f64 = 1.0e6;
 /// The most pieces a neighborhood is made of. Of a map whose copies lie in each other there may be more, without end
 const MOST: usize = 20_000;
 /// How many pieces up a piece of a kind with a whole shape is asked for its walls' shades: one in thousands of millions
@@ -41,6 +50,8 @@ pub(super) struct Twig {
     pub x: V3,
     /// Rules::color()'s
     pub color: u32,
+    /// The kind of piece that holds it and which of its spots (None: the top)
+    pub above: Option<(usize, usize)>,
 }
 
 /// A solid of a bigger piece about the eye, in map units and axes: how far the eye is from its two ends' balls and its
@@ -52,6 +63,8 @@ pub(super) struct Limb {
     pub side: Option<Side>,
     pub disk: Option<Disk>,
     pub radii: [f64; 2],
+    /// How far its ends stand out of the solids about them (ends.rs)
+    pub bare: Bare,
     /// The radius of its piece's ball
     pub piece: f64,
     pub color: u32,
@@ -97,10 +110,18 @@ fn root(x: &IBig) -> IBig {
 }
 
 impl Limb {
-    /// Of a solid of a kind, from its piece's place of the eye: in fixed point, rounded to floats at the end
-    fn new(kind: &Kind, solid: &Solid, eye: &Point, turn: M3, reach: f64, [color, mark]: [u32; 2]) -> Limb {
-        let (bits, radii) = (eye.bits, solid.radii.map(|r| r / eye.unit.float()));
-        let piece = kind.radius / eye.unit.float();
+    /// Of a kind's solid, how far its ends stand out (Rules::bare()) told for all of them, from its piece's place of the
+    /// eye: in fixed point, rounded to floats at the end
+    fn new(kind: &Kind, which: usize, bare: &[Bare], eye: &Point, turn: M3, reach: f64, looks: [u32; 2]) -> Limb {
+        Limb::rounded(kind, which, bare, eye, turn, reach, looks).wall(reach, ROUND)
+    }
+
+    fn rounded(kind: &Kind, which: usize, bare: &[Bare], eye: &Point, turn: M3, reach: f64, looks: [u32; 2]) -> Limb {
+        let (solid, bare, [color, mark]) = (&kind.solids[which], bare[which], looks);
+        // (past a float's range it's endless)
+        let units = |x: f64| Wide::new(x, 0).over(eye.unit).float();
+        let (bits, [radii, bare]) = (eye.bits, [solid.radii, bare].map(|two| two.map(units)));
+        let piece = units(kind.radius);
         let fixed = |x: f64| {
             let (mantissa, power) = float_parts(x);
             shifted(&mantissa, power + bits)
@@ -134,19 +155,28 @@ impl Limb {
             let past = &far - (fixed(solid.radii[0]) - &thick);
             let axis = times(turned(turn, solid.axis), if back { -1.0 } else { 1.0 });
             let round = round(&aside, &far, &past, across(axis));
+            // How far it is from the middle of the ring's round
+            let long = root(&(&past * &past + &up * &up));
+            let ring = float(&(&long - &thick));
             let disk = Disk {
                 out: round.out,
                 axis,
                 above: float(&(&up - &thick)),
                 curve: round.curve,
                 past: round.away,
-                ring: float(&(root(&(&past * &past + &up * &up)) - &thick)),
+                ring,
                 thick: radii[1],
             };
-            return Limb { ends: [from; 2], side: None, disk: Some(disk), radii, piece, color, mark };
+            let limb = Limb { ends: [from; 2], side: None, disk: Some(disk), radii, bare, piece, color, mark };
+            if past > IBig::ZERO && limb.round() > ROUND * reach {
+                // (which way out of its edge that is: no float may hold how far past it and up it is)
+                let out = add(times(round.out, quotient(&past, &long)), times(axis, quotient(&up, &long)));
+                return limb.flat(ring, out, reach);
+            }
+            return limb;
         }
         if solid.lean.is_none() {
-            return Limb { ends: [from; 2], side: None, disk: None, radii, piece, color, mark };
+            return Limb { ends: [from; 2], side: None, disk: None, radii, bare, piece, color, mark };
         }
         let (to, _) = end(solid.to, solid.radii[1]);
         let (narrow, wide) = (fixed(solid.radii[1]), fixed(solid.radii[0]));
@@ -169,10 +199,47 @@ impl Limb {
             }),
             disk: None,
             radii,
+            bare,
             piece,
             color,
             mark,
         }
+    }
+
+    /// How round it is where it's nearest the eye: as a ball or a pipe of what radius (map units, endless past a float's
+    /// range). It's nowhere much rounder close by: a cone's side goes over into a ball at least as big as it's thick there
+    fn round(&self) -> f64 {
+        if self.disk.is_some() {
+            return self.radii[1];
+        }
+        match &self.side {
+            Some(side) if side.along[0] > 0.0 && side.along[1] > 0.0 => {
+                (1.0 / side.round.curve - side.round.away * side.lean.1).abs()
+            }
+            Some(side) if side.along[0] > 0.0 => self.radii[1],
+            _ => self.radii[0],
+        }
+    }
+
+    /// The same as a flat wall, if it's as good as one all through the reach. The eye may be near the round end of a branch
+    /// or the edge of a disk whose size no float holds, or their squares: how far it is from the wall and which way is
+    /// all there is to tell, so what's told is a disk with its face there, its edge many reaches off. (Till 26 December
+    /// 2026 a dive in a tree ended 309 decades down, every distance endless from there on; and at a disk's edge or a
+    /// branch's end the way to it was lost, or drawn askew, long before.)
+    pub fn wall(self, reach: f64, round: f64) -> Limb {
+        if !(self.round() > round * reach) {
+            return self;
+        }
+        let (above, axis) = self.away([0.0; 3]);
+        self.flat(above, axis, reach)
+    }
+
+    /// The eye so far above a wall, that way straight out from it
+    fn flat(self, above: f64, axis: V3, reach: f64) -> Limb {
+        let thick = WALL * reach;
+        let ring = thick.hypot(above + thick) - thick;
+        let disk = Disk { out: across(axis), axis, above, curve: 1.0 / thick, past: -thick, ring, thick };
+        Limb { side: None, disk: Some(disk), radii: [3.0 * thick, thick], ..self }
     }
 
     pub fn wide(&self) -> f64 {
@@ -181,8 +248,11 @@ impl Limb {
 
     /// How far off none of it is left, from a point by from the eye
     pub fn past(&self, by: V3) -> f64 {
-        // (across an end's ball: how far its center was from the eye, less how far its side was)
-        let past = |end: &Round| end.away(by).0 + 2.0 * (1.0 / end.curve - end.away);
+        // (across an end's ball: how far its center was from the eye, less how far its side was; one whose size no float
+        // holds is never past)
+        let past = |end: &Round| {
+            if end.curve > 0.0 { end.away(by).0 + 2.0 * (1.0 / end.curve - end.away) } else { f64::INFINITY }
+        };
         past(&self.ends[0]).max(past(&self.ends[1]))
     }
 
@@ -222,11 +292,13 @@ pub(super) struct Near {
     pub crowded: bool,
 }
 
-/// How far the nearest solid's side is from p at the most: somewhere in the piece that holds the place there's one
+/// How far the nearest solid's side is from p at the most: somewhere in the piece that holds the place there's one. No
+/// farther than FARTHEST: from there on down it's the bigger pieces' own solids that are near, told exactly
 pub(super) fn within(rules: &Rules, place: &Place, p: V3) -> f64 {
     let (at, kind) = (place.point(p), place.piece().piece().kind(rules));
     // (a hair more, for its own rounding)
-    1.000_001 * (length(less(at.floats(), kind.center)) + kind.radius) / at.unit.float()
+    let far = 1.000_001 * (length(less(at.floats(), kind.center)) + kind.radius);
+    Wide::new(far, 0).over(at.unit).float().min(FARTHEST)
 }
 
 /// A step of the way from the piece that holds the place to the one the search is at: up out of a spot or down into it,
@@ -358,11 +430,12 @@ impl<'a> Look<'a> {
         }
         let (size, reach) = (piece.size.over(self.unit), self.near.reach);
         let within = Wide::new(reach, 0).over(size).float();
-        for solid in &kind.solids {
+        let bare = rules.bare(piece.name.kind, piece.above);
+        for (which, solid) in kind.solids.iter().enumerate() {
             // (one with the eye so deep in it that all within reach is inside has nothing there either)
             if solid.away(x).0.abs() - off - ROUNDED * (length(x) + kind.radius) <= within {
                 let looks = [solid.color.unwrap_or(color), piece.name.mark()];
-                let limb = Limb::new(kind, solid, self.exact(), piece.turn, reach, looks);
+                let limb = Limb::new(kind, which, bare, self.exact(), piece.turn, reach, looks);
                 self.near.limbs.push(limb);
             }
         }
@@ -391,6 +464,6 @@ impl<'a> Look<'a> {
         if off * size > TWIG_OFF * self.near.reach {
             x = self.exact().floats();
         }
-        self.near.twigs.push(Twig { name: piece.name, turn: piece.turn, size, x, color });
+        self.near.twigs.push(Twig { name: piece.name, turn: piece.turn, size, x, color, above: piece.above });
     }
 }

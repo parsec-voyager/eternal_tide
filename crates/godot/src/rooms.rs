@@ -26,14 +26,16 @@
 //! far off it is. The sticks turn the drone as fast as they do in flight, so a far thing takes longer to go round, as
 //! the way round it is longer in curved space.
 //!
-//! The way home (way_home()) is the straight way to the first room's middle, for the HUD's arrow.
+//! The way home (way_home()) is the straight way to the first room's middle, for the HUD's arrow. It's worked out from
+//! all the walls crossed, thousands on a long flight, so what that takes is done once a room.
 //!
 //! A follower (the spectator view) takes a pilot's place, pose and selection each frame (flight_state(), follow()). A
 //! state between two of the pilot's (drone::blend_states()) has the later one's place in the rooms and a flat place
 //! between the two's: the follower goes to it from the later one's, straight back along the drone's way, through a
-//! window if there's one between.
+//! window if there's one between. A flight's log has only what's new of the walls crossed (logged_state(), told.rs).
 
 mod look;
+pub mod told;
 
 use crate::drone::GodotDrone;
 use crate::drone::{self, Drone, godot_axes, map_axes, overrides};
@@ -41,7 +43,7 @@ use crate::map::{Live, Selection, Sky, color, configs, field, floats, number};
 use eternal_return_core::features::{Surroundings, Target};
 use eternal_return_engine::chart::V3;
 use eternal_return_engine::rooms::beams::{Beams, Surface};
-use eternal_return_engine::rooms::marks::Mark;
+use eternal_return_engine::rooms::marks::{Mark, Seen};
 use eternal_return_engine::rooms::sight::Sight;
 use eternal_return_engine::rooms::{Address, Place, Room, Space};
 use godot::classes::{INode3D, Node3D, RenderingServer};
@@ -51,9 +53,10 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 use std::time::Instant;
 
-/// How far the lens clip reaches over its clip start (its corners' distance, about): the drone is kept that far from the
-/// beams, so the near plane never cuts them
-const CLIP_CORNER: f64 = 2.3;
+/// A drone carried into a beam is put out to where it's not too big for its place (Drone::close()), but no further than
+/// this share of how far the first room's middle is from the beams, however big it is: from about the middle's on, no
+/// place in the rooms is that far from every beam, and one beam threw it to the next, from room to room
+const KEPT_OFF: f64 = 0.25;
 /// The drone this far from the flat origin (map units) has the origin moved to it: its floats' digits
 const AWAY: f64 = 1.0e3;
 /// Where a scene's fog hides everything, in its distances (fog.gdshaderinc)
@@ -100,6 +103,8 @@ struct Rooms {
     unit: f64,
     /// How far they're drawn (bend radii)
     reach: f64,
+    /// The most the drone is put out of the beams (map units): KEPT_OFF of the first room's middle's way to them
+    most: f64,
     look: Look,
 }
 
@@ -136,7 +141,9 @@ impl Rooms {
 struct Around<'a> {
     rooms: &'a Rooms,
     flown: &'a mut Flown,
-    /// How near a beam the drone may come (map units)
+    /// How near a beam the drone is too big for its place (Drone::close(): drone meters), and as far as it's put out of
+    /// one it was carried into (map units)
+    close: f64,
     keep: f64,
     selected: bool,
     /// What zoom, orbit and tidal lock go about (None: the nearest beam)
@@ -157,7 +164,7 @@ impl Around<'_> {
 
 impl Surroundings for Around<'_> {
     /// None inside a beam, where a drone that let go of them may have flown: it flies free till it's out. (Orbit's round
-    /// through one goes on, by how deep in it is: no less than it may come near it, or auto scale would have nothing left
+    /// through one goes on, by how deep in it is: no less than it's put out of one, or auto scale would have nothing left
     /// to scale by.)
     fn measure(&mut self, p: V3) -> Option<Target> {
         let Surface { distance, way } = self.surface(p);
@@ -178,15 +185,39 @@ impl Surroundings for Around<'_> {
         })
     }
 
+    /// Whether the straight move from a to b meets a beam: how far along it from each end. (Orbit's round goes on
+    /// through them, and so does a drone in one.)
+    fn crossing(&mut self, a: V3, b: V3) -> Option<(f64, f64)> {
+        if !self.flown.outside || self.orbiting {
+            return None;
+        }
+        let (room, unit) = (&self.rooms.room, self.rooms.unit);
+        let mut from = self.flown.clone();
+        from.go(room, unit, a, false);
+        // (let go of orbit in one, the drone was held there for good: put out of it by floor(), it had come through its
+        // surface, and was taken back. 26 December 2026)
+        if self.rooms.beams.surface(room, &from.place).distance < 0.0 {
+            return None;
+        }
+        let way = [0, 1, 2].map(|k| b[k] - a[k]);
+        let far = way.iter().map(|x| x * x).sum::<f64>().sqrt();
+        if !(far > 0.0) {
+            return None;
+        }
+        let met = unit * self.rooms.beams.ray(room, &from.place, way.map(|x| x / far), far / unit, IN_SIGHT)?.0;
+        Some((met, far - met))
+    }
+
+    fn close(&self) -> Option<f64> {
+        (self.selected && !self.orbiting).then_some(self.close)
+    }
+
     fn floor(&mut self, p: V3) -> Option<(V3, f64)> {
         let Surface { distance, way } = self.surface(p);
-        if !self.flown.outside || self.orbiting || distance == 0.0 {
+        if !self.flown.outside || self.orbiting || distance >= 0.0 {
             return None;
         }
         let unit = self.rooms.unit;
-        if distance > 0.0 {
-            return Some(([0, 1, 2].map(|k| p[k] + unit * way[k]), self.keep));
-        }
         // Carried into one: put out through the nearest side (as from a point as deep again behind it, which is how the
         // core puts a drone off a surface it's outside of)
         Some(([0, 1, 2].map(|k| p[k] - unit * way[k]), 2.0 * unit * distance.abs() + self.keep))
@@ -219,6 +250,10 @@ struct ErRooms {
     /// it's on
     picked: Option<Mark>,
     held: Option<Mark>,
+    /// The first room's middle as seen from a room, and which: the last the way home was asked in
+    home: Option<(Address, Seen)>,
+    /// The walls of the flight's log's last state (logged_state())
+    logged: Address,
     host_clip_start: Option<f64>,
     drone: Drone,
     following: bool,
@@ -248,6 +283,8 @@ impl INode3D for ErRooms {
             live: Live::none(),
             picked: None,
             held: None,
+            home: None,
+            logged: Address::default(),
             host_clip_start: None,
             drone: Drone::default(),
             following: false,
@@ -317,7 +354,9 @@ impl ErRooms {
         self.selected = Selection::new(&data);
         let scene = data.get("scene").filter(|s| s.is_object()).cloned();
         let rig = data.get("rig").cloned().unwrap_or(Value::Null);
-        self.live = Live::new(scene, rig, configs(data.get("configs")), false);
+        // (no loop and no wrap, whatever the scene or a config says, and its size limits held: see the module's docs)
+        self.live = Live::new(scene, rig, configs(data.get("configs")), true);
+        self.live.set_hold_limits(true);
         if let Err(problem) = &self.live.flight {
             godot_warn!("ErRooms: no drone to fly ({problem}): free flight only");
         }
@@ -335,7 +374,8 @@ impl ErRooms {
             sight.count(),
             reach * unit
         );
-        self.rooms = Some(Rooms { room, beams, sight, unit, reach, look });
+        let most = KEPT_OFF * unit * beams.surface(&room, &Place::default()).distance;
+        self.rooms = Some(Rooms { room, beams, sight, unit, reach, most, look });
         self.show();
         // The rooms in view chosen once every node has moved the view's camera, right before the frame is drawn
         let draw = self.base().callable("sync_view");
@@ -350,24 +390,24 @@ impl ErRooms {
         self.flown.go(&rooms.room, rooms.unit, self.drone.pose.position, orbiting);
         self.shown = self.flown.clone();
         self.shown.go(&rooms.room, rooms.unit, self.drone.shown().position, orbiting);
-        self.closest = Some(rooms.beams.surface(&rooms.room, &self.shown.place));
+        let closest = rooms.beams.surface(&rooms.room, &self.shown.place);
+        self.closest = Some(closest);
+        self.drone.fit_camera((self.selected.on && !orbiting).then_some(rooms.unit * closest.distance));
     }
 
     /// A frame of dt: the drone flown by the raw axes and the keyboard's overrides (Drone::frame()) through the rooms
     fn fly_frame(&mut self, axes: &[f64], keys: &BTreeMap<String, f64>, dt: f64) {
         self.selected.nearest(&mut self.live);
-        if let Ok(flight) = self.live.flight.as_mut() {
-            // (whatever the scene or a config says: see the module's docs)
-            (flight.features.loop_on, flight.features.hold_limits, flight.features.wrap.on) = (false, true, false);
-        }
         let (Ok(flight), Some(rooms)) = (self.live.flight.as_ref(), self.rooms.as_ref()) else { return };
-        let keep = CLIP_CORNER * self.drone.features.clip_start;
+        let close = self.drone.close();
+        let keep = (close * self.drone.pose.scale).min(rooms.most);
         // A picked point that's farther than anything's drawn is let go of
         let near = |mark: &Mark| rooms.away(mark, &self.flown.place) <= rooms.reach;
         self.picked = self.picked.take().filter(|mark| self.selected.on && near(mark));
         let about = self.picked.as_ref().or(self.held.as_ref());
         let orbiting = self.drone.pivot_from_camera().is_some();
-        let mut around = Around { rooms, flown: &mut self.flown, keep, selected: self.selected.on, about, orbiting };
+        let mut around =
+            Around { rooms, flown: &mut self.flown, close, keep, selected: self.selected.on, about, orbiting };
         self.drone.frame(flight, &flight.features, axes, &|name: &str| keys.get(name).copied(), dt, &mut around);
         // While orbit is on without one, the point it went round first stays the one
         let orbiting = self.drone.pivot_from_camera().is_some();
@@ -381,8 +421,28 @@ impl ErRooms {
         Some(([0, 1, 2].map(|k| from[k] - to[k]), 1.0))
     }
 
+    /// The flight as drawn now (flight_state()), of the walls crossed only what's new since those before
+    fn state_since(&self, before: &Address) -> GString {
+        let pose: Vec<Value> = self.shown.place.pose.iter().flatten().map(|&x| drone::exact(x)).collect();
+        let world = serde_json::json!({"middle": self.middle.map(drone::exact)});
+        let selected = self.selected.state(&self.name);
+        let mut state = drone::state_frame("rooms", &self.name, &self.drone, world, selected);
+        let address = &self.shown.place.address;
+        let place = serde_json::json!({"pose": pose, "at": self.shown.at.map(drone::exact)});
+        state["place"] = told::walls(place, address, before);
+        // (the point picked is a few rooms off at the most: told by the drone's own walls, if those are told by others)
+        let about = if before.walls().is_empty() { before } else { address };
+        state["picked"] = self.picked.as_ref().map_or(Value::Null, |mark| {
+            told::walls(serde_json::json!({"at": mark.at.map(drone::exact)}), &mark.address, about)
+        });
+        GString::from(state.to_string().as_str())
+    }
+
     /// A room's address from a flight state's list of the walls crossed
     fn address(room: &Room, of: &Value) -> Result<Address, String> {
+        if of.get("keep").is_some() {
+            return Err("only what's new of the walls crossed, a flight's log's".into());
+        }
         let mut address = Address::default();
         for wall in of.get("walls").and_then(Value::as_array).ok_or("no walls crossed")? {
             let wall = wall.as_u64().filter(|&w| w < room.walls.len() as u64).ok_or("a wall there isn't")?;
@@ -475,18 +535,16 @@ impl ErRooms {
     /// the point picked (its room's walls and its four numbers there; null: none)
     #[func]
     fn flight_state(&self) -> GString {
-        let pose: Vec<Value> = self.shown.place.pose.iter().flatten().map(|&x| drone::exact(x)).collect();
-        let world = serde_json::json!({"middle": self.middle.map(drone::exact)});
-        let selected = self.selected.state(&self.name);
-        let mut state = drone::state_frame("rooms", &self.name, &self.drone, world, selected);
-        state["place"] = serde_json::json!({
-            "walls": self.shown.place.address.walls(), "pose": pose, "at": self.shown.at.map(drone::exact),
-        });
-        state["picked"] = self.picked.as_ref().map_or(
-            Value::Null,
-            |mark| serde_json::json!({"walls": mark.address.walls(), "at": mark.at.map(drone::exact)}),
-        );
-        GString::from(state.to_string().as_str())
+        self.state_since(&Address::default())
+    }
+
+    /// flight_state() for the flight's log, a line after the last (main.gd's log_flight()): of the walls crossed only
+    /// what's new since that one (told.rs), or all of them, whole, as a log's first is
+    #[func]
+    fn logged_state(&mut self, whole: bool) -> GString {
+        let before = if whole { Address::default() } else { std::mem::take(&mut self.logged) };
+        self.logged = self.shown.place.address.clone();
+        self.state_since(&before)
     }
 
     /// The eyes this frame's picture is drawn from (each one's transform in the world and its projection), for the rooms
@@ -534,11 +592,11 @@ impl ErRooms {
     /// pilot's (follow()): nothing.
     #[func]
     fn select_center(&mut self) {
-        let (Ok(flight), Some(rooms)) = (self.live.flight.as_ref(), self.rooms.as_ref()) else { return };
+        let (Ok(_), Some(rooms)) = (self.live.flight.as_ref(), self.rooms.as_ref()) else { return };
         if self.following {
             return;
         }
-        let way = self.drone.view(Some(flight));
+        let way = self.drone.view();
         let hit = rooms.beams.ray(&rooms.room, &self.shown.place, way, rooms.reach, POINTED);
         self.picked = hit.map(|(_, mut there)| {
             let onto = rooms.beams.surface(&rooms.room, &there).way;
@@ -561,9 +619,16 @@ impl ErRooms {
     /// The way home: from the drone's camera to where the first room's middle is drawn, along the straight way there
     /// (Godot's axes, map units); zero in the first room
     #[func]
-    fn way_home(&self) -> Vector3 {
-        let away = self.rooms.as_ref().filter(|_| !self.shown.place.address.walls().is_empty());
-        away.map_or(Vector3::ZERO, |rooms| godot_axes(rooms.drawn(&Mark::default(), &self.shown.place, false)))
+    fn way_home(&mut self) -> Vector3 {
+        let from = &self.shown.place;
+        let Some(rooms) = self.rooms.as_ref().filter(|_| !from.address.walls().is_empty()) else {
+            return Vector3::ZERO;
+        };
+        if self.home.as_ref().is_none_or(|(room, _)| *room != from.address) {
+            self.home = Some((from.address.clone(), Mark::default().seen(&rooms.room, &from.address)));
+        }
+        let way = self.home.as_ref().map_or([0.0; 3], |(_, seen)| seen.drawn(&rooms.room, from));
+        godot_axes(way.map(|x| rooms.unit * x))
     }
 
     /// A test's: how far the point picked is (map units; -1: none)

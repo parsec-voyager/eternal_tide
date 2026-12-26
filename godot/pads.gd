@@ -1,22 +1,23 @@
 extends RefCounted
 ## The controllers that can fly the drone: Godot's joypads without the headset's own. Android lists each Quest Touch
 ## controller as a gamepad too (Meta's vendor 0x2833, its name only "Device 0x" and 16 hex digits, its axes never
-## moving): the first joypad there, where a radio or gamepad should be. xr.gd reads the Touch controllers by OpenXR.
+## moving). xr.gd reads the Touch controllers by OpenXR.
 
 
 ## Godot's joypads as connected() last looked through them, in which frame, and those of them that can fly
-static var listed: Array[int] = []
+static var listed: Array = []
 static var listed_on := -1
 static var flyers: Array[int] = []
-## A test's own joypads in place of those connected, by numbers no real one has (their axes moved by events of theirs:
-## Input.parse_input_event()): a radio flown where there's none, and with one on the desk too
-static var made: Array[int] = []
+## A test's own joypads in place of those connected: each one's number (one no real joypad has) -> [its name, whether it's a
+## gamepad]; empty: none connected, whatever is; null: the real ones. Their axes and buttons are moved by events of theirs
+## (Input.parse_input_event()): a radio flown where there's none, and with one on the desk too
+static var made = null
 
 
-## The joypads connected, the first the one that flies (read-only). Asked some ten times a frame: looked through once a
-## frame, and again as soon as Godot lists others
+## The joypads connected (read-only). Asked some ten times a frame: looked through once a frame, and again as soon as
+## Godot lists others
 static func connected() -> Array[int]:
-	var now := made if not made.is_empty() else Input.get_connected_joypads()
+	var now: Array = Input.get_connected_joypads() if made == null else made.keys()
 	var frame := Engine.get_process_frames()
 	if frame == listed_on and now == listed:
 		return flyers
@@ -24,12 +25,40 @@ static func connected() -> Array[int]:
 	listed_on = frame
 	var pads: Array[int] = []
 	for pad in now:
-		var name := Input.get_joy_name(pad)
+		var name := name_of(pad)
 		if not (name.length() == 25 and name.begins_with("Device 0x") and name.substr(9).is_valid_hex_number()):
 			pads.append(pad)
 	pads.make_read_only()
 	flyers = pads
 	return flyers
+
+
+static func name_of(pad: int) -> String:
+	return made[pad][0] if made != null and made.has(pad) else Input.get_joy_name(pad)
+
+
+## Whether it's a gamepad: a joypad Godot has a layout of (which of its axes is which stick), which a radio's isn't
+static func is_gamepad(pad: int) -> bool:
+	return made[pad][1] if made != null and made.has(pad) else Input.is_joy_known(pad)
+
+
+## The joypad "A radio" is flown with (and set up by, in the panel): the first that isn't a gamepad, whichever was
+## connected first, else a gamepad flown by its axes; -1 with none
+static func radio() -> int:
+	return first(false)
+
+
+## The one "A gamepad" is flown with: the first there is, else a radio; -1 with none
+static func gamepad() -> int:
+	return first(true)
+
+
+static func first(gamepads: bool) -> int:
+	var pads := connected()
+	for pad in pads:
+		if is_gamepad(pad) == gamepads:
+			return pad
+	return pads[0] if not pads.is_empty() else -1
 
 
 ## A gamepad's two sticks as the HUD's gimbals show them ([right x, right y, left y, left x], each -1 to 1, right and up
@@ -54,9 +83,9 @@ static var ranges := {}
 ## Godot has no gamepad layout for: a gamepad's triggers are 0 to 1 on both, at rest at 0.
 static func position(pad: int, a: int) -> float:
 	var value := Input.get_joy_axis(pad, a)
-	if OS.get_name() != "Android" or Input.is_joy_known(pad):
+	if OS.get_name() != "Android" or is_gamepad(pad):
 		return value
-	var name := Input.get_joy_name(pad)
+	var name := name_of(pad)
 	if not ranges.has(pad) or ranges[pad][0] != name:
 		ranges[pad] = [name, android_ranges(name)]
 		# (what the device said of it kept in the app's data, user://controllers.txt: a radio takes the headset's

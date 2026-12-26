@@ -3,10 +3,11 @@
 //! asked for once a run, however many times a map of it is flown.
 
 use eternal_return_earth::content::Form;
-use eternal_return_earth::flight::{Ground, Settings};
+use eternal_return_earth::flight::{Ground, LEAST, Settings};
 use eternal_return_earth::geo::{Globe, RADIUS, V3, across, add, ecef, length, sub, times, up_and_height};
 use eternal_return_earth::google;
 use eternal_return_earth::loader::Loader;
+use eternal_return_earth::records::GLB;
 use eternal_return_earth::shape::Shape;
 use eternal_return_earth::synthetic::{height, write, write_globe};
 use eternal_return_earth::tileset::{GOOGLE, Limits, Tileset, View};
@@ -185,18 +186,17 @@ fn on_globe(globe: Globe) {
     let under = add(low, times(down, (over + 50.0) * size));
     let depth = ground.ground_height(&mut tiles, under).unwrap() / size;
     assert!(depth < 0.0 && depth > -100.0, "50 m under the ground reads {depth}");
-    let reach = 5.0;
-    let moved = ground.floor_move(&mut tiles, under, reach).expect("a move out of the ground");
+    let moved = ground.floor_move(&mut tiles, under).expect("a move out of the ground");
     let out = add(under, moved);
-    let floor = ground.floor_of(out, reach);
+    let floor = ground.floor_of(out);
     let clear = ground.ground_height(&mut tiles, out).unwrap();
     assert!(
-        clear > 0.0 && (tiles.nearest_ground(out, 1e4).unwrap().0 - floor).abs() < 0.01 * floor + 0.05,
+        clear > 0.0 && (tiles.nearest_ground(out, 1e4).unwrap().0 - floor).abs() < 0.01 * floor,
         "moved {} m to {clear} m over the ground, the floor {floor}",
         length(moved)
     );
     // Far over the ground: no move
-    assert!(ground.floor_move(&mut tiles, low, reach).is_none());
+    assert!(ground.floor_move(&mut tiles, low).is_none());
     // The valley level: on the mountain's side the base comes down toward the plain's level, never over the ground
     let (lat, lon) = (FOCUS.0, FOCUS.1 + 0.03);
     let slope = globe.at(lat.to_radians(), lon.to_radians(), height(FOCUS, lat, lon) + 500.0);
@@ -210,6 +210,26 @@ fn on_globe(globe: Globe) {
         "the valley level {base} m, the ground below at {below}"
     );
     assert!(ground.base_height(slope) > 500.0 * size);
+    // Anywhere along the mountain's side, from under the ground or too near it: out to the floor, a meter off the nearest
+    // ground whichever way it lies, and a drone further off than that left alone
+    let east = {
+        let there = globe.at(lat.to_radians(), (lon + 0.001).to_radians(), 0.0);
+        let here = globe.at(lat.to_radians(), lon.to_radians(), 0.0);
+        times(sub(there, here), 1.0 / length(sub(there, here)))
+    };
+    for k in 0..200 {
+        let over = add(slope, times(east, (k as f64 - 100.0) * 3.7 * size));
+        let up = globe.up_and_height(over).0;
+        let far = ground.ground_height(&mut tiles, over).expect("ground under it");
+        let height = [-20.0, -0.3, 0.02, 0.6, 0.97, 3.0][k % 6] * size;
+        let point = sub(over, times(up, far - height));
+        let moved = ground.floor_move(&mut tiles, point);
+        assert_eq!(moved.is_some(), k % 6 != 5, "{height} m over the ground: {moved:?}");
+        let out = add(point, moved.unwrap_or([0.0; 3]));
+        let off = tiles.nearest_ground(out, 100.0 * size).unwrap().0;
+        assert!(off > 0.999 * size * LEAST && (k % 6 == 5 || off < 1.01 * size * LEAST), "{off} m off from {height}");
+        assert!(ground.ground_height(&mut tiles, out).unwrap() > 0.0, "still under it");
+    }
     assert_eq!(tiles.attribution(""), "Synthetic; Test");
     std::fs::remove_dir_all(&folder).ok();
 }
@@ -260,6 +280,8 @@ struct Asked {
     refuse: usize,
     /// Tiles aren't answered while this is on
     hold: bool,
+    /// Half of a tile comes this much later than the other
+    drags: Duration,
     /// The root's answered this much later, and cut short in the middle so many times, or is no tileset's
     root_waits: Duration,
     root_cut: usize,
@@ -267,11 +289,16 @@ struct Asked {
     /// What a request with a key is told (Google's reason for a refusal; none: the key's a good one), and the keys that came
     refused_key: Option<&'static str>,
     keys: BTreeSet<String>,
+    /// The first session still served (those before it have run out), and whether a link is served only in the session it was
+    /// given in
+    served_from: usize,
+    links_change: bool,
+    refused: usize,
 }
 
 /// A folder served over HTTP on this machine as Google's tiles are: each request for its root (tileset.json, or root.json
-/// as Google has it) starts a session, whose id (its count) the root's links carry, and the links under them after them. The port, and what was
-/// asked for.
+/// as Google has it) starts a session, whose id (its count) the root's links carry, and the links under them after them.
+/// The port, and what was asked for.
 fn serve(folder: PathBuf) -> (u16, Arc<Mutex<Asked>>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -316,8 +343,10 @@ fn answer(mut stream: TcpStream, folder: &Path, asked: &Mutex<Asked>) {
                 let session = asked.files["tileset.json"];
                 body = body.map(|b| {
                     let text = String::from_utf8(b).unwrap();
-                    let text = text.replace(".glb\"", &format!(".glb?session={session}\""));
-                    text.replace(".json\"", &format!(".json?session={session}\"")).into_bytes()
+                    let query = format!("?session={session}&edition={session}\"");
+                    text.replace(".glb\"", &format!(".glb{query}"))
+                        .replace(".json\"", &format!(".json{query}"))
+                        .into_bytes()
                 });
                 cut = asked.root_cut > 0;
                 asked.root_cut -= cut as usize;
@@ -333,6 +362,14 @@ fn answer(mut stream: TcpStream, folder: &Path, asked: &Mutex<Asked>) {
         while file.ends_with(".glb") && asked.lock().unwrap().hold {
             std::thread::sleep(Duration::from_millis(5));
         }
+        let run_out = file != "tileset.json" && {
+            let mut asked = asked.lock().unwrap();
+            let number = |name: &str| query.split('&').find_map(|p| p.strip_prefix(name)?.parse::<usize>().ok());
+            let (session, edition) = (number("session="), number("edition="));
+            let out = session.unwrap_or(0) < asked.served_from || (asked.links_change && edition != session);
+            asked.refused += out as usize;
+            out
+        };
         let refused = file.ends_with(".glb") && {
             let mut asked = asked.lock().unwrap();
             let refused = asked.refuse > 0;
@@ -346,6 +383,7 @@ fn answer(mut stream: TcpStream, folder: &Path, asked: &Mutex<Asked>) {
             asked.refused_key.filter(|_| key.is_some())
         };
         let (status, body) = match body {
+            _ if run_out => ("403 Forbidden", br#"{"error": {"message": "The session has expired."}}"#.to_vec()),
             _ if refused => ("503 Service Unavailable", Vec::new()),
             _ if refused_key.is_some() => (
                 "403 Forbidden",
@@ -356,8 +394,15 @@ fn answer(mut stream: TcpStream, folder: &Path, asked: &Mutex<Asked>) {
             None => ("404 Not Found", Vec::new()),
         };
         let head = format!("HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: keep-alive\r\n\r\n", body.len());
-        let sent = if cut { &body[..body.len() / 2] } else { &body[..] };
+        let (sent, rest) = body.split_at(body.len() / 2);
         if stream.write_all(head.as_bytes()).and_then(|_| stream.write_all(sent)).is_err() || cut {
+            return;
+        }
+        let drags = asked.lock().unwrap().drags;
+        if file.ends_with(".glb") && !drags.is_zero() {
+            std::thread::sleep(drags);
+        }
+        if stream.write_all(rest).is_err() {
             return;
         }
     }
@@ -448,6 +493,114 @@ fn a_root_on_its_way_is_waited_for() {
     std::fs::remove_dir_all(&folder).ok();
 }
 
+/// A session that runs out is followed by another, with what's loaded still drawn and under the drone: in flight, after
+/// the computer has slept, and with links the server has changed since; and by one alone
+#[test]
+fn a_session_run_out() {
+    let folder = std::env::temp_dir().join(format!("eternal_return_earth_run_out_{}", std::process::id()));
+    write(&folder, FOCUS, SPAN, LEVELS).unwrap();
+    let (port, asked) = serve(folder.clone());
+    let root = format!("http://127.0.0.1:{port}/tileset.json");
+    let roots = || asked.lock().unwrap().files.get("tileset.json").copied().unwrap_or_default();
+    let slept = || Loader::new(None, 0, 0, Form::default()).slept(&root, Duration::from_secs(4 * 3600));
+    let limits = Limits { workers: 8, decoders: 2, in_flight: 32, memory: 100_000_000 };
+    let over = |lon: f64| {
+        let camera = ecef(FOCUS.0.to_radians(), lon.to_radians(), height(FOCUS, FOCUS.0, lon) + 2000.0);
+        (camera, view(camera, times(up_and_height(camera).0, -1.0), 16.0))
+    };
+    let mut tiles = Tileset::new(&root, None, limits, Form::default());
+    let (start, below) = over(FOCUS.1 - 0.3);
+    settle(&mut tiles, &below, 2000.0);
+    let mut ground = Ground::new(Settings::default(), Globe::Ellipsoid);
+    let was = ground.ground_height(&mut tiles, start).unwrap();
+    // The session's run out: every tile new to the view is refused. It's young yet, so there's no other
+    asked.lock().unwrap().served_from = 2;
+    let refused = || asked.lock().unwrap().refused;
+    // Flown on, till so much is true, over tiles that all stay
+    let mut lon = FOCUS.1 - 0.3;
+    let mut fly = |tiles: &mut Tileset, until: &dyn Fn(&Tileset) -> bool| {
+        let started = Instant::now();
+        while !until(tiles) {
+            assert!(started.elapsed() < Duration::from_secs(30), "{}, {} refused", tiles.info(), refused());
+            tiles.take_results(&mut || true, &mut |_, _| {});
+            lon = (lon + 0.01).min(FOCUS.1 + 0.3);
+            tiles.selection(&over(lon).1, 2000.0, false);
+            assert!(tiles.dropped().is_empty(), "tiles thrown away for a new session");
+            assert!(tiles.latest().is_some_and(|s| s.complete), "a hole in the view: {}", tiles.info());
+            let height = ground.ground_height(tiles, start).expect("no ground where there was");
+            assert!((height - was).abs() < 1.0, "the ground {height} m under a drone it was {was} m under");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    };
+    fly(&mut tiles, &|_| refused() >= 48);
+    assert_eq!(roots(), 1, "a session after half a minute of the last");
+    // The night over, it's as old as it is: the next one's asked for, and gives the tiles the last one refused
+    slept();
+    fly(&mut tiles, &|tiles| tiles.latest().unwrap().wanted() == 0 && tiles.requests().1 == 0);
+    assert_eq!(roots(), 2);
+    // Come back to after hours elsewhere: the first refusal is enough
+    drop(tiles);
+    slept();
+    {
+        let mut asked = asked.lock().unwrap();
+        (asked.served_from, asked.refused) = (3, 0);
+    }
+    let high = ecef(FOCUS.0.to_radians(), FOCUS.1.to_radians(), 1_000_000.0);
+    let mut tiles = Tileset::new(&root, None, limits, Form::default());
+    settle(&mut tiles, &view(high, times(up_and_height(high).0, -1.0), 16.0), 0.0);
+    assert!(roots() == 3 && (1..=4).contains(&refused()), "{} roots, {} refused", roots(), refused());
+    // Links the next session doesn't know: a tree of its own, from the root it began with
+    settle(&mut tiles, &below, 2000.0);
+    slept();
+    {
+        let mut asked = asked.lock().unwrap();
+        (asked.served_from, asked.links_change) = (4, true);
+    }
+    settle(&mut tiles, &over(FOCUS.1 + 0.3).1, 2000.0);
+    assert_eq!(roots(), 4, "more than one session");
+    std::fs::remove_dir_all(&folder).ok();
+}
+
+/// On a line that takes long over what's asked for, less is asked for at once, and as much as may be on a quick one
+#[test]
+fn a_slow_line() {
+    let folder = std::env::temp_dir().join(format!("eternal_return_earth_slow_{}", std::process::id()));
+    write(&folder, FOCUS, SPAN, 1).unwrap();
+    let names = std::fs::read_dir(&folder).unwrap().map(|f| f.unwrap().file_name().into_string().unwrap());
+    let tile = names.into_iter().find(|name| name.ends_with(".glb")).unwrap();
+    let (port, asked) = serve(folder.clone());
+    let loader = Loader::new(None, 8, 1, Form::default());
+    let fetch = |tiles: usize| {
+        for i in 0..tiles {
+            loader.submit(
+                (0, i, 0, 0),
+                format!("http://127.0.0.1:{port}/{tile}?session=1"),
+                GLB,
+                None,
+                false,
+                0.0,
+                false,
+            );
+        }
+        let started = Instant::now();
+        let mut came = 0;
+        while came < tiles {
+            assert!(started.elapsed() < Duration::from_secs(20), "{came} of {tiles} tiles");
+            match loader.result() {
+                Some((_, result)) => came += result.is_ok() as usize,
+                None => std::thread::sleep(Duration::from_millis(5)),
+            }
+        }
+        loader.at_once()
+    };
+    asked.lock().unwrap().drags = Duration::from_millis(5200);
+    let (first, slow) = (loader.at_once(), fetch(4));
+    assert!(slow < first && slow > 0, "{first} at once, then {slow}");
+    asked.lock().unwrap().drags = Duration::ZERO;
+    assert_eq!(fetch(100), 8);
+    std::fs::remove_dir_all(&folder).ok();
+}
+
 /// Google isn't asked for its tiles without a key. (Nor by this test: a loader with no fetchers asks nobody)
 #[test]
 fn nothing_asked_without_a_key() {
@@ -502,6 +655,17 @@ fn a_key_of_ones_own() {
     let mut tiles = Tileset::new(GOOGLE, Some("a-made-up-key".into()), limits, Form::default());
     settle(&mut tiles, &down, 0.0);
     assert_eq!(tiles.refused, None);
+    // Its session run out while it's flown: tiles refused, which says nothing of the key
+    asked.lock().unwrap().served_from = 9;
+    let low = view(ecef(FOCUS.0.to_radians(), FOCUS.1.to_radians(), 3000.0), times(up_and_height(high).0, -1.0), 16.0);
+    let started = Instant::now();
+    while started.elapsed() < Duration::from_secs(5) && asked.lock().unwrap().refused == 0 {
+        tiles.selection(&low, 0.0, false);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    std::thread::sleep(Duration::from_millis(100));
+    assert!(tiles.take_results(&mut || true, &mut |_, _| {}) > 0);
+    assert_eq!((tiles.refused, tiles.error_message.is_some()), (None, true));
     let asked = asked.lock().unwrap();
     assert_eq!((asked.files.get("tileset.json"), asked.keys.len()), (Some(&1), 1));
     std::fs::remove_dir_all(&folder).ok();

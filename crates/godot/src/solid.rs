@@ -2,20 +2,32 @@
 //! pixel; ErCopies's trees, triangles): the drone flown about it, its loops, its selection, the height, the way up and
 //! the horizon, a follower. Each node keeps to itself what it loads and how it's drawn.
 //!
-//! The surface is the engine's (eternal_return_engine::surface::Surface): what the drone's kept off, what auto scale
+//! The surface is the engine's (eternal_return_engine::surface::Surface): what the drone bumps into, what auto scale
 //! and tidal lock go by, is what's drawn.
 
+use crate::low_pass;
 use crate::map::{Live, Selection, Sky, configs};
+use crate::sphere::passes::headset;
 use eternal_return_core::features::{Surroundings, Target};
 use eternal_return_engine::chart::V3;
 use eternal_return_engine::surface::Surface;
+use godot::prelude::*;
 use serde_json::Value;
 
-/// How far the lens clip reaches over its clip start (its corners' distance, about): the drone is kept that far from
-/// the surface, so the near plane never cuts it
-pub(crate) const CLIP_CORNER: f64 = 2.3;
 /// The flight measures the surface down to this share of the drone's meter: under a pixel at the clip start
 pub(crate) const FINEST: f64 = 1.0e-4;
+
+/// A pixel's angle (radians) with no view to ask
+const PIXEL: f64 = 1.0e-3;
+
+/// A pixel's angle (radians) in the view a node's drawn in, or the headset's
+pub(crate) fn pixel(node: &Gd<Node3D>) -> f64 {
+    let lens = || {
+        let view = node.get_viewport()?;
+        low_pass::lens(&view, &view.get_camera_3d()?, headset().map(|xr| xr.get_render_target_size()))
+    };
+    lens().map_or(PIXEL, |lens| 1.0 / lens.pixels)
+}
 
 /// The surface's nearest point to the map point p and how far it is (map units), told down to finest; None on it, or in a
 /// solid fractal
@@ -28,8 +40,8 @@ pub(crate) fn nearest(surface: &impl Surface, p: V3, finest: f64) -> Option<(V3,
 pub(crate) struct Around<'a, S> {
     pub surface: &'a S,
     pub finest: f64,
-    /// How near the surface the drone may come (map units), if it's kept off it
-    pub keep: Option<f64>,
+    /// How near the surface the drone is too big for its place (Drone::close(): drone meters), if it's to be told
+    pub close: Option<f64>,
     pub selected: bool,
 }
 
@@ -55,10 +67,8 @@ impl<S: Surface> Surroundings for Around<'_, S> {
         self.surface.crossing(a, b, self.finest)
     }
 
-    /// The drone no nearer than keep to the surface while it's selected
-    fn floor(&mut self, p: V3) -> Option<(V3, f64)> {
-        let keep = self.keep.filter(|_| self.selected)?;
-        Some((nearest(self.surface, p, self.finest)?.0, keep))
+    fn close(&self) -> Option<f64> {
+        self.close.filter(|_| self.selected)
     }
 }
 
@@ -109,14 +119,9 @@ macro_rules! solid_funcs {
                 self.selected.nearest(&mut self.live);
                 let finest = self.finest();
                 let (Ok(flight), Some(surface)) = (self.live.flight.as_ref(), self.$surface.as_ref()) else { return };
-                // (by the lens clip as it is, but never past its rest, as the Earth's floor: held out to most of the
-                // distance, it had the floor push the drone away, auto scale grow it for that and the clip with it)
-                let rest = self.drone.clip_rest() * self.drone.camera_scale * self.drone.pose.scale;
-                // (nor off dust, which is all round it however near: held off one speck it was at the next, auto scale
-                // went by how far that was, and it grew by itself, never at rest)
-                let keep =
-                    self.has_solids().then(|| self.drone.features.clip_start.min(rest) * $crate::solid::CLIP_CORNER);
-                let mut around = $crate::solid::Around { surface, finest, keep, selected: self.selected.on };
+                // (never close to dust, which is all round it however near)
+                let close = self.has_solids().then(|| self.drone.close());
+                let mut around = $crate::solid::Around { surface, finest, close, selected: self.selected.on };
                 self.drone.frame(
                     flight,
                     &flight.features,
@@ -125,6 +130,14 @@ macro_rules! solid_funcs {
                     dt,
                     &mut around,
                 );
+            }
+
+            /// The surface's nearest point from the camera shown, and the camera made to fit there (Drone::fit_camera())
+            /// while the fractal's selected: the drone let go flies through it
+            fn measure_shown(&mut self) {
+                let (finest, shown) = (self.finest(), self.drone.shown().position);
+                self.closest = self.$surface.as_ref().and_then(|s| $crate::solid::nearest(s, shown, finest));
+                self.drone.fit_camera(self.closest.filter(|_| self.selected.on && self.has_solids()).map(|c| c.1));
             }
 
             /// follow(), its errors as text
@@ -198,11 +211,10 @@ macro_rules! solid_funcs {
             /// selection is its pilot's: nothing.
             #[func]
             fn select_center(&mut self) {
-                let Ok(flight) = self.live.flight.as_ref() else { return };
-                if self.following || self.$surface.is_none() {
+                if self.following || self.live.flight.is_err() || self.$surface.is_none() {
                     return;
                 }
-                let (from, way) = (self.drone.shown().position, self.drone.view(Some(flight)));
+                let (from, way) = (self.drone.shown().position, self.drone.view());
                 let hit = self.looks_at(from, way, self.drone.features.clip_end);
                 self.selected.click(&mut self.live, hit);
             }
@@ -234,7 +246,7 @@ macro_rules! solid_funcs {
             #[func]
             fn up(&self) -> Vector3 {
                 let Some((point, d)) = self.closest.filter(|c| c.1 > 0.0) else {
-                    return self.drone.camera_basis(self.live.flight.as_ref().ok()).col_b();
+                    return self.drone.camera_basis().col_b();
                 };
                 let c = self.drone.shown().position;
                 $crate::drone::godot_axes([0, 1, 2].map(|k| (c[k] - point[k]) / d))

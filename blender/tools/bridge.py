@@ -75,15 +75,20 @@ def blenders():
 
 
 def with_file(wanted):
-    """The folder of the Blender that has the file open: which one is checked again there"""
+    """The folder of the Blender that has the file open: which one is checked again there. NotDone if two have."""
     found = blenders()
     if not found:
         raise NotDone(f"no Blender with the bridge on: {TURN_ON}")
-    for folder, state, _silent in found:
-        same = (os.path.realpath(wanted) == os.path.realpath(state["file"]) if os.path.dirname(wanted) and state["file"]
-                else wanted == state["name"])
-        if same:
-            return folder
+    path = os.path.realpath(wanted) if os.path.dirname(wanted) else None
+    those = [(folder, state["file"]) for folder, state, _silent in found
+             if (path == os.path.realpath(state["file"]) if path and state["file"] else wanted == state["name"])]
+    if len(those) == 1:
+        return those[0][0]
+    if those:
+        paths = sorted({path for _folder, path in those if path})
+        raise NotDone(f"{len(those)} Blenders have {wanted} open: "
+                      + (f"name the one you mean by its path ({', '.join(paths)})" if len(paths) == len(those) else
+                         "ask the user to turn the bridge off in all but the one they mean"))
     names = ", ".join(state["name"] for _folder, state, _silent in found)
     raise NotDone(f"{wanted} isn't open in a Blender with the bridge on (open there: {names})")
 

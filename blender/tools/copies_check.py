@@ -9,8 +9,10 @@ some mirrored, some colored.
   mirror and size included, and none's left over.
 - Each limb Blender draws against its rounded cone, and a bent curve's and bare edges' thickness against theirs.
 - Live: an empty moved, one added and one taken away show with nothing run.
+- Bare edges with modifiers and shape keys of their own: the cones are the edges as those leave them.
 - What the engine can't do is refused, with the name of what's at fault: a stretched copy, a kind that isn't there, a
-  mesh with faces, edges without a thickness; and what the game's own rules refuse, where there's a core to ask.
+  mesh with faces, edges without a thickness, a curve that Blender draws otherwise than along its points; and what the
+  game's own rules refuse, where there's a core to ask.
 - --record: a design's rules and where Blender has each piece, for the engine's own test (copies_blender.json, in
   eternal_tide's vectors/engine/).
 """
@@ -193,9 +195,56 @@ def off_cones(body, solids):
     return least.max() / max(max(solid["radii"]) for solid in solids)
 
 
-def refused(what, change, because):
+def edges_design():
+    """A design whose one kind is of bare edges, with nothing else drawn: its home piece's object"""
+    empty_file()
+    home = add_kind("edges", random.Random(5), ["edges", "edges"], limbs=False)
+    copies_design.add_limbs(home, 0.0)
+    copies_design.socket_of(copies_design.refresh(home), "Generations").value = 0
+    return home
+
+
+def add_own(home, kind, above=True, **settings):
+    """A modifier of the piece's own, above Limbs and Copies"""
+    modifier = home.modifiers.new(kind.title(), kind)
+    for key, value in settings.items():
+        setattr(modifier, key, value)
+    if above:
+        home.modifiers.move(len(home.modifiers) - 1, 0)
+    return modifier
+
+
+def check_own_modifiers():
+    """Bare edges as their modifiers and shape keys leave them, drawn and told"""
+    def bent(home):
+        home.shape_key_add(name="Basis")
+        key = home.shape_key_add(name="Bent")
+        key.data[2].co = (0.9, 0.4, 1.5)
+        key.value = 0.5
+
+    def hidden(home):
+        add_own(home, 'ARRAY', count=3).show_viewport = False
+
+    for what, change, count in (
+            # (not joined in the middle: Blender cuts a bend as sharp as that far off its cones)
+            ("mirrored", lambda home: add_own(home, 'MIRROR', use_mirror_merge=False), 4),
+            ("an array", lambda home: add_own(home, 'ARRAY', count=3, use_constant_offset=True), 6),
+            ("bent", lambda home: add_own(home, 'SIMPLE_DEFORM', deform_method='BEND', angle=1.0), 2),
+            ("with a shape key", bent, 2), ("with a hidden array", hidden, 2)):
+        home = edges_design()
+        change(home)
+        bpy.context.view_layer.update()
+        objects = len(bpy.data.objects)
+        solids = copies_design.rules_of(home)["kinds"]["edges"]["solids"]
+        assert len(solids) == count and len(bpy.data.objects) == objects, f"edges {what}: {len(solids)} cones"
+        off = off_cones(home, solids)
+        assert off < 0.03, f"edges {what}: {off:.3f} of their thickness off"
+    print("  edges with modifiers and shape keys of their own: told as they're drawn")
+
+
+def refused(what, change, because, design=lambda: design(1)):
     """A design changed for the worse, whose rules must be refused with a word about why"""
-    home = design(1)
+    home = design()
     change(home)
     bpy.context.view_layer.update()
     try:
@@ -251,30 +300,35 @@ def check_live():
     print("  live: an empty moved, one added, one taken away")
 
 
+def curve_design(bent):
+    """A design whose one kind is a tapering curve: its home piece's object"""
+    empty_file()
+    home = add_kind("bent", random.Random(5), ["bent", "bent"], limbs=True)
+    curve = bpy.data.curves.new("bent", 'CURVE')
+    curve.dimensions, curve.bevel_depth, curve.resolution_u = '3D', 0.2, 12
+    spline = curve.splines.new('BEZIER' if bent else 'POLY')
+    points = spline.bezier_points if bent else spline.points
+    points.add(2 if bent else 1)
+    for i, point in enumerate(points):
+        at = (0.4 * i, 0.3 * (i % 2), 1.0 * i)
+        point.co = at if bent else (*at, 1.0)
+        point.radius = 1.0 - 0.3 * i
+        if bent:
+            point.handle_left_type = point.handle_right_type = 'AUTO'
+    body = bpy.data.objects.new("bent curve", curve)
+    body.matrix_basis = home.matrix_basis
+    collection = copies_design.kind_collection(home)
+    bpy.data.objects.remove(home)
+    collection.objects.link(body)
+    bpy.context.view_layer.update()
+    copies_design.refresh(body)
+    return body
+
+
 def check_curve():
     """A piece of a tapering curve: a straight poly line's rings on its cones, a bent Bezier's cut as Blender cuts it"""
     for bent in (False, True):
-        empty_file()
-        dice = random.Random(5)
-        home = add_kind("bent", dice, ["bent", "bent"], limbs=True)
-        curve = bpy.data.curves.new("bent", 'CURVE')
-        curve.dimensions, curve.bevel_depth, curve.resolution_u = '3D', 0.2, 12
-        spline = curve.splines.new('BEZIER' if bent else 'POLY')
-        points = spline.bezier_points if bent else spline.points
-        points.add(2 if bent else 1)
-        for i, point in enumerate(points):
-            at = (0.4 * i, 0.3 * (i % 2), 1.0 * i)
-            point.co = at if bent else (*at, 1.0)
-            point.radius = 1.0 - 0.3 * i
-            if bent:
-                point.handle_left_type = point.handle_right_type = 'AUTO'
-        body = bpy.data.objects.new("bent curve", curve)
-        body.matrix_basis = home.matrix_basis
-        collection = copies_design.kind_collection(home)
-        bpy.data.objects.remove(home)
-        collection.objects.link(body)
-        bpy.context.view_layer.update()
-        copies_design.refresh(body)
+        body = curve_design(bent)
         solids = copies_design.rules_of(body)["kinds"]["bent"]["solids"]
         off = off_cones(body, solids)
         assert off < (0.05 if bent else 1.0e-4), f"a curve's rings {off:.4f} of their thickness off"
@@ -300,6 +354,50 @@ def check_refusals():
     refused("an unknown kind", unknown, "no such collection")
     refused("a mesh with faces", faces, "faces")
     refused("bare edges", bare, "radius")
+
+    def below(home):
+        add_own(home, 'MIRROR', above=False)
+
+    def between(home):
+        add_own(home, 'MIRROR')
+        home.modifiers.move(0, 1)
+
+    def by_nodes(home):
+        """Instances of its edges, not edges"""
+        group = bpy.data.node_groups.new("instances", 'GeometryNodeTree')
+        for way in ('INPUT', 'OUTPUT'):
+            group.interface.new_socket("Geometry", in_out=way, socket_type='NodeSocketGeometry')
+        nodes = [group.nodes.new(kind) for kind in ('NodeGroupInput', 'GeometryNodeGeometryToInstance',
+                                                    'NodeGroupOutput')]
+        for one, other in zip(nodes, nodes[1:]):
+            group.links.new(one.outputs[0], other.inputs[0])
+        add_own(home, 'NODES', node_group=group)
+
+    refused("a mirror below Copies", below, "above", edges_design)
+    refused("a mirror between Limbs and Copies", between, "above", edges_design)
+    refused("instances", by_nodes, "instances", edges_design)
+
+    def setting(name, value):
+        return lambda home: setattr(home.data, name, value)
+
+    def by_object(home):
+        home.data.bevel_mode = 'OBJECT'
+
+    def tapered(home):
+        home.data.taper_object = bpy.data.objects.new("taper", bpy.data.curves.new("taper", 'CURVE'))
+
+    def keyed(home):
+        home.shape_key_add(name="Basis")
+        home.shape_key_add(name="Bent").value = 1.0
+
+    curve = lambda: curve_design(False)
+    refused("a curve's array", lambda home: add_own(home, 'ARRAY'), "the modifier Array", curve)
+    refused("a curve cut short", setting("bevel_factor_end", 0.5), "Bevel Start and End", curve)
+    refused("a curve's taper", tapered, "Taper Object", curve)
+    refused("a curve's bevel by an object", by_object, "a bevel by an object", curve)
+    refused("a curve's Extrude", setting("extrude", 0.1), "Extrude", curve)
+    refused("a curve's Offset", setting("offset", 0.1), "Offset", curve)
+    refused("a curve's shape key", keyed, "shape keys", curve)
 
 
 def check_asked():
@@ -362,6 +460,7 @@ def main():
     check_random(range(a.seeds))
     check_live()
     check_curve()
+    check_own_modifiers()
     check_refusals()
     check_asked()
     if a.record is not None:

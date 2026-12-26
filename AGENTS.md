@@ -35,10 +35,10 @@ engine useful for other kinds of flight too.
   [docs/earth.md](docs/earth.md) (Google's 3D tiles), [docs/design.md](docs/design.md) (the user's design
   rules), [docs/maps.md](docs/maps.md) (particular maps and their lessons), [docs/research.md](docs/research.md)
   (prior art, designs studied). Keep them current like this file: a fact learned the hard way goes there the same day.
-- Several agents and the user work here, all on `main`: look at `git status` and `git log` before starting, and
-  expect changes you didn't make. A tree that's unexpectedly clean may be the user's `git stash -u` to fly the last
-  commit: look in `git stash list` before assuming work is lost, and don't pop it unasked (work on in a `git
-  worktree` of the stash's commit until they say). Leave the tree flyable at each pause.
+- Several agents and the user work here, each on a branch of its own but the user's checkout on `main`: look at `git
+  status` and `git log` before starting, and expect changes you didn't make. A tree that's unexpectedly clean may be the
+  user's `git stash -u` to fly the last commit: look in `git stash list` before assuming work is lost, and don't pop it
+  unasked (work on in a `git worktree` of the stash's commit until they say). Leave the tree flyable at each pause.
 
 ## Flight and look
 
@@ -107,17 +107,20 @@ engine useful for other kinds of flight too.
 - Don't bring up TODO's "Blender on the Rust engine" until the user does.
 - Don't send the user's personal details (name, email, their projects) to outside services. The repo is public:
   nothing private goes into it, in any commit or its message (history is public too). The pre-push hook refuses a
-  push whose added lines or messages hold a cloud folder's full name (it has the user's address in it: find it by
-  pattern, `ProtonDrive-*-folder`), an API key, or a pattern of the checkout's own `.git/info/private_patterns`, which
-  git doesn't track.
+  push that holds a cloud folder's full name (it has the user's address in it: find it by pattern,
+  `ProtonDrive-*-folder`), a home folder on a Mac, a key or token of the usual forms, or a pattern of the checkout's own
+  `.git/info/private_patterns`, which git doesn't track: in the lines it adds, its files' names, its messages, the
+  bytes of its binary files (a .blend, a picture), or who made its commits, whose address must be a noreply one.
+  `tools/git-hooks/pre-push --history` looks through everything the checkout has the same way, once a branch, tag or
+  repo is about to become public.
 
 ## Git
 
 - In a cloud session the checkout is fresh: no hook runs, and nothing says so. Before the first commit there: `apt-get
-  install -y -o Dpkg::Options::=--force-confold zsh < /dev/null` (the hooks are zsh scripts, and without it every commit
-  and push is refused; `apt-get update` first if it isn't found), then `git config core.hooksPath
-  "$PWD/tools/git-hooks"`. There's no `.git/info/private_patterns` there either: write one, a pattern for each personal
-  detail of the user's you've been given (their address, say). `tools/git-hooks/test.sh` tries the hooks.
+  install -y -o Dpkg::Options::=--force-confold zsh zstd < /dev/null` (the hooks are zsh scripts, and without it every
+  commit and push is refused; zstd unpacks a .blend; `apt-get update` first if they aren't found), then `git config
+  core.hooksPath "$PWD/tools/git-hooks"`. There's no `.git/info/private_patterns` there either: write one, a pattern for
+  each personal detail of the user's you've been given (their address, say). `tools/git-hooks/test.sh` tries the hooks.
 - Every change reaches `main` by a pull request, on the Mac too. Since 24 December 2026 GitHub refuses a push to
   `main`, forced or not, and its deletion, whoever asks. No approval is needed: merge once the checks have passed.
 - One fix to a pull request, its numbers in the message, so any fix can be reverted alone. A fix's message says where
@@ -140,8 +143,9 @@ engine useful for other kinds of flight too.
   looks past it (GitHub's blame does).
 - The full suite waits for the user's word that they're stepping away (to bed, to work). Then: the suite, and every
   TODO.md item rechecked, in a pull request.
-- After a merge, watch `main`'s own CI to the end (`gh run watch <id> --exit-status`). It waits for the run in
-  progress there, and takes the place of one still waiting (`wheels.yml`'s `concurrency`). A job cancelled after some
+- After a merge that no group has tested, watch `main`'s own CI to the end (`gh run watch <id> --exit-status`; after a
+  group's, its run on `main` does next to nothing: what a group built is in the group's own run). It waits for the run
+  in progress there, and takes the place of one still waiting (`wheels.yml`'s `concurrency`). A job cancelled after some
   15 minutes with "not acquired by Runner" is GitHub's capacity, not the code: `gh run rerun <id> --failed`.
 - The suite: on the Mac `tools/regress.sh <out> mac`, `tools/mac_battery.sh <out>` and its pilots
   (`PILOTS_ONLY=1 tools/mac_battery.sh <out> <maps>`), and `tools/floor_repeat.sh` dives when the floor or the frames

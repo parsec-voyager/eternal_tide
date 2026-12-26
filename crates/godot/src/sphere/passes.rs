@@ -114,7 +114,8 @@ pub(super) fn tile_rows(views: &[TileView]) -> Option<PackedVector4Array> {
 }
 
 /// The planet's tiles the view needs (the add-on's Floor.planet_tiles()): the engine's view_tiles() for each of the
-/// view's eyes (the tile pass's views: the screen's camera, a headset's eyes), coarse levels first, each tile once.
+/// view's eyes (the tile pass's views: the screen's camera, a headset's eyes), coarse levels first, each tile once, no
+/// more than the atlas can hold (fitting()).
 /// Kept while the world, the pixel's size and the bias are the same, the camera within VIEW_MOVE of its height h of
 /// where they were found and each eye's rays within VIEW_TURN of theirs (about that many radians).
 #[allow(clippy::too_many_arguments)]
@@ -154,7 +155,7 @@ pub(super) fn planet_tiles(
     }
     // (every eye's coarse levels first: the sort keeps each level's order)
     tiles.sort_by_key(|key| key.0);
-    let tiles: Arc<[Key]> = tiles.into();
+    let tiles: Arc<[Key]> = fitting(&grid, tiles, planet::SLOTS).into();
     planet.view = Some(planet::View { text: text.clone(), camera, rays, pixel_size, bias, tiles: tiles.clone() });
     tiles
 }
@@ -196,17 +197,17 @@ pub(super) struct PassViewport {
     pub(super) viewport: Gd<SubViewport>,
     pub(super) material: Uniforms,
     /// The picture's size when the last frame was drawn with the pass on (None: off then). The main pass reads the
-    /// picture only when it's the same size this frame: a picture just made or resized is drawn this frame, but where
-    /// Godot defers that, the main pass would read last frame's, or none.
+    /// tile pass's picture only when it's the same size this frame: a picture just made or resized is drawn this frame,
+    /// but where Godot defers that, the main pass would read last frame's, or none.
     pub(super) drawn: Option<Vector2i>,
 }
 
 impl PassViewport {
-    /// The pass drawn this frame at size: whether the main pass can read its picture (drawn at that size last frame
-    /// too)
-    pub(super) fn run(&mut self, size: Vector2i) -> bool {
-        let ready = self.drawn == Some(size);
-        if !ready {
+    /// The pass drawn this frame at size: whether the main pass can read its picture (drawn last frame too, and at that
+    /// size unless resized says any size does)
+    pub(super) fn run(&mut self, size: Vector2i, resized: bool) -> bool {
+        let ready = self.drawn == Some(size) || resized && self.drawn.is_some();
+        if self.drawn != Some(size) {
             if self.viewport.get_size() != size {
                 self.viewport.set_size(size);
             }

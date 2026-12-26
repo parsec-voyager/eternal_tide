@@ -1,6 +1,7 @@
 //! The host's hold on the scale's limits (scene::Live::set_hold_limits()): a float32 host's drone (Blender's) is held
 //! within the scene's limits where the scene doesn't loop at them, as the add-on's own flight holds it; a float64
-//! host's (Godot's, the default) is held only where the scene loops; a surface map's never, its loops being the host's.
+//! host's (Godot's, the default) is held only where the scene loops; a surface map's, whose loops are the host's, while
+//! the host asks for it (where it can't loop the map).
 
 use eternal_return_core::features::Target;
 use eternal_return_flight::drone::Drone;
@@ -47,9 +48,10 @@ fn a_float32_host_holds_the_limits_without_a_loop() {
     assert!(!free.holds_limits() && !free.flight.as_ref().unwrap().features.hold_limits);
     let below = scaled_down(&free);
     assert!(below < min_scale * 1e-20, "unheld, it shrinks on: {below}");
-    // Nor on a surface map, whose loops at the limits are the host's: held there, the drone would never pass them
+    // The same on a surface map, whose loops at the limits are the host's: held only when it asks
     let mut surface = Live::new(Some(settings), rig, configs(None), true);
-    surface.set_hold_limits(true);
-    assert!(!surface.flight.as_ref().unwrap().features.hold_limits);
     assert!(scaled_down(&surface) < min_scale * 1e-20);
+    surface.set_hold_limits(true);
+    let held = scaled_down(&surface);
+    assert!((held / min_scale - 1.0).abs() < 1e-9, "a surface map's, held at min_scale {min_scale}: {held}");
 }

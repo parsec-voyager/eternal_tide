@@ -1,0 +1,92 @@
+# Each night some thousands of random short dives over odd shapes, and checks of single places on them, that no run made
+# before (crates/surface/tests/random_dives.rs and random_places.rs; every run of the Rust tests makes the same 200 and
+# 240), on main as it is. Nobody's pull request waits for them: one that changes this file tries itself, on the same
+# ones each time.
+#
+# One that fails says its seed in the log and on the run's own page: `DIVES="1 on from <seed>" cargo test --release
+# -p eternal_return_surface --test random_dives` makes it again anywhere (PLACES and random_places for a place), for as
+# long as those files aren't changed. GitHub mails a failed night to whoever last changed the hour below.
+# By hand, new ones again (before a release, say): gh workflow run dives.yml [--ref <branch>]
+# With seeds of one's own: -f dives="5000 on from 100000" -f places="20000 on from 100000" ("0" for none)
+
+name: dives
+
+on:
+  schedule:
+    - cron: "23 2 * * *"
+  # (a change to this file tries itself)
+  pull_request:
+    paths: [".github/workflows/dives.yml"]
+  workflow_dispatch:
+    inputs:
+      dives:
+        description: How many dives, and from which seed ("5000 on from 100000"); without it 5,000 new ones
+        type: string
+        default: ""
+      places:
+        description: How many places, and from which seed ("9000 on from 100000"); without it 9,000 new ones
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  dives:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+
+      - name: Build
+        run: cargo test --release --no-run -p eternal_return_surface --test random_dives --test random_places
+
+      # (a run's own seeds, by its number: the same ones if it's run again. From so far on none by hand has been there)
+      - name: Which ones
+        env:
+          DIVES: ${{ inputs.dives }}
+          PLACES: ${{ inputs.places }}
+        run: |
+          ask() { # <name> <asked for> <how many>
+            local new="$3 on from $(( 200000000 + GITHUB_RUN_NUMBER * $3 ))"
+            [[ $GITHUB_EVENT_NAME != pull_request ]] || new="$(( $3 / 10 )) on from 0"
+            echo "$1=${2:-$new}" | tee -a "$GITHUB_ENV"
+          }
+          ask DIVES "$DIVES" 5000
+          ask PLACES "$PLACES" 9000
+
+      - name: Dive
+        run: |
+          cargo test --release -p eternal_return_surface --test random_dives -- --nocapture 2>&1 | tee dives.txt
+
+      - name: Places
+        if: ${{ !cancelled() }}
+        run: |
+          cargo test --release -p eternal_return_surface --test random_places -- --nocapture 2>&1 | tee places.txt
+
+      - name: What failed
+        if: ${{ !cancelled() }}
+        run: |
+          tell() { # <what they are> <the name to ask by> <what was asked for> <the test> <its log>
+            local failed again
+            failed=$(grep -E '^seed [0-9]+: ' "$5" 2>/dev/null | sort -u || true)
+            again="$2=\"1 on from <seed>\" cargo test --release -p eternal_return_surface --test $4"
+            if [[ -n $failed ]]; then
+              echo "### $(wc -l <<< "$failed") of the $1 failed ($3)"
+              printf 'One of them again: `%s`\n\n```\n%s\n```\n' "$again" "$(cut -c1-1000 <<< "$failed" | head -100)"
+            elif grep -q '^test result: ok' "$5" 2>/dev/null; then
+              echo "### All the $1 passed ($3)"
+            else
+              echo "### The $1 didn't get to their end ($3): see the log"
+            fi
+          }
+          tell "random dives" DIVES "$DIVES" random_dives dives.txt >> "$GITHUB_STEP_SUMMARY"
+          tell "random places" PLACES "$PLACES" random_places places.txt >> "$GITHUB_STEP_SUMMARY"

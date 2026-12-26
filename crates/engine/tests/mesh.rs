@@ -187,3 +187,40 @@ fn the_walk_finds_every_point_within_its_reach() {
         assert!(!near.edges.is_empty());
     }
 }
+
+/// On cells far longer than they're wide the radius, counted in the mean step, is many of the short ones: the walk goes
+/// on that far, both ways. Up to 20 to 1 it finds every point within the radius, with its neighbors; on longer cells
+/// every one within as many cells of a square's size. (It stopped 72 steps off at a radius of 14, and a level's posts
+/// and beams on such a face stopped short on two sides, from some 9 to 1.)
+#[test]
+fn the_walk_goes_as_far_across_long_thin_cells() {
+    const RADIUS: f64 = 14.0;
+    let m = IBig::ONE << 20;
+    let half = &m / IBig::from(2);
+    for (long, most) in [(1.0, 1.0), (8.0, 1.0), (10.0, 1.0), (15.0, 1.0), (20.0, 1.0), (40.0, 0.0), (100.0, 0.0)] {
+        for turned in [false, true] {
+            let [x, y] = if turned { [long, 1.0] } else { [1.0, long] };
+            let positions = [[0.0, 0.0, 0.0], [x, 0.0, 0.0], [x, y, 0.0], [0.0, y, 0.0]];
+            let faces = vec![vec![0, 1, 2, 3]];
+            let (mesh, chart) = (mesh_of(&positions, &faces), Bilinear::new(&positions, &faces).unwrap());
+            let near = mesh.near(&Chart::Flat(&chart), &m, &mesh.key(0, &half, &half, &m), RADIUS).unwrap();
+            let mean = (1.0 + long) / 2.0;
+            let within = RADIUS * if most == 1.0 { mean } else { f64::sqrt(long) };
+            let rows: HashSet<Key> = (0..near.points.len()).map(|r| near.key(r)).collect();
+            let inner: HashSet<Key> = (0..near.points.len()).filter(|&r| near.inner[r]).map(|r| near.key(r)).collect();
+            let reach = (within / x.min(y)) as i64 + 1;
+            for (i, j) in (-reach..=reach).flat_map(|i| (-reach..=reach).map(move |j| (i, j))) {
+                if (i as f64 * x).hypot(j as f64 * y) > within * (1.0 - 1e-9) {
+                    continue;
+                }
+                let key = |i: i64, j: i64| mesh.key(0, &(&half + IBig::from(i)), &(&half + IBig::from(j)), &m);
+                assert!(inner.contains(&key(i, j)), "{x} by {y}: the point {i} {j} off isn't there");
+                for (a, b) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                    assert!(rows.contains(&key(i + a, j + b)), "{x} by {y}: {i} {j} off lacks a neighbor");
+                }
+            }
+            // (and it's still told a walk's few points, not the face)
+            assert!(near.points.len() < 7000, "{x} by {y}: {} points", near.points.len());
+        }
+    }
+}

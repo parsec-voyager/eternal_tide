@@ -7,10 +7,13 @@ mod common;
 
 use dashu::integer::IBig;
 use eternal_return_engine::mandelbrot::{
-    CENTER_MARGIN, Fixed, Mapping, Orbit, SKIP_WIDTH, decimal, float_parts, frexp, needed_bits, shifted, skip_tables,
+    CENTER_MARGIN, Drawing, Fixed, Handover, MAX_ITERATIONS, Made, Mapping, ORBIT_STEPS, Orbit, REFERENCE_LIMIT,
+    References, SEARCH_RADIUS, SKIP_WIDTH, Search, decimal, float_parts, frexp, needed_bits, shifted, skip_tables,
     to_float,
 };
 use serde_json::Value;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 fn vectors() -> Value {
     let text = std::fs::read_to_string(common::vectors("mandelbrot.json")).expect("vectors/engine/mandelbrot.json");
@@ -276,4 +279,173 @@ fn jumps_land_where_steps_do() {
         }
     }
     assert!(taken > 50 && longest >= 8, "{taken} jumps tried, the longest {longest} steps");
+}
+
+/// Five seconds at full throttle (1.2 decades a second) onto a point of the plane from a height (complex units), down
+/// and so much across, at an iteration limit for the first height that grows by 250 a decade: how many references were
+/// replaced at once after the first, and how many spares taken. A spare is offered so many frames after it's wanted
+/// (None: never). No frame's reference is further off than it may be.
+fn dive(onto: [&str; 2], from: f64, across: f64, iterations: usize, spare_after: Option<usize>) -> (usize, usize) {
+    let bits = 480;
+    let center = Fixed { re: decimal(onto[0], bits).unwrap(), im: decimal(onto[1], bits).unwrap(), bits };
+    let mut references = References::default();
+    let mut spare: Option<(usize, Orbit)> = None;
+    let (mut replaced, mut spares) = (0, 0);
+    for frame in 0..300 {
+        let decades = 1.2 * frame as f64 / 60.0;
+        let height = from * 10f64.powf(-decades);
+        let below = center.plus([across * (from - height), 0.0]);
+        let iterations = iterations + (250.0 * decades) as usize;
+        match references.update(&below, height, iterations) {
+            Some(Handover::Replaced) => replaced += usize::from(frame > 0),
+            Some(Handover::Spare) => spares += 1,
+            _ => {}
+        }
+        let away = below.minus_scaled(&references.reference.as_ref().expect("a reference").c, 0);
+        assert!(away[0].hypot(away[1]) <= REFERENCE_LIMIT * height, "frame {frame}");
+        if let Some(after) = spare_after {
+            if spare.is_none() && references.spare_wanted {
+                spare = Some((frame + after, References::next_spare(&below, height, iterations)));
+            }
+            if let Some((_, mut orbit)) = spare.take_if(|(ready, _)| frame >= *ready) {
+                orbit.step(MAX_ITERATIONS + 1);
+                references.offer(orbit);
+            }
+        }
+    }
+    (replaced, spares)
+}
+
+/// A dive quicker than its searches (over the inside of the set at 1e-100, where one takes its longest) has a spare
+/// reference to go on with, though it's a quarter of a second in the making, where it was held up by one made at once
+/// every other second
+#[test]
+fn a_spare_reference_is_ready_in_a_dive() {
+    let (replaced, spares) = dive(["-0.1", "0.05"], 1e-100, 1.5, 25200, None);
+    assert!(replaced >= 2 && spares == 0, "{replaced} at once, {spares} spares");
+    let (replaced, spares) = dive(["-0.1", "0.05"], 1e-100, 1.5, 25200, Some(15));
+    assert!(replaced == 0 && spares >= 2, "{replaced} at once, {spares} spares");
+}
+
+/// Straight down beside the set, whose inside is within a search's disk: what it finds there after three seconds outlives
+/// the reference by far, but it is thousands of heights off by then, and would only be replaced at once itself
+#[test]
+fn a_find_left_behind_isnt_taken() {
+    assert_eq!(dive(["0.26", "0"], 0.01, 0.0, 40000, None), (0, 0));
+}
+
+/// A drone that stays, or a reference still near, wants none
+#[test]
+fn no_spare_reference_while_the_one_there_lasts() {
+    let c = Fixed { re: decimal("-0.1", 200).unwrap(), im: decimal("0.05", 200).unwrap(), bits: 200 };
+    let mut references = References::default();
+    for frame in 0..200 {
+        references.update(&c.plus([0.1e-20 * frame as f64, 0.0]), 1e-20, 5200);
+        assert!(!references.spare_wanted, "frame {frame}");
+    }
+}
+
+/// Whether made is what's to be drawn by: tables of its own orbit, holding for the reach they were asked for
+fn check_made(made: &Made, reach: f64) {
+    let skips = made.skips.as_ref().expect("tables");
+    assert_eq!(skips.c_max, reach * skips.units_per_height);
+    let tables = skip_tables(&made.orbit.values, skips.c_max).expect("tables");
+    let of = |bytes: &[u8]| bytes.as_chunks().0.iter().map(|&x| f32::from_ne_bytes(x)).collect::<Vec<f32>>();
+    assert!(of(&skips.ab) == tables.ab && of(&skips.log_r) == tables.log_r, "another orbit's tables");
+    assert_eq!(
+        (skips.levels, skips.count, skips.span, skips.rows, skips.max_log_r),
+        (tables.levels, tables.count, tables.span, tables.rows, tables.max_log_r)
+    );
+}
+
+/// The same dive as a host draws it: its first frame has a reference and tables for it, no other makes any (only the
+/// threads do), an orbit is drawn by with its own tables alone, and once the drone stays the reference and the scale it
+/// has come to are what's drawn by
+#[test]
+fn a_dive_is_drawn_with_no_long_work() {
+    const REACH: f64 = 80.0;
+    let bits = 480;
+    let center = Fixed { re: decimal("-0.1", bits).unwrap(), im: decimal("0.05", bits).unwrap(), bits };
+    let mut drawing = Drawing::default();
+    let mut shown: Option<(Arc<Orbit>, f64)> = None;
+    let (mut orbits, mut scales) = (0, 0);
+    let mut fly = |frame: usize, drawing: &mut Drawing| {
+        let decades = 1.2 * frame as f64 / 60.0;
+        let height = 1e-100 * 10f64.powf(-decades);
+        let below = center.plus([1.5 * (1e-100 - height), 0.0]);
+        let (change, made) =
+            drawing.update(&below, height, 25200 + (250.0 * decades) as usize, ORBIT_STEPS, Some(REACH));
+        assert_eq!(change == Some(Handover::Replaced), frame == 0 && shown.is_none(), "frame {frame}: {change:?}");
+        if let Some(made) = made {
+            check_made(&made, REACH);
+            let another = !shown.as_ref().is_some_and(|(orbit, _)| Arc::ptr_eq(orbit, &made.orbit));
+            (orbits, scales) = (orbits + usize::from(another), scales + usize::from(!another));
+            shown = Some((made.orbit, made.skips.expect("tables").units_per_height));
+        }
+        let (orbit, scale) = shown.clone().expect("the first frame draws nothing");
+        assert!(drawing.shown().is_some_and(|there| Arc::ptr_eq(there, &orbit)));
+        let latest = drawing.references.reference.as_ref().is_some_and(|there| Arc::ptr_eq(there, &orbit));
+        (latest && (0.5..2.0).contains(&(height / scale)), orbits, scales)
+    };
+    // (time for the threads: a frame a tenth of what an orbit takes on this machine, now)
+    let began = Instant::now();
+    References::next_spare(&center, 1e-100, 25200).step(MAX_ITERATIONS + 1);
+    let frame_takes = (began.elapsed() / 10).max(Duration::from_millis(4));
+    for frame in 0..300 {
+        fly(frame, &mut drawing);
+        std::thread::sleep(frame_takes);
+    }
+    let began = Instant::now();
+    loop {
+        let (there, orbits, scales) = fly(299, &mut drawing);
+        if there && !drawing.making() {
+            assert!(orbits >= 3 && scales >= 5, "{orbits} orbits, {scales} scales");
+            break;
+        }
+        assert!(began.elapsed() < Duration::from_secs(60), "never drawn by the reference it has come to");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
+/// Without skip-ahead no tables are made; asked for later, the orbit there gets some
+#[test]
+fn tables_only_where_theyre_wanted() {
+    let c = Fixed { re: decimal("-0.1", 200).unwrap(), im: decimal("0.05", 200).unwrap(), bits: 200 };
+    let mut drawing = Drawing::default();
+    let (_, made) = drawing.update(&c, 1e-20, 5200, ORBIT_STEPS, None);
+    let first = made.expect("the first frame draws nothing");
+    assert!(first.skips.is_none());
+    let began = Instant::now();
+    let mut reach = None;
+    loop {
+        let (_, made) = drawing.update(&c, 1e-20, 5200, ORBIT_STEPS, reach);
+        match (made, reach) {
+            (Some(made), None) => assert!(made.skips.is_none()),
+            (Some(made), Some(reach)) => return check_made(&made, reach),
+            (None, None) => reach = Some(80.0),
+            (None, Some(_)) => assert!(began.elapsed() < Duration::from_secs(60), "no tables"),
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
+/// Between zooms of 1e152 and 1e165 the offsets' squares are subnormal numbers, which a PC's processor took 30 times as
+/// long over: a frame's share of the search 7 ms. Held to the same search shallower, where none are.
+#[test]
+fn a_search_is_as_quick_where_squares_are_tiny() {
+    let took = |zoom: i32| {
+        let (height, bits) = (10f64.powi(-zoom), 700);
+        let c = Fixed { re: decimal("-0.5", bits).unwrap(), im: IBig::ZERO, bits }.plus([3.0 * height, -height]);
+        let mut orbit = Orbit::new(&c, bits, 4000);
+        orbit.step(MAX_ITERATIONS + 1);
+        let runs = (0..5).map(|_| {
+            let mut search = Search::new([0.0; 2], SEARCH_RADIUS * height, 4000);
+            let began = Instant::now();
+            while search.step(&orbit.values, 1000).is_none() {}
+            began.elapsed().as_secs_f64()
+        });
+        runs.fold(f64::INFINITY, f64::min)
+    };
+    let (shallow, tiny) = (took(100), took(158));
+    assert!(tiny < 5.0 * shallow, "{:.1} ms, for {:.1}", 1000.0 * tiny, 1000.0 * shallow);
 }

@@ -152,6 +152,37 @@ func fits() -> bool:
 	return menu.root.get_children().all(func(part: Control) -> bool: return part.position.y + part.size.y <= menu.root.size.y + 1.0)
 
 
+## The page in all its states, with the key there is or none: those that run past the window's end, [for another key, what
+## was said]
+func too_long() -> Array:
+	await frames(2)
+	var over := []
+	for changing in [false, true]:
+		for word in [""] + keys.WORDS.keys():
+			keys.said = word
+			keys.changing = changing
+			menu.show_page("key")
+			await frames(2)
+			if not fits():
+				over.append([changing, word])
+	keys.said = ""
+	keys.changing = false
+	return over
+
+
+## The page on a computer's screen, in windows as wide as they come beside their height, and nearly square ones
+func in_windows(what: String) -> void:
+	var window := get_window()
+	var size := window.size
+	var over := []
+	for wide in [Vector2i(1280, 720), Vector2i(1024, 768)]:
+		window.size = wide
+		over += (await too_long()).map(func(state: Array) -> Array: return [wide] + state)
+	check("the page fits a computer's window, %s" % what, over.is_empty(), over)
+	window.size = size
+	await frames(2)
+
+
 func run() -> void:
 	while main.map == null or main.menu == null:
 		await get_tree().process_frame
@@ -174,6 +205,7 @@ func run() -> void:
 	for reason in REASONS:
 		var word: String = await tried("made-up-key-made-up-key-" + reason)
 		check("%s: told in words that fit" % reason, word == REASONS[reason] and keys.status.text == keys.WORDS[word] and fits() and keys.place() == "", [word, keys.status.text, fits(), keys.place()])
+	await in_windows("with no key")
 	menu.nav_back()
 	check("Back goes to the worlds", menu.page == "worlds", menu.page)
 	check("and Google wasn't asked for a session", google.roots() == 0 and google.asked.size() == REASONS.size(), google.asked)
@@ -208,6 +240,8 @@ func run() -> void:
 	await headset()
 	# Removed
 	keys.open("worlds")
+	await in_windows("with one")
+	menu.show_page("key")
 	await frames(2)
 	await press("Remove")
 	check("removed: locked again, the file gone", keys.locked(EARTH) and not FileAccess.file_exists(file), keys.place())
@@ -263,18 +297,10 @@ func headset() -> void:
 	var window := get_window()
 	var size := window.size
 	window.size = Xr.PANEL_SIZE
-	await frames(2)
 	var over := []
 	for pc in [false, true]:
 		main.xr.pc = pc
-		for changing in [false, true]:
-			for word in [""] + keys.WORDS.keys():
-				keys.said = word
-				keys.changing = changing
-				menu.show_page("key")
-				await frames(2)
-				if not fits():
-					over.append([pc, changing, word])
+		over += (await too_long()).map(func(state: Array) -> Array: return [pc] + state)
 	check("the headset's page fits its panel, whatever it says", over.is_empty() and menu.root.size.y > menu.root.size.x, [over, menu.root.size])
 	window.size = size
 	menu.show_page("list")

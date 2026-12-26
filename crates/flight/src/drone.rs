@@ -14,8 +14,8 @@ use crate::V3;
 use crate::look::Look;
 use crate::scene::{Features as SceneFeatures, Flight};
 use eternal_return_core::features::{
-    Controls, Features, Frame, MOST_FRAME, Pose, Readings, Settings, Surroundings, Target, control_position,
-    convert_control,
+    Controls, Features, Frame, MOST_FRAME, Pose, Readings, Settings, Surroundings, Target, conj, control_position,
+    convert_control, turned,
 };
 use eternal_return_core::physics::{Quat, quat_multiply, rotation_matrix};
 use eternal_return_core::rates::{FlightMode, Sticks, flight_mode_params, sticks_to_commands};
@@ -23,6 +23,9 @@ use eternal_return_core::{Commands, DroneParams, DroneState};
 
 /// A surface map's drone starts this high over the surface in its own meters (auto scale keeps it there)
 pub const DRONE_HEIGHT: f64 = 10.0;
+
+/// How far the lens clip reaches over its clip start (its corners' distance, about)
+pub const CLIP_CORNER: f64 = 2.3;
 
 /// The most a thrust given outright asks for (newtons: a gamepad's or the Quest controllers', the "thrust" override),
 /// the most a map's Maximum Thrust can be set to: what throttle() is a share of while one flies (bindings.gd's
@@ -47,6 +50,8 @@ pub struct Drone {
     /// drawn as from a camera this many times the drone's size (view_scale()), the drone's own size, speed and
     /// flight as they are. In the headset that is the viewer's size: the world looks this many times smaller
     pub camera_scale: f64,
+    /// The share of that size the camera is drawn at, to fit where the drone is (fit_camera(); 1: all of it)
+    fit: f64,
     /// What orbit turns the drone about, while its switch is on with something selected (the selected object's
     /// origin as the host measures it; world units): the HUD's Orbit Pivot marker
     pivot: Option<V3>,
@@ -60,8 +65,14 @@ pub struct Drone {
     held: Option<(Commands, f64)>,
     /// The throttle flown by last (throttle())
     throttle: f64,
-    /// The beginner's view, while the drone's flown by it (frame()'s "look_x")
+    /// The beginner's view, while the drone's flown by it (frame()'s "look_x"), and whether the last frame was
     look: Look,
+    easy: bool,
+    /// The camera's turn on the drone as last flown (Camera Tilt's: Flight::camera), or as the pilot followed has it
+    camera: Quat,
+    /// Whether it has flown a frame since it was made, or started over: till then it stands under the view its flight
+    /// starts with, whatever the camera's tilt is set to (mount())
+    flown: bool,
 }
 
 impl Default for Drone {
@@ -77,13 +88,10 @@ impl Drone {
     /// with, and with nothing selected gravity pulls down its own Z. (Level was the map's axes, whatever the camera's
     /// own turn on the drone: hands off, the two modes swung the view off the map within a second)
     pub fn new(flight: Option<&Flight>, position: V3, scale: f64) -> Drone {
-        let mut orientation = [1.0, 0.0, 0.0, 0.0];
-        if let Some(f) = flight
-            && let Some(view) = f.camera_rotation
-        {
-            let c = f.camera;
-            orientation = quat_multiply(view, [c[0], -c[1], -c[2], -c[3]]);
-        }
+        let camera = flight.map_or([1.0, 0.0, 0.0, 0.0], |f| f.camera);
+        let orientation = flight
+            .and_then(|f| f.camera_rotation)
+            .map_or([1.0, 0.0, 0.0, 0.0], |view| quat_multiply(view, conj(camera)));
         let clip = flight.map(|f| f.clip).unwrap_or([0.1, 1e4]);
         Drone {
             pose: Pose { position, orientation, frame: orientation, scale },
@@ -93,12 +101,42 @@ impl Drone {
             scene_clip_start: flight.map_or(clip[0], |f| f.features.default_clip_start),
             scene_clip_end: clip[1],
             camera_scale: 1.0,
+            fit: 1.0,
             pivot: None,
             holding: false,
             held: None,
             throttle: 0.0,
             look: Look::default(),
+            easy: false,
+            camera,
+            flown: false,
         }
+    }
+
+    /// The drone put somewhere else, its camera there turned as `view`: level is that view from here on, as a new
+    /// drone's (Drone::new())
+    pub fn stand(&mut self, position: V3, view: Quat) {
+        self.pose.position = position;
+        self.pose.orientation = quat_multiply(view, conj(self.camera));
+        self.pose.frame = self.pose.orientation;
+    }
+
+    /// The camera's turn on the drone as its flight has it now: a change of Camera Tilt tilts the view, the drone
+    /// flying on as it was. But the view a flight starts with is the scene's camera's at any tilt, and a beginner's
+    /// (easy) is where the hand has turned it: there it's the drone that turns, under the camera.
+    fn mount(&mut self, camera: Quat, easy: bool) {
+        if camera == self.camera {
+            return;
+        }
+        if easy || !self.flown {
+            let view = quat_multiply(self.pose.orientation, self.camera);
+            let turn = quat_multiply(quat_multiply(view, conj(camera)), conj(self.pose.orientation));
+            self.features.look(&mut self.pose, turn);
+            if !self.flown {
+                self.pose.frame = self.pose.orientation;
+            }
+        }
+        self.camera = camera;
     }
 
     /// The controls held (the host's panel has the controller) or given back: held, the flight sticks fly on as they
@@ -135,6 +173,10 @@ impl Drone {
         dt: f64,
         world: &mut dyn Surroundings,
     ) -> Frame {
+        // (a beginner's flight, below)
+        let easy = overrides("look_x").is_some();
+        self.mount(flight.camera, easy);
+        self.flown = true;
         let s = &flight.settings;
         let three_d = s.mode == FlightMode::ThreeD;
         // A control's raw position: the keyboard's (made to read as the stick would, inverts and all), its axis's, or
@@ -237,8 +279,9 @@ impl Drone {
         // and up; "up_x", "up_y", "up_z": the way up off the ground below, Godot's axes; "tip_most": how far the view
         // may tip from level, rad): the view is turned outright and kept level over the ground (look.rs), so what else
         // levels or turns it rests (the flight mode's leveling, tidal lock), and so does gravity; and the auto brake is on:
-        // let go, it stops and hovers
-        let easy = overrides("look_x").is_some();
+        // let go, it stops and hovers. What a pilot's modes call level after it is the view it's handed over with, as at
+        // a flight's start: kept from there, it was upside down once the drone had been flown round to a globe's far
+        // side (tidal lock, which takes level round with the ground, rests too)
         if easy {
             let by = ["look_x", "look_y"].map(|name| overrides(name).unwrap_or(0.0));
             let ground = match (overrides("up_x"), overrides("up_y"), overrides("up_z")) {
@@ -251,7 +294,11 @@ impl Drone {
             self.features.look(&mut self.pose, turn);
         } else {
             self.look = Look::flown();
+            if self.easy {
+                self.pose.frame = self.pose.orientation;
+            }
         }
+        self.easy = easy;
         let (level, limit) = if easy { (0.0, None) } else { flight_mode_params(s) };
         let f = features;
         self.scene_clip_start = f.default_clip_start;
@@ -431,12 +478,31 @@ impl Drone {
         self.features.shown_velocity(&self.state)
     }
 
-    /// The clip planes at the pose shown (world units): the features' are the last step's, and drawn with the shown
-    /// pose's scale they went back and forth by the step's scaling every other frame (the clip end 50,000 then 49,714
-    /// drone m: things at either plane flickered)
+    /// The clip planes at the pose shown (world units), the camera made to fit its place (fit_camera())
     pub fn shown_clip(&self) -> (f64, f64) {
+        let (start, end) = self.own_clip();
+        (start * self.fit, end * self.fit)
+    }
+
+    /// The clip planes at the pose shown, the camera its own size: the features' are the last step's, and drawn with the
+    /// shown pose's scale they went back and forth by the step's scaling every other frame (the clip end 50,000 then
+    /// 49,714 drone m: things at either plane flickered)
+    fn own_clip(&self) -> (f64, f64) {
         let k = if self.pose.scale > 0.0 { self.shown().scale / self.pose.scale } else { 1.0 };
         (self.features.clip_start * k, self.features.clip_end * k)
+    }
+
+    /// The camera made to fit where the drone is shown, each frame once the host knows how far the nearest surface is
+    /// (near, world units; None: its own size again): so near that the near plane would cut it, the camera is drawn as
+    /// much smaller as that takes, with all of its view: the clip planes and the fog, and in the headset how far apart the
+    /// eyes are and how far a lean goes. The drone's own size and speed stay as they are. So a drone of any size goes
+    /// through any gap, and no wall is cut open or stands between the eyes; it sees as much, drawn at the same cost, as
+    /// the drone that fits there would. Made longer, the lens cuts by as much as it did.
+    pub fn fit_camera(&mut self, near: Option<f64>) {
+        let k = if self.pose.scale > 0.0 { self.shown().scale / self.pose.scale } else { 1.0 };
+        let reach = self.clip_reach() * k * CLIP_CORNER;
+        let fit = near.filter(|&d| d > 0.0 && d < reach).map_or(1.0, |d| d / reach);
+        self.fit = if fit > 0.0 { fit } else { 1.0 };
     }
 
     /// The camera moved by the host itself (free flight)
@@ -469,9 +535,10 @@ impl Drone {
     }
 
     /// Another drone's flight taken over from where this one follows it (follow()), this host's units however many
-    /// times bigger its scale here is: its lens clip, of this scene's own clip end, and what its features kept of the
-    /// flight (Features::resume())
+    /// times bigger its scale here is: its lens clip, of this scene's own clip end, what its features kept of the
+    /// flight (Features::resume()), and whether it's a beginner's
     pub fn resume(&mut self, from: &Drone) {
+        self.easy = from.easy;
         self.set_lens_clip(from.lens_clip());
         self.features.resume(&from.features, self.pose.scale / from.shown().scale);
     }
@@ -502,9 +569,9 @@ impl Drone {
     }
 
     /// The view's size: world units a meter of the viewer's (the drone's shown scale times the camera's own,
-    /// camera_scale): what the host draws the map at one over
+    /// camera_scale, made to fit its place: fit_camera()): what the host draws the map at one over
     pub fn view_scale(&self) -> f64 {
-        self.shown().scale * self.shown_camera_scale()
+        self.shown().scale * self.shown_camera_scale() * self.fit
     }
 
     /// The fog's distance now (world units) for a scene's (drone meters): the same share of the way to where the
@@ -517,7 +584,7 @@ impl Drone {
         if self.scene_clip_end > 0.0 {
             scene * self.shown_clip().1 / self.scene_clip_end
         } else {
-            scene * self.shown().scale
+            scene * self.shown().scale * self.fit
         }
     }
 
@@ -527,14 +594,33 @@ impl Drone {
         self.host_clip_start.unwrap_or(self.scene_clip_start)
     }
 
+    /// The clip start the drone's place is measured by (world units): as it is, but never past its rest at the camera's
+    /// and the drone's sizes. The floor goes by it, the clip start by the drone's size and auto scale by the drone's
+    /// height, so held out to most of the height it had the floor lift the drone, auto scale grow it for that and the clip
+    /// start with it (the user's Earth flight of 14 December 2026: 2.8 km in 1.3 s). Made longer, the lens cuts into the
+    /// ground, as it's meant to.
+    pub fn clip_reach(&self) -> f64 {
+        self.features.clip_start.min(self.clip_rest() * self.camera_scale * self.pose.scale)
+    }
+
+    /// How near a surface (drone meters) the drone is too big for its place (Surroundings::close()): where the near plane
+    /// of a camera its own size would cut it. From nearer than that it keeps its size, a point that only what it flies
+    /// at is in the way of: with auto scale it gets smaller as it nears that, without it stops there. (It was kept that
+    /// far off every surface till 25 December 2026: in a gap narrower than twice that, each wall threw it at the other,
+    /// auto scale growing it for how far it was thrown, till it was out of the map or inside it.)
+    pub fn close(&self) -> f64 {
+        self.clip_rest() * CLIP_CORNER
+    }
+
     /// The drone as drawn now, for a follower (the spectator view): its pose as shown (where the camera is, the
-    /// drone's and its frame's turns, its scale), the clip planes as shown (world units) and the clip start's rest
-    /// (drone meters: the follower keeps the pilot's lens clip by it, its own clip start being another), for the HUD its
-    /// velocity and readouts, and for the sound its throttle. Every float exact (exact()).
+    /// drone's and its frame's turns, its scale), the camera's own turn on it, the clip planes as shown (world units)
+    /// and the clip start's rest (drone meters: the follower keeps the pilot's lens clip by it, its own clip start being
+    /// another), for the HUD its velocity and readouts, and for the sound its throttle. Every float exact (exact()).
     pub fn state(&self) -> serde_json::Value {
         use serde_json::json;
         let p = self.shown();
-        let (start, end) = self.shown_clip();
+        // (its own, as its camera's size is: a follower's camera is made to fit by what that one draws)
+        let (start, end) = self.own_clip();
         let r = self.features.readings;
         let readings = r.map_or(serde_json::Value::Null, |r| {
             json!({"altitude": r.altitude.map(exact), "below": r.below, "speed": r.speed.map(exact),
@@ -542,7 +628,8 @@ impl Drone {
         });
         json!({
             "position": p.position.map(exact), "orientation": p.orientation.map(exact), "frame": p.frame.map(exact),
-            "scale": exact(p.scale), "clip": [exact(start), exact(end)], "clip_rest": exact(self.clip_rest()),
+            "camera": self.camera.map(exact), "scale": exact(p.scale),
+            "clip": [exact(start), exact(end)], "clip_rest": exact(self.clip_rest()),
             "camera_scale": exact(self.shown_camera_scale()), "jumps": self.features.jumps,
             "velocity": self.state.velocity.map(exact), "readings": readings, "throttle": exact(self.throttle),
         })
@@ -566,6 +653,10 @@ impl Drone {
         }
         // (nothing of the drone set before here: a state refused leaves it as it was)
         self.camera_scale = float(state, "camera_scale").unwrap_or(1.0);
+        // (flights logged before 25 December 2026 don't have the camera's turn: it was always as the map came with it,
+        // which the drone was made with)
+        self.camera = floats(state, "camera").unwrap_or(self.camera);
+        self.flown = true;
         self.features.jumps = state.get("jumps").and_then(|j| j.as_u64()).unwrap_or(0);
         self.pose = pose;
         self.features.hold();
@@ -595,17 +686,17 @@ impl Drone {
         let jumps = self.features.jumps;
         self.features = Features::new(self.features.clip_start, self.features.clip_end);
         self.features.jumps = jumps;
+        (self.flown, self.easy) = (false, false);
     }
 
     /// The camera's rotation (shown): the drone's, then the camera's own on it (a 3 x 3 matrix)
-    pub fn camera_rotation(&self, flight: Option<&Flight>) -> [[f64; 3]; 3] {
-        let c = flight.map(|f| f.camera).unwrap_or([1.0, 0.0, 0.0, 0.0]);
-        rotation_matrix(quat_multiply(self.shown().orientation, c))
+    pub fn camera_rotation(&self) -> [[f64; 3]; 3] {
+        rotation_matrix(quat_multiply(self.shown().orientation, self.camera))
     }
 
     /// Which way the camera looks (shown), in the map's or Blender's axes (a unit vector)
-    pub fn view(&self, flight: Option<&Flight>) -> V3 {
-        let r = self.camera_rotation(flight);
+    pub fn view(&self) -> V3 {
+        let r = self.camera_rotation();
         [-r[0][2], -r[1][2], -r[2][2]]
     }
 }
@@ -744,10 +835,12 @@ pub type Placing = (V3, f64);
 /// straight lines it's made of are off an orbit's arc by less than a hundredth of the drone's size
 const ROUND: f64 = 1000.0;
 
-/// What of a flight state moves between two: the drone's pose, and its clip planes and the camera's own size on it
+/// What of a flight state moves between two: the drone's pose, the camera's own turn on it, and its clip planes and the
+/// camera's own size on it
 #[derive(Clone, Copy)]
 struct Moving {
     pose: Pose,
+    camera: Option<Quat>,
     sizes: [f64; 3],
 }
 
@@ -761,7 +854,8 @@ impl Moving {
             scale: float(drone, "scale").ok()?,
         };
         let [start, end] = floats(drone, "clip").ok()?;
-        Some(Moving { pose, sizes: [start, end, float(drone, "camera_scale").unwrap_or(1.0)] })
+        let sizes = [start, end, float(drone, "camera_scale").unwrap_or(1.0)];
+        Some(Moving { pose, camera: floats(drone, "camera").ok(), sizes })
     }
 
     fn write(&self, state: &mut serde_json::Value) -> Option<()> {
@@ -770,6 +864,9 @@ impl Moving {
         drone.insert("position".into(), self.pose.position.map(exact).to_vec().into());
         drone.insert("orientation".into(), self.pose.orientation.map(exact).to_vec().into());
         drone.insert("frame".into(), self.pose.frame.map(exact).to_vec().into());
+        if let Some(camera) = self.camera {
+            drone.insert("camera".into(), camera.map(exact).to_vec().into());
+        }
         drone.insert("scale".into(), exact(self.pose.scale));
         drone.insert("clip".into(), [start, end].map(exact).to_vec().into());
         drone.insert("camera_scale".into(), exact(camera));
@@ -801,7 +898,8 @@ impl Moving {
         if let Some(lifted) = center.and_then(|center| Self::over(center, p, q, along, ROUND * size)) {
             pose.position = lifted;
         }
-        Moving { pose, sizes: [0, 1, 2].map(|k| share(self.sizes[k], to.sizes[k])) }
+        let camera = self.camera.zip(to.camera).map(|(from, to)| if from == to { to } else { turned(from, to, t) });
+        Moving { pose, camera, sizes: [0, 1, 2].map(|k| share(self.sizes[k], to.sizes[k])) }
     }
 
     /// The point a share t of the way from p to q on a line bent round a center: as far from it as the same share of the

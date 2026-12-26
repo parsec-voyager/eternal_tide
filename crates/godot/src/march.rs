@@ -29,10 +29,10 @@
 
 use crate::drone::GodotDrone;
 use crate::drone::{self, DRONE_HEIGHT, Drone, map_axes};
-use crate::map::{Live, Selection, Sky, field, floats, ray_meets};
+use crate::map::{Live, Selection, Sky, field, floats};
 use crate::march_low::{self, Low};
 use crate::march_share::{Share, Told};
-use crate::solid::{FINEST, flight, nearest};
+use crate::solid::{FINEST, flight, nearest, pixel};
 use crate::sphere::passes::{headset, headset_refresh};
 use crate::xr_region::drawn_part;
 use eternal_return_engine::chart::V3;
@@ -227,8 +227,7 @@ impl INode3D for ErMarch {
         if !std::mem::take(&mut self.drawn) {
             self.look();
         }
-        let shown = self.drone.shown();
-        self.closest = self.seen.as_ref().and_then(|seen| nearest(seen, shown.position, self.finest()));
+        self.measure_shown();
     }
 }
 
@@ -466,11 +465,16 @@ impl ErMarch {
                     }
                 }
                 set("mirrors", vectors(mirrors.into_iter()));
-                let [x, y, z] = view.cells.at.map(|x| x as f32);
-                set("cells", Vector4::new(x, y, z, view.cells.scale as f32).to_variant());
-                let first = view.shells[0].level;
-                let cut = view.cells.cut.iter().map(|cut| cut.unwrap_or(first) as f32);
-                set("cut_by", cut.collect::<PackedFloat32Array>().to_variant());
+                let ends = view.shells.iter().flat_map(|s| [s.cells.down, s.cells.up]);
+                set("ends", vectors(ends.map(|[x, y, z]| [x, y, z, 0.0])));
+                // (none: 0, else 1 more than which of the palette's four colors the level's walls have)
+                let bits = |cut: &Option<i64>| cut.map_or(0, |level| 1 + level.rem_euclid(4) as i32);
+                let cut_by = view.shells.iter().flat_map(|s| {
+                    let slab =
+                        |x: usize| s.cells.cut[9 * x..][..9].iter().rev().fold(0, |all, cut| all << 3 | bits(cut));
+                    [slab(0), slab(1), slab(2), 0]
+                });
+                set("cut_by", cut_by.collect::<PackedInt32Array>().to_variant());
             }
             View::Bulb(view) => {
                 set("rows", vectors(view.shells.iter().flat_map(|s| s.turn.map(|r| [r[0], r[1], r[2], 0.0]))));
@@ -538,10 +542,12 @@ impl ErMarch {
         Some((offset, to.unit.share(from.unit) / to.unit.value))
     }
 
-    /// Whether a click's ray meets the fractal within far
+    /// Whether a click's ray meets the fractal within far: marched as its picture's are, a pixel of it as wide. (By a
+    /// surface map's click, map::ray_meets(), which wants the surface within a millionth of the way in 256 steps, one at
+    /// the Mandelbulb's wall ran out of them short of it 1 time in 3, and let go of it.)
     fn looks_at(&self, from: V3, way: V3, far: f64) -> bool {
-        let finest = self.finest();
-        self.seen.as_ref().is_some_and(|seen| ray_meets(from, way, far, |p| Some(seen.step(p, finest))))
+        let pixel = pixel(&self.base()) / self.resolution();
+        self.seen.as_ref().is_some_and(|seen| seen.meets(from, way, pixel, far).is_some())
     }
 
     fn unit(&self) -> Option<Wide> {

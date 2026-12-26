@@ -141,6 +141,7 @@ fn giant_levels_match_the_add_on() {
             let here = Here {
                 mesh: &mesh,
                 chart: &chart,
+                search: None,
                 world: &world,
                 levels,
                 k,

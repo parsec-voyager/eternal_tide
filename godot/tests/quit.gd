@@ -1,7 +1,8 @@
 extends Node
 ## The app closed --after=<s> seconds after its map is loaded (0: at once; main.gd --map=<map> --test=res://tests/quit.gd),
 ## or --after=<s> seconds after another's begun to load in its place (--then=<map>); --picture: with a map's picture
-## (ui.gd's keep_thumbnail()) being saved; --reading: with one being read back from the graphics card (main.gd's
+## (ui.gd's keep_thumbnail()) being saved; --busy: with more work of low priority than Godot's threads get to at once, as
+## while a map loads (its shaders'); --reading: with one being read back from the graphics card (main.gd's
 ## picture_of(): in a window). tools/quit_check.sh looks at what comes of it.
 
 const Args := preload("res://args.gd")
@@ -34,5 +35,8 @@ func _ready() -> void:
 			await get_tree().process_frame
 		if not main.keeping:
 			print("QUIT FAIL: no picture was being read")
+	if "--busy" in Args.user():
+		for i in range(40):
+			WorkerThreadPool.add_task(OS.delay_msec.bind(10), false)
 	print("QUIT ASKED %d" % int(1000.0 * Time.get_unix_time_from_system()))
 	get_tree().quit()

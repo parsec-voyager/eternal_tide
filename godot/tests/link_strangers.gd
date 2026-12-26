@@ -52,7 +52,16 @@ func from_elsewhere() -> void:
 		if address.contains(":") or address.begins_with("127."):
 			continue
 		tried += 1
-		check(connected(address).get_status() != StreamPeerTCP.STATUS_CONNECTED, "not reached by this machine's address on a network")
+		# (told by the spectator's end, not by the caller's: on a Mac Godot says "connected" for a moment at a port nobody
+		# listens on, too, and this failed there the first time it was run, 25 December 2026)
+		var stranger := connected(address)
+		var reached := false
+		for k in 20:
+			stranger.poll()
+			reached = reached or link.server.is_connection_available()
+			OS.delay_msec(10)
+		check(not reached, "not reached by this machine's address on a network")
+		stranger.disconnect_from_host()
 	print("LINK STRANGERS: %d such addresses" % tried)
 
 

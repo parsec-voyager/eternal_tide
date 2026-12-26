@@ -149,7 +149,7 @@ impl Source for RuleSource<'_> {
                 self.foot,
                 self.sight,
                 // (the face below's own is all that's asked)
-                &[],
+                None,
             )?;
             self.centers = Some(found);
         }

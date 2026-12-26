@@ -1057,7 +1057,7 @@ mod tests {
     /// tile's edge the nearest way out goes through its skirt into the ground beside it, and it sat there half a second
     #[test]
     fn lifted_out_of_the_ground() {
-        use crate::flight::{Ground, Settings};
+        use crate::flight::{Ground, LEAST, Settings};
         use crate::geo::{Globe, across, sub, times};
         use crate::tileset::{Limits, Tileset, View};
         use std::time::{Duration, Instant};
@@ -1082,16 +1082,19 @@ mod tests {
             std::thread::sleep(Duration::from_millis(20));
         }
         let mut ground = Ground::new(Settings::default(), globe);
-        let mut still = 0;
+        let (mut still, mut nearer) = (0, 0);
         for k in 0..2000 {
             let (r, a) = (15_000.0 * (k as f64 * 0.618034).fract().sqrt(), k as f64 * 2.399963);
             let over = add(camera, add(times(side, r * a.cos()), times(other, r * a.sin())));
             let far = ground.ground_height(&mut tiles, over).expect("ground under it");
             let deep = 5.0 + 95.0 * (k as f64 * 0.754878).fract();
             let point = sub(over, times(globe.up_and_height(over).0, far + deep));
-            let moved = ground.floor_move(&mut tiles, point, 0.4).unwrap_or([0.0; 3]);
+            let moved = ground.floor_move(&mut tiles, point).unwrap_or([0.0; 3]);
             still += ground.ground_height(&mut tiles, add(point, moved)).is_some_and(|h| h < 0.0) as usize;
+            nearer += tiles.nearest_ground(add(point, moved), 10.0).is_some_and(|near| near.0 < 0.95 * LEAST) as usize;
         }
         assert_eq!(still, 0, "of 2000 places under the ground, still under it");
+        // (between two walls, or by a skirt's edge)
+        assert!(nearer < 40, "of 2000 places, {nearer} left nearer the ground than the floor");
     }
 }

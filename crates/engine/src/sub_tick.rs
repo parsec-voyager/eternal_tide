@@ -64,9 +64,9 @@ impl SubMap<'_> {
 /// `reach = plan(d)[1] + plan(d)[2]`): the window it's drawn out to and the slack on it, or climbing, the sight ahead
 /// (but no further than `radius` of its tiles), and how far its middle is put ahead of the drone. What the kept levels
 /// are cut to cover. (settle.rs has the plan too, for the levels drawn: this one is asked of the coarser giant levels
-/// as well, which its tick doesn't list.)
-fn reach(m: &Measured, radius: f64, build_slack: f64, flown: f64, d: i64) -> f64 {
-    let tiles = radius * m.tile0 * m.shrink(d);
+/// as well, which its tick doesn't list. tests/sub_tick.rs holds the two together.)
+pub fn reach(m: &Measured, build_slack: f64, flown: f64, d: i64) -> f64 {
+    let tiles = m.across(d);
     let window = py_min(m.sight, tiles);
     let margin = (build_slack - 1.0) * window;
     let past = py_min(margin, m.speed * flown);
@@ -125,11 +125,10 @@ impl SubFloor {
             Finished::Failed { .. } => None,
         });
         let last = motion.last.iter().map(|last| &last.world);
-        for world in f.records.worlds().chain(f.giants.worlds()).chain(last).chain(built) {
-            f.places.place(map.map.mesh, map.map.chart, K, here.text, here.world, world)?;
-        }
+        let worlds = f.records.worlds().chain(f.giants.worlds()).chain(last).chain(built);
+        f.places.place_all(map.map.mesh, map.map.chart, K, here.text, here.world, worlds)?;
         let last_place = match motion.last.as_ref() {
-            Some(last) if last.world != here.text => {
+            Some(last) if *last.world != *here.text => {
                 Some(f.places.place(map.map.mesh, map.map.chart, K, here.text, here.world, &last.world)?)
             }
             _ => None,
@@ -153,7 +152,7 @@ impl SubFloor {
             settings.clone(),
         );
         f.collect(motion, finished, collected_at);
-        let reach = |d: i64| reach(&m, settings.radius, tunables.build_slack, flown, d);
+        let reach = |d: i64| reach(&m, tunables.build_slack, flown, d);
         // The giant levels the tint reads are kept round where the drone will be, and the edge asks for the levels it
         // looks at that aren't
         if m.drawable > 0 {

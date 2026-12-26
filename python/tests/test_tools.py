@@ -1,8 +1,9 @@
 """The tools' own checks tried on what they're to refuse (tools/earth_rim.py, stereo_pairs.py, png_diff.py,
-gpu_segments.py, battery_compare.py, record_reference_features.py): made-up
-pictures and a made-up Blender, so neither ffmpeg, Blender nor a headset is needed. The game's tests as tests_for.py
-chooses them for a change, and the workflows as what_to_run.py does. And THIRD_PARTY.txt
-(tools/third_party.py) held to Cargo.lock, and the game's shaders to what a Mac takes. Run: python -I python/tests/test_tools.py"""
+gpu_segments.py, battery_compare.py, record_reference_features.py, game_copy.sh): made-up pictures, a made-up Blender
+and a made-up library, so neither ffmpeg, Blender nor a headset is needed. The game's tests as tests_for.py chooses them
+for a change, and the workflows as what_to_run.py does. And THIRD_PARTY.txt (tools/third_party.py) held to Cargo.lock,
+the game's shaders to what a Mac takes and to names of their own, and every crate with tests to being one whose tests
+are run. Run: python -I python/tests/test_tools.py"""
 import contextlib
 import io
 import json
@@ -11,6 +12,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import tomllib
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools"))
 import battery_compare
@@ -238,6 +240,27 @@ def test_varyings():
     assert not over, f"more than the 13 varyings the headset has room for: {over}"
 
 
+def test_shader_names():
+    # A name of the game's global uniforms (project.godot) given to anything else in a shader that has both: Godot takes
+    # it, and puts the uniform there too in what it makes of it, which then doesn't compile. The Earth on a shape had its
+    # ground black or not there at all, its air's er_far being a length (25 December 2026)
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+    with open(os.path.join(root, "godot", "project.godot"), encoding="utf-8") as f:
+        names = re.findall(r"^(\w+)=\{", f.read().split("[shader_globals]")[1].split("\n[")[0], re.M)
+    assert len(names) > 15, names
+    own = re.compile(r"^(?!\s*(?://|global\b)).*\b(?:bool|int|uint|float|[biu]?vec[234]|mat[234])\s+(%s)\b" % "|".join(names),
+                     re.M)
+    folders = ["godot", os.path.join("crates", "godot", "src")]
+    files = [os.path.join(root, folder, name) for folder in folders for name in os.listdir(os.path.join(root, folder))
+             if name.endswith((".gdshader", ".gdshaderinc", ".rs"))]
+    taken = {}
+    for path in files:
+        with open(path, encoding="utf-8") as f:
+            if found := own.findall(f.read()):
+                taken[os.path.basename(path)] = found
+    assert not taken, f"a global uniform's name (project.godot) used for something else: {taken}"
+
+
 def test_tests_for():
     def chosen(*files):
         return set(tests_for.chosen(files, tests_for.LIST.read_text(encoding="utf-8")))
@@ -256,6 +279,7 @@ def test_tests_for():
     assert headset == [True] * 5 + [False] * 4, headset
     for names in (copies, floor, panel, chosen("godot/tests/hud_clock.gd")):
         assert "replay_smooth_sphere" in names, "a flight on each kind of map, whatever is chosen"
+    assert "same_start" in chosen("vectors/starts/flights.json") <= copies & floor & panel
     assert chosen("a_new_file") == everything == chosen("TODO.md", "crates/godot/src/lib.rs")
     assert chosen("TODO.md", "crates/engine/tests/below.rs") == set()
     # (a file that's been renamed or split up since is to be listed again)
@@ -290,17 +314,76 @@ def test_what_applies():
     assert applies("crates/engine/src/tick.rs") == ["game", "wheels"]
     assert applies("godot/main.gd") == applies("tools/regress.sh") == applies("tools/stand_in_headset.sh") == ["game"]
     assert applies("tools/regress_verdicts.sh") == ["game"]
+    assert applies("vectors/starts/flights.json") == ["game", "addon"], "the flights both are held to"
     assert applies("godot/fog.gdshaderinc") == ["game", "wheels"]
     assert applies("python/tests/test_tools.py") == ["wheels"]
     assert applies("blender/eternal_return/hud.py", "blender/README.md") == ["addon"]
     assert applies("crates/engine/src/tick.rs", "blender/tools/ci_register.py") == ["game", "wheels", "addon"]
 
 
+def test_builds_code():
+    """A game for others isn't built round an extension of other Rust code than the checkout's (game_copy.sh)"""
+    if os.name == "nt":  # (its scripts aren't run there, and Windows' own `bash` is another system's)
+        return
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+    with tempfile.TemporaryDirectory() as made:
+        def write(name, text):
+            os.makedirs(os.path.dirname(os.path.join(made, name)), exist_ok=True)
+            with open(os.path.join(made, name), "wb") as f:
+                f.write(text)
+
+        def run(command):
+            said = subprocess.run(["bash", "-c", f"set -euo pipefail; source '{made}/tools/game_copy.sh'; {command}"],
+                                  capture_output=True, text=True)
+            return said.returncode, said.stdout + said.stderr
+
+        def needed():
+            return run('touch "$root/godot/bin/$own"; need_extension game.dll')
+
+        with open(os.path.join(root, "tools", "game_copy.sh"), "rb") as f:
+            write("tools/game_copy.sh", f.read())
+        write("godot/project.godot", b'config/version="1.2.3"\n')
+        for name in ("Cargo.toml", "Cargo.lock", "crates/a/src/lib.rs", "crates/a/tests/a.rs", "crates/python/src/lib.rs"):
+            write(name, b"one\n")
+        code, name = run("code_name")
+        assert code == 0 and re.fullmatch(r"\d+-\d+\n", name), name
+        write("godot/bin/game.dll", b"\0\xffnothing said")
+        code, said = needed()
+        assert code != 0 and "game.dll isn't built from the Rust code of this checkout (an old one" in said, said
+        write("godot/bin/game.dll", b"\0\xffeternal_tide_code=" + name.strip().encode() + b";\0")
+        assert needed() == (0, "")
+        write("crates/a/tests/a.rs", b"two\n")
+        write("crates/python/src/lib.rs", b"two\n")
+        write("crates/a/src/.DS_Store", b"two\n")
+        assert needed() == (0, ""), "what isn't in the extension changed"
+        write("crates/a/src/lib.rs", b"two\n")
+        code, said = needed()
+        assert code != 0 and "game.dll isn't built from the Rust code of this checkout" in said, said
+
+
+def test_every_crates_tests_run():
+    """A crate's tests are run by `cargo nextest run`, as GitHub does, if it's one of the workspace's default members, and
+    compiled for the other systems if check_systems.sh names it"""
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+    with open(os.path.join(root, "Cargo.toml"), "rb") as f:
+        workspace = tomllib.load(f)["workspace"]
+    with open(os.path.join(root, "tools", "check_systems.sh"), encoding="utf-8") as f:
+        checked = f.read()
+    for crate in workspace["members"]:
+        if os.path.isdir(os.path.join(root, crate, "tests")):
+            assert crate in workspace["default-members"], f"{crate}'s tests aren't run: Cargo.toml's default-members"
+            name = "eternal_return_" + os.path.basename(crate)
+            assert f"-p {name}" in checked, f"{crate}'s tests aren't checked for other systems: tools/check_systems.sh"
+
+
 if __name__ == "__main__":
     test_varyings()
+    test_shader_names()
     test_tests_for()
     test_named()
     test_what_applies()
+    test_every_crates_tests_run()
+    test_builds_code()
     test_third_party()
     test_rim()
     test_stereo()

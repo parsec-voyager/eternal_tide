@@ -44,7 +44,7 @@ fn the_drone_is_pushed_where_the_thrust_is_pointed() {
         let live = live(mode);
         let flight = live.flight.as_ref().unwrap();
         let start = Drone::new(Some(flight), [0.0, 0.0, 10.0], 1.0);
-        let camera = start.camera_rotation(Some(flight));
+        let camera = start.camera_rotation();
         // Ahead, back, right, up and a way between them, each as the camera has it (it looks down its own -Z). One step:
         // a drone that levels itself turns, and the way pointed with it
         for way in [[0.0, 0.0, -1.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.3, -2.0, 0.7]] {
@@ -55,7 +55,7 @@ fn the_drone_is_pushed_where_the_thrust_is_pointed() {
         }
         // (ahead is where the drone's view says it looks)
         let ahead = flown(&live, 1, &[("thrust", 40.0), ("thrust_x", 0.0), ("thrust_y", 0.0), ("thrust_z", -1.0)]);
-        assert!(along(ahead.velocity(), start.view(Some(flight))) > 1.0 - 1e-12);
+        assert!(along(ahead.velocity(), start.view()) > 1.0 - 1e-12);
         // As fast as the same thrust along its own up, and turned as it by the sticks
         let own = flown(&live, 1, &[("thrust", 40.0)]);
         let speed = |d: &Drone| d.velocity().iter().map(|v| v * v).sum::<f64>().sqrt();

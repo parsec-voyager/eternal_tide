@@ -5,9 +5,9 @@ from . import flight
 
 
 def feature_options(layout, enabled):
-    """An indented column for a feature's options (its Mesh, Split Axes, ...), drawn under the feature's own toggle and
-    greyed out while the feature is off, so it's clear which feature each option belongs to. On a row of their own,
-    options next to several features' toggles read as belonging to any of them."""
+    """An indented column for a feature's options (its To Surface, Split Axes, ...), drawn under the feature's own
+    toggle and greyed out while the feature is off, so it's clear which feature each option belongs to. On a row of their
+    own, options next to several features' toggles read as belonging to any of them."""
     row = layout.row()
     row.separator(factor=2.0)
     column = row.column()
@@ -48,7 +48,7 @@ class ER_PT_UI_HUD(bpy.types.Panel):
 
         layout.prop(control_settings, "horizon", text="Horizon")
         options = feature_options(layout, control_settings.horizon)
-        options.prop(control_settings, "horizon_mesh", text="To Mesh")
+        options.prop(control_settings, "horizon_mesh", text="To Surface")
         row = layout.row()
         row.prop(control_settings, "velocity", text="Velocity")
         row.prop(settings, "orbit_pivot")
@@ -134,11 +134,11 @@ def draw_scaling_tools(body, context):
         icon='LOOP_BACK'
     )
 
-    # Not greyed out with Auto Scale off: its Mesh and Split Axes are also how the horizon, gravity and the
+    # Not greyed out with Auto Scale off: its To Surface and Split Axes are also how the horizon, gravity and the
     # Altitude readout measure to the selected object
     body.prop(control_settings, "auto_scale", text="Auto Scale")
     options = feature_options(body, True)
-    options.prop(control_settings, "auto_scale_mesh", text="To Mesh")
+    options.prop(control_settings, "auto_scale_mesh", text="To Surface")
     options.prop(control_settings, "auto_scale_max_at_start", text="Max Distance From the Start")
     row = options.row()
     row.active = not control_settings.auto_scale_max_at_start
@@ -155,7 +155,7 @@ def draw_scaling_tools(body, context):
 
     body.prop(control_settings, "tidal_lock", text="Tidal Lock")
     options = feature_options(body, control_settings.tidal_lock)
-    options.prop(control_settings, "tidal_lock_mesh", text="To Mesh")
+    options.prop(control_settings, "tidal_lock_mesh", text="To Surface")
     options.prop(control_settings, "tidal_lock_split_axes", text="Split Axes")
     if control_settings.tidal_lock_split_axes:
         axes = feature_options(options, True)
@@ -170,7 +170,7 @@ def draw_scaling_tools(body, context):
     # flying. Off at zero.
     physics_prop(body, context, "gravity")
     options = feature_options(body, context.scene.drone_physics.gravity != 0.0)
-    options.prop(control_settings, "gravity_mesh", text="To Mesh")
+    options.prop(control_settings, "gravity_mesh", text="To Surface")
 
     row = body.row()
     sub = row.row(align=True)

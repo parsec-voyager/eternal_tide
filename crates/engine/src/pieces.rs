@@ -392,17 +392,18 @@ pub(crate) fn window_faces<N: Number>(
             out.push((near.iter().map(|p| scale(*p, size_float)).collect(), index));
             continue;
         }
-        if let Some(rest) = u_rest {
-            if 0.0 < half_float && size_float < f64::INFINITY {
-                let near_float: Vec<V3> = near.iter().map(|p| sub(*p, rest)).collect();
-                let reach = near_float.iter().flatten().fold(0.0f64, |most, x| most.max(x.abs()));
-                if reach <= FLOAT_CUT_REACH * half_float {
-                    let cut = cut_to_window::<f64>(near_float, &half_float)?;
-                    if cut.len() >= 3 {
-                        out.push((cut.iter().map(|p| scale(*p, size_float)).collect(), index));
-                    }
-                    continue;
+        if let Some(rest) = u_rest
+            && 0.0 < half_float
+            && size_float < f64::INFINITY
+        {
+            let near_float: Vec<V3> = near.iter().map(|p| sub(*p, rest)).collect();
+            let reach = near_float.iter().flatten().fold(0.0f64, |most, x| most.max(x.abs()));
+            if reach <= FLOAT_CUT_REACH * half_float {
+                let cut = cut_to_window::<f64>(near_float, &half_float)?;
+                if cut.len() >= 3 {
+                    out.push((cut.iter().map(|p| scale(*p, size_float)).collect(), index));
                 }
+                continue;
             }
         }
         let mut exact = Vec::with_capacity(face.len());

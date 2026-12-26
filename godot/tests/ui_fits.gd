@@ -5,10 +5,11 @@ extends Node
 ## grows past the panel's edge and what's at its rows' right ends is cut off (11 December 2026, the user's headset
 ## screenshot: the title, a controller's Forget and Assign buttons; a number's slider, 150 px at least, had made three
 ## pages' rows up to 448 px for 392). Each row too wide is named with its parts' least widths. FITS PASS if none is.
-## A pretend controller of a long name is connected (ui.gd's test_device), so the Controller page has its rows.
+## A pretend controller of a long name is connected (joypads.gd), so the Controller page has its rows.
 ## With --out, each page's picture (page_<n>.png).
 
 const Args := preload("res://args.gd")
+const Joypads := preload("res://tests/joypads.gd")
 
 var main: Node
 
@@ -43,7 +44,7 @@ func run() -> void:
 		await get_tree().process_frame
 	# (a pretend controller with a long name, the user's radio's: its rows on the Controller page, with their Forget
 	# and Assign buttons at the right end)
-	ui.test_device = "EdgeTX Radiomaster Pocket Joystick"
+	Joypads.plug(7, "EdgeTX Radiomaster Pocket Joystick")
 	ui.set_open(true)
 	for i in range(10):
 		await get_tree().process_frame

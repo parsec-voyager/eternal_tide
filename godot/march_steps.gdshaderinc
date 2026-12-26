@@ -27,11 +27,15 @@ struct Went {
 	float tone;
 };
 
-// A point's rounds by its offset, for as long as that's finer than a float of the point's own tells
-Went went_from(vec3 p, float fine) {
+// Where a point starts
+Went begun_at(vec3 p) {
 	int start = start_of(p);
 	vec4 from = starts[start + 3];
-	Went went = Went(int(from.x), offset_at(start, p), from.y, from.z);
+	return Went(int(from.x), offset_at(start, p), from.y, from.z);
+}
+
+// A point's rounds by its offset, for as long as that's finer than a float of the point's own tells
+Went went_on(Went went, vec3 p, float fine) {
 	vec3 own = unit * p;
 	while (went.i + 1 < orbit_length && went.stretched * fine <= PLAIN) {
 		if (!GROWS && length(orbit_at(went.i) + went.d) > BAILOUT) {
@@ -47,10 +51,13 @@ Went went_from(vec3 p, float fine) {
 	return went;
 }
 
+Went went_from(vec3 p, float fine) {
+	return went_on(begun_at(p), p, fine);
+}
+
 // The rest of them on its own, and how far the fractal is by where it ends: as soon as it's out of the cube that orbits
 // which never leave stay in, if these steps have one (steps::Cube), or once it's far out
-float step_on(Went went, vec3 p, float fine, bool soon) {
-	vec3 z = orbit_at(went.i) + went.d;
+float step_out(Went went, vec3 z, vec3 p, float fine, bool soon) {
 	vec3 c = at_camera + unit * p;
 	vec3 middle = SHARE * c;
 	float stretched = went.stretched;
@@ -77,6 +84,10 @@ float step_on(Went went, vec3 p, float fine, bool soon) {
 	return 0.0;
 }
 
+float step_on(Went went, vec3 p, float fine, bool soon) {
+	return step_out(went, orbit_at(went.i) + went.d, p, fine, soon);
+}
+
 float step_from(vec3 p, float fine) {
 	return step_on(went_from(p, fine), p, fine, true);
 }
@@ -88,6 +99,7 @@ const float ABOUT = 2.0;
 // How many times as far as it's clear a ray steps
 const float RELAX = 1.5;
 
+#ifndef FOLDS
 // (by orbits followed far out: the cube's flat sides would show as flat light)
 float step_to(vec3 p, float fine) {
 	return step_on(went_from(p, fine), p, fine, false);
@@ -119,3 +131,4 @@ vec3 surface(vec3 p, float pixel, out vec3 normal) {
 	}
 	return palette_at(tone);
 }
+#endif

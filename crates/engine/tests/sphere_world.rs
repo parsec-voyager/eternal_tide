@@ -221,6 +221,11 @@ fn surface_and_rays() {
         for ray in case["rays"].as_array().unwrap() {
             let (c, r) = (v3(&ray[0]), v3(&ray[1]));
             let got = sphere::ray_hit(&world, c, r);
+            // (from inside the sphere the add-on met nothing: rays_from_inside() has what's met there)
+            if sphere::height(&world, c) < 0.0 {
+                assert_eq!(float(&ray[2]), f64::INFINITY);
+                continue;
+            }
             tally.close(
                 "ray_hit",
                 &format!("{at}, the ray from {c:?} along {r:?}"),
@@ -233,6 +238,38 @@ fn surface_and_rays() {
     }
     tally.report();
     println!("{lattice_points} nearest lattice points, {same} the same and the rest within D's rounding");
+}
+
+/// From inside a sphere every ray meets it once, on its way out, at the place it's at: from the middle, near the surface
+/// and far below it, on spheres of a few units to those too big for a float's curve (a ray along or away from the plane
+/// that's left of one meets nothing). A map's floor was drawn from over it only, and flown under it was gone.
+#[test]
+fn rays_from_inside() {
+    let normal = [0.6, 0.0, 0.8];
+    let along = [0.8, 0.0, -0.6];
+    let mut met = 0;
+    for k in [1.0, 0.125, 1e-3, 1e-9, 1e-40, 1e-300, 0.0] {
+        for depth in [1.0, 0.5, 1e-2, 1e-6, 1e-12].map(|share| if k > 1e-3 { share / k } else { share }) {
+            let camera = normal.map(|x| -depth * x);
+            for (up, side) in [(1.0, 0.0), (1.0, 1.0), (0.1, 1.0), (0.0, 1.0), (-0.1, 1.0), (-1.0, 1.0), (-1.0, 0.0)] {
+                let ray = [0, 1, 2].map(|i| up * normal[i] + side * along[i]);
+                let at = format!("1 / R {k}, {depth} deep, the ray {up} up and {side} along");
+                let t = sphere::ray_to_sphere(normal, k, camera, ray);
+                assert!(t > 0.0, "{at}: {t}");
+                if t.is_infinite() {
+                    assert!(k < 1e-150 && up <= 0.0, "{at}: nothing met");
+                    continue;
+                }
+                // The point it's met at, by how far along and over the anchor's own plane it is: k (x^2 + y^2) = -2 y
+                let (x, y) = (t * side, t * up - depth);
+                let (curve, off) = (k * (x * x + y * y), 2.0 * y);
+                let size = curve.abs().max(off.abs()).max(2.0 * depth);
+                assert!((curve + off).abs() <= 1e-12 * size, "{at}: {t}, off the sphere by {}", (curve + off) / size);
+                met += 1;
+            }
+        }
+    }
+    assert!(met > 200, "{met} rays met the sphere");
 }
 
 #[test]

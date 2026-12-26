@@ -15,7 +15,9 @@ const DRIVER := "What may help:
 •  Install the newest graphics driver from the website of whoever made it (Intel, AMD or NVIDIA), then restart the computer.
 •  In a laptop with two graphics chips, set the faster one for this game: on Windows in Settings, System, Display, Graphics."
 
-## Whether any key plays on, and whether one was pressed (it outlives this node: the scene's then made anew)
+## Whether a message is up, whose keys these then are; whether any key plays on, and whether one was pressed (it outlives
+## this node: the scene's then made anew)
+var saying := false
 var goes_on := false
 static var plays_on := false
 
@@ -58,6 +60,7 @@ func library() -> String:
 
 
 func say(title: String, what: String, help: String) -> void:
+	saying = true
 	print("START: %s. %s" % [title, what])
 	var back := ColorRect.new()
 	back.color = Color(0.05, 0.06, 0.09)
@@ -82,6 +85,10 @@ func say(title: String, what: String, help: String) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	# (with nothing to say this node goes at the end of the game's first frame, not before: what was pressed as the game
+	# loaded comes to it in that frame, and it closed the game, from 24 to 25 December 2026)
+	if not saying:
+		return
 	if not (event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton) or not event.is_pressed():
 		return
 	get_viewport().set_input_as_handled()

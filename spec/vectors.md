@@ -18,7 +18,7 @@ how a vector was made:
   `parts.py`, `surface_substitution.py`, `motif.py`, `tools/probes/record_builds.py` and so on. To run one again: a
   worktree of the scripts' last commit, and one of that, its `blender` folder in `ETERNAL_RETURN`.
 
-Still in `tools/`: `record_reference_features.py` (its section below says what it takes) and `record_engine_fractal.py`.
+Still in `tools/`: `record_reference_features.py` (its section below says what it takes).
 
 ## Physics: `vectors/physics/*.json`
 
@@ -157,7 +157,7 @@ drone, then this step's place) and holds the features to what they made of it, t
 
 `steps[i]` is what the add-on left after its tick with `steps[i].controls` and that selection. Replay every tick in
 turn (`crates/core/tests/features_vectors.rs`: the drone's turn the camera's turned back by its turn on the drone, the
-selection's origin as the target with Mesh off) and compare: a place to 1e-4 of the lengths it
+selection's origin as the target with To Surface off) and compare: a place to 1e-4 of the lengths it
 was worked from (its distance from the origin plus its distance from the selected object), a turn to 5e-4 rad, the
 scale and clip planes to 1e-4 of themselves. Measured (2026-12-02): the worst is the yaw orbit's place at 9e-6 and
 turn at 1.6e-5 rad (the add-on's float32 camera drifts round the 60-unit lever), everything else under 3.4e-6.
@@ -168,3 +168,21 @@ One small map file of each kind (a surface map of cells and one of a substitutio
 a Mandelbrot floor, the Earth, a scene's JSON without its `.glb` and `.triangles`), copied from maps the exporters wrote
 into `godot/maps/`. `crates/flight/tests/maps.rs` holds each to the fields [maps-and-hosts.md](maps-and-hosts.md) lists
 as required for its kind and flies its flight block's settings through `scene::Live`.
+
+## Flights' starts: `vectors/starts/flights.json`
+
+The maps above flown 150 frames in each flight mode by the add-on's own Fly, as `blender/tools/checks/same_start.py`
+writes them (`-- --write`) and holds Blender to them; `godot/tests/same_start.gd` holds the game to the same.
+
+```
+{ "fps": 64, "flights": [ {
+  "map": file name, "there": whether the map was there in Blender (else nothing was, and auto scale and tidal lock are off),
+  "mode": flight mode,
+  "axes": [[frame, [the controller's raw axes from then on]]],
+  "tilt": [[frame, Camera Tilt from then on (rad)]],
+  "settings": [[group, setting, value]]: put on the map's own before the first frame,
+  "seen": [ { "frame": frames flown,
+    "right", "ahead": the camera's ways in the map's axes, "velocity": the drone's (map's axes, its own meters a second),
+    "height", "size": the readouts' (log10 of meters, of the drone's scale), only with the map there } ]
+} ] }
+```

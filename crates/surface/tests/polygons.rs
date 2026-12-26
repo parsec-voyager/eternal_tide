@@ -41,7 +41,7 @@ fn dot(a: V3, b: V3) -> f64 {
 /// their numbers and places
 #[test]
 fn flat_tiles_cover_their_faces() {
-    for (polygon, tiles) in [(regular(5), 5), (regular(12), 12), (BENT.to_vec(), 11)] {
+    for (polygon, tiles) in [(regular(5), 5), (regular(12), 12), (regular(128), 128), (BENT.to_vec(), 11)] {
         let (points, faces) = prism(&polygon, false);
         let cut = CornerTiles::of(&faces, &points).unwrap();
         let at = cut.points(&points, false);
@@ -62,6 +62,50 @@ fn flat_tiles_cover_their_faces() {
             }
             assert!(length(less(covered, whole)) < 1e-12, "face {f}: {covered:?} of {whole:?}");
         }
+    }
+}
+
+/// A round face is a tile a corner, however many it has, round its one middle: a cylinder's end's tiles are all alike.
+/// (One of over 72 sides was cut to triangles and quads of all sizes till 25 December 2026, each of its corners taken for
+/// one in a straight side.)
+/// So is one with straight sides and round corners. A corner in a straight side is still cut at, among many round ones.
+#[test]
+fn round_faces_are_left_whole() {
+    let of = |polygon: &[[f64; 2]]| {
+        let points: Vec<V3> = polygon.iter().map(|p| [p[0], p[1], 0.0]).collect();
+        let cut = CornerTiles::of(&[(0..polygon.len()).collect()], &points).unwrap();
+        let at = cut.points(&points, false);
+        let tiles: Vec<[V3; 4]> = cut.tiles.iter().map(|tile| std::array::from_fn(|k| at[tile[k]])).collect();
+        (at.len() - 2 * polygon.len(), tiles)
+    };
+    for n in [5, 36, 72, 73, 128, 256, 1000] {
+        let (middles, tiles) = of(&regular(n));
+        assert_eq!((middles, tiles.len()), (1, n));
+        for tile in &tiles {
+            for k in 0..4 {
+                let [side, first] = [tile, &tiles[0]].map(|tile| length(less(tile[k], tile[(k + 1) % 4])));
+                assert!((side - first).abs() < 1e-12, "{n} sides: a tile's of {side}, another's of {first}");
+            }
+        }
+    }
+    // Four quarters of a circle, 32 sides each, straight sides between them
+    let corner = |k: usize| {
+        let (quarter, turn) = (k / 33, (k / 33 * 32 + k % 33) as f64 / 128.0 * std::f64::consts::TAU);
+        let from = [[3.0, 1.0], [-3.0, 1.0], [-3.0, -1.0], [3.0, -1.0]][quarter];
+        [from[0] + turn.cos(), from[1] + turn.sin()]
+    };
+    let mut rounded: Vec<[f64; 2]> = (0..4 * 33).map(corner).collect();
+    let (middles, tiles) = of(&rounded);
+    assert_eq!((middles, tiles.len()), (1, 4 * 33));
+    // (three more in the straight side after the first quarter)
+    for at in [-1.0, 0.0, 1.0] {
+        rounded.insert(33, [at, 2.0]);
+    }
+    let (middles, tiles) = of(&rounded);
+    assert!(middles > 1, "a corner in a straight side has a tile");
+    for tile in &tiles {
+        let turn = area(&[tile[3], tile[0], tile[1]])[2];
+        assert!(turn > 1e-6, "a tile's corner is flat, or folds over: {tile:?}");
     }
 }
 
@@ -175,6 +219,7 @@ fn levels_by_a_corner_of_many_faces_are_no_larger_than_wanted() {
         ("catmull_clark", 6, false),
         ("catmull_clark", 8, true),
         ("catmull_clark", 32, true),
+        ("catmull_clark", 128, true),
         ("stam_loop", 12, false),
         ("stam_loop", 32, true),
     ] {

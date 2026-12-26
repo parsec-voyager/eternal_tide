@@ -78,16 +78,16 @@ pub struct Job {
 pub fn level_mesh(bars: &Floor) -> MeshData {
     let corners: usize = bars.sizes.iter().map(|s| *s as usize).sum();
     let mut mesh = MeshBuilder::in_pieces(corners);
+    let (places, _) = bars.corners.as_chunks::<3>();
     let mut at = 0usize;
-    for (bar, &size) in bars.sizes.iter().enumerate() {
-        let size = size as usize;
-        let p: Vec<eternal_return_engine::chart::V3> = (at..at + size)
-            .map(|c| [bars.corners[3 * c] as f64, bars.corners[3 * c + 1] as f64, bars.corners[3 * c + 2] as f64])
-            .collect();
-        at += size;
-        let normal = crate::polygon_normal(&p);
-        let code = crate::patches::coded(bars.codes[bar] as i64);
-        mesh.polygon(p.iter().map(|q| [q[0] as f32, q[1] as f32, q[2] as f32]), normal, code);
+    let mut wide = Vec::new();
+    for (&size, &code) in bars.sizes.iter().zip(&bars.codes) {
+        let bar = &places[at..at + size as usize];
+        at += size as usize;
+        wide.clear();
+        wide.extend(bar.iter().map(|q| [q[0] as f64, q[1] as f64, q[2] as f64]));
+        let normal = crate::polygon_normal(&wide);
+        mesh.polygon(bar.iter().copied(), normal, crate::patches::coded(code as i64));
     }
     match crate::floor_view::built() {
         crate::floor_view::Built::Whole => mesh.finish(),

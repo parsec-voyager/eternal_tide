@@ -12,11 +12,12 @@
 //! where rooms stop being drawn, so none comes or goes at once.
 
 use crate::drone::godot_axes;
+use crate::edges::{self, Sides};
 use eternal_return_engine::rooms::beams::{Beams, Drawn};
 use eternal_return_engine::rooms::sight::{Seen, Sight, side};
 use eternal_return_engine::rooms::{Place, Point, Room, Space};
 use godot::classes::geometry_instance_3d::ShadowCastingSetting;
-use godot::classes::mesh::{ArrayType, PrimitiveType};
+use godot::classes::mesh::{ArrayFormat, ArrayType, PrimitiveType};
 use godot::classes::multi_mesh::TransformFormat;
 use godot::classes::{ArrayMesh, MultiMesh, MultiMeshInstance3D, Shader, ShaderMaterial};
 use godot::prelude::*;
@@ -81,6 +82,28 @@ void fragment() {
     FOG = vec4(air / max(1.0 - left, 1e-6), 1.0 - left);
 }
 ";
+
+/// The beams' shader with the lines at their sides' edges drawn by itself (edges.rs): the way out of the side next to
+/// one as the shader has the side's own
+fn edged() -> String {
+    let ways = "// A way out of the beam at a corner of the room as the eye has it
+vec3 er_way(vec3 out_own, vec4 own, vec4 at, mat4 pose, vec4 last, mat3 turn) {
+    vec4 way = vec4(out_own, curved ? dot(out_own, own.xyz) / own.w : 0.0);
+    float along = dot(last, way);
+    return turn * ((pose * way).xyz - along / (1.0 + at.w) * at.xyz);
+}
+
+void vertex() {";
+    let turned = "normalize(er_way($, own, at, MODEL_MATRIX, INSTANCE_CUSTOM, mat3(VIEW_MATRIX) * mat3(ball)))";
+    edges::edged(
+        &SHADER.replacen("void vertex() {", ways, 1),
+        "VERTEX - EYE_OFFSET",
+        "normalize(er_out)",
+        turned,
+        "length(ball[0].xyz) / at.w",
+        "length(ball[0].xyz) / at.w",
+    )
+}
 
 /// The colors (linear) of the beams, and of the first room's side of them
 pub struct Colors {
@@ -153,7 +176,8 @@ impl Look {
     ) -> Look {
         let mut shader = Shader::new_gd();
         // (a beam's number is the same in each of the four rooms round it: they're each other's mirror images)
-        shader.set_code(&crate::numbered(&crate::material_code(SHADER), "UV.x"));
+        let code = if edges::own() { edged() } else { SHADER.to_string() };
+        shader.set_code(&crate::numbered(&crate::material_code(&code), "UV.x"));
         let mut material = ShaderMaterial::new_gd();
         material.set_shader(&shader);
         material.set_shader_parameter("curved", &(room.space == Space::Curved).to_variant());
@@ -168,7 +192,7 @@ impl Look {
             instances.set_transform_format(TransformFormat::TRANSFORM_3D);
             instances.set_use_colors(true);
             instances.set_use_custom_data(true);
-            instances.set_mesh(&mesh(&drawn, room.beams.len()));
+            instances.set_mesh(&mesh(&drawn, room.beams.len(), room.space));
             let mut node = MultiMeshInstance3D::new_alloc();
             node.set_name(&format!("beams{count}"));
             node.set_multimesh(&instances);
@@ -230,8 +254,56 @@ impl Look {
     }
 }
 
+/// What each corner knows of the edges of its beam's side (edges.rs): the beams are sides of an even width in rows of
+/// two corners (Beams::drawn()), three to a beam: half of one, a whole one, half of one, each half cut off by a wall,
+/// where there's no edge.
+fn sides(drawn: &Drawn, beams: usize, space: Space) -> Vec<Sides> {
+    let strip = drawn.corners.len() / beams / 3;
+    // A corner's place, and the way out there, with its fourth number (the shader's own and out_own)
+    let last = |x: f64| if space == Space::Curved { x } else { 0.0 };
+    let place = |k: usize| -> Point {
+        let [x, y, z] = drawn.corners[k];
+        [x, y, z, last((1.0 + x * x + y * y + z * z).sqrt())]
+    };
+    let out = |k: usize| -> Point {
+        let ([x, y, z], at) = (drawn.out[k], place(k));
+        [x, y, z, last((x * at[0] + y * at[1] + z * at[2]) / at[3])]
+    };
+    // How deep corner k is under the plane that goes through corner on and is square to the way out at corner past, on the
+    // side over the edge; and the way out of that side as the space carries it to corner k
+    let over = |k: usize, on: usize, past: usize| {
+        let (from, to, way) = (place(on), place(k), out(past));
+        let deep = -space.product(&way, &std::array::from_fn(|i| to[i] - from[i]));
+        let carried: Point = std::array::from_fn(|i| way[i] - last(deep) * to[i]);
+        // (of a length that a corner's bytes can hold, whatever it is to the space: the shader makes it 1 there)
+        let size = carried[..3].iter().map(|x| x * x).sum::<f64>().sqrt();
+        (deep.abs() as f32, Some(Vector3::from_array([0, 1, 2].map(|i| (carried[i] / size) as f32))))
+    };
+    (0..drawn.corners.len())
+        .map(|k| {
+            let (which, second) = (k / strip % 3, k % 2);
+            let mut sides = Sides::default();
+            // The edge at the side's first corners, with the side before it, and the one at its second, with the side
+            // after it (the way out at the edge's other side: the same row's, across the edge)
+            let row = k - second;
+            // (as wide as the whole side is there)
+            let whole = row + strip - which * strip;
+            let across: [f64; 3] = std::array::from_fn(|i| drawn.corners[whole + 1][i] - drawn.corners[whole][i]);
+            sides.wide = across.iter().map(|x| x * x).sum::<f64>().sqrt() as f32;
+            sides.narrowest = sides.wide;
+            if which > 0 {
+                (sides.deep[0], sides.past[0]) = over(k, row, row - strip + 1);
+            }
+            if which < 2 {
+                (sides.deep[1], sides.past[1]) = over(k, row + 1, row + strip);
+            }
+            sides
+        })
+        .collect()
+}
+
 /// A room's share of its beams as Godot's mesh, each corner's UV telling which beam it's of
-fn mesh(drawn: &Drawn, beams: usize) -> Gd<ArrayMesh> {
+fn mesh(drawn: &Drawn, beams: usize, space: Space) -> Gd<ArrayMesh> {
     // (the room's own points, turned to Godot's axes only once they're where the eye has them)
     let vectors = |list: &[[f64; 3]]| -> PackedVector3Array {
         list.iter().map(|v| Vector3::new(v[0] as f32, v[1] as f32, v[2] as f32)).collect()
@@ -247,6 +319,55 @@ fn mesh(drawn: &Drawn, beams: usize) -> Gd<ArrayMesh> {
     arrays.set(ArrayType::TEX_UV.ord() as usize, &numbers.to_variant());
     arrays.set(ArrayType::INDEX.ord() as usize, &indices.to_variant());
     let mut mesh = ArrayMesh::new_gd();
-    mesh.add_surface_from_arrays(PrimitiveType::TRIANGLES, &arrays);
+    let flags = if edges::own() {
+        edges::put(&mut arrays, &sides(drawn, beams, space));
+        edges::format()
+    } else {
+        0
+    };
+    mesh.add_surface_from_arrays_ex(PrimitiveType::TRIANGLES, &arrays).flags(ArrayFormat::from_ord(flags)).done();
     mesh
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The dodecahedron whose walls meet at right angles, and a flat box
+    fn rooms() -> [Room; 2] {
+        let phi = (1.0 + 5f64.sqrt()) / 2.0;
+        let mut walls = vec![];
+        for (a, b) in [(1.0, phi), (1.0, -phi), (-1.0, phi), (-1.0, -phi)] {
+            walls.extend([[0.0, a, b], [b, 0.0, a], [a, b, 0.0]].map(|way| (way, (phi / 2.0).sqrt().asinh())));
+        }
+        let ways =
+            [[1.0, 0.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0], [0.0, 0.0, -1.0]];
+        [Room::new(Space::Curved, &walls).unwrap(), Room::new(Space::Flat, &ways.map(|way| (way, 1.0))).unwrap()]
+    }
+
+    #[test]
+    fn a_beams_corners_know_the_sides_over_its_edges() {
+        for room in rooms() {
+            let drawn = Beams::new(room.space, 0.05).drawn(&room, 4);
+            let all = sides(&drawn, room.beams.len(), room.space);
+            let strip = drawn.corners.len() / room.beams.len() / 3;
+            // A side is 2 tan 22.5 degrees of the beam's half wide, and turns 45 degrees at its edges
+            let whole = 0.1 * (std::f32::consts::SQRT_2 - 1.0) * std::f32::consts::FRAC_1_SQRT_2;
+            for (k, corner) in all.iter().enumerate() {
+                let (which, second) = (k / strip % 3, k % 2);
+                let wide = if which == 1 { whole } else { whole / 2.0 };
+                for (i, known, far) in [(0, which > 0, second == 1), (1, which < 2, second == 0)] {
+                    assert_eq!(corner.past[i].is_some(), known);
+                    let deep = if known && far { wide } else { 0.0 };
+                    assert!((corner.deep[i] - deep).abs() < 1e-2 * whole, "{i} of {k}: {} for {deep}", corner.deep[i]);
+                    // (on the edge the other side's own way out, 1 long for a corner's bytes)
+                    let Some(past) = corner.past[i] else { continue };
+                    assert!((past.length() - 1.0).abs() < 1e-5);
+                    let other = if i == 0 { k - second + 1 - strip } else { k - second + strip };
+                    let way = Vector3::from_array(drawn.out[other].map(|x| x as f32));
+                    assert!(far || past.dot(way) > 0.99999 * way.length());
+                }
+            }
+        }
+    }
 }

@@ -175,6 +175,10 @@ def test_sphere_worlds():
                 points += 1
             for origin, ray, hit in case["rays"]:
                 got, hit = world.ray_hit(floats(origin), floats(ray)), floats([hit])[0]
+                # (from inside the sphere the add-on met nothing: the engine's tests/sphere_world.rs has what's met)
+                if world.height(floats(origin)) < 0.0:
+                    assert hit == float("inf") and got > 0.0, f"{at}: a ray's hit from inside, {got}"
+                    continue
                 assert got == hit or abs(got - hit) <= 1e-9 * abs(hit), f"{at}: a ray's hit, {got} for {hit}"
             # The moves one after another, each from the recorded world before it
             before = case["text"]
@@ -211,6 +215,7 @@ def test_sphere_plans():
     shader is given, the level buffer's rows to the bit and the frame's rows"""
     vectors = sphere_texts("sphere_planet")
     names, pyramids = list(_native.SPHERE_ROWS), vectors["constants"]["pyramids"]
+    most = _native.sphere_defines("cube", "sierpinski")["MAX_LEVELS"]
     plans, drawn = 0, 0
     for layout in ("cube", "ico"):
         for case in vectors[layout]:
@@ -227,12 +232,19 @@ def test_sphere_plans():
                     continue
                 assert "none" not in want, f"{at}: a plan where the add-on had none"
                 plans += 1
-                assert (list(plan.levels), plan.on_planet) == (want["levels"], want["on_planet"]), at
+                assert plan.on_planet == want["on_planet"], at
+                # (where more levels than a pixel walks had an edge in the view, the add-on left out the coarsest: the
+                # engine's tests/sphere_sierpinski_plan.rs has what's drawn there)
+                assert list(plan.levels) == want["levels"] or len(want["levels"]) == most, at
                 assert near([plan.height], [world.height(camera)], 1e-15), f"{at}: its height"
                 width = 4 * _native.sphere_defines(layout, want["motif"])["LEVEL_ROWS"]
                 rows, heads = bytes(plan.level_rows()), bytes.fromhex(want["level_heads"])
+                shown = list(plan.levels)
                 for i, level in enumerate(want["levels"]):
-                    row = struct.unpack(f"={width}I", rows[4 * width * i:4 * width * (i + 1)])
+                    if level not in shown:
+                        continue
+                    at_level = 4 * width * shown.index(level)
+                    row = struct.unpack(f"={width}I", rows[at_level:at_level + 4 * width])
                     rest = case["level_rows"][want["motif"]][f"{level} {int(level >= want['fine_from'])}"]
                     assert row[:4] == struct.unpack(">4I", heads[16 * i:16 * i + 16]), f"{at}: level {level}'s first row"
                     assert row[4:] == struct.unpack(f">{width - 4}I", bytes.fromhex(rest)), f"{at}: level {level}'s rows"
@@ -339,6 +351,13 @@ def test_surface_map():
     still = tick(0.05, False)
     assert still[0] is None and not still[2][0] and not still[2][2], "a tick standing still wrote something"
     assert flown.counts()[1:] == (0, 0, 0)
+    # Lens clip pushed out, its start 40 heights off: the levels too fine to show from there on go, the others stay
+    flown.set_near(2.0)
+    _wrote, _recolored, freed, stay, *_ = tick(0.05, False)[2]
+    assert len(freed) > 3 and max(d for d, *_ in stay) < min(freed), (freed, stay)
+    assert sorted([*freed, *(d for d, *_ in stay)]) == sorted(d for d, *_ in places)
+    flown.set_near(0.0)
+    assert sorted(d for d, *_ in tick(0.05, False)[2][3]) == sorted(d for d, *_ in places)
 
     assert near(flown.way_down(text, (1.0, 1.0, 0.5)), (0.0, 0.0, -0.5), 1e-12)
     assert near(flown.crossing(text, (1.0, 1.0, 0.5), (1.0, 1.0, -0.25)), (0.5, -0.25), 1e-12)
@@ -464,13 +483,29 @@ def test_mandelbrot():
         orbit.update(place, below, 0.05, 150)
     assert orbit.length == 151, "more iterations wanted, and not given in 20 frames"
 
+    # With a reach, the tables come by themselves: with the first orbit, then made ahead for another scale
+    assert orbit.tables() is None, "tables nobody asked for"
+    ahead = Orbit()
+    assert ahead.update(place, below, 0.05, 100, 80.0)
+    c_max, ab, log_r, count, span, levels, widest = ahead.tables()
+    assert (c_max, count, span, levels) == (4.0, 99, 256, 7) and ahead.tables() is None
+    assert (ab, log_r, widest) == tuple(ahead.skip_tables(4.0)[k] for k in (0, 1, 6))
+    for _frame in range(2000):
+        ahead.update(place, below, 0.01, 100, 80.0)
+        tables = ahead.tables()
+        if tables is not None:
+            break
+        time.sleep(0.005)
+    assert tables is not None and tables[0] == 0.8 and tables[1] == ahead.skip_tables(0.8)[0]
+
     for bad in (("", (0.0, 0.0), "0.5 1"), ("0x1 0x1", (0.0, 0.0), "0.5 1"), ("0x1 --1 3", (0.0, 0.0), "0.5 1"),
                 ("0x1 0x1 -3", (0.0, 0.0), "0.5 1"), ("0x1 0x1 999999999999", (0.0, 0.0), "0.5 1"),
                 ("0x1 0x1 9", (0.0, float("nan")), "0.5 1"), ("0x1 0x1 9", (0.0, 0.0), "0.5"),
                 ("0x1 0x1 9", (0.0, 0.0), "-0.5 1"), ("0x1 0x1 9", (0.0, 0.0), "0.5 999999999999")):
         assert refused(Place, *bad), f"{bad} was taken"
     assert refused(place.looped, 0.0, below) and refused(place.looped, float("inf"), below)
-    assert refused(orbit.update, place, below, 0.0, 100) and refused(orbit.values, 0)
+    assert refused(orbit.update, place, below, 0.0, 100) and refused(orbit.update, place, below, 0.05, 100, 0.0)
+    assert refused(orbit.values, 0)
 
 
 def test_copies_map():
@@ -683,7 +718,7 @@ def test_earth():
             assert all(abs(c - w / 255) < 0.02 for c, w in zip(color, (198, 101, 50, 255) * 64)), list(color[:4])
         # (the flat tile over the round Earth: 5 cm off its height a kilometer out, none in its middle)
         ground = _native.EarthGround()
-        ground.set(-430.0, 0.0, 1.1)
+        ground.set(-430.0, 0.0, 5.5)
         point = views["near"][0]
         assert abs(ground.height(tiles, point) - 500.0) < 0.01 and ground.height(tiles, (EARTH, 9e4, 0.0)) is None
         assert ground.measured() is None and abs(ground.distance(tiles, point) - 500.0) < 0.01
@@ -692,16 +727,16 @@ def test_earth():
         assert abs(ground.base_height(point) - 1050.0) < 0.01
         # With a valley to look for, the level is the lowest ground round it
         valley = _native.EarthGround()
-        valley.set(-430.0, 0.5, 1.1)
+        valley.set(-430.0, 0.5, 5.5)
         valley.follow_base(tiles, point)
         assert abs(valley.base_height(point) - 500.0) < 0.1
         hit = tiles.step_meets_ground(point, (EARTH - 380.0, 7.0, 3.0))
         assert abs(hit - 500.0) < 0.01 and tiles.step_meets_ground(point, (EARTH + 130.0, 7.0, 3.0)) is None
         low = (EARTH + 121.0, 7.0, 3.0)
-        assert abs(ground.floor_of(low, 5.0) - 5.5) < 1e-9
-        move = ground.floor_move(tiles, low, 5.0)
+        assert abs(ground.floor_of(low) - 5.5) < 1e-9 and abs(ground.least(low) - 5.5) < 1e-9
+        move = ground.floor_move(tiles, low)
         assert abs(move[0] - 4.5) < 0.01 and max(abs(move[1]), abs(move[2])) < 0.01, move
-        assert ground.floor_move(tiles, point, 5.0) is None
+        assert ground.floor_move(tiles, point) is None
         # The far view the drone's: the ground is the coarse tile's
         for name, (camera, drone, around) in views.items():
             tiles.select(name, camera, down, planes, 500.0, 16.0, not drone, around, False)
@@ -762,8 +797,7 @@ def test_drone():
 def test_drone_hold_limits():
     """A float32 host's hold on the scale's limits (Scene(..., hold_limits=True): Blender's): the scale control held
     down for a minute with the scene's loop off and nothing selected leaves the drone at min_scale; without the hold
-    (Godot's, the default) it shrinks on far below it, and on a surface map (whose loops are the host's) it's never
-    held"""
+    (Godot's, the default) it shrinks on far below it, on a surface map (whose loops are the host's) the same"""
     data = json.loads((ROOT / "vectors/flight/scene_monkey_smooth.json").read_text())
     data["scene"]["control_settings"]["loop"] = False
     min_scale = data["scene"]["control_settings"]["min_scale"]
@@ -783,8 +817,10 @@ def test_drone_hold_limits():
     assert not free.hold_limits
     scale = scaled_down(free)
     assert scale < min_scale * 1e-20, f"unheld, it shrinks on: {scale}"
-    scale = scaled_down(_native.Scene(settings, rig, None, True, hold_limits=True))
+    scale = scaled_down(_native.Scene(settings, rig, None, True))
     assert scale < min_scale * 1e-20, f"a surface map's limits are the host's loops: {scale}"
+    scale = scaled_down(_native.Scene(settings, rig, None, True, hold_limits=True))
+    assert abs(scale / min_scale - 1.0) < 1e-9, f"a surface map's, held at min_scale {min_scale}: {scale}"
 
 
 def test_drone_carried():

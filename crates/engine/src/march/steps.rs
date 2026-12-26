@@ -710,11 +710,45 @@ const PLAIN: f64 = 1.0e-4;
 pub struct Cube {
     pub share: f64,
     pub half: f64,
+    /// The steps' own numbers: the box's side, the ball's radii squared, the scale
+    pub side: f64,
+    pub inner: f64,
+    pub outer: f64,
+    pub by: f64,
+    /// Their clamps (the box's three, the ball's), the numbers those hold, and what the box folds its own to
+    pub clamps: [Node; 4],
+    pub held: [Node; 4],
+    pub folded: [Node; 3],
 }
 
 impl Cube {
+    fn of(steps: &[Step], math: &Math) -> Option<Cube> {
+        // (a number z over the side goes to by (2 side - z) + c, or further if the ball fold grows it)
+        let [Step::Box(side), Step::Ball(inner, outer), Step::Scale(by), Step::Add] = *steps else { return None };
+        if by.abs() <= 1.0 {
+            return None;
+        }
+        let ops = || math.ops.iter().enumerate();
+        let clamps = ops().filter_map(|(n, op)| if let Op::Clamp(a, ..) = *op { Some((n, a)) } else { None });
+        let (clamps, held): (Vec<Node>, Vec<Node>) = clamps.unzip();
+        // (twice what a clamp makes of a number, less that)
+        let twice = |a: Node| matches!(math.ops[a], Op::Times(of, _) if clamps.contains(&of));
+        let folded = ops().filter_map(|(n, op)| matches!(*op, Op::Sub(a, _) if twice(a)).then_some(n));
+        Some(Cube {
+            share: 1.0 / (1.0 + by),
+            half: 2.0 * side * by.abs() / (by.abs() - 1.0),
+            side,
+            inner: inner * inner,
+            outer: outer * outer,
+            by,
+            folded: folded.collect::<Vec<_>>().try_into().ok()?,
+            clamps: clamps.try_into().ok()?,
+            held: held.try_into().ok()?,
+        })
+    }
+
     /// How far out of it an orbit's point is, by the number that's furthest (under 0: in it)
-    fn past<T: Real>(&self, z: [T; 3], c: [T; 3]) -> T {
+    pub(super) fn past<T: Real>(&self, z: [T; 3], c: [T; 3]) -> T {
         let [x, y, w]: [T; 3] = std::array::from_fn(|k| (z[k] - T::of(self.share) * c[k]).abs());
         x.most(y).most(w) - T::of(self.half)
     }
@@ -775,13 +809,7 @@ impl Formula {
             Some(node) => Tone::Held(node),
             None => Tone::Around,
         };
-        let cube = match *steps {
-            // (a number z over the side goes to by (2 side - z) + c, or further if the ball fold grows it)
-            [Step::Box(side), Step::Ball(..), Step::Scale(by), Step::Add] if by.abs() > 1.0 => {
-                Some(Cube { share: 1.0 / (1.0 + by), half: 2.0 * side * by.abs() / (by.abs() - 1.0) })
-            }
-            _ => None,
-        };
+        let cube = Cube::of(steps, &math);
         let steps = steps.to_vec();
         let told = if power > 1.0 { 1.0 } else { TOLD * bailout };
         let plain = if power == 1.0 && scaled > 1.0 { PLAIN } else { told };
@@ -1091,19 +1119,26 @@ impl View {
         Next::Start(self.starts.len() - 1)
     }
 
-    /// Where the view point p starts, and its offset there
-    pub fn at_start<T: Real>(&self, p: [T; 3]) -> (&Start, [T; 3]) {
+    /// Where the view point p starts, and its offset there; told: each cut it's told by, and how far over that it
+    /// is
+    pub(super) fn starting<T: Real>(&self, p: [T; 3], mut told: impl FnMut(&[f64; 4], T)) -> (&Start, [T; 3]) {
         let along = |row: [f64; 4]| dot(real3([row[0], row[1], row[2]]), p) + T::of(row[3]);
         let mut next = self.shells[shell_of(self.radius, length(p.map(T::float)))];
         loop {
             match next {
                 Next::Split(at) => {
-                    let Split { cut, sides } = self.splits[at];
-                    next = sides[(along(cut) >= T::of(0.0)) as usize];
+                    let Split { cut, sides } = &self.splits[at];
+                    let over = along(*cut);
+                    told(cut, over);
+                    next = sides[(over >= T::of(0.0)) as usize];
                 }
                 Next::Start(at) => return (&self.starts[at], self.starts[at].turn.map(along)),
             }
         }
+    }
+
+    pub fn at_start<T: Real>(&self, p: [T; 3]) -> (&Start, [T; 3]) {
+        self.starting(p, |_, _| {})
     }
 
     /// How far a ray may go from the view point p without passing the fractal, about (view units; 0 inside it, and where

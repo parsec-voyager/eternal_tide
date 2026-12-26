@@ -56,3 +56,34 @@ fn the_tree_finds_what_trying_every_triangle_finds() {
         assert_eq!(tree.ray(p, d).map_or(f64::INFINITY, |(t, _)| t), first, "a ray from {p:?} along {d:?}");
     }
 }
+
+#[test]
+fn a_ray_along_a_boxes_face_meets_whats_in_it() {
+    // A plate of small squares, and a ray square to it from over each square's corners and sides, their coordinates its
+    // own to the bit: it runs along the faces of the tree's boxes that end there (a view straight ahead or straight down,
+    // over a model made of round numbers), whichever way it goes, by zeros of either sign
+    let n = 12;
+    let at = |i: i32| f64::from(i) * 0.25 - 1.5;
+    for axis in 0..3 {
+        // (the plate's own two axes and the one it's square to)
+        let place = |u: f64, v: f64, w: f64| {
+            let mut p = [0.0; 3];
+            (p[(axis + 1) % 3], p[(axis + 2) % 3], p[axis]) = (u, v, w);
+            p
+        };
+        let square = |i: i32, j: i32| {
+            let [a, b, c, d] = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)].map(|(i, j)| place(at(i), at(j), 0.0));
+            [[a, b, c], [a, c, d]]
+        };
+        let plate = Triangles::new((0..n).flat_map(|i| (0..n).flat_map(move |j| square(i, j))).collect());
+        for (i, j) in (1..2 * n).flat_map(|i| (1..2 * n).map(move |j| (i, j))) {
+            let (u, v) = (0.5 * (at(i / 2) + at((i + 1) / 2)), 0.5 * (at(j / 2) + at((j + 1) / 2)));
+            for (from, zero) in [(2.0, 0.0), (2.0, -0.0), (-2.0, 0.0), (-2.0, -0.0)] {
+                let mut way = [zero; 3];
+                way[axis] = -f64::signum(from);
+                let met = plate.ray(place(u, v, from), way).map(|(far, _)| far);
+                assert_eq!(met, Some(2.0), "from {from} over ({u}, {v}) along {way:?}");
+            }
+        }
+    }
+}

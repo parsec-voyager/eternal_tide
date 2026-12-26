@@ -4,7 +4,8 @@ extends Node
 ## from the start menu each world is picked and flown by a key, by a radio's sticks (made up: pads.gd's made) and by a
 ## key of the Easy controls, the first lesson begun and left before that; with nothing touched the drone turns nowhere.
 ## The first download's check dived by the autopilot alone, which passed while the lesson's first turn went on in every
-## map after it (the user, 25 December 2026). --maps=<name>,<name>: those worlds alone. Prints a line a world and
+## map after it (the user, 25 December 2026). A key's pressed before the game's first frame too, which closed the first
+## two downloads (tests/pressed_as_it_loads.gd). --maps=<name>,<name>: those worlds alone. Prints a line a world and
 ## "BY HAND PASS", or what's NOT so and FAIL.
 
 const Args := preload("res://args.gd")
@@ -21,6 +22,8 @@ var failures := 0
 func _ready() -> void:
 	main = get_parent()
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	hold(KEY_SHIFT, true)
+	hold(KEY_SHIFT, false)
 	run.call_deferred()
 
 
@@ -119,7 +122,7 @@ func flown(world: Dictionary, way: String) -> void:
 func run() -> void:
 	await loaded()
 	main.ui.first_start = false
-	Pads.made.assign([RADIO])
+	Pads.made = {RADIO: ["Made-up radio", false]}
 	for axis in range(8):
 		move(axis, 0.2)
 		move(axis, 0.0)
@@ -141,6 +144,6 @@ func run() -> void:
 		if only.is_empty() or main.ui.name_of(world["path"]) in only:
 			for way in WAYS:
 				await flown(world, way)
-	Pads.made.clear()
+	Pads.made = null
 	print("BY HAND %s" % ("PASS" if failures == 0 else "FAIL"))
 	get_tree().quit(1 if failures > 0 else 0)

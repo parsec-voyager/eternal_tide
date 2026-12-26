@@ -4,6 +4,7 @@ render_mode unshaded, cull_disabled, skip_vertex_transform, shadows_disabled;
 // outline in two triangles, without their ends' balls. How much rounder it is between the two, each pixel adds
 #include "res://copies_small.gdshaderinc"
 
+varying vec3 facing;
 varying float across;
 // How the middle of what's seen faces, less what halfway between the two outlines is
 varying flat vec3 round_more;

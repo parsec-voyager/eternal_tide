@@ -22,7 +22,8 @@ other host.
 - **Surroundings**, the host's answers: `measure(p)`, the selected object from the camera at p (a `Target`: its
   origin, the nearest point of its surface if the host has one, whether it's always measured to its surface, its
   rotation, which selection it is), or nothing selected; `crossing(a, b)`, whether a move crosses its surface (the
-  signed distances of a and b from it); `floor(p)`, how near any surface the drone may come (a float32 host's
+  signed distances of a and b from it); `close()`, how near the surface the drone is too big for its place, on a map
+  whose camera is made to fit there (below); `floor(p)`, how near any surface the drone may come (a float32 host's
   precision, selected or not).
 - Out: the pose, the clip planes (`clip_start`, `clip_end`, world units), the readouts, and `shown()`, the pose to
   draw.
@@ -43,43 +44,73 @@ A jump (a wrap, a loop, the host's own rescale) moves the pose a step ago with i
 2. **Physics** (`spec/physics.md`) in the frame's axes, gravity's pull as the last step left it (with nothing selected,
    down the frame's Z at its strength); the move is scaled into world units by the drone's scale. While orbiting
    (the switch on, something selected as of the last step) only the throttle flies: orbit turns the drone itself.
+   **Too big for its place**, the drone is a point, that only what's in the way of its move is anything to: where the
+   step before left it nearer the selected surface than `close` (in its own meters: where a near plane its own size
+   would cut the surface), or anywhere with auto scale off.
+   With auto scale on it nears that, met at any slant, as a drone of the size that just fits that far off it would
+   (the move times the way to it / `close`, by no more than auto scale's most of the way a step), and once that's nearer
+   than `close` it's made as much smaller (after step 9, which leaves it its size there): it's never stopped, and never
+   flies through. It keeps its velocity. While it nears something it stays in step with that, so shrinking it by hand
+   slows it at once. With nothing in its way it keeps its size and its speed. But where a step ends nearer anything
+   than 1% of `close` it's made as small as it takes for that to be 1%, and the step is halved till it ends at least half
+   as far off as it began, or as that 1%. Where the scale's lower limit doesn't let it be as small as all that (a scene
+   that doesn't loop), it's stopped as with auto scale off. The way it nears with the zoom control held isn't owed to
+   auto scale as that's let go.
+   With auto scale off, what's in its way stops it: 5% of `close` off its surface, or 5% of the way
+   across to what's opposite where that's less, and no further off than what's beside it there (where it is, if that's
+   nearer). The speed into the surface is removed, and as much of the speed along it (so straighter on than 45 degrees
+   it stops there); the rest of the move goes on along it as slowed, for up to 4 surfaces. A step that ends nearer the
+   surface than 1% of `close` goes only as far as it's no nearer than that, or from a place as narrow as that (the drone
+   grown there) than 5% of how near it began. So a drone of any size goes through any gap and from wall to wall, and stops at what it flies
+   into, and doesn't end in a fractal's ever smaller holes.
+   One selected inside the object (`close` told, and nothing to `measure`), into which it flew with nothing selected, or
+   in a crack of it (between two surfaces less than 10% of `close` from each other, or on one), is stopped by nothing
+   till it's out and no longer too big for its place.
 3. **The host's floor**: no nearer the surface than `floor` allows, the speed into it removed.
 4. **Measure** the selected object. Nothing selected: the scale control (unbounded) and zoom (about the camera: the
    add-on's selection falls back to the drone camera), then lens clip, wrap about the world's origin (or the Pivot),
    and the readouts; a scale outside its limits brought within them. Nothing else.
-5. **Stop at surface** (with auto scale): a step that crossed the surface auto scale measures to (the host's `crossing`
-   with the Mesh setting or on a surface map; a plane with Split Axes on one axis) goes back to halfway to it, no
-   nearer than half the lower bound (`default_clip_start` x scale). A host whose selected object moved since the last
+5. **Stop at surface** (with auto scale, but not where the drone is too big for its place): a step that crossed the surface auto scale measures to (the host's `crossing`
+   with its To Surface or on a surface map; a plane with Split Axes on one axis) goes back to halfway to it, no
+   nearer than half the lower bound (`default_clip_start` x scale). But one grown too big for that still goes auto
+   scale's most of the way there a step (and is made as much smaller in step 9), unless its scale is at its lower
+   limit and the scene doesn't loop: it's stopped then. A host whose selected object moved since the last
    step says where that took the step's start (`surface_start_moved`), so a surface moving over the drone stops it too.
    What's shown between the steps then goes from there, not from where the drone was in the world, past the surface now.
+   One that ended in a solid whose host tells nothing in there (`close` told, nothing to `measure`), the drone outside
+   it before, goes back the same.
 6. **Tidal lock**: the drone turned about its camera by how much the way to its point (origin, or nearest point with
-   its Mesh setting, along its Split Axes) changed since the last step; not across a selection change or more than
-   `TIDAL_LOCK_MOST` (90 degrees), nor when its Mesh setting or Split Axes are switched (the way jumps then).
+   its To Surface, along its Split Axes) changed since the last step; not across a selection change or more than
+   `TIDAL_LOCK_MOST` (90 degrees), nor when its To Surface or Split Axes are switched (the way jumps then).
 7. Another selection: auto scale starts over. **Outside the scale's limits** (a click's config changed them): within
    them at once, looping if the scene loops, else held in place (the add-on's `fit_scale_range`).
 8. **Wrap**, before measuring too: back within the ranges by whole ranges, a jump; the selected object measured again.
 9. **Auto scale** (on): the drone's scale kept in step with its distance (to the origin, or the nearest point with its
-   Mesh setting, along its Split Axes) since the selection, starting over when its Mesh setting or Split Axes are
+   To Surface, along its Split Axes) since the selection, starting over when its To Surface or Split Axes are
    switched (another measure); nothing while zoom is held (within the lower bound it goes on in step too: the user
    grows the drone past there by hand). With **Max Distance** (`auto_scale_max_distance`, 0 for none) both distances of a step
    are taken at most that far: past it the scale holds, back within it auto scale goes on from there. It's measured
    where the object was selected: loops, the scale limits' fit and the host's rescales carry it, as they carry the
    reference distance (zoom, which moves the drone, doesn't). With **From the Start** (`auto_scale_max_at_start`, the add-on's default) the cap is
    instead the distance auto scale first measured in the flight, carried the same way and kept when another object is
-   selected: the drone grows no bigger than it started. Mesh or Split Axes switched, it's `D max(1, start / d)`, d and D
+   selected: the drone grows no bigger than it started. To Surface or Split Axes switched, it's `D max(1, start / d)`, d and D
    the distance by the old measure and the new: where the new one has the drone at its starting size.
    **Selected from on it**, nearer than `ON_SURFACE` (0.001 drone meters: a drone standing on what it measures to, or in
    its origin; how near is only rounding), the drone keeps its size until it's `LEAST_START` off (0.1), and is in step
    from there. Till then it shrinks in step on its way back in, no further than `ON_SURFACE`. For the cap, too, it
    started `LEAST_START` off, and `d` is at least that while it's still about there. Selected from any further off, it's
    in step from where it is, however many times bigger its meter is than that's far.
+   **Too big for its place** (step 2), the drone keeps its size however its distance changes, and is in step again from
+   where its size fits: a distance of `close` of its meters, both ways.
 10. **Scale control**: about the camera (Bounded holds the clip start alone, no nearer than the lower bound); what
-    auto scale still owes scales with it. With `scale_camera` off, the camera's own size takes back what the control did
+    auto scale still owes scales with it, but never to more: held on at a scale limit, the control itself is owed nothing,
+    and the other way it's felt at once. With `scale_camera` off, the camera's own size takes back what the control did
     (`Frame::camera`), so it stays the size it was in the world; `scale_camera_zoom` off, what zoom did.
 11. **Zoom**: about the selected object's origin (in a map so deep that its center is over `PIVOT_REACH`, 1e12 units,
     off, about the nearest point of its surface: float64 loses the drone's height about the center); the distance and auto scale's reference scale with it (toward a
     surface the distance is measured again, and the reference goes to where the zoom would have left the drone had it not
     flown meanwhile, never under a quarter of its lengths from the surface, or its own distance where that is nearer).
+    Then the host's own floor (step 3) holds once more: about a globe's center it takes the drone into the ground.
 12. A **loop** in 9-11 (the scale past its limits, the scene looping): the drone scaled by the loop factor's power that
     brings it within them, about auto scale's point, the clip planes with it, a jump; auto scale's reference scaled by
     the jump.
@@ -89,7 +120,7 @@ A jump (a wrap, a loop, the host's own rescale) moves the pose a step ago with i
 14. **Lens clip**: the clip start moved by the control (Bounded: only toward a little short of the distance, auto
     scale's, along its Split Axes; never nearer than the lower bound; else the clip end with it).
 15. **Wrap** again. Then what the next step reads: where it ended (stop at surface), the way tidal lock keeps,
-    gravity's pull (its strength toward the origin, or the surface with its Mesh setting, along auto scale's Split
+    gravity's pull (its strength toward the origin, or the surface with its To Surface, along auto scale's Split
     Axes; negative pulls in).
 16. **Readouts**, every `READ_STEPS` (0.1 s): Altitude (the distance auto scale measures, or the height over Z = 0 with
     nothing selected), Speed (the path flown, jumps left out), Scale (the drone's in the world's meters) and Scale
@@ -122,7 +153,7 @@ wrap's or a loop's jump in it too), the drone stopped, auto scale, tidal lock an
   With Select Nearest (`select_nearest`), every 0.1 s the object whose surface is nearest the camera is selected as a
   click on it would be (its target, its config), once it's a tenth nearer than the selected one's surface; a pinned
   selection stays.
-- Measures as the add-on does: the selected object's own surface with the Mesh settings; a surface map always to its
+- Measures as the add-on does: the selected object's own surface with their To Surface; a surface map always to its
   surface, its origin the mesh's (a torus's center), the point below past float32's range.
 
 ## A float64 host

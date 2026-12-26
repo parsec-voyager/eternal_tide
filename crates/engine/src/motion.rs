@@ -6,6 +6,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::below::WorldText;
 use crate::chart::V3;
 
 /// The speed over the surface is smoothed over this long (s)
@@ -51,7 +52,7 @@ impl Costs {
 /// velocity in drone heights a second, and the drone's height then; and where the drone was, if it was given
 #[derive(Debug, Clone)]
 pub struct Last {
-    pub world: String,
+    pub world: WorldText,
     pub point: V3,
     pub drone: Option<V3>,
     pub when: f64,
@@ -95,15 +96,17 @@ impl Motion {
         enabled: bool,
         placed: impl FnOnce(&Last) -> (V3, f64),
     ) -> V3 {
-        if let Some(last) = &self.last {
-            if last.world == world && now - last.when < SAME_TICK && last.point == point {
-                return scaled(last.relative, h);
-            }
+        if let Some(last) = &self.last
+            && *last.world == *world
+            && now - last.when < SAME_TICK
+            && last.point == point
+        {
+            return scaled(last.relative, h);
         }
         let mut relative = [0.0; 3];
         let (mut descent, mut rate) = (0.0, 0.0);
         if let (true, Some(last)) = (enabled, &self.last) {
-            let (offset, scale) = if last.world == world { ([0.0; 3], 1.0) } else { placed(last) };
+            let (offset, scale) = if *last.world == *world { ([0.0; 3], 1.0) } else { placed(last) };
             let dt = now - last.when;
             if dt <= 0.0 {
                 (relative, descent, rate) = (last.relative, self.descent, self.rate);
@@ -133,7 +136,7 @@ impl Motion {
             }
         }
         (self.descent, self.rate) = (descent, rate);
-        self.last = Some(Last { world: world.to_string(), point, drone, when: now, relative, h });
+        self.last = Some(Last { world: world.into(), point, drone, when: now, relative, h });
         scaled(relative, h)
     }
 

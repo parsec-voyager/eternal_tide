@@ -44,7 +44,7 @@ def main():
     made = {
         "kind": "earth", "format": 1, "name": out.name.removesuffix(".earth.json"), "tiles": options.tiles,
         "camera": [0.0, -3.0e7, 0.0],
-        "earth": {"error": 16.0, "base": -430.0, "valley": 2.0, "floor": 1.1, "motion": True},
+        "earth": {"error": 16.0, "base": -430.0, "valley": 2.0, "least": 1.0, "motion": True},
         "air": {
             "color": [0.114, 0.352, 0.913], "distance": 23000.0, "haze_height": 1200.0,
             "clear": [5.8e-6, 13.5e-6, 33.1e-6], "clear_height": 8000.0, "extinction": [0.349, 0.256, 0.179],

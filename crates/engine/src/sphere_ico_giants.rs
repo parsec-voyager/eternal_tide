@@ -177,10 +177,12 @@ pub fn add_levels(
                 faces,
             });
         }
-        if let Some(here) = pieces.middle_piece {
-            if !on_nested && core.is_some() && distances[here] < -(window / scale + tolerance[here]) {
-                nested = Some(point);
-            }
+        if let Some(here) = pieces.middle_piece
+            && !on_nested
+            && core.is_some()
+            && distances[here] < -(window / scale + tolerance[here])
+        {
+            nested = Some(point);
         }
     }
     Ok(found)

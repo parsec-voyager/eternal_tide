@@ -96,7 +96,7 @@ pub(crate) fn material_code(code: &str) -> String {
 /// its renderer has no such picture.
 pub(crate) fn numbered(code: &str, number: &str) -> String {
     let headset = XrServer::singleton().find_interface("OpenXR").is_some_and(|openxr| openxr.is_initialized());
-    if headset || !code.contains("unshaded") {
+    if headset || crate::edges::own() || !code.contains("unshaded") {
         return code.to_string();
     }
     let at_corners = format!("varying flat float er_piece;\nvoid vertex() {{\n    er_piece = {number};");
@@ -161,7 +161,13 @@ pub(crate) fn read_file(path: &str) -> Result<Vec<u8>, String> {
     }
     let bytes = FileAccess::get_file_as_bytes(&gpath);
     if bytes.is_empty() {
-        return Err(format!("{path}: {:?}", FileAccess::get_open_error()));
+        // (a file that's read whole and has nothing in it is no error of Godot's: its word for that is OK)
+        let error = FileAccess::get_open_error();
+        return Err(if error == godot::global::Error::OK {
+            format!("{path}: it's empty")
+        } else {
+            format!("{path}: {error:?}")
+        });
     }
     Ok(bytes.to_vec())
 }
@@ -271,15 +277,21 @@ pub(crate) fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
         .unwrap_or_else(|| "a panic".into())
 }
 
+/// A polygon's normal, by all its corners (Newell's sum): a bar cut where it bends has corners along its side, its
+/// first three in a line or a hair the other way round, and by those alone it was dark, or lit from below
 pub(crate) fn polygon_normal(p: &[V3]) -> Vector3 {
     if p.len() < 3 {
         return Vector3::UP;
     }
-    let (a, b) = (
-        [p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]],
-        [p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2]],
-    );
-    let n = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    // (each corner from the first: its own two terms are nothing)
+    let from = |q: &V3| [q[0] - p[0][0], q[1] - p[0][1], q[2] - p[0][2]];
+    let mut n = [0.0; 3];
+    let mut a = from(&p[1]);
+    for q in &p[2..] {
+        let b = from(q);
+        n = [n[0] + a[1] * b[2] - a[2] * b[1], n[1] + a[2] * b[0] - a[0] * b[2], n[2] + a[0] * b[1] - a[1] * b[0]];
+        a = b;
+    }
     let length = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
     if length > 0.0 {
         Vector3::new((n[0] / length) as f32, (n[1] / length) as f32, (n[2] / length) as f32)
@@ -294,20 +306,54 @@ pub(crate) fn array_mesh(
     colors: Vec<Color>,
     indices: Vec<i32>,
 ) -> Gd<ArrayMesh> {
+    sided_mesh(&vertices, &normals, &colors, None, &indices)
+}
+
+/// array_mesh() with each corner's face's sides, for a material that draws the lines at them (edges.rs)
+pub(crate) fn sided_mesh(
+    vertices: &[Vector3],
+    normals: &[Vector3],
+    colors: &[Color],
+    sides: Option<&[edges::Sides]>,
+    indices: &[i32],
+) -> Gd<ArrayMesh> {
     let mut arrays = VarArray::new();
     arrays.resize(ArrayType::MAX.ord() as usize, &Variant::nil());
-    arrays.set(ArrayType::VERTEX.ord() as usize, &PackedVector3Array::from(vertices.as_slice()).to_variant());
-    arrays.set(ArrayType::NORMAL.ord() as usize, &PackedVector3Array::from(normals.as_slice()).to_variant());
-    arrays.set(ArrayType::COLOR.ord() as usize, &PackedColorArray::from(colors.as_slice()).to_variant());
-    arrays.set(ArrayType::INDEX.ord() as usize, &PackedInt32Array::from(indices.as_slice()).to_variant());
+    arrays.set(ArrayType::VERTEX.ord() as usize, &PackedVector3Array::from(vertices).to_variant());
+    arrays.set(ArrayType::NORMAL.ord() as usize, &PackedVector3Array::from(normals).to_variant());
+    arrays.set(ArrayType::COLOR.ord() as usize, &PackedColorArray::from(colors).to_variant());
+    arrays.set(ArrayType::INDEX.ord() as usize, &PackedInt32Array::from(indices).to_variant());
     let mut mesh = ArrayMesh::new_gd();
-    mesh.add_surface_from_arrays(PrimitiveType::TRIANGLES, &arrays);
+    if let Some(sides) = sides {
+        edges::put(&mut arrays, sides);
+        let flags = godot::classes::mesh::ArrayFormat::from_ord(edges::format());
+        mesh.add_surface_from_arrays_ex(PrimitiveType::TRIANGLES, &arrays).flags(flags).done();
+    } else {
+        mesh.add_surface_from_arrays(PrimitiveType::TRIANGLES, &arrays);
+    }
     mesh
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A bar cut where it bends, seen from above: whichever of its corners is first, and with one along its side a hair
+    /// inside the line or outside it
+    #[test]
+    fn a_corner_along_a_bars_side_leaves_its_normal() {
+        for off in [-1e-6, -1e-12, 0.0, 1e-12, 1e-6] {
+            let mut bar = vec![[0.0, 0.0, 0.0], [5.0, off, 0.0], [9.0, 0.0, 0.0], [9.0, 0.4, 0.0], [0.0, 0.4, 0.0]];
+            for first in 0..bar.len() {
+                assert!(
+                    polygon_normal(&bar).dot(Vector3::new(0.0, 0.0, 1.0)) > 0.999,
+                    "{off} off, from corner {first}"
+                );
+                bar.rotate_left(1);
+            }
+        }
+        assert_eq!(polygon_normal(&[[0.0; 3]; 4]), Vector3::UP);
+    }
 
     #[test]
     fn a_placing_is_checked_as_drawn() {

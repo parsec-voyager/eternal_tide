@@ -75,7 +75,7 @@ pub enum Space {
 
 impl Space {
     /// The product that's kept by every move, for ways at a point (and, curved, for points: -1 of one with itself)
-    fn product(self, a: &Point, b: &Point) -> f64 {
+    pub fn product(self, a: &Point, b: &Point) -> f64 {
         let flat = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
         if self == Space::Curved { flat - a[3] * b[3] } else { flat }
     }

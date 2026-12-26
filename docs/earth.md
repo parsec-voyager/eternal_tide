@@ -10,12 +10,30 @@ Google's Photorealistic 3D Tiles, flown on the Mac, in the Quest 3 and in Blende
   `EarthGround`: `crates/python/src/py_earth.rs`). Its Earth is a sphere map, so the tiles are moved onto a
   sphere as they load (`geo::Globe::Sphere`: the same latitude, longitude and height), and each of its viewports
   is a view with its own selection, the ground measured in the drone's. Its `tiles3d.py` draws them.
+- The loader asks for as many tiles at once as the line carries (`pace.rs`): 4 to begin with, up to 48 (24 in the
+  headset) while they come quickly, half as many when one takes over 5 s, 2 at the least. A request is given up when
+  nothing came for 20 s, not for taking long. On a line of 1 Mbit/s, tiles of 100 kB: 112 in 95 s; with 48 always at
+  once it was 1. On lines of 25 Mbit/s and more it makes no difference.
 - The Godot node `ErEarth` (`crates/godot/src/earth.rs`), with `godot/air.gdshaderinc` and `earth_sky.gdshader`;
   `main.gd` picks it for `*.earth.json` maps.
 - The tileset runs on the frame's thread (selection well under 1 ms); the loader's threads only fetch and
   decode. In Godot, true ECEF meters in f64, no warp. The altitude readout is the nearest ground.
   `ErEarth.look_from(lat, lon, height, heading, pitch)` places the drone.
-- The panel's View > Earth: tile error, motion, valley, floor, base. The headset uses 2.5 times the tile error
+- The drone's size follows its distance to the nearest ground all the way to a meter over it, and a meter is as near as it
+  comes, whatever its size (`flight.rs`: `LEAST`, the panel's Least Height, a map file's `earth.least`), over slopes and
+  beside walls, where it glides along. A finer tile that comes in over it, its ground meters over the coarse one's in the
+  mountains, lifts it before the frame is drawn (`ErEarth::stream()`; `tests/fast_approach.gd` says THROUGH of a frame
+  drawn from under the ground). Until 25 December 2026 it stopped shrinking 10 m up and flew the rest at one size.
+  Blender's drone is sized by its height over the valley, not by the nearest ground, so there the floor is the lens
+  clip's reach still, and a meter at the least.
+- The view reaches as far as any ground can be seen from where the drone is (`Globe::sight()`: over the horizon to the
+  highest mountains, some 350 km from sea level), not as far as the drone's clip end, which goes with its size: a meter
+  up that's 3.5 km, and the Earth's air doesn't shrink with the drone, so what's past it was cut off sharp in clear view.
+  The camera's far plane stays where it was (Godot's culling fails with it ten million times as far as the near one, the
+  headset's past some 500 km). Tiles past it are drawn all the same, only their depth is written differently
+  (`godot/far.gdshaderinc`, `ErEarth::set_far()`). What it costs: near the ground up to a third more tiles in view, never
+  more than there were from 100 m up.
+- The panel's View > Earth: tile error, motion, valley, least height, base. The headset uses 2.5 times the tile error
   (`HEADSET_ERROR`); in the Quest at most 24 workers and 400 MB (on a computer 500), three times that on a shape and for
   made-up tiles. What a view needs is never dropped, so it can take more.
 
@@ -114,13 +132,17 @@ or a picture.
 - Every run that flies Google's tiles, a test's too, starts a billed Google session (a "root request"): count them, and
   prefer the free tests. All the run's maps of them share it (`KEPT_ROOTS`, `crates/earth/src/loader.rs`), until it runs
   out: one that needs the root while another's request for it is under way waits for that.
+- A session lasts about three hours. Refused after that, the tiles are asked for in a new one (a billed root request, at
+  most one in half an hour), and those loaded stay meanwhile (`InSession`, `crates/earth/src/tileset.rs`). Whether
+  Google serves a link in another session than the one it came in isn't known: if not, the planet is loaded again from
+  the new session's root, without another request for it.
 - A map's file changed while it's flown (`godot/reload.gd`) keeps the tiles as they're loaded, and no request is made,
   unless it names other tiles or another shape (`ErEarth.take_tiles()`).
 
 ## Free tests (no network, no billing)
 
 - `--tiles=synthetic` (`tests/earth_synthetic.gd`, windowed: ground at 2000 m; the panel's tile error changes the
-  tile count; a full-throttle dive held at 1.1 times the clip reach).
+  tile count; a full-throttle dive, in step all the way down to 1 m).
 - `--tiles=synthetic-globe`: the Earth's sky against the globe in the headset (`tools/regress.sh <out> quest
   xr_sky`).
 - `tests/xr_air.gd`: the air against the eyes while the drone grows.

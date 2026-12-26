@@ -232,14 +232,25 @@ impl Globe {
         (1.05 * near.height.max(0.0) + room, 1.05 * (-near.height).max(0.0) + room)
     }
 
-    /// The radius of a sphere about its center that's under the ground everywhere (what the horizon is: none on a shape,
-    /// whose far side can show past its near one)
-    pub fn inside(self) -> f64 {
+    /// What hides the ground past the horizon: the ellipsoid (or sphere) under the ground everywhere, as what its axes'
+    /// lengths are multiplied by to be 1, so space scaled by them has it as a ball of radius 1 and hides behind it what's
+    /// hidden here. None on a shape, whose far side can show past its near one.
+    pub fn inside(self) -> Option<V3> {
         match self {
-            Globe::Ellipsoid => LOWEST + WGS84_B,
-            Globe::Sphere => LOWEST + RADIUS,
-            Globe::Shape(_) => 0.0,
+            Globe::Ellipsoid => Some([WGS84_A, WGS84_A, WGS84_B].map(|axis| 1.0 / (LOWEST + axis))),
+            Globe::Sphere => Some([1.0 / (LOWEST + RADIUS); 3]),
+            Globe::Shape(_) => None,
         }
+    }
+
+    /// How far from a point of it any of its ground can be seen, meters: over a globe, as far as its highest ground shows
+    /// over the horizon of its lowest; a shape's, as far as its far side
+    pub fn sight(self, p: V3) -> f64 {
+        if let Globe::Shape(shape) = self {
+            return length(sub(p, shape.center)) + shape.reach();
+        }
+        let horizon = |height: f64| (height.max(0.0) * (2.0 * WGS84_A + height.max(0.0))).sqrt();
+        horizon(self.up_and_height(p).1 - LOWEST) + horizon(HIGHEST - LOWEST)
     }
 
     /// A bounding volume (ECEF: center, radius, unit axes, half lengths along them) around its points on it. A box
@@ -303,6 +314,32 @@ mod tests {
             let (up, height) = up_and_height(p);
             let foot = sub(p, times(up, height));
             assert!(geodetic(foot).2.abs() < 1e-6);
+        }
+    }
+
+    /// The highest mountain there could be is hidden just past where the ground can be seen to (sight()), and shows a little
+    /// before it, from any height
+    #[test]
+    fn as_far_as_the_ground_shows() {
+        for globe in [Globe::Sphere, Globe::Ellipsoid] {
+            for height in [1.0, 300.0, 4000.0, 4.0e5, 4.0e7] {
+                let (lat, lon) = (0.4, 1.1);
+                let eye = globe.at(lat, lon, height);
+                let sight = globe.sight(eye);
+                // Whether the line from the eye to a peak that far off comes under the lowest ground on its way
+                let hidden = |far: f64| {
+                    let mut turn = [0.0, std::f64::consts::PI];
+                    for _ in 0..60 {
+                        let middle = 0.5 * (turn[0] + turn[1]);
+                        let near = length(sub(globe.at(lat - middle, lon, HIGHEST), eye)) < far;
+                        turn[if near { 0 } else { 1 }] = middle;
+                    }
+                    let way = sub(globe.at(lat - turn[0], lon, HIGHEST), eye);
+                    (1..4000).any(|k| globe.up_and_height(add(eye, times(way, k as f64 / 4000.0))).1 < LOWEST)
+                };
+                assert!(hidden(1.01 * sight), "a peak past {sight} m shows from {height} m up");
+                assert!(!hidden(0.98 * sight), "a peak within {sight} m doesn't show from {height} m up");
+            }
         }
     }
 

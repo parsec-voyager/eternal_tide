@@ -18,7 +18,7 @@
 //! A substitution rule's map (Penrose, Darb-i Imam) the same way, with the engine's calls for a rule: its frames stand
 //! on the corners and edges of a level's tiles (sub_pieces::build, round the corner nearest the drone's foot), on every
 //! level_step-th level only (Penrose's every other one, phi^2 apart: on every level they were dense), a level's cells
-//! its tiles' edge there, as small as a smooth map's corner of few faces makes them (Surface::rule_cell). Its levels'
+//! its tiles' edge there, as small or big as a smooth map's uneven corner makes them (Surface::rule_cell). Its levels'
 //! tiles come from the map's kept levels, which the floor's workers cut and share, so every build is on the level
 //! builder's thread (never on the frame's: a level's tiles may wait for a cut), and its giant levels' windows are
 //! sub_giants::build on theirs. The pieces come out as a cells map's, and are instanced and placed the same way.
@@ -35,9 +35,10 @@
 //!
 //! A worker's builds (a substitution map's, a smooth map's: the add-on's too) are led as the add-on's: round where the
 //! drone will be when the build lands (its wait, measured asked to taken) and on along its flight as far as the camera
-//! looks that way; and with the host's View Reach on, built out to the map's "ahead" cells in place of "build" (the
-//! add-on's view reach, there always on: its aim() shows of them what the camera sees, here the view culls the
-//! level's chunks).
+//! looks that way. With the host's View Reach on, each is then built out ahead, as far as its pieces are Piece Size
+//! (the add-on's view reach, there always on: its aim() shows of them what the camera sees, here view.rs sends that
+//! alone), under a ceiling of its own (Here::ahead_most, budget()): the frames round the drone are those without it,
+//! and in a flight too fast for the builder to do both, they alone are built. Its far edge goes with the drone (ahead.rs).
 //!
 //! A level's build still waiting for the builder's thread is asked again round the newer point once the drone has gone a
 //! share of its reach (map::FRESH) from where it was asked, in place in the queue (the add-on's replace).
@@ -47,7 +48,7 @@
 use crate::map::Map;
 use crate::map::{field, number};
 use crate::mesh_data::{MeshBuilder, MeshData};
-use eternal_return_engine::below::{Below, World, below};
+use eternal_return_engine::below::{Below, World, below_from};
 use eternal_return_engine::chart::{Chart, V3};
 use eternal_return_engine::frames as due;
 use eternal_return_engine::layout::Solids;
@@ -78,6 +79,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
 use std::time::Instant;
 
+mod ahead;
 mod builder;
 mod frames_map;
 mod gates;
@@ -125,18 +127,26 @@ pub const FAR_PIXELS: f64 = 14.0;
 /// What a host tells its frames, ErSurfaceMap's and ErSphere's alike (each one's #[func]s a line into this; three
 /// commits of 16 December each changed both hosts' copies): Piece Size (pixels of a headset's eye), the furthest a
 /// level is built (cells, the device's; infinite: none), the device's ceiling (pieces; 0: none), and the pixels a
-/// coarser solid may be off by (Plainer Far Frames' FAR_PIXELS, a test's --frames-lod; 0: every piece in full)
+/// coarser solid may be off by (Plainer Far Frames' FAR_PIXELS, a test's --frames-lod; 0: every piece in full); and
+/// with View Reach on the ceiling of what's built ahead too, in place of the other
 #[derive(Clone, Copy, Debug)]
 pub struct HostSettings {
     pub piece_px: f64,
     pub reach_most: f64,
     pub pieces_most: f64,
+    pub ahead_most: f64,
     pub lod: f64,
 }
 
 impl Default for HostSettings {
     fn default() -> Self {
-        HostSettings { piece_px: crate::PIECE_PX, reach_most: f64::INFINITY, pieces_most: 0.0, lod: 0.0 }
+        HostSettings {
+            piece_px: crate::PIECE_PX,
+            reach_most: f64::INFINITY,
+            pieces_most: 0.0,
+            ahead_most: 0.0,
+            lod: 0.0,
+        }
     }
 }
 
@@ -154,6 +164,11 @@ impl HostSettings {
     /// The ceiling, thousands of pieces (0 or less: none)
     pub fn set_pieces_most(&mut self, thousands: f64) {
         self.pieces_most = if thousands > 0.0 { 1000.0 * thousands } else { 0.0 };
+    }
+
+    /// The ceiling with View Reach on, thousands of pieces (0 or less: none)
+    pub fn set_ahead_most(&mut self, thousands: f64) {
+        self.ahead_most = if thousands > 0.0 { 1000.0 * thousands } else { 0.0 };
     }
 
     /// Plainer Far Frames on or off
@@ -253,6 +268,8 @@ struct Built {
     key: Option<Vec<String>>,
     /// The cells a cells map's level's reach was counted in (frames::eased())
     eased: Option<f64>,
+    /// Whether it was built out ahead (View Reach: ahead.rs), and so is drawn no further than its edge
+    far: bool,
 }
 
 /// The map's frames as drawn: the level objects, the boundary between the giant levels and the instanced ones, and the
@@ -275,7 +292,7 @@ pub struct Frames {
     slots: Vec<Slot>,
     /// Each solid's levels of detail (details()), the full one first, and the level objects' bins for them
     meshes: Vec<Vec<Detail>>,
-    /// Each solid's part under its ground (under_mesh()), drawn in place of every level of detail from under the
+    /// Each solid's part under its ground (under_ground()), drawn in place of every level of detail from under the
     /// surface
     under_meshes: Vec<Option<Gd<ArrayMesh>>>,
     /// Each solid's bounds, for its pieces' balls (view.rs: the pieces outside the view aren't sent to be drawn)
@@ -332,8 +349,13 @@ pub struct Frames {
     /// the device's cap); the pieces the levels built would draw built out to their reach (the last tick's estimate);
     /// and how many times the cut has changed
     cut: i32,
+    /// The same of what's built ahead (View Reach), by its own ceiling
+    ahead_cut: i32,
     pub unbudgeted: f64,
     pub cuts: u64,
+    /// The last tick's point below the camera and the way it looks (map units), for the stats (stands()), and when it was
+    looks: Option<(V3, V3)>,
+    ticked: Instant,
 }
 
 /// What the looks have done (Frames::look()): how many, their time (ms: all, the most, the last), the chunks sent
@@ -414,20 +436,26 @@ const CUT_STEP: f64 = 1.090_507_732_665_257_7;
 const CUT_ROOM: f64 = 0.5;
 /// The most steps cut: a sixteenth of the reach
 const CUT_MOST: i32 = 32;
+/// The most of the ceiling the whole levels' pieces take from the others'. A level kept whole doesn't shrink with the
+/// budget, and on a mesh of 4,000 faces the first alone was the headset's ceiling (on one of 13,000 a screen's): nothing was
+/// left, and every other level was cut to a sixteenth of its reach, hardly a frame near the drone till the first turned
+/// giant, 12 loops down (the code review of 25 December 2026). So there more is drawn than the ceiling, by half of it at the
+/// most: the far frames stay, as the user wants them, "always visible"
+const WHOLE_MOST: f64 = 0.5;
 /// Where the budget starts a map's levels (cells, under a ceiling): what Detail 70% gave them in the headset before
 /// Piece Size (14 x 0.7), grown back from as the budget finds room
 const START_REACH: f64 = 9.8;
 
 /// The budget's cut (steps of CUT_STEP less reach) from cut, for most pieces drawn at most (0: no budget), when the
-/// levels built out to their reach would draw fixed pieces whatever their reach (those kept whole) and growing
-/// pieces more that go with its square: the fewest steps that keep under most if it's over, and back toward none only
-/// with CUT_ROOM of a step to spare
+/// levels built out to their reach would draw fixed pieces whatever their reach (those kept whole, WHOLE_MOST of most at the
+/// most) and growing pieces more that go with its square: the fewest steps that keep under most if it's over, and back
+/// toward none only with CUT_ROOM of a step to spare
 fn budget_cut(cut: i32, most: f64, fixed: f64, growing: f64) -> i32 {
     if !(most > 0.0 && growing > 0.0) {
         return 0;
     }
-    // (the reach that would draw most, in steps; under none if it's over 1, infinite if the whole levels are over)
-    let share = ((most - fixed).max(0.0) / growing).sqrt();
+    // (the reach that would draw most, in steps; under none if it's over 1)
+    let share = ((most - fixed.min(WHOLE_MOST * most)) / growing).sqrt();
     let steps = -share.ln() / CUT_STEP.ln();
     let over = steps.ceil().clamp(0.0, CUT_MOST as f64) as i32;
     let room = (steps + CUT_ROOM).ceil().clamp(0.0, CUT_MOST as f64) as i32;
@@ -458,10 +486,14 @@ pub struct Here<'a> {
     /// frames fell 7.5 s behind in a fast dive for 3.5 (16 December 2026): till the builder is quicker it keeps the
     /// reach Detail 70% gave it, the finest level Piece Size's all the same
     pub reach_most: f64,
-    /// The host's View Reach: whether a worker's levels are built out to the map's "ahead" (the add-on's view reach)
+    /// The host's View Reach: whether a worker's levels, built round the drone as far as they are without it, are then
+    /// built out ahead to where their pieces are Piece Size (piece_cells, past reach_most: the add-on's view reach)
     pub reach: bool,
     /// The most instanced pieces drawn (the host's, by the device: a ceiling, no longer a setting); 0: no limit
     pub most: f64,
+    /// And with what's built ahead (View Reach): a ceiling of its own, so the frames round the drone are never given up
+    /// for those far off
+    pub ahead_most: f64,
     /// The pieces' level of detail: the pixels of a headset's eye a coarser solid's surface may be off from the full
     /// one's (the host's Plainer Far Frames: FAR_PIXELS; a test's --frames-lod); 0: every piece in full
     pub lod: f64,
@@ -643,6 +675,39 @@ impl Frames {
         out
     }
 
+    /// How far from the point below the drone a level's pieces go on, along the way it looks and `turned` (rad) to its
+    /// right: what a pilot sees of its edge (cells; None: a level kept whole). 0 past the edge.
+    fn stands(&self, slot: &Slot, turned: f64) -> Option<f64> {
+        let (ground, forward) = self.looks?;
+        let built = slot.built.as_ref()?;
+        let (_, offset, scale) = built.placed.as_ref()?;
+        let p = &built.pieces;
+        let (up, cell) = (p.center.1, scale * p.scale * p.center.2);
+        let dot = |a: V3, b: V3| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        let flat = |v: V3| -> V3 {
+            let along = dot(v, up);
+            [0, 1, 2].map(|i| v[i] - along * up[i])
+        };
+        let ahead = flat(forward);
+        let length = dot(ahead, ahead).sqrt();
+        if !p.radius.is_finite() || !(length > 1e-6) {
+            return None;
+        }
+        let ahead = ahead.map(|x| x / length);
+        let right = [
+            ahead[1] * up[2] - ahead[2] * up[1],
+            ahead[2] * up[0] - ahead[0] * up[2],
+            ahead[0] * up[1] - ahead[1] * up[0],
+        ];
+        let way = [0, 1, 2].map(|i| turned.cos() * ahead[i] + turned.sin() * right[i]);
+        let to =
+            flat([0, 1, 2].map(|i| (offset[i] + scale * (p.origin[i] + p.scale * p.center.0[i]) - ground[i]) / cell));
+        let (along, away) = (dot(to, way), dot(to, to));
+        let inside = p.radius * p.radius - away + along * along;
+        let whole = if inside > 0.0 { (along + inside.sqrt()).max(0.0) } else { 0.0 };
+        Some(if slot.rim.is_some() { whole.min(slot.edge) } else { whole })
+    }
+
     /// What's drawn now (ErSurfaceMap.frames_drawn()): each instanced level shown with its posts and beams (and each
     /// kind's at each of its levels of detail, the full one first), each giant level drawn with its faces, the boundary
     /// between them, the builds' numbers, and the budget's share of the reach with the pieces there'd be without it
@@ -658,6 +723,7 @@ impl Frames {
                 let radius = if p.radius.is_finite() { p.radius.into() } else { serde_json::Value::Null };
                 // (floats as their 64 bits: the add-on's Python builds the same level again from them)
                 let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<u64>>();
+                let stands = [0.0f64, -45.0, 45.0].map(|turned| self.stands(s, turned.to_radians()));
                 let mut details: [Vec<usize>; 2] = self.bins.details.map(|d| vec![0; d]);
                 for (bin, count) in s.counts.iter().enumerate() {
                     let (kind, detail) = self.bins.of(bin);
@@ -666,6 +732,7 @@ impl Frames {
                 Some(serde_json::json!({
                     "level": level, "posts": posts, "beams": p.kinds.len() - posts, "radius": radius, "details": details,
                     "laid_off": s.laid_off,
+                    "stands": stands,
                     "world": built.text, "levels": built.levels, "foot": built.foot.map(|f| bits(&f)),
                     "corner": built.corner, "camera": built.camera.map(|c| bits(&c)), "key": built.key,
                     "origin": bits(&p.origin), "scale": p.scale.to_bits(),
@@ -701,7 +768,8 @@ impl Frames {
     /// class, which the frames' warnings name
     pub fn new(map: &FramesMap, parent: &mut Gd<Node3D>, host: &'static str) -> Frames {
         let shaders = [SHADER.to_string(), under_shader(), inside::outside_shader()].map(|code| {
-            crate::kept_shader(&crate::material_code(&crate::numbered(&crate::looked(&code), PIECE_NUMBER)))
+            let code = crate::numbered(&crate::looked(&code), PIECE_NUMBER);
+            crate::kept_shader(&crate::material_code(&if map.lines { edged(&code) } else { code }))
         });
         // (the closed pieces' and the giant levels', both drawn from both sides till the first look)
         let [material, giants_material] = [0, 1].map(|_| {
@@ -713,7 +781,7 @@ impl Frames {
         // held that tick 49 to 52 ms in the headset, the triangles monkey's first climb, 18 December 2026)
         crate::warmed(&shaders[1]);
         crate::warmed(&shaders[2]);
-        let (meshes, under_meshes) = solid_meshes(&map.refs, map.bends());
+        let (meshes, under_meshes) = solid_meshes(&map.refs, map.bends(), map.lines);
         // (each solid's box: its full mesh's, the others' triangles being among its corners, and its part under the
         // ground's)
         let bounds = (meshes.iter().zip(&under_meshes))
@@ -759,7 +827,8 @@ impl Frames {
             most_ms: 0.0,
             unplaced: 0,
             landed: BTreeMap::new(),
-            sweep: 0,
+            known: 0..0,
+            sweep: i64::MIN,
             write_ms: 0.0,
         };
         Frames {
@@ -802,9 +871,18 @@ impl Frames {
             last_ms: 0.0,
             write_ms: 0.0,
             cut: 0,
+            ahead_cut: 0,
             unbudgeted: 0.0,
             cuts: 0,
+            looks: None,
+            ticked: Instant::now(),
         }
+    }
+
+    /// The pieces' shaders (from over the surface, from under it and the closed ones' outsides), for the map to draw
+    /// once with its first picture (first_draws.rs)
+    pub fn shaders(&self) -> &[Gd<Shader>; 3] {
+        &self.shaders
     }
 
     /// Whether the camera is under the surface the frames stand on (inside the body): they're drawn up to their own
@@ -894,11 +972,13 @@ impl Frames {
             }
             // The view in the level's own units (its node's: a place and one scale, with its parent's turn if any)
             let local = (lens.as_ref().filter(|_| slot.node.is_visible()))
-                .and_then(|lens| view::local(lens, slot.node.get_global_transform(), margin, slack));
+                .and_then(|lens| view::local(lens, slot.node.get_global_transform(), margin, slack))
+                .map(|local| view::Local { rim: slot.rim, ..local });
+            let everywhere = slot.rim.map(view::Local::everywhere);
             let by = match (&local, &lens) {
                 (Some(local), _) => view::Look::View(local),
                 (None, Some(_)) if !slot.node.is_visible() => view::Look::Hidden,
-                _ => view::Look::Whole,
+                _ => everywhere.as_ref().map_or(view::Look::Whole, view::Look::View),
             };
             view::look(slot, by, &mut trims, &mut looked);
             // (with every face drawn from both sides anyway, a test's, no level is given the other material for an eye
@@ -943,24 +1023,30 @@ impl Frames {
         stats.margin = if lens.is_some() { margin } else { f64::NAN };
     }
 
-    /// The budget (here.most, the device's ceiling) for this tick's instanced `levels` (`first` the coarsest; `reach`
-    /// the cells each is built out to, `full_radius` each one's full reach): the cut every level's reach takes, how
-    /// many pieces they'd draw without it, and the ceiling the map started under (its first tick's). Out of tick() (the
-    /// code review's split of 16 December 2026): its own state, nothing else's.
+    /// The budget (the device's ceilings) for this tick's instanced `levels` (`first` the coarsest; `reaches` the cells
+    /// each is built out to round the drone and, with View Reach, ahead; `full_radius` each one's full reach round the
+    /// drone): the cut every level's reach takes, how many pieces they'd draw without it, and the ceiling the map
+    /// started under (its first tick's). What's built ahead has a cut of its own, by a ceiling of its own (`ahead_most`,
+    /// what stands round the drone counted in it), so View Reach takes nothing from the frames round the drone: under
+    /// one ceiling for both, a headset's levels reached no further with it than without, and a level's first build, the
+    /// one round the drone, 4 cells for 9 (25 December 2026). Out of tick() (the code review's split of 16 December
+    /// 2026): its own state, nothing else's.
     fn budget(
         &mut self,
         here: &Here,
         levels: impl Iterator<Item = i64>,
         first: i64,
-        reach: f64,
+        reaches: [f64; 2],
         full_radius: &dyn Fn(i64) -> f64,
     ) {
+        let [reach, ahead] = reaches;
         // What the levels would draw built out to their reach, from what each has built (its pieces, times the square
         // of the reach asked over the reach built: a level's pieces go with its area; a level kept whole, capped by the
         // map's own size, as it is), and every level built that much less far as keeps them under the ceiling: by
         // steps (budget_cut()), so a count that wavers doesn't build them all again and again. Under it every level is
         // built out to its reach, to the piece.
-        let (mut fixed, mut growing) = (0.0, 0.0);
+        // (the coarsest's apart from the rest's: it has no more of it ahead)
+        let (mut fixed, mut growing, mut firsts) = (0.0, 0.0, 0.0);
         // (and a level wanted but not built yet as many pieces a cell squared as those built have, out to its full
         // reach: counted only once built, in a dive the budget was always behind the levels it asked for, and at
         // Piece Size's reach the headset drew 32,700 pieces for a ceiling of 11,800 on the smooth knot, 16 December
@@ -976,7 +1062,8 @@ impl Frames {
             };
             let (pieces, radius) = (built.pieces.kinds.len() as f64, built.pieces.radius);
             if radius.is_finite() && full.is_finite() && radius > 0.0 {
-                growing += pieces * (full / radius).powi(2);
+                let whole = pieces * (full / radius).powi(2);
+                *(if level == first { &mut firsts } else { &mut growing }) += whole;
                 density += pieces / (radius * radius);
                 measured += 1;
             } else if level == first {
@@ -990,6 +1077,9 @@ impl Frames {
         if measured > 0 {
             growing += density / measured as f64 * unbuilt;
         }
+        // (what those levels would draw built out ahead)
+        let further = growing * (ahead / reach).powi(2);
+        growing += firsts;
         self.unbudgeted = fixed + growing;
         // (from the first tick no further than START_REACH cells: what's built is what the budget learns from, and a
         // fresh map's first builds out at Piece Size's whole reach, ten times the pieces, were the headset's start;
@@ -999,13 +1089,18 @@ impl Frames {
             self.start_ceiling = (here.most, here.reach_most);
         }
         if self.ticks == 0 && here.most > 0.0 {
-            self.cut = ((reach / START_REACH).ln() / CUT_STEP.ln()).ceil().clamp(0.0, CUT_MOST as f64) as i32;
+            let start = |reach: f64| ((reach / START_REACH).ln() / CUT_STEP.ln()).ceil().clamp(0.0, CUT_MOST as f64);
+            (self.cut, self.ahead_cut) = (start(reach) as i32, start(ahead) as i32);
         }
         // (and kept till a level's built to learn from: with none, the count is only the whole levels', and the cut
         // came off at once)
         let cut = if measured == 0 { self.cut } else { budget_cut(self.cut, here.most, fixed, growing) };
         self.cuts += u64::from(cut != self.cut);
         self.cut = cut;
+        if measured > 0 {
+            let near = fixed + firsts * self.reach_share().powi(2);
+            self.ahead_cut = budget_cut(self.ahead_cut, here.ahead_most, near, further);
+        }
     }
 
     /// A tick (parts.settle() for a flat map, its builds here): the levels the drone's height wants, the boundary
@@ -1037,7 +1132,7 @@ impl Frames {
         // Each level's cells where the drone is: at the anchor where the face folds flat there. A rule's level's, its
         // tiles' edge on the face below, measured from the level whose tiles are about a map unit at the anchor, a
         // level the rule's loop factor finer than the next coarser, and as pinched as the surface is by a smooth map's
-        // corner of few faces, as its floor's are. A sphere's measured at the anchor (the chart changes them smoothly
+        // uneven corner, as its floor's are. A sphere's measured at the anchor (the chart changes them smoothly
         // and little between the anchor and the drone, which the anchor follows), from the level whose cells are about
         // a unit there (its layout's), measured alone as the add-on's are, 2 times the next finer's.
         let (from, ratio, size): (i64, f64, Box<dyn Fn(i64) -> f64 + '_>) = match (&here.on, rule) {
@@ -1160,8 +1255,7 @@ impl Frames {
         // ones the drone is at as they land. The next two by turn were passed before they stood.
         let mut early: BTreeMap<i64, f64> = BTreeMap::new();
         let rate = motion.descent;
-        let on_worker = matches!(here.on, Lattice::Surface(_));
-        // (a worker's build lands at the first tick after it's done: its time and a tick. A build in the headset's fast
+        // (a build lands at the first tick after it's done: its time and a tick. A build in the headset's fast
         // dive is under a millisecond, its landing the next tick's 12 to 19 ms, and by the build's time alone the
         // levels built early were those wanted the next millisecond. By the asks' whole wait, Motion::wait(), a map
         // whose builds queue aimed its early levels by the queue's wait too: the smooth Darb torus's frames behind 4.7
@@ -1169,7 +1263,7 @@ impl Frames {
         if let Some(dt) = self.behind_at.map(|at| at.elapsed().as_secs_f64()).filter(|&dt| dt > 0.0 && dt < 0.25) {
             self.tick_mean += 0.1 * (dt - self.tick_mean);
         }
-        let landing = LANDING_BUILDS * self.ran_mean + if on_worker { self.tick_mean } else { 0.0 };
+        let landing = LANDING_BUILDS * self.ran_mean + self.tick_mean;
         let fine = map.fade.map_or(here.piece_cells, |f| f[1]);
         // (how long until a level is wanted, s; under 0: it has been that long)
         let until = |k: i64| -> f64 {
@@ -1177,7 +1271,10 @@ impl Frames {
             let t = if cell > 0.0 && rate < 0.0 { (fine * cell / h).ln() / rate } else { 0.0 };
             if t.is_finite() { t } else { 0.0 }
         };
-        let diving = on_worker && rate < 0.0 && early_time() > 0.0;
+        // (a sphere's levels too: the add-on builds those in its tick, the game on the builder's thread like any other, and
+        // left out here each came late, the frames behind through all of a dive of 16 heights a second. The code review of
+        // 25 December 2026)
+        let diving = rate < 0.0 && early_time() > 0.0;
         if let (true, Some(&finest)) = (diving, wanted.last()) {
             let horizon = (2.0 * landing).clamp(early_time(), EARLY_HORIZON);
             let soon_h = h * (rate * horizon).exp();
@@ -1293,7 +1390,7 @@ impl Frames {
                 match done.built {
                     // (a substitution map's level with no corner near the drone: built again, as the add-on's is)
                     Err(error) if error.starts_with(sub_pieces::NO_CORNERS) => self.again += 1,
-                    Ok((made, buffers)) => {
+                    Ok((made, laid)) => {
                         let (kind, units) = if done.radius.is_infinite() {
                             ("parts whole", 1.0)
                         } else {
@@ -1305,12 +1402,11 @@ impl Frames {
                             slot,
                             &self.meshes,
                             self.bins,
-                            &buffers,
+                            laid,
                             map.phase(done.level) * 2,
                             done.limit,
                             done.eye,
                             if self.under && self.grounded { Some(&self.under_meshes[..]) } else { None },
-                            &self.bounds,
                             self.looking,
                         );
                         self.write_ms += 1000.0 * writing.elapsed().as_secs_f64();
@@ -1325,6 +1421,7 @@ impl Frames {
                             camera: done.camera,
                             key: made.key,
                             eased: made.eased,
+                            far: done.far,
                         });
                         slot.failed = None;
                     }
@@ -1364,10 +1461,11 @@ impl Frames {
                 s.below
             }
         };
+        self.looks = Some((ground, here.forward));
         let velocity = motion
             .last
             .as_ref()
-            .filter(|last| last.world == here.text)
+            .filter(|last| *last.world == *here.text)
             .map_or([0.0; 3], |last| last.relative.map(|v| v * h));
         let speed = (velocity[0] * velocity[0] + velocity[1] * velocity[1] + velocity[2] * velocity[2]).sqrt();
         // Every level's build is asked of the level builder's thread. (Until 11 December 2026 a flat-faced cells
@@ -1387,20 +1485,14 @@ impl Frames {
         } else {
             0.0
         };
-        // The view's reach: with no fade, a worker's level (but the coarsest, which has its own reach) is built out to
-        // "ahead" of its cells; what of it the camera doesn't see, the view culls by the level's chunks (the add-on's
-        // aim() shows a piece or hides it). The host's to switch (here.reach): a Penrose sphere's dive drew 177,000
-        // pieces for 14,000, at 37 frames a second for 54 on an M1
-        let in_view = here.reach && worker && map.fade.is_none() && map.ahead > map.build;
         // (the drone's height when a build asked now lands, a dive's: its pieces' levels of detail chosen for that,
         // not for now, a fast dive's height halving many times over a build's wait and run: the host's review of 16
         // December 2026; a climb's as now)
         let eye_h = h * (motion.descent.min(0.0) * (wait + self.ran_mean)).exp();
-        // How far each level reaches (cells: Piece Size's, the device's cap): "build", "ahead" with the view's reach,
-        // the coarsest its own (lattice.first_radius(): the cells the view needs of it, or whole if it's kept whole; a
-        // sphere's whole if it's kept whole, else out to "build")
-        let reach = here.piece_cells.min(here.reach_most);
-        let (build, ahead) = (reach, reach * map.ahead / map.build);
+        // How far each level reaches round the drone (cells: Piece Size's, the device's cap), the coarsest its own
+        // (lattice.first_radius(): the cells the view needs of it, or whole if it's kept whole; a sphere's whole if it's
+        // kept whole, else out to "build")
+        let build = here.piece_cells.min(here.reach_most);
         let full_radius = |level: i64| -> f64 {
             if level != first {
                 // (one of the first here.whole levels, small enough to be kept whole as the coarsest is: all of it)
@@ -1414,7 +1506,7 @@ impl Frames {
                 {
                     return f64::INFINITY;
                 }
-                return if in_view { ahead } else { build };
+                return build;
             }
             let cells = window / size(level) + map.margin;
             match (&here.on, rule) {
@@ -1425,16 +1517,47 @@ impl Frames {
                 (Lattice::Sphere(_), _) => Layout::of(here.text).first_radius(level, build),
             }
         };
-        // The budget (here.most, the device's ceiling): every level built that much less far as keeps what they'd draw
-        // under it (budget())
+        // The view's reach: a worker's level (but the coarsest, and those kept whole) is then built out ahead, as far as
+        // its pieces are Piece Size; what of it the camera doesn't see isn't sent to be drawn (view.rs; the add-on's
+        // aim() shows a piece or hides it). Not on a map with a fade, whose levels come and go by their own distances.
+        let viewed = here.reach && worker && map.fade.is_none();
+        let ahead = if viewed { here.piece_cells.max(build) } else { build };
+        // The budget (the device's ceilings): every level built that much less far as keeps what they'd draw under it
+        // (budget())
         self.budget(
             here,
             instanced.iter().copied().filter(|level| !sinking.contains(level)),
             first,
-            reach,
+            [build, ahead],
             &full_radius,
         );
         let share = self.reach_share();
+        let build = build * share;
+        let ahead = if viewed { build.max(ahead * CUT_STEP.powi(-self.ahead_cut)) } else { build };
+        // (as many levels, from the coarsest on, as the builder has the time for: ahead.rs)
+        let cost = |cells: f64| motion.costs.guess("parts", cells * cells, map.cost_first);
+        let room = ahead::Room {
+            ahead,
+            build,
+            margin: map.margin,
+            takes_ahead: cost(ahead),
+            takes: cost(build),
+            coming: if rate < 0.0 { -rate / (ratio.ln() * map.step as f64) } else { 0.0 },
+        };
+        let mut finite: Vec<(i64, f64, bool)> = Vec::new();
+        if viewed {
+            let far =
+                |level| self.slots.iter().any(|s| s.level == Some(level) && s.built.as_ref().is_some_and(|b| b.far));
+            let others =
+                instanced.iter().filter(|&&l| l != first && !sinking.contains(&l) && full_radius(l).is_finite());
+            finite.extend(others.map(|&level| (level, speed / size(level), far(level))));
+            finite.sort_by_key(|&(level, ..)| level);
+        }
+        let rolls = room.levels(&finite);
+        let passed = std::mem::replace(&mut self.ticked, start).elapsed().as_secs_f64().min(0.1);
+        for slot in &mut self.slots {
+            ahead::rim(slot, slot.level.and_then(|level| rolls.get(&level)), ground, speed, passed);
+        }
         let tick = due::Tick {
             h,
             q: here.camera,
@@ -1445,10 +1568,10 @@ impl Frames {
             descent: motion.descent,
             n: here.levels,
             margin: map.margin,
-            build: build * share,
-            ahead: ahead * share,
+            build,
+            ahead,
             first,
-            in_view,
+            in_view: false,
             wait,
             cost_cells: motion.costs.guess("parts", 1.0, map.cost_first),
             cost_whole: motion.costs.guess("parts whole", 1.0, map.cost_first),
@@ -1461,7 +1584,7 @@ impl Frames {
         let mut again = false;
         for slot in &mut self.slots {
             let (Some(level), Some(built)) = (slot.level, slot.built.as_ref()) else { continue };
-            let roams = roam(&tick, worker, level);
+            let roams = roam(map.margin, worker, rolls.get(&level));
             // (the eye's height now in the level's cells: laid out again lower than it was laid out for, or past four
             // times that, one level a tick; only where the eye's height chose anything, a cell or more up: under that a
             // piece's own reach takes it all, and a coarse level would be laid out again each halving of a dive)
@@ -1486,19 +1609,19 @@ impl Frames {
             }
             if slot.limit != limit || about.is_some() || (eye_off && !again) {
                 let writing = Instant::now();
-                let choice = choice(&self.meshes, self.bins, map, level, limit, roams, EYE_SHARE * eye_now);
+                let solids = (&self.meshes[..], &self.bounds[..]);
+                let choice = choice(solids, self.bins, map, level, limit, roams, EYE_SHARE * eye_now);
                 let about = about.or(slot.laid.filter(|_| built.pieces.radius.is_infinite()));
-                let buffers = instances(&built.pieces, &choice, about);
+                let laid = lay(&built.pieces, &choice, about);
                 write(
                     slot,
                     &self.meshes,
                     self.bins,
-                    &buffers,
+                    laid,
                     map.phase(level) * 2,
                     limit,
                     choice.eye,
                     if self.under && self.grounded { Some(&self.under_meshes[..]) } else { None },
-                    &self.bounds,
                     self.looking,
                 );
                 slot.laid = about;
@@ -1525,10 +1648,16 @@ impl Frames {
                     let (_, offset, scale) = b.placed.as_ref()?;
                     let p = &b.pieces;
                     let center = [0, 1, 2].map(|i| p.origin[i] + p.scale * p.center.0[i]);
+                    // (one built out ahead stands for one built round the drone where it needn't be: not built again only
+                    // to be smaller, nor while it has that round the drone)
+                    let near = p.radius.is_finite() && viewed && !rolls.contains_key(&level);
+                    let radius = if near { p.radius.min(build) } else { p.radius };
+                    let spare = if near { p.radius - radius } else { 0.0 };
                     Some(due::Built {
                         level: p.level,
                         n: b.levels,
-                        radius: p.radius,
+                        radius,
+                        spare,
                         center,
                         up: p.center.1,
                         cell: p.scale * p.center.2,
@@ -1539,7 +1668,14 @@ impl Frames {
                 // (the first level's reach, the budget's share of it: none of whole)
                 let full = full_radius(level);
                 let first_radius = if level == first || full.is_infinite() { full * share } else { 0.0 };
-                Some(due::Level { level, size: size(level), early: early.get(&level).copied(), first_radius, built })
+                Some(due::Level {
+                    level,
+                    size: size(level),
+                    early: early.get(&level).copied(),
+                    first_radius,
+                    rolled: rolls.get(&level).map(|ahead| ahead.rolled),
+                    built,
+                })
             })
             .collect();
         // The builds due, the most worth first (the engine's rule, the add-on's). In a dive, the levels with nothing
@@ -1578,7 +1714,7 @@ impl Frames {
             // another: after a fast stretch a queued level was built round where the drone had been, and shown late)
             let mut replace = false;
             if let Some(b) = self.builder.as_ref()
-                && b.asked.contains(&asked.level)
+                && b.asked.contains_key(&asked.level)
             {
                 let reach = asked.radius * size(asked.level);
                 let gone = b.asked_at.get(&asked.level).is_none_or(|(text, at)| {
@@ -1590,19 +1726,31 @@ impl Frames {
                 }
                 replace = true;
             }
+            // (one built out ahead waits its turn here, not in the builder's line, till that's no longer than a frame:
+            // a map's levels asked for all at once were a line of 20, and the levels a dive came to next were built for
+            // where the drone would be by the end of it)
+            let line = |b: &LevelBuilder| b.asked.values().map(|&cells| cost(cells)).sum::<f64>();
+            let roll = rolls.get(&asked.level).filter(|_| asked.radius.is_finite() && asked.radius > build);
+            let far = roll.is_some();
+            if far && !replace && self.builder.as_ref().is_some_and(|b| line(b) > self.tick_mean) {
+                continue;
+            }
             // (what its pieces' levels of detail are chosen by, wherever it's built)
             let choice = choice(
-                &self.meshes,
+                (&self.meshes, &self.bounds),
                 self.bins,
                 map,
                 asked.level,
                 limit,
-                roam(&tick, worker, asked.level),
+                roam(map.margin, worker, rolls.get(&asked.level)),
                 EYE_SHARE * eye_h / size(asked.level),
             );
             // A worker's build is round where the drone will be when it lands, two leads on along its flight
             // (LEAD_MOST at most): the point below there, found once a build asked
-            let ahead = if wait > 0.0 || facing > 0.0 {
+            let ahead = if let Some(roll) = roll {
+                let k = if speed > 0.0 { roll.rolled.lead * size(asked.level) / speed } else { 0.0 };
+                [0, 1, 2].map(|i| gone[i] + velocity[i] * k)
+            } else if wait > 0.0 || facing > 0.0 {
                 let k = if facing > 0.0 {
                     facing * (asked.led * size(asked.level)).min(speed * map.lead_most) / speed
                 } else {
@@ -1681,6 +1829,7 @@ impl Frames {
                         text: here.text.to_string(),
                         level: asked.level,
                         radius: asked.radius,
+                        far,
                         last,
                         wanted,
                         choice,
@@ -1690,7 +1839,7 @@ impl Frames {
                     }
                     continue;
                 }
-                if builder.asked.insert(asked.level) {
+                if builder.asked.insert(asked.level, asked.radius).is_none() {
                     // (a substitution map's need of the level's tiles told the kept levels before the build is queued:
                     // a cut of the level is as wide as the builds lately asking want)
                     if let (Lattice::Surface(s), On::Surface { round: Round::Foot { foot, cell, kept, clock }, .. }) =
@@ -1705,6 +1854,7 @@ impl Frames {
                         text: here.text.to_string(),
                         level: asked.level,
                         radius: asked.radius,
+                        far,
                         last,
                         wanted,
                         choice,
@@ -1896,5 +2046,29 @@ mod tests {
         assert!(!held(Some(EARLY_HORIZON + 0.1), 0.0));
         assert!(!held(None, -10.5));
         assert!(!held(Some(0.0), 0.3));
+    }
+
+    /// What's drawn of the levels that shrink, after a cut from none
+    fn drawn(most: f64, fixed: f64, growing: f64) -> f64 {
+        growing * CUT_STEP.powi(-2 * budget_cut(0, most, fixed, growing))
+    }
+
+    /// The ceiling holds with a coarsest level that leaves the others room, and one that wouldn't leaves them half of it
+    #[test]
+    fn the_whole_levels_leave_the_others_room() {
+        let most = 11_800.0;
+        for growing in [100.0f64, 9_000.0, 20_000.0, 60_000.0, 300_000.0] {
+            for fixed in [0.0, 2_706.0, 5_900.0] {
+                let left = growing.min(most - fixed);
+                let drawn = drawn(most, fixed, growing);
+                assert!(drawn <= left * 1.0001 && drawn >= left * 0.8, "{drawn} of {growing} beside {fixed}");
+            }
+            // (tori of 4,032 and of 14,080 quads: a sixteenth of the reach, a 256th of these, till 25 December 2026)
+            for fixed in [12_096.0, 42_240.0] {
+                let drawn = drawn(most, fixed, growing);
+                assert!(drawn >= growing.min(most / 2.0) * 0.8, "{drawn} of {growing} beside {fixed}");
+            }
+        }
+        assert_eq!(budget_cut(5, 0.0, 12_096.0, 9_000.0), 0, "no ceiling");
     }
 }

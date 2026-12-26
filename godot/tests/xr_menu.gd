@@ -15,6 +15,7 @@ extends Node
 ## (notice.gd). Prints each check, then XR MENU PASS or FAIL.
 
 const Args := preload("res://args.gd")
+const Joypads := preload("res://tests/joypads.gd")
 ## How long the menu stays open (s); with an Assign waiting, longer than its wait (ui.gd's LEARN_WAIT)
 const MENU := 1.5
 const ASKED := 60.0
@@ -206,8 +207,7 @@ func run() -> void:
 
 	# An Assign waiting for a stick, its wait shorter than the menu's
 	xr.set_panel(true)
-	main.ui.test_axes.assign([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
-	main.ui.test_device = "Test Radio"
+	Joypads.plug(7, "Test Radio")
 	await wait(0.5)
 	main.ui.start_learn("pitch", main.ui.pause_button if main.ui.learn_button == null else main.ui.learn_button)
 	var began: bool = main.ui.learning != ""
@@ -218,7 +218,7 @@ func run() -> void:
 	await shut()
 	await after_the_menu("the Assign given up")
 	main.ui.pause_button.text = "Pause"
-	main.ui.test_device = ""
+	Joypads.real()
 	await press("x")
 	check("X shuts the panel and the flight goes on", not main.ui.is_open and not get_tree().paused)
 
@@ -296,7 +296,7 @@ func run() -> void:
 	# What keeps the game from flying is said here too, on the screen layer (notice.gd), in the headset's own words
 	main.ui.change("app", "fly_with", "joypad")
 	await frames(2)
-	if main.gamepad.device() < 0:
+	if main.helm.joypad() < 0:
 		main.notice.looks = true
 		# (its wait is counted in frames' time, which a slow one is told less of than it takes)
 		var end := Time.get_ticks_msec() + 40000

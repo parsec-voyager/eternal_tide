@@ -5,7 +5,7 @@
 
 use crate::map::Map;
 use dashu::integer::IBig;
-use eternal_return_engine::below::{World, below};
+use eternal_return_engine::below::{World, below_from};
 use eternal_return_engine::chart::V3;
 use godot::prelude::*;
 
@@ -80,7 +80,7 @@ impl Warmer {
                             let mut start = start;
                             for p in &points {
                                 let found = map.asked_apart(|| {
-                                    below(&map.mesh, &chart, &map.search, &world, *p, Some(start.clone()))
+                                    below_from(&map.mesh, &chart, &map.search, &world, *p, start.clone())
                                 });
                                 // (each from the one before: along the flight)
                                 if let Ok(found) = found {
@@ -100,13 +100,13 @@ impl Warmer {
                                     map.asked_apart(|| world.offset(&chart, f, &third, &third)).and_then(|offset| {
                                         let p = offset.map(|x| x * world.rho);
                                         map.asked_apart(|| {
-                                            below(
+                                            below_from(
                                                 &map.mesh,
                                                 &chart,
                                                 &map.search,
                                                 world,
                                                 p,
-                                                Some((f, third.clone(), third.clone())),
+                                                (f, third.clone(), third.clone()),
                                             )
                                         })
                                     });

@@ -218,13 +218,14 @@ def face_colors(obj):
     return values
 
 
-def settle(obj, camera, clip_end, start):
+def settle(obj, camera, clip, start):
     """The map's floor and its levels at the end of a tick (surface.settle()): the engine's decisions (the core's
     SurfaceMap.tick(): what's drawn for the drone's place now, built on its worker threads, or here at a flight's
-    start with nothing drawn yet) carried out in the map's objects. Nothing fades out: from the finest (bars
-    min_bar_px wide under the drone, fading in from there) every level is drawn, the plain ones within radius of
-    their tiles, the coarse ones out to the sight, up to the first whose bar holds the whole view; past the giant ones'
-    threshold, the floor takes the color of the bar the drone is in, if any."""
+    start with nothing drawn yet) carried out in the map's objects. clip: the drone camera's clip start and end (map
+    units). Nothing fades out: from the finest (bars min_bar_px wide under the drone, or at the clip start if that's
+    further, fading in from there) every level is drawn, the plain ones within radius of their tiles, the coarse ones
+    out to the sight, up to the first whose bar holds the whole view; past the giant ones' threshold, the floor takes
+    the color of the bar the drone is in, if any."""
     drawn = drawn_of(obj)
     levels = surface.draws_levels(obj)
     look = None
@@ -232,8 +233,11 @@ def settle(obj, camera, clip_end, start):
         # (only the fade in: older maps hold an [in, in, out, out] band, and nothing fades out now)
         look = (*(float(setting(obj, name)) for name in ("focal", "half_width", "outline", "radius", "min_bar_px")),
                 [float(px) for px in (setting(obj, "fade") or [])[:2]])
+    # (a core of 0.35.0 or before has no set_near(): it builds the levels nearer than the clip start too)
+    if hasattr(drawn.flown, "set_near"):
+        drawn.flown.set_near(clip[0])
     mesh, place, answer = drawn.flown.tick(
-        obj[surface.STATE], camera, clip_end, float(surface.setting(obj, "window")),
+        obj[surface.STATE], camera, clip[1], float(surface.setting(obj, "window")),
         float(surface.setting(obj, "floor_cells")), look, time.perf_counter(), start, background.enabled, BUILD_BUDGET)
     floor = surface.floor_object(obj)
     if levels:

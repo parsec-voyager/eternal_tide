@@ -6,16 +6,26 @@
 //   way its surface faces
 // in the map's axes (z up), from the drone's camera, in the drawn world's units.
 
-// The light along a ray (along: a unit long) from a place, a pixel there being so many radians, the fractal known to be
-// clear of it as far as start; how far it went, and the way the surface it met faces (none: it met nothing)
-vec3 marched(vec3 from, vec3 along, float pixel, float start, out float far, out vec3 normal) {
-	far = start;
-	normal = vec3(0.0);
+// How far along a ray (along: a unit long) from a place meets the fractal, a pixel there being so many radians and nothing of
+// it nearer than start (past reach: it meets nothing), and in how many steps
+float met_at(vec3 from, vec3 along, float pixel, float start, out int steps) {
+	float far = start;
+	steps = 0;
+#ifdef ARCS
+	Along kept = none_kept();
+	for (; far < reach && steps < MOST_STEPS; steps++) {
+		float fine = NEARER * pixel * far;
+		Clear clear = clear_along(from, along, far, TOUCH * NEARER * pixel, FINE * fine, kept);
+		if (clear.off < TOUCH * fine) {
+			break;
+		}
+		// (just over a crease)
+		far += max(clear.ball, clear.on + OVER * min(clear.off, fine));
+	}
+#else
 	float clear_before = 0.0;
 	float went = 0.0;
-	bool met = start < reach;
-	int steps = 0;
-	for (; met && steps < MOST_STEPS; steps++) {
+	for (; far < reach && steps < MOST_STEPS; steps++) {
 		float fine = NEARER * pixel * far;
 		float clear = step_from(from + far * along, FINE * fine);
 		if (went > clear_before && clear + clear_before < went) {
@@ -30,11 +40,18 @@ vec3 marched(vec3 from, vec3 along, float pixel, float start, out float far, out
 		went = RELAX * clear;
 		clear_before = clear;
 		far += went;
-		if (far > reach) {
-			met = false;
-			break;
-		}
 	}
+#endif
+	return far;
+}
+
+// The light along a ray from a place, by the same; how far it went, and the way the surface it met faces (none: it met
+// nothing)
+vec3 marched(vec3 from, vec3 along, float pixel, float start, out float far, out vec3 normal) {
+	int steps;
+	far = met_at(from, along, pixel, start, steps);
+	normal = vec3(0.0);
+	bool met = far < reach;
 	vec3 way = to_world(along);
 	vec3 color = er_sky_light(way, 1.0);
 	if (met) {

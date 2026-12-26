@@ -1,14 +1,13 @@
 //! The maps made of copies of themselves (copies.rs): their pieces' places against whole numbers and fractions, however
 //! deep, and the search for the nearest surface against every piece looked at.
 
-use dashu::base::{BitTest, SquareRoot, UnsignedAbs};
+use dashu::base::{BitTest, DivRemEuclid, SquareRoot, UnsignedAbs};
 use dashu::integer::IBig;
 use dashu::rational::RBig;
 use eternal_return_engine::chart::V3;
 use eternal_return_engine::copies::cells::{Cell, PLAIN_WALL, Shape};
 use eternal_return_engine::copies::digits::copies_map;
 use eternal_return_engine::copies::{Address, Ask, Flown, M3, Place, Rules, Shown, Solid, pick};
-use eternal_return_engine::fractal::{Cells, Fractal, Lattice, parse_anchor};
 use eternal_return_engine::march::{self, Seen};
 use eternal_return_engine::numbers::{float_rational, quotient};
 use eternal_return_engine::place::{Place as Point, Wide};
@@ -646,19 +645,21 @@ fn nearest_exactly(rules: &Rules, place: &Place, p: V3) -> f64 {
     let mut best = f64::INFINITY;
     let mut due = vec![(place.held_by(rules, top.clone()).point(p), top)];
     while let Some((at, address)) = due.pop() {
-        let (kind, unit) = (address.piece().kind(rules), at.unit.float());
-        let away = (length(less(at.floats(), kind.center)) - kind.radius) / unit;
-        // (what floats are off by, about the piece's own size)
-        let off = 1e-14 * kind.radius / unit;
-        if away - off > best {
+        let kind = address.piece().kind(rules);
+        let units = |x: f64| Wide::new(x, 0).over(at.unit).float();
+        // (either less what floats are off by, about the piece's own size; one past a float's range is never the nearest)
+        let off = 1e-14 * kind.radius;
+        let away = length(less(at.floats(), kind.center)) - kind.radius;
+        if units(away - off) >= best {
             continue;
         }
-        if best.is_finite() && kind.radius / unit < 1e-3 * best {
+        let away = units(away);
+        if best.is_finite() && units(kind.radius) < 1e-3 * best {
             best = best.min(away.max(0.0));
             continue;
         }
         for solid in &kind.solids {
-            if solid.away(at.floats()).0.abs() / unit - off < best {
+            if units(solid.away(at.floats()).0.abs() - off) < best {
                 best = best.min(away_exactly(solid, &at).abs());
             }
         }
@@ -688,12 +689,16 @@ fn deep_down_and_far_up_the_nearest_is_what_whole_numbers_say() {
     for seed in seeds(41) {
         let mut random = Random(seed);
         let mut told = 0;
-        for (up, down) in [(0, 3), (0, 12), (0, 50), (2, 4), (9, 3), (12, 20), (30, 0)] {
-            let rules = Arc::new(jumble(&mut random, up > 0));
+        for (up, down) in [(0, 3), (0, 12), (0, 50), (2, 4), (9, 3), (12, 20), (30, 0), (0, 900), (900, 3)] {
+            // (a tree's branches don't grow through each other: past the smallest float, and up past the biggest)
+            let sparse = up.max(down) > 100;
+            let map = tree(&[0.5, 0.4, 0.3], up > 0, seed);
+            let rules = if sparse { Rules::from_settings(&map).unwrap() } else { jumble(&mut random, up > 0) };
+            let rules = Arc::new(rules);
             let mut flown = perch(&rules, up, down, &mut random);
             // (from there by a few moves, so that what's asked isn't always about the eye it was found for)
             let mut p = [0.0; 3];
-            for _ in 0..4 {
+            for _ in 0..if sparse { 2 } else { 4 } {
                 let exact = nearest_exactly(&rules, flown.place(), p);
                 let step = flown.step(p, 1e-9);
                 let where_ = format!("seed {seed}, {up} up and {down} down");
@@ -711,6 +716,81 @@ fn deep_down_and_far_up_the_nearest_is_what_whole_numbers_say() {
             }
         }
         assert!(told > 20, "seed {seed}: {told} places");
+    }
+}
+
+/// Dived at one solid from beside each part of it, loop by loop, till its size is past any float and on: how far its
+/// wall is and which way, by whole numbers; a move and a ray meet it there, and what's drawn is as far from any eye
+/// close by
+#[test]
+fn a_wall_is_where_it_is_however_deep() {
+    let cone = |from: V3, to: V3, radii: [f64; 2]| json!({ "from": from, "to": to, "radii": radii });
+    let solids = [
+        ("branch", cone([0.0; 3], [0.1, 0.2, 1.0], [0.1, 0.06])),
+        ("ball", cone([0.1; 3], [0.1; 3], [0.3, 0.3])),
+        ("thorn", cone([0.0; 3], [0.0, 0.1, 0.8], [0.1, 0.0])),
+        ("leaf", json!({ "disk": [0.1, 0.0, 0.0], "axis": [0.3, 0.1, 1.0], "radii": [0.5, 0.02] })),
+        ("ground", json!({ "disk": [0.0, 0.0, -20.0], "axis": [0.0, 0.0, 1.0], "radii": [4000.0, 20.0] })),
+    ];
+    for (name, solid) in solids {
+        let map = json!({ "kinds": { "one": { "solids": [solid] } }, "home": "one", "endless": false, "seed": 1 });
+        let rules = Arc::new(Rules::from_settings(&map).unwrap());
+        let mut random = Random(271);
+        for dive in 0..8 {
+            // (some ways off its ends, its sides, its faces and its edge alike)
+            let kind = &rules.kinds[rules.home];
+            let one = &kind.solids[0];
+            let wide = if one.flat { one.radii[0] } else { 0.3 };
+            let out = [random.way(), [random.way(), one.axis][dive % 2]].map(|v| v.map(|x| x * wide * random.float()));
+            let from = [one.from, one.to][dive / 4];
+            let mut flown = flown(&rules, along(along(from, out[0], 1.0), out[1], 1.0), 1.0);
+            if flown.inside([0.0; 3]).is_some() && dive % 3 > 0 {
+                continue;
+            }
+            for step in 0..170 {
+                let where_ = format!("{name}, dive {dive}, {} halvings down", 8 * step);
+                // (whole numbers of so many digits take their time)
+                if step > 13 && step % 13 > 0 && !(126..136).contains(&step) {
+                    let (told, way) = flown.measure([0.0; 3], 0.0).expect(&where_);
+                    flown.rescale(256.0, way.map(|x| x * told * (1.0 - 1.0 / 256.0)));
+                    flown.hold([0.0; 3]);
+                    continue;
+                }
+                let far = away_exactly(one, &flown.place().point([0.0; 3])).abs();
+                let Some((told, way)) = flown.measure([0.0; 3], 0.0) else { panic!("{where_}: not told, {far} off") };
+                assert!((told / far - 1.0).abs() < 1e-9, "{where_}: {told} off, not {far}");
+                assert!((length(way) - 1.0).abs() < 1e-9, "{where_}: {way:?}");
+                let (met, left) = flown.crossing([0.0; 3], way.map(|x| 2.0 * far * x), 0.0).expect(&where_);
+                assert!((met / left - 1.0).abs() < 0.01, "{where_}: met after {met} of {}", 2.0 * far);
+                if step > 3 {
+                    let ask =
+                        Ask { place: flown.place().clone(), eye: [0.0; 3], reach: 1e3 * far, thin: 1e-3, least: 0.0 };
+                    let picked = pick(&rules, &ask).solids;
+                    assert_eq!(picked.len(), 1, "{where_}: drawn");
+                    // (as a GPU is told it, in float32)
+                    let short = |x: f64| x as f32 as f64;
+                    let shown = Shown {
+                        out: picked[0].out.map(short),
+                        axis: picked[0].axis.map(short),
+                        away: short(picked[0].away),
+                        curve: short(picked[0].curve),
+                        sine: short(picked[0].sine),
+                        along: picked[0].along.map(short),
+                        radii: picked[0].radii.map(short),
+                        ..picked[0]
+                    };
+                    for _ in 0..2 {
+                        let by = random.way().map(|x| x * 0.9 * far);
+                        let shown = shown.moved(by).distance().abs();
+                        let exact = away_exactly(one, &flown.place().point(by)).abs();
+                        assert!((shown - exact).abs() < 1e-3 * far, "{where_}: drawn {shown} off, not {exact}");
+                    }
+                }
+                flown.rescale(256.0, way.map(|x| x * told * (1.0 - 1.0 / 256.0)));
+                flown.hold([0.0; 3]);
+            }
+            assert_eq!(flown.limited(), 0);
+        }
     }
 }
 
@@ -1039,7 +1119,7 @@ fn whichever_piece_holds_the_place_nothing_is_measured_otherwise() {
                     }
                     let to = along(p, ways[(k + 1) % 6], 30.0);
                     told.push(flown.crossing(p, to, 1e-6).map_or(-1.0, |(t, _)| t));
-                    told.push(flown.meets(p, ways[(k + 2) % 6], 1e-3, 1e4).map_or(-1.0, |t| t));
+                    told.push(flown.meets(p, ways[(k + 2) % 6], 1e-3, 1e4).unwrap_or(-1.0));
                 }
                 // (and what's drawn there)
                 let ask = Ask { place: flown.place().clone(), eye: ways[0], reach: 1e3, thin: 2e-2, least: 1e-3 };
@@ -1085,7 +1165,7 @@ fn a_place_beside_a_small_branch_isnt_left_to_a_giant() {
             });
             let home = perch(&rules, 0, [2, 40][map as usize / 2 % 2], &mut random);
             let near = home.step([0.0; 3], 0.0);
-            let most = 1e5 * near.max(home.place().holder(&rules));
+            let most = 1e5 * near.max(home.place().holder(&rules).float());
             // (told from a piece high above, in some copy of a copy there)
             let mut above = home.place().piece().clone();
             for _ in 0..30 {
@@ -1097,12 +1177,12 @@ fn a_place_beside_a_small_branch_isnt_left_to_a_giant() {
             }
             let mut flown = Flown::new(rules.clone(), home.place().held_by(&rules, above));
             flown.hold([0.0; 3]);
-            let size = flown.place().holder(&rules);
+            let size = flown.place().holder(&rules).float();
             gone_into += (size > most) as i32;
             for _ in 0..8 {
                 flown.hold([0.0; 3]);
             }
-            let size = flown.place().holder(&rules);
+            let size = flown.place().holder(&rules).float();
             maps += 1;
             left += (size > most) as i32;
             let (before, after) = (home.step([0.0; 3], 0.0), flown.step([0.0; 3], 0.0));
@@ -1632,6 +1712,73 @@ fn middle(shown: &Shown, end: usize) -> V3 {
     })
 }
 
+/// Where a ball at an end of what's drawn is out of all the rest, a solid with that ball there is told to stand out: so
+/// a host that draws no end that's told to be in others leaves out nothing that an eye outside sees
+#[test]
+fn an_end_that_shows_is_told_to_stand_out() {
+    let [mut shows, mut hidden] = [0; 2];
+    for seed in seeds(197) {
+        let mut random = Random(seed);
+        for map in 0..60 {
+            // (one in ten a tree, whose branches all begin in others)
+            let grown = || Rules::from_settings(&tree(&NINE, false, map)).unwrap();
+            let rules = Arc::new(if map % 10 == 0 { grown() } else { jumble(&mut random, false) });
+            let whole = &rules.kinds[rules.home];
+            let p = along(whole.center, random.way(), 1.5 * whole.radius);
+            let map_of = flown(&rules, p, 1.0);
+            let ask = Ask { place: map_of.place().clone(), eye: [0.0; 3], reach: 1e3, thin: 0.01, least: 0.0 };
+            let solids = pick(&rules, &ask).solids;
+            let ends = |shown: &Shown| if shown.flat { 0..0 } else { 0..2 };
+            for shown in &solids {
+                for end in ends(shown) {
+                    hidden += (shown.bare[end] == 0.0) as i32;
+                    // (some way out that isn't the side's)
+                    let way = random.way();
+                    let up: f64 = (0..3).map(|k| way[k] * shown.axis[k]).sum();
+                    let at = along(middle(shown, end), way, shown.radii[end]);
+                    let past = if end == 0 { up <= shown.sine } else { up >= shown.sine };
+                    let slack = 1e-9 * (1.0 + length(at));
+                    // (what hides one no pixel wide may be too thin to be there)
+                    let seen = 2.0 * shown.radii[end] >= ask.thin * length(at);
+                    if !past || !seen || solids.iter().any(|other| other.moved(at).distance() < -slack) {
+                        continue;
+                    }
+                    shows += 1;
+                    let told = solids.iter().any(|other| {
+                        let same = |end| (length(less(at, middle(other, end))) - other.radii[end]).abs() <= slack;
+                        ends(other).any(|end| other.bare[end] > 0.0 && same(end))
+                    });
+                    assert!(told, "seed {seed}, map {map}: {at:?} shows, at an end of {shown:?}");
+                }
+            }
+        }
+    }
+    assert!(shows > 1000 && hidden > 100, "{shows} points that show, {hidden} ends in others");
+}
+
+#[test]
+fn a_twigs_foot_is_in_its_branch_and_its_tip_is_bare() {
+    // A bent branch of two, and a twig out of its first half, bent likewise
+    let rules = Rules::from_settings(&json!({ "home": "branch", "endless": false, "seed": 0, "kinds": {
+        "branch": { "solids": [
+            { "from": [0, 0, 0], "to": [0, 0, 1], "radii": [0.1, 0.08] },
+            { "from": [0, 0, 1], "to": [0.2, 0, 2], "radii": [0.08, 0.04] },
+        ], "copies": [{ "id": "twig", "kind": "twig", "position": [0, 0, 0.5], "turn": [0.5, 0.5, 0.5, 0.5], "scale": 0.5 }] },
+        "twig": { "solids": [{ "from": [0, 0, 0], "to": [0, 0, 1], "radii": [0.1, 0.02] }] },
+    } }));
+    let rules = Arc::new(rules.unwrap());
+    let place = flown(&rules, [3.0, 3.0, 3.0], 1.0).place().clone();
+    let solids = pick(&rules, &Ask { place, eye: [0.0; 3], reach: 100.0, thin: 1e-3, least: 0.0 }).solids;
+    let find = |radius: f64| solids.iter().find(|s| (s.radii[0] - radius).abs() < 1e-12).unwrap();
+    let [lower, upper, twig] = [0.1, 0.08, 0.05].map(find);
+    // (all of the ball where the branch begins and where it ends; a sliver where its halves meet, of the first; and a
+    // twig's wide foot, 0.05 in radius, is wholly in the branch about it)
+    assert_eq!(lower.bare[0], 2.0 * 0.1);
+    assert!(lower.bare[1] > 0.0 && lower.bare[1] < 0.3 * 0.08, "{:?}", lower.bare);
+    assert_eq!(upper.bare, [0.0, 2.0 * 0.04]);
+    assert_eq!(twig.bare, [0.0, 2.0 * 0.01]);
+}
+
 /// Flown at a surface step by step, each view picked anew: whatever was drawn still is, where it was and shaped as it
 /// was, and what's new was too thin or too far off to see before. Nothing morphs: a view only gains detail
 #[test]
@@ -1669,7 +1816,18 @@ fn on_the_way_in_nothing_drawn_moves_or_changes() {
                             (a.radii[k] - b.radii[k]).abs() < 1e-9 * a.radii[k]
                                 && length(less(middle(a, k), middle(b, k))) < 1e-7 * size
                         };
-                        near(0) && near(1) && (far - b.distance().abs()).abs() < 1e-7 * far && a.color == b.color
+                        // (a giant near one of its ends alone is told as the ball there, or as a flat wall, till its side
+                        // comes within reach: as far from everywhere all about)
+                        let form = |s: &Shown| (s.flat, s.along[0] + s.along[1] == 0.0);
+                        let all_about = || {
+                            (0..6)
+                                .map(|k| std::array::from_fn(|i| [0.5, -0.5][k % 2] * reach * f64::from(i == k / 2)))
+                                .all(|p: V3| {
+                                    (a.moved(p).distance() - b.moved(p).distance()).abs() < 1e-7 * (far + reach)
+                                })
+                        };
+                        let shaped = near(0) && near(1) || form(a) != form(b) && all_about();
+                        shaped && (far - b.distance().abs()).abs() < 1e-7 * far && a.color == b.color
                     };
                     for s in before.iter().filter(|s| seen(s)) {
                         assert!(now.iter().any(|b| same(s, b)), "{says}: gone or changed: {s:?}");
@@ -2209,6 +2367,69 @@ fn dust_is_as_far_as_its_nearest_speck() {
     }
 }
 
+/// A digit fractal by its own rule, to hold its copies map against: space in cells, each split in `factor` along each
+/// axis over and over, and a cell is there if its place in its parent, and each bigger one's in its own, is a kept one
+struct Digits {
+    factor: i64,
+    kept: Vec<[i64; 3]>,
+    cell: f64,
+    /// Where the map's origin is on the lattice
+    origin: [RBig; 3],
+}
+
+impl Digits {
+    fn of(map: &Value) -> Digits {
+        let settings = &map["endless"];
+        let whole = |x: f64| RBig::from(IBig::from(x as i64));
+        let steps = map["anchor"].as_str().unwrap().split(' ').map(|x| i64::from_str_radix(&x[2..], 16).unwrap());
+        let origin = steps.map(|x| RBig::from(IBig::from(x)) * whole(settings["step"].as_f64().unwrap()));
+        Digits {
+            factor: settings["factor"].as_i64().unwrap(),
+            kept: serde_json::from_value(settings["fractal"]["kept"].clone()).unwrap(),
+            cell: settings["fractal"]["cell"].as_f64().unwrap(),
+            origin: origin.collect::<Vec<_>>().try_into().unwrap(),
+        }
+    }
+
+    /// A cell's size so many levels under the biggest drawn alone (bigger ones: under 0), exactly
+    fn size(&self, level: i64) -> RBig {
+        let split = RBig::from(IBig::from(self.factor).pow(level.unsigned_abs() as usize));
+        let cell = RBig::from(IBig::from(self.cell as i64));
+        if level < 0 { cell * split } else { cell / split }
+    }
+
+    /// The cell of a level that holds the map's origin
+    fn home(&self, level: i64) -> [IBig; 3] {
+        let size = self.size(level);
+        self.origin.each_ref().map(|at| (at.clone() / &size).floor())
+    }
+
+    /// A cell's middle from the map's origin
+    fn middle(&self, level: i64, cell: &[IBig; 3]) -> [f64; 3] {
+        let (size, half) = (self.size(level), RBig::from_parts(IBig::ONE, 2u8.into()));
+        std::array::from_fn(|k| {
+            let from = (RBig::from(cell[k].clone()) + &half) * &size - &self.origin[k];
+            quotient(from.numerator(), &IBig::from(from.denominator().clone()))
+        })
+    }
+
+    /// Whether a cell is there. (Far enough up its place is 0 or -1 along each axis, and its parent's the same)
+    fn alive(&self, cell: &[IBig; 3]) -> bool {
+        let factor = IBig::from(self.factor);
+        let mut cell = cell.clone();
+        loop {
+            let split = cell.each_ref().map(|x| x.div_rem_euclid(&factor));
+            if !self.kept.iter().any(|kept| (0..3).all(|k| split[k].1 == IBig::from(kept[k]).unsigned_abs())) {
+                return false;
+            }
+            if cell.iter().all(|x| *x == IBig::ZERO || *x == IBig::NEG_ONE) {
+                return true;
+            }
+            cell = split.map(|(above, _)| above);
+        }
+    }
+}
+
 /// A digit fractal's file as it is, and as a copies map: the same cells are there, as far down as one cares to look
 #[test]
 fn a_digit_fractals_map_is_the_same_fractal_as_copies() {
@@ -2231,9 +2452,7 @@ fn a_digit_fractals_map_is_the_same_fractal_as_copies() {
         "tints": (0..6).map(|k| [0.1 * k as f64; 3]).collect::<Vec<_>>(),
     });
     for (name, map, shape) in [("sierpinski", sierpinski, Shape::Tetra), ("cubes", cubes, Shape::Cube)] {
-        let fractal = Arc::new(Fractal::from_settings(&map["endless"]).unwrap());
-        let anchor = parse_anchor(map["anchor"].as_str().unwrap()).unwrap();
-        let lattice = Lattice::new(fractal.clone(), anchor);
+        let digits = Digits::of(&map);
         let copies = copies_map(&map).unwrap();
         let rules = Arc::new(Rules::from_settings(&copies["rules"]).unwrap());
         assert_eq!(rules.kinds[rules.home].whole.as_ref().unwrap().shape, shape);
@@ -2244,26 +2463,22 @@ fn a_digit_fractals_map_is_the_same_fractal_as_copies() {
         let (mut there, mut empty) = (0, 0);
         for look in 0..300 {
             // A cell of some level about the view, one that's there or beside one
-            let mut level = lattice.top_level(fractal.window);
-            let about = |level: i64| lattice.top(level, [0.0; 3], 0.5 * lattice.size_f(level));
-            while about(level).is_empty() {
+            let mut level = -12;
+            while !digits.alive(&digits.home(level)) {
                 level -= 1;
             }
-            let mut cells = about(level);
-            for _ in 0..random.below(12) {
-                let one = random.below(cells.len());
-                let one = Cells { cells: vec![cells.cells[one]], digits: vec![cells.digits[one]], ..Cells::default() };
-                (cells, level) = (lattice.children(level, &one), level + 1);
+            let mut cell = digits.home(level);
+            for _ in 0..random.below(18) {
+                let kept = digits.kept[random.below(digits.kept.len())];
+                (cell, level) = (std::array::from_fn(|k| &cell[k] * digits.factor + kept[k]), level + 1);
             }
-            let mut index = cells.cells[random.below(cells.len())];
             if look % 3 > 0 {
-                index = index.map(|k| k + random.below(3) as i64 - 1);
+                cell = cell.map(|k| k + random.below(3) as i64 - 1);
             }
-            let size = lattice.size_f(level);
-            let base = lattice.base_index(level);
-            let alive = lattice.alive(&std::array::from_fn(|k| base[k].clone() + IBig::from(index[k])));
+            let size = digits.cell * (digits.factor as f64).powi(-level as i32);
+            let alive = digits.alive(&cell);
             // Whether anything of the copies' is by its middle
-            let step = flown.step(lattice.center(level, index), 1e-3 * size);
+            let step = flown.step(digits.middle(level, &cell), 1e-3 * size);
             if alive {
                 there += 1
             } else {
@@ -2272,7 +2487,7 @@ fn a_digit_fractals_map_is_the_same_fractal_as_copies() {
             // (from its middle a cell that's there has a corner of a third 0.29 away, or an edge of a half
             // tetrahedron 0.36; an empty one has nothing nearer than its sides, half of it away)
             let told = step < 0.45 * size;
-            assert_eq!(alive, told, "{name}, look {look}, level {level}, {index:?}: {step} in a cell of {size}");
+            assert_eq!(alive, told, "{name}, look {look}, level {level}, {cell:?}: {step} in a cell of {size}");
         }
         assert!(there > 50 && empty > 50, "{name}: {there} there, {empty} not");
     }
