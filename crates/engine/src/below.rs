@@ -63,6 +63,9 @@ const REBASE_PASSES: usize = 3;
 /// On a level the floats' search goes on, a nearest point this near a face's corner (its parameters) is taken for the
 /// corner's own: the other faces round it are looked at too
 const BY_VERTEX: f64 = 1e-6;
+/// Under a camera no further from an open edge's corner of many faces than this many times its height the surface may
+/// have a dip on another of them, though the point below is straight under it
+const BENT: f64 = 16.0;
 /// A point of a level of more bits than this is told by the rings of the corner it's by, if it's by an extraordinary
 /// one (World::offset_by_corner()): on coarser ones the walk to it is short
 const CORNER_WALK_BITS: usize = 64;
@@ -961,7 +964,21 @@ fn walked(
             let near_corner = corner && if deep { !carried && off < 1e-2 } else { off < BY_VERTEX };
             // (nor where the camera is straight over the point: that is its foot, whichever face it's on. Deep down the
             // surface about it is as good as flat, and a flight by a vertex searched every face round it each tick)
-            if (on_corner || near_corner) && !(deep && at.straight) {
+            // (But by an open edge's corner of many faces, where steps grow off the edge alone, it isn't: it bends as
+            // it does further off, and where the mesh is folded there two faces may each have a dip under a camera
+            // about as high over them as it's far from the corner. The first was up to 60% too far, once 12 times,
+            // until 26 December 2026)
+            let bent = || -> Result<bool, Stop> {
+                let k =
+                    (0..mesh.sides(at.face)).find(|&k| mesh.corner_ends(at.face, k).map(|end| end as f64) == [ru, rv]);
+                let powers = k.and_then(|k| mesh.corner_powers(at.face, k));
+                if !powers.is_some_and(|[least, most]| least != most && least < 0.0) {
+                    return Ok(false);
+                }
+                let vertex = world.offset(chart, at.face, &cu, &cv)?;
+                Ok(norm([0, 1, 2].map(|k| q[k] - vertex[k])) <= BENT * at.square.sqrt())
+            };
+            if (on_corner || near_corner) && (!(deep && at.straight) || bent()?) {
                 let key: Key = mesh.key(at.face, &cu, &cv, n);
                 let from = at.face;
                 // (its own face too, unless the point is the look from the vertex already)
