@@ -1045,6 +1045,10 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   every fourth came out too far from 67 halvings down, up to a thousand times (found by a random dive, seed 300554) ->
   `nothing_is_nearer_by_an_uneven_corner_of_one_face_deep_down` (crates/surface/tests/nearest_fold.rs). A made-up shape
   for a test is made uneven, unless it's the evenness that's tested.
+- 12-26 by a smooth map's open edge every test's faces were about as long as wide: by a long thin one, whose two ways are
+  nearly one, 1 place in 100 along the edge had the point below up to 6 times too far, more than 33 halvings down (found
+  by a random dive, seed 9400984) -> `nothing_is_nearer_along_a_smooth_sheets_open_edge_deep_down`
+  (crates/surface/tests/nearest_fold.rs).
 - 12-25 no test's drone had come to lie exactly on a surface but at a flight's start: a free move longer than the drone's
   height, as the tests that look from inside make one, ended there in place of going through, and the world looped 35
   to 50 levels deeper in that frame. The third such move in a row had meshes too wide for a float, by the luck of a

@@ -1158,10 +1158,26 @@ impl Smooth {
                         // again and again, and all of them left it 1 part in 500 too far. There's no face beyond to go on in)
                         let on_border = |d| self.off_border(face, (i, j, n), d, true) < 0.5 * stand_in(d);
                         if moved != free && self.border && self.vertex_fix && on_border(moved) {
-                            let along = patch_here.step_nearer(kind, order, d, limits, r, false)?;
-                            if let Some(step) = along {
-                                aim = [d[0] + step[0], d[1] + step[1]];
+                            // (And where the step from d leaves the face, on from the side where it's brought back to:
+                            // that may be further off than d is, where the face's two ways are nearly one, and with three
+                            // passes, each half of the way there, the search ended up to 6 times too far by the open
+                            // edges of long thin faces, till 26 December 2026)
+                            let mut from = d;
+                            for _ in 0..2 {
+                                let patch =
+                                    self.steps_expansion(face, (&u, &v, &h), (i, j, n), s0, from, &mut known)?;
+                                let Some(step) = patch.step_nearer(kind, order, from, limits, r, false)? else {
+                                    if from == moved {
+                                        aim = moved;
+                                    }
+                                    break;
+                                };
+                                aim = [from[0] + step[0], from[1] + step[1]];
                                 moved = clip_steps(kind, aim, limits, true);
+                                if moved == aim {
+                                    break;
+                                }
+                                from = moved;
                             }
                         }
                         if self.vertex_fix {
