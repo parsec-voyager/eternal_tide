@@ -410,9 +410,18 @@ polygons, off by 2 billionths of the reach at most. And a surface isn't asked fo
 or the quick builds would have been 120 new meshes a second for the main thread to swap in. Processor cores busy in a
 dive at 32 heights a second in the cloud, without the pixels: the plane 2.8 before and 1.5 now, the smooth knot 2.8 and
 1.8, the smooth triangles monkey 2.9 and 1.7; the main thread the same. The floor's pictures of those dives, and of the
-Penrose torus, the cells torus and the smooth monkey, the same to the pixel. To do: the headset, 3 minutes
-(penrose-dives/ in the project's files): is the processor less busy, does the GPU keep its level, are the late frames
-gone? Next in line off the main thread: the 3D frames' level builder, half a core on the plane.
+Penrose torus, the cells torus and the smooth monkey, the same to the pixel.
+In the headset with it (26 December, c8acd601, two flights, 35 to 36 degrees): the processor 60% busy for 92, the GPU's
+level never lowered in 83 s for 12 times in 165, drawn at 0.86 of the full size each way for 0.79, 14 frames missed for
+39 in twice the time. At 32 heights a second 71.8 and 72.0 frames a second, two late and none in 9 s; at 16, 71.9 and
+one late in both; at 8, 72.0 and none.
+What's left, by each late frame's own times (17 in the two flights): 13 of them stand beside a frame that took the GPU
+13.6 to 14.3 ms of the 13.9 there are, as some one in 20 does. The system draws a view as big as fills the GPU, 93 to
+97% of it here, so there's no room for one that takes a little longer: the processor waits for it and the next frame is
+late. Work saved on the GPU goes into a sharper picture, not into room. What would make room is a picture held a little
+smaller than the system's choice, a change of the look for one late frame in some 550: not done. One of the 17 is the
+test's own (its line of figures, printed once a second with an autopilot alone, took 10 ms of the scripts), and three
+show no cause. So the plane's dives are done, unless a player sees them stutter.
 Left on the main thread before that: the floor's exact rung and near cuts (15%), placing its supertiles (10.6%), the
 frames (12%), the giant levels' tint answers worked out exactly (3.75%), Godot's own drawing (some 45%).
 The user's Darb torus flight of 15 December (smooth, frames; 64 frames a second, the least 27, the longest 146 ms):
@@ -665,8 +674,7 @@ Origin: the main thread found bound by the headset's fast dive, 12 December (the
 supplier waits, the n 16 recuts and the builds' working memory by the soak's frame timing and memory count, 20
 December; the Mac replay's late rung cuts by the Mac's long replay, 20 December (not a regression: the same moments
 in every build back to b5eb27d, their length the Mac's state's).
-Last checked: 2026-12-26, 4c2be835 in the headset and cf039e07 with the surface's cells told, in the cloud: the
-Penrose plane's dives as above. 2026-12-21,
+Last checked: 2026-12-26, c8acd601 in the headset: the Penrose plane's dives as above. 2026-12-21,
 64bf0f5: the headset's soak (15 minutes on the smooth Darb torus, 43 degrees at its start)
 the scripts' longest 39 ms, the renderer's turn's 27, no frame over 60 ms after the first round; a dive's surface
 builds half as long since (64bf0f5: a smooth chart keeps its exact points for every world, 401 to 198 ms for a 33-loop
