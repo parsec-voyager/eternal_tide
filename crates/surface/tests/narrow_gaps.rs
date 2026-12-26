@@ -6,12 +6,11 @@
 
 mod common;
 
+use common::levels::tiled;
 use common::{Gap, Joined};
 use dashu::rational::RBig;
 use eternal_return_engine::below::{Others, World, below};
-use eternal_return_engine::keep::{Center, place_from_root};
-use eternal_return_engine::kept::Kept;
-use eternal_return_engine::levels::{Here, Map, cut_levels};
+use eternal_return_engine::levels::{Here, cut_levels};
 use eternal_return_engine::numbers::float_rational;
 use eternal_return_engine::tick::{Shrink, Under, surface_tile};
 use std::collections::BTreeMap;
@@ -52,8 +51,6 @@ fn far_wall(gap: &Gap, right: bool) -> usize {
     assert!((there.off / gap.wide - 1.0).abs() < 0.1, "{what}: {} off", there.off);
     let [u, v] = [(&there.at.base.0, there.at.d[0]), (&there.at.base.1, there.at.d[1])]
         .map(|(base, d)| (RBig::from(base.clone()) + float_rational(d).unwrap()) / RBig::from(world.n.clone()));
-    let (x, y) = of.faces.ideal_exact(there.at.face, &u, &v).unwrap();
-    let at = Center { x, y, extra: 0.0 };
     // Each level's window as the game has them: six tiles or so, the giant levels' no wider than their children need
     let tile = |d: i64| {
         let base = (&under.base.0, &under.base.1);
@@ -76,24 +73,10 @@ fn far_wall(gap: &Gap, right: bool) -> usize {
         let level = &kept[&cut.0];
         assert!(!level.tiles.is_empty(), "{what}, level {}: no tile", cut.0);
         if there.off < level.window * (1.0 - 1e-6) {
-            let on = is_tiled(&of, level, there.at.face, &at);
+            let on = tiled(&of, level, there.at.face, &[u.clone(), v.clone()]);
             assert!(on, "{what}, level {}: the far wall bare {} off, the window {}", cut.0, there.off, level.window);
             asked += 1;
         }
     }
     asked
-}
-
-/// Whether a point of a face, by its ideal point there, is on a tile of a level
-fn is_tiled(of: &Map, level: &Kept, face: usize, at: &Center) -> bool {
-    let (rule, tiles) = (of.rule, &level.tiles);
-    let Some(root) = level.roots.get(&(face as i64)) else { return false };
-    let p = place_from_root(rule, at, &root.tau, &rule.q_grow(level.d));
-    (0..tiles.len()).filter(|&r| tiles.face[r] == face as i64).any(|r| {
-        let kind = tiles.kind[r] as usize;
-        let turn = rule.orient[tiles.rot[r] as usize][tiles.mirror[r] as usize];
-        let [x, y] = rule.middles[kind];
-        let middle = [0, 1].map(|a| level.rel[r][a] + turn[a][0] * x + turn[a][1] * y);
-        (p[0] - middle[0]).hypot(p[1] - middle[1]) <= rule.radii[kind] * (1.0 + 1e-3)
-    })
 }

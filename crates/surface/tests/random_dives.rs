@@ -1,6 +1,6 @@
 //! Random short dives over odd shapes (the whole code's review of 25 December 2026, change A): each seed makes a shape
 //! (known ones, sheets, fans, prisms and lumps of boxes with faces missing, some of them stretched and shaken), a flat
-//! or a smooth map on it, and a start over one of its corners, its sides or its faces' insides, up to 130 levels down;
+//! or a smooth map on it (of cells; every tenth of a rule's tiles, Penrose's or Darb-i Imam's), and a start over one of its corners, its sides or its faces' insides, up to 130 levels down;
 //! then a drone goes 20 frames up, down and sideways over it as a host flies it, and after every frame:
 //!
 //! - the world's loops and recenters have kept the drone over the same point of the surface;
@@ -14,156 +14,22 @@
 
 mod common;
 
-use common::{
-    Dice, Gap, Joined, Mesh, V3, cells, cube, fan, house, icosahedron, length, less, octahedron, prism, regular, sheet,
-};
-use dashu::base::BitTest;
+use common::odd::{map, ruled, uneven};
+use common::plain::{FINE, Plain, Spot, add, dot, edged, exact, times, whole};
+use common::{Dice, Gap, Joined, V3, each_seed, length, less, made};
 use dashu::integer::IBig;
-use eternal_return_engine::below::{Below, World, below};
+use eternal_return_engine::below::below;
 use eternal_return_engine::chart::Chart;
-use eternal_return_engine::numbers::{integer_ratio, quotient};
 use eternal_return_surface::floor::Look;
 use eternal_return_surface::flown::{Ask, Flown};
 use eternal_return_surface::laid::Laid;
 use eternal_return_surface::{Surface, world_text};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::sync::Arc;
-
-/// Lattice points the plain search looks at are this many halvings finer than the world's
-const FINE: usize = 40;
-/// Up to so many cells across a face (bits) the plain search looks in floats; with an open edge, or quads beside
-/// triangles, anywhere on a smooth map only so many (they stop short of a corner there, sooner than the exact points)
-const FLOATS: [usize; 2] = [24, 16];
-
-fn add(a: V3, b: V3) -> V3 {
-    [0, 1, 2].map(|k| a[k] + b[k])
-}
-fn times(a: V3, by: f64) -> V3 {
-    a.map(|x| x * by)
-}
-fn dot(a: V3, b: V3) -> f64 {
-    (0..3).map(|k| a[k] * b[k]).sum()
-}
-
-fn whole(x: f64) -> IBig {
-    IBig::try_from(x.round()).unwrap_or(IBig::ZERO)
-}
 
 /// 0..1, half the time a multiple of a quarter
 fn part(dice: &mut Dice) -> f64 {
     if dice.roll() < 0.5 { dice.below(5) as f64 / 4.0 } else { dice.roll() }
-}
-
-/// One to five boxes side by side, their sides quads or triangles, some of them with a few faces missing
-fn lump(dice: &mut Dice) -> Mesh {
-    let (n, triangles, holes) =
-        (1 + dice.below(5), dice.roll() < 0.5, if dice.roll() < 0.4 { 1 + dice.below(3) } else { 0 });
-    let mut boxes = BTreeSet::from([[0i64; 3]]);
-    while boxes.len() < n {
-        let mut next = *boxes.iter().nth(dice.below(boxes.len())).unwrap();
-        next[dice.below(3)] += if dice.roll() < 0.5 { 1 } else { -1 };
-        boxes.insert(next);
-    }
-    let mut points: BTreeMap<[i64; 3], usize> = BTreeMap::new();
-    let mut faces = Vec::new();
-    for at in &boxes {
-        for (axis, side) in (0..3).flat_map(|axis| [(axis, 0), (axis, 1)]) {
-            let mut beside = *at;
-            beside[axis] += 2 * side - 1;
-            if boxes.contains(&beside) {
-                continue;
-            }
-            let mut face: Vec<usize> = [(0, 0), (1, 0), (1, 1), (0, 1)]
-                .map(|(x, y)| {
-                    let mut p = *at;
-                    p[axis] += side;
-                    p[(axis + 1) % 3] += x;
-                    p[(axis + 2) % 3] += y;
-                    let next = points.len();
-                    *points.entry(p).or_insert(next)
-                })
-                .to_vec();
-            if side == 0 {
-                face.reverse();
-            }
-            face.rotate_left(dice.below(4));
-            if triangles {
-                faces.extend([vec![face[0], face[1], face[2]], vec![face[0], face[2], face[3]]]);
-            } else {
-                faces.push(face);
-            }
-        }
-    }
-    for _ in 0..holes {
-        if faces.len() > 3 {
-            faces.remove(dice.below(faces.len()));
-        }
-    }
-    let mut places = vec![[0.0; 3]; points.len()];
-    points.iter().for_each(|(at, &k)| places[k] = at.map(|x| x as f64));
-    (places, faces)
-}
-
-/// A shape and its name, stretched or not, its points shaken out of place or not
-fn shape(dice: &mut Dice) -> (String, Mesh) {
-    let (name, mut mesh) = match dice.below(10) {
-        0 => ("cube".into(), cube()),
-        1 => ("octahedron".into(), octahedron()),
-        2 => ("icosahedron".into(), icosahedron()),
-        3 => ("house".into(), house()),
-        4 => {
-            let n = 1 + dice.below(4);
-            (format!("sheet {n}"), sheet(n))
-        }
-        5 | 6 => {
-            let (n, half) = (3 + dice.below(6), dice.roll() < 0.4);
-            (format!("fan {n} {half}"), fan(n, half))
-        }
-        7 => {
-            let (n, open) = (3 + dice.below(2), dice.roll() < 0.4);
-            (format!("prism {n} {open}"), prism(&regular(n), open))
-        }
-        _ => ("lump".into(), lump(dice)),
-    };
-    // Bent and stretched
-    let mut name: String = name;
-    if dice.roll() < 0.5 {
-        let stretch = [0, 1, 2].map(|_| [1.0, 1.0, 0.25, 0.5, 2.0, 4.0][dice.below(6)]);
-        name += &format!(" stretched {stretch:?}");
-        mesh.0.iter_mut().for_each(|p| *p = [0, 1, 2].map(|k| p[k] * stretch[k]));
-    }
-    if dice.roll() < 0.4 {
-        name += " shaken";
-        mesh.0.iter_mut().for_each(|p| *p = p.map(|x| (x + 0.25 * (dice.roll() - 0.5)) as f32 as f64));
-    }
-    (name, mesh)
-}
-
-/// A shape's map, flat or smooth, split in two a level or in three; every fifth seed's with some of the shape's faces
-/// turned inside out (by dice of its own: the other seeds are the dives they were before that)
-fn map(dice: &mut Dice, seed: u64) -> (String, Surface) {
-    let mut turns = seed.is_multiple_of(5).then(|| Dice::new(!seed));
-    loop {
-        let (mut name, mut mesh) = shape(dice);
-        if let Some(turns) = &mut turns {
-            name += " turned";
-            let share = [0.1, 0.5][turns.below(2)];
-            mesh.1.iter_mut().filter(|_| turns.roll() < share).for_each(|face| face.reverse());
-        }
-        let sides = |n: usize| mesh.1.iter().any(|f| f.len() == n);
-        let smooth = dice.roll() < 0.5;
-        let chart = match (smooth, sides(4), sides(3)) {
-            (false, ..) => "bilinear",
-            (_, true, true) => "stam_loop",
-            (_, true, false) => "catmull_clark",
-            _ => "loop",
-        };
-        let k = if chart == "bilinear" && dice.roll() < 0.3 { 3 } else { 2 };
-        let first = mesh.1[0][0];
-        if let Ok(map) = Surface::completed(cells(&mesh, chart, &format!("0 0 {first:x} 0 0"), k)) {
-            return (format!("{name}, {chart} {k}"), map);
-        }
-    }
 }
 
 /// A narrow gap's map, and a start inside it: over either wall, so many levels down, the walls so many cells apart there
@@ -181,257 +47,21 @@ fn gap(dice: &mut Dice) -> (String, Surface, Begin) {
     (name, map, (text, face, uv, format!("inside, {depth} down")))
 }
 
-type Spot = (usize, IBig, IBig);
+/// A rule's tiles (Penrose's, Darb-i Imam's) on a closed shape with uneven corners, thin walls and narrow gaps
+fn tiled(dice: &mut Dice) -> (String, Surface) {
+    let rule = if dice.roll() < 0.6 { "penrose" } else { "darb_imam" };
+    let triangles = rule != "penrose" && dice.roll() < 0.7;
+    let (name, mesh) = uneven(dice, triangles);
+    let chart = match (dice.roll() < 0.3, triangles) {
+        (true, _) => "bilinear",
+        (_, true) => "loop",
+        _ => "catmull_clark",
+    };
+    (format!("{name}, {chart} {rule}"), made(ruled(&mesh, chart, "0 0 0 0 0", rule)))
+}
+
 /// Where a dive begins ([`start`])
 type Begin = (String, usize, [f64; 2], String);
-
-/// Whether a map is a smooth one with an open edge, or with quads beside triangles, somewhere
-fn edged(map: &Surface) -> bool {
-    let mesh = &map.mesh;
-    let edge = |f: usize, s: usize| mesh.across(f, s).is_none_or(|g| mesh.sides(g) != mesh.sides(f));
-    matches!(map.chart(), Chart::Smooth(_)) && (0..mesh.len()).any(|f| (0..mesh.sides(f)).any(|s| edge(f, s)))
-}
-
-/// The surface round a point, looked at plainly: exact lattice points of every face round it
-struct Plain<'a> {
-    map: &'a Surface,
-    world: &'a World,
-    m: IBig,
-    /// Whether the map is a smooth one with an open edge, or with quads beside triangles, somewhere
-    edged: bool,
-}
-
-impl Plain<'_> {
-    fn place(&self, (f, i, j): &Spot) -> V3 {
-        // (in floats while they have the digits for it: exact points near a smooth map's corners take long)
-        if self.world.n.bit_len() <= FLOATS[usize::from(self.edged)] {
-            let (chart, w) = (self.map.chart(), self.world);
-            let [u, v] = [i, j].map(|x| quotient(x, &self.m));
-            let [a, b] = [&w.u, &w.v].map(|x| quotient(x, &w.n));
-            let faces = [*f as i64, w.face as i64];
-            let found = self.map.asked(|| match &chart {
-                // (as near the exact ones as floats look: Chart::points() stops short of it by a border)
-                Chart::Smooth(smooth) => Ok(smooth.evaluate(&faces, &[u, a], &[v, b], &[(0, 0)], None)?.remove(0)),
-                Chart::Flat(_) => Ok(chart.points(&faces, &[u, a], &[v, b])?.concat()),
-            });
-            let found = found.unwrap();
-            return times([0, 1, 2].map(|k| found[k] - found[3 + k]), quotient(&w.n, &IBig::ONE));
-        }
-        self.map.asked(|| self.world.offset_at(&self.map.chart(), *f, i, j, &self.m)).unwrap()
-    }
-
-    fn inside(&self, (f, i, j): &Spot) -> bool {
-        let on = |x: &IBig| *x >= IBig::ZERO && *x <= self.m;
-        on(i) && on(j) && (self.map.mesh.sides(*f) == 4 || i + j <= self.m)
-    }
-
-    fn clipped(&self, (f, i, j): Spot) -> Spot {
-        let on = |x: IBig| x.max(IBig::ZERO).min(self.m.clone());
-        let (i, j) = (on(i), on(j));
-        if self.map.mesh.sides(f) == 3 && &i + &j > self.m {
-            let over: IBig = (&i + &j - &self.m + IBig::ONE) / IBig::from(2);
-            let i = on(i - over);
-            let j = (&self.m - &i).min(j);
-            return (f, i, j);
-        }
-        (f, i, j)
-    }
-
-    /// The point itself, and in every face that shares a side or a corner with its own, the nearest there by the
-    /// parameters
-    fn round(&self, at: &Spot) -> Vec<Spot> {
-        let (f, i, j) = at;
-        let (m, zero) = (&self.m, IBig::ZERO);
-        let mut on: Vec<(IBig, IBig)> = if self.map.mesh.sides(*f) == 4 {
-            vec![
-                (i.clone(), zero.clone()),
-                (m.clone(), j.clone()),
-                (i.clone(), m.clone()),
-                (zero.clone(), j.clone()),
-                (m.clone(), m.clone()),
-            ]
-        } else {
-            let i1 = ((i + m - j) / IBig::from(2)).max(IBig::ZERO).min(m.clone());
-            let j1 = m - &i1;
-            vec![(i.clone(), zero.clone()), (i1, j1), (zero.clone(), j.clone())]
-        };
-        on.extend([(zero.clone(), zero.clone()), (m.clone(), zero.clone()), (zero, m.clone())]);
-        let mut found = vec![at.clone()];
-        for (i, j) in on {
-            for spot in self.map.mesh.params(&self.map.mesh.key(*f, &i, &j, m), m) {
-                if !found.contains(&spot) {
-                    found.push(spot);
-                }
-            }
-        }
-        found
-    }
-
-    /// How long a cell of the world's is each way at a point (map units)
-    fn steps(&self, at: &Spot) -> [f64; 2] {
-        let step = IBig::ONE << (FINE - 6);
-        let here = self.place(at);
-        [(1, 0), (0, 1)].map(|(a, b)| {
-            let mut most: f64 = 0.0;
-            for sign in [1, -1] {
-                let next = (at.0, &at.1 + &step * IBig::from(a * sign), &at.2 + &step * IBig::from(b * sign));
-                if self.inside(&next) {
-                    most = most.max(length(less(self.place(&next), here)) * 64.0);
-                }
-            }
-            if most > 0.0 { most } else { 1.0 }
-        })
-    }
-
-    /// How big a tile so many cells long each way is, from a point on
-    fn tile(&self, at: &Spot, cells: f64) -> f64 {
-        let step = whole(cells * (FINE as f64).exp2());
-        let here = self.place(at);
-        // (along a triangle's third side too: by a corner of it only two of the three ways stay on it)
-        let ways = [(1, 0), (0, 1), (1, -1)];
-        let ways = &ways[..if self.map.mesh.sides(at.0) == 3 { 3 } else { 2 }];
-        let long = ways.iter().map(|&(a, b)| {
-            let on = [1, -1].map(|sign| [a, b].map(|x| &step * IBig::from(x * sign)));
-            let on = on.map(|[i, j]| (at.0, &at.1 + i, &at.2 + j));
-            on.iter().filter(|next| self.inside(next)).map(|on| length(less(self.place(on), here))).fold(0.0, f64::max)
-        });
-        let long: Vec<f64> = long.filter(|&x| x > 0.0).collect();
-        long.iter().product::<f64>().powf(1.0 / long.len().max(1) as f64)
-    }
-
-    /// ... and how big one is across its longest side: by a corner on an open edge a tile may be thousands of times
-    /// longer than that along the edge, and a level is drawn as far as its bars are wide enough to be seen
-    fn across(&self, at: &Spot, cells: f64) -> f64 {
-        let step = whole(cells * (FINE as f64).exp2());
-        let here = self.place(at);
-        // (two of its sides, each whichever way stays on the face: from a triangle's second or third corner its third
-        // is one of them)
-        let ways = [(1, 0), (0, 1), (1, -1)];
-        let sides = ways[..if self.map.mesh.sides(at.0) == 3 { 3 } else { 2 }].iter().filter_map(|&(a, b)| {
-            let on =
-                [1, -1].map(|sign| (at.0, &at.1 + &step * IBig::from(a * sign), &at.2 + &step * IBig::from(b * sign)));
-            on.iter().find(|next| self.inside(next)).map(|on| less(self.place(on), here))
-        });
-        let [a, b, ..] = sides.collect::<Vec<V3>>()[..] else { return self.tile(at, cells) };
-        let area = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-        length(area) / length(a).max(length(b)).max(length(less(a, b)))
-    }
-
-    /// The point itself, and the nearest to it in every other face: down along its tangents again and again, till the
-    /// lattice has no nearer one there
-    fn all(&self, at: &Spot, from: V3) -> Vec<Spot> {
-        let chart = self.map.chart();
-        let on = |f: usize| {
-            let mut spot = self.clipped((f, &self.m / IBig::from(3), &self.m / IBig::from(3)));
-            let mut off = f64::INFINITY;
-            for _ in 0..60 {
-                let r = less(from, self.place(&spot));
-                if !(length(r) < off) {
-                    break;
-                }
-                off = length(r);
-                let [u, v] = [&spot.1, &spot.2].map(|x| quotient(x, &self.m));
-                let found = self.map.asked(|| chart.derivatives(&[f as i64], &[u], &[v])).unwrap();
-                let [ju, jv] = [0, 1].map(|k| [0, 1, 2].map(|c| found[k][c]));
-                // Of the ways down: along both, or along a side it's on
-                let (a, b, c) = (dot(ju, ju), dot(ju, jv), dot(jv, jv));
-                let (p, q) = (dot(ju, r), dot(jv, r));
-                let slant = less(ju, jv);
-                let along = dot(slant, r) / dot(slant, slant);
-                let steps = [
-                    [(c * p - b * q) / (a * c - b * b), (a * q - b * p) / (a * c - b * b)],
-                    [p / a, 0.0],
-                    [0.0, q / c],
-                    [along, -along],
-                ];
-                let to = |[x, y]: [f64; 2]| {
-                    let by = |x: f64| whole(x * (FINE as f64).exp2());
-                    self.clipped((f, &spot.1 + by(x), &spot.2 + by(y)))
-                };
-                let next = steps.into_iter().filter(|s| s.iter().all(|x| x.is_finite())).map(to);
-                let next = next.map(|s| (length(less(self.place(&s), from)), s)).min_by(|x, y| x.0.total_cmp(&y.0));
-                match next {
-                    Some((there, next)) if there < off => spot = next,
-                    _ => break,
-                }
-            }
-            spot
-        };
-        let mut found = vec![at.clone()];
-        found.extend((0..self.map.mesh.len()).filter(|f| *f != at.0).map(on));
-        found
-    }
-
-    /// The nearest point to one, from the point below it was said to have: from the nearest two of rings of points round
-    /// that in each face round it, in ever smaller steps downhill
-    fn nearest(&self, p: V3, foot: &Spot, bases: &[Spot]) -> (f64, Spot) {
-        let far = |s: &Spot| length(less(self.place(s), p));
-        let height = far(foot);
-        let mut best = (height, foot.clone());
-        for base in bases {
-            let off = far(base);
-            if off < best.0 {
-                best = (off, base.clone());
-            }
-            if off > 300.0 * height {
-                continue;
-            }
-            let steps = self.steps(base);
-            let mut starts = vec![(off, 0.1 * height, base.clone())];
-            for ring in -2..=6 {
-                let r = height * 2f64.powi(ring);
-                for turn in 0..8 {
-                    let (s, c) = (turn as f64 * std::f64::consts::TAU / 8.0).sin_cos();
-                    let to = |x: f64, step: f64| whole(x * r / step * (FINE as f64).exp2());
-                    let spot = (base.0, &base.1 + to(c, steps[0]), &base.2 + to(s, steps[1]));
-                    let spot = self.clipped(spot);
-                    starts.push((far(&spot), 0.5 * r, spot));
-                }
-            }
-            starts.sort_by(|a, b| a.0.total_cmp(&b.0));
-            for (off, r, spot) in starts.into_iter().take(2) {
-                let found = self.walked(p, spot, off, r, steps);
-                if found.0 < best.0 {
-                    best = found;
-                }
-            }
-        }
-        best
-    }
-
-    /// The nearest point to one from a point on: the best of eight ways at a time, half as far once none is nearer
-    fn walked(&self, p: V3, mut at: Spot, mut off: f64, mut r: f64, steps: [f64; 2]) -> (f64, Spot) {
-        let least = 1e-4 * off;
-        let mut rounds = 0;
-        while r > least && rounds < 200 {
-            rounds += 1;
-            let mut better = None;
-            for turn in 0..8 {
-                let (s, c) = (turn as f64 * std::f64::consts::TAU / 8.0).sin_cos();
-                let to = |x: f64, step: f64| whole(x * r / step * (FINE as f64).exp2());
-                let spot = self.clipped((at.0, &at.1 + to(c, steps[0]), &at.2 + to(s, steps[1])));
-                let there = length(less(self.place(&spot), p));
-                if there < off * (1.0 - 1e-9) {
-                    (off, better) = (there, Some(spot));
-                }
-            }
-            match better {
-                Some(spot) => at = spot,
-                None => r *= 0.5,
-            }
-        }
-        (off, at)
-    }
-}
-
-/// The exact place of a point below: of the world's lattice made finer by `bits`
-fn exact(world: &World, found: &Below, bits: usize) -> (Spot, IBig) {
-    let of = |base: &IBig, d: f64| {
-        let (over, halvings) = integer_ratio(d).unwrap();
-        (base << bits) + ((over << bits) >> halvings)
-    };
-    ((found.face, of(&found.base.0, found.d[0]), of(&found.base.1, found.d[1])), &world.n << bits)
-}
 
 /// What of the floor is to be seen, few levels of it: they're all built at every frame
 fn look(dice: &mut Dice) -> Look {
@@ -592,8 +222,9 @@ impl Host {
         // (they're round the frames' own foot, which between two walls as near as each other may be on the other one)
         let foot = add(self.at, self.flown.way_down(&self.text, self.at)?);
         let drawn: Vec<(i64, V3, f64)> = self.places.clone();
+        let rule = map.rule_floor.as_ref().map(|floor| floor.rule);
         for (d, middle, scale) in drawn {
-            let cells = k.powf((depth - d) as f64);
+            let cells = rule.map_or(k.powf((depth - d) as f64), |rule| rule.shrink_float(d, depth));
             let tile = plain.tile(&spot, cells);
             let window = scale * self.flown.levels.window(d).ok_or("a level placed and not drawn")?;
             // (a level's tiles are measured by the whole map's: on a stretched face they may be a few times these; and by
@@ -614,6 +245,26 @@ impl Host {
                 let to = |x: f64, step: f64| whole(x * r / step * (FINE as f64).exp2());
                 let spot =
                     plain.clipped((base.0, &base.1 + to(turn.cos(), steps[0]), &base.2 + to(turn.sin(), steps[1])));
+                if rule.is_some() {
+                    // (where a rule's tiles come is its own to say: no place of what's drawn is a tile's length from a
+                    // bar of it)
+                    let q = plain.place(&spot);
+                    if !plain.inside(&spot) || length(less(q, middle)) > 0.9 * window {
+                        continue;
+                    }
+                    let long = plain.long(&spot, cells);
+                    let near =
+                        self.levels.get(&d).map_or(f64::INFINITY, |laid| nearest_polygon(laid, middle, scale, q));
+                    if !(near <= 1.4 * long) {
+                        return Err(format!(
+                            "BARE level {d} (tiles {long:.3}, height {height:.3}, window {window:.3}): no bar nearer than {near:.3} to a point on face {}, {:.3} from the foot on {}",
+                            spot.0,
+                            length(less(q, found.foot)),
+                            found.face
+                        ));
+                    }
+                    continue;
+                }
                 let Some((q, bar)) = self.bar_at(&plain, &spot, d, dice) else { continue };
                 // (a bar that comes into the window by no more than a 25th of it may be left out: bars.rs's IN_WINDOW)
                 if length(less(q, middle)) > 0.95 * window {
@@ -755,14 +406,14 @@ fn start(map: &Surface, dice: &mut Dice) -> Begin {
     (world_text(depth as i64, &map.mesh.key(f, &i, &j, &n)), f, uv, format!("{what}, {depth} down"))
 }
 
-/// One dive, all a seed's own: why it failed, if it did. Every tenth is in a gap
+/// One dive, all a seed's own: why it failed, if it did. Every tenth is in a gap, every tenth over a rule's tiles
 fn dive(seed: u64, ticks: usize) -> Result<(), String> {
     let mut dice = Dice::new(seed + 1);
     let dice = &mut dice;
     let (name, map, (text, f, uv, what)) = if seed % 10 == 9 {
         gap(dice)
     } else {
-        let (name, map) = map(dice, seed);
+        let (name, map) = if seed % 10 == 8 { tiled(dice) } else { map(dice, seed) };
         let begin = start(&map, dice);
         (name, map, begin)
     };
@@ -795,7 +446,7 @@ fn dive(seed: u64, ticks: usize) -> Result<(), String> {
         gap: seed % 10 == 9,
     };
     let said = |host: &Host, tick: usize, why: String| {
-        format!("seed {seed}, tick {tick}: {name}, {what}; {} at {:?}: {why}", host.text, host.at)
+        format!("tick {tick}: {name}, {what}; {} at {:?}: {why}", host.text, host.at)
     };
     // (over a fold it may begin on another face, or through it: a drone on the surface is another test's, in flown.rs)
     if !(host.height().map_err(|e| said(&host, 0, e))? > 1e-3) {
@@ -831,41 +482,7 @@ fn dive(seed: u64, ticks: usize) -> Result<(), String> {
     Ok(())
 }
 
-/// The seeds asked for by DIVES
-fn seeds() -> std::ops::Range<u64> {
-    let asked = std::env::var("DIVES").unwrap_or("200".into());
-    let mut numbers = asked.split(" on from ").filter_map(|n| n.parse::<u64>().ok());
-    let (count, from) = (numbers.next().unwrap_or(200), numbers.next().unwrap_or(0));
-    from..from + count
-}
-
 #[test]
 fn dives() {
-    let next = std::sync::atomic::AtomicU64::new(seeds().start);
-    let found = std::sync::Mutex::new(Vec::new());
-    std::thread::scope(|scope| {
-        for _ in 0..std::thread::available_parallelism().map_or(1, |n| n.get()) {
-            scope.spawn(|| {
-                loop {
-                    let seed = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                    if seed >= seeds().end {
-                        break;
-                    }
-                    let what = std::panic::catch_unwind(|| dive(seed, 20));
-                    let what = match what {
-                        Ok(Ok(())) => None,
-                        Ok(Err(why)) => Some(why),
-                        Err(why) => Some(format!("seed {seed}: PANIC {:?}", why.downcast_ref::<String>())),
-                    };
-                    if let Some(why) = what {
-                        // (at once: a long run is looked at while it goes)
-                        eprintln!("{why}");
-                        found.lock().unwrap().push(why);
-                    }
-                }
-            });
-        }
-    });
-    let found = found.into_inner().unwrap();
-    assert!(found.is_empty(), "{} of {} dives failed:\n{}", found.len(), seeds().count(), found.join("\n"));
+    each_seed("DIVES", 200, |seed| dive(seed, 20));
 }
