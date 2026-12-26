@@ -170,6 +170,44 @@ fn a_mesh_of_two_parts_has_its_cells_on_both() {
     assert_eq!(got, wanted);
 }
 
+/// Where three faces share a side, two of them lead over it to each other and the third to one of those: its cells are
+/// there whichever face the walk starts on. It counted as come to over that side, and was bare (26 December 2026)
+#[test]
+fn a_third_face_on_a_side_has_its_cells() {
+    // A floor of two squares and a wall on the side between them
+    let positions: Vec<V3> = [[0, 0, 0], [0, 1, 0], [-1, 0, 0], [-1, 1, 0], [1, 0, 0], [1, 1, 0], [0, 0, 1], [0, 1, 1]]
+        .map(|p| p.map(f64::from))
+        .to_vec();
+    let faces = vec![vec![2, 0, 1, 3], vec![0, 4, 5, 1], vec![0, 1, 7, 6]];
+    let chart = Bilinear::new(&positions, &faces).unwrap();
+    let mesh = Mesh::new(faces.clone(), vec![1.0; 3], vec![1.0; 3], vec![0.0; 3]).unwrap();
+    let flat = Chart::Flat(&chart);
+    let middle: Vec<V3> =
+        faces.iter().map(|f| [0, 1, 2].map(|k| f.iter().map(|&v| positions[v][k]).sum::<f64>() / 4.0)).collect();
+    let anchors = middle.clone();
+    let search = Search { middle, radius: vec![0.5f64.sqrt(); 3], order: 0, patches: None, far: Default::default() };
+    let m = IBig::from(8);
+    // (from the middle of the side, on each face)
+    for (f, start) in [[8, 4], [0, 4], [4, 0]].into_iter().enumerate() {
+        let world = World::new(IBig::from(1024), 1.0, f, IBig::from(512), IBig::from(512));
+        let center = [0, 1, 2].map(|k| 1024.0 * ([0.0, 0.5, 0.0][k] - anchors[f][k]));
+        let start = (f, IBig::from(start[0]), IBig::from(start[1]));
+        let ask = Ask { m: &m, scale: 128.0, center, window: 300.0, cap: 1024, start, others: Some(&search) };
+        let found = cells(&mesh, &flat, &world, &ask).unwrap();
+        let mut got: Vec<(i64, i64, i64)> = (0..found.face.len())
+            .map(|c| {
+                let root = found.roots.iter().find(|r| r.face as i64 == found.face[c]).unwrap();
+                let (i, j) = (i64::try_from(&root.i).unwrap(), i64::try_from(&root.j).unwrap());
+                (found.face[c], i + found.coef[c][0], j + found.coef[c][1])
+            })
+            .collect();
+        got.sort();
+        let wanted = brute_force(&positions, &faces, 8, 1024.0, anchors[f], center, 300.0);
+        assert!((0..3).all(|g| wanted.iter().any(|cell| cell.0 == g)));
+        assert_eq!(got, wanted, "from face {f}");
+    }
+}
+
 /// Where two parts of a mesh cross, a deep level's cells are on both: the other part's point nearest the drone is found
 /// exactly however deep the world, a level drawn with no build has its lattice there, and a build its cells. Nothing past
 /// 2^40 cells across a face was looked for on another part, and the patches were on the drone's alone (25 December 2026)
