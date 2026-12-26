@@ -136,7 +136,7 @@ impl Place {
     /// The place held by a piece whose ball is no bigger than most (map units) and has the map point p in it or a
     /// little off it, the nearest there is on the way up from the one that holds it and down again: whether there is
     /// one. A piece may have p in its ball and nothing but air there, what's near p being another's copies'
-    pub fn hold_smaller(&mut self, rules: &Rules, p: V3, most: f64) -> bool {
+    pub fn hold_smaller(&mut self, rules: &Rules, p: V3, most: Wide) -> bool {
         let (mut piece, mut at, mut from) = (self.piece.clone(), self.point(p), None);
         loop {
             if self.smaller(rules, &mut piece, &at, from, most) {
@@ -155,16 +155,16 @@ impl Place {
 
     /// Goes down from a piece, but for one of its copies, to the first that small with a point (at, in the piece) in
     /// its ball or a little off it; back to where it was if there's none
-    fn smaller(&self, rules: &Rules, piece: &mut Address, at: &Point, but: Option<usize>, most: f64) -> bool {
-        let (x, map_unit, kind) = (at.floats(), at.unit.float(), piece.piece().kind(rules));
+    fn smaller(&self, rules: &Rules, piece: &mut Address, at: &Point, but: Option<usize>, most: Wide) -> bool {
+        let (x, map_unit, kind) = (at.floats(), at.unit, piece.piece().kind(rules));
         for (which, spot) in kind.spots.iter().enumerate().filter(|(which, _)| Some(*which) != but) {
             let (center, radius) = spot.balls[piece.piece().name.copy(rules, piece.home_side(), which).0];
-            if !(length(less(x, center)) < LET_GO * radius && radius >= LEAST * map_unit) {
+            if !(length(less(x, center)) < LET_GO * radius && radius >= LEAST * map_unit.float()) {
                 continue;
             }
             piece.go_down(rules, which);
             let at = spot.inward(at, self.unit.over(piece.piece().size));
-            if radius <= most * map_unit || self.smaller(rules, piece, &at, None, most) {
+            if Wide::new(radius, 0).at_most(most.by(map_unit)) || self.smaller(rules, piece, &at, None, most) {
                 return true;
             }
             piece.go_up(rules);
@@ -173,8 +173,8 @@ impl Place {
     }
 
     /// How big the piece that holds the place is: its ball's radius in map units
-    pub fn holder(&self, rules: &Rules) -> f64 {
-        self.piece.piece().kind(rules).radius / self.at.unit.float()
+    pub fn holder(&self, rules: &Rules) -> Wide {
+        Wide::new(self.piece.piece().kind(rules).radius, 0).over(self.at.unit)
     }
 
     /// The place as a map's file has it, new()'s arguments: the center in the home piece, in decimals (to a hair of
