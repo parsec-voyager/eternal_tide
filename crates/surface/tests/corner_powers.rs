@@ -78,6 +78,34 @@ fn steps_by_every_corner_go_as_its_powers() {
     assert!(kinds > 20, "{kinds} corners whose powers differ");
 }
 
+/// How big a floor takes tiles to be toward a corner (Mesh::pinched()) is how big they are there, across: a millionth of
+/// a side off it as a third of one off
+#[test]
+fn tiles_by_every_corner_are_as_big_as_told() {
+    for (name, mesh, chart) in [
+        ("two triangles", fan(2, true), "loop"),
+        ("four", fan(4, true), "loop"),
+        ("seven all round", fan(7, false), "loop"),
+        ("one quad", sheet(1), "catmull_clark"),
+        ("a sheet of quads", sheet(4), "catmull_clark"),
+        ("quads and triangles", house(), "stam_loop"),
+    ] {
+        let map = map(&mesh, chart);
+        for f in 0..map.mesh.len() {
+            for k in 0..map.mesh.sides(f) {
+                let share = |off: f64| {
+                    let told = map.mesh.pinched(f, -80.0, |c| if c == k { off.ln() } else { 0.0 });
+                    steps(&map, f, k, off)[1] / told
+                };
+                for off in [1e-1, 1e-2, 1e-4, 1e-6] {
+                    let beside = share(off) / share(0.35);
+                    assert!((0.5..2.0).contains(&beside), "{name}, face {f}, corner {k}, {off} off: {beside}");
+                }
+            }
+        }
+    }
+}
+
 /// The powers written down for corners of one kind of face are those of the subdivision's own steps, and by quads and
 /// triangles both they're those
 #[test]

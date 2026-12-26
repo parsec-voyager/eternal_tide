@@ -55,6 +55,11 @@ const LEAST_STEPS: f64 = 4.0;
 const MOST_STEPS: f64 = 10.5;
 /// About how far off a face's corners, of its parameters, its bounds are told ([`Mesh::growth`])
 const TOLD_FROM: f64 = 0.35;
+/// Toward the corner of a single quad on an open edge steps off the edge shrink as the way there, but for its log: this
+/// much of a step more each time the way is e times shorter, from [`TOLD_FROM`] on. (The subdivision leaves a quarter
+/// there of the edge's bend and of the surface's both. Without it tiles there were taken for too small, 6 times a
+/// millionth of a side off the corner, and the ground had as many times fewer bars than elsewhere.)
+const ONE_QUAD: f64 = 0.4;
 /// A face's grid ([`Mesh::face_grid`]) from a point by a corner toward which steps grow is tried with so many first
 const FEW_STEPS: i64 = 4;
 /// How many times a level's radius off, in cells of its own, a point may be left out by a corner of many faces
@@ -539,8 +544,15 @@ impl Mesh {
             let Some([_, power]) = self.corner_powers(f, k).filter(|&[_, most]| most != 0.0) else { return 1.0 };
             // (steps s^a long s off the corner: a way of w on the surface takes s to (s^(1 + a) + (1 + a) w)^(1 / (1 + a)))
             let (whole, told) = (1.0 + power, TOLD_FROM.ln());
-            let way = log_sum(whole * (off(k) - told).min(0.0), whole.ln() + out - told);
-            (way.min(0.0) * power / whole).exp().max(1e-300)
+            let from = whole * (off(k) - told).min(0.0);
+            let way = |slower: f64| log_sum(from, whole.ln() + out - told - slower).min(0.0) / whole;
+            if self.sides[f] == 4 && self.corner_faces(f, k) == 1 {
+                // (by one quad's as the way there times its log: ONE_QUAD)
+                let slower = |way: f64| (1.0 - ONE_QUAD * way).ln();
+                let way = way(slower(way(0.0)));
+                return (way + slower(way)).exp().max(1e-300);
+            }
+            (way(0.0) * power).exp().max(1e-300)
         };
         (0..self.sides[f]).map(by).product()
     }
