@@ -1052,6 +1052,12 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   every fourth came out too far from 67 halvings down, up to a thousand times (found by a random dive, seed 300554) ->
   `nothing_is_nearer_by_an_uneven_corner_of_one_face_deep_down` (crates/surface/tests/nearest_fold.rs). A made-up shape
   for a test is made uneven, unless it's the evenness that's tested.
+- 12-26 nothing held that a smooth Penrose or Darb map opened part of the way down has ground at all: the random dives
+  flew cells maps alone, and the tests that open a rule's map there look at the tiles a level has, not for the drone's
+  own face among them. Under 24 halvings one place in a thousand was bare: the face bulged out of the ball round its
+  corners, by which a level's faces are chosen (found by random dives over made-up Penrose maps, 3 of 3,000) ->
+  `a_smooth_rule_map_opened_deep_has_its_ground` (crates/surface/tests/opened_deep.rs), on a box ten times as long as
+  wide, whose ends a smooth surface draws in out of their balls.
 - 12-26 by a smooth map's open edge every test's faces were about as long as wide: by a long thin one, whose two ways are
   nearly one, 1 place in 100 along the edge had the point below up to 6 times too far, more than 33 halvings down (found
   by a random dive, seed 9400984) -> `nothing_is_nearer_along_a_smooth_sheets_open_edge_deep_down`

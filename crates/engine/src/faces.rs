@@ -63,17 +63,7 @@ impl Faces {
     /// the faces a shallow level 0 takes (float64 places the mesh's points to far under a unit there; deep down the
     /// faces are those the point below is seen from, [`crate::centers`])
     pub fn near(&self, world: &World, center: V3, window: f64) -> Vec<i64> {
-        let unit = world.rho * ldexp(1.0, world.n);
-        let anchor = world.anchor.float(&IBig::ONE);
-        let at = [0, 1, 2].map(|k| anchor[k] + center[k] / unit);
-        let reach = window / unit;
-        (0..self.middle.len().min(self.radius.len()))
-            .filter(|&f| {
-                let off = [0, 1, 2].map(|k| self.middle[f][k] - at[k]);
-                (off[0] * off[0] + off[1] * off[1] + off[2] * off[2]).sqrt() - self.radius[f] <= reach
-            })
-            .map(|f| f as i64)
-            .collect()
+        balls_near(&self.middle, &self.radius, world, center, window)
     }
 
     /// Face f's (u, v) (fractions) as its ideal point: x, and y over the ring's stretch (None for a face the map
@@ -82,4 +72,19 @@ impl Faces {
         let (ev_x, ev_y) = (self.frames.q_ev_x.get(f)?, self.frames.q_ev_y.get(f)?);
         Some((Q5::new(u.clone(), RBig::ZERO).add(&ev_x.scale(v)), ev_y.scale(v)))
     }
+}
+
+/// Which of some balls (mesh units) come within `window` of `center` (map units from the world's anchor), in order
+pub fn balls_near(middle: &[V3], radius: &[f64], world: &World, center: V3, window: f64) -> Vec<i64> {
+    let unit = world.rho * ldexp(1.0, world.n);
+    let anchor = world.anchor.float(&IBig::ONE);
+    let at = [0, 1, 2].map(|k| anchor[k] + center[k] / unit);
+    let reach = window / unit;
+    (0..middle.len().min(radius.len()))
+        .filter(|&f| {
+            let off = [0, 1, 2].map(|k| middle[f][k] - at[k]);
+            (off[0] * off[0] + off[1] * off[1] + off[2] * off[2]).sqrt() - radius[f] <= reach
+        })
+        .map(|f| f as i64)
+        .collect()
 }
