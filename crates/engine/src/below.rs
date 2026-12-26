@@ -23,7 +23,7 @@ use std::sync::{Mutex, OnceLock};
 mod others;
 mod places;
 mod surface_about;
-pub use others::{Elsewhere, FarOff, Others, elsewhere};
+pub use others::{Bent, Elsewhere, FarOff, Others, elsewhere, feet};
 pub use places::Places;
 use places::loops_between;
 pub use surface_about::Reached;
@@ -130,7 +130,7 @@ fn smooth_points(chart: &Chart, face: &[i64], u: &[f64], v: &[f64]) -> Result<Ve
 
 /// What the search for the face below a far point needs of a mesh: a ball round each face (middle, radius) and each
 /// face's polynomial for the search (a smooth chart's: a regular face's own, an irregular one's fitted to it, order x
-/// order x 3 each; a flat chart searches its own patches); and what the looks so far found far off
+/// order x 3 each; a flat chart searches its own patches); what the looks so far found far off, and which faces bend
 #[derive(Debug, Clone)]
 pub struct Search {
     pub middle: Vec<V3>,
@@ -138,6 +138,7 @@ pub struct Search {
     pub order: usize,
     pub patches: Option<Vec<f64>>,
     pub far: FarOff,
+    pub bent: Bent,
 }
 
 /// An exact point as either chart has it: a flat one's whole numbers over one denominator, a smooth one's fractions
