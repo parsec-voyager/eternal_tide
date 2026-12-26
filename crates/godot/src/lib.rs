@@ -1431,7 +1431,7 @@ impl ErSurfaceMap {
         let finest = decided.wanted.iter().map(|w| w.0).max();
         let patched = finest.is_some_and(|finest| unbuilt.contains(&finest));
         let needless = |d: i64| unbuilt.contains(&d) || patched && finest.is_some_and(|finest| d > finest);
-        // (and what has a build already waits its turn while a level has none)
+        // (and what has a build already waits its turn while a level has none where the drone is)
         let waits = {
             let asked: Vec<(i64, f64)> = decided
                 .actions
@@ -1444,7 +1444,7 @@ impl ErSurfaceMap {
             let under_way: Vec<i64> = self.floor.floor.jobs.iter().map(|(d, _)| *d).collect();
             let floor = &self.floor.floor;
             let most = floor.renewals_at_a_time(&self.motion, WORKERS);
-            settle::renewals_held_back(&asked, &under_way, |d| floor.records.is_built(d), most)
+            settle::renewals_held_back(&asked, &under_way, |d| floor.is_there(d), most)
         };
         for action in &decided.actions {
             match action {
