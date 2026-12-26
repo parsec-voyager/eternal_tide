@@ -1040,6 +1040,11 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   `crates/surface/tests/tiles_by_corners.rs`: every level those models may draw has its tiles on the surface, at places
   chosen and at random ones. The first two mends passed at every chosen place and were wrong at 1 random one in 200, and
   the first left coarse levels to builds that needn't have been, which only the count of levels in sight in a dive told.
+- 12-26 the tests of the point below by a sheet's own corner had square sheets alone, by whose corner the points about
+  as near the drone lie down the face's middle, where the search looks: by a corner with one edge longer than the other
+  every fourth came out too far from 67 halvings down, up to a thousand times (found by a random dive, seed 300554) ->
+  `nothing_is_nearer_by_an_uneven_corner_of_one_face_deep_down` (crates/surface/tests/nearest_fold.rs). A made-up shape
+  for a test is made uneven, unless it's the evenness that's tested.
 - 12-25 no test's drone had come to lie exactly on a surface but at a flight's start: a free move longer than the drone's
   height, as the tests that look from inside make one, ended there in place of going through, and the world looped 35
   to 50 levels deeper in that frame. The third such move in a row had meshes too wide for a float, by the luck of a

@@ -143,6 +143,29 @@ fn both_ways(by: [V3; 2], off: V3) -> [f64; 2] {
     step
 }
 
+/// By a corner of a face whose two sides there are one line, the way into the face that goes as far along the one as back
+/// along the other, a cell's steps, and where it goes from (steps from the corner): where the line is nearest the target,
+/// `off` the corner. None where they aren't one line, or go the same way. (by: the surface's derivatives at the corner)
+fn between_edges(kind: Kind, corner: (f64, f64), by: [V3; 2], off: V3) -> Option<([f64; 2], [f64; 2])> {
+    let sides = match (kind, corner) {
+        (Kind::Triangle, (1.0, 0.0)) => [[-1.0, 0.0], [-1.0, 1.0]],
+        (Kind::Triangle, (0.0, 1.0)) => [[0.0, -1.0], [1.0, -1.0]],
+        _ => [[1.0 - 2.0 * corner.0, 0.0], [0.0, 1.0 - 2.0 * corner.1]],
+    };
+    let k = patch::in_range(dot3(by[0], by[0]).max(dot3(by[1], by[1]))).sqrt();
+    let [first, second] = sides.map(|way: [f64; 2]| [0, 1, 2].map(|x| k * (way[0] * by[0][x] + way[1] * by[1][x])));
+    let (a, b, c) = (dot3(first, first), dot3(first, second), dot3(second, second));
+    if !(b < 0.0 && a * c - b * b <= LINED * a * c) {
+        return None;
+    }
+    // (steps along the second side for each along the first)
+    let share = (a / c).sqrt();
+    let along = k * dot3(first, off) / a;
+    let from = if along > 0.0 { sides[0].map(|x| x * along) } else { sides[1].map(|x| x * -along * share) };
+    let way = [0, 1].map(|x| (sides[0][x] + share * sides[1][x]) / share.max(1.0));
+    Some((way, from))
+}
+
 /// A step from offsets d (steps, on the face) that brings the surface nearer the target and doesn't leave the face:
 /// Gauss-Newton's, or where that would cross a side d is on, the best of those along the parameters and along a
 /// triangle's long side. None where there's none: d is the nearest there is about it. (by_u, by_v: the surface's
@@ -1016,17 +1039,36 @@ impl Smooth {
                         // open edge steps are as long by the corner as elsewhere, into the face by one of many faces
                         // they grow without end toward it, so the foot along the edge was past a second valley: 4.7
                         // for 3 by a corner of five on the triangle monkey's, 25 December 2026)
-                        let mut ways = [(1.0, 1.0), (1.0, 0.0), (0.0, 1.0)];
+                        // (each way a cell's steps, and from where: the corner's own steps and so many)
+                        let mut ways = vec![([du, dv], [0.0; 2]), ([du, 0.0], [0.0; 2]), ([0.0, dv], [0.0; 2])];
+                        // (how many of the ways, the first, go into the face, by a border; and whether the very first
+                        // is the one between two edges that are one line)
+                        let (mut inner, mut between) = (0, false);
                         if self.border {
                             // (from a triangle's corner at u = 1 or v = 1, (1, 1) is along its long side)
                             let (mu, mv) = kind.middle();
                             let (a, b) = ((mu - corner.0).abs(), (mv - corner.1).abs());
-                            ways[0] = (a / a.max(b), b / a.max(b));
+                            ways[0].0 = [du * a / a.max(b), dv * b / a.max(b)];
+                            // (By a corner of one face, whose edges are one line, the points about as near the target
+                            // are one line into the face, 1e10 cells long and hardly one wide 67 halvings down: between
+                            // the edges as they're long, and from over the target. With the face's own middle alone,
+                            // which it is by a corner as long one way as the other, nearly every fourth search from 67
+                            // halvings on ended short, up to a thousand times too far, till 26 December 2026)
+                            let here =
+                                self.steps_expansion(face, (&u, &v, &h), (i, j, n), s0, at_corner, &mut known)?;
+                            let by = [(1, 0), (0, 1)].map(|(a, b)| here.derivative(order, at_corner, a, b));
+                            let [by_u, by_v] = by;
+                            let x = here.point(order, at_corner)?;
+                            let off = [0, 1, 2].map(|k| (r[k] - x[k]) * here.stride);
+                            let way = between_edges(kind, corner, [by_u?, by_v?], off);
+                            between = way.is_some();
+                            ways.splice(0..0, way);
+                            inner = ways.len() - 2;
                         }
                         // The nearest point of all tried, the base's own first
                         let mut best = (far(d, &mut known)?, d);
-                        let (mut into, mut along) = (None, None);
-                        for ways in ways.chunks(if self.border { 1 } else { ways.len() }) {
+                        let (mut into, mut along) = (Vec::new(), None);
+                        for (which, ways) in ways.chunks(if self.border { 1 } else { ways.len() }).enumerate() {
                             let mut rungs: Vec<Option<(f64, [f64; 2])>> = vec![None; top + 1];
                             let mut rung = |k: usize, known: &mut Expansions| -> Result<f64, Stop> {
                                 if let Some((square, _)) = rungs[k] {
@@ -1034,13 +1076,18 @@ impl Smooth {
                                 }
                                 let cells = 3f64.powi(k as i32);
                                 let mut nearest = (f64::INFINITY, at_corner);
-                                for (a, b) in ways {
-                                    let start = clip_steps(
-                                        kind,
-                                        [at_corner[0] + du * a * cells, at_corner[1] + dv * b * cells],
-                                        limits,
-                                        self.vertex_fix,
-                                    );
+                                for (way, from) in ways {
+                                    let at = [0, 1].map(|k| at_corner[k] + from[k] + way[k] * cells);
+                                    let mut start = clip_steps(kind, at, limits, self.vertex_fix);
+                                    if between && which == 0 {
+                                        // (back over the line the edges bend away from by there)
+                                        let here =
+                                            self.steps_expansion(face, (&u, &v, &h), (i, j, n), s0, start, known)?;
+                                        if let Some(step) = here.step_nearer(kind, order, start, limits, r, true)? {
+                                            let to = [start[0] + step[0], start[1] + step[1]];
+                                            start = clip_steps(kind, to, limits, true);
+                                        }
+                                    }
                                     let square = far(start, known)?;
                                     if square.is_finite() && square < nearest.0 {
                                         nearest = (square, start);
@@ -1071,7 +1118,9 @@ impl Smooth {
                                 if square < best.0 {
                                     best = (square, start);
                                 }
-                                into.get_or_insert(start);
+                                if which < inner {
+                                    into.push(start);
+                                }
                                 let off = |open: bool| self.off_border(face, (i, j, n), start, open);
                                 if self.border && off(true) < 0.5 && off(false) >= 0.5 {
                                     along = Some(start);
@@ -1086,7 +1135,7 @@ impl Smooth {
                         // (And from the way along an open edge, though a point into the face is nearer: right by a
                         // corner of many faces the surface bends as it does further off, and may have two dips there,
                         // one by the edge and one into the face)
-                        for start in [into.filter(|_| self.border), along].into_iter().flatten() {
+                        for start in into.into_iter().chain(along) {
                             if !starts.contains(&start) {
                                 starts.push(start);
                             }

@@ -4,7 +4,9 @@
 
 mod common;
 
-use common::{Dice, Gap, Joined, Mesh, V3, cells, cube, house, icosahedron, length, less, made, prism, regular, sheet};
+use common::{
+    Dice, Gap, Joined, Mesh, V3, cells, cube, fan, house, icosahedron, length, less, made, prism, regular, sheet,
+};
 use dashu::integer::IBig;
 use eternal_return_engine::below::{Below, Others, World, below, below_from};
 use eternal_return_engine::numbers::quotient;
@@ -231,6 +233,69 @@ fn nothing_is_nearer_by_a_smooth_sheets_corner_deep_down() {
         }
     }
     assert!(wrong.is_empty(), "{} of 640:\n{}", wrong.len(), wrong.join("\n"));
+}
+
+/// ... and by the corners of one face alone whose edges aren't as long as each other, from a world up to 200 cells along
+/// an edge from the corner: a drone some way over a point of the face about there is no higher than that. The points
+/// about as near it are one line into the face then, not down its middle, no wider than a cell and billions of them long
+/// 67 halvings down. (84 of these 600 came out too far, up to 800 times, till 26 December 2026. From some 85 halvings
+/// on floats don't tell the line's cells apart: TODO.md)
+#[test]
+fn nothing_is_nearer_by_an_uneven_corner_of_one_face_deep_down() {
+    let mut dice = Dice::new(13);
+    let mut wrong = Vec::new();
+    let mut looked = 0;
+    let uneven = |(points, faces): Mesh, dice: &mut Dice| -> Mesh {
+        let by = [1.0, 0.4, 1.0];
+        (points.into_iter().map(|p| [0, 1, 2].map(|k| by[k] * (p[k] + 0.3 * (dice.roll() - 0.5)))).collect(), faces)
+    };
+    for (name, mesh, chart) in [
+        ("quads", uneven(sheet(2), &mut dice), "catmull_clark"),
+        ("triangles", uneven(fan(3, true), &mut dice), "loop"),
+    ] {
+        let map = made(cells(&mesh, chart, "0 0 0 0 0", 2));
+        let chart = map.chart();
+        let corners = (0..map.mesh.len()).flat_map(|f| (0..map.mesh.sides(f)).map(move |k| (f, k)));
+        for (f, k) in corners.filter(|&(f, k)| map.mesh.corner_faces(f, k) == 1) {
+            let corner = map.mesh.corner_ends(f, k);
+            // (the two edges' ways from the corner, in the face's parameters)
+            let edges: [[i64; 2]; 2] = match (map.mesh.sides(f), k) {
+                (3, 1) => [[-1, 0], [-1, 1]],
+                (3, 2) => [[0, -1], [1, -1]],
+                _ => [[1 - 2 * corner[0] as i64, 0], [0, 1 - 2 * corner[1] as i64]],
+            };
+            for halvings in [45, 61, 67, 75, 80] {
+                let n = IBig::ONE << halvings;
+                let at = |[a, b]: [&IBig; 2]| {
+                    [0, 1]
+                        .map(|w| IBig::from(corner[w]) * &n + a * IBig::from(edges[0][w]) + b * IBig::from(edges[1][w]))
+                };
+                for _ in 0..20 {
+                    let (zero, off) = (IBig::ZERO, IBig::from(dice.below(3) * dice.below(100)));
+                    let [i, j] = at(if dice.below(2) == 0 { [&off, &zero] } else { [&zero, &off] });
+                    let world = World::new(n.clone(), map.rho, f, i, j);
+                    let spot = |[a, b]: [&IBig; 2]| {
+                        let [i, j] = at([a, b]);
+                        map.asked(|| world.offset(&chart, f, &i, &j)).unwrap()
+                    };
+                    let (one, vertex) = (IBig::ONE, spot([&zero, &zero]));
+                    let share = length(less(spot([&one, &zero]), vertex)) / length(less(spot([&zero, &one]), vertex));
+                    // (into the face so far that it's some units off the edges' own line)
+                    let into = (0.5 * halvings as f64 - 6.0 * dice.roll()).exp2();
+                    let [a, b] = [into, share * into].map(|x| IBig::from(x as i64) + IBig::from(dice.below(200)));
+                    let over = spot([&a, &b]);
+                    let up = [0; 3].map(|_| 0.6 * dice.roll() - 0.3);
+                    let height = found(&map, &world, [0, 1, 2].map(|k| map.rho * (over[k] + up[k])), None).height.abs();
+                    looked += 1;
+                    if height > length(up) * (1.0 + 1e-6) {
+                        let most = length(up);
+                        wrong.push(format!("{name}, face {f}, {halvings} halvings: {height} for {most} at the most"));
+                    }
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{} of {looked}:\n{}", wrong.len(), wrong.join("\n"));
 }
 
 /// Between two walls of a gap, however deep: from the last foot on one of them the other's once that's nearer by a 20th,
