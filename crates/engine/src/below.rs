@@ -23,10 +23,12 @@ use std::sync::{Mutex, OnceLock};
 mod others;
 mod places;
 mod surface_about;
+mod world_text;
 pub use others::{Bent, Elsewhere, FarOff, Others, elsewhere, feet};
 pub use places::Places;
 use places::loops_between;
 pub use surface_about::Reached;
+pub use world_text::WorldText;
 
 /// The walk crosses at most this many faces
 pub const WALK_HOPS: usize = 12;
@@ -1174,8 +1176,8 @@ mod tests {
         for (step, here) in todays.into_iter().enumerate() {
             let world = today(here);
             for other in others.into_iter().chain(todays[..step].iter().copied()) {
-                let found = kept.place(&mesh, &chart, 2, here, &world, other).unwrap();
-                let again = Places::default().place(&mesh, &chart, 2, here, &world, other).unwrap();
+                let found = kept.place(&mesh, &chart, 2, here, &world, &other.into()).unwrap();
+                let again = Places::default().place(&mesh, &chart, 2, here, &world, &other.into()).unwrap();
                 let size = again.0.iter().fold(again.1, |m, x| m.max(x.abs()));
                 let same = if exact[step] {
                     (0..3).all(|c| found.0[c].to_bits() == again.0[c].to_bits())

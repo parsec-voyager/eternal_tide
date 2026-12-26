@@ -125,11 +125,10 @@ impl SubFloor {
             Finished::Failed { .. } => None,
         });
         let last = motion.last.iter().map(|last| &last.world);
-        for world in f.records.worlds().chain(f.giants.worlds()).chain(last).chain(built) {
-            f.places.place(map.map.mesh, map.map.chart, K, here.text, here.world, world)?;
-        }
+        let worlds = f.records.worlds().chain(f.giants.worlds()).chain(last).chain(built);
+        f.places.place_all(map.map.mesh, map.map.chart, K, here.text, here.world, worlds)?;
         let last_place = match motion.last.as_ref() {
-            Some(last) if last.world != here.text => {
+            Some(last) if *last.world != *here.text => {
                 Some(f.places.place(map.map.mesh, map.map.chart, K, here.text, here.world, &last.world)?)
             }
             _ => None,

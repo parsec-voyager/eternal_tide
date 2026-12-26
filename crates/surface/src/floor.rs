@@ -309,7 +309,7 @@ impl Levels {
                 Ok(found) => {
                     let (world, laid, built) = *found;
                     self.ready.insert(d, laid);
-                    out.push(Finished::Built { d, world, built: Box::new(built), ran: Some(done.ran) });
+                    out.push(Finished::Built { d, world: world.into(), built: Box::new(built), ran: Some(done.ran) });
                 }
                 Err(error) => {
                     eprintln!("Eternal Tide: level {d}'s build failed on a worker: {error}");
@@ -432,7 +432,7 @@ impl Levels {
         }
         let (laid, built) = build(map, kept, ask.today, at, Clock::at(ask.now))?;
         self.ready.insert(d, laid);
-        self.floor.floor.records.set_ready(d, &ask.today.text, built);
+        self.floor.floor.records.set_ready(d, ask.today.text.as_str(), built);
         self.floor.floor.records.write(d, shown);
         self.write(d, shown, drawn);
         Ok(())

@@ -1465,7 +1465,7 @@ impl Frames {
         let velocity = motion
             .last
             .as_ref()
-            .filter(|last| last.world == here.text)
+            .filter(|last| *last.world == *here.text)
             .map_or([0.0; 3], |last| last.relative.map(|v| v * h));
         let speed = (velocity[0] * velocity[0] + velocity[1] * velocity[1] + velocity[2] * velocity[2]).sqrt();
         // Every level's build is asked of the level builder's thread. (Until 11 December 2026 a flat-faced cells

@@ -2,7 +2,7 @@
 //! to write, in the map units of the world it was built in, placed in today's map when the tick asks (where each world
 //! is in this one's: World::place_of(), worked out once a world while today's stays).
 
-use crate::below::{Places, World};
+use crate::below::{Places, World, WorldText};
 use crate::chart::{Chart, V3};
 use crate::mesh::Mesh;
 use crate::settle::{self, Record};
@@ -31,19 +31,19 @@ pub struct Built {
 }
 
 /// A level drawn as summary() lists it: (d, with an object or not, its world's text, how much of its colors it shows)
-pub type Drawn = (i64, bool, String, f64);
+pub type Drawn = (i64, bool, WorldText, f64);
 
 /// The levels drawn and the finished builds still to write, each with its world's text
 #[derive(Debug, Default)]
 pub struct Records {
-    drawn: BTreeMap<i64, (bool, String, Built)>,
-    ready: BTreeMap<i64, (String, Built)>,
+    drawn: BTreeMap<i64, (bool, WorldText, Built)>,
+    ready: BTreeMap<i64, (WorldText, Built)>,
 }
 
 impl Records {
     /// Level d drawn (with an object or not), built in the world of that text
-    pub fn set_drawn(&mut self, d: i64, has_object: bool, world: &str, built: Built) {
-        self.drawn.insert(d, (has_object, world.to_owned(), built));
+    pub fn set_drawn(&mut self, d: i64, has_object: bool, world: impl Into<WorldText>, built: Built) {
+        self.drawn.insert(d, (has_object, world.into(), built));
     }
 
     /// Level d drawn no more
@@ -52,8 +52,8 @@ impl Records {
     }
 
     /// Level d's build finished, still to write: built in the world of that text
-    pub fn set_ready(&mut self, d: i64, world: &str, built: Built) {
-        self.ready.insert(d, (world.to_owned(), built));
+    pub fn set_ready(&mut self, d: i64, world: impl Into<WorldText>, built: Built) {
+        self.ready.insert(d, (world.into(), built));
     }
 
     /// Level d's finished build written or let go
@@ -153,19 +153,10 @@ impl Records {
         here_text: &str,
         here: &World,
     ) -> Result<(Vec<(i64, bool, Record)>, Vec<(i64, Record)>), Stop> {
-        let worlds: Vec<&String> =
-            self.drawn.values().map(|(_, world, _)| world).chain(self.ready.values().map(|(world, _)| world)).collect();
-        let mut of = BTreeMap::new();
-        for world in worlds {
-            if !of.contains_key(world) {
-                of.insert(world.clone(), places.place(mesh, chart, k, here_text, here, world)?);
-            }
-        }
-        let places = of;
-        let place = |world: &String, built: &Built| -> Record {
-            let (offset, scale) = places[world];
+        let mut place = |world: &WorldText, built: &Built| -> Result<Record, Stop> {
+            let (offset, scale) = places.place(mesh, chart, k, here_text, here, world)?;
             let at = |p: V3| [offset[0] + scale * p[0], offset[1] + scale * p[1], offset[2] + scale * p[2]];
-            Record {
+            Ok(Record {
                 center: at(built.center),
                 camera: built.camera.map(at),
                 scale,
@@ -183,11 +174,16 @@ impl Records {
                     camera: at(held.camera),
                     ..held
                 }),
-            }
+            })
         };
-        let drawn =
-            self.drawn.iter().map(|(&d, (has_object, world, built))| (d, *has_object, place(world, built))).collect();
-        let ready = self.ready.iter().map(|(&d, (world, built))| (d, place(world, built))).collect();
+        let mut drawn = Vec::with_capacity(self.drawn.len());
+        for (&d, (has_object, world, built)) in &self.drawn {
+            drawn.push((d, *has_object, place(world, built)?));
+        }
+        let mut ready = Vec::with_capacity(self.ready.len());
+        for (&d, (world, built)) in &self.ready {
+            ready.push((d, place(world, built)?));
+        }
         Ok((drawn, ready))
     }
 
@@ -212,7 +208,7 @@ impl Records {
 
 impl Records {
     /// Every world a record was built in (their texts)
-    pub fn worlds(&self) -> impl Iterator<Item = &String> {
+    pub fn worlds(&self) -> impl Iterator<Item = &WorldText> {
         self.drawn.values().map(|(_, world, _)| world).chain(self.ready.values().map(|(world, _)| world))
     }
 }

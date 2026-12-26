@@ -112,7 +112,7 @@ fn finished(f: &Value, texts: &[&str]) -> Finished {
     };
     Finished::Built {
         d: f["d"].as_i64().unwrap(),
-        world: texts[b[0].as_u64().unwrap() as usize].to_owned(),
+        world: texts[b[0].as_u64().unwrap() as usize].into(),
         built: Box::new(built),
         ran: Some(float(&f["ran"])),
     }

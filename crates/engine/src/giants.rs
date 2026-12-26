@@ -11,7 +11,7 @@
 //! The arithmetic is the add-on's term for term: math.dist's for whether an answer holds (settle::py_dist()), a
 //! square root of the squares summed left to right for how far it reaches.
 
-use crate::below::{Places, World};
+use crate::below::{Places, World, WorldText};
 use crate::chart::{Chart, V3};
 use crate::inside::{CellMotif, cell};
 use crate::mesh::Mesh;
@@ -93,17 +93,17 @@ impl Source for CellSource<'_, '_> {
 /// the answer holds
 #[derive(Debug, Clone)]
 struct Held {
-    world: String,
+    world: WorldText,
     center: V3,
     window: f64,
 }
 
 /// The giant levels a tint walk went by, finest first: each answer's world, center and window, and their places and
 /// reaches in one world's map (text); the first level, and whether the last is the one the walk's piece is from
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 struct Walked {
-    text: String,
-    worlds: Vec<String>,
+    text: WorldText,
+    worlds: Vec<WorldText>,
     centers: Vec<V3>,
     windows: Vec<f64>,
     places: Vec<V3>,
@@ -113,6 +113,20 @@ struct Walked {
 }
 
 impl Walked {
+    /// A walk of no levels yet, in the world of that text
+    fn new(text: WorldText) -> Walked {
+        Walked {
+            text,
+            worlds: Vec::new(),
+            centers: Vec::new(),
+            windows: Vec::new(),
+            places: Vec::new(),
+            reaches: Vec::new(),
+            first: 0,
+            found_last: false,
+        }
+    }
+
     fn take(&mut self, other: &Walked, i: usize, j: usize) {
         self.worlds.extend_from_slice(&other.worlds[i..j]);
         self.centers.extend_from_slice(&other.centers[i..j]);
@@ -123,7 +137,7 @@ impl Walked {
 
     /// Its levels placed in today's map
     fn place(&mut self, places: &mut Places, here: &Here) -> Result<(), Stop> {
-        if self.text != here.text {
+        if *self.text != *here.text {
             for row in 0..self.worlds.len() {
                 let (offset, scale) =
                     places.place(here.mesh, here.chart, here.k, here.text, here.world, &self.worlds[row])?;
@@ -131,7 +145,7 @@ impl Walked {
                 self.places[row] = [offset[0] + scale * c[0], offset[1] + scale * c[1], offset[2] + scale * c[2]];
                 self.reaches[row] = scale * self.windows[row];
             }
-            self.text = here.text.to_owned();
+            self.text = places.todays_text(here.text);
         }
         Ok(())
     }
@@ -210,7 +224,8 @@ impl Giants {
         };
         if !holds {
             let (found, clearance) = source.answer(d)?;
-            self.answers.insert(d, (found, Held { world: here.text.to_owned(), center: here.foot, window: clearance }));
+            let world = places.todays_text(here.text);
+            self.answers.insert(d, (found, Held { world, center: here.foot, window: clearance }));
         }
         let (found, held) = self.answers[&d].clone();
         let (place, reach) = Self::placed(places, here, &held)?;
@@ -300,7 +315,7 @@ impl Giants {
             let loose: Vec<usize> = (0..holds.len()).filter(|&i| !holds[i]).collect();
             hold = Some((holds, lefts, loose));
         }
-        let mut walked = Walked { text: here.text.to_owned(), ..Walked::default() };
+        let mut walked = Walked::new(places.todays_text(here.text));
         let mut room = f64::INFINITY;
         let (mut found, mut source, mut found_last, mut ended) = (None, None, false, true);
         let mut d = top - 1;
@@ -354,7 +369,11 @@ impl Giants {
             top,
             found,
             source,
-            held: Held { world: here.text.to_owned(), center: here.foot, window: here.sight + py_max(room, 0.0) },
+            held: Held {
+                world: places.todays_text(here.text),
+                center: here.foot,
+                window: here.sight + py_max(room, 0.0),
+            },
             walked,
         });
         Ok(source.zip(found))
@@ -363,7 +382,7 @@ impl Giants {
 
 impl Giants {
     /// Every world an answer or the last walk was worked out in (their texts)
-    pub fn worlds(&self) -> impl Iterator<Item = &String> {
+    pub fn worlds(&self) -> impl Iterator<Item = &WorldText> {
         let walk = self.walk.iter().flat_map(|walk| std::iter::once(&walk.held.world).chain(walk.walked.worlds.iter()));
         self.answers.values().map(|(_, held)| &held.world).chain(walk)
     }

@@ -507,7 +507,7 @@ impl ErSurfaceMap {
         let levels: Vec<serde_json::Value> = drawn
             .iter()
             .map(|(d, object, world, shown)| {
-                let mut level = serde_json::json!({"d": d, "object": object, "world": world, "shown": shown});
+                let mut level = serde_json::json!({"d": d, "object": object, "world": **world, "shown": shown});
                 if let Some(from) = self.built_from.get(d) {
                     let a = &from.ask;
                     level["bars"] = from.bars.into();
