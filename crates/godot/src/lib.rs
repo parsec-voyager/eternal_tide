@@ -339,6 +339,8 @@ pub struct ErSurfaceMap {
     patches: patches::Patches,
     /// A substitution map's (sub_patches.rs)
     sub_patches: sub_patches::SubPatches,
+    /// The floor's levels' draw orders
+    ranks: patches::Ranks,
     /// Its shaders drawn once with the first picture, so no later frame waits for their pipelines (first_draws.rs)
     first_draws: first_draws::FirstDraws,
     patched: std::collections::BTreeSet<i64>,
@@ -448,6 +450,7 @@ impl INode3D for ErSurfaceMap {
             built_from: BTreeMap::new(),
             patches: Default::default(),
             sub_patches: Default::default(),
+            ranks: Default::default(),
             first_draws: Default::default(),
             patched: Default::default(),
             uploads: Default::default(),
@@ -1596,12 +1599,13 @@ impl ErSurfaceMap {
             why: left_why,
         };
         let built = done.pushed.iter().copied().filter(|d| !self.patched.contains(d));
-        let ranks = patches::Ranks::new(
+        self.ranks.draw(
             built
                 .chain(patch_levels.iter().map(|level| level.d))
                 .chain(near_levels.iter().map(|level| level.0))
                 .chain(sub_levels.iter().copied()),
         );
+        let ranks = self.ranks;
         let shown: Vec<i64> = done.places.iter().map(|(d, _, _)| *d).filter(|d| !self.patched.contains(d)).collect();
         for (d, node) in self.nodes.iter_mut() {
             if !shown.contains(d) {

@@ -132,7 +132,8 @@ Surface maps (`ErSurfaceMap`):
   `placeable()`, `drawn_within()`, `linear_uniform()`). `readouts.rs`: the stats line, the trace, what tests ask.
 - `reloaded.rs`: where the drone is, found again on the map loaded again from a changed file.
 - `map.rs`: a map file as the add-on's `tools/export_map.py` writes it, loaded.
-- `patches.rs`: a cells map's floor levels drawn with no builds. `sub_patches.rs`: a substitution map's.
+- `patches.rs`: a cells map's floor levels drawn with no builds, and every floor level's draw order, kept from frame to
+  frame (`Ranks`). `sub_patches.rs`: a substitution map's.
   `rungs_ahead.rs`: the thread that cuts a dive's next levels' tiles for it (`--rungs-ahead=0`: none).
 - `built_levels.rs`: the floor's built levels, uploaded as they land. `floor_view.rs`: their pieces outside
   the view blanked (laid by `mesh_data.rs`'s `finish_pieces()` as they're built). `workers.rs`: the floor's build threads.

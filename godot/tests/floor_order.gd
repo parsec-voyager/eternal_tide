@@ -39,6 +39,12 @@ func run() -> void:
 	for i in range(60):
 		map.fly_controls(PackedFloat64Array(), {}, 1.0 / 60.0)
 		await get_tree().process_frame
+	# (no way is up until the map's first surface is in, 0.7 s on the smooth Darb torus: the drone stood still)
+	for i in range(1800):
+		if map.up() != Vector3.ZERO:
+			break
+		map.fly_controls(PackedFloat64Array(), {}, 1.0 / 60.0)
+		await get_tree().process_frame
 	var up: Vector3 = map.up()
 	var ahead: Vector3 = up.cross(Vector3.RIGHT if absf(up.x) < 0.9 else Vector3.UP).normalized()
 	var drawn_wrong := 0

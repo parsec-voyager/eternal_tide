@@ -362,6 +362,12 @@ leaves a world a level behind it, each read through every tick to be found: 30% 
 down, more the deeper. Now a text is kept with its hash and shared (`WorldText`). The plane's dive at 32 heights a second
 without the easing, two flights a side in the cloud: 1,000 to 1,500 levels down a tick was 8.0 to 9.9 ms and is 5.6 to
 6.4; 400 to 600 down 5.6 and 6.0, now 5.2 and 5.4. To do: the headset (penrose-dives/ in the project's files).
+The floor's levels keep their draw orders too (26 December). They were numbered 1 up from the finest each frame, so
+every level's number moved with each level passed, and Godot sets up again everything drawn with a material whose
+number changes: every node of the floor, every frame of a fast dive. Now a level is numbered as it comes in, all of
+them anew once in some 70 levels, in the same order. The same dive in the cloud, the renderer's own work done but no
+pixels, two flights a side: the main thread 7.7 and 8.2 ms a frame before, 7.1 and 7.9 now, the drawing's part of it
+1.8 and 2.0, now 1.6 and 1.8. To do: the headset, with the above.
 Left on the main thread before that: the floor's exact rung and near cuts (15%), placing its supertiles (10.6%), the
 frames (12%), the giant levels' tint answers worked out exactly (3.75%), Godot's own drawing (some 45%).
 The user's Darb torus flight of 15 December (smooth, frames; 64 frames a second, the least 27, the longest 146 ms):
@@ -614,7 +620,8 @@ Origin: the main thread found bound by the headset's fast dive, 12 December (the
 supplier waits, the n 16 recuts and the builds' working memory by the soak's frame timing and memory count, 20
 December; the Mac replay's late rung cuts by the Mac's long replay, 20 December (not a regression: the same moments
 in every build back to b5eb27d, their length the Mac's state's).
-Last checked: 2026-12-26, 10c7e69 with the texts' change, in the cloud: the Penrose plane's dives as above. 2026-12-21,
+Last checked: 2026-12-26, 10c7e69 with the texts' and the draw orders' changes, in the cloud: the Penrose plane's
+dives as above. 2026-12-21,
 64bf0f5: the headset's soak (15 minutes on the smooth Darb torus, 43 degrees at its start)
 the scripts' longest 39 ms, the renderer's turn's 27, no frame over 60 ms after the first round; a dive's surface
 builds half as long since (64bf0f5: a smooth chart keeps its exact points for every world, 401 to 198 ms for a 33-loop
