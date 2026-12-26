@@ -1,5 +1,5 @@
 {
- "about": "The settings panel's layout (ui.gd): its tabs, their sections and the settings in each, by the add-on's names (settings_schema.json: group and id), each saved for you on every map (scope user), for the map flown (scope map: over the map's own, which Map Defaults goes back to) or for the controller connected (scope device: its axes and how they're read, over the map's own); 'text' names it as the add-on's panel does; 'under' puts an option under a switch (its id in the same group, or group.id), greyed while that's off (with 'when', unless it's one of those values); 'widget' axis gives an axis its Assign (learn) button and live bar; 'custom' items are the panel's own instruments (device, axes, a rate curve, the maps, this flight's buttons and the credits); 'suffix' shows a number's unit in place of the schema's (a rate's °/s); 'log' slides a number over its powers of ten. The app group is Godot's own (its settings are described here); the earth group an Earth map's own (ErEarth: its tiles and the flight over them), its sections shown only on one ('only': earth); a section's 'on' names the kinds of map it does anything on, by their nodes' classes (with commas; or with a ! first all but those), and it's shown on those alone.",
+ "about": "The settings panel's layout (ui.gd): its tabs, their sections and the settings in each, by the add-on's names (settings_schema.json: group and id), each saved for you on every map (scope user), for the map flown (scope map: over the map's own, which Map Defaults goes back to) or for the controller connected (scope device: its axes and how they're read, over the map's own); 'text' names it as the add-on's panel does; 'under' puts an option under a switch (its id in the same group, or group.id), greyed while that's off (with 'when', unless it's one of those values); 'widget' axis gives an axis its Assign (learn) button and live bar; 'custom' items are the panel's own instruments (device, axes, a rate curve, the maps, this flight's buttons and the credits); 'suffix' shows a number's unit in place of the schema's (a rate's °/s); 'log' slides a number over its powers of ten; 'own_on' names the only maps a setting starts as they were exported with, on every other it starts at its default. The app group is Godot's own (its settings are described here); the earth group an Earth map's own (ErEarth: its tiles and the flight over them), its sections shown only on one ('only': earth); a section's 'on' names the kinds of map it does anything on, by their nodes' classes (with commas; or with a ! first all but those), and it's shown on those alone.",
  "tabs": [
   {
    "name": "Controller",
@@ -276,7 +276,7 @@
      "items": [
       {"group": "control_settings", "id": "lens_clip_factor", "scope": "map"},
       {"group": "app", "id": "clip_start", "scope": "user"},
-      {"group": "control_settings", "id": "bounded", "scope": "map"}
+      {"group": "control_settings", "id": "bounded", "scope": "map", "own_on": [ "vr_drone_simple", "zoom" ]}
      ]
     },
     {
