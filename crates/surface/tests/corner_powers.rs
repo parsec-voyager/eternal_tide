@@ -12,6 +12,7 @@ use eternal_return_surface::floor::Look;
 use eternal_return_surface::flown::{Ask, Flown};
 use eternal_return_surface::{Surface, world_text};
 use std::sync::Arc;
+use std::time::Instant;
 
 fn map(mesh: &Mesh, chart: &str) -> Surface {
     made(cells(mesh, chart, "0 0 0 0 0", 2))
@@ -114,10 +115,36 @@ fn powers_are_the_subdivisions_own() {
     assert!(tried > 25, "{tried} corners");
 }
 
+/// How many points a floor has straight over a map's corner of so many faces, the world 2^bits cells across a face, all
+/// within `view` of the drone (3 up) seen
+fn points_over(map: &Arc<Surface>, faces: usize, bits: usize, view: f64) -> usize {
+    let look = Look { focal: 20.0, half_width: 0.05, outline: 0.2, radius: 4.0, min_bar_px: 6.0, fade: vec![1.5, 3.0] };
+    let (f, k) = corner_of(map, faces);
+    let n = IBig::ONE << bits;
+    let [i, j] = map.mesh.corner_ends(f, k).map(|end| &n * IBig::from(end));
+    let text = world_text(bits as i64, &map.mesh.key(f, &i, &j, &n));
+    let middle = if map.mesh.sides(f) == 3 { 1.0 / 3.0 } else { 0.5 };
+    let [u, v] = map.mesh.corner_ends(f, k).map(|end| end as f64).map(|end| end + 1e-6 * (middle - end));
+    let normal = map.asked(|| map.chart().normals(&[f as i64], &[u], &[v])).unwrap()[0];
+    let ask = Ask {
+        text: &text,
+        camera: normal.map(|x| 3.0 * x),
+        view,
+        window: 1.25,
+        cells: 4.0,
+        look: Some(&look),
+        now: 0.0,
+        first: true,
+        workers: false,
+        budget: 60.0,
+    };
+    let levels = Flown::new(map.clone()).tick(&ask).unwrap().levels.unwrap().written;
+    levels.iter().filter_map(|l| l.2.as_ref()).map(|l| l.vertices.len() / 3).sum()
+}
+
 /// Straight over any corner a floor holds about as much as anywhere, however deep
 #[test]
 fn a_floor_over_any_corner_holds_no_more_than_elsewhere() {
-    let look = Look { focal: 20.0, half_width: 0.05, outline: 0.2, radius: 4.0, min_bar_px: 6.0, fade: vec![1.5, 3.0] };
     for (name, mesh, chart, faces) in [
         ("the corner of a sheet of quads", sheet(4), "catmull_clark", 1),
         ("an open edge's corner of one triangle", fan(5, true), "loop", 1),
@@ -125,29 +152,32 @@ fn a_floor_over_any_corner_holds_no_more_than_elsewhere() {
         ("of four", fan(4, true), "loop", 4),
     ] {
         let map = Arc::new(map(&mesh, chart));
-        let (f, k) = corner_of(&map, faces);
         for bits in [20, 40, 80] {
-            let n = IBig::ONE << bits;
-            let [i, j] = map.mesh.corner_ends(f, k).map(|end| &n * IBig::from(end));
-            let text = world_text(bits as i64, &map.mesh.key(f, &i, &j, &n));
-            let middle = if map.mesh.sides(f) == 3 { 1.0 / 3.0 } else { 0.5 };
-            let [u, v] = map.mesh.corner_ends(f, k).map(|end| end as f64).map(|end| end + 1e-6 * (middle - end));
-            let normal = map.asked(|| map.chart().normals(&[f as i64], &[u], &[v])).unwrap()[0];
-            let ask = Ask {
-                text: &text,
-                camera: normal.map(|x| 3.0 * x),
-                view: 12.0,
-                window: 1.25,
-                cells: 4.0,
-                look: Some(&look),
-                now: 0.0,
-                first: true,
-                workers: false,
-                budget: 60.0,
-            };
-            let levels = Flown::new(map.clone()).tick(&ask).unwrap().levels.unwrap().written;
-            let points: usize = levels.iter().filter_map(|l| l.2.as_ref()).map(|l| l.vertices.len() / 3).sum();
+            let points = points_over(&map, faces, bits, 12.0);
             assert!(points < 20_000, "{name}, 2^{bits} cells: a floor of {points} points");
+        }
+    }
+}
+
+/// Over a corner of many faces, away from which tiles get smaller, a floor holds as much deep down as near the surface,
+/// neither less and less (nothing but far-off bars 40 halvings down, till 25 December 2026) nor more and more far out,
+/// and takes no longer
+#[test]
+fn a_floor_over_a_corner_of_many_faces_holds_as_much_at_any_depth() {
+    for (faces, most) in [(7, 200_000), (8, 400_000), (13, 800_000)] {
+        let map = Arc::new(map(&fan(faces, false), "loop"));
+        let floor = |bits: usize| {
+            let began = Instant::now();
+            (points_over(&map, faces, bits, 3000.0), began.elapsed().as_secs_f64())
+        };
+        let (near, took) = floor(8);
+        for bits in [20, 40, 60] {
+            let (points, seconds) = floor(bits);
+            println!("{faces} faces, 2^{bits} cells: {points} points in {seconds:.2} s, near {near} in {took:.2}");
+            assert!((0.8 * near as f64) < points as f64, "{faces} faces, 2^{bits} cells: {points} points for {near}");
+            assert!(points < most, "{faces} faces, 2^{bits} cells: a floor of {points} points");
+            // (21 levels' cells looked for 700 steps out for the 20 there are, more for each level further)
+            assert!(seconds < 5.0 + 10.0 * took, "{faces} faces, 2^{bits} cells: {seconds:.1} s, {took:.1} near");
         }
     }
 }

@@ -1376,12 +1376,16 @@ impl ErSurfaceMap {
         let foot_place = [0, 1, 2].map(|a| map.rho * found.foot[a]);
         if let (Some(sub), Some(of), true) = (sub.as_ref(), rule_map.as_ref(), patches_on()) {
             let sight = s.window * self.drone.features.clip_end;
-            let full = (s.radius * self.detail).ceil().max(2.0);
             let today = patches::Today::new(&map, &world, self.levels);
             let mut subs = std::mem::take(&mut self.sub_patches);
             let height = self.height;
             // (how far a level's outlines reach from the drone, if the drone is that near: a build's)
             let measured = self.floor.measured().cloned();
+            // (fewer of the drone's tiles by a corner of many faces, where they get smaller on the way out)
+            let full = |d: i64| {
+                let share = measured.as_ref().map_or(1.0, |m| m.across_share(d));
+                (s.radius * self.detail * share).ceil().max(2.0)
+            };
             let outlines = |d: i64| measured.as_ref().map(|m| m.outline_within(d)).filter(|&within| height < within);
             let cut_before = [subs.rung_cuts.1, subs.near_cuts.1];
             // (a map that follows another's flight, hidden till it's whole (a reload): its first cuts over as many
@@ -1405,7 +1409,7 @@ impl ErSurfaceMap {
                     sight,
                     height,
                     nearest,
-                    full,
+                    &full,
                     &outlines,
                     &built,
                     &serves,
