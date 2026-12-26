@@ -34,9 +34,11 @@ designs, mandelbrot, physics, sphere, tiling = (
 
 FOLDER = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else None
 SIZE = 480, 270
-# A pixel is another color past OFF of a channel, and such pixels are at most FEW of a picture beside its mirror image
-# (one a hair from an edge can fall on its other side, by float32's rounding)
-OFF, FEW = 0.02, 0.002
+# A pixel is another color past OFF of a channel, and such pixels are at most FEW of a picture beside its mirror image.
+# (By the set's edge float32's rounding decides a pixel's color: a camera over the floor moved by a millionth of a unit
+# changes 0.07% of its picture, 0.19% at half the resolution, where each is spread over its neighbors. The mirror image
+# is that far off too: 0.13% to 0.21% there, by OpenGL, Vulkan and Metal. The spheres' is the same to the pixel.)
+OFF, FEW = 0.02, 0.005
 # How a view looks at the floor: from a height (world units), so far down from level (degrees)
 HEIGHT, DOWN = 2.0, 35.0
 SPHERES = {"cube": "30 40000000 -39e9e2ff -20cc1412", "icosahedron": "ico 30 3 5 9 4368c8e 21b3e1c9 1a1591a9"}
