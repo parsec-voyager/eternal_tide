@@ -1955,12 +1955,16 @@ Last checked: 22 December.
   side then differ more, and the GPU waits for the longest of a group: not looked into).
 - Then its rays stopped feeling their way along the walls (25 December, `march/arcs.rs`, docs/research.md; the user's yes
   to one more speedup): a ray goes in one step to where it first comes too near, 0.9 steps close up for 9.3, 2.7 deep down
-  for 5.9 and 1.3 where it's densest for 16. And a point met and the four about it that its light is told by share the rounds that
-  fold them alike. The same forms, colors and light; a wall's far edge against the sky is a line now, where rays that ran
-  out of steps drew a haze. In software drawing at 480 by 270, its marching alone: close up 30 ms to 11, deep down 19 to
-  14, where it's densest 26 to 11, whole 33 to 30. Not timed in the headset yet: it gained under half of what software
-  drawing said last time, and by its GPU's compiler deep down costs some 15% more than before
-  (`march_time.gd --maps=mandelbox,mandelbox_near,mandelbox_deep`, held at 0.5, then `--auto`).
+  for 5.9 and 1.3 where it's densest for 16. And a point met and the four about it that its light is told by share the
+  rounds that fold them alike. The same forms, colors and light; a wall's far edge against the sky is a line now, where
+  rays that ran out of steps drew a haze. In software drawing at 480 by 270, its marching alone: close up 30 ms to 11,
+  deep down 19 to 14, where it's densest 26 to 11, whole 33 to 30.
+  In the headset (25 December; warmer than the last time, 46 to 47 °C, and its system updated in between), by
+  automatic resolution at 72 fps, pixels across an eye: close up 176 to some 345, off the least share at last; whole
+  744 to 718 and 758; deep down 268 to 245, 9% fewer. Whole frames at a held 0.5: close up 22.9 ms to 13.9, with more
+  pixels; deep down 14.2 to 15.7. Held at 1.0, which has no first pass there and which automatic resolution leaves
+  within a second, deep down took 45 ms and takes 88 (not looked into). A dive of 25 s: its first second at 66 fps,
+  begun at 318 pixels for 276 before, the rest at 69 or more. Not timed on a Mac.
 - A heavy view that follows a light one has a long frame or two there, 101 to 313 ms at 1.0, each once: the headset draws it
   at the light one's size, three times the pixels, till its system has shrunk it a second or two later (its log's
   `SF=0.89` with `App=291ms`, then `SF=0.50`). That's the bulb's long frame; the sponge's 101 to 116 ms look like two such
