@@ -645,19 +645,21 @@ fn nearest_exactly(rules: &Rules, place: &Place, p: V3) -> f64 {
     let mut best = f64::INFINITY;
     let mut due = vec![(place.held_by(rules, top.clone()).point(p), top)];
     while let Some((at, address)) = due.pop() {
-        let (kind, unit) = (address.piece().kind(rules), at.unit.float());
-        let away = (length(less(at.floats(), kind.center)) - kind.radius) / unit;
-        // (what floats are off by, about the piece's own size)
-        let off = 1e-14 * kind.radius / unit;
-        if away - off > best {
+        let kind = address.piece().kind(rules);
+        let units = |x: f64| Wide::new(x, 0).over(at.unit).float();
+        // (either less what floats are off by, about the piece's own size; one past a float's range is never the nearest)
+        let off = 1e-14 * kind.radius;
+        let away = length(less(at.floats(), kind.center)) - kind.radius;
+        if units(away - off) >= best {
             continue;
         }
-        if best.is_finite() && kind.radius / unit < 1e-3 * best {
+        let away = units(away);
+        if best.is_finite() && units(kind.radius) < 1e-3 * best {
             best = best.min(away.max(0.0));
             continue;
         }
         for solid in &kind.solids {
-            if solid.away(at.floats()).0.abs() / unit - off < best {
+            if units(solid.away(at.floats()).0.abs() - off) < best {
                 best = best.min(away_exactly(solid, &at).abs());
             }
         }
@@ -687,12 +689,16 @@ fn deep_down_and_far_up_the_nearest_is_what_whole_numbers_say() {
     for seed in seeds(41) {
         let mut random = Random(seed);
         let mut told = 0;
-        for (up, down) in [(0, 3), (0, 12), (0, 50), (2, 4), (9, 3), (12, 20), (30, 0)] {
-            let rules = Arc::new(jumble(&mut random, up > 0));
+        for (up, down) in [(0, 3), (0, 12), (0, 50), (2, 4), (9, 3), (12, 20), (30, 0), (0, 900), (900, 3)] {
+            // (a tree's branches don't grow through each other: past the smallest float, and up past the biggest)
+            let sparse = up.max(down) > 100;
+            let map = tree(&[0.5, 0.4, 0.3], up > 0, seed);
+            let rules = if sparse { Rules::from_settings(&map).unwrap() } else { jumble(&mut random, up > 0) };
+            let rules = Arc::new(rules);
             let mut flown = perch(&rules, up, down, &mut random);
             // (from there by a few moves, so that what's asked isn't always about the eye it was found for)
             let mut p = [0.0; 3];
-            for _ in 0..4 {
+            for _ in 0..if sparse { 2 } else { 4 } {
                 let exact = nearest_exactly(&rules, flown.place(), p);
                 let step = flown.step(p, 1e-9);
                 let where_ = format!("seed {seed}, {up} up and {down} down");
@@ -710,6 +716,81 @@ fn deep_down_and_far_up_the_nearest_is_what_whole_numbers_say() {
             }
         }
         assert!(told > 20, "seed {seed}: {told} places");
+    }
+}
+
+/// Dived at one solid from beside each part of it, loop by loop, till its size is past any float and on: how far its
+/// wall is and which way, by whole numbers; a move and a ray meet it there, and what's drawn is as far from any eye
+/// close by
+#[test]
+fn a_wall_is_where_it_is_however_deep() {
+    let cone = |from: V3, to: V3, radii: [f64; 2]| json!({ "from": from, "to": to, "radii": radii });
+    let solids = [
+        ("branch", cone([0.0; 3], [0.1, 0.2, 1.0], [0.1, 0.06])),
+        ("ball", cone([0.1; 3], [0.1; 3], [0.3, 0.3])),
+        ("thorn", cone([0.0; 3], [0.0, 0.1, 0.8], [0.1, 0.0])),
+        ("leaf", json!({ "disk": [0.1, 0.0, 0.0], "axis": [0.3, 0.1, 1.0], "radii": [0.5, 0.02] })),
+        ("ground", json!({ "disk": [0.0, 0.0, -20.0], "axis": [0.0, 0.0, 1.0], "radii": [4000.0, 20.0] })),
+    ];
+    for (name, solid) in solids {
+        let map = json!({ "kinds": { "one": { "solids": [solid] } }, "home": "one", "endless": false, "seed": 1 });
+        let rules = Arc::new(Rules::from_settings(&map).unwrap());
+        let mut random = Random(271);
+        for dive in 0..8 {
+            // (some ways off its ends, its sides, its faces and its edge alike)
+            let kind = &rules.kinds[rules.home];
+            let one = &kind.solids[0];
+            let wide = if one.flat { one.radii[0] } else { 0.3 };
+            let out = [random.way(), [random.way(), one.axis][dive % 2]].map(|v| v.map(|x| x * wide * random.float()));
+            let from = [one.from, one.to][dive / 4];
+            let mut flown = flown(&rules, along(along(from, out[0], 1.0), out[1], 1.0), 1.0);
+            if flown.inside([0.0; 3]).is_some() && dive % 3 > 0 {
+                continue;
+            }
+            for step in 0..170 {
+                let where_ = format!("{name}, dive {dive}, {} halvings down", 8 * step);
+                // (whole numbers of so many digits take their time)
+                if step > 13 && step % 13 > 0 && !(126..136).contains(&step) {
+                    let (told, way) = flown.measure([0.0; 3], 0.0).expect(&where_);
+                    flown.rescale(256.0, way.map(|x| x * told * (1.0 - 1.0 / 256.0)));
+                    flown.hold([0.0; 3]);
+                    continue;
+                }
+                let far = away_exactly(one, &flown.place().point([0.0; 3])).abs();
+                let Some((told, way)) = flown.measure([0.0; 3], 0.0) else { panic!("{where_}: not told, {far} off") };
+                assert!((told / far - 1.0).abs() < 1e-9, "{where_}: {told} off, not {far}");
+                assert!((length(way) - 1.0).abs() < 1e-9, "{where_}: {way:?}");
+                let (met, left) = flown.crossing([0.0; 3], way.map(|x| 2.0 * far * x), 0.0).expect(&where_);
+                assert!((met / left - 1.0).abs() < 0.01, "{where_}: met after {met} of {}", 2.0 * far);
+                if step > 3 {
+                    let ask =
+                        Ask { place: flown.place().clone(), eye: [0.0; 3], reach: 1e3 * far, thin: 1e-3, least: 0.0 };
+                    let picked = pick(&rules, &ask).solids;
+                    assert_eq!(picked.len(), 1, "{where_}: drawn");
+                    // (as a GPU is told it, in float32)
+                    let short = |x: f64| x as f32 as f64;
+                    let shown = Shown {
+                        out: picked[0].out.map(short),
+                        axis: picked[0].axis.map(short),
+                        away: short(picked[0].away),
+                        curve: short(picked[0].curve),
+                        sine: short(picked[0].sine),
+                        along: picked[0].along.map(short),
+                        radii: picked[0].radii.map(short),
+                        ..picked[0]
+                    };
+                    for _ in 0..2 {
+                        let by = random.way().map(|x| x * 0.9 * far);
+                        let shown = shown.moved(by).distance().abs();
+                        let exact = away_exactly(one, &flown.place().point(by)).abs();
+                        assert!((shown - exact).abs() < 1e-3 * far, "{where_}: drawn {shown} off, not {exact}");
+                    }
+                }
+                flown.rescale(256.0, way.map(|x| x * told * (1.0 - 1.0 / 256.0)));
+                flown.hold([0.0; 3]);
+            }
+            assert_eq!(flown.limited(), 0);
+        }
     }
 }
 
@@ -1084,7 +1165,7 @@ fn a_place_beside_a_small_branch_isnt_left_to_a_giant() {
             });
             let home = perch(&rules, 0, [2, 40][map as usize / 2 % 2], &mut random);
             let near = home.step([0.0; 3], 0.0);
-            let most = 1e5 * near.max(home.place().holder(&rules));
+            let most = 1e5 * near.max(home.place().holder(&rules).float());
             // (told from a piece high above, in some copy of a copy there)
             let mut above = home.place().piece().clone();
             for _ in 0..30 {
@@ -1096,12 +1177,12 @@ fn a_place_beside_a_small_branch_isnt_left_to_a_giant() {
             }
             let mut flown = Flown::new(rules.clone(), home.place().held_by(&rules, above));
             flown.hold([0.0; 3]);
-            let size = flown.place().holder(&rules);
+            let size = flown.place().holder(&rules).float();
             gone_into += (size > most) as i32;
             for _ in 0..8 {
                 flown.hold([0.0; 3]);
             }
-            let size = flown.place().holder(&rules);
+            let size = flown.place().holder(&rules).float();
             maps += 1;
             left += (size > most) as i32;
             let (before, after) = (home.step([0.0; 3], 0.0), flown.step([0.0; 3], 0.0));
@@ -1735,7 +1816,18 @@ fn on_the_way_in_nothing_drawn_moves_or_changes() {
                             (a.radii[k] - b.radii[k]).abs() < 1e-9 * a.radii[k]
                                 && length(less(middle(a, k), middle(b, k))) < 1e-7 * size
                         };
-                        near(0) && near(1) && (far - b.distance().abs()).abs() < 1e-7 * far && a.color == b.color
+                        // (a giant near one of its ends alone is told as the ball there, or as a flat wall, till its side
+                        // comes within reach: as far from everywhere all about)
+                        let form = |s: &Shown| (s.flat, s.along[0] + s.along[1] == 0.0);
+                        let all_about = || {
+                            (0..6)
+                                .map(|k| std::array::from_fn(|i| [0.5, -0.5][k % 2] * reach * f64::from(i == k / 2)))
+                                .all(|p: V3| {
+                                    (a.moved(p).distance() - b.moved(p).distance()).abs() < 1e-7 * (far + reach)
+                                })
+                        };
+                        let shaped = near(0) && near(1) || form(a) != form(b) && all_about();
+                        shaped && (far - b.distance().abs()).abs() < 1e-7 * far && a.color == b.color
                     };
                     for s in before.iter().filter(|s| seen(s)) {
                         assert!(now.iter().any(|b| same(s, b)), "{says}: gone or changed: {s:?}");

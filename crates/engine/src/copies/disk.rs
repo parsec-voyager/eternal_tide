@@ -52,9 +52,9 @@ impl Disk {
     pub fn away(&self) -> (f64, V3) {
         let up = self.above + self.thick;
         if self.past > 0.0 {
-            let way = add(times(self.out, self.past), times(self.axis, up));
-            let long = length(way);
-            return (self.ring, if long > 0.0 { times(way, 1.0 / long) } else { self.out });
+            // (their squares may be past a float's range)
+            let long = self.past.hypot(up);
+            return (self.ring, add(times(self.out, self.past / long), times(self.axis, up / long)));
         }
         if up >= 0.0 { (self.above, self.axis) } else { (-up - self.thick, times(self.axis, -1.0)) }
     }

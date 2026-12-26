@@ -1539,10 +1539,12 @@ Last checked: 24 December.
   branch a hundred forks too big, whose ball it had come through (each search went the long way round, slower the
   farther it was). What's thinner than a pixel isn't drawn. A twig comes in at a pixel's width, which on a still
   picture isn't seen; whether far twigs shimmer in the headset is to be looked at there.
-- To mend (found 26 December by a random flight, older than that day's changes): 309 decades down a tree or the forest,
-  past the smallest float, the way to the nearest branch is told as endless, and stays so: auto scale has nothing to go
-  by any more. On the screen a dive at full throttle comes there in 12 s with the drone's meter 1.5 times its height
-  (`zoom` -311 on the forest). The solid fractals and the Mandelbrot floor go on past it.
+- However deep a dive goes, it goes on (26 December, dived to 530 decades): past the smallest float a tree or the forest
+  had told every distance as endless (309 decades down, the drone's meter 1.5 times its height), and by a disk's edge the
+  way to it was lost at 160. A solid some 10^12 times rounder than what's looked at is told as a flat wall now, by how far
+  it is and which way, all in whole numbers; its size needn't be a float any more. In the picture a wall right by a
+  branch's round end stood askew from some 10 decades down (the sky in its place from 11), and by a disk's edge from 17:
+  there the wall is told by the end's ball alone, or flat from 10^6 times the view's reach.
 - From Blender: a kind of piece is a collection, each copy an empty, moved, turned, mirrored and sized as any object,
   with a preview of a few generations. The rules the export writes put every piece where the preview shows it, to 3
   parts in 100,000 of its size, on 100 made-up designs (4,208 pieces), by the export and by the engine both. The

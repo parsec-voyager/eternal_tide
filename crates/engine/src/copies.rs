@@ -41,6 +41,7 @@ pub use shown::{Ask, Picked, Shown, pick};
 
 use crate::chart::V3;
 use crate::march::{dot, length, plus as add, turned};
+use crate::place::Wide;
 use crate::surface::{FINE, MET, Surface, TOUCH};
 use near::Near;
 use search::{Line, Nearest};
@@ -90,6 +91,9 @@ const REACH: f64 = 8.0;
 const LOST: f64 = 1.0 / (1u64 << 40) as f64;
 /// Past the first, each time round is some hundred times nearer: on a surface to the last digit there'd be no end
 const ROUNDS: usize = 12;
+/// And one more for as many times as a round brings it nearer at the most, that the first is farther than a map unit
+/// (a place far down in a piece it's in): halvings
+const ROUND: f64 = 36.0;
 /// The piece that holds the place is this many times as big as what's near at the most, if there's one BIGGER times
 /// smaller that will do
 const FAR_BIGGER: f64 = 4096.0;
@@ -121,7 +125,8 @@ impl Flown {
         // would go the long way up from it and down again, with digits for all of it)
         let near = self.nearest(p, 0.0, false).map_or(f64::INFINITY, |found| found.distance.max(found.piece));
         let holder = self.place.holder(&self.rules);
-        (holder > FAR_BIGGER * near && self.place.hold_smaller(&self.rules, p, holder / BIGGER)) || another
+        let far_bigger = !holder.at_most(Wide::new(FAR_BIGGER * near, 0));
+        (far_bigger && self.place.hold_smaller(&self.rules, p, holder.times(1.0 / BIGGER))) || another
     }
 
     /// How many searches have come to their limit so far (each answered by what's surely clear)
@@ -149,8 +154,9 @@ impl Flown {
             return None;
         }
         let mut near = self.near.borrow_mut();
-        let mut last = None;
-        for _ in 0..ROUNDS {
+        let (mut last, mut round, mut rounds) = (None, 0, ROUNDS);
+        while round < rounds {
+            round += 1;
             let mut reach = None;
             if let Some(near) = near.as_ref() {
                 // (what's not in the neighborhood is so far from p at the least)
@@ -171,7 +177,11 @@ impl Flown {
                 // (a search that came to its limit doesn't tell how far the surface is: from as far as it may be)
                 reach = Some(REACH * there).filter(|reach| reach.is_finite() && !found.limited);
             }
-            let reach = reach.unwrap_or_else(|| near::within(&self.rules, &self.place, p));
+            let reach = reach.unwrap_or_else(|| {
+                let within = near::within(&self.rules, &self.place, p);
+                rounds = ROUNDS + (within.log2() / ROUND).max(0.0) as usize;
+                within
+            });
             *near = Some(Near::new(&self.rules, &self.place, p, reach));
         }
         last

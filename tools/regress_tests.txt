@@ -123,6 +123,7 @@ march_click_box       | mac   | 200 | @pc=headless @test=march_click --map=@made
 copies_fork           | mac   | 200 | @pc @test=march_check --map=@made:fork_near.copies.json --drone
 copies_fork_deep      | mac   | 200 | @pc @test=march_check --map=@made:fork_deep.copies.json --drone
 copies_fork_inside    | mac   | 200 | @pc @test=march_check --map=@made:fork_inside.copies.json --drone
+copies_fork_end       | mac   | 200 | @test=march_check --map=@made:fork_end.copies.json --drone
 copies_forest         | mac   | 200 | @pc @test=march_check --map=@made:forest_in.copies.json --drone
 copies_forest_ground  | mac   | 200 | @pc @test=march_check --map=@made:forest_ground.copies.json --drone
 copies_forest_lace    | mac   | 200 | @pc @test=march_check --map=@made:forest_lace.copies.json --drone --past=0.005
@@ -136,6 +137,8 @@ copies_climb          | mac   | 300 | @pc=beside --map=@made:climb.copies.json
 copies_climb_odd      | mac   | 300 | @pc=beside @test=copies_climb --map=@made:odd.copies.json
 copies_lens_clip      | mac   | 200 | @pc=headless @test=fractal_lens_clip --map=@made:forest.copies.json
 point_forest          | mac   | 200 | @pc=headless @test=point_drone --map=@made:forest.copies.json
+deep_dive_forest      | mac   | 200 | @fps=60 @test=deep_dive --map=@made:forest.copies.json --autopilot=200 --dive=8 --down=330
+deep_dive_fork        | mac   | 200 | @fps=60 @test=deep_dive --map=res://maps/fork.copies.json --autopilot=200 --dive=24 --down=330
 copies_reload         | mac   | 200 | @pc=beside @test=reload_map --map=@made:forest_in.copies.json --autopilot=200 --dive=0.6
 # (the kinds drawn whole, a ray a pixel; the Sierpinski tetrahedron by a file in the older form, .fractal.json)
 cells_cantor          | mac   | 200 | @pc @test=march_check --map=@made:cantor.copies.json --drone
