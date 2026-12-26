@@ -157,6 +157,7 @@ fn builds(coarse: bool, apex: bool, worlds: &[(i64, std::ops::RangeInclusive<i64
         order: bounds.order,
         patches: Some(bounds.search.clone()),
         far: Default::default(),
+        bent: Default::default(),
     };
     let rule = &data["rule"];
     let (kinds, orient, middles, radii) =

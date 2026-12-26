@@ -35,6 +35,12 @@ const FLAT_SMALL: f64 = 0.02;
 /// A face a walk looked at is looked at again for another of its own dips only from further off than this share of its
 /// ball's radius
 const DIPS: f64 = 1e-3;
+/// What turns a line across a face has at least for another fold of it to be looked for (a cosine), and in how many
+/// steps a side it's looked for
+const TURNS: f64 = 0.3;
+const FOLDS: usize = 16;
+/// Two points a mesh comes nearest another at are one if they're no further apart than this share of how far it is
+const SAME: f64 = 0.1;
 
 /// A point of the mesh nearest a map point that a walk from the point below doesn't come to, as [`below`] finds one, and
 /// how far it is from it (map units)
@@ -72,7 +78,7 @@ pub struct Others<'a> {
     /// The faces that may come so near and weren't come to or found too far off, by their balls the nearest first, and
     /// what's been told of each
     near: Vec<(usize, Option<Told>)>,
-    /// Those that are only beside what was come to ([`Others::beside`])
+    /// Those that are only beside what was come to ([`Others::go_beside`])
     beside: Vec<usize>,
 }
 
@@ -96,6 +102,57 @@ pub fn elsewhere(
         };
         while let Some(there) = others.next(&|g| come(&found, g))? {
             found.push(there);
+        }
+    }
+    Ok(found)
+}
+
+/// The points where the mesh comes nearest p (map units from the anchor's point), each nearer than any beside it, but for
+/// the one it's over (`from`: its face, and where it is as p is told): on its other parts, on the far side of a narrow
+/// gap, on another fold of a bent face. Those within a reach of each face's own, however deep the world
+pub fn feet(
+    mesh: &Mesh,
+    chart: &Chart,
+    search: &Search,
+    world: &World,
+    p: V3,
+    reach: &dyn Fn(usize) -> f64,
+    from: (usize, V3),
+) -> Result<Vec<Elsewhere>, Stop> {
+    let furthest = (0..mesh.len()).map(reach).fold(0.0, f64::max);
+    let mut others = Others::new(mesh, chart, search, world, p, furthest)?;
+    let (s, to_mesh) = (others.s, others.to_mesh);
+    let within = |g: usize| reach(g).min(FURTHEST) * to_mesh;
+    others.near.retain(|&(g, _)| ball_from(search, g, s) <= within(g));
+    let mut looked: Map<usize, Told> = Map::default();
+    let mut met = vec![from];
+    let mut found: Vec<Elsewhere> = Vec::new();
+    for at in 0..others.near.len() {
+        let g = others.near[at].0;
+        let told = others.kept(&mut looked, g)?;
+        let mut there = Vec::new();
+        if told.off <= within(g) + told.room && others.lowest(g, told, &mut looked)? {
+            let come = |f: usize| met.iter().any(|&(face, _)| face == f);
+            if told.off + told.room <= within(g) || !come(g) && !others.joined(g, told.uv, &come)? {
+                there.push(told.uv);
+            }
+        }
+        // (one on a side is the face's there, or the way to it is over that)
+        there.extend(
+            others.dips(g, Some(told.uv))?.into_iter().filter(|&uv| on_sides(uv, mesh.sides(g), ON_SIDE) == [false; 4]),
+        );
+        for uv in there {
+            let Some(there) = others.exactly(g, uv, &|_| false)? else { continue };
+            let foot = there.at.foot.map(|x| world.rho * x);
+            // (one a tenth as far from another as p is off them is the same, or as good)
+            let same = |&(f, to): &(usize, V3)| {
+                let apart = norm([0, 1, 2].map(|k| foot[k] - to[k]));
+                mesh.part_of(f) == mesh.part_of(there.at.face) && apart <= SAME * there.off
+            };
+            if there.off <= reach(there.at.face) && !met.iter().any(same) {
+                met.push((there.at.face, foot));
+                found.push(there);
+            }
         }
     }
     Ok(found)
@@ -133,6 +190,65 @@ impl Clone for FarOff {
     fn clone(&self) -> FarOff {
         FarOff::default()
     }
+}
+
+/// A bent face's points at each FOLDS-th of its sides (a triangle's past its long side infinitely far)
+type Folds = [[V3; FOLDS + 1]; FOLDS + 1];
+
+/// Which faces bend so far that another of their folds may come near one ([`bends`]), and points all over those, told
+/// once a face
+#[derive(Debug, Default)]
+pub struct Bent(OnceLock<Vec<OnceLock<Option<Box<Folds>>>>>);
+
+impl Bent {
+    /// The points of face f, None of one that doesn't
+    fn folds(&self, mesh: &Mesh, chart: &Chart, search: &Search, f: usize) -> Result<Option<&Folds>, Stop> {
+        let kept = &self.0.get_or_init(|| (0..mesh.len()).map(|_| OnceLock::new()).collect())[f];
+        if let Some(folds) = kept.get() {
+            return Ok(folds.as_deref());
+        }
+        let folds = if bends(mesh, chart, search, f)? {
+            let mut folds = Box::new([[[f64::INFINITY; 3]; FOLDS + 1]; FOLDS + 1]);
+            for (i, j) in (0..=FOLDS).flat_map(|i| (0..=FOLDS).map(move |j| (i, j))) {
+                if mesh.sides(f) != 3 || i + j <= FOLDS {
+                    let [u, v] = [i, j].map(|x| x as f64 / FOLDS as f64);
+                    folds[i][j] = search_frame(chart, search, f, u, v)?.0;
+                }
+            }
+            Some(folds)
+        } else {
+            None
+        };
+        Ok(kept.get_or_init(|| folds).as_deref())
+    }
+}
+
+/// (what's kept is only for speed: a copy begins with nothing)
+impl Clone for Bent {
+    fn clone(&self) -> Bent {
+        Bent::default()
+    }
+}
+
+/// Whether a line across a face in its parameters turns by more than TURNS from one place to another: one that turns
+/// less than a right angle comes near no point twice
+fn bends(mesh: &Mesh, chart: &Chart, search: &Search, f: usize) -> Result<bool, Stop> {
+    const ACROSS: usize = 2 * GRID;
+    let triangle = mesh.sides(f) == 3;
+    let mut ways: [Vec<V3>; 4] = Default::default();
+    for at in (0..=ACROSS).flat_map(|i| (0..=if triangle { ACROSS - i } else { ACROSS }).map(move |j| [i, j])) {
+        let [u, v] = at.map(|x| x as f64 / ACROSS as f64);
+        let (_, ju, jv) = search_frame(chart, search, f, u, v)?;
+        for (way, (a, b)) in ways.iter_mut().zip([(1.0, 0.0), (0.0, 1.0), (1.0, 1.0), (1.0, -1.0)]) {
+            let line = [0, 1, 2].map(|k| a * ju[k] + b * jv[k]);
+            let length = norm(line);
+            if length > 0.0 {
+                way.push(line.map(|x| x / length));
+            }
+        }
+    }
+    let of = |a: V3, b: V3| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    Ok(ways.iter().any(|way| way.iter().enumerate().any(|(n, &a)| way[..n].iter().any(|&b| of(a, b) < TURNS))))
 }
 
 /// A face's point nearest p by the floats: how far it is and by how much that may be off (the mesh's units), and where
@@ -276,6 +392,35 @@ impl<'a> Others<'a> {
         Ok(told)
     }
 
+    /// What the floats tell of any face, looked at once
+    fn kept(&self, looked: &mut Map<usize, Told>, g: usize) -> Result<Told, Stop> {
+        if let Some(&told) = looked.get(&g) {
+            return Ok(told);
+        }
+        let told = self.told(g)?;
+        looked.insert(g, told);
+        Ok(told)
+    }
+
+    /// Whether a face's point nearest p is as near as any beside it, for all the floats tell: inside the face, or on a side
+    /// or at a corner of it from where none of the faces round it goes on nearer
+    fn lowest(&self, g: usize, told: Told, looked: &mut Map<usize, Told>) -> Result<bool, Stop> {
+        let mesh = self.mesh;
+        let corners = mesh.face_corners(g);
+        let on = on_sides(told.uv, corners.len(), ON_SIDE);
+        for s in (0..corners.len()).filter(|&s| on[s]) {
+            let next = (s + 1) % corners.len();
+            let round = if on[next] { mesh.faces_at(corners[next]).collect() } else { Vec::new() };
+            for h in mesh.across(g, s).into_iter().chain(round).filter(|&h| h != g) {
+                let there = self.kept(looked, h)?;
+                if there.off < told.off - told.room - there.room {
+                    return Ok(false);
+                }
+            }
+        }
+        Ok(true)
+    }
+
     /// Lets go of the faces surely within reach whose nearest point is on a side or at a corner they share with a face
     /// come to, or with another such: what's nearest there is that face's, and the way to them is over it
     fn go_beside(&mut self, come: &dyn Fn(usize) -> bool) {
@@ -318,42 +463,19 @@ impl<'a> Others<'a> {
             }
             Ok(least)
         };
-        // How far off it is where the steps end, from uv
-        let look = |frame: &dyn Fn(f64, f64) -> Result<(V3, V3, V3), Stop>, uv: &mut [f64; 2]| -> Result<f64, Stop> {
-            let step = |uv, (x, ju, jv): (V3, V3, V3)| nearest_step(uv, ju, jv, away(x), triangle);
-            let here = frame(uv[0], uv[1])?;
-            let mut off = norm(away(here.0));
-            let mut next = step(*uv, here);
-            for _ in 0..STEPS {
-                let still = (next[0] - uv[0]).abs() + (next[1] - uv[1]).abs() <= 1e-13;
-                if still || !next.iter().all(|x| x.is_finite()) {
-                    break;
-                }
-                let there = frame(next[0], next[1])?;
-                let far = norm(away(there.0));
-                if far <= off + FLAT_TELLS * radius {
-                    (*uv, off) = (next, far);
-                    next = step(*uv, there);
-                } else {
-                    // (over a bend it goes too far)
-                    next = [0, 1].map(|k| 0.5 * (uv[k] + next[k]));
-                }
-            }
-            Ok(off)
-        };
         let fitted = |u: f64, v: f64| search_frame(self.chart, self.search, f, u, v);
         let (reach, dips) = (self.reach * self.to_mesh, DIPS * radius);
         let mut uv = if triangle { [1.0 / 3.0; 2] } else { [0.5; 2] };
         if reach > dips {
             uv = grid()?.1;
         }
-        let mut first = look(&fitted, &mut uv)?;
+        let mut first = self.steps_from(f, &fitted, &mut uv)?;
         if reach <= dips && first > dips {
             // (p is far from where the middle's steps end: they may have ended there at the furthest, not the nearest)
             let (off, at) = grid()?;
             if off < first {
                 uv = at;
-                first = look(&fitted, &mut uv)?;
+                first = self.steps_from(f, &fitted, &mut uv)?;
             }
         }
         let Chart::Smooth(smooth) = self.chart else {
@@ -366,7 +488,89 @@ impl<'a> Others<'a> {
             let found = smooth.evaluate(&[f as i64], &[u], &[v], &[(0, 0), (1, 0), (0, 1)], None)?;
             Ok([0, 1, 2].map(|k| [found[k][0], found[k][1], found[k][2]]).into())
         };
-        Ok(Told { off: look(&own, &mut uv)?, room: FLOATS_TELL * radius, uv })
+        Ok(Told { off: self.steps_from(f, &own, &mut uv)?, room: FLOATS_TELL * radius, uv })
+    }
+
+    /// Gauss-Newton steps from a point uv of a face, as frame has the face, kept on it: to where it comes nearest p from
+    /// there, and how far off that is
+    #[allow(clippy::type_complexity)]
+    fn steps_from(
+        &self,
+        f: usize,
+        frame: &dyn Fn(f64, f64) -> Result<(V3, V3, V3), Stop>,
+        uv: &mut [f64; 2],
+    ) -> Result<f64, Stop> {
+        let triangle = self.mesh.sides(f) == 3;
+        let away = |x: V3| [0, 1, 2].map(|k| self.s[k] - x[k]);
+        let step = |uv, (x, ju, jv): (V3, V3, V3)| nearest_step(uv, ju, jv, away(x), triangle);
+        let here = frame(uv[0], uv[1])?;
+        let mut off = norm(away(here.0));
+        let mut next = step(*uv, here);
+        for _ in 0..STEPS {
+            let still = (next[0] - uv[0]).abs() + (next[1] - uv[1]).abs() <= 1e-13;
+            if still || !next.iter().all(|x| x.is_finite()) {
+                break;
+            }
+            let there = frame(next[0], next[1])?;
+            let far = norm(away(there.0));
+            if far <= off + FLAT_TELLS * self.search.radius[f] {
+                (*uv, off) = (next, far);
+                next = step(*uv, there);
+            } else {
+                // (over a bend it goes too far)
+                next = [0, 1].map(|k| 0.5 * (uv[k] + next[k]));
+            }
+        }
+        Ok(off)
+    }
+
+    /// Where a bent face comes nearest p on each of its folds within reach, by the floats: none of one that doesn't
+    /// bend, nor for a reach so small against the face that only a crossing of its own could come within it; and not the
+    /// one at `known`
+    pub fn dips(&self, f: usize, known: Option<[f64; 2]>) -> Result<Vec<[f64; 2]>, Stop> {
+        let (reach, radius) = (self.reach * self.to_mesh, self.search.radius[f]);
+        let mut found = Vec::new();
+        if reach < DIPS * radius {
+            return Ok(found);
+        }
+        let Some(folds) = self.search.bent.folds(self.mesh, self.chart, self.search, f)? else { return Ok(found) };
+        let frame = |u: f64, v: f64| search_frame(self.chart, self.search, f, u, v);
+        let off = folds.map(|row| row.map(|x| norm([0, 1, 2].map(|k| self.s[k] - x[k]))));
+        for (i, j) in (0..=FOLDS).flat_map(|i| (0..=FOLDS).map(move |j| (i, j))) {
+            let here = off[i][j];
+            let round = || {
+                let all = (i.saturating_sub(1)..=(i + 1).min(FOLDS))
+                    .flat_map(|x| (j.saturating_sub(1)..=(j + 1).min(FOLDS)).map(move |y| (x, y)));
+                all.filter(|&at| at != (i, j)).map(|(x, y)| (off[x][y], (x, y))).filter(|there| there.0.is_finite())
+            };
+            // (one of two as near alone)
+            if !here.is_finite() || !round().all(|(there, at)| here < there || here == there && (i, j) < at) {
+                continue;
+            }
+            let most = round().fold(here, |most, (there, _)| most.max(there));
+            if !(2.0 * here - most <= reach) {
+                continue;
+            }
+            let mut uv = [i, j].map(|x| x as f64 / FOLDS as f64);
+            if known.is_some_and(|at| (0..2).all(|k| (at[k] - uv[k]).abs() * FOLDS as f64 <= 1.0)) {
+                continue;
+            }
+            let mut far = self.steps_from(f, &frame, &mut uv)?;
+            let mut room = FLAT_TELLS * (1.0 + norm(self.s));
+            if let Chart::Smooth(smooth) = self.chart
+                && far <= reach + ROOM * radius
+            {
+                let own = |u: f64, v: f64| {
+                    let found = smooth.evaluate(&[f as i64], &[u], &[v], &[(0, 0), (1, 0), (0, 1)], None)?;
+                    Ok([0, 1, 2].map(|k| [found[k][0], found[k][1], found[k][2]]).into())
+                };
+                (far, room) = (self.steps_from(f, &own, &mut uv)?, FLOATS_TELL * radius);
+            }
+            if far <= reach + room {
+                found.push(uv);
+            }
+        }
+        Ok(found)
     }
 
     /// Whether a face not come to, as near as the reach for all the floats tell, is only beside those that were: round a
