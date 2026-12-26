@@ -94,7 +94,9 @@ const FLAT: f64 = 0.002;
 /// units wide, of a far reach, lay off the surface by as much as 1,250 units, a camera 6 over it. The near surface hid
 /// it, but for a view that begins further off than the ground, through which it was seen.)
 const ON_IT: f64 = 1.0 / 16384.0;
-/// A cell is never split for a bend under this share of its size (a float's rounding of its corners)
+/// A cell is never split for a bend under this share of its size (a float's rounding of its corners), and where a smooth
+/// chart's cell is bilinear to it the cells under it are told from its corners: off by a tenth of a rounding of the
+/// mesh's own floats at most
 const BEND_LEAST: f64 = 1e-9;
 /// A smooth chart's cells are its float points while a face is no more than 2^FLOAT_BITS cells across at the world's
 /// level: a float's rounding of a point, times that many units a mesh unit, is still thousands of times under a drone's

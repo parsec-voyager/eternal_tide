@@ -361,20 +361,42 @@ And the tick looked each past world up by its whole text (26 December). A text i
 leaves a world a level behind it, each read through every tick to be found: 30% of the Penrose plane's tick 450 levels
 down, more the deeper. Now a text is kept with its hash and shared (`WorldText`). The plane's dive at 32 heights a second
 without the easing, two flights a side in the cloud: 1,000 to 1,500 levels down a tick was 8.0 to 9.9 ms and is 5.6 to
-6.4; 400 to 600 down 5.6 and 6.0, now 5.2 and 5.4. To do: the headset (penrose-dives/ in the project's files).
+6.4; 400 to 600 down 5.6 and 6.0, now 5.2 and 5.4.
 The floor's levels keep their draw orders too (26 December). They were numbered 1 up from the finest each frame, so
 every level's number moved with each level passed, and Godot sets up again everything drawn with a material whose
 number changes: every node of the floor, every frame of a fast dive. Now a level is numbered as it comes in, all of
 them anew once in some 70 levels, in the same order. The same dive in the cloud, the renderer's own work done but no
 pixels, two flights a side: the main thread 7.7 and 8.2 ms a frame before, 7.1 and 7.9 now, the drawing's part of it
-1.8 and 2.0, now 1.6 and 1.8. To do: the headset, with the above.
+1.8 and 2.0, now 1.6 and 1.8.
 And what a level left behind goes to the next one (26 December): its nodes, its materials and their buffers in the
 GPU's memory, some ten nodes a level on the plane, were let go and made anew as each level passed. Now they're hidden
 and taken up again, eight of a kind kept at most (`Spares` in `sub_patches.rs`). The same dive in the cloud, four
 flights a side, two at once: clearing away 0.44 ms a frame before and 0.29 now, the drawing's part 1.16 and 1.08,
 placing the supertiles 0.38 and 0.33; the main thread as a whole 5.17 and 5.08, other work having drifted the other way
-by half as much. Nodes and video memory level from 900 to 2,100 levels down, as before. To do: the headset, with the
-above.
+by half as much. Nodes and video memory level from 900 to 2,100 levels down, as before.
+In the headset with all of that (26 December, 4c2be835, four flights of penrose-dives/ in the project's files, 30 to 37
+degrees, the cavity lines on): the Penrose plane at 32 heights a second 71.5 to 71.8 frames a second and 66 levels a
+second, one to five late frames in 9 s; at 16, 71.6 to 71.9, none to four; at 8, 72.0 and none. On 24 December it was
+65.5 frames and 23 levels a second. Scripts 6.6 ms a frame, drawing 4.0, the GPU 12.7, 226 draw calls and 537,000
+triangles (535 and 980,000 on the 24th), drawn at 0.81 of the full size each way for 0.50.
+What the last late frames are, by the system's own log of each second (165 s of those dives, 39 frames missed): 19 of
+them fall in the 18 s when the system lowers the GPU's level (5 to 4) and with it the drawn size, to 0.54 to 0.77 for
+some 4 s; the other 20 are spread over the other 147. And it lowers the level, by all of that day's flights, where the
+processor is busy: 16 times in 208 s with the cores over half busy (88 to 98% in every fast dive), never in 357 s with
+them at a fifth or less, the GPU as hard at work and the headset as warm. The two share the chip's power; that this is
+why is a guess. So the work off the main thread counts too.
+Over half of that work was the map's own surface, built again at every level by a thread for the whole and one for the
+part near the drone: each cell's corners worked out exactly, numbers as long as the dive is deep. Now only the few cells
+of about the reach's size are; the face is flat over them, or a smooth one's bend there is under a rounding of the
+mesh's floats, and the cells under them are told from their corners (`cells_told()` in `below/surface_about.rs`). A
+build of the plane's is 4.7 to 0.6 ms in the cloud, one of the smooth Darb torus's 20 to 24 to about 6, the same
+polygons, off by 2 billionths of the reach at most. And a surface isn't asked for again within 40 ms (`SURFACE_REST`),
+or the quick builds would have been 120 new meshes a second for the main thread to swap in. Processor cores busy in a
+dive at 32 heights a second in the cloud, without the pixels: the plane 2.8 before and 1.5 now, the smooth knot 2.8 and
+1.8, the smooth triangles monkey 2.9 and 1.7; the main thread the same. The floor's pictures of those dives, and of the
+Penrose torus, the cells torus and the smooth monkey, the same to the pixel. To do: the headset, 3 minutes
+(penrose-dives/ in the project's files): is the processor less busy, does the GPU keep its level, are the late frames
+gone? Next in line off the main thread: the 3D frames' level builder, half a core on the plane.
 Left on the main thread before that: the floor's exact rung and near cuts (15%), placing its supertiles (10.6%), the
 frames (12%), the giant levels' tint answers worked out exactly (3.75%), Godot's own drawing (some 45%).
 The user's Darb torus flight of 15 December (smooth, frames; 64 frames a second, the least 27, the longest 146 ms):
@@ -627,7 +649,7 @@ Origin: the main thread found bound by the headset's fast dive, 12 December (the
 supplier waits, the n 16 recuts and the builds' working memory by the soak's frame timing and memory count, 20
 December; the Mac replay's late rung cuts by the Mac's long replay, 20 December (not a regression: the same moments
 in every build back to b5eb27d, their length the Mac's state's).
-Last checked: 2026-12-26, 10c7e69 with the texts', the draw orders' and the spare nodes' changes, in the cloud: the
+Last checked: 2026-12-26, 4c2be835 in the headset and cf039e07 with the surface's cells told, in the cloud: the
 Penrose plane's dives as above. 2026-12-21,
 64bf0f5: the headset's soak (15 minutes on the smooth Darb torus, 43 degrees at its start)
 the scripts' longest 39 ms, the renderer's turn's 27, no frame over 60 ms after the first round; a dive's surface
