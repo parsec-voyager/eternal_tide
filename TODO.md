@@ -346,6 +346,22 @@ smooth Darb torus's coarsest level has 334. Its ten-minute soak in the headset: 
 0.34.1, and 78 in the Mac's slow dive. For a step of a 64th of a face or longer they're floats' again, the same to a
 ten-millionth (`Smooth::corner_frame()`). The soak's flight in the cloud, 100 s twice each on 43ca236: the longest
 frame's rungs 132 and 149 ms without it, 18 and 19 with it, 18 before #131. To do: once more in the headset.
+And a third time, on 26 December, 1.5 s into a dive at 16 heights a second over the smooth Penrose monkey, in the
+headset (4c2be835): 39 ms of scripts in one frame, some 37 rungs cut by the tick in that second. As a dive's coarsest
+levels come to be cut near, rungs 0, 1, 2 and on are each cut again, wider, a level or more a loop, and each was cut up
+to 4 times as wide as the sight asks: a rung is cut by how far off in the map its tiles are, but was asked out to a box
+told in a squeezed face's own units (`STRETCH_MOST`). Now it's asked by the way in the map (`supers_reach()`,
+`box_reach()`), on a smooth map out to the sight and a quarter and no further, since its rungs keep every tile that
+comes within their windows; and a near cut serves no further than its rung has tiles. In the cloud, of the tick's own
+thread's time: that dive's longest tick 12 to 17 ms before and about 5 now; over 28 s of dives and a climb
+(`floor_in_dives.gd`) 21 and 7 ms, 3.0 and 1.8 a tick on the average, 6.8 and 3.0 climbing, 3.6 million tiles cut and
+300,000, at the most 24,000 to 30,000 in one tick and 2,400. On the smooth Darb torus the one tick of 159 ms near n 13
+(rung 0 cut out to 8 units, 50 faces' charts asked at once) is gone. Maps with flat or regular faces are as they were.
+The floor's picture the same: 72 held moments of dives and a climb on the smooth Penrose monkey and the smooth Darb
+torus, and 40 on the Penrose torus and sphere and the Darb torus and sphere, no more different from before than two runs
+of one build (up to 1% of the pixels, along the thinnest bars; no patch of 3 by 3). A headset's log now has how many
+tiles its longest frame cut (`sub_rung_tiles`). To do: 2 minutes in the headset (penrose-monkey-stutter/ in the
+project's files).
 Another part of it was never the map's: the headset's HUD text (25 December). A new profile has the Engine Stats on, as
 these test dives do, and their some 30 lines were wrapped and drawn in one frame, ten times a second, and in every frame
 a stick moved a gimbal's dot: in the logs of 24 December's dives the slow frames have 6 to 8 ms between the scripts' end

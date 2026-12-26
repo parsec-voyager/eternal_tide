@@ -218,8 +218,10 @@ impl ErSurfaceMap {
             let name = crate::PARTS.get(*before as usize).copied().unwrap_or("end");
             out.set(format!("untimed_{k}_{name}").as_str(), 1000.0 * gap);
         }
-        // (the ground part's own, on a substitution floor: its rungs cut, its near cuts, its supertiles placed)
+        // (the ground part's own, on a substitution floor: its rungs cut and how many tiles they have, its near cuts, its
+        // supertiles placed)
         out.set("sub_rungs", 1000.0 * c.sub_cuts[0]);
+        out.set("sub_rung_tiles", c.sub_tiles as f64);
         out.set("sub_near", 1000.0 * c.sub_cuts[1]);
         out.set("sub_placing", 1000.0 * self.sub_patches.placing);
         out.set("sub_meshes", 1000.0 * self.sub_patches.meshing);

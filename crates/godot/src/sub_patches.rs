@@ -222,6 +222,30 @@ mod tests {
         }
     }
 
+    /// Squeezed faces make a level's radius and its box wider, in the faces' own units, and not what its rung is cut out
+    /// to, a way in the map: it was up to 4 times too wide, 16 times the tiles (26 December 2026). And that's never short
+    /// of the sight.
+    #[test]
+    fn a_rung_is_cut_no_wider_where_faces_are_squeezed() {
+        let (tile, full) = (0.9, 13.0);
+        for across in [0.01, 0.5, 1.2, 2.4, 6.0, 40.0] {
+            let plain = supers_reach(across, 1.0, tile, full);
+            assert_eq!(plain.0, plain.1, "nothing squeezed: all it's drawn out to");
+            assert!(plain.1 >= across.min(full), "short of the sight at {across}");
+            for whole_tiles in [false, true] {
+                let boxed = box_reach(across, 1.0, tile, whole_tiles);
+                assert!(boxed.1 >= NEAR_REACH * across, "short of the sight and a quarter at {across}");
+                for stretch in [1.5, 4.0, 9.0] {
+                    let supers = supers_reach(across, stretch, tile, full);
+                    let near = box_reach(across, stretch, tile, whole_tiles);
+                    assert!(supers.0 >= plain.0 && near.0 > boxed.0, "drawn no further at {across}, stretch {stretch}");
+                    assert_eq!((supers.1, near.1), (plain.1, boxed.1), "cut wider at {across}, stretch {stretch}");
+                    assert!(near.0 <= STRETCH_MOST * boxed.0);
+                }
+            }
+        }
+    }
+
     /// Every floor shader's look into its table of 24 colors is held within it: a fragment the rasterizer works out
     /// but doesn't show (a huge triangle's edge) carries any COLOR, and past the table the software renderer read
     /// off the end of it and the game fell (signal 11 over plane_2x2_triangles and plane_penrose_frames, the bug hunt
@@ -536,6 +560,8 @@ pub struct SubPatches {
     /// Triangles placed last; rungs cut so far (how many, the time they took, s); cuts near so far (the same)
     pub triangles: usize,
     pub rung_cuts: (usize, f64),
+    /// The tiles of the rungs cut so far
+    pub rung_tiles: usize,
     /// ... and how many of them were cut from children placed before (cut_from_placed(): the same parent tiles)
     pub rung_reused: usize,
     pub near_cuts: (usize, f64),
@@ -604,6 +630,38 @@ fn narrowest(frame: &[V3; 2]) -> f64 {
     let [a, b] = frame;
     let cross = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
     norm(cross) / norm(*a).max(norm(*b))
+}
+
+/// How far out a level is drawn as supertiles where the sight is `across` of its units: on its rung's faces, where
+/// `stretch` times as many of a face's own units reach as far (tick()), and how far off in the map the rung's tiles are
+/// needed for it (level units, both). That one isn't stretched, nor [`box_reach`]'s: a rung is cut by how far off in the
+/// map its tiles are, as what's in sight is. Until 26 December 2026 both were: rungs up to 4 times as wide, 16 times the
+/// tiles, and as a dive's coarsest levels came to be cut near, rungs 0, 1, 2 and on were each cut again so wide, up to
+/// three in one tick, some 39 ms of the headset's frame 1.5 s into a fast dive over the smooth Penrose monkey.
+fn supers_reach(across: f64, stretch: f64, tile: f64, full: f64) -> (f64, f64) {
+    ((across * stretch + tile).min(full), (across + tile).min(full))
+}
+
+/// The same of a level cut near the foot: half its box's side on a face, and how far off in the map its rung's tiles are
+/// needed. Where a rung keeps every tile any of which comes within its window (`whole_tiles`), that's the sight and a
+/// quarter, as far as the box is held to serve (past it nothing's seen, so its corners may be bare), and no less than a
+/// tile: without that a level far coarser than the sight was cut again for every half more of it as the drone climbed,
+/// 780 rungs in a flight over the smooth Darb torus for 143. Elsewhere, where a rung goes by the tiles' middles, out to
+/// the corner of a box no face squeezes, and a tile more. (The box no more than STRETCH_MOST times the sight and a
+/// quarter: wider, a coarse level's cut was a mesh too big to make in a frame, 82 ms of the headset's climbing back up
+/// the smooth Penrose monkey)
+fn box_reach(across: f64, stretch: f64, tile: f64, whole_tiles: bool) -> (f64, f64) {
+    let half = NEAR_REACH * across;
+    let out_to = if whole_tiles { half.max(tile) } else { half * std::f64::consts::SQRT_2 + tile };
+    (half * stretch.min(STRETCH_MOST), out_to)
+}
+
+/// How far round a point (its own world's map units) a level has every tile
+fn tiles_out_to(level: &Kept, point: V3) -> f64 {
+    if level.full {
+        return f64::INFINITY;
+    }
+    level.window - norm([0, 1, 2].map(|a| level.center[a] - point[a]))
 }
 
 /// What a rung's cut needs of the one above, past its own window: its children's reach out of their parents (the level
@@ -835,6 +893,7 @@ impl SubPatches {
                     }
                 }
             };
+            self.rung_tiles += rung.level.tiles.len();
             self.keep_rung(d, rung, today.world.clone(), today.levels);
             self.rung_cuts = (self.rung_cuts.0 + 1, self.rung_cuts.1 + began.elapsed().as_secs_f64());
             ready.insert(d);
@@ -1148,6 +1207,9 @@ impl SubPatches {
         // cut near the foot from its own rung, out to its box's corner
         let mut ways: Vec<(i64, f64, bool, f64)> = Vec::new();
         let mut needs: BTreeMap<i64, f64> = BTreeMap::new();
+        // (a chart with the vertex fix: its rungs keep every tile that comes within their windows with any of what's split
+        // from it, keep_near_placing())
+        let whole_tiles = keep::fixes_corners(of.chart);
         // (and how many more of them the sight is across where the faces round the foot are squeezed: a torus's toward
         // its inner ring hold a level's tiles closer together than its unit says. Each face's narrowest way across,
         // from the rung kept last tick, 1 where there's none yet, STRETCH_MOST at most. A box of the level's own units
@@ -1187,23 +1249,21 @@ impl SubPatches {
             let whole = across >= least * tile;
             let stays = !whole && across * HOLD >= SUPER_LEAST * tile && !serves(d) && self.is_whole(d);
             if (whole || stays) && d >= j {
-                let radius = (across * stretch(d - j) + tile).min(full(d));
+                let (radius, out_to) = supers_reach(across, stretch(d - j), tile, full(d));
                 if whole {
                     ways.push((d, radius, true, u));
                 } else {
                     stay.insert(d, radius);
                 }
-                let need = radius * u + rule.pad * unit(d - j);
+                let need = out_to * u + rule.pad * unit(d - j);
                 let at = needs.entry(d - j).or_insert(0.0);
                 *at = at.max(need);
             }
             if !whole {
-                // (all told no more than STRETCH_MOST times the sight and a quarter: wider, a coarse level's cut was
-                // a mesh too big to make in a frame, 82 ms of the headset's climbing back up the smooth Penrose monkey)
-                let half = (NEAR_REACH * across * stretch(d)).min(STRETCH_MOST * NEAR_REACH * across);
+                let (half, out_to) = box_reach(across, stretch(d), tile, whole_tiles);
                 ways.push((d, half, false, u));
                 let at = needs.entry(d).or_insert(0.0);
-                *at = at.max((half * std::f64::consts::SQRT_2 + tile) * u);
+                *at = at.max(out_to * u);
             }
         }
         let spent_before = self.near_cuts.1;
@@ -1572,7 +1632,9 @@ impl SubPatches {
                     levels,
                     asked: there,
                     sight: sight / scale,
-                    reach: radius * narrowest(&model.frame),
+                    // (and no further than the rung has every tile: a box wider than that, on a face less squeezed
+                    // than the most, holds no bars past it)
+                    reach: (radius * narrowest(&model.frame)).min(tiles_out_to(&kept_rung.rung.level, there)),
                     fine: fine_units / scale,
                     stray: own,
                     cover: found.cover,
