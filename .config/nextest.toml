@@ -12,9 +12,9 @@ slow-timeout = { period = "60s", terminate-after = 10 }
 filter = 'binary(levels) + binary(rung_cuts) + binary(darb_first_cells) + binary(darb_corner_ticks) + binary(cold_chart)'
 priority = 50
 
-# The random dives take a thread for each core themselves
+# The random dives and places take a thread for each core themselves
 [[profile.default.overrides]]
-filter = 'binary(random_dives)'
+filter = 'binary(random_dives) + binary(random_places)'
 threads-required = 'num-test-threads'
 priority = 60
 

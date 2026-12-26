@@ -3,6 +3,10 @@
 
 #![allow(dead_code)]
 
+pub mod levels;
+pub mod odd;
+pub mod plain;
+
 use dashu::integer::IBig;
 use eternal_return_engine::chart::Chart;
 use eternal_return_engine::numbers::quotient;
@@ -263,4 +267,47 @@ impl Dice {
     pub fn below(&mut self, n: usize) -> usize {
         (self.roll() * n as f64) as usize
     }
+}
+
+/// Random checks, each all its seed's own: `<name>="600 on from 100"` in the environment asks for those of 600 seeds from
+/// 100 on (without it so many from 0 on, the same in every run), on as many threads as there are cores. A seed that
+/// fails is told at once, on a line of its own, and every one again at the end with how to make it again.
+pub fn each_seed(name: &str, count: u64, check: impl Fn(u64) -> Result<(), String> + Sync) {
+    let asked = std::env::var(name).unwrap_or(count.to_string());
+    let mut numbers = asked.split(" on from ").map(|n| n.trim().parse::<u64>());
+    let (Some(Ok(count)), from) = (numbers.next(), numbers.next().unwrap_or(Ok(0))) else { panic!("{name}={asked:?}") };
+    let from = from.unwrap_or_else(|_| panic!("{name}={asked:?}"));
+    let next = std::sync::atomic::AtomicU64::new(from);
+    let found = std::sync::Mutex::new(Vec::new());
+    std::thread::scope(|scope| {
+        for _ in 0..std::thread::available_parallelism().map_or(1, |n| n.get()) {
+            scope.spawn(|| {
+                loop {
+                    let seed = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    if seed >= from + count {
+                        break;
+                    }
+                    let what = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| check(seed)));
+                    let what = match what {
+                        Ok(Ok(())) => None,
+                        Ok(Err(why)) => Some(why),
+                        Err(why) => Some(format!("PANIC {:?}", why.downcast_ref::<String>())),
+                    };
+                    if let Some(why) = what {
+                        // (at once: a long run is looked at while it goes)
+                        eprintln!("seed {seed}: {why}");
+                        found.lock().unwrap().push(format!("seed {seed}: {why}"));
+                    }
+                }
+            });
+        }
+    });
+    let found = found.into_inner().unwrap();
+    assert!(
+        found.is_empty(),
+        "{} of {count} failed:\n{}\nOne of them again: {name}=\"1 on from <seed>\" cargo test --release -p \
+         eternal_return_surface --test <this one>",
+        found.len(),
+        found.join("\n")
+    );
 }

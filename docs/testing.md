@@ -128,18 +128,23 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   and no colors: those are `copies_flight.gd`'s, in a window. At a small one its pixels are big and the pieces picked
   few pixels wide, which finds more (`--resolution 320x180`). The panel's lines leave them alone:
   `tests/blender_lines.gd --none`.
-- **The point below, a level's cells, or what of the floor is built, on a cells map:** random short dives over odd
-  shapes (`crates/surface/tests/random_dives.rs`: corners, seams, open edges and faces turned inside out on purpose, to
-  130 levels down, with a check after every frame against plain searches of its own). Every run of the Rust tests makes
-  200, half a minute; after such a change make some thousands of others (3 to 5 minutes a thousand on 4 cores):
-  `DIVES="2000 on from 100000" cargo test --release -p eternal_return_surface --test random_dives`. One that fails says
-  its seed, and `DIVES="1 on from <seed>"` makes it again. Each night GitHub makes 5,000 no run made before, on main
-  (`.github/workflows/dives.yml`; `gh workflow run dives.yml --ref <branch>` for a branch, with
-  `-f dives="20000 on from 100000"` for others): a night that fails mails whoever last changed its hour. The first
-  twenty thousand found six faults no test or review had seen, among them heights up to half off and a floor squashed
-  onto one line. A fault found gets a small test of its own beside its mend: a seed is another dive as soon as a shape
-  or a check is added. They don't see jumps from frame to frame or colors, and fly no rule maps (Penrose, Darb), 3D
-  frames or builder threads.
+- **The point below, a level's cells or tiles, its 3D frames, or what of the floor is built:** two random tests over odd
+  shapes, corners, seams, folds, open edges and faces turned inside out on purpose, each held to plain searches of its
+  own. `crates/surface/tests/random_dives.rs`: short dives to 130 levels down, with a check after every frame (every
+  tenth over Penrose or Darb tiles). `random_places.rs` beside it: single places, a third each the point below, a Penrose
+  or Darb map's levels as the game draws them from its faces' models, and a level's 3D frames. Every run of the Rust
+  tests makes the same 200 dives and 240 places, half a minute and ten seconds; after such a change make some thousands
+  of others (3 to 5 minutes a thousand dives on 4 cores, one a thousand places):
+  `DIVES="2000 on from 100000" cargo test --release -p eternal_return_surface --test random_dives`, and `PLACES="..."`
+  with `--test random_places`. One that fails says its seed, and `DIVES="1 on from <seed>"` makes it again.
+  Each night GitHub makes 5,000 dives and 9,000 places no run made before, on main (`.github/workflows/dives.yml`), and
+  the run's page lists what failed; a night that fails mails whoever last changed its hour, and no pull request waits
+  for it. New ones by hand, before a release or for a branch: `gh workflow run dives.yml --ref <branch>`, with
+  `-f dives="20000 on from 100000" -f places=0` for ones of your own.
+  The first twenty thousand dives found six faults no test or review had seen, among them heights up to half off and a
+  floor squashed onto one line. A fault found gets a small test of its own beside its mend: a seed is another dive as
+  soon as a shape or a check is added. What they let pass, places by what can be seen in flight, says so where it's let
+  pass. They don't see jumps from frame to frame or colors, and use no builder threads.
 - **Engine optimizations meant to keep results:** cut both ways in place over a pilot's flight replay and compare
   (tiles and window); the engine's tests for pure arithmetic.
 - **The core, its Python binding or a vector:** the Rust tests ("Quick tests" above has the quickest way) and
@@ -1049,7 +1054,7 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   their distance, at any depth, however far from the corner the drone was: bars in the sky beside a cube, sheared or
   missing on the monkey (found by a narrow gap's far wall, where only the pictures told, and by a random flight) ->
   `crates/surface/tests/tiles_by_corners.rs`: every level those models may draw has its tiles on the surface, at places
-  chosen and at random ones. The first two mends passed at every chosen place and were wrong at 1 random one in 200, and
+  chosen, and `random_places.rs` beside it at random ones. The first two mends passed at every chosen place and were wrong at 1 random one in 200, and
   the first left coarse levels to builds that needn't have been, which only the count of levels in sight in a dive told.
 - 12-26 the tests of the point below by a sheet's own corner had square sheets alone, by whose corner the points about
   as near the drone lie down the face's middle, where the search looks: by a corner with one edge longer than the other

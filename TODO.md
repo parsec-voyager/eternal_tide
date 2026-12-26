@@ -1328,6 +1328,46 @@ by the cells round the drone (63edc45) they stay, 0.3% at most, but the map's op
 frames a second on the Mac for 113, and looks clearly denser: the user's call, if ever wanted.
 Origin: the frames' lay-out's own (the add-on's), found by `xr_loops`, 10 December 2026.
 
+### [ ] Big Penrose and Darb tiles slid along the surface by an uneven corner
+
+On a smooth map, a level drawn from its faces' models may lie up to 10% of its distance from its place by an uneven
+corner, along the surface: the pattern slides there, and doesn't quite meet the next face's at the side between them. 3
+of 2,800 random places on odd shapes did by more than 5% (`PLACES` seeds 700570, 1000178 and 1000535 on 26 December
+2026), and all of them lay on the surface. Far worse were 2 of 9,000, by a corner 36 degrees wide of a Darb triangle on
+a spindle, 6 halvings down (one off by half its distance, and off the surface by an eighth). A face's model is fitted to
+24 points round the foot and judged by the same ones (`fit_face()`, `strays()`), and in so thin a corner only three lie
+further out than a tile: the fit goes through all three, whatever the surface does between them.
+A way: judge it by a few points between the ones it's fitted to.
+`crates/surface/tests/random_places.rs` lets 15% pass along the surface (2% off it), and leaves out Darb triangles'
+corners under 45 degrees (`by_a_thin_corner()` in tests/common/levels.rs).
+Origin: found by the random places, 26 December 2026, and not bisected; before 10c7e69 (PR 299) nearly a quarter of
+such places were off, by far more.
+Last checked: 2026-12-26, on 50ff3f7, in the cloud, in the engine only.
+
+### [ ] A Penrose or Darb map's 3D frames end early beside much smaller faces
+
+Few halvings down, where the faces round the drone differ much in size, a level's frames may reach only a third to
+three quarters as far as they should: their reach is told in the mean length of all the sides found round the drone, and
+many small tiles of the faces beside pull it down. 4 of 250 random places on odd shapes had 0.8 of it or less, another
+a third (`PLACES` seed 194: 37 posts for some 250, over a corner of nine faces, 6 halvings down). Deeper there's one
+face's tiles all round, and the reach is right. The mean is there on purpose: told by one corner's sides, a girih
+level's reach came out 27% more or less by which corner was nearest (17 December). A way: the mean of the sides within
+a few tiles of the drone (`lay()` in crates/engine/src/sub_pieces.rs).
+Origin: found by the random places, 26 December 2026; there since the reach goes by the mean, 17 December.
+Last checked: 2026-12-26, on 50ff3f7, in the cloud, in the engine only. The random places hold a level to its mean.
+
+### [ ] Faces round a corner far off missing from a flat folded map's coarse levels
+
+Past 24 halvings a level's faces are found by going from face to face across their sides, each by the point of the side
+over against the drone. Past a fold that point may be out of the level's window with the side's end well within it, and
+the faces round that corner aren't come to: they have no tiles. Seen at 2 of 9,000 random places on odd shapes, both
+flat folded triangles 27 halvings down, 2 and 5 million map units off (a 67th and a 27th of a face) from a drone one and
+a half high (26 December 2026); how it looks in flight, if it's seen at all so far off, hasn't been looked at. The
+random places look for bare ground no further out than 100,000 units (`FAR` in tests/common/levels.rs). A way: go
+across a side if any of it is within the window (`centers()` in crates/engine/src/centers.rs).
+Origin: found by the random places, 26 December 2026, and not bisected.
+Last checked: 2026-12-26, on 50ff3f7, in the cloud, in the engine only.
+
 ### [~] What the cavity costs in the headset, and outlines on the floor's bars
 
 On the screen both lines are built (the panel's View tab, Lines; Cavity on, Outlines off: the user's pick, 23 December
