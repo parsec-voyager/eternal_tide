@@ -724,9 +724,12 @@ fn start(map: &Surface, dice: &mut Dice) -> Begin {
     let f = dice.below(map.mesh.len());
     let sides = map.mesh.sides(f);
     // (Toward an open edge's corner of a single face the ways along the edge and off it come together to one, and past
-    // some 100 halvings floats have no digits left to tell them apart: TODO.md)
-    let single = |k: usize| map.mesh.corner_powers(f, k).is_some_and(|[least, most]| least != most && most > 0.99);
-    if depth > 60 && (0..sides).any(single) {
+    // some 100 halvings floats have no digits left to tell them apart. By one of four triangles or three quads and more
+    // cells get longer than wide without end, and a floor takes up to half a minute there: TODO.md, both)
+    let thin = |k: usize| {
+        map.mesh.corner_powers(f, k).is_some_and(|[least, most]| least != most && (most > 0.99 || least < 0.0))
+    };
+    if depth > 60 && (0..sides).any(thin) {
         (depth, n) = (60, IBig::from(map.k).pow(60));
     }
     let share = |x: f64| (&n * whole(x * 1e15)) / whole(1e15);

@@ -388,7 +388,7 @@ pub fn floor(mesh: &Mesh, chart: &Chart, world: &World, ask: &FloorAsk) -> Resul
             // (I + J goes up by as many as both ways' steps together)
             let ways = if axis.is_none() { 2 } else { 1 };
             let beyond = if at < IBig::ZERO { -at.clone() } else { at.clone() };
-            if beyond > IBig::from(ways * grid.steps) + IBig::ONE {
+            if beyond > IBig::from(ways * grid.steps[0].max(grid.steps[1])) + IBig::ONE {
                 continue;
             }
             let Some(g) = mesh.across(f, s) else { continue };

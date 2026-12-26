@@ -1004,6 +1004,12 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   its place was made a point, the drone put out of the beam was taken for one that had come through it, and was taken
   back in, held there for good (found by random flights, which count the frames spent inside) -> `orbit_into_beam.gd`:
   five times into a beam, and out again and on.
+- 12-26 no test built a floor a cell off an open edge's corner of many faces, only straight over one, where cells are as
+  long as wide: off it, 60 halvings down by one of seven triangles, they're 30,000 times longer, and a floor took 16 s
+  (found by a random dive, seed 171120, that didn't end) ->
+  `the_cells_by_an_open_edges_corner_of_many_faces_are_those_that_come_near`, their count, the time and that none lacks,
+  and `the_bars_by_an_open_edges_corner_of_many_faces_are_where_the_surface_has_them`
+  (crates/surface/tests/corner_powers.rs).
 - 12-25 no test's drone had come to lie exactly on a surface but at a flight's start: a free move longer than the drone's
   height, as the tests that look from inside make one, ended there in place of going through, and the world looped 35
   to 50 levels deeper in that frame. The third such move in a row had meshes too wide for a float, by the luck of a
