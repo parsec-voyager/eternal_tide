@@ -304,13 +304,15 @@ impl Plain<'_> {
     fn across(&self, at: &Spot, cells: f64) -> f64 {
         let step = whole(cells * (FINE as f64).exp2());
         let here = self.place(at);
-        // (its two sides, each whichever way stays on the face)
-        let sides = [(1, 0), (0, 1)].map(|(a, b)| {
+        // (two of its sides, each whichever way stays on the face: from a triangle's second or third corner its third
+        // is one of them)
+        let ways = [(1, 0), (0, 1), (1, -1)];
+        let sides = ways[..if self.map.mesh.sides(at.0) == 3 { 3 } else { 2 }].iter().filter_map(|&(a, b)| {
             let on =
                 [1, -1].map(|sign| (at.0, &at.1 + &step * IBig::from(a * sign), &at.2 + &step * IBig::from(b * sign)));
             on.iter().find(|next| self.inside(next)).map(|on| less(self.place(on), here))
         });
-        let [Some(a), Some(b)] = sides else { return self.tile(at, cells) };
+        let [a, b, ..] = sides.collect::<Vec<V3>>()[..] else { return self.tile(at, cells) };
         let area = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
         length(area) / length(a).max(length(b)).max(length(less(a, b)))
     }
