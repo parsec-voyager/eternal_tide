@@ -142,7 +142,7 @@ fn shape(dice: &mut Dice) -> (String, Mesh) {
 /// A shape's map, flat or smooth, split in two a level or in three; every fifth seed's with some of the shape's faces
 /// turned inside out (by dice of its own: the other seeds are the dives they were before that)
 fn map(dice: &mut Dice, seed: u64) -> (String, Surface) {
-    let mut turns = (seed % 5 == 0).then(|| Dice::new(!seed));
+    let mut turns = seed.is_multiple_of(5).then(|| Dice::new(!seed));
     loop {
         let (mut name, mut mesh) = shape(dice);
         if let Some(turns) = &mut turns {

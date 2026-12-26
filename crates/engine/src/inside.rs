@@ -344,10 +344,10 @@ fn bar_of_rows(
                 // Inside, the least is the distance to its edge; outside, the most a side is passed by bounds the
                 // distance to it from below (it's convex)
                 clearance = py_min(clearance, np_min(leasts.iter().map(|&(least, _)| least.abs())) * per);
-                if found.is_none() {
-                    if let Some(&(_, p)) = leasts.iter().find(|&&(least, _)| least >= 0.0) {
-                        found = Some(kind_bars.edges[p]);
-                    }
+                if found.is_none()
+                    && let Some(&(_, p)) = leasts.iter().find(|&&(least, _)| least >= 0.0)
+                {
+                    found = Some(kind_bars.edges[p]);
                 }
             }
         }
@@ -426,10 +426,10 @@ pub fn cell(
                 })
                 .collect();
             clearance = py_min(clearance, np_min(leasts.iter().map(|&(least, _)| least.abs())) * per);
-            if found.is_none() {
-                if let Some(&(_, p)) = leasts.iter().find(|&&(least, _)| least >= 0.0) {
-                    found = Some((bars.edges[p], paints[p]));
-                }
+            if found.is_none()
+                && let Some(&(_, p)) = leasts.iter().find(|&&(least, _)| least >= 0.0)
+            {
+                found = Some((bars.edges[p], paints[p]));
             }
         }
     }

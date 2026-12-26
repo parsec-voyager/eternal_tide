@@ -374,36 +374,35 @@ impl Children {
         // (what a tile's children cover lies within its radius and the rule's pad of its middle)
         let out: Vec<f64> = parent.tiles.kind.iter().map(|&k| rule.radii[k as usize] + rule.pad).collect();
         let mut rings: Vec<Option<keep::Ring>> = vec![None; parent.tiles.len()];
-        if let Some((above, offset, scale)) = above {
-            if let Some((_, rows)) = above
+        if let Some((above, offset, scale)) = above
+            && let Some((_, rows)) = above
                 .cut
                 .as_ref()
                 .filter(|(tiles, rows)| Arc::ptr_eq(tiles, &parent.tiles) && rows.len() == rings.len())
-            {
+        {
+            for (t, &c) in rows.iter().enumerate() {
+                rings[t] = above.carried(rule, c, out[t]).map(|ring| ring.moved(offset, scale));
+            }
+            // (where a ring carried twice is too loose, its parent's placed again and carried from: a third as
+            // many rings placed, the next level's often too loose to carry once more: level 5's 14,000 placed,
+            // 20 to 30 ms of the Mac's frame, the smooth Darb torus's dives, 20 December 2026)
+            let mut ups: Vec<usize> = (0..rings.len())
+                .filter(|&t| rings[t].is_none())
+                .map(|t| above.order[rows[t]].2)
+                .filter(|&u| above.rings[u].carried)
+                .collect();
+            ups.sort_unstable();
+            ups.dedup();
+            if !ups.is_empty() {
+                let mut ancestors = above.parent.rebased(rule, &here.within(), offset, scale);
+                ancestors.take(&ups).map_err(|error| Stop::Bad(error.0))?;
+                let up_out: Vec<f64> =
+                    ups.iter().map(|&u| rule.radii[above.parent.tiles.kind[u] as usize] + rule.pad).collect();
+                let placed = ancestors.tile_reaches(rule, map.chart, map.faces, &world, &up_out)?;
                 for (t, &c) in rows.iter().enumerate() {
-                    rings[t] = above.carried(rule, c, out[t]).map(|ring| ring.moved(offset, scale));
-                }
-                // (where a ring carried twice is too loose, its parent's placed again and carried from: a third as
-                // many rings placed, the next level's often too loose to carry once more: level 5's 14,000 placed,
-                // 20 to 30 ms of the Mac's frame, the smooth Darb torus's dives, 20 December 2026)
-                let mut ups: Vec<usize> = (0..rings.len())
-                    .filter(|&t| rings[t].is_none())
-                    .map(|t| above.order[rows[t]].2)
-                    .filter(|&u| above.rings[u].carried)
-                    .collect();
-                ups.sort_unstable();
-                ups.dedup();
-                if !ups.is_empty() {
-                    let mut ancestors = above.parent.rebased(rule, &here.within(), offset, scale);
-                    ancestors.take(&ups).map_err(|error| Stop::Bad(error.0))?;
-                    let up_out: Vec<f64> =
-                        ups.iter().map(|&u| rule.radii[above.parent.tiles.kind[u] as usize] + rule.pad).collect();
-                    let placed = ancestors.tile_reaches(rule, map.chart, map.faces, &world, &up_out)?;
-                    for (t, &c) in rows.iter().enumerate() {
-                        let u = above.order[c].2;
-                        if let (None, Ok(at)) = (rings[t], ups.binary_search(&u)) {
-                            rings[t] = placed[at].carried(above.off_parent(rule, &above.tiles, c, u), above.up, out[t]);
-                        }
+                    let u = above.order[c].2;
+                    if let (None, Ok(at)) = (rings[t], ups.binary_search(&u)) {
+                        rings[t] = placed[at].carried(above.off_parent(rule, &above.tiles, c, u), above.up, out[t]);
                     }
                 }
             }

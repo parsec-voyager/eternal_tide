@@ -327,10 +327,10 @@ pub fn inverse_from_guess(world: &mut World, m: &[V3], guess: f64, jacobian: boo
             Some(units) if units > extent => units,
             _ => extent,
         };
-        if most > guess * GUESS_SLACK {
-            if let Some(refit) = attempt(extent, corner_extent) {
-                found = refit;
-            }
+        if most > guess * GUESS_SLACK
+            && let Some(refit) = attempt(extent, corner_extent)
+        {
+            found = refit;
         }
     }
     Some(found)
