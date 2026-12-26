@@ -12,7 +12,7 @@
 use super::cells::{CUT, Cell, MOST_CELLS, MOST_CUT};
 use super::disk::Disk;
 use super::ends::Bare;
-use super::near::{Limb, Near, Twig};
+use super::near::{Limb, Near, ROUND_DRAWN, Twig};
 use super::place::Place;
 use super::rules::{Kind, Rules, Solid, across, wide};
 use super::{add, dot, less, product, times, turned};
@@ -159,12 +159,34 @@ impl Solid {
 }
 
 impl Limb {
-    fn shown(&self) -> Shown {
-        let radii = self.radii.map(|r| r.min(FLAT));
-        if let Some(disk) = &self.disk {
-            return Shown::of_disk(disk, radii, self.color, self.mark);
+    /// As the eye has it, all of it that's within reach
+    fn shown(&self, reach: f64) -> Shown {
+        let limb = self.wall(reach, ROUND_DRAWN);
+        let radii = limb.radii.map(|r| r.min(FLAT));
+        if let Some(disk) = &limb.disk {
+            return Shown::of_disk(disk, radii, limb.color, limb.mark);
         }
-        match &self.side {
+        let ball = |end: usize| {
+            let (out, axis) = (limb.ends[end].out, across(limb.ends[end].out));
+            Shown {
+                flat: false,
+                out,
+                axis,
+                away: limb.ends[end].away,
+                curve: limb.ends[end].curve,
+                sine: 0.0,
+                along: [0.0; 2],
+                radii: [radii[end]; 2],
+                bare: [limb.bare[end]; 2],
+                color: limb.color,
+                mark: limb.mark,
+            }
+        };
+        match &limb.side {
+            // (past an end, with the side out of reach, the ball there is all there is: told by the side, however far it
+            // is, the wall right by the eye was the difference of two such lengths. 26 December 2026)
+            Some(side) if side.along[0] < -reach => ball(0),
+            Some(side) if side.along[1] < -reach => ball(1),
             Some(side) => Shown {
                 flat: false,
                 out: side.round.out,
@@ -174,27 +196,11 @@ impl Limb {
                 sine: side.lean.0,
                 along: side.along,
                 radii,
-                bare: self.bare,
-                color: self.color,
-                mark: self.mark,
+                bare: limb.bare,
+                color: limb.color,
+                mark: limb.mark,
             },
-            None => {
-                let ball = &self.ends[0];
-                let (out, axis) = (ball.out, across(ball.out));
-                Shown {
-                    flat: false,
-                    out,
-                    axis,
-                    away: ball.away,
-                    curve: ball.curve,
-                    sine: 0.0,
-                    along: [0.0; 2],
-                    radii,
-                    bare: self.bare,
-                    color: self.color,
-                    mark: self.mark,
-                }
-            }
+            None => ball(0),
         }
     }
 }
@@ -247,7 +253,7 @@ impl Near {
     /// The solids for an ask, no surface being nearer than least: whether that's all of them (MOST)
     fn pick(&self, rules: &Rules, ask: &Ask, least: f64, cut: f64, picked: &mut Picked) -> bool {
         let slack = picked.slack;
-        let limbs = self.limbs.iter().map(Limb::shown);
+        let limbs = self.limbs.iter().map(|limb| limb.shown(self.reach));
         picked.solids.extend(limbs.filter(|shown| shown.drawn(ask, slack)));
         // Whether any of a kind's ball may be drawn, one a unit of which is so big: none of it is nearer than its side.
         // (What's of a kind with a whole shape is there as far down as that's seen into)
