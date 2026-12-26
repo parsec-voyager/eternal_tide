@@ -1000,6 +1000,10 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   1 level in 20 there lacked some, on the smooth monkeys 1 in 80, by up to half (found while the frames were put on a
   mesh's other parts) -> `a_level_by_a_corner_has_every_point_within_reach` (crates/surface/tests/whole_levels.rs): no
   point within reach lacks a neighbor, by every corner of four smooth shapes, so none is missing, whatever stopped it.
+- 12-26 no test let go of orbit in a beam of the endless rooms, which its round goes on through: once a drone too big for
+  its place was made a point, the drone put out of the beam was taken for one that had come through it, and was taken
+  back in, held there for good (found by random flights, which count the frames spent inside) -> `orbit_into_beam.gd`:
+  five times into a beam, and out again and on.
 - 12-25 no test's drone had come to lie exactly on a surface but at a flight's start: a free move longer than the drone's
   height, as the tests that look from inside make one, ended there in place of going through, and the world looped 35
   to 50 levels deeper in that frame. The third such move in a row had meshes too wide for a float, by the luck of a
