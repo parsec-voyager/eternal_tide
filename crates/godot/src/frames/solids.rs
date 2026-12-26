@@ -34,7 +34,7 @@ impl Shared {
     fn corner(&mut self, (place, normal, color, sides): Corner) -> i32 {
         let parts = [place.x, place.y, place.z, normal.x, normal.y, normal.z, color.r, color.g, color.b, color.a];
         // (+ 0.0: -0 and 0 the same)
-        *self.seen.entry((parts.map(|x| (x + 0.0).to_bits()), sides.bytes())).or_insert_with(|| {
+        *self.seen.entry((parts.map(|x| (x + 0.0).to_bits()), sides.bytes(normal))).or_insert_with(|| {
             self.solid.corners.push(place);
             self.solid.normals.push(normal);
             self.solid.colors.push(color);
@@ -71,7 +71,7 @@ fn crossing(a: &Corner, b: &Corner, at: f32) -> Corner {
 
 /// A face's sides as a point of it has them, the share t of the way from one of its corners to another
 fn between(a: &Sides, b: &Sides, t: f32) -> Sides {
-    Sides { off: std::array::from_fn(|i| a.off[i] + (b.off[i] - a.off[i]) * t), ..*a }
+    Sides { deep: std::array::from_fn(|i| a.deep[i] + (b.deep[i] - a.deep[i]) * t), ..*a }
 }
 
 /// A solid's faces as polygons: two triangles in a row that are a flat, convex quad's halves as the quad (a side of a
@@ -308,6 +308,7 @@ pub(super) fn edged(code: &str) -> String {
         "MODELVIEW_NORMAL_MATRIX * NORMAL",
         turned,
         "length(MODELVIEW_MATRIX[1].xyz)",
+        "length(MODELVIEW_MATRIX[1].xyz)",
     )
 }
 
@@ -526,13 +527,12 @@ mod tests {
         for way in [Vector3::new(0.0, 0.0, -1.0), Vector3::new(0.0, -1.0, 0.0), Vector3::new(0.0, 1.0, 0.0)] {
             assert_eq!(faces.iter().filter(|t| cut.normals[t[0] as usize] == way).count(), 4, "{way}");
         }
-        // The bottom's corners, the cut's two among them: on one long edge, a whole width of the side past it (0.2, as
-        // its own) from the other
+        // The bottom's corners, the cut's two among them: on one long edge, the bottom's whole width (0.2) from the other
         for i in (0..cut.corners.len()).filter(|&i| cut.normals[i].z < 0.0) {
             for k in 0..2 {
-                let (past, off) = (cut.sides[i].past[k].expect("an edge"), cut.sides[i].off[k]);
-                let far = if past.y * cut.corners[i].y > 0.0 { 0.0 } else { 1.0 };
-                assert!((off - far).abs() < 1e-5, "{}: {off} from the side that looks {past}", cut.corners[i]);
+                let (past, deep) = (cut.sides[i].past[k].expect("an edge"), cut.sides[i].deep[k]);
+                let far = if past.y * cut.corners[i].y > 0.0 { 0.0 } else { 0.2 };
+                assert!((deep - far).abs() < 1e-5, "{}: {deep} from the side that looks {past}", cut.corners[i]);
             }
             assert_eq!(cut.sides[i].past[2..], [None; 2]);
         }

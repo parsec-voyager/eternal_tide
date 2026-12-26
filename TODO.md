@@ -1600,20 +1600,20 @@ by the cells round the drone (63edc45) they stay, 0.3% at most, but the map's op
 frames a second on the Mac for 113, and looks clearly denser: the user's call, if ever wanted.
 Origin: the frames' lay-out's own (the add-on's), found by `xr_loops`, 10 December 2026.
 
-### [~] Blender's cavity in the headset by default, and outlines on the floor's bars
+### [~] What the cavity costs in the headset, and outlines on the floor's bars
 
 On the screen both lines are built (the panel's View tab, Lines; Cavity on, Outlines off: the user's pick, 23 December
 2026). In the headset the pieces' own materials draw them (`edges.rs`), on the 3D frames, the rooms and the scene maps,
-both off.
+with the same defaults (the user, 25 December).
 
-- Left in the headset: its cost timed there once more (`tests/xr_lines.gd`, 8 minutes). The user's pick, 25 December
-  2026, is the cavity alone, on by default if 72 frames a second hold with it and Automatic Resolution draws the picture
-  at most 5% smaller each way for it: then `cavity`'s `headset_default` in `godot/ui_layout.json` is true. Timed that
-  day as first built, 72 frames a second held on all three maps, but the picture was 9% smaller on
-  `plane_penrose_frames` and 6% on `ico_triangles`. The lines are worked out at the pieces' corners since, not at each
-  pixel (24 steps a pixel more than without lines, 145 before): by a reckoning from those times about 3% and nothing.
-  If it's still too much, no lines on pieces under 6 pixels wide would save about 1% more on the first (a third of the
-  corners aren't on them), and it changes the look a little: the user's call.
+- Timed there twice on 25 December: 72 frames a second on all three maps, but Automatic Resolution draws the picture
+  smaller for the cavity. As first built, 9 to 10% smaller each way on `plane_penrose_frames`, 6 to 7% on
+  `ico_triangles`, nothing on `monkey_smooth`. With the lines worked out at the pieces' corners, 24 steps a pixel more
+  than without lines and no longer 145: still 10% on the first, 4% on the second. So the steps weren't what cost most.
+- Left: timed there once more (`tests/xr_lines.gd`, 8 minutes). Since then a pixel compares one number with the pixel
+  beside it for the lines, not eight: a GPU's texture unit does that, and by a reckoning eight a pixel are about what
+  they cost, 1 to 1.5 ms. If it costs as much as before, the corners are what's left. No lines on small pieces isn't
+  worth it: at the distances the headset draws, hardly any piece is under 10 pixels wide.
 - Not built there: lines on the trees and the solid fractals, an outline's outer half (it's on what's behind the piece)
   and outlines where one piece goes through another.
 - Not built, not asked for: the floor's bars have no outlines where one level lies over another, as Blender's have: the
