@@ -968,6 +968,11 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   numbers taken beside the random dives) -> `a_floor_over_a_corner_of_many_faces_holds_as_much_at_any_depth`
   (crates/surface/tests/corner_powers.rs), which holds the floor's size from both sides and its build's time against
   one near the surface: the first try had 5 times the memory for its far levels, and floors of half a minute.
+- 12-26 the powers by which steps shrink toward a smooth map's corners were held against the surface's, and by one
+  quad's the surface's log was let through as a slow power: tiles there were taken for 6 times too small, and the
+  ground had as many times fewer bars (found by a random dive, seed 150151) ->
+  `tiles_by_every_corner_are_as_big_as_told` (crates/surface/tests/corner_powers.rs) holds the sizes themselves, a
+  millionth of a side off every corner.
 - 12-25 `xr_clip` held the drone's scaling for 3 to 5 s by the clock, and a flight goes on by 0.13 s a frame at most: on
   a slow machine of GitHub's, a frame a second while it scales, that was six frames and 2.9 times the scale where it
   asks for 3, twice in one evening -> it holds on till the scale has changed enough, 10 s longer at most. A test that
