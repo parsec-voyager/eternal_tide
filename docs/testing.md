@@ -104,12 +104,16 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
 - **The maps made of copies (`copies.rs`), and what's shared by every fractal (`place.rs`, `surface.rs`):** the
   engine's tests, `--test copies` (places against fractions and whole numbers, the search against every piece looked
   at, and that nothing drawn moves or changes on the way in) and `--test march`. The random ones run one seed; after a
-  change to the numbers or the search run some hundred others (about a minute):
-  `COPIES_SEEDS="100 on from 1" cargo test --release -p eternal_return_engine --test copies`. In the game, on maps
+  change to the numbers or the search run some hundred others (six minutes on 4 cores):
+  `COPIES_SEEDS="100 on from 1" cargo test --profile quick -p eternal_return_engine --test copies`. Of those hundred two
+  ask too much of a map, on any version so far (26 December 2026): `a_place_is_kept_in_a_map_made_anew` of a place that
+  has a shorter name in the changed map, `dust_drawn_stays_as_it_is_on_the_way_in` of a dust with 5 of 8 places kept,
+  drawn coarser. In the game, on maps
   `tools/copies_map.py` starts deep, in a mirrored copy and inside a branch (for disks, its `forest`: from over it,
   among the trees, a hair off the island's rim, on and in the ground, deep in a crown): the picture against the engine
   by `tests/march_check.gd` with `--drone`, a dive and the way back by `tests/copies_flight.gd` (no error, no jump, a
-  view picked a way back the same as one picked anew), what's outside the view left out by `tests/copies_view.gd`
+  view picked a way back the same as one picked anew), a dive that goes on past the smallest float by
+  `tests/deep_dive.gd`, what's outside the view left out by `tests/copies_view.gd`
   (turned views the same to the pixel with everything drawn), and each eye's picture by `tests/xr_copies.gd`. A map
   without a top is climbed and come home in by `tests/copies_climb.gd` (a hundred branches up, then back to the start by
   the engine's numbers: the same view, the same distance), which leaves its states for `march_check.gd --state=`. Their
@@ -1093,3 +1097,11 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   of 54,000 frames inside the globe) -> `zoomed_about_a_globes_center_the_drone_stays_over_the_ground`
   (crates/core/tests/features.rs). A rare fault is looked for by where the drone may never be, a frame at a time, in
   flights with every control held at random.
+- 12-26 the trees were held to whole numbers 243 decades down and no further, and a dive in the game to some 10: past
+  the smallest float every distance was endless, for good (found by a random flight), and by a leaf's edge the way to it
+  was lost at 160 decades (found by the download's check, in one of its dives of 36 s) ->
+  `a_wall_is_where_it_is_however_deep` and `deep_down_and_far_up_the_nearest_is_what_whole_numbers_say`, 900 generations
+  either way (crates/engine/tests/copies.rs), and `deep_dive.gd` in the game, over the forest and the fork.
+- 12-26 `march_check.gd` had trees looked at from beside a branch's side and from in it, never from right by its round
+  end or a disk's edge: the wall was drawn askew there from some 10 decades down, and then not at all, the sky in its
+  place (found by the test above, which holds what's drawn to whole numbers too) -> `copies_fork_end`.
