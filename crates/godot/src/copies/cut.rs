@@ -47,8 +47,8 @@ pub(super) enum Cut {
     /// if that's drawn, in so many wedges, each in so many rings
     Large { strips: usize, rows: usize, ends: [bool; 2], wedges: usize, rings: usize },
     /// The same for a cone of up to so many pixels that the eye may be inside of, all the way round
-    /// (copies_inside.gdshader). It's seen from as near as its radius, however big it is: the last is cut for a view some
-    /// 2,800 pixels across
+    /// (copies_inside.gdshader). It's seen from as near as its radius, however big it is: the last is cut for a view
+    /// some 2,800 pixels across
     Inside { pixels: f64, strips: usize, rows: usize, wedges: usize, rings: usize },
     /// A disk of up to so many pixels thinner than one: its outline alone, of so many corners
     Leaf { pixels: f64, sides: usize },
@@ -135,8 +135,8 @@ impl Cut {
 }
 
 /// How a solid's seen: how far off it is as it's picked (map units), how many pixels a map unit is there, how far round
-/// it the eye may go while the pick is drawn (rad), whether that may be inside of it, and whether it may be inside of any
-/// (what's in another solid is seen from there)
+/// it the eye may go while the pick is drawn (rad), whether that may be inside of it, and whether it may be inside of
+/// any (what's in another solid is seen from there)
 pub(super) struct Seen {
     pub far: f64,
     pub pixels: f64,
@@ -187,8 +187,8 @@ fn end_seen(shown: &Shown, cosine: f64, (middle, radius): (V3, f64), first: bool
     [shows, 2.0 * round]
 }
 
-/// By the rows and the ways a small cone needs, up to as many as the finest has, the level with the fewest triangles that
-/// has as many (a hundred thousand of a tree's solids are looked up here for a batch)
+/// By the rows and the ways a small cone needs, up to as many as the finest has, the level with the fewest triangles
+/// that has as many (a hundred thousand of a tree's solids are looked up here for a batch)
 static SMALL: LazyLock<[[Option<usize>; WAYS + 1]; ROWS + 1]> = LazyLock::new(|| {
     let level = |least: [usize; 2]| {
         CUTS.iter().position(|cut| matches!(*cut, Small { ways, rows } if ways >= least[0] && rows >= least[1]))

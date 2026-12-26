@@ -1,9 +1,9 @@
 //! The meshes a copies map's solids are drawn with, one for each level of detail (cut.rs): corners that say where on a
 //! rounded cone they go, which copies.gdshaderinc's placed() then works out for each solid and each eye. A corner is,
-//! across the side (-1 to 1, outline to outline) and along it (0 to 1), and 0; or of a ball at an end, which way from the
-//! middle of what's seen of it, and 2 (the first end's) or 4 (the second's) more than how far out to its outline. A
-//! small cone's (nearly all of a tree in view) are copies_twig.gdshader's, a thin one's copies_line.gdshader's. A disk's
-//! corners are of its two faces and its round edge (disk_placed()).
+//! across the side (-1 to 1, outline to outline) and along it (0 to 1), and 0; or of a ball at an end, which way from
+//! the middle of what's seen of it, and 2 (the first end's) or 4 (the second's) more than how far out to its outline. A
+//! small cone's (nearly all of a tree in view) are copies_twig.gdshader's, a thin one's copies_line.gdshader's. A
+//! disk's corners are of its two faces and its round edge (disk_placed()).
 
 use super::batch::{FLOATS, Instances};
 use super::cut::{CUTS, Cut};
@@ -79,7 +79,8 @@ fn line(point: bool) -> Gd<ArrayMesh> {
 /// What shows of a small cone, as copies_twig.gdshader has it
 fn small(ways: usize, rows: usize) -> Gd<ArrayMesh> {
     let (mut corners, mut indices) = (Vec::<Vector3>::new(), Vec::<i32>::new());
-    // (a corner between the outlines says how much farther out it goes, by how far round they are, squared: 0.5 at most)
+    // (a corner between the outlines says how much farther out it goes, by how far round they are, squared: 0.5 at
+    // most)
     let corner = |way: usize, y: f32, z: f32| {
         let more = if way.is_multiple_of(ways) { 0.0 } else { 1.0 / (3.0 * (ways * ways) as f32) };
         Vector3::new(2.0 * share(way, ways) - 1.0, y, z + more)

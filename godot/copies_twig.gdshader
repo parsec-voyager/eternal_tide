@@ -1,20 +1,20 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, skip_vertex_transform, shadows_disabled;
-// The rounded cones of a copies map that are small beside how far off they are (copies_small.gdshaderinc): what shows of
-// each and no more: its side, and of the ball at an end what's between that and its outline. It's the number of its
-// triangles that a headset has no time for in a tree, so there are only as many as the outline needs (cut.rs), and how a
-// solid faces between its corners each pixel works out for the round it stands for.
+// The rounded cones of a copies map that are small beside how far off they are (copies_small.gdshaderinc): what shows
+// of each and no more: its side, and of the ball at an end what's between that and its outline. It's the number of its
+// triangles that a headset has no time for in a tree, so there are only as many as the outline needs (cut.rs), and how
+// a solid faces between its corners each pixel works out for the round it stands for.
 //
-// A mesh's corner is, across the cone (-1 to 1, outline to outline), and along the side (0 or 1), and 0; or a row of the
-// balls' and a quarter for where it begins or three quarters for where it ends, and how many rows there are, those of
-// the first end (INSTANCE_CUSTOM.z of them) before the second's. One between the outlines has a little more than that
-// last: times how far round they are from the middle, squared, it's how much farther out than the round it goes, so that
-// what's flat between the corners is as big as the round
+// A mesh's corner is, across the cone (-1 to 1, outline to outline), and along the side (0 or 1), and 0; or a row of
+// the balls' and a quarter for where it begins or three quarters for where it ends, and how many rows there are, those
+// of the first end (INSTANCE_CUSTOM.z of them) before the second's. One between the outlines has a little more than
+// that last: times how far round they are from the middle, squared, it's how much farther out than the round it goes,
+// so that what's flat between the corners is as big as the round
 #include "res://copies_small.gdshaderinc"
 
-// Where a point of a flat triangle is from the middle of the round it stands for (the cone's as wide as it is there, or a
-// ball), and how big that is; and the same for how both change on the way to the eye. All of it goes on evenly over the
-// triangle, whichever way the eye looks along a pointed one: so each pixel finds the round itself
+// Where a point of a flat triangle is from the middle of the round it stands for (the cone's as wide as it is there, or
+// a ball), and how big that is; and the same for how both change on the way to the eye. All of it goes on evenly over
+// the triangle, whichever way the eye looks along a pointed one: so each pixel finds the round itself
 varying vec4 from_middle;
 varying vec4 toward;
 

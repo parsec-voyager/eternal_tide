@@ -1,10 +1,10 @@
-// What of a copies map is no bigger than how far off it is, or hardly (cut.rs's LARGE): nearly all of a tree in view. There its ends'
-// middles tell a solid as true as a float can, where one right beside the eye needs copies.gdshaderinc's own numbers. A
-// corner costs a headset a tenth of the steps so, and a view has a million.
+// What of a copies map is no bigger than how far off it is, or hardly (cut.rs's LARGE): nearly all of a tree in view.
+// There its ends' middles tell a solid as true as a float can, where one right beside the eye needs
+// copies.gdshaderinc's own numbers. A corner costs a headset a tenth of the steps so, and a view has a million.
 //
 // An instance's transform and custom data (the engine's copies/shown.rs, laid out by crates/godot/src/copies/batch.rs):
-// where its middle is from the batch's eye, or its two ends' are, then its axis, then its measures; its color; and which
-// piece it's of.
+// where its middle is from the batch's eye, or its two ends' are, then its axis, then its measures; its color; and
+// which piece it's of.
 #include "res://copies.gdshaderinc"
 
 varying flat vec3 own_color;

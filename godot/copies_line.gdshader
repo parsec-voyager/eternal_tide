@@ -1,10 +1,11 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, skip_vertex_transform, shadows_disabled;
-// The cones of a copies map up to three pixels wide (copies_small.gdshaderinc), most of all that's drawn: from outline to
-// outline in two triangles, without their ends' balls, or in one that's as big, if the second end is next to nothing. How
-// much rounder it is between the two, each pixel adds
+// The cones of a copies map up to three pixels wide (copies_small.gdshaderinc), most of all that's drawn: from outline
+// to outline in two triangles, without their ends' balls, or in one that's as big, if the second end is next to
+// nothing. How much rounder it is between the two, each pixel adds
 //
-// A mesh's corner is, across the cone (-1 to 1, outline to outline), and along it (0 or 1), and 1 if it comes to a point
+// A mesh's corner is, across the cone (-1 to 1, outline to outline), and along it (0 or 1), and 1 if it comes to a
+// point
 #include "res://copies_small.gdshaderinc"
 
 varying vec3 facing;
