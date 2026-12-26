@@ -18,7 +18,7 @@
 //! A substitution rule's map (Penrose, Darb-i Imam) the same way, with the engine's calls for a rule: its frames stand
 //! on the corners and edges of a level's tiles (sub_pieces::build, round the corner nearest the drone's foot), on every
 //! level_step-th level only (Penrose's every other one, phi^2 apart: on every level they were dense), a level's cells
-//! its tiles' edge there, as small as a smooth map's corner of few faces makes them (Surface::rule_cell). Its levels'
+//! its tiles' edge there, as small or big as a smooth map's uneven corner makes them (Surface::rule_cell). Its levels'
 //! tiles come from the map's kept levels, which the floor's workers cut and share, so every build is on the level
 //! builder's thread (never on the frame's: a level's tiles may wait for a cut), and its giant levels' windows are
 //! sub_giants::build on theirs. The pieces come out as a cells map's, and are instanced and placed the same way.
@@ -1132,7 +1132,7 @@ impl Frames {
         // Each level's cells where the drone is: at the anchor where the face folds flat there. A rule's level's, its
         // tiles' edge on the face below, measured from the level whose tiles are about a map unit at the anchor, a
         // level the rule's loop factor finer than the next coarser, and as pinched as the surface is by a smooth map's
-        // corner of few faces, as its floor's are. A sphere's measured at the anchor (the chart changes them smoothly
+        // uneven corner, as its floor's are. A sphere's measured at the anchor (the chart changes them smoothly
         // and little between the anchor and the drone, which the anchor follows), from the level whose cells are about
         // a unit there (its layout's), measured alone as the add-on's are, 2 times the next finer's.
         let (from, ratio, size): (i64, f64, Box<dyn Fn(i64) -> f64 + '_>) = match (&here.on, rule) {
