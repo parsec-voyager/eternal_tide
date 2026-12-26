@@ -95,10 +95,12 @@ impl Motion {
         enabled: bool,
         placed: impl FnOnce(&Last) -> (V3, f64),
     ) -> V3 {
-        if let Some(last) = &self.last {
-            if last.world == world && now - last.when < SAME_TICK && last.point == point {
-                return scaled(last.relative, h);
-            }
+        if let Some(last) = &self.last
+            && last.world == world
+            && now - last.when < SAME_TICK
+            && last.point == point
+        {
+            return scaled(last.relative, h);
         }
         let mut relative = [0.0; 3];
         let (mut descent, mut rate) = (0.0, 0.0);

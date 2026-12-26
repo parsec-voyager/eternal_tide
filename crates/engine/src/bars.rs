@@ -1220,29 +1220,29 @@ pub fn level_bars(
                 .filter_map(|motif| bars_of(motif, kind, mirror).map(|found| motif[found].span))
                 .fold(f64::NEG_INFINITY, f64::max);
             let mut seen = vec![[0.0, 0.0]; count];
-            if let Some(camera) = view.camera {
-                if longest.iter().any(|&long| long < span) {
-                    let corners: Vec<[f64; 2]> = which
-                        .iter()
-                        .flat_map(|&t| {
-                            let (x, y) = (tiles.rel[2 * t], tiles.rel[2 * t + 1]);
-                            [[x + 0.0, y + 0.0], [x + 1.0, y + 0.0], [x + 0.0, y + 1.0]]
-                        })
-                        .collect();
-                    let p = job.map(&which, &corners, 3)?;
-                    for (j, &t) in which.iter().enumerate() {
-                        let (o, e0, e1) = (p[3 * j], p[3 * j + 1], p[3 * j + 2]);
-                        let axes = [[0, 1, 2].map(|k| e0[k] - o[k]), [0, 1, 2].map(|k| e1[k] - o[k])];
-                        let to = [0, 1, 2].map(|k| camera[k] - o[k]);
-                        let gram = [dot(axes[0], axes[0]), dot(axes[0], axes[1]), dot(axes[1], axes[1])];
-                        let rhs = [dot(axes[0], to), dot(axes[1], to)];
-                        let det = gram[0] * gram[2] - gram[1] * gram[1];
-                        let (a, b) =
-                            ((gram[2] * rhs[0] - gram[1] * rhs[1]) / det, (gram[0] * rhs[1] - gram[1] * rhs[0]) / det);
-                        // (numpy's nan_to_num: what isn't a number 0, the infinite the greatest float)
-                        let finite = |x: f64| if x.is_nan() { 0.0 } else { x.clamp(f64::MIN, f64::MAX) };
-                        seen[j] = [tiles.rel[2 * t] + finite(a), tiles.rel[2 * t + 1] + finite(b)];
-                    }
+            if let Some(camera) = view.camera
+                && longest.iter().any(|&long| long < span)
+            {
+                let corners: Vec<[f64; 2]> = which
+                    .iter()
+                    .flat_map(|&t| {
+                        let (x, y) = (tiles.rel[2 * t], tiles.rel[2 * t + 1]);
+                        [[x + 0.0, y + 0.0], [x + 1.0, y + 0.0], [x + 0.0, y + 1.0]]
+                    })
+                    .collect();
+                let p = job.map(&which, &corners, 3)?;
+                for (j, &t) in which.iter().enumerate() {
+                    let (o, e0, e1) = (p[3 * j], p[3 * j + 1], p[3 * j + 2]);
+                    let axes = [[0, 1, 2].map(|k| e0[k] - o[k]), [0, 1, 2].map(|k| e1[k] - o[k])];
+                    let to = [0, 1, 2].map(|k| camera[k] - o[k]);
+                    let gram = [dot(axes[0], axes[0]), dot(axes[0], axes[1]), dot(axes[1], axes[1])];
+                    let rhs = [dot(axes[0], to), dot(axes[1], to)];
+                    let det = gram[0] * gram[2] - gram[1] * gram[1];
+                    let (a, b) =
+                        ((gram[2] * rhs[0] - gram[1] * rhs[1]) / det, (gram[0] * rhs[1] - gram[1] * rhs[0]) / det);
+                    // (numpy's nan_to_num: what isn't a number 0, the infinite the greatest float)
+                    let finite = |x: f64| if x.is_nan() { 0.0 } else { x.clamp(f64::MIN, f64::MAX) };
+                    seen[j] = [tiles.rel[2 * t] + finite(a), tiles.rel[2 * t + 1] + finite(b)];
                 }
             }
             for group in 0..if two { 2 } else { 1 } {

@@ -366,10 +366,10 @@ impl Levels<'_> {
             return Some(1.0);
         }
         let steps = self.fade_steps(d);
-        if let Some((_, record)) = self.drawn.get(&d) {
-            if (steps - record.shown * self.tunables.fade_steps).abs() < 0.5 + self.tunables.fade_hold {
-                return Some(record.shown);
-            }
+        if let Some((_, record)) = self.drawn.get(&d)
+            && (steps - record.shown * self.tunables.fade_steps).abs() < 0.5 + self.tunables.fade_hold
+        {
+            return Some(record.shown);
         }
         Some(steps.round_ties_even() / self.tunables.fade_steps)
     }
@@ -494,10 +494,11 @@ impl Levels<'_> {
         let t = self.tick;
         let cost = if coarse { t.cost_coarse } else { t.cost_plain };
         let priority = priority(stake, needed_in, t.floor_wait, cost, self.tunables.urgency_time);
-        if let Some(ready) = self.ready.get(&d) {
-            if ready.coarse >= coarse && !self.due(d, ready) {
-                return;
-            }
+        if let Some(ready) = self.ready.get(&d)
+            && ready.coarse >= coarse
+            && !self.due(d, ready)
+        {
+            return;
         }
         let (center, reach) = self.plan(d);
         actions.push(Action::Ask { d, shown, coarse, priority, urgent: needed_in <= t.floor_wait, center, reach });
@@ -570,14 +571,15 @@ pub fn decide(
             }
         }
     }
-    if let Some((gap, d)) = behind {
-        if gap > 1e-9 && wrote < tunables.write_faces {
-            let shown = levels.shown_of(d).unwrap_or(0.0);
-            let record = &mut levels.drawn.get_mut(&d).unwrap().1;
-            record.shown = shown;
-            wrote += record.faces;
-            actions.push(Action::Recolor { d, shown });
-        }
+    if let Some((gap, d)) = behind
+        && gap > 1e-9
+        && wrote < tunables.write_faces
+    {
+        let shown = levels.shown_of(d).unwrap_or(0.0);
+        let record = &mut levels.drawn.get_mut(&d).unwrap().1;
+        record.shown = shown;
+        wrote += record.faces;
+        actions.push(Action::Recolor { d, shown });
     }
     wrote += levels.write_ready(&mut actions, wrote, false);
     // What to draw: the plain levels showing anything, then the coarse ones out to the sight, until one's bar holds the
@@ -639,12 +641,13 @@ pub fn decide(
         if !fresh.contains(&d) && entry.as_ref().is_none_or(|record| levels.due(d, record)) {
             levels.ask(&mut actions, d, shown, coarse, levels.worth(d, shown, false));
         }
-        if let Some((true, record)) = levels.drawn.get_mut(&d) {
-            if (record.shown - shown).abs() > 1e-9 && wrote < tunables.write_faces {
-                record.shown = shown;
-                wrote += record.faces;
-                actions.push(Action::Recolor { d, shown });
-            }
+        if let Some((true, record)) = levels.drawn.get_mut(&d)
+            && (record.shown - shown).abs() > 1e-9
+            && wrote < tunables.write_faces
+        {
+            record.shown = shown;
+            wrote += record.faces;
+            actions.push(Action::Recolor { d, shown });
         }
     }
     // The next finer levels built ahead of need, kept until they fade in (write_ready()): diving, a new level comes in

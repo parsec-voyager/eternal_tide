@@ -955,10 +955,10 @@ impl Smooth {
             }
         }
         // (a face's corner is strictly inside no piece: none of the last leaves was it)
-        if let Some(corner) = kind.corners().iter().position(|&c| c == (u, v)) {
-            if let Some(leaf) = self.corner_leaf(face, corner)? {
-                return Ok(leaf);
-            }
+        if let Some(corner) = kind.corners().iter().position(|&c| c == (u, v))
+            && let Some(leaf) = self.corner_leaf(face, corner)?
+        {
+            return Ok(leaf);
         }
         let children = kind.children();
         let (mut path, mut s, mut t) = (Path::default(), u, v);
@@ -975,19 +975,19 @@ impl Smooth {
                 }
                 return Ok(leaf);
             }
-            if let (Some((extra, least)), true) = (corner, self.rough) {
-                if let Some(k) = kind.corners().iter().position(|&c| c == (s, t)) {
-                    for _ in 0..extra.max(least.saturating_sub(path.len as usize)) {
-                        if self.leaf(face, path)?.is_some() {
-                            break;
-                        }
-                        path = path.with(k);
+            if let (Some((extra, least)), true) = (corner, self.rough)
+                && let Some(k) = kind.corners().iter().position(|&c| c == (s, t))
+            {
+                for _ in 0..extra.max(least.saturating_sub(path.len as usize)) {
+                    if self.leaf(face, path)?.is_some() {
+                        break;
                     }
-                    return match self.leaf(face, path)? {
-                        Some(leaf) => Ok(leaf),
-                        None => self.rough_leaf(face, path),
-                    };
+                    path = path.with(k);
                 }
+                return match self.leaf(face, path)? {
+                    Some(leaf) => Ok(leaf),
+                    None => self.rough_leaf(face, path),
+                };
             }
             let c = kind.child(s, t);
             if path.len as usize >= depth && self.leaf(face, path.with(c))?.is_none() {
