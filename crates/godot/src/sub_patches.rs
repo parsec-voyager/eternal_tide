@@ -297,11 +297,47 @@ type BatchKey = (i64, usize, bool, bool, u32, bool);
 struct Batch {
     node: Gd<MultiMeshInstance3D>,
     multimesh: Gd<MultiMesh>,
+    material: Gd<ShaderMaterial>,
     triangles: usize,
     /// The mesh it has: its own, or till that's made another split's of the same supertile (SubPatches::mesh())
     mesh: SuperKey,
     capacity: usize,
     count: usize,
+}
+
+/// Nodes and materials of levels drawn no more, hidden, for the next levels drawn: a fast dive leaves a level behind it
+/// every frame and comes to another, and each one's some ten nodes and materials were let go and made anew, their
+/// buffers in the GPU's memory with them. Of each kind SPARE_KEPT at most.
+#[derive(Default)]
+struct Spares {
+    /// By the mesh they have
+    batches: BTreeMap<SuperKey, Vec<Batch>>,
+    /// The supertiles' materials, not cut at the faces' sides and cut
+    materials: [Vec<Ordered>; 2],
+    near: Vec<(Gd<MeshInstance3D>, Ordered)>,
+}
+
+const SPARE_KEPT: usize = 8;
+
+impl Spares {
+    fn keep_batch(&mut self, mut batch: Batch) {
+        let kept = self.batches.entry(batch.mesh).or_default();
+        if kept.len() < SPARE_KEPT {
+            batch.node.set_visible(false);
+            kept.push(batch);
+        } else {
+            batch.node.queue_free();
+        }
+    }
+
+    fn keep_near(&mut self, (mut node, material): (Gd<MeshInstance3D>, Ordered)) {
+        if self.near.len() < SPARE_KEPT {
+            node.set_visible(false);
+            self.near.push((node, material));
+        } else {
+            node.queue_free();
+        }
+    }
 }
 
 /// A level's face drawn: its row of the rows' texture, what its instances were written for, and its instances as last
@@ -492,6 +528,7 @@ pub struct SubPatches {
     /// Each level's material, cut at its faces' sides or not, shared by its nodes: made as the first of them is, its
     /// share shown (as last set) and draw order set as they change
     materials: BTreeMap<(i64, bool), (Ordered, f64)>,
+    spares: Spares,
     /// The face each level was ruled too bent to be cut near by last tick, if it was: asked first in the next
     bent_at: BTreeMap<i64, i64>,
     /// The levels drawn as supertiles this tick, each with its radius (its own level units)
@@ -624,20 +661,22 @@ impl SubPatches {
         if let Some((material, _)) = self.materials.get(&(d, clipped)) {
             return material.material.clone();
         }
-        let mut made = ShaderMaterial::new_gd();
-        made.set_shader(&self.shader(clipped));
-        let floor = map.colors.floor;
-        made.set_shader_parameter("floor_color", &crate::linear_uniform(floor));
-        made.set_shader_parameter("table", &crate::patches::color_table(map, d));
-        if let Some(rows) = self.rows_texture.as_ref() {
-            made.set_shader_parameter("rows", &rows.to_variant());
-        }
+        let mut ordered = self.spares.materials[clipped as usize].pop().unwrap_or_else(|| {
+            let mut made = ShaderMaterial::new_gd();
+            made.set_shader(&self.shader(clipped));
+            made.set_shader_parameter("floor_color", &crate::linear_uniform(map.colors.floor));
+            if let Some(rows) = self.rows_texture.as_ref() {
+                made.set_shader_parameter("rows", &rows.to_variant());
+            }
+            Ordered::new(made)
+        });
         let shown = self.faded.get(&d).copied().unwrap_or(1.0);
-        made.set_shader_parameter("shown", &shown.to_variant());
-        let mut ordered = Ordered::new(made.clone());
+        ordered.material.set_shader_parameter("table", &crate::patches::color_table(map, d));
+        ordered.material.set_shader_parameter("shown", &shown.to_variant());
         ordered.order(ranks.of(d));
+        let material = ordered.material.clone();
         self.materials.insert((d, clipped), (ordered, shown));
-        made
+        material
     }
 
     /// The supertiles' shader, cut at its faces' sides or not: made once
@@ -1859,17 +1898,18 @@ impl SubPatches {
             }
         }
         let drawn: BTreeSet<i64> = placed.iter().map(|p| p.d).collect();
-        self.materials.retain(|(d, _), _| drawn.contains(d));
+        for ((_, clipped), (ordered, _)) in self.materials.extract_if(.., |(d, _), _| !drawn.contains(d)) {
+            let kept = &mut self.spares.materials[clipped as usize];
+            if kept.len() < SPARE_KEPT {
+                kept.push(ordered);
+            }
+        }
         // (a level no longer drawn its nodes let go with its material: kept, its instances stood drawn as last written,
         // on rows other levels' faces had taken since, and a level drawn again had them still, with the material it
         // had, its share frozen)
-        self.batches.retain(|key, batch| {
-            let keep = drawn.contains(&key.0);
-            if !keep {
-                batch.node.clone().queue_free();
-            }
-            keep
-        });
+        for (_, batch) in self.batches.extract_if(.., |key, _| !drawn.contains(&key.0)) {
+            self.spares.keep_batch(batch);
+        }
         // (one drawn with another's mesh, its own asked of the workers, given its own once that's made: emptied
         // first and written again whole, as a mesh set where there are instances reads them back from the GPU,
         // frames/layout.rs's remesh())
@@ -1892,13 +1932,21 @@ impl SubPatches {
             let Some((mesh, triangles, given)) = self.mesh(map, lane, (key.1, key.2, key.3, key.4)) else { continue };
             let count = blocks(&self.rows, key).map(<[f32]>::len).sum::<usize>() / INSTANCE;
             if count == 0 {
-                if let Some(mut batch) = self.batches.remove(&key) {
-                    batch.node.queue_free();
+                if let Some(batch) = self.batches.remove(&key) {
+                    self.spares.keep_batch(batch);
                 }
                 continue;
             }
             let supers = self.material(map, key.0, key.5, ranks);
             let batch = self.batches.entry(key).or_insert_with(|| {
+                if let Some(mut batch) = self.spares.batches.get_mut(&given).and_then(Vec::pop) {
+                    if batch.material != supers {
+                        batch.node.set_material_override(&supers);
+                        batch.material = supers.clone();
+                    }
+                    batch.node.set_visible(true);
+                    return batch;
+                }
                 let mut multimesh = MultiMesh::new_gd();
                 multimesh.set_transform_format(TransformFormat::TRANSFORM_3D);
                 multimesh.set_use_custom_data(true);
@@ -1909,7 +1957,8 @@ impl SubPatches {
                 // (its corners are placed in the shader, out of its instances' reach: never culled)
                 node.set_custom_aabb(Aabb::new(Vector3::splat(-1.0e30), Vector3::splat(2.0e30)));
                 parent.add_child(&node);
-                Batch { node, multimesh, triangles, mesh: given, capacity: 0, count: 0 }
+                let material = supers.clone();
+                Batch { node, multimesh, material, triangles, mesh: given, capacity: 0, count: 0 }
             });
             // (room for twice as many, kept till it's four times too big: setting the count makes its buffers anew)
             if count > batch.capacity || 4 * count.max(8) < batch.capacity {
@@ -1939,7 +1988,8 @@ impl SubPatches {
         if send_rows(&mut self.rows_texture, self.row_count.next_power_of_two().max(16), &texels) == Some(true)
             && let Some(texture) = self.rows_texture.as_ref()
         {
-            for (ordered, _) in self.materials.values_mut() {
+            let spares = self.spares.materials.iter_mut().flatten();
+            for ordered in self.materials.values_mut().map(|(ordered, _)| ordered).chain(spares) {
                 ordered.material.set_shader_parameter("rows", &texture.to_variant());
             }
         }
@@ -1947,6 +1997,10 @@ impl SubPatches {
         for ((d, _f), cut) in self.near.iter_mut().filter(|(_, cut)| cut.used) {
             let Some(bars) = cut.bars.as_mut() else { continue };
             let (node, material) = bars.node.get_or_insert_with(|| {
+                if let Some((node, mut ordered)) = self.spares.near.pop() {
+                    ordered.material.set_shader_parameter("table", &crate::patches::color_table(map, *d));
+                    return (node, ordered);
+                }
                 let mut node = MeshInstance3D::new_alloc();
                 let material = Ordered::new(material(*d));
                 node.set_material_override(&material.material);
@@ -1994,14 +2048,11 @@ impl SubPatches {
             }
         }
         // The rest let go
-        self.near.retain(|_, cut| {
-            if !cut.used
-                && let Some((mut node, _)) = cut.bars.take().and_then(|bars| bars.node)
-            {
-                node.queue_free();
+        for (_, cut) in self.near.extract_if(.., |_, cut| !cut.used) {
+            if let Some(node) = cut.node() {
+                self.spares.keep_near(node);
             }
-            cut.used
-        });
+        }
         (self.placing, self.meshing, self.meshed) =
             (began.elapsed().as_secs_f64(), self.meshes.spent, self.meshes.at_once);
     }
