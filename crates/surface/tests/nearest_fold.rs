@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{Dice, Gap, Joined, Mesh, V3, cells, cube, icosahedron, length, less, made, sheet};
+use common::{Dice, Gap, Joined, Mesh, V3, cells, cube, house, icosahedron, length, less, made, prism, regular, sheet};
 use dashu::integer::IBig;
 use eternal_return_engine::below::{Below, Others, World, below, below_from};
 use eternal_return_engine::numbers::quotient;
@@ -70,6 +70,68 @@ fn nothing_is_nearer_high_over_a_bent_map() {
         }
     }
     assert!(wrong.is_empty(), "{} of 1600:\n{}", wrong.len(), wrong.join("\n"));
+}
+
+/// About as high over a smooth map by an uneven corner as it curves there, inside it or out, the search comes all the way
+/// to the nearest point: from where it ends no step along the surface, down to a thousandth of a cell, comes nearer by
+/// more than 2 in 100,000. (Whole steps are too long there, or too short: 20 of these 1,501 ended further off, the
+/// first, a random dive's, 0.35% too far, till 26 December 2026)
+#[test]
+fn the_search_ends_at_the_nearest_point_however_the_surface_curves() {
+    let stretched = |(points, faces): Mesh, by: V3| -> Mesh {
+        (points.into_iter().map(|p| [0, 1, 2].map(|k| by[k] * p[k])).collect(), faces)
+    };
+    let mut dice = Dice::new(17);
+    let mut wrong = Vec::new();
+    for (name, mesh, chart) in [
+        ("a prism", stretched(prism(&regular(3), false), [1.0, 4.0, 4.0]), "stam_loop"),
+        ("a house", house(), "stam_loop"),
+        ("a long box", stretched(cube(), [1.0, 1.0, 3.0]), "catmull_clark"),
+    ] {
+        let map = made(cells(&mesh, chart, "0 0 0 0 0", 2));
+        let first = (0, [64, 64], [0.022384745774404247, 1.996562924177977, -2.729425469750676]);
+        let mut places = if name == "a prism" { vec![first] } else { vec![] };
+        for _ in 0..500 {
+            let f = dice.below(map.mesh.len());
+            let i = dice.below(65);
+            let j = dice.below(if map.mesh.sides(f) == 4 { 65 } else { 65 - i });
+            places.push((f, [i, j], [0; 3].map(|_| 64.0 * map.rho * (2.0 * dice.roll() - 1.0))));
+        }
+        for (f, from, p) in places {
+            let n = IBig::from(64);
+            let [i, j] = from.map(IBig::from);
+            let world = World::new(n.clone(), map.rho, f, i, j);
+            let below = found(&map, &world, p, None);
+            // (points of the surface 2^20 to a cell)
+            let fine = &n << 20;
+            let whole = |x: f64| IBig::from((x * f64::from(1 << 20)) as i64);
+            let on = |[i, j]: &[IBig; 2]| {
+                let far = if map.mesh.sides(below.face) == 4 { i.max(j).clone() } else { i + j };
+                i.min(j) >= &IBig::ZERO && far <= fine
+            };
+            let off = |[i, j]: &[IBig; 2]| {
+                let place = map.asked(|| world.offset_at(&map.chart(), below.face, i, j, &fine)).unwrap();
+                length(less(p, place.map(|x| world.rho * x)))
+            };
+            let mut at = [(&below.base.0, below.d[0]), (&below.base.1, below.d[1])].map(|(b, d)| (b << 20) + whole(d));
+            let ended = off(&at);
+            let (mut nearest, mut step) = (ended, 1.0);
+            while step > 1e-3 {
+                let ways = [[1.0, 0.0], [0.0, 1.0], [1.0, 1.0], [1.0, -1.0]].into_iter();
+                let ways = ways.flat_map(|way| [way, way.map(|x: f64| -x)]);
+                let next = ways.map(|way| [0, 1].map(|k| &at[k] + whole(step * way[k]))).filter(|to| on(to));
+                let next = next.map(|to| (off(&to), to)).min_by(|a, b| a.0.total_cmp(&b.0));
+                match next.filter(|next| next.0 < nearest) {
+                    Some(next) => (nearest, at) = next,
+                    None => step *= 0.5,
+                }
+            }
+            if ended > nearest * (1.0 + 2e-5) {
+                wrong.push(format!("{name}, face {f} {from:?}, {p:?}: {ended} for {nearest}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{} of 1,501: {:#?}", wrong.len(), &wrong[..wrong.len().min(8)]);
 }
 
 /// By the corner of a smooth sheet, which its open edge runs straight on through: no point of the edge or the face round

@@ -241,6 +241,9 @@ fn stand_in(d: [f64; 2]) -> f64 {
     0.5f64.max(BORDER_SHARE * d[0].abs().max(d[1].abs()))
 }
 
+/// Once a float walk (Smooth::nearest()) has gone on for so many rounds, half of each step and twice it are tried too
+const SLOW_ROUNDS: usize = 5;
+
 /// By a corner on a border, a search's floats look so many levels further down for each level the point is nearer the
 /// corner (Smooth::depth_by()): where cells there grow as the power p of how far the corner is, how much they bend goes
 /// as the power p - 2 of it, and what a piece k levels down is off by as 2^-2k of that: 1 - p / 2 of a level, p from
@@ -773,7 +776,7 @@ impl Smooth {
             let mut starts = VecDeque::from([(true, (uf, vf)), (false, kind.middle())]);
             while let Some((first, start)) = starts.pop_front() {
                 let (mut s, mut t) = kind.clamp(start.0, start.1);
-                for _ in 0..24 {
+                for round in 0..24 {
                     let (x, ju, jv) = self.point_frame(face, s, t, depth)?;
                     let e = [x[0] - target[0], x[1] - target[1], x[2] - target[2]];
                     let (g11, g12, g22) = (dot3(ju, ju), dot3(ju, jv), dot3(jv, jv));
@@ -825,10 +828,32 @@ impl Smooth {
                             let there =
                                 (y[0] - target[0]).powi(2) + (y[1] - target[1]).powi(2) + (y[2] - target[2]).powi(2);
                             if there <= here * (1.0 + 1e-12) {
-                                moved = Some((cs, ct));
+                                (least, moved) = (there, Some((cs, ct)));
                                 break;
                             }
                             share *= 0.5;
+                        }
+                        // (Where the target is about as high over the surface as that curves, a step is up to twice as long
+                        // as the way there, or ever shorter than it: the walk went back and forth over the nearest point
+                        // and ended up to 0.35% too far, 26 December 2026. Not where the two ways are as good as one,
+                        // and not out to a side: from either the walk may find no way on)
+                        let turns: &[f64] = if round < SLOW_ROUNDS || lined { &[] } else { &[0.5, 2.0] };
+                        for turn in turns {
+                            let mut by = share * turn;
+                            while (by * du).abs().max((by * dv).abs()) > 1e-15 {
+                                let to = (s + by * du, t + by * dv);
+                                if kind.clamp(to.0, to.1) != to {
+                                    break;
+                                }
+                                let y = self.point_frame(face, to.0, to.1, depth)?.0;
+                                let off = [y[0] - target[0], y[1] - target[1], y[2] - target[2]];
+                                if dot3(off, off) < least {
+                                    (least, moved) = (dot3(off, off), Some(to));
+                                    by *= turn;
+                                } else {
+                                    break;
+                                }
+                            }
                         }
                     } else {
                         moved = Some(kind.clamp(s + du, t + dv));
