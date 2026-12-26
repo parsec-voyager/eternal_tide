@@ -1022,19 +1022,6 @@ gamepad's 100 newtons made it reachable); the Earth's told-past step by `deselec
 Last checked: 2026-12-21, 383010a: the Mac's regress `fast_approach` and `deselect_through` PASS (46 of 46, at 6d8f79e
 too); left as above (the add-on's Earth flown with streamed tiles).
 
-### [ ] A smooth Penrose map's big tiles are missing on a wall near the drone's, by some corners
-
-In a narrow gap between two walls of a smooth map of a rule's tiles, 12 halvings down, the far wall shows a few thin
-lines where the wall under the drone has its whole pattern; flat maps, and smooth ones 30 and 60 down, show both. The
-tiles are there (`crates/surface/tests/narrow_gaps.rs`): they're drawn in the wrong place. A level whose tiles start
-from a face's first corner takes the face's shape from around that corner (`sub_ground/face_model.rs` `from_root()`),
-and by a corner of three faces that's no good far from it: in the test's gap the far wall came out 21 map units off
-where it's 15, and as far off on the drone's own wall. The drone's own face is then held at the point below (`pin()`),
-any other isn't. No map of the game has two walls so near.
-A way: hold each part's nearest face there as the drone's own is; the far-off point to hold is in `below::Others`.
-Origin: there since smooth maps have rules' tiles; found while mending the far walls' bare floors, 25 December 2026.
-Last checked: 2026-12-25, main f3f8935 and that change on it, in the cloud, in the game and the engine.
-
 ### [ ] Past 100 halvings, right by a corner on a smooth map's open edge, of a single face or of many
 
 A sheet's own corner, say, of a single face. Toward it the ways along the edge and off it come together to one, so that

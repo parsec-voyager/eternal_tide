@@ -37,7 +37,7 @@ pub(crate) mod steps;
 use exact::*;
 pub use exact::{ExactLeaf, Number, Orders};
 use steps::*;
-pub(crate) use steps::{of_float, shifted};
+pub(crate) use steps::{of_float, shifted, to_float};
 
 /// How many levels toward an extraordinary corner floats look.
 pub const FLOAT_DEPTH: usize = 40;
