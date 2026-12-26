@@ -6,7 +6,7 @@ mod common;
 
 use common::{Dice, V3, cells, cube, length, less, made};
 use dashu::integer::IBig;
-use eternal_return_engine::below::{Below, World, below, elsewhere};
+use eternal_return_engine::below::{Below, World, below, below_from, elsewhere};
 use eternal_return_engine::levels::Levels;
 use eternal_return_engine::mesh::Key;
 use eternal_return_engine::mesh_giants::GiantShape;
@@ -62,7 +62,9 @@ fn crossing(map: &Surface, halvings: i64) -> (String, World) {
             let along = dot(n, m);
             let far = dot(m, other.foot) / (1.0 - along * along);
             let to = [0, 1, 2].map(|k| far * (m[k] - along * n[k]));
-            let next = map.asked(|| below(&map.mesh, &chart, &map.search, &world, to, None)).unwrap();
+            // (on along its own part: the other one is as near there)
+            let from = (own.face, own.base.0.clone(), own.base.1.clone());
+            let next = map.asked(|| below_from(&map.mesh, &chart, &map.search, &world, to, from.clone())).unwrap();
             let whole = |x: f64| IBig::try_from(x.round()).unwrap();
             let point = [&next.base.0 + whole(next.d[0]), &next.base.1 + whole(next.d[1])];
             world = World::new(world.n.clone(), map.rho, next.face, point[0].clone(), point[1].clone());
@@ -132,8 +134,8 @@ fn both_parts_have_their_frames_at_the_crease() {
                     for &p in posts.iter().step_by(posts.len() / 20 + 1) {
                         let off = sides.each_ref().map(|side| {
                             let from = &side.today().below;
-                            let start = Some((from.face, from.base.0.clone(), from.base.1.clone()));
-                            let walk = || below(&map.mesh, &map.chart(), &map.search, &world, p, start.clone());
+                            let start = (from.face, from.base.0.clone(), from.base.1.clone());
+                            let walk = || below_from(&map.mesh, &map.chart(), &map.search, &world, p, start.clone());
                             map.asked(walk).unwrap().height.abs()
                         });
                         counts[usize::from(off[1] < off[0])] += 1;

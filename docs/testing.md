@@ -950,6 +950,11 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   each other, flat and smooth, 12 to 1,060 halvings down: posts on both, and the same pieces whichever part's point is
   taken for the one below. The real monkey said what the boxes couldn't: an eye's cells are a third as big as the
   head's, and out to the head's reach it had up to 20 times the bars.
+- 12-25 the random dives let the point below be further off than the nearest there is in a map's top levels: high over a
+  bent map it was up to 4.5 times too far, between two walls the drone kept the size the first one gave it (found by
+  those dives) -> no exceptions in `random_dives.rs`, and crates/surface/tests/nearest_fold.rs: no point of a fine grid
+  over four bent maps is nearer, nor by a smooth sheet's corners, the nearer of two walls 8 to 100 levels down, and a
+  step through a thin wall is told.
 - 12-25 no test's cells were more than a few times longer than wide: on ones over some 9 to 1 (a wall, a plank, a
   building's faces as they are) a level's posts and beams stopped short on two sides (found by a code review) ->
   `the_walk_goes_as_far_across_long_thin_cells` (crates/engine/tests/mesh.rs), from squares to 100 to 1.

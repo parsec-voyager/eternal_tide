@@ -455,19 +455,6 @@ fn surface_about(
     (Some(mesh.finish()), all)
 }
 
-/// The nearest point of the surface as it's drawn (its polygons, its base and its units' size in the world now) to
-/// p, if it's clearly nearer than far, the point below's distance: by more than twice what the drawn surface may be
-/// off the chart's own there (SURFACE_OFF of its distance from where it was built about) and a tenth of far. Auto
-/// scale measures to the point below the part of the body the drone is over (the add-on's way); beside another part,
-/// a knot's next strand a hair away, it left the drone a hundred times too big for where it was, and when the search
-/// came round to the nearer part the drone shrank 128 times in a frame (6 December 2026).
-pub(crate) fn nearer_part(rays: &rays::Rays, base: V3, scale: f64, p: V3, far: f64) -> Option<V3> {
-    let from = [0, 1, 2].map(|a| (p[a] - base[a]) / scale);
-    let (near, at) = rays.nearest(from, 0.9 * far / scale)?;
-    let band = SURFACE_OFF * at.iter().map(|x| x * x).sum::<f64>().sqrt();
-    (near + 2.0 * band < 0.9 * far / scale).then(|| [0, 1, 2].map(|a| base[a] + scale * at[a]))
-}
-
 /// The map's own surface as drawn: the world it was built in (its text), and its base point and reach placed in the
 /// world now, and how many times bigger its mesh's units are here (1 in the world it was built in)
 pub(crate) struct SurfaceShown {

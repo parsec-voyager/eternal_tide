@@ -312,7 +312,13 @@ pub fn sub_map(name: &str) -> SubMap {
     // (the balls round the faces are the Python faces' own: the chart's are a rounding off them)
     let middle = floats(&data["middle"]).chunks_exact(3).map(|p| [p[0], p[1], p[2]]).collect();
     let faces = Faces { frames, tiles, middle, radius: floats(&data["radius"]) };
-    let mut search = Search { middle: chart.middle.clone(), radius: chart.radius.clone(), order: 0, patches: None };
+    let mut search = Search {
+        middle: chart.middle.clone(),
+        radius: chart.radius.clone(),
+        order: 0,
+        patches: None,
+        far: Default::default(),
+    };
     let smooth = smooth.then(|| {
         let mut supplier = Supplier::new(positions.clone(), corners).unwrap();
         let made = supplier.chart().unwrap();
@@ -330,6 +336,7 @@ pub fn sub_map(name: &str) -> SubMap {
             radius: floats(&data["ball_radius"]),
             order: made.order,
             patches: Some(patches),
+            far: Default::default(),
         };
         SmoothPart { chart: made, supplier: Mutex::new(supplier) }
     });

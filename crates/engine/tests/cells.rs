@@ -138,7 +138,7 @@ fn a_mesh_of_two_parts_has_its_cells_on_both() {
     let anchor = [0.5, 0.5, 0.0];
     let middle =
         faces.iter().map(|f| [0, 1, 2].map(|k| f.iter().map(|&v| positions[v][k]).sum::<f64>() / 4.0)).collect();
-    let search = Search { middle, radius: vec![0.5f64.sqrt(); 12], order: 0, patches: None };
+    let search = Search { middle, radius: vec![0.5f64.sqrt(); 12], order: 0, patches: None, far: Default::default() };
     let m = IBig::from(8);
     // By the edge x = 1 of face 0: the other cube's nearest side is 320 map units off
     let center = [448.0, 0.0, 0.0];
@@ -186,7 +186,7 @@ fn where_two_parts_cross_both_have_cells_however_deep() {
     let flat = Chart::Flat(&chart);
     let middle =
         faces.iter().map(|f| [0, 1, 2].map(|k| f.iter().map(|&v| positions[v][k]).sum::<f64>() / 4.0)).collect();
-    let search = Search { middle, radius: vec![0.5f64.sqrt(); 12], order: 0, patches: None };
+    let search = Search { middle, radius: vec![0.5f64.sqrt(); 12], order: 0, patches: None, far: Default::default() };
     // The first cube's top, and the second one's side
     let on = |f: usize, k: usize, x: f64| faces[f].iter().all(|&v| positions[v][k] == x);
     let top = (0..6).find(|&f| on(f, 2, 1.0)).unwrap();
