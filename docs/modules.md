@@ -117,13 +117,13 @@ on the GPU.
 
 ## crates/earth (Google's 3D tiles)
 
-`tileset.rs` (the tileset streamed: its tree, tiles loaded, what a view draws, the ground), `loader.rs` (fetching and
-decoding threads), `pace.rs` (how many requests at once the line carries), `records.rs` (a tileset's JSON flattened),
-`content.rs` (a tile's glTF decoded), `ground.rs` (a tile's ground for rays and nearest points), `flight.rs` (what the
-flight asks of the tiles), `geo.rs` (the Earth's shape, as an ellipsoid for Godot, a sphere for the add-on or any shape
-it's wrapped onto), `shape.rs` (that shape, read from its file), `synthetic.rs` (a small made-up tileset for tests),
-`made_up.rs` (a whole made-up planet), `threads.rs` (those nobody waits for, for a host to see them end). See
-[earth.md](earth.md).
+`google.rs` (where Google's are, the player's key, why it's refused), `tileset.rs` (the tileset streamed: its tree,
+tiles loaded, what a view draws, the ground), `loader.rs` (fetching and decoding threads), `pace.rs` (how many requests
+at once the line carries), `records.rs` (a tileset's JSON flattened), `content.rs` (a tile's glTF decoded), `ground.rs`
+(a tile's ground for rays and nearest points), `flight.rs` (what the flight asks of the tiles), `geo.rs` (the Earth's
+shape, as an ellipsoid for Godot, a sphere for the add-on or any shape it's wrapped onto), `shape.rs` (that shape, read
+from its file), `synthetic.rs` (a small made-up tileset for tests), `made_up.rs` (a whole made-up planet), `threads.rs`
+(those nobody waits for, for a host to see them end). See [earth.md](earth.md).
 
 ## crates/godot (the Godot extension)
 
@@ -165,7 +165,8 @@ log has them), `copies.rs` (`ErCopies`, maps made of copies of themselves; `copi
 thread of its own; `copies/view.rs`: what of that is outside the view and isn't drawn; `copies/cut.rs`: a solid's levels
 of detail, and which it takes; `copies/mesh.rs`: their meshes; `copies/cells.rs`: the pieces a ray is followed into),
 `solid.rs` (what the solid fractals and those have alike: selection, the height, a follower), `earth.rs` (`ErEarth`),
-`scene.rs` (`ErScene`: a Blender scene of objects).
+`google_key.rs` (`ErGoogleKey`: the player's key for it, found, tried and kept), `scene.rs` (`ErScene`: a Blender scene
+of objects).
 
 The rest: `drone.rs` (the drone's Godot side; the flight functions every map class has), `syphon.rs` (Syphon out on
 the Mac), `window.rs` (test windows kept behind), `process.rs` (the process's memory for the flight log),
@@ -202,6 +203,8 @@ what comes back is what changed of what's drawn, as the arrays Blender keeps. It
 - `menu.gd`: the start menu and the pause menu, over a live world; `worlds.json` and `worlds/` name and picture the
   worlds it lists. `lesson.gd`: the first lesson, through three of the knot's gates
   (`ErSurfaceMap.gates()`, `frames/gates.rs`).
+- `earth_key.gd`: the player's own Google key for the Earth: which maps are locked without it, the menu's page for it, and
+  what Google's no means; `key_by_wifi.gd`: that key from a phone to the headset. See [earth.md](earth.md).
 - `notice.gd`: what keeps the game from flying, said over the view: a map that can't be opened, a radio or gamepad that
   isn't connected.
 - `sound.gd`: the wind and the Drone Sound (the panel's Sound tab), there only while one is on; `sounds/`: their loops,

@@ -52,6 +52,9 @@ var until := 0.0
 var stepped_at := 0.0
 ## Each word's width in pixels, by the font's size
 var word_widths := {}
+## Google's logo while it's shown, and its canvas item (show_logo())
+var logo: Texture2D
+var logo_item := RID()
 
 
 func _init() -> void:
@@ -66,6 +69,8 @@ func _notification(what: int) -> void:
 		for piece in quick + written:
 			for item in piece.slice(1):
 				RenderingServer.free_rid(item)
+		if logo_item.is_valid():
+			RenderingServer.free_rid(logo_item)
 
 
 ## Whether the text is due to be asked for again (write())
@@ -180,6 +185,21 @@ func lay(now: Array) -> void:
 		line[1] = shown
 	laying = false
 	again = again or not turned.is_empty()
+
+
+## Google's logo on the picture (null: none), its lower left corner at an azimuth and elevation, so many degrees high, at a
+## place among what overlaps (write()'s). How wide it is there (degrees): widened as the letters are (draw_words())
+func show_logo(now: Texture2D, at: Vector2, high: float, order: int) -> float:
+	var wide := 0.0 if now == null else high * now.get_width() / now.get_height() / cos(deg_to_rad(at.y + high / 2.0))
+	if now != logo:
+		logo = now
+		again = true
+		if not logo_item.is_valid():
+			logo_item = canvas_item(order)
+		RenderingServer.canvas_item_clear(logo_item)
+		if logo != null:
+			logo.draw_rect(logo_item, Rect2(screen_px(at + Vector2(0.0, high)), Vector2(wide, high) * PPD), false)
+	return wide
 
 
 ## A new canvas item on the picture, over those of a lower order
