@@ -23,7 +23,7 @@ Unzip it, open READ ME.txt, and start with the first lesson: about 3 minutes. Fl
 
 ## The worlds in it
 
-The Globe, The Knot, The Plain, The Forest, The Endless Rooms, The Mandelbrot Set, The Pyramid and The Menger Sponge. The Forest is heavy: in the Quest it stutters right beside its two biggest trees. The Menger Sponge asks a lot of a small graphics card. Google's 3D Earth isn't in it.
+The Globe, The Knot, The Plain, The Forest, The Endless Rooms, The Mandelbrot Set, The Pyramid and The Menger Sponge. In the Quest, The Forest is drawn less sharply right beside its two biggest trees. The Menger Sponge asks a lot of a small graphics card. Google's 3D Earth isn't in it.
 
 ## Something wrong?
 
