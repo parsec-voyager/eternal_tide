@@ -101,7 +101,11 @@ pub(super) fn rhombs_near(
     let tables: BTreeMap<i64, [[i64; 4]; 4]> = [2i64, 4].iter().map(|&k2| (k2, turn_table(rule, -k2))).collect();
     let about = |c: usize, s: usize| -> [i64; 4] {
         // The copy's ring point turned as side s wants it
-        if s % 2 == 0 { copies.rel[c] } else { turned(&copies.rel[c], &tables[&mesh.k2[copies.face[c] as usize]]) }
+        if s.is_multiple_of(2) {
+            copies.rel[c]
+        } else {
+            turned(&copies.rel[c], &tables[&mesh.k2[copies.face[c] as usize]])
+        }
     };
     let mut side_of = vec![-1i64; total];
     for c in 0..total {

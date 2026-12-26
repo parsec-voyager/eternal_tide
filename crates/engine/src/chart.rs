@@ -426,7 +426,7 @@ pub fn nearest_in_face(a: V3, b: V3, w: V3, inv_n: f64, r: V3, limits: [f64; 4])
         if !fixed.is_finite() {
             return None;
         }
-        Some(if s % 2 == 0 {
+        Some(if s.is_multiple_of(2) {
             (times(fixed, b), add(a, times(fixed, tw)), lo_u, hi_u, [0.0, fixed], [1.0, 0.0])
         } else {
             (times(fixed, a), add(b, times(fixed, tw)), lo_v, hi_v, [fixed, 0.0], [0.0, 1.0])

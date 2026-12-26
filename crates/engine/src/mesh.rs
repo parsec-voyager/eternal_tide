@@ -1443,12 +1443,11 @@ impl Mesh {
                 };
                 rows[q] = row as i64;
                 for s in self.sides_on(f, &i, &j, m) {
-                    if let Some(g) = self.across(f, s) {
-                        if !done[g] {
-                            if let Some((ig, jg)) = self.param_in(&key, m, g) {
-                                queue.push_back((g, ig, jg, grid.places[q], part));
-                            }
-                        }
+                    if let Some(g) = self.across(f, s)
+                        && !done[g]
+                        && let Some((ig, jg)) = self.param_in(&key, m, g)
+                    {
+                        queue.push_back((g, ig, jg, grid.places[q], part));
                     }
                 }
             }
