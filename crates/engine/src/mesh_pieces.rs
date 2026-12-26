@@ -1,18 +1,19 @@
 //! A surface map's 3D frames level, built round one of its lattice points, in one call: the lattice point nearest the
 //! point below the drone ([`lattice_point`]), the level's lattice near it ([`Mesh::near`]), the pieces laid out on it
 //! ([`lay_out`]: a post on each inner point, a beam or arch on each edge between them), and the point's place in the
-//! map, exactly from the world's anchor. A mesh's other parts within reach have theirs too ([`starts`]): the monkey's
-//! eyes meet its head in a crease with no side in common. Each piece comes out in the level's own units (the mesh's
-//! times M) from the point built round, so a host draws a level as instances placed by one transform, whatever the
-//! map's depth.
+//! map, exactly from the world's anchor. What else of the mesh is within reach has its own too ([`Beyond`]): the monkey's
+//! eyes meet its head in a crease with no side in common, and its ears are folded. Each piece comes out in the level's
+//! own units (the mesh's times M) from the point built round, so a host draws a level as instances placed by one
+//! transform, whatever the map's depth.
 
-use crate::below::{Below, Search, World, cell_place, elsewhere, nearest_point_exact};
+use crate::below::{Below, Others, Search, World, cell_place, nearest_point_exact};
 use crate::chart::{Bilinear, Chart, V3};
 use crate::layout::{BadLayout, Solids, lay_out};
-use crate::mesh::{Mesh, Start, Whole};
-use crate::numbers::ldexp;
+use crate::mesh::{Mesh, Start, Walked, Whole};
+use crate::numbers::{float_rational, ldexp};
 use crate::smooth::Stop;
 use dashu::integer::IBig;
+use dashu::rational::RBig;
 
 /// A whole level's radius (cells) for [`Mesh::near`]: past any mesh's own extent, so every point of the level is in
 /// (a whole level is a few thousand points at most); its face grids stop at the faces' sides
@@ -92,46 +93,107 @@ pub fn is_whole(mesh: &Mesh, m: &IBig, global_points: f64) -> bool {
     mesh.len() as f64 * m * m <= global_points
 }
 
-/// Where a level's pieces round a lattice point (center: [`lattice_point`]) out to radius cells go on, on the mesh's
-/// other parts: at the lattice point nearest center's nearest on each. Without these the monkey's frames stood on one
-/// side of the crease where an eye meets the head (25 December 2026).
-#[allow(clippy::too_many_arguments)]
-pub fn starts(
-    mesh: &Mesh,
-    chart: &Chart,
-    search: &Search,
-    world: &World,
-    levels: i64,
-    k: i64,
-    level: i64,
-    center: &(usize, IBig, IBig, IBig),
+/// Where a level's pieces round a lattice point (center: [`lattice_point`]) go on that the walk from it doesn't come to,
+/// one at a time ([`Beyond::next`], for [`Mesh::near_from`]): on what else of the mesh is as near in a straight line, at
+/// the lattice point nearest center's nearest there. The mesh's other parts: without these the monkey's frames stood on
+/// one side of the crease where an eye meets the head (25 December 2026). The far side of a narrow gap, joined to this
+/// one only by a way round further than the level reaches, and the other fold of a face bent back on itself: by the
+/// smooth monkey's ears a level lacked up to three quarters of its posts and beams (26 December 2026).
+pub struct Beyond<'a> {
+    mesh: &'a Mesh,
+    chart: &'a Chart<'a>,
+    search: &'a Search,
+    world: &'a World,
+    m: &'a IBig,
     radius: f64,
-) -> Result<Vec<Start>, Stop> {
-    if mesh.part_count() < 2 {
-        return Ok(Vec::new());
+    /// The lattice point's offset from the world's anchor (the world's units), and the level's own unit in the world's
+    origin: V3,
+    unit: f64,
+    others: Option<Others<'a>>,
+    /// How many of the faces walked were looked at for other folds, and those found
+    looked: usize,
+    folds: Vec<(usize, (IBig, IBig))>,
+    /// The parts with nothing within reach of their own cells
+    out: Vec<usize>,
+}
+
+impl<'a> Beyond<'a> {
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        mesh: &'a Mesh,
+        chart: &'a Chart<'a>,
+        search: &'a Search,
+        world: &'a World,
+        levels: i64,
+        k: i64,
+        level: i64,
+        center: &'a (usize, IBig, IBig, IBig),
+        radius: f64,
+    ) -> Result<Beyond<'a>, Stop> {
+        let (f, i, j, m) = center;
+        let origin = world.offset_at(chart, *f, i, j, m)?;
+        let unit = (k as f64).powf((levels - level) as f64);
+        let (others, looked, folds, out) = (None, 0, Vec::new(), Vec::new());
+        Ok(Beyond { mesh, chart, search, world, m, radius, origin, unit, others, looked, folds, out })
     }
-    let (f, i, j, m) = center;
-    let origin = world.offset_at(chart, *f, i, j, m)?;
-    // (the level's own unit in the world's)
-    let unit = (k as f64).powf((levels - level) as f64);
-    let cell = mesh.cell_at(chart, m, &mesh.key(*f, i, j, m))?;
-    let at = origin.map(|x| world.rho * x);
-    let mut starts = Vec::new();
-    for there in elsewhere(mesh, chart, search, world, at, world.rho * radius * cell * unit, *f)? {
-        let (g, a, b) = there.on_level(mesh, world, m)?;
-        let offset = world.offset_at(chart, g, &a, &b, m)?;
-        let place = [0, 1, 2].map(|c| (offset[c] - origin[c]) / unit);
-        starts.push(Start { face: g, point: (a, b), place });
+
+    /// The next point to go on from, by what the walk has come to: none if it has all
+    pub fn next(&mut self, walked: &Walked) -> Result<Option<Start>, Stop> {
+        let (mesh, chart, world, m) = (self.mesh, self.chart, self.world, self.m);
+        let mut others = match self.others.take() {
+            Some(others) => others,
+            None => {
+                let (at, reach) = (self.origin.map(|x| world.rho * x), world.rho * walked.reach * self.unit);
+                Others::new(mesh, chart, self.search, world, at, reach)?
+            }
+        };
+        let found = loop {
+            for f in walked.faces().skip(self.looked) {
+                for uv in others.dips(f, None)? {
+                    self.folds.push((f, on_lattice(mesh, f, uv, m)?));
+                }
+            }
+            self.looked = walked.faces().len();
+            let (g, (i, j)) = match self.folds.pop() {
+                Some((f, (i, j))) if walked.has(f, &i, &j) => continue,
+                Some(fold) => fold,
+                None => {
+                    let out = &self.out;
+                    let come = |g| walked.came_to(g) || out.contains(&mesh.part_of(g));
+                    let Some(there) = others.next(&come)? else { break None };
+                    let (g, i, j) = there.on_level(mesh, world, m)?;
+                    (g, (i, j))
+                }
+            };
+            let offset = world.offset_at(chart, g, &i, &j, m)?;
+            let place = [0, 1, 2].map(|c| (offset[c] - self.origin[c]) / self.unit);
+            // (its lattice point is up to a cell from the nearest)
+            let ([cell, _], goes) = mesh.goes(chart, m, &mesh.key(g, &i, &j, m), self.radius, walked)?;
+            if place.iter().map(|x| x * x).sum::<f64>().sqrt() <= goes + cell {
+                break Some(Start { face: g, point: (i, j), place });
+            }
+            if !walked.faces().any(|f| mesh.part_of(f) == mesh.part_of(g)) {
+                self.out.push(mesh.part_of(g));
+            }
+        };
+        self.others = Some(others);
+        Ok(found)
     }
-    Ok(starts)
+}
+
+/// The point of a level of m cells across nearest a face's point, told by floats
+fn on_lattice(mesh: &Mesh, f: usize, uv: [f64; 2], m: &IBig) -> Result<(IBig, IBig), Stop> {
+    let [u, v] = uv.map(|x| float_rational(x).map(|x| x * RBig::from(m.clone())));
+    let (Some(u), Some(v)) = (u, v) else { return Err(Stop::Bad("a fold with no place".into())) };
+    Ok(nearest_point_exact(mesh.sides(f), &u, &v, m))
 }
 
 /// Level `level`'s pieces round its lattice point (face, I, J of M across: [`lattice_point`]) out to radius cells
 /// (infinite: the whole level), in a world of so many levels, k x k a level; posts if `posts`, beams if `beams`, laid
 /// out for the solids. A level kept whole ([`is_whole`]) is given its whole lattice ([`Mesh::whole`], made once) and its
 /// points are picked from it, as the add-on's are, every island and every point within reach in a straight line;
-/// another's are found by walking the faces from the point, and with a search ([`starts`]) from the point's nearest
-/// on every other part.
+/// another's are found by walking the faces from the point, and with a search on whatever else comes as near
+/// ([`Beyond`]).
 #[allow(clippy::too_many_arguments)]
 pub fn build(
     mesh: &Mesh,
@@ -148,11 +210,12 @@ pub fn build(
     beams: bool,
     whole: Option<&Whole>,
 ) -> Result<Pieces, Stop> {
-    let starts = match (search, whole) {
-        (Some(search), None) => self::starts(mesh, chart, search, world, levels, k, level, center, radius)?,
-        _ => Vec::new(),
+    let mut beyond = match (search, whole) {
+        (Some(search), None) => Some(Beyond::new(mesh, chart, search, world, levels, k, level, center, radius)?),
+        _ => None,
     };
-    laid(mesh, chart, world, levels, k, level, center, radius, solids, posts, beams, whole, false, &starts)
+    let more = &mut |walked: &Walked| beyond.as_mut().map_or(Ok(None), |beyond| beyond.next(walked));
+    laid(mesh, chart, world, levels, k, level, center, radius, solids, posts, beams, whole, false, more)
         .map(|(pieces, _)| pieces)
 }
 
@@ -180,7 +243,8 @@ impl Laid {
     }
 }
 
-/// [`build`], with the lattice it laid the pieces out on; its other parts walked from starts, unless it's kept whole
+/// [`build`], with the lattice it laid the pieces out on; unless it's kept whole gone on with where `more` says
+/// ([`Mesh::near_from`])
 #[allow(clippy::too_many_arguments)]
 pub fn laid(
     mesh: &Mesh,
@@ -196,14 +260,14 @@ pub fn laid(
     beams: bool,
     whole: Option<&Whole>,
     other: bool,
-    starts: &[Start],
+    more: &mut dyn FnMut(&Walked) -> Result<Option<Start>, Stop>,
 ) -> Result<(Pieces, Laid), Stop> {
     let (f, i, j, m) = center;
     let key = mesh.key(*f, i, j, m);
     let reach = if radius.is_finite() { radius } else { WHOLE_RADIUS };
     let near = match whole {
         Some(whole) => whole.near(mesh, chart, m, &key, reach)?,
-        None => mesh.near_from(chart, m, &key, reach, other, starts)?,
+        None => mesh.near_from(chart, m, &key, reach, other, more)?,
     };
     let inner: Vec<usize> = near.inner.iter().enumerate().filter(|(_, inside)| **inside).map(|(r, _)| r).collect();
     let edges: Vec<[usize; 2]> = near.edges.iter().map(|e| [e[0].max(0) as usize, e[1].max(0) as usize]).collect();

@@ -946,7 +946,7 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   down; and `crossing_parts.gd` flies between two walls of one part as well.
 - 12-25 no test looked at the 3D frames where two parts of a mesh cross: on the triangles monkey and the smooth one they
   stood on the part under the drone alone, the other's floor bare of them (found by the pictures of the floor's own mend
-  there) -> `both_parts_have_their_frames_at_the_crease` (crates/surface/tests/frames_on_parts.rs): two boxes through
+  there) -> `both_parts_have_their_frames_at_the_crease` (crates/surface/tests/frames_on_far_walls.rs): two boxes through
   each other, flat and smooth, 12 to 1,060 halvings down: posts on both, and the same pieces whichever part's point is
   taken for the one below. The real monkey said what the boxes couldn't: an eye's cells are a third as big as the
   head's, and out to the head's reach it had up to 20 times the bars.
@@ -1016,6 +1016,11 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   `nothing_is_nearer_than_the_point_below_by_an_open_edges_corner_of_many_faces`
   (crates/surface/tests/corner_powers.rs), against a grid of the surface's own points. On a smooth bowl it passed without
   the mend: a test of a search needs a shape with more than one place to end.
+- 12-26 a test that takes what a walk from face to face comes to for all there is can't see what it doesn't come to:
+  `whole_levels.rs`, a day old, passed while a level by the smooth monkey's ears lacked up to three quarters of its posts
+  and beams, those across a fold from the drone (told by holding its levels to every point as near in a straight line)
+  -> `both_walls_of_a_narrow_gap_have_their_frames` and `both_sides_of_a_bent_face_have_their_frames`
+  (crates/surface/tests/frames_on_far_walls.rs): the same frames whichever side the point below the drone is taken on.
 - 12-25 no test's drone had come to lie exactly on a surface but at a flight's start: a free move longer than the drone's
   height, as the tests that look from inside make one, ended there in place of going through, and the world looped 35
   to 50 levels deeper in that frame. The third such move in a row had meshes too wide for a float, by the luck of a

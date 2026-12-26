@@ -130,17 +130,6 @@ Last checked: 2026-12-24, this change on main 9776e87 in the cloud: `level_off` 
 with a bar missing (0.1 and 0.6% of the picture off). Without the rule the knot's is missing in 2 of 2 (4.0 to 4.1%); the
 monkey's was in 4 of 4 on f0184d6 and in 0 of 2 there, so the knot's flight is the one that tells.
 
-### [ ] A narrow gap's 3D frames stand on the drone's wall alone
-
-The floor's pattern is on both walls of a narrow gap, a cells map's 3D frames on the wall the drone is over: their walks
-begin at the drone's point and on the mesh's other parts (`below/others.rs` `elsewhere()`), not on its own part's faces
-that are as near by a long way round. By the code, not looked for in a picture; no map of the game has two walls so
-near. The same where one face folds back beside itself: right by a few of the smooth monkey's corners a level lacks 13 to
-20% of its posts and beams so (measured 26 December).
-A way: `Others` told which faces the level's walk came to, as the floor's levels do (`cells.rs`).
-Origin: there since the frames were first built; found while the floor's far walls were mended, 25 December 2026.
-Last checked: 2026-12-25, main 0d5270f with that mend, the code alone.
-
 ### [~] Build-free floor: cells maps
 
 A cells map's levels drawn with no builds (11 December, the Godot host: `crates/engine/src/ground.rs`,

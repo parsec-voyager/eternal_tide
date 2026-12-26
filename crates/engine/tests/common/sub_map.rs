@@ -318,6 +318,7 @@ pub fn sub_map(name: &str) -> SubMap {
         order: 0,
         patches: None,
         far: Default::default(),
+        bent: Default::default(),
     };
     let smooth = smooth.then(|| {
         let mut supplier = Supplier::new(positions.clone(), corners).unwrap();
@@ -337,6 +338,7 @@ pub fn sub_map(name: &str) -> SubMap {
             order: made.order,
             patches: Some(patches),
             far: Default::default(),
+            bent: Default::default(),
         };
         SmoothPart { chart: made, supplier: Mutex::new(supplier) }
     });
