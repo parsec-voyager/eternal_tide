@@ -408,25 +408,13 @@ Last checked: 2026-12-24, this change on main 9776e87 in the cloud: `level_off` 
 with a bar missing (0.1 and 0.6% of the picture off). Without the rule the knot's is missing in 2 of 2 (4.0 to 4.1%); the
 monkey's was in 4 of 4 on f0184d6 and in 0 of 2 there, so the knot's flight is the one that tells.
 
-### [ ] A level's 3D frames short on one side by some corners of a smooth map
-
-How many steps a walk goes on a face at most is told from the cells under the drone (`mesh.rs` `near_from()`,
-`most_steps()`). Where cells get shorter toward a corner, or are on the next face, it stops before the level's edge. Of
-150 random places by corners on each smooth monkey, a level or more lacked posts and beams at 3 on one and 12 on the
-other, mostly under a tenth of them, at four a fifth to a quarter; with four times as many steps they're there. (At a
-13th, on cells far longer than wide, it was four fifths: those are held back on purpose, `MOST_STEPS`.)
-A way: each face's steps told from its own cells where the walk comes to it, as another part's are; or the walk goes on
-while a grid's edge is within reach. The cost is to be measured by such corners.
-Origin: there since the frames were first built; found while the frames were put on a mesh's other parts, 25 December
-2026.
-Last checked: 2026-12-25, in the cloud, in the engine only.
-
 ### [ ] A narrow gap's 3D frames stand on the drone's wall alone
 
 The floor's pattern is on both walls of a narrow gap, a cells map's 3D frames on the wall the drone is over: their walks
 begin at the drone's point and on the mesh's other parts (`below/others.rs` `elsewhere()`), not on its own part's faces
 that are as near by a long way round. By the code, not looked for in a picture; no map of the game has two walls so
-near.
+near. The same where one face folds back beside itself: right by a few of the smooth monkey's corners a level lacks 13 to
+20% of its posts and beams so (measured 26 December).
 A way: `Others` told which faces the level's walk came to, as the floor's levels do (`cells.rs`).
 Origin: there since the frames were first built; found while the floor's far walls were mended, 25 December 2026.
 Last checked: 2026-12-25, main 0d5270f with that mend, the code alone.
