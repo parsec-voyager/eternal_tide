@@ -5,8 +5,9 @@ extends Node
 ## key of the Easy controls, the first lesson begun and left before that; with nothing touched the drone turns nowhere.
 ## The first download's check dived by the autopilot alone, which passed while the lesson's first turn went on in every
 ## map after it (the user, 25 December 2026). A key's pressed before the game's first frame too, which closed the first
-## two downloads (tests/pressed_as_it_loads.gd). --maps=<name>,<name>: those worlds alone. Prints a line a world and
-## "BY HAND PASS", or what's NOT so and FAIL.
+## two downloads (tests/pressed_as_it_loads.gd). The Earth isn't flown here: without a key, as a download has it, it has to
+## ask for one and stay locked (its key and its flight: tests/google_key.gd); with one it's left out. --maps=<name>,<name>:
+## those worlds alone. Prints a line a world and "BY HAND PASS", or what's NOT so and FAIL.
 
 const Args := preload("res://args.gd")
 const Pads := preload("res://pads.gd")
@@ -119,6 +120,19 @@ func flown(world: Dictionary, way: String) -> void:
 		wrong(said)
 
 
+## A world of Google's picked without a key: the page that asks for one, and the world before it goes on
+func locked(world: Dictionary) -> void:
+	var before: String = main.map_path
+	main.menu.go_home()
+	main.menu.open("worlds")
+	main.menu.fly_world(world["path"])
+	await seconds(1.0)
+	if main.menu.is_open and main.menu.page == "key" and main.map_path == before:
+		print("BY HAND ok: %s: locked, and it asks for a key" % world["name"])
+	else:
+		wrong("%s has no key, and picked it doesn't ask for one: the menu's page is %s, the map %s" % [world["name"], main.menu.page, main.map_path])
+
+
 func run() -> void:
 	await loaded()
 	main.ui.first_start = false
@@ -141,7 +155,13 @@ func run() -> void:
 		if argument.begins_with("--maps="):
 			only = argument.trim_prefix("--maps=").split(",")
 	for world in main.menu.worlds():
-		if only.is_empty() or main.ui.name_of(world["path"]) in only:
+		if not only.is_empty() and not main.ui.name_of(world["path"]) in only:
+			continue
+		if main.earth_key.locked(world["path"]):
+			await locked(world)
+		elif main.earth_key.of_google(world["path"]):
+			print("BY HAND left out: %s, which has a key on this machine" % world["name"])
+		else:
 			for way in WAYS:
 				await flown(world, way)
 	Pads.made = null
