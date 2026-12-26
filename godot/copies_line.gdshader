@@ -1,10 +1,18 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, skip_vertex_transform, shadows_disabled;
-// The cones of a copies map up to three pixels wide (copies_small.gdshaderinc), most of all that's drawn: from outline to
-// outline in two triangles, without their ends' balls. How much rounder it is between the two, each pixel adds
+// The cones of a copies map up to three pixels wide (copies_small.gdshaderinc), most of all that's drawn: from outline
+// to outline in two triangles, without their ends' balls, or in one that's as big, if the second end is next to
+// nothing. How much rounder it is between the two, each pixel adds
+//
+// A mesh's corner is, across the cone (-1 to 1, outline to outline), and along it (0 or 1), and 1 if it comes to a
+// point
 #include "res://copies_small.gdshaderinc"
 
-varying float across;
+varying vec3 facing;
+// How far across it, and of how much there: it all grows narrower toward the point, so that what a pixel works out from
+// its corners is so many times what it's to be (never 0: a pixel's middle may be past the point)
+varying vec2 across;
+const float NARROWEST = 0.25;
 // How the middle of what's seen faces, less what halfway between the two outlines is
 varying flat vec3 round_more;
 
@@ -24,7 +32,9 @@ void vertex() {
 		: cosine * out_way.w - sine * dot(from, axis) - radii.x;
 	// (all of its corners at one place: nothing. One whose first ball holds its second has no side)
 	vec3 at = vec3(0.0);
-	across = VERTEX.x;
+	bool first = VERTEX.y < 0.5;
+	bool point = VERTEX.z > 0.5;
+	across = vec2(VERTEX.x, first || !point ? 1.0 : NARROWEST);
 	facing = vec3(0.0, 0.0, 1.0);
 	round_more = vec3(0.0);
 	if (far <= reach && 2.0 * max(radii.x, radii.y) >= thin * far && along.x + along.y > 0.0) {
@@ -36,11 +46,12 @@ void vertex() {
 		float least = away <= 0.0 ? -1.0 : max(1.0 - away / max(cosine * out_way.w, TINY), -1.0);
 		vec3 middle = cosine * least * out_way.xyz + sine * axis;
 		vec3 aside = cosine * sqrt(max(1.0 - least * least, 0.0)) * cross(axis, out_way.xyz);
-		facing = middle + VERTEX.x * aside;
+		facing = across.y * middle + across.x * aside;
 		round_more = cosine * (1.0 - least) * out_way.xyz;
-		at = VERTEX.y < 0.5 ? from + radii.x * facing : to + radii.y * facing;
+		float radius = first ? radii.x : radii.y;
+		at = (first ? from : to) + radius * middle + (first && point ? radii.x + radii.y : radius) * VERTEX.x * aside;
 		// (as near as its round side is, halfway: what's in front of what stays so)
-		at *= 1.0 - 0.5 * (VERTEX.y < 0.5 ? radii.x : radii.y) / max(length(at), TINY);
+		at *= 1.0 - 0.5 * radius / max(length(at), TINY);
 		at = mat3(VIEW_MATRIX) * (drawn_unit * at) + EYE_OFFSET;
 	}
 	CornerFog fog = fog_at(at, from, true, INV_VIEW_MATRIX);
@@ -56,7 +67,7 @@ void fragment() {
 	if (is_told < 0.5) {
 		fog = er_material_fog(VERTEX, INV_VIEW_MATRIX);
 	}
-	vec3 normal = normalize(facing + (1.0 - abs(across)) * round_more);
+	vec3 normal = normalize(facing + (across.y - abs(across.x)) * round_more);
 	// (for the screen's cavity: lines.gd)
 	NORMAL = mat3(VIEW_MATRIX) * normal;
 	ALBEDO = er_look(own_color, normal, mat4(1.0)) * fog.tint;
