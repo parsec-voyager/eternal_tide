@@ -10,7 +10,10 @@ copy converted to a mesh:
 - what the core is told from places all round it: the nearest point, and a step through its surface (stop at surface);
 - the horizon's down with Horizon Surface, and auto scale's distance with Auto Scale Surface;
 - flown at by the real Fly operator (hand_flown.py), auto scale and Tidal Lock to the surface, Gravity toward it, and
-  stop at surface on: the same flight, frame by frame, and another one than with the three to the origin.
+  stop at surface on: the same flight, frame by frame, and another one than with the three to the origin;
+- two of them, the nearer taken by Select Nearest: the same flight too. (On 25 December 2026 it stopped there with an
+  error: the selection had changed since Blender last worked the scene out, so it did that as the core measured the new
+  one, in the middle of the core's step.)
 Then an empty, which has no surface, is still measured to its origin, and so is a tube disabled in viewports; a tube
 made thicker or bigger in flight is measured as it is then; and Select Nearest takes a tube, but passes over a curve
 with no thickness.
@@ -154,6 +157,33 @@ for make in (tube, stretched, smoothed, disc, line, text, nurbs, metaball):
     assert max(nearest, through, horizon, distance, *far) < 1e-4, f"{make.__name__}: not as its mesh is"
     assert (crossed > 0) == (make is not line), f"{make.__name__}: {crossed} steps through it"
     assert other > 0.01, f"{make.__name__}: the same flight as to its origin"
+
+# ----- the selection changed between two frames -----
+
+
+def turns_at(make, mesh):
+    """Where the camera is, frame by frame, as Select Nearest takes the nearer of two such things, the other selected"""
+    first = alone(make)
+    make()
+    second = bpy.context.object
+    # (metaballs named alike are one)
+    second.name = "Second"
+    if mesh:
+        first, second = converted(first), converted(second)
+    first.location, second.location = (0.0, 0.0, 0.0), (30.0, 0.0, 0.0)
+    settings, drone = bpy.context.scene.control_settings, bpy.context.scene.drone_rig.drone
+    settings.select_nearest = settings.auto_scale_mesh = True
+    drone.location = (-9.0, 0.5, 1.0)
+    selected(second)
+    fly(12)
+    assert core_flight.current.features.get_selected_object() == first
+    path = [tuple(place) for _frame, place in sorted(shown.items())]
+    land()
+    return path
+
+
+for make in (tube, text, nurbs, metaball):
+    assert off(turns_at(make, False), turns_at(make, True)) < 1e-4, f"{make.__name__}: not taken as its mesh is"
 
 # ----- what has no surface, and what changes -----
 

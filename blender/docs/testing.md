@@ -320,6 +320,8 @@ What the Blender harness missed, and the plug (one line each, from October to De
 - 12-25 every object ever measured to its surface was a mesh: a curve, a text or a metaball was measured to its origin,
   To Surface on or not, and Select Nearest passed over it (found as To Mesh was renamed) ->
   `tools/checks/curve_surface.py`.
+- 12-26 each check selected its curve before the flight: one that Select Nearest or a click took in the air stopped it
+  (found by random flights over texts, curves and metaballs) -> the same check takes one in flight.
 - 12-25 `target_moves` measured the drone against where its object had been a frame before, as the core does: the object
   was drawn over the drone in every frame of its move -> `tools/checks/moved_over.py`, against the frame as it's drawn.
 - 12-25 `export_scene.py` was only ever run on scenes of plain, selectable meshes: an unselectable object was solid but
