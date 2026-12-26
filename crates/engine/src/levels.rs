@@ -24,7 +24,7 @@
 use crate::below::{self, Below, Others};
 use crate::centers::{Centers, centers, own, unfolded};
 use crate::chart::{Chart, V3};
-use crate::faces::Faces;
+use crate::faces::{Faces, balls_near};
 use crate::keep::{self, Center, FLOAT_N, STRETCH_FROM};
 use crate::kept::{In, Kept};
 use crate::mesh::Mesh;
@@ -87,6 +87,19 @@ pub struct Map<'a> {
     pub faces: &'a Faces,
     pub corner_edges: &'a [f64],
     pub overbuilt: f64,
+}
+
+impl Map<'_> {
+    /// The faces a shallow level 0 takes its tiles from: those that come within a window ([`Faces::near`]). On the
+    /// game's smooth charts told by the balls round the surface itself: a face bulges out of the ball round its corners
+    /// here and there (at one place in a thousand of the smooth Penrose monkey), and a map opened there, 3 to 23
+    /// halvings deep, had no tiles of the drone's own face: no ground at all (26 December 2026).
+    pub(crate) fn faces_near(&self, world: &keep::World, center: V3, window: f64) -> Vec<i64> {
+        if keep::fixes_corners(self.chart) {
+            return balls_near(&self.search.middle, &self.search.radius, world, center, window);
+        }
+        self.faces.near(world, center, window)
+    }
 }
 
 /// The world a level is asked for in: its text, the world, and its levels
@@ -513,7 +526,7 @@ pub fn cut_levels(
             // Shallow, the faces the window reaches; deep, those the point below is seen from, as they were placed
             let near = match &seen_from {
                 Some(found) => found.order.clone(),
-                None => map.faces.near(&world, center, window),
+                None => map.faces_near(&world, center, window),
             };
             let mut level =
                 Kept::zero(rule, &within, center, &map.faces.tiles, &near, !map.chart.flat()).map_err(bad)?;

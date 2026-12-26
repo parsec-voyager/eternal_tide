@@ -283,7 +283,7 @@ pub fn cut_zero(map: &levels::Map, here: &Here, held: &mut ZeroPlaces, window: f
         return Err(Stop::Bad(format!("rung 0 cut from held places deep (n {})", world.n)));
     }
     let tiles = &map.faces.tiles;
-    let near = map.faces.near(&world, foot, window);
+    let near = map.faces_near(&world, foot, window);
     let mut level =
         Kept::zero(rule, &here.within(), foot, tiles, &near, !map.chart.flat()).map_err(|error| Stop::Bad(error.0))?;
     held.0.resize(tiles.len(), None);
