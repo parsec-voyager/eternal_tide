@@ -64,6 +64,69 @@ pub struct Ask<'a> {
     pub others: Option<&'a Search>,
 }
 
+/// A cell far longer than the window is wide ([`bars::LONG`]) may be out of reach though its middle is no further than
+/// its radius past it. Where a face has more of them than this, they're looked at closer ([`out_of_reach`])
+const FEW_LONG: usize = 32;
+/// ... cut so many times at most (each time to a quarter of their width or so)
+const MOST_CUTS: usize = 64;
+
+/// Which of a face's cells, each a row and its corners (from the window's middle, and their steps along I and J), have
+/// no part within reach of the window: each cut to a box round it a quarter as wide as itself and what's left put back
+/// on the surface, again and again till few are left, as a bar far wider than the view is (`cut_to_box()` in bars.rs)
+/// but all of them at once. By an open edge's corner of many faces, where steps grow off the edge alone, cells are as
+/// thin as anywhere and thousands of times as long (30,000 by one of seven triangles 60 halvings down): by their middles
+/// two thousand a level were within reach, and each of their bars was placed exactly and cut to nothing by itself.
+fn out_of_reach(
+    mut cells: Vec<(usize, Vec<[f64; 5]>)>,
+    window: f64,
+    place: impl Fn(&[[f64; 5]]) -> Result<Vec<V3>, Stop>,
+) -> Result<BTreeSet<usize>, Stop> {
+    let mut gone = BTreeSet::new();
+    let mut spare = Vec::new();
+    for _ in 0..MOST_CUTS {
+        if cells.len() <= FEW_LONG {
+            break;
+        }
+        // How far the surface stands off each, flat between its corners: at its sides' middles and its own
+        let mean = |points: &[[f64; 5]]| -> [f64; 5] {
+            std::array::from_fn(|x| points.iter().map(|p| p[x]).sum::<f64>() / points.len() as f64)
+        };
+        let middles: Vec<[f64; 5]> = cells
+            .iter()
+            .flat_map(|(_, c)| (0..c.len()).map(|k| mean(&[c[k], c[(k + 1) % c.len()]])).chain([mean(c)]))
+            .collect();
+        let mut off =
+            place(&middles)?.into_iter().zip(&middles).map(|(p, q)| norm([p[0] - q[0], p[1] - q[1], p[2] - q[2]]));
+        cells.retain_mut(|(row, c)| {
+            let bulge = off.by_ref().take(c.len() + 1).fold(0.0, f64::max);
+            let (mut wide, mut near) = (0.0f64, true);
+            for x in 0..3 {
+                let (lo, hi) =
+                    c.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p[x]), hi.max(p[x])));
+                wide = wide.max(hi - lo);
+                near &= lo <= window + 2.0 * bulge && hi >= -window - 2.0 * bulge;
+            }
+            if near && (wide <= bars::BOX_WIDE * window || bulge > bars::ROUND * wide) {
+                return false;
+            }
+            if near {
+                bars::clip_to_box(c, window.max(wide / bars::BOX_WIDE) + 2.0 * bulge, &mut spare);
+            }
+            let left = near && c.len() >= 3;
+            if !left {
+                gone.insert(*row);
+            }
+            left
+        });
+        // What's left of them, on the surface
+        let corners: Vec<[f64; 5]> = cells.iter().flat_map(|(_, c)| c.iter().copied()).collect();
+        for (p, on) in cells.iter_mut().flat_map(|(_, c)| c).zip(place(&corners)?) {
+            p[..3].copy_from_slice(&on);
+        }
+    }
+    Ok(gone)
+}
+
 /// The level's cells within the window of the center (the add-on's surface_cells.tiles()): their middles no further
 /// than their radius past it.
 pub fn cells(mesh: &Mesh, chart: &Chart, world: &World, ask: &Ask) -> Result<Cells, Stop> {
@@ -143,6 +206,7 @@ pub fn cells(mesh: &Mesh, chart: &Chart, world: &World, ask: &Ask) -> Result<Cel
         }
         // Kept: those whose middle is no further than their radius past the window (a NaN place keeps nothing)
         let mut kept: Vec<[i64; 2]> = Vec::new();
+        let (first_kept, mut long) = (out.face.len(), Vec::new());
         for &(kind, corners, count) in &found {
             let points = &corners.map(|q| place_at(q / width, q % width))[..count];
             let mut middle = [0.0; 3];
@@ -164,6 +228,10 @@ pub fn cells(mesh: &Mesh, chart: &Chart, world: &World, ask: &Ask) -> Result<Cel
             // The cell's own place: its square cell's corner (a back-pointing one's corner 0 is (I + 1, J))
             let first = offset_at(corners[0] / width, corners[0] % width);
             let cell = if kind == DOWN { [first[0] - 1, first[1]] } else { first };
+            if radius > bars::LONG * ask.window {
+                let part = (0..count).map(|c| (points[c], offset_at(corners[c] / width, corners[c] % width)));
+                long.push((out.face.len(), part.map(|(p, o)| [p[0], p[1], p[2], o[0] as f64, o[1] as f64]).collect()));
+            }
             out.face.push(f as i64);
             out.kind.push(kind);
             out.coef.push(cell);
@@ -173,6 +241,23 @@ pub fn cells(mesh: &Mesh, chart: &Chart, world: &World, ask: &Ask) -> Result<Cel
         }
         if kept.is_empty() {
             continue;
+        }
+        // (the faces past this one are walked on to from all of those: what's left out here is only not built)
+        if long.len() > FEW_LONG {
+            let place = |at: &[[f64; 5]]| -> Result<Vec<V3>, Stop> {
+                let [gi, gj] = [3, 4].map(|w| at.iter().map(|p| p[w]).collect::<Vec<f64>>());
+                let offsets = Mesh::grid_offsets(chart, f, &ir, &jr, m, &gi, &gj)?;
+                Ok(offsets.iter().map(|o| [0, 1, 2].map(|c| reference[c] + ask.scale * o[c])).collect())
+            };
+            let gone = out_of_reach(long, ask.window, place)?;
+            let still: Vec<usize> = (first_kept..out.face.len()).filter(|row| !gone.contains(row)).collect();
+            for (to, &from) in (first_kept..).zip(&still) {
+                (out.kind[to], out.coef[to]) = (out.kind[from], out.coef[from]);
+            }
+            let left = first_kept + still.len();
+            out.face.truncate(left);
+            out.kind.truncate(left);
+            out.coef.truncate(left);
         }
         // The faces across the sides its kept cells reach (their corners on that side): a side as which offset (None:
         // I + J, a triangle's long side) and where it is along that
@@ -185,7 +270,7 @@ pub fn cells(mesh: &Mesh, chart: &Chart, world: &World, ask: &Ask) -> Result<Cel
             // (I + J goes up by as many as both ways' steps together: counted as one way's, a long side the window came
             // over with the last of its cells was taken for out of reach, and the face past it had none)
             let ways = if axis.is_none() { 2 } else { 1 };
-            let reach = whole(ways * grid.steps) + IBig::ONE;
+            let reach = whole(ways * grid.steps[0].max(grid.steps[1])) + IBig::ONE;
             let beyond = if at < IBig::ZERO { -at.clone() } else { at.clone() };
             if beyond > reach {
                 continue;

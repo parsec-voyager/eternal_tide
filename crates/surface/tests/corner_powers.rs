@@ -7,6 +7,7 @@ mod common;
 use common::{Mesh, V3, cells, fan, house, made, sheet};
 use dashu::integer::IBig;
 use eternal_return_engine::below::below;
+use eternal_return_engine::cells as walk;
 use eternal_return_engine::subdivide::shrinks_round;
 use eternal_return_surface::floor::Look;
 use eternal_return_surface::flown::{Ask, Flown};
@@ -208,6 +209,127 @@ fn a_floor_over_a_corner_of_many_faces_holds_as_much_at_any_depth() {
             assert!(seconds < 5.0 + 10.0 * took, "{faces} faces, 2^{bits} cells: {seconds:.1} s, {took:.1} near");
         }
     }
+}
+
+/// Right by an open edge's corner of many faces, where cells are thousands of times longer than wide, a level's cells are
+/// the few that come near, found in no time (a hundredth of a second), and among them every one the surface round there
+/// is in. (By seven triangles 60 halvings down they were 5,347 for 48, found in 0.7 s, and a floor took 16 s, till 26
+/// December 2026)
+#[test]
+fn the_cells_by_an_open_edges_corner_of_many_faces_are_those_that_come_near() {
+    for faces in [4, 7] {
+        let map = Arc::new(map(&fan(faces, true), "loop"));
+        let (f, k) = corner_of(&map, faces);
+        assert_eq!(map.mesh.corner_ends(f, k), [0, 0], "its corner is where u and v are 0");
+        for bits in [40usize, 60, 80] {
+            // A cell off the corner, and the level of cells twice as big
+            let n = IBig::ONE << bits;
+            let text = world_text(bits as i64, &map.mesh.key(f, &IBig::ONE, &IBig::ONE, &n));
+            let (_, world) = Flown::new(map.clone()).world(&text).unwrap();
+            let (m, window) = (&n >> 1, 20.0);
+            let ask = walk::Ask {
+                m: &m,
+                scale: 2.0 * world.rho,
+                center: [0.0; 3],
+                window,
+                cap: 1024,
+                start: (f, IBig::ZERO, IBig::ZERO),
+                others: None,
+            };
+            let find = || {
+                let began = Instant::now();
+                let found = map.asked(|| walk::cells(&map.mesh, &map.chart(), &world, &ask)).unwrap();
+                (found, began.elapsed().as_secs_f64())
+            };
+            // (the least of three times: other tests run beside it)
+            let (found, took) = find();
+            let took = took.min(find().1).min(find().1);
+            let name = format!("{faces} triangles, 2^{bits} cells");
+            assert!(found.face.len() < 600, "{name}: {} cells", found.face.len());
+            assert!(took < 0.3, "{name}: {took:.2} s");
+            let root = found.roots.iter().find(|root| root.face == f).unwrap();
+            // Points of the surface within the window, so many cells along the edge, and off it by what brings them
+            // nearest the middle: each is in one of them
+            let fine = |x: f64| IBig::from((x * 2f64.powi(50)) as i64);
+            let place = |[a, b]: [f64; 2]| {
+                let at = [a, b].map(|x| (IBig::ONE << 50) + fine(x));
+                let units = map.asked(|| world.offset_at(&map.chart(), f, &at[0], &at[1], &(&n << 50)));
+                units.unwrap().map(|x| world.rho * x)
+            };
+            let dot = |a: V3, b: V3| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+            let mut inside = 0;
+            for step in -40..=40 {
+                let a = 0.23 * step as f64;
+                let mut b = 0.0;
+                for _ in 0..20 {
+                    let (here, next) = (place([a, b]), place([a, b + 1e-6]));
+                    let way: V3 = std::array::from_fn(|x| (next[x] - here[x]) / 1e-6);
+                    b = (b - dot(here, way) / dot(way, way)).clamp(-0.99, 4.0);
+                }
+                let here = place([a, b]);
+                if a < -0.99 || dot(here, here).sqrt() > 0.9 * window {
+                    continue;
+                }
+                inside += 1;
+                let [i, j] = [a, b].map(|x| (1.0 + x) / 2.0);
+                let square = [i.floor(), j.floor()];
+                let kind = if i - square[0] + j - square[1] < 1.0 { walk::UP } else { walk::DOWN };
+                let its = |t: usize| {
+                    let at =
+                        [&root.i, &root.j].into_iter().zip(found.coef[t]).map(|(from, step)| from + IBig::from(step));
+                    found.face[t] == f as i64 && found.kind[t] == kind && at.eq(square.map(|x| IBig::from(x as i64)))
+                };
+                assert!((0..found.face.len()).any(its), "{name}: no cell holds the point {here:?}, at {a}, {b}");
+            }
+            assert!(inside > 4, "{name}: {inside} points within the window");
+        }
+    }
+}
+
+/// Such a cell's bars are still cut into as many pieces as it takes, up to the view's edge: a cell off that corner of a
+/// stretched mesh, the bar 14.7 units off is where it is. (With as many pieces a bar as elsewhere, of the few bars left
+/// now, it was a tenth of a unit and more aside)
+#[test]
+fn the_bars_by_an_open_edges_corner_of_many_faces_are_where_the_surface_has_them() {
+    let mut mesh = fan(7, true);
+    mesh.0.iter_mut().for_each(|p| *p = [p[0], 2.0 * p[1], 4.0 * p[2]]);
+    let map = Arc::new(map(&mesh, "loop"));
+    let look =
+        Look { focal: 1000.0, half_width: 0.011, outline: 0.0909, radius: 12.0, min_bar_px: 0.3, fade: vec![0.3, 1.5] };
+    let (f, _) = corner_of(&map, 7);
+    let text = world_text(60, &map.mesh.key(f, &IBig::ONE, &IBig::ONE, &(IBig::ONE << 60)));
+    let normal = map.asked(|| map.chart().normals(&[f as i64], &[1e-6 / 3.0], &[1e-6 / 3.0])).unwrap()[0];
+    let ask = Ask {
+        text: &text,
+        camera: normal.map(|x| 3.0 * x),
+        view: 12.0,
+        window: 1.25,
+        cells: 4.0,
+        look: Some(&look),
+        now: 0.0,
+        first: true,
+        workers: false,
+        budget: 60.0,
+    };
+    let floor = Flown::new(map.clone()).tick(&ask).unwrap().levels.unwrap().written;
+    let laid = floor.iter().find(|level| level.0 == 61).unwrap().2.as_ref().unwrap();
+    let mut ends: Vec<usize> = laid.face_starts.iter().map(|&start| start as usize).collect();
+    ends.push(laid.corner_verts.len());
+    // Whether a place is on one of the bars, seen from over them (the surface is flat there, and all but level)
+    let on = |[x, y]: [f64; 2]| {
+        ends.windows(2).any(|face| {
+            let corners = &laid.corner_verts[face[0]..face[1]];
+            let at = |k: usize| [0, 1].map(|c| laid.vertices[3 * corners[k % corners.len()] as usize + c] as f64);
+            let crossed = (0..corners.len()).filter(|&k| {
+                let (a, b) = (at(k), at(k + 1));
+                (a[1] > y) != (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]
+            });
+            crossed.count() % 2 == 1
+        })
+    };
+    let strip = (0..1000).map(|n| [-14.72 + 0.006 * (n % 10) as f64, -8.0 + 0.016 * n as f64]);
+    let held = strip.filter(|&at| on(at)).count();
+    assert!((180..240).contains(&held), "{held} of 1000 places are on a bar, for some 210");
 }
 
 /// The point below by such corners is the surface's own, and the nearest: over the corner of a flat sheet of one quad,
