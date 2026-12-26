@@ -1345,10 +1345,13 @@ edge is 2^-50 of one along it 100 halvings down, and floats have no digits left 
 unit or more off the surface from some 110 on, and a floor takes 6 s to build at 120 and a minute at 130 (0.6 at 100).
 Where the mesh's points round such a corner lie so that the surface comes to a cusp there (one made-up mesh in the
 random dives did) a floor takes seconds from 50 on.
+A millionth of a side off a sheet's corner, tiles are as many times longer along the edge than across, and a floor takes
+2 s from 47 on and 15 at 54 (the random dives' seed 150151, minutes long): bars bend along the edge, and each is cut
+to the view in many steps (`cut_to_box()`), each worked out exactly.
 A way: the points and the search in steps along the edge and off it, instead of the face's two ways. Hardly worth it:
 only a dive onto that very corner comes there. The random dives begin no deeper than 60 halvings on such a face.
 Origin: there since smooth maps with borders are; found by the random dives, 25 December 2026.
-Last checked: 2026-12-25, main 1cdb96c, in the cloud, in the engine only.
+Last checked: 2026-12-26, main e5dd350, in the cloud, in the engine only.
 
 ### [ ] The Knot's fast dives end with some 8% more memory than in 0.34.1
 
