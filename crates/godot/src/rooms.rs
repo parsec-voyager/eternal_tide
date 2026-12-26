@@ -194,6 +194,11 @@ impl Surroundings for Around<'_> {
         let (room, unit) = (&self.rooms.room, self.rooms.unit);
         let mut from = self.flown.clone();
         from.go(room, unit, a, false);
+        // (let go of orbit in one, the drone was held there for good: put out of it by floor(), it had come through its
+        // surface, and was taken back. 26 December 2026)
+        if self.rooms.beams.surface(room, &from.place).distance < 0.0 {
+            return None;
+        }
         let way = [0, 1, 2].map(|k| b[k] - a[k]);
         let far = way.iter().map(|x| x * x).sum::<f64>().sqrt();
         if !(far > 0.0) {
