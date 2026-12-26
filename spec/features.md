@@ -53,6 +53,9 @@ A jump (a wrap, a loop, the host's own rescale) moves the pose a step ago with i
    surface than 1% of `close` goes only as far as it's no nearer than that, or from a place as narrow as that (the drone
    grown there) than 5% of how near it began. So a drone of any size goes through any gap and from wall to wall, and stops at what it flies
    into, and doesn't end in a fractal's ever smaller holes.
+   One selected inside the object (`close` told, and nothing to `measure`), into which it flew with nothing selected, or
+   in a crack of it (between two surfaces less than 10% of `close` from each other, or on one), is stopped by nothing
+   till it's out and no longer too big for its place.
 3. **The host's floor**: no nearer the surface than `floor` allows, the speed into it removed.
 4. **Measure** the selected object. Nothing selected: the scale control (unbounded) and zoom (about the camera: the
    add-on's selection falls back to the drone camera), then lens clip, wrap about the world's origin (or the Pivot),

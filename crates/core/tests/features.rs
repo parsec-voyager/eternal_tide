@@ -1530,6 +1530,51 @@ fn a_drone_goes_into_no_place_a_hundred_times_too_narrow() {
     }
 }
 
+/// A solid up to x = -1, nothing to measure to inside it, and full of cracks from there up to x = 0: wherever the drone is
+/// among them a wall is a millionth off
+struct Cracked;
+
+impl Surroundings for Cracked {
+    fn measure(&mut self, p: [f64; 3]) -> Option<Target> {
+        let nearest = Some(if p[0] < 0.0 { [p[0], p[1] + 1e-6, p[2]] } else { [0.0, p[1], p[2]] });
+        let target = Target { origin: [0.0; 3], nearest, surface_only: true, rotation: NO_TURN, selection: 1 };
+        (p[0] >= -1.0).then_some(target)
+    }
+
+    fn crossing(&mut self, a: [f64; 3], b: [f64; 3]) -> Option<(f64, f64)> {
+        let long = distance(a, b);
+        let met = match a[0] {
+            x if x < -1.0 => 0.0,
+            x if x < 0.0 => 1e-6,
+            x => x / (x - b[0]).max(0.0) * long,
+        };
+        (met < long).then_some((met, long - met))
+    }
+
+    fn close(&self) -> Option<f64> {
+        Some(CLOSE)
+    }
+}
+
+#[test]
+fn a_drone_inside_a_solid_flies_free_till_it_is_out() {
+    // One that let go of a solid and flew into it, selected again there or in one of the cracks on it: out of them as with
+    // nothing there (each step met the surface where it began, or a crack's), and stopped at it as ever once it's out
+    for (auto_scale, from) in [(true, -3.0), (false, -3.0), (true, -0.5), (false, -0.5)] {
+        let (s, mut p, mut d) = by_the_slit([from, 0.0, 0.0], 1.0, [10.0, 0.0, 0.0], auto_scale);
+        let mut f = Features::new(0.1, 1e4);
+        for _ in 0..40 {
+            f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut Cracked);
+        }
+        assert!(p.position[0] > 0.5 && near(d.velocity[0], 10.0), "{auto_scale} {from}: not out: {p:?} {d:?}");
+        d.velocity = [-10.0, 0.0, 0.0];
+        for _ in 0..100 {
+            f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut Cracked);
+        }
+        assert!(p.position[0] > 0.0 && d.velocity[0].abs() < 1e-6, "{auto_scale} {from}: not stopped: {p:?} {d:?}");
+    }
+}
+
 #[test]
 fn a_drone_out_of_a_tight_place_is_in_step_from_where_it_fits() {
     // At a wall, 100 times too big for where it is: flown away, it keeps its size till it's as far as it's big (CLOSE of
