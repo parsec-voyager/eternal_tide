@@ -291,6 +291,8 @@ func start(owner_main) -> void:
 	if openxr != null and not openxr.session_begun.is_connected(perform):
 		# (asked again once the session has begun: a level asked for before it has is not kept)
 		openxr.session_begun.connect(perform)
+		if not pc:
+			openxr.session_begun.connect(ask_refresh.bind(openxr), CONNECT_ONE_SHOT)
 	menu_pauses = not main.testing
 	if openxr != null and pc:
 		start_on_pc(openxr)
@@ -540,30 +542,43 @@ func tracked() -> bool:
 ## second, till it has cooled (its system log: "perfmgr: New thermal state: 2", then the mitigation "+fps2" and the
 ## display's mode changed; "-fps2" and back to 72 a while later). The user's flights of 11 and 12 December: 18 of a
 ## smooth monkey's 20 minutes at 45, every second at 90 Hz in every flight at 45. Asking for 72 again then does
-## nothing; the app asks for REFRESH once, at its first look (Godot asks for none of its own).
+## nothing.
 var refresh := 0.0
 var refresh_looked := 0.0
-## Whether the app has asked for REFRESH yet
-var refresh_asked := false
+## Whether the display's rate has been looked at in flight yet
+var refresh_seen := false
 ## The refresh rate the app asks for (Hz): its frame's budget, 13.9 ms
 const REFRESH := 72.0
 
 
-func watch_refresh(delta: float) -> void:
+## The headset asked for REFRESH as its session begins, the view still black (Godot asks for no rate of its own): the
+## asking seems to cost a long frame, also at the rate the display has already. The app asked a second into every flight
+## till 26 December 2026, and in 23 of the 51 headset flights in which the graphics chip had time to spare that second's
+## longest frame came right then, 25 to 97 ms of mostly waiting for the headset (one of 47 ms in a fast dive over the
+## smooth Penrose monkey).
+func ask_refresh(openxr: Object) -> void:
+	var now: float = openxr.display_refresh_rate
+	# (0: a headset that doesn't tell its rate takes none either)
+	if now > 0.0:
+		openxr.display_refresh_rate = REFRESH
+		print("xr: asked for %d Hz (the display at %d)" % [int(REFRESH), int(now)])
+
+
+func watch_refresh(delta: float, openxr: Object = XRServer.find_interface("OpenXR")) -> void:
 	refresh_looked += delta
 	if refresh_looked < 1.0:
 		return
 	refresh_looked = 0.0
-	var openxr := XRServer.find_interface("OpenXR") as OpenXRInterface
 	var now: float = openxr.display_refresh_rate
 	if now > 0.0 and absf(now - refresh) > 0.5:
 		print("xr: the display's refresh rate is %d Hz now (it was %d)" % [int(now), int(refresh)])
 		refresh = now
-	# (a PC's headset has the rate its wearer chose, 90 or 144 on most)
-	if now > 0.0 and not refresh_asked and not pc:
-		openxr.display_refresh_rate = REFRESH
-		refresh_asked = true
-		print("xr: asked for %d Hz (the display at %d)" % [int(REFRESH), int(now)])
+	# Asked again at the first look if the display hasn't got it, and only then: see ask_refresh() (a PC's headset has
+	# the rate its wearer chose, 90 or 144 on most)
+	if now > 0.0 and not refresh_seen:
+		refresh_seen = true
+		if absf(now - REFRESH) > 0.5 and not pc:
+			ask_refresh(openxr)
 
 
 ## The headset's system has the controls: its own menu opened over the flight, or the headset was taken off (OpenXR's
