@@ -1504,28 +1504,23 @@ Last checked: 24 December.
   890,000 to 1.05 million typically and 2.1 million at most, by the dragon tree 850,000 to 980,000 and 1.6 million, by
   the lace 720,000 and 1.15 million, among the trees 540,000 and 1.1 million. The game itself drew
   1.88 million at most.
-- Timed in the headset with the two new trees, 24 December, held still: 72 fps in five views of eight, but 58 between
-  two of the monkey puzzle's cones (17.3 ms a frame) and 42 in the dragon tree's crown (23.6 ms, with fewer
-  triangles). A corner of each leaf and twig was worked out by a shader of some 1,750 steps, made for a trunk right
-  beside the eye; what's small beside how far off it is has had a short one since, and the nearest are drawn first. That
-  helped the cones alone (25 December, both ways in one run, the GPU at 640 MHz: 16.4 ms before and 14.1 after; the
-  crown 17.8 both). With one thing left out at a time, what costs is how many triangles there are: 4 to 6 ms a million,
-  in the view or not, and 3.8 ms of the crown's are for its pixels, at half the size each way: the headset's system
-  draws a heavy view in fewer pixels, down to that (docs/quest.md, "Dynamic resolution"). It takes some seconds to: the
-  23.6 ms of the day before are the crown's first five seconds, mostly at full size and 34 frames a second. So what a
-  player has there is 56 frames a second at the coarsest, after a slower start, and the aim is 72 with pixels to spare.
-  Since then: a cone's end is drawn without the half of its ball that's in the cone, a twig up to 3 pixels wide is two
-  triangles (`copies_line.gdshader`), and what's outside the view isn't drawn (`copies/view.rs`). The crown's 1.63
-  million triangles are 0.63 million that way and the cones' 2.01 million 0.92 million, by count, and the picture's the
-  same but for single pixels where twigs a pixel wide cross. The next halving (26 December): each solid has as many
-  strips as its size asks for (`copies/cut.rs`), its shading worked out at each pixel for the round one it stands for,
-  and an end inside another solid isn't drawn (the engine's `copies/ends.rs`). At the two starts, by count: the crown's
-  661,000 are 362,000, the cones' 937,000 are 419,000 (a pointed twig as one triangle would spare 3 in 100 more, but
-  twice as many pixels then see past an edge). Held against the same view cut very finely, the picture is nearer to it
-  than before: the faint stripes along a near leaf are gone. A branch's pixel takes 154 steps in place of 108 (counted
-  in the cloud), a twig's and a leaf's no more. To time in the headset, both changes at once. If it's still too slow:
-  fewer leaves, 34 a branch in place of 55, 27 in a tuft in place of 34 and smaller trees in the tufts (a quarter to a
-  third; that changes the look).
+- Timed in the headset with the two new trees, held still. On 24 December five views of eight held 72 frames a second;
+  in the dragon tree's crown it was 42 at first and 56 once the headset's system had the view drawn at half the size
+  each way (docs/quest.md, "Dynamic resolution"), and between two of the monkey puzzle's cones 58. Both hold 72 since 26
+  December (4c2be835, not worn, 27 to 30 degrees, the GPU at 640 MHz), with no frame over 20 ms: the crown drawn at 54%
+  of the size each way, the cones at 88 to 91%.
+- What brought them there: a short shader for what's small beside how far off it is, which helped the cones alone, and
+  fewer triangles, which is what a tree costs a headset: what's outside the view isn't drawn (`copies/view.rs`), a solid
+  has as many strips as its size asks for, the shading worked out at each pixel for the round one it stands for
+  (`copies/cut.rs`), and no end that's inside another solid (the engine's `copies/ends.rs`). In the headset the crown
+  has 0.39 million of its 1.63 million left and the cones 0.47 million of 2.01, and the picture is nearer to the same
+  view cut very finely than it was. A pointed twig as one triangle in place of two would spare 3 in 100 more, but twice
+  as many pixels then see past an edge.
+- Left there: flown into from an empty view, the crown takes 19.4 ms a frame for the first half second, 9 of 26 over 20
+  ms, and holds 72 frames a second from 2 s on, once the system has the view drawn smaller. Between the cones it's one
+  frame of 22 ms. If more is ever wanted, it's in the thinnest twigs and leaves: without them the crown is drawn at 75%
+  in place of 54%, while with a single color for every pixel it's 55%. That would be fewer leaves, 34 a branch in place
+  of 55, 27 in a tuft in place of 34 and smaller trees in the tufts, which changes the look.
 - Nothing in a tree moves or changes shape as the drone comes nearer, only new twigs come in: flown at made-up trees
   step by step, everything drawn before is still there, where it was.
 - The two old maps, Cantor Cubes and Sierpinski, are on it too (`copies/cells.rs`, `copies_cells.gdshaderinc`; the same
