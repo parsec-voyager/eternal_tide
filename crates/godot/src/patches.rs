@@ -95,24 +95,39 @@ pub(crate) fn order_of(material: Option<Gd<godot::classes::Material>>) -> f64 {
     material.map_or(0.0, |m| m.get_render_priority() as f64)
 }
 
-/// The levels drawn this tick, finest first: each one's draw order (render_priority), 1 up from the finest, the built
-/// levels with the rest: what puts a finer level over a coarser one, each drawn where none before it was. A
-/// substitution map's ranked only its supertiles once, its built levels drawn first at 0: the code review of 16
-/// December 2026. Past 126 levels drawn at once, which no map comes near, the coarsest would share the last place.
-#[derive(Default)]
-pub(crate) struct Ranks(Vec<i64>);
+/// The last draw order a floor level takes, from 1 up (the map's own surface comes after them all, at 127)
+const LAST_RANK: i64 = 126;
+
+/// The floor's levels' draw orders (render_priority): a finer level's comes before a coarser one's, the built levels'
+/// with the rest, each drawn where none before it was. (A substitution map's ranked only its supertiles once, its
+/// built levels drawn first at 0: the code review of 16 December 2026.) A level keeps its own from frame to frame:
+/// Godot sets up again everything drawn with a material whose order changes, and numbered from 1 each frame, all of
+/// them changed with each level the drone passed: every node of the floor, every frame of a fast dive.
+#[derive(Default, Clone, Copy)]
+pub(crate) struct Ranks {
+    /// The level whose place would be 0: a level's place is how much coarser than it the level is
+    top: i64,
+}
 
 impl Ranks {
-    pub fn new(levels: impl Iterator<Item = i64>) -> Ranks {
-        let mut order: Vec<i64> = levels.collect();
-        order.sort_unstable_by(|a, b| b.cmp(a));
-        order.dedup();
-        Ranks(order)
+    /// The levels drawn this frame: all numbered anew only if one of them is past either end, with the room left on
+    /// the side the drone is going to. Past LAST_RANK levels at once, which no map comes near, the coarsest share the
+    /// last place.
+    pub fn draw(&mut self, levels: impl Iterator<Item = i64>) {
+        let (coarsest, finest) = levels.fold((i64::MAX, i64::MIN), |(lo, hi), d| (lo.min(d), hi.max(d)));
+        if coarsest > finest {
+            return;
+        }
+        if finest >= self.top {
+            self.top = (coarsest + LAST_RANK).max(finest + 1);
+        } else if self.top - coarsest > LAST_RANK {
+            self.top = finest + 1;
+        }
     }
 
-    /// A level's place (0: not drawn)
+    /// The place of a level drawn
     pub fn of(&self, d: i64) -> i32 {
-        self.0.binary_search_by(|level| d.cmp(level)).map_or(0, |k| (1 + k as i32).min(126))
+        (self.top - d).clamp(1, LAST_RANK) as i32
     }
 }
 
@@ -1367,6 +1382,34 @@ fn norm3(a: V3) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::face_within;
+
+    /// The levels' draw orders: finest first whatever the drone does, from 1 to 126, and a level's own kept from frame
+    /// to frame but where they run out
+    #[test]
+    fn a_level_keeps_its_draw_order_as_the_drone_passes_levels() {
+        let mut ranks = super::Ranks::default();
+        let mut last = std::collections::BTreeMap::new();
+        let mut renumbered = 0;
+        // Down 1,000 levels, 55 drawn (one left out here and there), back up, and to another depth at once
+        for step in (0..1000).chain((0..1000).rev()).chain([600, 20, 21]) {
+            let levels: Vec<i64> = (step..step + 55).rev().filter(|d| d % 17 != 3).collect();
+            ranks.draw(levels.iter().copied());
+            let now: std::collections::BTreeMap<i64, i32> = levels.iter().map(|&d| (d, ranks.of(d))).collect();
+            assert!(levels.windows(2).all(|w| now[&w[0]] < now[&w[1]]), "not finest first at {step}: {now:?}");
+            assert!(now.values().all(|k| (1..=126).contains(k)), "past the range at {step}: {now:?}");
+            renumbered += usize::from(last.iter().any(|(d, k)| now.get(d).is_some_and(|n| n != k)));
+            last = now;
+        }
+        assert!(renumbered <= 30, "numbered again {renumbered} times in 2,000 levels passed");
+        // More levels than orders: finest first, the coarsest sharing the last
+        ranks.draw(0..200);
+        assert_eq!([199, 75, 74, 0].map(|d| ranks.of(d)), [1, 125, 126, 126]);
+        // None drawn, above the map's own size too: nothing to number, those there before keep theirs
+        ranks.draw([-20, -30].into_iter());
+        let before = ranks.of(-20);
+        ranks.draw(std::iter::empty());
+        assert_eq!(ranks.of(-20), before);
+    }
 
     /// face_within() against a look at the box point by point: a triangle's and a square's sides from points on the
     /// face, beside each side and past each corner. (Past an end of a triangle's long side the sides held one by one
