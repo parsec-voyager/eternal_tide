@@ -270,8 +270,11 @@ def flown(name, make):
           f"and at last {after[-1]:.3g}")
 
 
+# (each line as it's told: what came before a crash is seen)
+sys.stdout.reconfigure(line_buffering=True)
 # (without a window)
 gpu.init()
+print("UNDER FLOOR drawn by", gpu.platform.backend_type_get(), gpu.platform.renderer_get(), gpu.platform.version_get())
 for name, make in MAPS.items():
     fresh_scene()
     obj, up = make()

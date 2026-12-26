@@ -148,7 +148,8 @@ jobs:
       - name: A sphere's floor and the Mandelbrot floor from under them
         run: |
           export BLENDER_USER_RESOURCES="$RUNNER_TEMP/profile"
-          "$BLENDER" -b --gpu-backend vulkan --python-exit-code 1 --python tools/checks/under_floor.py
+          "$BLENDER" -b --gpu-backend vulkan --python-exit-code 1 --python tools/checks/under_floor.py \
+            || { cat /tmp/blender.crash.txt; exit 1; }
 
       - name: A map after Add Drone again
         run: |
