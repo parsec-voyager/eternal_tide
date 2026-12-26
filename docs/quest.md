@@ -160,6 +160,7 @@ log buffer: `adb logcat -G 16M`.
   preloaded and `FD_GPU_ID=740`): a small program that makes a pipeline of the shader's SPIR-V reads its machine code by
   `VK_KHR_pipeline_executable_properties`: the cycles of a loop's round, its loads from memory, its registers. It isn't
   Qualcomm's own compiler, so it says which of two is the cheaper and why, not what a frame takes: the Mandelbox close up
-  came to under half the cycles by it, and to 0.7 of the time in the headset.
+  came to under half the cycles by it, and to 0.7 of the time in the headset. Next time it was right where software
+  drawing wasn't: the Mandelbox deep down 15% dearer by it and a quarter cheaper in software, 10% dearer in the headset.
 - The headset's settings change its frame rates (antialiasing above all): compare fps only between runs with the
   same settings ([testing.md](testing.md)).
