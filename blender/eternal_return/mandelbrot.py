@@ -31,7 +31,8 @@ run out at a zoom of about 1e300.
 
 The map's object is a plane mesh at the floor, displayed as its bounds (drawn, it fought the floor for depth): what auto
 scale measures to, in mesh mode, so loops happen about the point under the drone. A click that hits nothing while the
-drone camera looks down at the floor selects it (select_floor_if_looking_at_it(), from ER_OT_Fly.click()).
+drone camera looks toward the floor selects it (select_floor_if_looking_at_it(), from ER_OT_Fly.click()). From under it
+the floor is drawn as from over it, seen through as a drawing on glass is, and it's selected and measured to there too.
 
 The object's custom properties:
 - mandelbrot_c, mandelbrot_anchor, mandelbrot_scale: the mapping (see Mapping), written by every loop
@@ -127,7 +128,8 @@ VERTEX_SOURCE = """
 void main()
 {
     offset = pos;
-    gl_Position = viewProjection * vec4(pos * (height * PULL), -height * PULL, 1.0);
+    // (height under 0: the camera's under the floor, which is over it)
+    gl_Position = viewProjection * vec4(pos * (abs(height) * PULL), -height * PULL, 1.0);
 }
 """
 
@@ -135,7 +137,7 @@ void main()
 COMPOSITE_VERTEX_SOURCE = """
 void main()
 {
-    gl_Position = viewProjection * vec4(pos * (height * PULL), -height * PULL, 1.0);
+    gl_Position = viewProjection * vec4(pos * (abs(height) * PULL), -height * PULL, 1.0);
     clip = gl_Position;
 }
 """
@@ -191,7 +193,7 @@ float log2_size(vec2 v)
 void main()
 {
     // Where this pixel's floor point is, from the camera, in camera heights; only its distance decides the fog
-    float distance = height * sqrt(1.0 + dot(offset, offset));
+    float distance = abs(height) * sqrt(1.0 + dot(offset, offset));
     vec3 transmission = exp(-distance / (fogDistance * EXTINCTION));
 
     // This pixel's c, from the reference point's, in units of 2^scaleExponent (about the view's size under the drone),
@@ -479,15 +481,16 @@ def loop(scene, k, pivot):
 
 def select_floor_if_looking_at_it(scene, camera):
     """From ER_OT_Fly.click(), after its click at the view's center: if it selected nothing (but the drone rig)
-    and the drone camera looks down at the floor, select the floor's object and make it active, as a click would have if
-    its plane were drawn"""
+    and the drone camera looks toward the floor, down at it from over it or up at it from under it, select the floor's
+    object and make it active, as a click would have if its plane were drawn"""
     obj = floor_object(scene)
     if obj is None or camera is None:
         return
     if any(o.name not in RIG_NAMES for o in bpy.context.selected_objects):
         return
     forward = camera.matrix_world.to_3x3() @ Vector((0.0, 0.0, -1.0))
-    if forward.z >= 0.0 or camera.matrix_world.translation.z <= obj.matrix_world.translation.z:
+    height = camera.matrix_world.translation.z - obj.matrix_world.translation.z
+    if forward.z * height >= 0.0:
         return
     for o in bpy.context.selected_objects:
         o.select_set(False)
@@ -700,8 +703,9 @@ class Floor:
             return
         offset = world_offset(scene)
         location = camera.matrix_world.translation
-        height = location.z - obj.matrix_world.translation.z
-        if height <= 0.0:
+        # (how far from the floor, over it or under it)
+        height = abs(location.z - obj.matrix_world.translation.z)
+        if height == 0.0:
             return
         units_per_height = mapping.place.units() * height
         if units_per_height <= 0.0:
@@ -729,8 +733,9 @@ class Floor:
 
         view = region_data.view_matrix
         camera_location = view.inverted().translation
-        height = camera_location.z - obj.matrix_world.translation.z
-        if height <= 0.0:
+        over = camera_location.z - obj.matrix_world.translation.z      # under 0: the camera's under the floor
+        height = abs(over)
+        if height == 0.0:
             return
         units_per_height = mapping.place.units() * height
         if units_per_height <= 0.0:
@@ -781,7 +786,7 @@ class Floor:
         # Kept until the next draw, past this one's use of it
         self.values_buffer = floor_values_buffer(view_projection, {
             "cameraFromReference": from_reference,
-            "height": height,
+            "height": over,
             "unitsPerHeight": units_scaled,
             "fogDistance": fog_distance,
             "colorDensity": float(setting(obj, "color_density")),
@@ -821,7 +826,7 @@ class Floor:
             composite = self.composite_shader
             composite.bind()
             composite.uniform_float("viewProjection", view_projection)
-            composite.uniform_float("height", height)
+            composite.uniform_float("height", over)
             composite.uniform_sampler("floorColor", offscreen.texture_color)
             gpu.state.depth_test_set('LESS_EQUAL')
             gpu.state.depth_mask_set(True)

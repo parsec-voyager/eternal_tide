@@ -64,10 +64,10 @@ through the surface into the solid, select the map again from inside, and let au
 from inside. Both hosts draw floor and frames right from there. (With Select Nearest on, a surface map can't be let
 go of, so the test needs it off.)
 
-The sphere maps and the Mandelbrot floor are flown into the same way in the game: the floor is drawn from both its
+The sphere maps and the Mandelbrot floor are flown into the same way, in both hosts: the floor is drawn from both its
 sides, and selected again, it holds the drone on the side it's on. Till 26 December 2026 it was drawn from over it
-alone, and selecting it from under it put the drone back over it (the user's bug: "the floor disappears and i just see
-the frames").
+alone, and in the game selecting it from under it put the drone back over it (the user's bug: "the floor disappears and
+i just see the frames").
 
 ## Settings
 

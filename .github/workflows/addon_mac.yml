@@ -1,6 +1,7 @@
 # The live bridge's check (tools/bridge_check.py) on one of GitHub's own Macs, in a real window, and the maps made of
-# copies as Metal draws them (tools/checks/copies_drawn.py): what addon.yml does on Linux with a made-up screen, drawn in
-# software. The engine's and the game's Mac tests are mac.yml's, with a label of their own.
+# copies (tools/checks/copies_drawn.py), a sphere's floor and the Mandelbrot floor (tools/checks/under_floor.py) as Metal
+# draws them: what addon.yml does on Linux with a made-up screen, drawn in software. The engine's and the game's Mac tests
+# are mac.yml's, with a label of their own.
 # Not for every push: a Mac takes from seconds to 20 minutes to come, and sometimes none
 # does (the job is then cancelled, "not acquired by Runner": run it again). To start it:
 #   - on a pull request, the label `mac-addon` (taken off and put on again for another run)
@@ -78,3 +79,9 @@ jobs:
           export BLENDER=/Applications/Blender.app/Contents/MacOS/Blender
           $BLENDER -b --factory-startup --addons bl_ext.user_default.eternal_return --python-exit-code 1 \
             --python tools/checks/copies_drawn.py
+
+      - name: A sphere's floor and the Mandelbrot floor from under them
+        if: ${{ !cancelled() }}
+        run: |
+          export BLENDER_USER_RESOURCES=$RUNNER_TEMP/profile
+          /Applications/Blender.app/Contents/MacOS/Blender -b --python-exit-code 1 --python tools/checks/under_floor.py
