@@ -100,6 +100,8 @@ func run() -> void:
 		check(false, "no sphere map loaded from %s" % main.map_path)
 		finish()
 		return
+	# (for the pictures with the HUD)
+	main.ui.change("control_settings", "horizon", true)
 	var camera: Camera3D = main.camera
 	var start_height: float = map.height()
 	print("SPHERE start: %s, %s layout, %s motif: %s" % [map.selected_name(), map.layout(), map.motif(), map.stats()])

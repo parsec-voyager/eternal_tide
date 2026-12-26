@@ -11,6 +11,11 @@ The lens clip's Bounded is off on every map but `vr_drone_simple` and `zoom` (th
 map was exported with: the user's scenes all have it on. The two are named in `godot/ui_layout.json` (`own_on`); a map
 where it was changed in the panel keeps that.
 
+The HUD's horizon is off on every map (the user's, the same day: "off by default on all maps"), the same way: `own_on`
+with no map named. 34 of the user's 41 maps have it on, in the settings they were made with and in those a click on the
+map puts on, so what `own_on` holds at its default a click doesn't change either (`keep_setting()`). One saved as on for
+every map, as the panel did until 7 December 2026, isn't read any more; a map's own is.
+
 ## Scene maps (a Blender scene of objects)
 
 Exported by the add-on's `tools/export_scene.py` (the meshes as glTF, each object's place and color, the scene's

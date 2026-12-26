@@ -413,21 +413,31 @@ func dress(node) -> void:
 	# A map exported before a setting existed gets it at the add-on's default, as an old .blend opened with a newer
 	# add-on does (the map's own settings stay)
 	node.fill_settings(JSON.stringify(schema_defaults()))
+	put_on(node, profile["settings"])
+	# (over what's kept for every map too: a HUD display kept so, from before 7 December 2026, was how every map began)
 	for item in at_defaults():
 		node.set_setting(item["group"], item["id"], JSON.stringify(schema[item["group"]][item["id"]]["default"]))
-	for saved in [profile["settings"], {} if map_name == put_aside else profile["maps"].get(map_name, {})]:
-		for group in saved:
-			# (the app's own kept for a map aren't the map's: attach() tells them)
-			if group == "app":
-				continue
-			for id in saved[group]:
-				node.set_setting(group, id, JSON.stringify(saved[group][id]))
+		# (a click puts on what its map was made with for being selected, the horizon among it)
+		node.keep_setting(item["id"])
+	if map_name != put_aside:
+		put_on(node, profile["maps"].get(map_name, {}))
 	apply_device(node)
 
 
+## Saved settings (group -> id -> value) put on a map's node
+func put_on(node, saved: Dictionary) -> void:
+	for group in saved:
+		# (the app's own kept for a map aren't the map's: attach() tells them)
+		if group == "app":
+			continue
+		for id in saved[group]:
+			node.set_setting(group, id, JSON.stringify(saved[group][id]))
+
+
 ## The settings that are at their default on the map flown whatever it was exported with (the layout's own_on: every map
-## but those it names). Bounded is on in all of the user's scenes, and so in every map made from them (theirs, 26
-## December 2026: "off by default for all maps except vr drone simple and zoom")
+## but those it names), till they're changed there. Bounded and the horizon are on in nearly all of the user's scenes,
+## and so in every map made from them (theirs, 26 December 2026: Bounded "off by default for all maps except vr drone
+## simple and zoom", "the horizon hud off by default on all maps")
 func at_defaults() -> Array:
 	return items.values().filter(func(item: Dictionary) -> bool: return item.has("own_on") and not map_name in item["own_on"])
 
@@ -580,11 +590,11 @@ func map_defaults(page: Control) -> void:
 			saved.erase(item["group"])
 		# Back to what it is without this map's own change: an app setting to yours for every map (or its default);
 		# a map's setting to the one kept for every map if there is one (the HUD's were, until 7 December 2026: what
-		# was set then is still what every map starts from), else to the map's own
+		# was set then is still what every map starts from, but for those at their default), else to the map's own
 		var everywhere: Dictionary = profile["settings"].get(item["group"], {})
 		if item["group"] == "app":
 			app_changed.emit(item["id"], app(item["id"]))
-		elif everywhere.has(item["id"]):
+		elif everywhere.has(item["id"]) and not item in at_defaults():
 			map.set_setting(item["group"], item["id"], JSON.stringify(everywhere[item["id"]]))
 		elif own.get(item["group"], {}).has(item["id"]):
 			map.set_setting(item["group"], item["id"], JSON.stringify(own[item["group"]][item["id"]]))

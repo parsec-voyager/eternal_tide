@@ -348,6 +348,13 @@ macro_rules! flight_funcs {
                 GString::from(self.live.defaults().map(|d| d.to_string()).unwrap_or_default().as_str())
             }
 
+            /// A setting of control_settings that selecting something, or letting go of it, leaves as it is, whatever
+            /// the scaling config it applies says (map::Live::keep())
+            #[func]
+            fn keep_setting(&mut self, prop: GString) {
+                self.live.keep(&prop.to_string());
+            }
+
             /// The HUD's settings (drone::hud_dictionary())
             #[func]
             fn hud(&self) -> VarDictionary {

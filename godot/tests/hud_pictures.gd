@@ -2,9 +2,10 @@ extends Node
 ## The screen's HUD alone at set frames of a flight, to compare before and after a change of how it's drawn (by hand:
 ## main.gd --map=<a map> --test=res://tests/hud_pictures.gd --out=<folder> --profile=<a test's own> [--fly] [--sticks],
 ## under Godot's own --fixed-fps 60 so two runs fly alike, and with --set=drone_hud.crosshairs=true and the like for
-## the parts a map has off). Nothing of the map is drawn and the frame rate is off the readouts: hud_<frame>.png each,
-## the same to the byte from run to run. --fly: the drone flown by sticks that swing (the velocity marker, its X
-## flying backward, the horizon turning); --sticks: the gimbals' dots swung with no flight (with --autopilot=<s>).
+## the parts a map has off (--set=control_settings.horizon=true: the horizon). Nothing of the map is drawn and the frame
+## rate is off the readouts: hud_<frame>.png each, the same to the byte from run to run. --fly: the drone flown by sticks
+## that swing (the velocity marker, its X flying backward, the horizon turning); --sticks: the gimbals' dots swung with
+## no flight (with --autopilot=<s>).
 ## Two folders' pictures side by side: `cmp`, or tools/png_diff.py for how far apart.
 
 const Args := preload("res://args.gd")

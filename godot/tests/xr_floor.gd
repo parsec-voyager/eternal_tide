@@ -42,6 +42,7 @@ func run() -> void:
 	var openxr = XRServer.find_interface("OpenXR")
 	# The GPU's clock held at its sustained top, so its use compares from segment to segment
 	openxr.set_gpu_level(OpenXRInterface.PERF_SETTINGS_LEVEL_SUSTAINED_HIGH)
+	main.ui.change("control_settings", "horizon", true)
 	await wait(SETTLE)
 	print("XR SHOT floor_horizon_start")
 	await wait(2.0)
