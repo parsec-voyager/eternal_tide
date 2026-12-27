@@ -157,6 +157,7 @@ impl LevelJob {
                         frames.posts,
                         frames.beams,
                         wholes.get(&self.level),
+                        None,
                     )
                 })
                 .map(|pieces| Made { pieces, corner: None, key: None, foot: None, eased })

@@ -414,6 +414,7 @@ fn keys_round(
             giant.beams,
             whole,
             other,
+            None,
             &mut |_| Ok(None),
         )
     };

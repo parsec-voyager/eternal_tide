@@ -22,6 +22,7 @@ use eternal_return_engine::below::{World, below};
 use eternal_return_engine::levels::{Here, Levels};
 use eternal_return_engine::mesh_giants::GiantShape;
 use eternal_return_engine::numbers::float_rational;
+use eternal_return_engine::own_reach::Seen;
 use eternal_return_engine::sub_ground;
 use eternal_return_surface::flown::Flown;
 use eternal_return_surface::frames::Ground;
@@ -246,7 +247,7 @@ fn frames(dice: &mut Dice, gap: bool) -> Result<(), String> {
     let step = ground.step() as usize;
     let first = (0..all.len()).step_by(step).find(fits).ok_or_else(|| said("no such level".into()))?;
     let level = first + dice.below(3) * step;
-    let pieces = ground.level(&shape, level as i64, [0.0; 3], RADIUS)().map_err(said)?;
+    let pieces = ground.level(&shape, level as i64, [0.0; 3], RADIUS, Seen::ALL)().map_err(said)?;
     let at = |r: usize| [0, 1, 2].map(|k| pieces.origin[k] + pieces.scale * pieces.distance_points[r][k]);
     let stand: Vec<V3> = (0..pieces.kinds.len()).filter(|&r| pieces.kinds[r] == 0).map(at).collect();
     let (center, size) = (pieces.origin, pieces.scale * pieces.center.2);

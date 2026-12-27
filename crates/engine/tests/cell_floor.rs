@@ -118,6 +118,7 @@ fn built() -> Built {
         urgent: None,
         faces: 4,
         held: None,
+        clear: None,
     }
 }
 

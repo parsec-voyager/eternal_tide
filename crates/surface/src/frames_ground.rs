@@ -11,6 +11,7 @@ use eternal_return_engine::levels::{Here, Levels as Kept};
 use eternal_return_engine::mesh::Whole;
 use eternal_return_engine::mesh_giants::{self, GiantShape};
 use eternal_return_engine::mesh_pieces::{self, Pieces};
+use eternal_return_engine::own_reach::Seen;
 use eternal_return_engine::sphere_pieces::GLOBAL_POINTS;
 use eternal_return_engine::tick::Pinched;
 use eternal_return_engine::{sub_giants, sub_pieces};
@@ -202,7 +203,7 @@ impl Ground for OnSurface {
         true
     }
 
-    fn level(&self, shape: &Arc<GiantShape>, level: i64, ahead: V3, radius: f64) -> Work<Pieces> {
+    fn level(&self, shape: &Arc<GiantShape>, level: i64, ahead: V3, radius: f64, seen: Seen) -> Work<Pieces> {
         let (map, kept, wholes) = (self.map.clone(), self.kept.clone(), self.wholes.clone());
         let (today, camera, clock, shape) = (self.today.clone(), self.camera, self.clock, shape.clone());
         let moved = ahead.iter().any(|&x| x != 0.0);
@@ -257,6 +258,7 @@ impl Ground for OnSurface {
                     shape.posts,
                     shape.beams,
                     whole.as_deref(),
+                    Some(&seen),
                 )
             };
             map.asked(build).map_err(told)

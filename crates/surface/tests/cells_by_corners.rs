@@ -89,6 +89,7 @@ fn missing(
         cap: 200,
         start: (round.face, &round.corner[0] + IBig::from(from.0), &round.corner[1] + IBig::from(from.1)),
         others: None,
+        seen: None,
     };
     let found = map.asked(|| cells::cells(&map.mesh, &map.chart(), world, &ask)).unwrap();
     let cell = |c: usize| -> Option<Cell> {

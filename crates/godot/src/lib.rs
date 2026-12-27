@@ -1473,6 +1473,8 @@ impl ErSurfaceMap {
                     else {
                         continue;
                     };
+                    // (cells far smaller than under the drone too, up to CELL_REACH, as the game has drawn them)
+                    let ask = BuildAsk { seen: None, ..ask };
                     // (a build whose mesh is being uploaded is still under way to the floor)
                     let uploading = self.uploads.iter().any(|p| p.d == *d && p.result.is_ok());
                     // A substitution map's build still waiting is only rated again, not handed in again, while its

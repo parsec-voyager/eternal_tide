@@ -109,6 +109,7 @@ fn finished(f: &Value, texts: &[&str]) -> Finished {
         urgent: opt(&b[9]),
         faces: b[10].as_i64().unwrap(),
         held: None,
+        clear: None,
     };
     Finished::Built {
         d: f["d"].as_i64().unwrap(),

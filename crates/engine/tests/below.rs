@@ -156,6 +156,7 @@ fn records_placed_in_todays_map() {
         urgent: None,
         faces: 12,
         held: None,
+        clear: None,
     };
     let mut records = Records::default();
     let mut places = eternal_return_engine::below::Places::default();

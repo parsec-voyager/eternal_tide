@@ -81,6 +81,8 @@ pub struct Others<'a> {
     near: Vec<(usize, Option<Told>)>,
     /// Which faces are only beside what was come to ([`Others::go_beside`]), by the mesh's faces
     beside: Vec<bool>,
+    /// Faces no walk goes on to, by the mesh's faces (none: [`Others::but`])
+    out: Option<&'a [bool]>,
 }
 
 /// The point nearest p of each of the mesh's parts but face f's that comes within reach of it (map units from the
@@ -155,6 +157,35 @@ pub fn feet(
                 found.push(there);
             }
         }
+    }
+    Ok(found)
+}
+
+/// Each of these faces' own point nearest p (map units from the anchor's point), whatever is nearer beside the face:
+/// how far off p it is at least (map units), and the point if it's within the reach given of that face, with those of
+/// the face's other folds that are
+pub fn on_faces(
+    mesh: &Mesh,
+    chart: &Chart,
+    search: &Search,
+    world: &World,
+    p: V3,
+    faces: &[(usize, f64)],
+) -> Result<Vec<(f64, Vec<Elsewhere>)>, Stop> {
+    let mut others = Others::round(mesh, chart, search, world, p, 0.0)?;
+    let mut found = Vec::with_capacity(faces.len());
+    for &(f, reach) in faces {
+        others.reach = reach.min(FURTHEST);
+        let told = others.told(f)?;
+        // (a little less, as in look(): the steps may end over another dip of the face than the nearest)
+        let off = told.off * (1.0 - ROOM) - told.room;
+        let mut there = Vec::new();
+        if off <= others.reach * others.to_mesh {
+            for uv in std::iter::once(told.uv).chain(others.dips(f, Some(told.uv))?) {
+                there.extend(others.exactly(f, uv, &|g| g != f)?);
+            }
+        }
+        found.push((if off > 0.0 { off / others.to_mesh } else { 0.0 }, there));
     }
     Ok(found)
 }
@@ -299,17 +330,44 @@ impl<'a> Others<'a> {
         p: V3,
         reach: f64,
     ) -> Result<Others<'a>, Stop> {
+        let mut others = Others::round(mesh, chart, search, world, p, reach)?;
+        let (reach, s) = (others.reach, others.s);
+        let mut near = faces_within(search, world, chart, p, reach)?;
+        search.far.spare(s, reach * others.to_mesh, &mut near);
+        near.sort_by(|&g, &h| ball_from(search, g, s).total_cmp(&ball_from(search, h, s)));
+        others.near = near.into_iter().map(|g| (g, None)).collect();
+        others.beside = vec![false; mesh.len()];
+        Ok(others)
+    }
+
+    /// ... with no face to look at yet
+    fn round(
+        mesh: &'a Mesh,
+        chart: &'a Chart<'a>,
+        search: &'a Search,
+        world: &'a World,
+        p: V3,
+        reach: f64,
+    ) -> Result<Others<'a>, Stop> {
         let a = world.anchor_float(chart)?;
         let to_mesh = 1.0 / (world.rho * int_float(&world.n));
         let s = [0, 1, 2].map(|k| a[k] + p[k] * to_mesh);
         // (past 1,024 halvings a coarse level's tile is no float in map units, nor is a map unit one in the mesh's: a
         // reach told by one was no number, and nothing was within it)
         let reach = reach.min(FURTHEST);
-        let mut near = faces_within(search, world, chart, p, reach)?;
-        search.far.spare(s, reach * to_mesh, &mut near);
-        near.sort_by(|&g, &h| ball_from(search, g, s).total_cmp(&ball_from(search, h, s)));
-        let near = near.into_iter().map(|g| (g, None)).collect();
-        Ok(Others { mesh, chart, search, world, p, reach, s, to_mesh, near, beside: vec![false; mesh.len()] })
+        let (near, beside, out) = (Vec::new(), Vec::new(), None);
+        Ok(Others { mesh, chart, search, world, p, reach, s, to_mesh, near, beside, out })
+    }
+
+    /// The same but for some faces (by the mesh's faces) that no walk goes on to, nor over to others
+    pub fn but(mut self, out: &'a [bool]) -> Others<'a> {
+        self.near.retain(|&(g, _)| !out[g]);
+        self.out = Some(out);
+        self
+    }
+
+    fn left_out(&self, g: usize) -> bool {
+        self.out.is_some_and(|out| out[g])
     }
 
     /// A point within reach of p on a face that no walk came to yet (`come` says which faces they did), however deep the
@@ -356,7 +414,7 @@ impl<'a> Others<'a> {
             }
             let (sure, near) = (told.off + told.room <= reach, told.off <= reach + told.room);
             let found = if sure || near && !(known[part] && self.joined(g, told.uv, come)?) {
-                self.exactly(g, told.uv, come)?
+                self.exactly(g, told.uv, &|h| come(h) || self.left_out(h))?
             } else {
                 None
             };
@@ -738,7 +796,7 @@ impl<'a> Others<'a> {
             next += 1;
             let corners = self.mesh.face_corners(f);
             for s in (0..corners.len()).filter(|&s| [corners[s], corners[(s + 1) % corners.len()]].contains(&vertex)) {
-                let Some(h) = self.led_from(f, s) else { continue };
+                let Some(h) = self.led_from(f, s).filter(|&h| !self.left_out(h)) else { continue };
                 if come(h) {
                     return true;
                 }

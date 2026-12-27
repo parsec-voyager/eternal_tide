@@ -413,6 +413,7 @@ pub fn lay(
         bends: Vec::new(),
         distance_points: Vec::new(),
         center: (points[inner[laid.middle]], found.normals[inner[laid.middle]], laid.sizes[laid.middle]),
+        clear: None,
     };
     if posts {
         for (n, &r) in inner.iter().enumerate() {

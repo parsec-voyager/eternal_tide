@@ -13,6 +13,7 @@ use crate::inside::CellMotif;
 use crate::mesh::Mesh;
 use crate::motion::Motion;
 use crate::numbers::Small;
+use crate::own_reach::Seen;
 use crate::records::{Built, Records};
 use crate::settle::{self, Action, Tunables};
 use crate::smooth::Stop;
@@ -305,6 +306,7 @@ impl CellFloor {
             foot: m.foot,
             camera: m.camera_soon,
             outline_within: m.outline_within(*d),
+            seen: m.seen(),
             held: None,
         })
     }
@@ -440,7 +442,9 @@ pub struct BuildMap<'a> {
 }
 
 /// A build asked for (CellFloor::build_ask()): level d, coarse or not, round center out to reach (map units), for a
-/// drone height high over foot, the camera where it will be, and the level's outline reach
+/// drone height high over foot, the camera where it will be, the level's outline reach, and how far off it's wanted
+/// where its cells are far smaller ([`Measured::seen`]; None: as far as it reaches). (A build made to hold is seen from
+/// where the drone is as it lands first.)
 #[derive(Debug, Clone)]
 pub struct BuildAsk {
     pub d: i64,
@@ -451,6 +455,7 @@ pub struct BuildAsk {
     pub foot: V3,
     pub camera: V3,
     pub outline_within: f64,
+    pub seen: Option<Seen>,
     /// The build made to hold as the drone dives on ([`BuildAsk::held`]; None: as it is)
     pub held: Option<crate::bars::Hold>,
 }
@@ -542,6 +547,7 @@ pub fn build(
         cap: c.cell_reach,
         start: (below.face, i, j),
         others: Some(map.search),
+        seen: ask.seen,
     };
     let floor_ask = crate::cells::FloorAsk {
         coarse: ask.coarse,
@@ -602,5 +608,6 @@ pub(crate) fn record(
         urgent: floor.bends.then_some(ask.height / stale_height),
         faces: floor.sizes.len() as i64,
         held,
+        clear: floor.clear,
     }
 }

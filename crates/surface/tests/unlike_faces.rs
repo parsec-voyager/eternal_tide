@@ -4,10 +4,25 @@
 
 mod common;
 
-use common::{Mesh, cells, made};
-use eternal_return_engine::below::{Below, Others, World, below};
+use common::{Dice, Mesh, V3, cells, cube, each_seed, length, less, made};
+use dashu::integer::IBig;
+use dashu::rational::RBig;
+use eternal_return_engine::below::{Below, Elsewhere, Others, World, below, nearest_point_exact, on_faces};
+use eternal_return_engine::cells::{Ask, Cells, DOWN, SQUARE, UP, cells as cells_of};
 use eternal_return_engine::ground::grounds;
-use std::cell::Cell;
+use eternal_return_engine::levels::Levels;
+use eternal_return_engine::mesh_giants::GiantShape;
+use eternal_return_engine::mesh_pieces::Pieces;
+use eternal_return_engine::numbers::{float_rational, int_float};
+use eternal_return_engine::own_reach::Seen;
+use eternal_return_surface::frames::Ground;
+use eternal_return_surface::frames_ground::OnSurface;
+use eternal_return_surface::{Surface, Today, shape, world_text};
+use serde_json::json;
+use std::cell::{Cell, OnceCell};
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
 /// A ground `wide` across in one face, and over its middle a ball of quads half a unit in radius, `sides` round and half
 /// as many from top to bottom less the two at its poles, left open: its surface wavy, a share `waves` of that in and out
@@ -24,6 +39,436 @@ fn ball_on_ground(wide: f64, sides: usize, waves: f64) -> Mesh {
     let ball = (0..rows - 1).flat_map(|row| (0..sides).map(move |side| (row, side)));
     let ball = ball.map(|(row, side)| vec![at(row, side), at(row, side + 1), at(row + 1, side + 1), at(row + 1, side)]);
     (points, std::iter::once(vec![0, 1, 2, 3]).chain(ball).collect())
+}
+
+/// A ground `wide` across, and in its middle a patch a unit across of n x n quads, up and down by `bump` at most: one
+/// mesh all through, the ground round it thin triangles from its corners to the patch's rim
+fn patch_in_ground(wide: f64, n: usize, bump: f64, dice: &mut Dice) -> Mesh {
+    let inside = |i: usize| 0 < i && i < n;
+    let mut points = Vec::new();
+    for (j, i) in (0..=n).flat_map(|j| (0..=n).map(move |i| (j, i))) {
+        let high = if inside(i) && inside(j) { bump * (2.0 * dice.roll() - 1.0) } else { 0.0 };
+        points.push([i as f64 / n as f64 - 0.5, j as f64 / n as f64 - 0.5, high]);
+    }
+    let at = |i: usize, j: usize| j * (n + 1) + i;
+    let mut faces: Vec<Vec<usize>> = (0..n)
+        .flat_map(|j| (0..n).map(move |i| (i, j)))
+        .map(|(i, j)| vec![at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)])
+        .collect();
+    let (w, first) = (wide / 2.0, points.len());
+    points.extend([[-w, -w, 0.0], [w, -w, 0.0], [w, w, 0.0], [-w, w, 0.0]]);
+    let rim = |side: usize, k: usize| [at(k, 0), at(n, k), at(n - k, n), at(0, n - k)][side];
+    for side in 0..4 {
+        let (from, to) = (first + side, first + (side + 1) % 4);
+        for k in 0..n {
+            faces.push(vec![rim(side, k + 1), rim(side, k), if 2 * k < n { from } else { to }]);
+        }
+        faces.push(vec![from, to, rim(side, n.div_ceil(2))]);
+    }
+    (points, faces)
+}
+
+/// A ground `wide` across, and on it up to three closed things of sizes of their own, up to 0.7 of a unit in radius: cubes,
+/// or balls of so many sides at most, which come together at their poles
+fn things_on_ground(wide: f64, sides: usize, dice: &mut Dice) -> Mesh {
+    let w = wide / 2.0;
+    let mut points = vec![[-w, -w, 0.0], [w, -w, 0.0], [w, w, 0.0], [-w, w, 0.0]];
+    let mut faces = vec![vec![0, 1, 2, 3]];
+    let cubes = dice.roll() < 0.4;
+    for _ in 0..1 + dice.below(3) {
+        let (of, on) = if cubes { cube() } else { ball(3 + dice.below(sides - 2)) };
+        let (size, turn) = (0.7 * 4f64.powf(-dice.roll()), std::f64::consts::TAU * dice.roll());
+        let at = [1.5 * dice.roll(), 1.5 * dice.roll(), size * (1.2 * dice.roll() - 0.1)];
+        let first = points.len();
+        points.extend(of.iter().map(|p| {
+            let p = [turn.cos() * p[0] - turn.sin() * p[2], p[1], turn.sin() * p[0] + turn.cos() * p[2]];
+            [0, 1, 2].map(|k| at[k] + size * p[k])
+        }));
+        faces.extend(on.iter().map(|face| face.iter().map(|v| v + first).collect::<Vec<_>>()));
+    }
+    (points, faces)
+}
+
+/// A ball a unit in radius of so many sides round, closed at its poles by as many triangles, as Blender's UV sphere is
+fn ball(sides: usize) -> Mesh {
+    let rows = (sides / 2).max(2) - 1;
+    let mut points = vec![[0.0, 0.0, 1.0], [0.0, 0.0, -1.0]];
+    for (row, side) in (0..rows).flat_map(|row| (0..sides).map(move |side| (row, side))) {
+        let down = std::f64::consts::PI * (row + 1) as f64 / (rows + 1) as f64;
+        let round = std::f64::consts::TAU * side as f64 / sides as f64;
+        points.push([down.sin() * round.cos(), down.sin() * round.sin(), down.cos()]);
+    }
+    let at = |row: usize, side: usize| 2 + row * sides + side % sides;
+    let mut faces: Vec<Vec<usize>> = Vec::new();
+    for side in 0..sides {
+        faces.push(vec![0, at(0, side), at(0, side + 1)]);
+        faces.push(vec![1, at(rows - 1, side + 1), at(rows - 1, side)]);
+        faces.extend(
+            (1..rows).map(|row| vec![at(row - 1, side), at(row, side), at(row, side + 1), at(row - 1, side + 1)]),
+        );
+    }
+    (points, faces)
+}
+
+/// A map of faces up to `most` times as long as others, and a drone over it somewhere, near where they meet as likely as
+/// not, however deep: the map, the drone, and what they are
+fn unlike(dice: &mut Dice, most: f64) -> (Surface, V3, String) {
+    let depth = [3, 5, 8, 12, 20, 33, 60][dice.below(7)];
+    let ratio = most.powf(0.3 + 0.7 * dice.roll());
+    let kind = dice.below(3);
+    let (name, mesh) = if kind == 0 {
+        ("things on a ground", things_on_ground(ratio, 10, dice))
+    } else if kind == 1 {
+        let sides = 6 + 2 * dice.below(5);
+        ("ball on a ground", ball_on_ground(ratio * 3.0 / sides as f64, sides, 0.2 * dice.roll()))
+    } else {
+        let n = 3 + dice.below(8);
+        ("patch in a ground", patch_in_ground(1.0 + ratio / n as f64, n, 0.3 / n as f64 * dice.roll(), dice))
+    };
+    let chart = if dice.roll() < if kind == 0 { 0.4 } else { 0.8 } { "bilinear" } else { "catmull_clark" };
+    // (a place on one of its faces, half the time by a corner or a side of it)
+    let made_at = |text: &str| made(cells(&mesh, chart, text, 2));
+    let map = made_at("0 0 0 0 0");
+    let f = dice.below(map.mesh.len());
+    let near = if dice.roll() < 0.5 { 1.0 } else { (-(dice.roll() * f64::min(depth as f64, 16.0))).exp2() };
+    let corner = [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]][dice.below(3)];
+    let uv = corner.map(|x: f64| if x == 0.0 { 0.45 * near * dice.roll() } else { 1.0 - near * dice.roll() });
+    // (a triangle's long side: from its corner along it as often as from off it)
+    let past = if map.mesh.sides(f) == 3 { (uv[0] + uv[1] - 1.0).max(0.0) } else { 0.0 };
+    let uv = uv.map(|x| (x - past).max(0.0));
+    let n = IBig::from(1) << depth;
+    let [u, v] = uv.map(|x| RBig::from(n.clone()) * float_rational(x).unwrap());
+    let (i, j) = nearest_point_exact(map.mesh.sides(f), &u, &v, &n);
+    let map = made_at(&world_text(depth as i64, &map.mesh.key(f, &i, &j, &n)));
+    let high = (4.0 * dice.roll()).exp2();
+    let way = [0; 3].map(|_| 2.0 * dice.roll() - 1.0);
+    let drone = way.map(|x| high * map.mesh.sigma_hi(f) * x);
+    (map, drone, format!("{name}, {chart}, {} faces {ratio:.0} to 1, {depth} down on face {f} at {uv:?}", mesh.1.len()))
+}
+
+/// How many of a test's levels have less than all, so that it's of those
+#[derive(Default)]
+struct Share([AtomicUsize; 2]);
+
+impl Share {
+    fn told(&self, less: bool) {
+        self.0[usize::from(less)].fetch_add(1, Relaxed);
+    }
+
+    fn at_least(&self, share: f64) {
+        let [all, less] = self.0.each_ref().map(|count| count.load(Relaxed));
+        assert!(all + less < 50 || less as f64 > share * (all + less) as f64, "{less} levels have less, {all} all");
+    }
+}
+
+/// A cell as its corners are: its face, kind and square's first corner
+type Of = (i64, i8, IBig, IBig);
+
+/// A level's cells, each once
+fn told(found: &Cells) -> Result<HashSet<Of>, String> {
+    let roots: HashMap<i64, _> = found.roots.iter().map(|root| (root.face as i64, root)).collect();
+    let mut cells = HashSet::new();
+    for ((&f, &kind), &[i, j]) in found.face.iter().zip(&found.kind).zip(&found.coef) {
+        let cell = (f, kind, &roots[&f].i + IBig::from(i), &roots[&f].j + IBig::from(j));
+        if !cells.insert(cell.clone()) {
+            return Err(format!("TWICE {cell:?}"));
+        }
+    }
+    Ok(cells)
+}
+
+/// A floor's level on faces of very unlike sizes, told where it's seen from, has every cell it had but those too far off
+/// for their size, from anywhere the eye goes before it's due again
+#[test]
+fn a_levels_cells_near_enough_to_see_are_all_there() {
+    let shares = Share::default();
+    each_seed("UNLIKE_CELLS", 80, |seed| {
+        let mut dice = Dice::new(seed + 1);
+        let (map, drone, what) = unlike(&mut dice, 100.0);
+        let chart = map.chart();
+        let (levels, world) = World::from_text(&map.text, map.rho, 2, &map.mesh).unwrap();
+        let said = |why: String| format!("{what}, the drone at {drone:?}: {why}");
+        let under = map.asked(|| below(&map.mesh, &chart, &map.search, &world, drone, None));
+        let under = under.map_err(|e| said(format!("{e:?}")))?;
+        let level = (levels - dice.below(6) as i64).max(0);
+        let (m, scale) = (IBig::from(1) << level as usize, map.rho * ((levels - level) as f64).exp2());
+        let least = (0..map.mesh.len()).map(|f| map.mesh.sigma_lo(f)).fold(f64::INFINITY, f64::min) * scale;
+        let wide = (4.0 + 8.0 * dice.roll()) * map.mesh.sigma_hi(under.face) * scale;
+        let window = wide.min(100.0 * least);
+        let start = map.asked(|| Elsewhere { at: under.clone(), off: 0.0 }.on_level(&map.mesh, &world, &m));
+        let start = start.map_err(|e| said(format!("{e:?}")))?;
+        let center = under.foot.map(|x| world.rho * x);
+        let cells = 2.0 * 20f64.powf(dice.roll());
+        let round = if dice.roll() < 0.3 { f64::INFINITY } else { cells * (0.1 + 0.6 * dice.roll()) };
+        let seen = Seen { eye: drone, foot: center, cells, round };
+        let walked = |seen: Option<Seen>| {
+            let others = Some(&map.search);
+            let ask = Ask { m: &m, scale, center, window, cap: 1024, start: start.clone(), others, seen };
+            map.asked(|| cells_of(&map.mesh, &chart, &world, &ask)).map_err(|e| said(format!("{e:?}")))
+        };
+        let (all, some) = (walked(None)?, walked(Some(seen))?);
+        let (every, found) = (told(&all).map_err(said)?, told(&some).map_err(said)?);
+        let said = |why: String| said(format!("level {level}, within {window:.3}, {seen:?}: {why}"));
+        let corners_of = |(f, kind, i, j): &Of| -> Vec<V3> {
+            let corners: &[(i32, i32)] = match *kind {
+                SQUARE => &[(0, 0), (1, 0), (1, 1), (0, 1)],
+                UP => &[(0, 0), (1, 0), (0, 1)],
+                DOWN => &[(1, 0), (1, 1), (0, 1)],
+                _ => unreachable!(),
+            };
+            let place = |&(a, b): &(i32, i32)| {
+                let (i, j) = (i + IBig::from(a), j + IBig::from(b));
+                map.asked(|| world.offset_at(&chart, *f as usize, &i, &j, &m)).unwrap().map(|x| world.rho * x)
+            };
+            corners.iter().map(place).collect()
+        };
+        // (one far longer than the window is wide that only comes near it is there or not by the way the walk came)
+        for cell in found.difference(&every) {
+            let corners = corners_of(cell);
+            let across = |k: usize| {
+                let (p, q, r) =
+                    (corners[0], corners[1 + k / 65 % (corners.len() - 2)], corners[2 + k / 65 % (corners.len() - 2)]);
+                let (a, b) = ((k % 65) as f64 / 64.0, (k / 130) as f64 / 16.0);
+                let edge = [0, 1, 2].map(|x| q[x] + b * (r[x] - q[x]));
+                length([0, 1, 2].map(|x| p[x] + a * (edge[x] - p[x]) - center[x]))
+            };
+            let off = (0..130 * 17).map(across).fold(f64::INFINITY, f64::min);
+            if off < window {
+                return Err(said(format!("NEW {cell:?}, {off:.3} off")));
+            }
+        }
+        shares.told(some.clear.is_some());
+        let Some(clear) = some.clear else {
+            return if found.len() == every.len() { Ok(()) } else { Err(said("LEFT OUT with no word of it".into())) };
+        };
+        assert_eq!((clear.eye.0, clear.foot.0), (drone, center));
+        if !clear.holds(1.0, drone, center) {
+            return Err(said(format!("DUE at once, {clear:?}")));
+        }
+        // (of millions, thousands: each corner is worked out exactly)
+        let mut left_out: Vec<&Of> = every.difference(&found).collect();
+        left_out.sort_unstable();
+        for cell in left_out.iter().step_by(1 + left_out.len() / 20_000) {
+            let corners = corners_of(cell);
+            let next = |k: usize| (k + 1) % corners.len();
+            let side = (0..corners.len()).map(|k| length(less(corners[k], corners[next(k)]))).fold(0.0, f64::max);
+            let off_from = |q: V3| corners.iter().map(|&p| length(less(p, q))).fold(f64::INFINITY, f64::min);
+            // (one that only comes near the window's edge is there or not by the way the walk came)
+            let (off, round) = (off_from(drone), off_from(center));
+            let near = |off: f64, of: f64, clear: f64| off < (of * side + clear) * (1.0 - 1e-6);
+            if round < window * (1.0 - 1e-6)
+                && near(off, seen.cells, clear.eye.1)
+                && near(round, seen.round, clear.foot.1)
+            {
+                return Err(said(format!("BARE {cell:?}, {side:.3} long, {off:.3} away, {round:.3} round, {clear:?}")));
+            }
+        }
+        Ok(())
+    });
+    shares.at_least(0.1);
+}
+
+/// A floor's level over the ground beside the ball has the ground's cells, and none of the 8 million of the ball's 2,000
+/// faces, each a 200th as long: Blender built them, 10 GB for a floor or as many as there was memory for
+#[test]
+fn a_level_over_the_ground_leaves_out_the_balls_cells() {
+    let map = made(cells(&ball_on_ground(10.0, 64, 0.0), "bilinear", "0 0 0 0 0", 2));
+    let (chart, m) = (map.chart(), IBig::from(64));
+    let (_, world) = World::from_text(&map.text, map.rho, map.k, &map.mesh).unwrap();
+    // (from the ground's first corner: 2 beside the ball)
+    let camera = [7.0, 5.0, 0.2];
+    let under = map.asked(|| below(&map.mesh, &chart, &map.search, &world, camera, None)).unwrap();
+    let center = under.foot.map(|x| world.rho * x);
+    let start = map.asked(|| Elsewhere { at: under, off: 0.0 }.on_level(&map.mesh, &world, &m)).unwrap();
+    let (window, seen, others) =
+        (18.0 * 10.0 / 64.0, Some(Seen { eye: camera, foot: center, cells: 73.0, round: 24.0 }), Some(&map.search));
+    let ask = Ask { m: &m, scale: 1.0 / 64.0, center, window, cap: 1024, start, others, seen };
+    let found = map.asked(|| cells_of(&map.mesh, &chart, &world, &ask)).unwrap();
+    let ground = std::f64::consts::PI * 18f64.powi(2);
+    assert!((found.face.len() as f64) < 1.1 * ground && found.face.len() as f64 > 0.9 * ground, "{}", found.face.len());
+    assert!(found.clear.is_some_and(|clear| clear.holds(1.0, [6.8, 5.0, 0.2], [6.8, 5.0, 0.0])));
+}
+
+/// A post and a beam
+fn posts() -> serde_json::Value {
+    let square = |low: f64, high: f64| json!([[low, -0.03], [high, -0.03], [high, 0.03], [low, 0.03]]);
+    json!([
+        {"on": "vertex", "axes": "xy", "polygon": square(-0.03, 0.03), "low": -0.025, "high": 0.38},
+        {"on": "edge", "axes": "xy", "polygon": square(-0.02, 1.02), "low": 0.31, "high": 0.35},
+    ])
+}
+
+/// A level's pieces by where they are
+struct By {
+    unit: f64,
+    rows: HashMap<(u8, [i64; 3]), Vec<usize>>,
+}
+
+impl By {
+    fn of(pieces: &Pieces) -> By {
+        let unit = pieces.scale * pieces.sizes.iter().fold(f64::INFINITY, |a, &b| a.min(b));
+        let mut by = By { unit, rows: HashMap::new() };
+        for r in 0..pieces.kinds.len() {
+            by.rows.entry((pieces.kinds[r], by.spot(place(pieces, r)))).or_default().push(r);
+        }
+        by
+    }
+
+    fn spot(&self, at: V3) -> [i64; 3] {
+        at.map(|x| (x / self.unit * 8.0).floor() as i64)
+    }
+
+    /// Piece r of another build of the level among these pieces, to a millionth of its size
+    fn same(&self, pieces: &Pieces, other: &Pieces, r: usize) -> Option<usize> {
+        let (at, size) = (place(other, r), other.scale * other.sizes[r]);
+        let there = self.spot(at);
+        let around = (0..27).map(|x| [x % 3 - 1, x / 3 % 3 - 1, x / 9 - 1]);
+        let rows = around.filter_map(|step| self.rows.get(&(other.kinds[r], [0, 1, 2].map(|k| there[k] + step[k]))));
+        rows.flatten().copied().find(|&s| length(less(place(pieces, s), at)) < 1e-6 * size)
+    }
+}
+
+fn place(pieces: &Pieces, r: usize) -> V3 {
+    [0, 1, 2].map(|k| pieces.origin[k] + pieces.scale * pieces.distance_points[r][k])
+}
+
+/// Whether two builds' pieces at one place are as big and turned alike. (A post is turned to its first neighbor: one
+/// that has none there is turned to anything.)
+fn alike(builds: [&Pieces; 2], rows: [usize; 2]) -> bool {
+    let [a, b] = [0, 1].map(|k| (builds[k], rows[k]));
+    let turned = (0..9).map(|k| (a.0.frames[a.1][k] - b.0.frames[b.1][k]).abs()).fold(0.0, f64::max);
+    let grown = (a.0.scale * a.0.sizes[a.1] / (b.0.scale * b.0.sizes[b.1]) - 1.0).abs();
+    let to_neighbor = |(pieces, r): (&Pieces, usize)| {
+        let x = [0, 3, 6].map(|k| pieces.frames[r][k]);
+        (0..pieces.kinds.len()).filter(|&q| pieces.kinds[q] == 1).any(|q| {
+            let way = less(place(pieces, q), place(pieces, r)).map(|w| w / (0.5 * pieces.scale * pieces.sizes[q]));
+            (0..3).all(|k| (way[k] - x[k]).abs() < 1e-6)
+        })
+    };
+    grown < 1e-6 && (turned < 1e-6 || a.0.kinds[a.1] == 0 && !(to_neighbor(a) && to_neighbor(b)))
+}
+
+/// How long a level's cells are at most on the face nearest a place (map units), off its corners; or on one by a corner of
+/// a great many faces on the whole, there or where it's nearest the eye if they're shorter
+fn longest_there(map: &Surface, world: &World, level: i64, eye: V3, at: V3) -> Result<f64, String> {
+    let (chart, m) = (map.chart(), IBig::from(1) << level as usize);
+    let scale = map.rho * int_float(&world.n) / int_float(&m);
+    let found = map.asked(|| {
+        let there = below(&map.mesh, &chart, &map.search, world, at, None)?;
+        let f = there.face;
+        if !map.mesh.by_many_faces(f) {
+            return Ok(map.mesh.sigma_hi(f));
+        }
+        let nearest = on_faces(&map.mesh, &chart, &map.search, world, eye, &[(f, f64::INFINITY)])?.remove(0).1;
+        let mut least = f64::INFINITY;
+        for on in [Elsewhere { at: there, off: 0.0 }].iter().chain(nearest.first()) {
+            let (f, i, j) = on.on_level(&map.mesh, world, &m)?;
+            least = least.min(map.mesh.cell_at(&chart, &m, &map.mesh.key(f, &i, &j, &m))?);
+        }
+        Ok(least)
+    });
+    Ok(found.map_err(|e| format!("{e:?}"))? * scale)
+}
+
+/// The level's lattice point nearest a place
+fn nearest_point(map: &Surface, world: &World, level: i64, at: V3) -> Result<V3, String> {
+    let (chart, m) = (map.chart(), IBig::from(1) << level as usize);
+    let found = map.asked(|| {
+        let at = below(&map.mesh, &chart, &map.search, world, at, None)?;
+        let (f, i, j) = Elsewhere { at, off: 0.0 }.on_level(&map.mesh, world, &m)?;
+        world.offset_at(&chart, f, &i, &j, &m)
+    });
+    Ok(found.map_err(|e| format!("{e:?}"))?.map(|x| world.rho * x))
+}
+
+/// A level's 3D frames there have every post and beam they had but those too far off for their size, from anywhere the
+/// eye goes before they're due again, each as big and turned as it was
+#[test]
+fn a_levels_frames_near_enough_to_see_are_all_there() {
+    let shares = Share::default();
+    each_seed("UNLIKE_FRAMES", 300, |seed| {
+        let mut dice = Dice::new(seed + 1);
+        let (map, drone, what) = unlike(&mut dice, 30.0);
+        let said = |why: String| format!("{what}, the drone at {drone:?}: {why}");
+        let (map, shape) = (Arc::new(map), Arc::new(GiantShape::of(&shape::pieces(&posts()).unwrap())));
+        let (levels, world) = World::from_text(&map.text, map.rho, 2, &map.mesh).unwrap();
+        let under = map.asked(|| below(&map.mesh, &map.chart(), &map.search, &world, drone, None));
+        let under = under.map_err(|e| said(format!("{e:?}")))?;
+        let today = Today { text: map.text.clone(), world: Arc::new(world), levels, below: under };
+        let kept = Arc::new(Levels::default());
+        let ground = OnSurface::new(&map, &kept, &Arc::default(), &today, drone, 0.0).map_err(said)?;
+        let level = (levels - dice.below(4) as i64).max(0);
+        let (radius, seen) = (3.0 + 5.0 * dice.roll(), 2.0 * 10f64.powf(dice.roll()));
+        let built = |seen: f64| ground.level(&shape, level, [0.0; 3], radius, Seen::from(drone, seen))().map_err(said);
+        let (all, some) = (built(f64::INFINITY)?, built(seen)?);
+        shares.told(some.clear.is_some());
+        let said = |why: String| said(format!("level {level}, {radius:.2} cells round, seen {seen:.2} off: {why}"));
+        let others = By::of(&some);
+        let clear = some.clear.map_or(f64::INFINITY, |clear| clear.eye.1);
+        let mut found = HashSet::new();
+        let mut changed = Vec::new();
+        // (a walk over cells as thin as some of these takes no more steps than so many, and may stop short within its
+        // reach. What's there with none left out only by the way round to it, over faces passed over now, is told by the
+        // posts': beside others that are missing they're not as big as in a level built further out)
+        let wide = OnceCell::new();
+        let further = || -> Result<&(Pieces, By), String> {
+            if wide.get().is_none() {
+                let built = ground.level(&shape, level, [0.0; 3], 4.0 * radius, Seen::ALL)()?;
+                let by = By::of(&built);
+                _ = wide.set((built, by));
+            }
+            Ok(wide.get().unwrap())
+        };
+        for r in 0..all.kinds.len() {
+            let (at, size) = (place(&all, r), all.scale * all.sizes[r]);
+            if let Some(s) = others.same(&some, &all, r) {
+                found.insert(s);
+                if !alike([&all, &some], [r, s]) {
+                    changed.push(s);
+                }
+                continue;
+            }
+            let off = length(less(at, drone));
+            let near = |size: f64| off < (clear + (seen - 1.0) * size) * (1.0 - 1e-6);
+            // (by a corner of many faces cells get longer without end, and one by the corner is taken to be as long as
+            // they are off it, or, by a corner of a great many, as they are there on the whole, or nearest the eye)
+            if near(size) && near(size.min(longest_there(&map, &today.world, level, drone, at)?)) {
+                let (built, by) = further().map_err(said)?;
+                if by.same(built, &all, r).is_some_and(|wide| !alike([built, &all], [wide, r])) {
+                    continue;
+                }
+                let kind = all.kinds[r];
+                return Err(said(format!("BARE kind {kind}, {size:.3} long, {off:.3} away, clear for {clear:.3}")));
+            }
+        }
+        if let Some(s) = (0..some.kinds.len()).find(|&s| others.same(&some, &some, s) != Some(s)) {
+            return Err(said(format!("TWICE kind {} at {:?}", some.kinds[s], place(&some, s))));
+        }
+        // (what's there with some left out and wasn't is of a level built further out, or it's on a fold of the surface
+        // that the walk goes too long a way round to, and a post there stands on one of the level's points)
+        let new = (0..some.kinds.len()).filter(|s| !found.contains(s));
+        let unlike: Vec<usize> = changed.into_iter().chain(new).collect();
+        if !unlike.is_empty() {
+            let (built, by) = further().map_err(said)?;
+            for s in unlike {
+                let (at, kind, size) = (place(&some, s), some.kinds[s], some.scale * some.sizes[s]);
+                match by.same(built, &some, s) {
+                    Some(r) if !alike([built, &some], [r, s]) => {
+                        let grown = size / (built.scale * built.sizes[r]) - 1.0;
+                        return Err(said(format!("CHANGED kind {kind} at {at:?}, {grown:.1e} bigger")));
+                    }
+                    None if kind == 0
+                        && length(less(nearest_point(&map, &today.world, level, at)?, at)) > 1e-6 * size =>
+                    {
+                        return Err(said(format!("NEW kind {kind} at {at:?}")));
+                    }
+                    _ => {}
+                }
+            }
+        }
+        Ok(())
+    });
+    shares.at_least(0.05);
 }
 
 /// The game's search for what else of a map is near the drone goes through the ball's faces a few times for each place it
@@ -61,4 +506,47 @@ fn small_faces_within_a_wide_reach_are_gone_through_a_few_times() {
         assert!(feet >= least, "within {reach}: {feet} places");
         assert!(asked < 10 * feet * faces, "within {reach}: {feet} places, {faces} faces, {asked} asked");
     }
+}
+
+/// 3D frames over a cube a hundredth of its ground's size, smooth: each of its faces bends so far that it's looked at for
+/// other folds, and one taken in part was walked again from where the level's middle found one, without end
+#[test]
+fn frames_by_a_small_bent_thing_come_to_an_end() {
+    let mesh = on_ground(107.59, cube(), 0.2668632178539544);
+    let pieces = pieces_there(&mesh, [0.6892454669817054, 0.5794539483083456, 0.198501482799774], 6);
+    assert!(pieces[1] <= 2 * pieces[0], "{pieces:?}");
+}
+
+/// 3D frames by the pole of a smooth ball a tenth of its ground's size: by a corner of 32 faces cells get longer with
+/// every level, and as far as the longest of them is seen from there were 4 million pieces of the shorter ones round it
+#[test]
+fn frames_by_a_small_balls_pole_are_no_more_the_finer_they_are() {
+    let mesh = on_ground(10.0, ball(32), 0.52);
+    for (aside, level) in [0.3, 0.05, 0.001].into_iter().flat_map(|aside| [5, 8, 11].map(|level| (aside, level))) {
+        let pieces = pieces_there(&mesh, [aside, 0.0, 0.01], level);
+        assert!(pieces[1] < 160_000, "{aside} aside, level {level}: {pieces:?}");
+    }
+}
+
+/// A ground `wide` across, and a unit in size a thing with its middle so high over the ground's
+fn on_ground(wide: f64, (thing, on): Mesh, high: f64) -> Mesh {
+    let w = wide / 2.0;
+    let mut points = vec![[-w, -w, 0.0], [w, -w, 0.0], [w, w, 0.0], [-w, w, 0.0]];
+    points.extend(thing.iter().map(|p| [0.5 * p[0], 0.5 * p[1], 0.5 * p[2] + high]));
+    let faces = on.iter().map(|face| face.iter().map(|v| v + 4).collect());
+    (points, std::iter::once(vec![0, 1, 2, 3]).chain(faces).collect())
+}
+
+/// How many pieces a level of 3D frames has over a smooth map's ground, its first face, from an eye so far from the
+/// ground's middle: with none left out, and with those left out more than 32 cells off
+fn pieces_there(mesh: &Mesh, eye: V3, level: i64) -> [usize; 2] {
+    let map = Arc::new(made(cells(mesh, "catmull_clark", "0 0 0 0 0", 2)));
+    let shape = Arc::new(GiantShape::of(&shape::pieces(&posts()).unwrap()));
+    let (levels, world) = World::from_text(&map.text, map.rho, 2, &map.mesh).unwrap();
+    let drone = less(eye, map.asked(|| map.chart().points(&[0], &[0.0], &[0.0])).unwrap()[0]);
+    let under = map.asked(|| below(&map.mesh, &map.chart(), &map.search, &world, drone, None)).unwrap();
+    let today = Today { text: map.text.clone(), world: Arc::new(world), levels, below: under };
+    let ground = OnSurface::new(&map, &Arc::default(), &Arc::default(), &today, drone, 0.0).unwrap();
+    [f64::INFINITY, 32.0]
+        .map(|seen| ground.level(&shape, level, [0.0; 3], 32.0, Seen::from(drone, seen))().unwrap().kinds.len())
 }
