@@ -1175,3 +1175,6 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   headset's refresh rate and the one that works the settings by a radio's own events: neither was in `tools/tests_for.py`,
   which chooses them (found by a code review) -> a test that names a script of the game's (`"res://xr.gd"`) is flown for a
   change to it with nothing to list, and `test_tests_for` misses a listed test that's been renamed.
+- 12-27 the list of others' work (`THIRD_PARTY.txt`) was held to `Cargo.lock` by the names in it, so a crate that's in the
+  game and not in the list went unseen (found by a code review; none was missing) -> `test_third_party` asks cargo what's
+  linked into the game and into the wheel, and wants just those (python/tests/test_tools.py).
