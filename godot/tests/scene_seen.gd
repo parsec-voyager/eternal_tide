@@ -1,0 +1,281 @@
+extends Node
+## What nobody can see of a scene of many triangles is left out of what's drawn (crates/godot/src/scene/seen.rs), and the
+## picture stays the same: a made-up one of over a million triangles, seen from many places and drawn as the game draws
+## it, then whole, and the two held against each other. In it a row of balls behind a wall; a ball drawn in parts with a
+## copy lying exactly on it; one with a small hole that its inside shows through; half a ball, open; and two objects with
+## faces in one plane, one of which the eye is in, so that it's drawn from both sides and the other isn't: the same one
+## of them has to win.
+## The places: ones that show each of these, and then some right at a surface, in it or before it (--places=), any way
+## round. Prints a SCENE SEEN line a check, and SCENE SEEN PASS or FAIL, then quits. --shots=<folder>: both pictures of
+## each place where they differ. Any map to start with.
+
+const Args := preload("res://args.gd")
+const MadeScene := preload("res://tests/made_scene.gd")
+const MAP := "scene_seen_made"
+const FOLDER := "user://scene_seen"
+const RADIUS := 50.0
+const BALLS := 25
+const SIZE := Vector2i(560, 480)
+const NEAR := 0.1
+## How many pixels may differ, by more than this much of a color: two faces as good as one behind the other are told
+## apart by the last digits of how far they are, and one of them may be a far side
+const DIFFER := 8
+const DIFFERENT := 60
+## How many looks an object is drawn from both sides after an eye was in it, and some (seen.rs's HELD)
+const LOOKS := 50
+var failed := 0
+var places := 60
+var shots := ""
+var scene: Node3D
+var view: SubViewport
+var eye: Camera3D
+
+
+func check(right: bool, what: String) -> void:
+	print("SCENE SEEN %s: %s" % ["ok" if right else "FAIL", what])
+	failed += 0 if right else 1
+
+
+func mesh_of(arrays: Array) -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+
+## A shape's arrays, those of its triangles left out whose middle this is true of
+func without(arrays: Array, left_out: Callable) -> Array:
+	var corners: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var all: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var kept := PackedInt32Array()
+	for i in range(0, all.size(), 3):
+		if not left_out.call((corners[all[i]] + corners[all[i + 1]] + corners[all[i + 2]]) / 3.0):
+			kept.append_array(all.slice(i, i + 3))
+	arrays[Mesh.ARRAY_INDEX] = kept
+	return arrays
+
+
+func ball() -> Array:
+	var round := SphereMesh.new()
+	round.radius = RADIUS
+	round.height = 2.0 * RADIUS
+	round.radial_segments = 128
+	round.rings = 160
+	return round.get_mesh_arrays()
+
+
+## A box as big as a ball, each side of many squares (enough for it to be drawn in parts), 25 left out in the middle of
+## one
+func holed() -> ArrayMesh:
+	var box := BoxMesh.new()
+	box.size = 2.0 * RADIUS * Vector3.ONE
+	box.subdivide_width = 60
+	box.subdivide_height = 60
+	box.subdivide_depth = 60
+	var arrays := box.get_mesh_arrays()
+	# (a side's corners and the next one's where they meet, at one place to the last bit)
+	var corners: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	for i in corners.size():
+		corners[i] = corners[i].snappedf(1e-3)
+	arrays[Mesh.ARRAY_VERTEX] = corners
+	return mesh_of(without(arrays, func(middle: Vector3) -> bool:
+		return middle.z > 0.99 * RADIUS and maxf(absf(middle.x), absf(middle.y)) < 0.08 * RADIUS))
+
+
+## Boxes, each a middle and a size (Godot's axes), as one mesh
+func boxes(of: Array[AABB]) -> ArrayMesh:
+	var tool := SurfaceTool.new()
+	for one in of:
+		var box := BoxMesh.new()
+		box.size = one.size
+		tool.append_from(box, 0, Transform3D(Basis.IDENTITY, one.position))
+	return tool.commit()
+
+
+## What there is, the eye's first place in the middle and looking along Blender's y
+func made() -> Dictionary:
+	var whole := mesh_of(ball())
+	var wanted := {}
+	for k in BALLS:
+		wanted["Ball_%d" % k] = [whole, false, Vector3(130.0 * (k % 5 - 2), 900.0, 130.0 * (k / 5 - 2)),
+			Color.from_hsv(float(k) / BALLS, 0.8, 1.0)]
+	var side := Vector3(1000.0, 1000.0, 40.0)
+	wanted["Wall"] = [boxes([AABB(Vector3.ZERO, side)]), true, Vector3(0.0, 600.0, 0.0), Color(0.5, 0.5, 0.5)]
+	wanted["Near"] = [whole, false, Vector3(0.0, 140.0, 0.0), Color(1.0, 0.6, 0.2)]
+	wanted["Copy"] = wanted["Near"]
+	wanted["Other"] = [whole, false, Vector3(0.0, 140.0, 0.0), Color(0.2, 0.6, 1.0)]
+	wanted["Hole"] = [holed(), true, Vector3(0.0, -160.0, 0.0), Color(0.9, 0.9, 0.3)]
+	wanted["Half"] = [mesh_of(without(ball(), func(middle: Vector3) -> bool: return middle.x > 0.0)), false, Vector3(-200.0, 0.0, 0.0), Color(0.4, 0.9, 0.5)]
+	# (each has a box at the right, their fronts in one plane where they lie across each other; and each one off by
+	# itself that an eye can be in)
+	for k in 2:
+		var across := AABB(Vector3(150.0, 20.0 * k - 10.0, 0.0), Vector3(20.0, 60.0, 200.0))
+		var apart := AABB(Vector3(0.0, 0.0, 300.0 * k - 150.0), Vector3(20.0, 20.0, 20.0))
+		wanted["Plane_%d" % k] = [boxes([across, apart]), true, Vector3(100.0, 0.0, 0.0),
+			[Color(1.0, 0.1, 0.1), Color(0.1, 0.2, 1.0)][k]]
+	return wanted
+
+
+## The scene's eye put there, looking that way (Godot's axes)
+func put(at: Vector3, way: Vector3) -> void:
+	eye.look_at_from_position(at, at + way, Vector3.UP if absf(way.normalized().y) < 0.99 else Vector3.RIGHT)
+
+
+func look(whole: bool) -> void:
+	var eyes: Array[Transform3D] = []
+	var lenses: Array[Projection] = []
+	if not whole:
+		eyes.append(eye.global_transform)
+		lenses.append(eye.get_camera_projection())
+	scene.frames_look(eyes, lenses, 0.0)
+
+
+## The picture, and how many triangles were sent for it
+func drawn() -> Array:
+	view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	await RenderingServer.frame_post_draw
+	var sent := view.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME)
+	var picture := view.get_texture().get_image()
+	picture.convert(Image.FORMAT_RGBA8)
+	return [picture, sent]
+
+
+## The two pictures from where the eye is: how many pixels differ, the triangles sent for each, what was left out
+## (seen_stats()), and the colors of the picture's middle
+func compared(what: String) -> Dictionary:
+	for k in LOOKS:
+		look(false)
+	var told: PackedInt32Array = scene.seen_stats()
+	var seen: Array = await drawn()
+	look(true)
+	var whole: Array = await drawn()
+	var a: PackedByteArray = seen[0].get_data()
+	var b: PackedByteArray = whole[0].get_data()
+	var differ := 0
+	if a != b:
+		for i in range(0, a.size(), 4):
+			var most := maxi(absi(a[i] - b[i]), maxi(absi(a[i + 1] - b[i + 1]), absi(a[i + 2] - b[i + 2])))
+			differ += 1 if most > DIFFER else 0
+	if shots != "" and differ > 0:
+		seen[0].save_png(shots.path_join("%s_seen.png" % what))
+		whole[0].save_png(shots.path_join("%s_whole.png" % what))
+	return {"differ": differ, "sent": seen[1], "whole": whole[1], "told": told,
+		"middle": seen[0].get_pixelv(SIZE / 2)}
+
+
+## From a place that shows something: the same picture
+func from(what: String, at: Vector3, way: Vector3) -> Dictionary:
+	put(at, way)
+	var found: Dictionary = await compared(what)
+	check(found["differ"] <= DIFFERENT, "%s: %d pixels differ; %d triangles of %d sent; %d walls, %d meshes behind them, %d "
+		% [what, found["differ"], found["sent"], found["whole"], found["told"][0], found["told"][1], found["told"][2]]
+		+ "drawn from the front only")
+	return found
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	for argument in Args.user():
+		if argument.begins_with("--places="):
+			places = int(argument.trim_prefix("--places="))
+		elif argument.begins_with("--shots="):
+			shots = argument.trim_prefix("--shots=")
+			DirAccess.make_dir_recursive_absolute(shots)
+	run.call_deferred()
+
+
+func run() -> void:
+	var main := get_parent()
+	while main.map == null or main.load_hold >= 0.0:
+		await get_tree().process_frame
+	get_tree().paused = true
+	get_viewport().disable_3d = true
+	MadeScene.swept(FOLDER, MAP)
+	check(MadeScene.of_objects(FOLDER, MAP, made(), {"matcap": "basic_bright", "specular": false}), "the scene written")
+	view = SubViewport.new()
+	view.own_world_3d = true
+	view.size = SIZE
+	view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	eye = Camera3D.new()
+	eye.fov = 90.0
+	eye.near = NEAR
+	eye.far = 1e4
+	view.add_child(eye)
+	scene = ClassDB.instantiate("ErScene")
+	scene.map_path = "%s/%s.scene.json" % [FOLDER, MAP]
+	view.add_child(scene)
+	add_child(view)
+	eye.make_current()
+	for k in 3:
+		await get_tree().process_frame
+	await seen_from_places()
+	await seen_from_anywhere()
+	view.free()
+	MadeScene.swept(FOLDER, MAP)
+	print("SCENE SEEN %s" % ("PASS" if failed == 0 else "FAIL (%d)" % failed))
+	get_tree().quit(0 if failed == 0 else 1)
+
+
+func mesh_named(what: String) -> Mesh:
+	return (scene.find_child(what, true, false) as MeshInstance3D).mesh
+
+
+func seen_from_places() -> void:
+	check(mesh_named("Near") != null and mesh_named("Copy") == null and mesh_named("Other") != null,
+		"of three balls lying in one place, the one of another's color is drawn once")
+	var hole: Node = scene.find_child("Hole", true, false)
+	var closed := hole.get_children().filter(func(part: Node) -> bool: return part.has_meta("closed")).size()
+	check(hole.has_meta("hole") and closed > 0 and closed < hole.get_child_count()
+		and not scene.find_child("Half", true, false).has_meta("closed"),
+		"the box is taken for a closed one with a hole, in %d of its %d parts, half a ball for an open one"
+		% [hole.get_child_count() - closed, hole.get_child_count()])
+	# (Godot's axes from here on: Blender's y is its -z)
+	var ahead: Dictionary = await from("the wall before the balls", Vector3(0.0, 0.0, -250.0), Vector3.FORWARD)
+	check(ahead["told"][1] >= BALLS and ahead["sent"] < 0.01 * ahead["whole"], "the balls are behind the wall")
+	await from("the balls from past the wall", Vector3(0.0, 0.0, -700.0), Vector3.FORWARD)
+	await from("past the wall's side", Vector3(900.0, 0.0, -300.0), Vector3(-0.8, 0.0, -0.6))
+	await from("a ball in parts", Vector3.ZERO, Vector3.FORWARD)
+	await from("in that ball", Vector3(0.0, 0.0, -120.0), Vector3(0.3, -1.0, -0.2))
+	# (to parts of it that aren't at the hole, and to one that is)
+	await from("through a hole", Vector3(15.0, 8.0, 270.0), Vector3(-15.0, -8.0, -60.0))
+	await from("through a hole, aslant", Vector3(70.0, 30.0, 270.0), Vector3(-70.0, -30.0, -60.0))
+	await from("the hole's far side", Vector3(0.0, 0.0, 20.0), Vector3.BACK)
+	await from("through a hole, right at it", Vector3(1.0, 1.0, 211.0), Vector3(0.02, 0.0, -1.0))
+	await from("half a ball", Vector3(-80.0, 0.0, 0.0), Vector3.LEFT)
+	# The two whose faces lie in one plane: which of them is seen where both are, from outside them and from in each.
+	# (Right before a side of the box that it's in, which its view's start cuts: it sees out there)
+	var to := Vector3(240.0, 10.0, 0.0)
+	var outside: Dictionary = await from("two faces in one plane", Vector3(100.0, 0.0, 0.0), Vector3(140.0, 10.0, 0.0))
+	for k in 2:
+		var at := Vector3(110.0 - 0.4 * NEAR, 0.0, 300.0 * k - 150.0)
+		var inside: Dictionary = await from("the same from in %s of them" % ["one", "the other"][k], at, to - at)
+		var colors: Array = [inside["middle"], outside["middle"]]
+		var blue := colors.map(func(color: Color) -> bool: return color.b > color.r)
+		check(blue[0] == blue[1], "the same one's in front: %s, and %s from outside" % colors)
+
+
+## Right at a surface, in it, or before it, any way round
+func seen_from_anywhere() -> void:
+	seed(1)
+	var all: Array = scene.find_children("*", "MeshInstance3D", true, false)
+	all = all.filter(func(node: MeshInstance3D) -> bool: return node.mesh != null and not node.has_meta("part"))
+	var worst := 0
+	var sum := 0
+	var sent := [0, 0]
+	for k in places:
+		# (half of them at the balls in a row, or it'd be nearly all)
+		var some := all.filter(func(node: Node) -> bool: return node.name.begins_with("Ball") == (k % 2 == 0))
+		var node: MeshInstance3D = some[randi() % some.size()]
+		var arrays := node.mesh.surface_get_arrays(0)
+		var i: int = randi() % arrays[Mesh.ARRAY_VERTEX].size()
+		var normal: Vector3 = (node.global_basis * arrays[Mesh.ARRAY_NORMAL][i]).normalized()
+		eye.global_position = node.global_transform * arrays[Mesh.ARRAY_VERTEX][i] + normal * NEAR * randf_range(-3.0, 1.5)
+		eye.global_basis = Basis(Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)).normalized(), randf() * TAU)
+		var found: Dictionary = await compared("place_%d" % k)
+		worst = maxi(worst, found["differ"])
+		sum += found["differ"]
+		sent[0] += found["sent"]
+		sent[1] += found["whole"]
+		if found["differ"] > DIFFERENT:
+			check(false, "place %d, at %s: %d pixels differ" % [k, node.name, found["differ"]])
+	check(worst <= DIFFERENT, "from %d places at surfaces %d pixels differ in all, %d at the most; "
+		% [places, sum, worst] + "%d triangles of %d sent" % sent)

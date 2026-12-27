@@ -14,6 +14,7 @@ extends SceneTree
 ## Each map is loaded from its glTF, then again from the meshes kept of it.
 ## Prints a SCENE PARTS line a check, and SCENE PARTS PASS or FAIL.
 
+const MadeScene := preload("res://tests/made_scene.gd")
 const BIG := "scene_parts_made"
 const SMALL := "scene_parts_small"
 const FOLDER := "user://scene_parts"
@@ -33,11 +34,6 @@ var wanted_big := {}
 func check(right: bool, what: String) -> void:
 	print("SCENE PARTS %s: %s" % ["ok" if right else "FAIL", what])
 	failed += 0 if right else 1
-
-
-## Blender's axes to Godot's
-func to_godot(v: Vector3) -> Vector3:
-	return Vector3(v.x, v.z, -v.y)
 
 
 func round_mesh(segments: int, rings: int) -> ArrayMesh:
@@ -80,42 +76,6 @@ func boxes() -> ArrayMesh:
 			var corner: Vector3 = box[Mesh.ARRAY_VERTEX][i]
 			indices.append(first + int(corner.x > 0.0) + 2 * int(corner.y > 0.0) + 4 * int(corner.z > 0.0))
 	return mesh_of(corners, indices)
-
-
-## A map as the exporter writes one, of these objects: a name to its mesh, whether it's flat-shaded, and its place
-func write(map: String, wanted: Dictionary) -> void:
-	var all := Node3D.new()
-	var objects := {}
-	var file := FileAccess.open("%s/%s.triangles" % [FOLDER, map], FileAccess.WRITE)
-	for name: String in wanted:
-		var node := MeshInstance3D.new()
-		node.name = name
-		node.mesh = wanted[name][0]
-		var at: Vector3 = wanted[name][2]
-		node.position = to_godot(at)
-		all.add_child(node)
-		var arrays: Array = node.mesh.surface_get_arrays(0)
-		var places: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-		var corners := PackedVector3Array()
-		for i: int in arrays[Mesh.ARRAY_INDEX]:
-			corners.append(places[i])
-		corners = Transform3D(Basis(Vector3.RIGHT, 0.5 * PI), at) * corners
-		file.store_buffer(PackedFloat64Array(Array(corners.to_byte_array().to_float32_array())).to_byte_array())
-		objects[name] = {"location": [at.x, at.y, at.z], "rotation": [1.0, 0.0, 0.0, 0.0], "size": 1.0,
-			"color": [1.0, 0.5, 0.25, 1.0], "triangles": corners.size() / 3, "flat": wanted[name][1], "config": null,
-			"target": null}
-	file.close()
-	var data := {"format": 1, "kind": "scene", "name": map, "glb": map + ".glb", "triangles": map + ".triangles",
-		"objects": objects, "order": objects.keys(), "camera": [0.0, 0.0, 0.0], "selected": null,
-		"colors": {"outline": [0.0, 0.0, 0.0, 1.0], "background": [0.0, 0.0, 0.0, 1.0]}}
-	var document := GLTFDocument.new()
-	var state := GLTFState.new()
-	check(document.append_from_scene(all, state) == OK
-		and document.write_to_filesystem(state, "%s/%s.glb" % [FOLDER, map]) == OK, "%s written" % map)
-	file = FileAccess.open("%s/%s.scene.json" % [FOLDER, map], FileAccess.WRITE)
-	file.store_string(JSON.stringify(data, "", false, true))
-	file.close()
-	all.free()
 
 
 ## The triangles of a surface of these meshes (their corners' places, to the last bit, the first in its order first),
@@ -219,7 +179,7 @@ func fly_big(time: String) -> void:
 	# (a ball's box reaches sqrt(3) of its radius, and it's in parts within twice that: 173)
 	for step: Array in [[0.0, ["Ball_0"]], [200.0, []], [30.0, ["Ball_1"]], [APART * (BALLS - 2) - 100.0,
 			["Ball_%d" % (BALLS - 2)]], [70.0, []], [40.0 - APART * (BALLS - 1.5), ["Ball_0"]]]:
-		scene.fly(to_godot(Vector3(0.0, step[0], 0.0)), 1.0 / 60.0)
+		scene.fly(MadeScene.to_godot(Vector3(0.0, step[0], 0.0)), 1.0 / 60.0)
 		await process_frame
 		await process_frame
 		var found := shown(scene)
@@ -282,25 +242,21 @@ func fly_small(time: String) -> void:
 
 
 func swept() -> void:
-	for folder: String in [FOLDER, "user://map_meshes"]:
-		if DirAccess.dir_exists_absolute(folder):
-			for file in DirAccess.get_files_at(folder):
-				if file.begins_with(BIG) or file.begins_with(SMALL):
-					DirAccess.remove_absolute(folder.path_join(file))
-	DirAccess.remove_absolute(FOLDER)
+	MadeScene.swept(FOLDER, BIG)
+	MadeScene.swept(FOLDER, SMALL)
 
 
 func _initialize() -> void:
 	swept()
-	DirAccess.make_dir_recursive_absolute(FOLDER)
+	var color := Color(1.0, 0.5, 0.25)
 	for k in BALLS:
-		wanted_big["Ball_%d" % k] = [ball, false, Vector3(0.0, APART * k, 0.0)]
-	wanted_big["Boxes"] = [boxes(), true, Vector3(1000.0, 0.0, 0.0)]
-	wanted_big["Faceted"] = [coarse_ball, true, Vector3(-1000.0, 0.0, 0.0)]
+		wanted_big["Ball_%d" % k] = [ball, false, Vector3(0.0, APART * k, 0.0), color]
+	wanted_big["Boxes"] = [boxes(), true, Vector3(1000.0, 0.0, 0.0), color]
+	wanted_big["Faceted"] = [coarse_ball, true, Vector3(-1000.0, 0.0, 0.0), color]
 	wanted_big["Nothing"] = [mesh_of(PackedVector3Array([Vector3.ZERO, Vector3.RIGHT, 2.0 * Vector3.RIGHT]),
-		PackedInt32Array([0, 1, 2])), true, Vector3(0.0, 0.0, 1000.0)]
-	write(BIG, wanted_big)
-	write(SMALL, {"Faceted": wanted_big["Faceted"]})
+		PackedInt32Array([0, 1, 2])), true, Vector3(0.0, 0.0, 1000.0), color]
+	check(MadeScene.of_objects(FOLDER, BIG, wanted_big), "%s written" % BIG)
+	check(MadeScene.of_objects(FOLDER, SMALL, {"Faceted": wanted_big["Faceted"]}), "%s written" % SMALL)
 	for time: String in ["read", "kept"]:
 		await fly_big(time)
 		await fly_small(time)
