@@ -55,9 +55,10 @@ fps at the start view.
     time. A wall of a few big faces hides best; one of thousands of small ones hides nothing.
   - Copies lying exactly on each other, of one color: one is drawn. (An object duplicated in Blender and never moved
     looks like one, and costs as much each time: a scene had one of 49,152 triangles 29 times.)
-  - Where the faces of two objects lie in one plane, the one drawn last is what's seen, so the objects are drawn in one
-    order always (their materials' render_priority). By Godot's own order all those drawn from both sides come first, and
-    a color came and went as the drone flew into an object and out.
+  - Where the faces of two objects lie in one plane and come out as near as each other to the last digit, the one drawn
+    last is what's seen, so the objects are drawn in one order always (their materials' render_priority). By Godot's own
+    order all those drawn from both sides come first, and a color came and went as the drone flew into an object and out.
+    (A last digit apart, each is in front here and there, on some graphics chips more than on others. That's the scene's.)
 - The corners are where Blender has them. Until 27 December 2026 Godot kept them on a grid of 65,536 steps across each
   mesh (its own way to spare memory): wires thinner than a few steps were bent, and small faces shaded wrongly.
 

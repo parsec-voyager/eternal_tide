@@ -912,7 +912,7 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   from near by: all of each, once, wherever the camera is; and it holds a flat-shaded object's faces and coarser levels
   in both sizes of scene, and that each corner is where the file has it. And `scene_seen` draws one as the game does,
   what nobody can see left out, and whole, from 70 places, and holds the two pictures against each other: behind a wall,
-  in an object, through a hole, and where two objects' faces lie in one plane. The engine's side of it is
+  in an object, through a hole, and where two objects' faces lie in one place. The engine's side of it is
   `crates/engine/tests/behind.rs` and `closest.rs`.
 - 12-25 nothing ever changed Camera Tilt in the game, nor flew the same sticks in both programs: the setting turned
   nothing, or the drone instead of the camera, for as long as the game has had it (found by a code review) ->
