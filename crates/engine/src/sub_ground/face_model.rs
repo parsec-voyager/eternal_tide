@@ -96,11 +96,12 @@ impl<'a> Source<'a> {
     }
 
     /// The corner of the face nearest `p` (level units from the root), and the step of the face's parameters there from
-    /// it (level units)
+    /// it (level units; none within [`ON_CORNER`])
     fn nearest_corner(&self, face: &RungFace, p: [f64; 2]) -> Option<(Corner, [f64; 2])> {
         let off = |corner: &Corner| (p[0] - corner.at[0]).hypot(p[1] - corner.at[1]);
         let corner = *face.corners.iter().min_by(|a, b| off(a).total_cmp(&off(b)))?;
-        Some((corner, self.step([p[0] - corner.at[0], p[1] - corner.at[1]])))
+        let by = [p[0] - corner.at[0], p[1] - corner.at[1]];
+        Some((corner, if off(&corner) < ON_CORNER { [0.0; 2] } else { self.step(by) }))
     }
 
     /// Whether `p` (level units from the root) is behind one of the face's corners, past both sides that meet there.

@@ -1123,3 +1123,8 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   `a_drone_grown_too_big_flies_on_at_what_it_would_fly_through` (crates/core/tests/features.rs). A freeze mended on one
   kind of map is tried on every kind: `grown_dive.gd` flies any. On the smooth maps it stands while their floor isn't
   ready in the first seconds, grown or not: let them load first.
+- 12-26 every test of a map's big tiles by an uneven corner held where they are, none what the tick works out exactly to
+  place them: a tile that starts right at such a corner was taken to be a rounding error off it, and its shape there
+  worked out some 50 halvings down the face, 46 to 53 ms of a frame the first times the smooth Darb torus was dived at
+  (found by the headset's soak) -> `a_tile_that_starts_at_a_corner_asks_for_no_exact_pieces`
+  (crates/surface/tests/tiles_by_corners.rs): a count, 0, on faces that start so.

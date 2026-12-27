@@ -8,11 +8,16 @@ mod common;
 
 use common::levels::{HEIGHT, SIGHT, look};
 use common::odd::{ruled, thirty};
-use common::{Gap, Joined, Mesh, V3, cube, length, less, made};
+use common::{Gap, Joined, Mesh, V3, cube, icosahedron, length, less, made, octahedron};
 use dashu::integer::IBig;
 use dashu::rational::RBig;
+use eternal_return_engine::below::{World, below};
+use eternal_return_engine::levels::Here;
 use eternal_return_engine::numbers::float_rational;
-use eternal_return_surface::{Surface, world_text};
+use eternal_return_engine::rule::Rule;
+use eternal_return_engine::sub_ground::cut_rung;
+use eternal_return_surface::{Surface, asked_tally, world_text};
+use serde_json::json;
 
 /// A smooth map of Penrose tiles
 fn tiled(mesh: &Mesh, text: &str) -> Surface {
@@ -84,4 +89,31 @@ fn a_narrow_gaps_far_wall_has_its_big_tiles() {
     let near = found.iter().filter(|level| level.near).count();
     println!("{far} places on the far wall, {near} levels cut near");
     assert!(far > 30 && near > 5, "{far} places on the far wall, {near} levels cut near");
+}
+
+/// A tile that starts right at a corner of five faces, or of four triangles, is told as there: a rounding error off, the
+/// surface there was worked out exactly some 50 halvings down the face, 25 to 50 ms of the headset's frame the first time
+/// a coarse level came by such a corner of the smooth Darb torus (26 December 2026)
+#[test]
+fn a_tile_that_starts_at_a_corner_asks_for_no_exact_pieces() {
+    let decagon = &Rule::shared("darb_imam").unwrap().prototile[0];
+    for (name, mesh) in [("an icosahedron", icosahedron()), ("an octahedron", octahedron())] {
+        // (each face the triangle from one of the tile's sides to where the tile starts, told from that side)
+        for side in 1..decagon.len() - 1 {
+            let ideal = [side, side + 1, 0].map(|k| decagon[k].clone().map(|x| i64::try_from(x).unwrap())).concat();
+            let mut data = ruled(&mesh, "loop", "0 0 0 0 0", "darb_imam");
+            data["faces"]["ideal"] = json!(vec![ideal; mesh.1.len()]);
+            let map = made(data);
+            let (chart, (_, world)) = (map.chart(), World::from_text(&map.text, map.rho, 2, &map.mesh).unwrap());
+            let (of, here) = (map.levels_map(&chart).unwrap(), Here { text: &map.text, world: &world, levels: 0 });
+            let p = map.points(&[0], &[0.3], &[0.3]).unwrap()[0].map(|x| 1.5 * x);
+            let under = map.asked(|| below(&map.mesh, &chart, &map.search, &world, p, None)).unwrap();
+            asked_tally();
+            let rung = map.asked(|| cut_rung(&of, &here, &under, None, 0, 1e3, under.foot)).unwrap();
+            let gives = asked_tally().gives;
+            let what = format!("{name}, from the decagon's side {side}");
+            assert_eq!(rung.faces.len(), mesh.1.len(), "{what}: faces with tiles");
+            assert_eq!(gives, 0, "{what}: exact pieces asked for by the frame");
+        }
+    }
 }
