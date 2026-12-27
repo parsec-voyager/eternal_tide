@@ -444,9 +444,10 @@ impl Ground {
             movement = next_move(&normals, &bounds, movement, depth);
             contact = nearest;
         }
-        // On a shape, still under the ground after all that (a finer tile come in over the drone, whose nearest way out was
-        // through its edge's skirt or a wall, into the ground beside it): straight up. A globe's keep to the passes'.
-        if matches!(self.globe, Globe::Shape(_)) && !bounds.is_empty() {
+        // Still under the ground after all that (a finer tile come in over the drone, whose nearest way out was through its
+        // edge's skirt or a wall, into the ground beside it): straight up. (Under a bridge there's ground below, so it
+        // isn't under any: ground_height().) On a shape alone till 27 December 2026: on the globe it stayed there
+        if !bounds.is_empty() {
             let mut under = |movement: V3| {
                 let point = add(end, movement);
                 let ground = self.ground_height(tiles, point).filter(|ground| *ground < 0.0)?;
