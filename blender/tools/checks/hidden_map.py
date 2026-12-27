@@ -6,9 +6,9 @@ the file, with nothing selected or with the map still the active object, as H le
 (the add-on installed by tools/install_test.sh <profile>, Blender run with BLENDER_USER_RESOURCES=<profile>). A sphere,
 a tiled cube and the Sierpinski, each dived into before, a globe that says how many meters a unit is, and a Mandelbrot
 floor: hidden by the eye, by the screen and by their collection, the real Fly operator's flight (hand_flown.py) is the
-same to the bit as in the file without them, the map is where it was, and a click with nothing but the map ahead takes
-nothing. With only the map's own object hidden, what's drawn of it still in view, the map is flown as it is with nothing
-hidden. And of two spheres in a line, or two Sierpinskis, a click takes the nearer.
+same to the bit as in the file without them, with Select Nearest too, the map is where it was, and a click with nothing
+but the map ahead takes nothing. With only the map's own object hidden, what's drawn of it still in view, the map is
+flown as it is with nothing hidden. And of two spheres in a line, or two Sierpinskis, a click takes the nearer.
 Until 25 December 2026 a hidden map pulled the drone back to it every few meters, was clicked (an error, out of the view
 layer), and a hidden Mandelbrot floor was drawn; and of two spheres in a line a click took the first in the file.
 Prints a HIDDEN MAP line a case, then HIDDEN MAP PASS; an assertion fails otherwise."""
@@ -135,14 +135,17 @@ def select_nothing():
     bpy.context.view_layer.objects.active = None
 
 
-def flown(make, hide=None, active=False):
-    """The camera's path past the map hidden so, or the map gone (hide None); its unit in meters; the map"""
+def flown(make, hide=None, active=False, nearest=False):
+    """The camera's path past the map hidden so, or the map gone (hide None); its unit in meters; the map. With Select
+    Nearest, if nearest"""
     new_file()
     obj = make()
     dive(obj)
     if hide is None:
         if make is make_tiled:
             map_objects.remove(obj)
+            # (what it was made of, which removing it shows again)
+            bpy.data.objects["Cube"].hide_set(True)
         else:
             bpy.data.objects.remove(obj)
         obj = None
@@ -152,6 +155,7 @@ def flown(make, hide=None, active=False):
     if active:
         bpy.context.view_layer.objects.active = obj
     bpy.context.view_layer.update()
+    bpy.context.scene.control_settings.select_nearest = nearest
     before = state(obj) if obj else None
     hand_flown.fly(FRAMES)
     unit = hand_flown.operator.get_unit_log2()
@@ -179,12 +183,13 @@ def click(obj):
 
 for make in (make_sphere, make_globe, make_tiled, make_sierpinski, make_mandelbrot):
     name = make.__name__[5:]
-    alone, unit, _state, _obj = flown(make)
-    for hide in (by_eye, by_screen, by_collection):
-        for active in (False, True) if hide is by_eye else (False,):
-            path, its_unit, before, obj = flown(make, hide, active)
-            case = f"{name}, hidden {hide.__name__}{', the active object' if active else ''}"
-            assert path == alone, (f"{case}: it ends at {path[-1]}, not {alone[-1]}")
+    for nearest in (False, True):
+        alone, unit, _state, _obj = flown(make, nearest=nearest)
+        for hide, active in ((by_eye, False), (by_eye, True), (by_screen, False), (by_collection, False)):
+            path, its_unit, before, obj = flown(make, hide, active, nearest)
+            case = (f"{name}, hidden {hide.__name__}{', the active object' if active else ''}"
+                    f"{', with Select Nearest' if nearest else ''}")
+            assert path == alone, f"{case}: it ends at {path[-1]}, not {alone[-1]}"
             assert its_unit == unit, f"{case}: its meters are the map's"
             assert state(obj) == before, f"{case}: it has moved"
             assert not map_objects.in_view(obj), f"{case}: what's made of it since is in view"

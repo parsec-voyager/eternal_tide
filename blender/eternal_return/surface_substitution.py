@@ -23,6 +23,7 @@ import numpy as np
 
 from . import background
 from . import map_objects
+from . import rig
 from . import surface
 from . import tiling
 
@@ -82,7 +83,7 @@ def add_push_drivers(obj):
     nor scaled), and its scale (1 + p) times its unpushed one ("sub_bs"). Made once, by the add-on."""
     if obj.animation_data is not None and obj.animation_data.drivers:
         return
-    camera, empty = map_objects.drone_camera(), obj.parent
+    camera, empty = rig.drone_camera(), obj.parent
     # Where it stands now: a new map's floor is placed before it's first pushed, and isn't placed again until the map's
     # origin moves
     for key, value in zip(("sub_push", "sub_bx", "sub_by", "sub_bz", "sub_bs"), (0.0, *obj.location, obj.scale[0])):

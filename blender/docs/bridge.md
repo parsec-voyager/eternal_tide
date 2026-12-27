@@ -54,7 +54,7 @@ back and the error comes back. An operator in it is called without an undo step 
 
 ## Good to know
 
-- After something of the user's that makes no undo step of its own (the timeline played, Reset Scale, Add Drone), a
+- After something of the user's that makes no undo step of its own (the timeline played, Reset Scale), a
   change makes two: first "Before the agent's change", which keeps the file as it was. Without it, the change's undo
   would take back what the user did too.
 - The picture is what's on screen: the HUD, the sidebar, the user's own viewpoint. It never moves their view. For

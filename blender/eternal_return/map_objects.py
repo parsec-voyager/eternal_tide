@@ -23,6 +23,8 @@ import re
 
 import bpy
 
+from . import rig
+
 # What's drawn of a map, by the property that marks an object as it. Its value is the map's object's name.
 FLOOR = "surface_floor_of"
 DESIGN = "surface_substitution_level_of"
@@ -126,13 +128,6 @@ def map_of(obj):
 
 # ----- put right -----
 
-def drone_camera():
-    """The scene's drone camera, as the file has it now. (Until 25 December 2026 the last flight's was taken first, gone
-    once that flight is undone or another file opened: Tile Selected Object failed halfway.)"""
-    drone_rig = getattr(bpy.context.scene, "drone_rig", None)
-    return getattr(drone_rig, "camera", None) or bpy.data.objects.get("Drone_Camera")
-
-
 def repair(obj):
     """What's drawn of the map put right, at a flight's start.
     - Its objects of a kind that are named for the map as it's called now are its own. If there are any, the others are
@@ -162,7 +157,7 @@ def repair(obj):
         forget()
     for kind in KINDS:
         _children.pop((obj.session_uid, kind), None)
-    camera = drone_camera()
+    camera = rig.drone_camera()
     for child in obj.children if camera is not None else ():
         if "sub_push" not in child or child.animation_data is None:
             continue
@@ -276,7 +271,7 @@ def before_save(_path=None):
     name while it writes.)"""
     from . import sphere, surface
     after_save()
-    if drone_camera() is None or sphere.drone_clip_end() <= 0.0:
+    if rig.drone_camera() is None or sphere.drone_clip_end() <= 0.0:
         return
     for obj in surface.surface_objects(bpy.context.scene):
         levels = [child for child in children(obj, DESIGN) if len(child.data.vertices) and child.mode == 'OBJECT']
@@ -325,7 +320,7 @@ def draw_left_out(_scene=None, _depsgraph=None):
     them. (Before a render too: a Blender without a window runs no timers.)"""
     from . import parts, sphere, surface
     found = [obj for obj in bpy.context.scene.objects if LEFT_OUT in obj and obj.library is None]
-    camera = drone_camera()
+    camera = rig.drone_camera()
     if not found or camera is None or sphere.drone_clip_end() <= 0.0:
         return
     bpy.context.view_layer.update()

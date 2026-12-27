@@ -43,7 +43,8 @@ Google counts how often Earth is started: once each time you open the game and f
 hours or more of flying there. Going to other worlds and back doesn't count. 1,000 starts a month are free, then the next
 1,000 cost $6. Those are Google's prices of October 2026;
 [today's](https://developers.google.com/maps/documentation/tile/usage-and-billing) are under Photorealistic 3D Tiles. The
-game never flies to Earth by itself, only when you pick it.
+game never flies to Earth by itself: only when you pick it, or while you follow a pilot who does (Follow a Pilot, in the
+settings).
 
 ## Where the key is, and how to take it away
 
