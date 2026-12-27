@@ -36,6 +36,8 @@ KINDS = (FLOOR, DESIGN, FRAMES, GIANTS)
 SOURCE = "surface_source"        # the object of its mesh
 ORIGINAL = "surface_original"    # the object it was made of (maps made since 25 December 2026)
 CONFIG = "scaling_config"        # its scaling config's text
+# (The last two are on the mesh's object too since 27 December 2026: it's what's left to tell them once Blender has
+# freed a deleted map's object, left_sources())
 
 LEFT_OUT = "er_design_left_out"  # in a file, that its levels' design was left out of it (before_save())
 
@@ -222,8 +224,7 @@ def remove(obj, show=True, worked_out=True):
     """Remove a map with all that's its own: what's drawn of it, its mesh and its config. The user's own objects
     parented to it stay where they are (place_of()). The object it was made of is shown again (with show), and
     returned."""
-    original = original_of(obj)
-    source, config = obj.get(SOURCE), obj.get(CONFIG)
+    had = original_of(obj), obj.get(SOURCE), obj.get(CONFIG)
     drawn = [child for child in obj.children if is_drawn(child)]
     # (told while what's drawn of it is there: a map deleted by hand has a place in the view layer by that alone)
     placed = [(child, place_of(child, worked_out)) for child in obj.children if not is_drawn(child)]
@@ -233,25 +234,45 @@ def remove(obj, show=True, worked_out=True):
         child.matrix_world = place
     bpy.data.objects.remove(obj)
     forget()
+    return let_go(*had, show)
 
-    # What another map has too (one duplicated from this one) stays, and so does what isn't the add-on's to delete: a
-    # mesh that's an object of the scene, a config from a file
-    def another_has(key, value):
-        return any(other.get(key) == value for other in bpy.data.objects)
 
-    if source is not None and not another_has(SOURCE, source) \
-            and source.hide_viewport and source.hide_render and source.hide_select:
+def let_go(original, source, config, show):
+    """What a map had that's gone: its mesh's object and its config go, and the object it was made of is shown again
+    (with show), and returned. What another map has too (one duplicated from this one) stays, and so does what isn't the
+    add-on's to delete: a mesh that's an object of the scene, a config from a file, or one another object has."""
+    maps = [obj for obj in bpy.data.objects if obj.get(SOURCE) is not None]
+    others = [obj for obj in bpy.data.objects if obj != source]
+    if source is not None and is_hidden_source(source) and not any(obj[SOURCE] == source for obj in maps):
         remove_object(source)
-    if isinstance(config, bpy.types.Text) and not another_has(CONFIG, config) \
+    if isinstance(config, bpy.types.Text) and not any(obj.get(CONFIG) == config for obj in others) \
             and config.is_in_memory and re.search(r" config(\.\d+)?$", config.name):
         bpy.data.texts.remove(config)
-    if original is None or not show or any(original_of(other) == original for other in bpy.data.objects):
+    if original is None or not show or any(original_of(obj) == original for obj in maps):
         return None
     if original.is_editable:
         original.hide_render = False
     if original.name in bpy.context.view_layer.objects:
         original.hide_set(False)
     return original
+
+
+def is_hidden_source(obj):
+    """Whether obj is hidden everywhere, as the object of a map's mesh is made"""
+    return obj.hide_viewport and obj.hide_render and obj.hide_select
+
+
+def left_sources():
+    """The objects of the meshes of maps that are gone. Blender frees a deleted map's object at once if nothing names
+    it: a copy (Shift+D) before it's first drawn, any map by Delete Global or a script's bpy.data.objects.remove().
+    (What was drawn of the last two stays: it has no parent then, as what the user has let go of to keep it. Until 27
+    December 2026 the object a map was made of stayed hidden then, in the view and in renders.)"""
+    marked = [obj for obj in bpy.data.objects
+              if ORIGINAL in obj and SOURCE not in obj and obj.library is None and is_hidden_source(obj)]
+    if not marked:
+        return []
+    had = {obj[SOURCE] for obj in bpy.data.objects if obj.get(SOURCE) is not None}
+    return [obj for obj in marked if obj not in had]
 
 
 def deleted_maps():
@@ -269,6 +290,9 @@ def sweep(loading=False):
     global _swept
     for obj in deleted_maps():
         remove(obj, not loading, not loading)
+        _swept = True
+    for source in left_sources():
+        let_go(original_of(source), source, source.get(CONFIG), not loading)
         _swept = True
     for obj in bpy.data.objects:
         original = obj.get(ORIGINAL)
@@ -313,7 +337,7 @@ def after_undo(_scene=None, _depsgraph=None):
     if bpy.context.mode == 'OBJECT':
         _swept = False
     forget()
-    if deleted_maps():
+    if deleted_maps() or left_sources():
         bpy.context.view_layer.update()
         sweep()
     if not bpy.app.timers.is_registered(sweep):

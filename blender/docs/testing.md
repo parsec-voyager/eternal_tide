@@ -362,3 +362,6 @@ What the Blender harness missed, and the plug (one line each, from October to De
   leaves alone what the add-on changed after the Delete's step on objects that no step differs in, so the user's object
   lost its parent, a constraint its target, and the hidden object was rendered inside the map (found by a code review's
   random edits) -> `tools/checks/map_life.py`'s deleted_and_undone().
+- 12-27 a copy of a map was only deleted after a flight had drawn it: Blender frees one that nothing names at once, so
+  nothing was left to tell what to show again, and the object it was made of stayed hidden (found by a code review's
+  random edits) -> `tools/checks/map_life.py`'s freed().
