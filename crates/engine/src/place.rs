@@ -45,6 +45,10 @@ pub const MARGIN: i64 = 96;
 /// halvings a second is a twelfth of them), and 2 MB a number. What says more is broken, or a stranger's: a spectator
 /// takes its pilot's place from the network
 pub const MOST_BITS: i64 = 1 << 24;
+/// The same of a place in a solid fractal ([`Place::from_state`]): its halvings. A frame there goes through as many
+/// rounds, each in numbers as long: at so many it takes a tenth of a second to a whole one, so its pilot gets no farther,
+/// and at eight times as many a spectator who took it from a stranger was gone for good
+const DEEPEST: i64 = 1 << 13;
 
 /// A number whose size no float may hold: value 2^exponent
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -166,6 +170,11 @@ impl Place {
     }
 
     pub fn from_state(state: &Value) -> Result<Place, String> {
+        Place::read(state, DEEPEST)
+    }
+
+    /// from_state(), of a place so many halvings down (or doublings up) at the most
+    pub(crate) fn read(state: &Value, deepest: i64) -> Result<Place, String> {
         let part = |k: usize| -> Result<IBig, String> {
             let text = state.get("center").and_then(|c| c.get(k)).and_then(Value::as_str);
             let text = text.ok_or("the center: not three numbers")?;
@@ -176,13 +185,12 @@ impl Place {
         let value = state.get("unit").and_then(Value::as_str).ok_or("unit: missing")?;
         let value: f64 = value.parse().map_err(|_| format!("unit: {value} isn't a number"))?;
         let (bits, exponent) = (whole("bits")?, whole("exponent")?);
-        // (the bits follow from the unit at the next change of scale: as many of the one as of the other)
-        if !(0.5..1.0).contains(&value)
-            || !(0..MOST_BITS).contains(&bits)
-            || !(-MOST_BITS..MOST_BITS).contains(&exponent)
+        let center = [part(0)?, part(1)?, part(2)?];
+        // (the bits follow from the unit at the next change of scale; till then a map's file may have given it more)
+        if !(0.5..1.0).contains(&value) || !(0..2 * deepest).contains(&bits) || !(-deepest..deepest).contains(&exponent)
         {
             return Err(format!("a unit {value} 2^{exponent}, {bits} bits"));
         }
-        Ok(Place { center: [part(0)?, part(1)?, part(2)?], bits, unit: Wide { value, exponent } })
+        Ok(Place { center, bits, unit: Wide { value, exponent } })
     }
 }

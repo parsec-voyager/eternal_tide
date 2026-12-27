@@ -67,6 +67,8 @@ const POINTED: f64 = 3e-3;
 const IN_SIGHT: f64 = 1e-6;
 /// The most rooms gone through each frame for those in view
 const MOST_ROOMS: usize = 100_000;
+/// The most walls a followed place may have crossed: each is sorted in among those before it
+const MOST_WALLS: usize = 1 << 16;
 
 /// Where the drone is: its place in the rooms, and the flat place the core has it at
 #[derive(Clone)]
@@ -438,13 +440,17 @@ impl ErRooms {
         GString::from(state.to_string().as_str())
     }
 
-    /// A room's address from a flight state's list of the walls crossed
+    /// A room's address from a flight state's list of the walls crossed, no more of them than hours of flight cross
     fn address(room: &Room, of: &Value) -> Result<Address, String> {
         if of.get("keep").is_some() {
             return Err("only what's new of the walls crossed, a flight's log's".into());
         }
+        let walls = of.get("walls").and_then(Value::as_array).ok_or("no walls crossed")?;
+        if walls.len() > MOST_WALLS {
+            return Err(format!("{} walls crossed", walls.len()));
+        }
         let mut address = Address::default();
-        for wall in of.get("walls").and_then(Value::as_array).ok_or("no walls crossed")? {
+        for wall in walls {
             let wall = wall.as_u64().filter(|&w| w < room.walls.len() as u64).ok_or("a wall there isn't")?;
             address.cross(room, wall as usize);
         }
@@ -472,9 +478,12 @@ impl ErRooms {
             Ok(Mark { address: Self::address(&rooms.room, picked)?, at })
         });
         let picked = picked.transpose()?;
+        let place = Place { address, pose: std::array::from_fn(|k| std::array::from_fn(|row| pose[4 * k + row])) };
+        if !place.is_settled(&rooms.room) {
+            return Err(format!("no place in the room: {pose:?}"));
+        }
         self.drone.follow(state.get("drone").ok_or("no drone")?)?;
-        let pose = std::array::from_fn(|k| std::array::from_fn(|row| pose[4 * k + row]));
-        (self.flown, self.middle) = (Flown { place: Place { address, pose }, at, outside: false }, middle);
+        (self.flown, self.middle) = (Flown { place, at, outside: false }, middle);
         (self.picked, self.held) = (picked, None);
         self.following = true;
         self.selected.follow(&mut self.live, &state);
