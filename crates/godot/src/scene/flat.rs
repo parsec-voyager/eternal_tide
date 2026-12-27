@@ -41,7 +41,7 @@ fn angle(corners: &[Vector3; 3], k: usize) -> f32 {
 }
 
 /// Which place each corner is at, and the places: those as near as ONE_PLACE are one
-fn one_place(corners: &[Vector3]) -> (Vec<i32>, Vec<Vector3>) {
+pub(super) fn one_place(corners: &[Vector3]) -> (Vec<i32>, Vec<Vector3>) {
     let power = |x: f32| f32::from_bits(x.to_bits() & f32::INFINITY.to_bits());
     // Boxes of 16 times what's near there, each with the places in it, one after another: few places are so near a
     // box's side that the next box is looked in too
