@@ -3,7 +3,8 @@ extends Node
 ## Fly With set to the gamepad, a made-up pad's controls given (gamepad.gd's test_inputs), and after some frames the
 ## panel's live table of the pad must be filled (the last thing a gamepad's frame does: an action the gamepad has no
 ## setting for once threw in the frame's switches, every frame, and stopped all after it), and its Next Map button
-## must fly the next map, with no script error on the way. Prints "PAD SWITCHES PASS" or FAIL.
+## must fly the next map, with no script error on the way; and its throttle goes off with a map picked in the panel, and
+## with another device picked in the menu. Prints "PAD SWITCHES PASS" or FAIL.
 
 ## Godot's script errors while it runs
 class Errors extends Logger:
@@ -110,7 +111,27 @@ func run() -> void:
 		if String(pair[1]).begins_with("!gamepad"):
 			shown_for_radio = pair[0].visible
 	print("PAD SWITCHES %s: the panel's Maximum Thrust is hidden while a gamepad flies, and back for a radio" % ("ok" if hidden and shown_for_radio else "FAIL"))
-	filled = filled and thirds and same and off and hidden and shown_for_radio
+	# The throttle on, the menu opened and another device picked in it: nothing of the pad's flies on with that one
+	main.ui.change("app", "fly_with", "gamepad")
+	await frames(5)
+	now = main.gamepad.inputs(0)
+	now[forward] = true
+	main.gamepad.test_inputs = now
+	await frames(3)
+	now = now.duplicate()
+	now[forward] = false
+	main.gamepad.test_inputs = now
+	await frames(3)
+	held = main.camera.extra.get("thrust")
+	main.menu.open()
+	await frames(3)
+	main.ui.change("app", "fly_with", "keyboard")
+	await frames(3)
+	main.menu.fly()
+	await frames(5)
+	var let_go: bool = held != null and main.camera.extra.is_empty() and main.camera.shown_sticks.is_empty() and main.ui.pad_state.is_empty()
+	print("PAD SWITCHES %s: another device picked in the menu with the throttle on flies without it (thrust %s before, then %s)" % ["ok" if let_go else "FAIL", str(held), str(main.camera.extra)])
+	filled = filled and thirds and same and off and hidden and shown_for_radio and let_go
 	OS.remove_logger(errors)
 	var clean := errors.found.is_empty()
 	print("PAD SWITCHES %s: no script error on the way%s" % ["ok" if clean else "FAIL", "" if clean else " (%d, the first: %s)" % [errors.found.size(), errors.found[0]]])

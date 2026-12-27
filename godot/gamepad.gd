@@ -357,8 +357,13 @@ func radio_process(delta: float) -> void:
 		radio_panel(sticks, delta)
 
 
-## The pad flies no more: its throttle's switch off
+## The pad flies no more: its throttle's switch off, and nothing it gave the flight left in it. (Under the menu too: left
+## there, its throttle flew on with whichever device was picked in the menu, and no key or stick took it back)
 func stop() -> void:
+	if flying:
+		main.camera.extra = {}
+		main.camera.shown_sticks = []
+		main.ui.pad_state = {}
 	flying = false
 	direction = 0
 
@@ -382,11 +387,7 @@ func _process(delta: float) -> void:
 	if with != "gamepad" or pad < 0:
 		# (its buttons pressed meanwhile aren't presses once it flies)
 		tapped.clear()
-		if flying:
-			stop()
-			main.camera.extra = {}
-			main.camera.shown_sticks = []
-			main.ui.pad_state = {}
+		stop()
 		return
 	flying = true
 	var now := read(pad)

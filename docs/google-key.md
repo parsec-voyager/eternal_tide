@@ -31,9 +31,10 @@ Google's console moves its buttons now and then; the names below are those of Oc
 **On a Windows PC, a Mac or Linux:** in the menu, choose Worlds, then Earth. Copy the key, and press "Paste the key".
 
 **In a Quest headset**, nobody has to type it. In the menu, choose Worlds, then Earth. The page shows an address, like
-`http://192.168.1.23:8080`. Open that on your phone or a computer on the same Wi-Fi, paste the key there and send it. Keep
-the headset on meanwhile, with that page open: two taps on the headset's side let you see your phone. Or copy the key in
-the headset's own browser, and press "Paste the key" in the game.
+`http://192.168.1.23:8080/4711`. Open that on your phone or a computer on the same Wi-Fi, paste the key there and send it.
+The number at its end is another each time, so that nobody else on the Wi-Fi can send a key. Keep the headset on meanwhile,
+with that page open: two taps on the headset's side let you see your phone. Or copy the key in the headset's own browser,
+and press "Paste the key" in the game.
 
 The game asks Google whether the key works, which costs nothing, and says what to do if it doesn't.
 

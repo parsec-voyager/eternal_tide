@@ -36,6 +36,8 @@ KINDS = (FLOOR, DESIGN, FRAMES, GIANTS)
 SOURCE = "surface_source"        # the object of its mesh
 ORIGINAL = "surface_original"    # the object it was made of (maps made since 25 December 2026)
 CONFIG = "scaling_config"        # its scaling config's text
+# (The last two are on the mesh's object too since 27 December 2026: it's what's left to tell them once Blender has
+# freed a deleted map's object, left_sources())
 
 LEFT_OUT = "er_design_left_out"  # in a file, that its levels' design was left out of it (before_save())
 
@@ -203,37 +205,74 @@ def original_of(obj):
     return found if found is not None and found.users_collection else None
 
 
-def remove(obj, show=True):
+def place_of(obj, worked_out=True):
+    """An object's place in the world. Blender works it out for what's in the view layer, but for what's disabled in
+    viewports, and for what those hang on; and not yet as a file opens (worked_out False). Any other's is told from the
+    transforms in the file, its own and its parents'. (Until 27 December 2026 the user's object let go of by a map was
+    put at the world's origin, at scale 1: what Blender has for a place it hasn't worked out.)"""
+    graph = bpy.context.view_layer.depsgraph if worked_out else None
+    known = graph is not None and obj.evaluated_get(graph).is_evaluated
+    # (a bone's or a vertex's place is Blender's to work out)
+    if known or (obj.parent is not None and obj.parent_type != 'OBJECT'):
+        return obj.matrix_world.copy()
+    if obj.parent is None:
+        return obj.matrix_basis.copy()
+    return place_of(obj.parent, worked_out) @ obj.matrix_parent_inverse @ obj.matrix_basis
+
+
+def remove(obj, show=True, worked_out=True):
     """Remove a map with all that's its own: what's drawn of it, its mesh and its config. The user's own objects
-    parented to it stay where they are. The object it was made of is shown again (with show), and returned."""
-    original = original_of(obj)
-    source, config = obj.get(SOURCE), obj.get(CONFIG)
-    remove_drawn([child for child in obj.children if is_drawn(child)])
-    for child in obj.children:
-        placed = child.matrix_world.copy()
+    parented to it stay where they are (place_of()). The object it was made of is shown again (with show), and
+    returned."""
+    had = original_of(obj), obj.get(SOURCE), obj.get(CONFIG)
+    drawn = [child for child in obj.children if is_drawn(child)]
+    # (told while what's drawn of it is there: a map deleted by hand has a place in the view layer by that alone)
+    placed = [(child, place_of(child, worked_out)) for child in obj.children if not is_drawn(child)]
+    remove_drawn(drawn)
+    for child, place in placed:
         child.parent = None
-        child.matrix_world = placed
+        child.matrix_world = place
     bpy.data.objects.remove(obj)
     forget()
+    return let_go(*had, show)
 
-    # What another map has too (one duplicated from this one) stays, and so does what isn't the add-on's to delete: a
-    # mesh that's an object of the scene, a config from a file
-    def another_has(key, value):
-        return any(other.get(key) == value for other in bpy.data.objects)
 
-    if source is not None and not another_has(SOURCE, source) \
-            and source.hide_viewport and source.hide_render and source.hide_select:
+def let_go(original, source, config, show):
+    """What a map had that's gone: its mesh's object and its config go, and the object it was made of is shown again
+    (with show), and returned. What another map has too (one duplicated from this one) stays, and so does what isn't the
+    add-on's to delete: a mesh that's an object of the scene, a config from a file, or one another object has."""
+    maps = [obj for obj in bpy.data.objects if obj.get(SOURCE) is not None]
+    others = [obj for obj in bpy.data.objects if obj != source]
+    if source is not None and is_hidden_source(source) and not any(obj[SOURCE] == source for obj in maps):
         remove_object(source)
-    if isinstance(config, bpy.types.Text) and not another_has(CONFIG, config) \
+    if isinstance(config, bpy.types.Text) and not any(obj.get(CONFIG) == config for obj in others) \
             and config.is_in_memory and re.search(r" config(\.\d+)?$", config.name):
         bpy.data.texts.remove(config)
-    if original is None or not show or any(original_of(other) == original for other in bpy.data.objects):
+    if original is None or not show or any(original_of(obj) == original for obj in maps):
         return None
     if original.is_editable:
         original.hide_render = False
     if original.name in bpy.context.view_layer.objects:
         original.hide_set(False)
     return original
+
+
+def is_hidden_source(obj):
+    """Whether obj is hidden everywhere, as the object of a map's mesh is made"""
+    return obj.hide_viewport and obj.hide_render and obj.hide_select
+
+
+def left_sources():
+    """The objects of the meshes of maps that are gone. Blender frees a deleted map's object at once if nothing names
+    it: a copy (Shift+D) before it's first drawn, any map by Delete Global or a script's bpy.data.objects.remove().
+    (What was drawn of the last two stays: it has no parent then, as what the user has let go of to keep it. Until 27
+    December 2026 the object a map was made of stayed hidden then, in the view and in renders.)"""
+    marked = [obj for obj in bpy.data.objects
+              if ORIGINAL in obj and SOURCE not in obj and obj.library is None and is_hidden_source(obj)]
+    if not marked:
+        return []
+    had = {obj[SOURCE] for obj in bpy.data.objects if obj.get(SOURCE) is not None}
+    return [obj for obj in marked if obj not in had]
 
 
 def deleted_maps():
@@ -244,15 +283,66 @@ def deleted_maps():
     return [obj for obj in found if obj.library is None and not obj.users_collection]
 
 
-def sweep(show=True):
-    """What's left of maps deleted by hand removed, the objects they were made of shown again (with show). A deleted
-    object that a map was made of is let go of, or every save would hold it."""
+def sweep(loading=False):
+    """What's left of maps deleted by hand removed, the objects they were made of shown again (but as a file opens,
+    which has them as they're to be). A deleted object that a map was made of is let go of, or every save would hold
+    it. It comes after the Delete's undo step, and is in none: before_undo()."""
+    global _swept
     for obj in deleted_maps():
-        remove(obj, show)
+        remove(obj, not loading, not loading)
+        _swept = True
+    for source in left_sources():
+        let_go(original_of(source), source, source.get(CONFIG), not loading)
+        _swept = True
     for obj in bpy.data.objects:
         original = obj.get(ORIGINAL)
         if original is not None and obj.library is None and not original.users_collection:
             del obj[ORIGINAL]
+            _swept = True
+
+
+# ----- undone -----
+
+# Whether sweep() has changed the file since the last undo, and the preferences set aside while an undo is made
+_swept, _preferences = False, None
+
+
+@bpy.app.handlers.persistent
+def before_undo(_scene=None, _depsgraph=None):
+    """An undo or a redo after sweep() reads all of the file again. Else Blender reads what differs between its two
+    steps, and leaves the rest as it finds it: as sweep() made it, which is in neither. (Until 27 December 2026, after a
+    map's Delete and Ctrl+Z, an object parented to the map had no parent, a constraint to it no target, the object it
+    was made of was rendered inside it, and a map in another collection than its parts wasn't seen.)"""
+    global _preferences
+    preferences = bpy.context.preferences
+    view, experimental = preferences.view, preferences.experimental
+    if _swept and _preferences is None and hasattr(experimental, "use_undo_legacy"):
+        _preferences = view.show_developer_ui, experimental.use_undo_legacy, preferences.is_dirty
+        # (an experimental one counts only with Developer Extras on)
+        view.show_developer_ui = experimental.use_undo_legacy = True
+
+
+@bpy.app.handlers.persistent
+def after_undo(_scene=None, _depsgraph=None):
+    """After an undo or a redo the file's objects are others than those drawn in, some of them gone. (Until 25 December
+    2026, after an undo that went back past a flight, no flight started till another file was loaded.) Back at a
+    Delete's step, what it left of a map is swept again, and once more a moment later, as Adjust Last Operation deletes
+    it anew after the undo: Blender doesn't say what has changed after one that read the whole file (after_update())."""
+    global _swept, _preferences
+    preferences = bpy.context.preferences
+    if _preferences is not None:
+        preferences.view.show_developer_ui, preferences.experimental.use_undo_legacy, dirty = _preferences
+        preferences.is_dirty, _preferences = dirty, None
+    # (the steps of Edit Mode, sculpting and the like are of one object's data, and read nothing else)
+    if bpy.context.mode == 'OBJECT':
+        _swept = False
+    forget()
+    if deleted_maps() or left_sources():
+        bpy.context.view_layer.update()
+        sweep()
+    if not bpy.app.timers.is_registered(sweep):
+        bpy.app.timers.register(sweep)
+    draw_soon()
 
 
 # ----- saved without its weight -----
@@ -349,22 +439,16 @@ def forget():
 def after_load(_path=None):
     """Another file's maps don't apply. What an older version left of maps deleted in this one goes; the objects they
     were made of stay as the file has them."""
+    global _swept
     forget()
-    sweep(show=False)
+    sweep(loading=True)
+    _swept = False
     draw_soon()
 
 
 @bpy.app.handlers.persistent
 def after_import(_context=None):
     """Maps appended from another file are drawn whole"""
-    draw_soon()
-
-
-@bpy.app.handlers.persistent
-def after_undo(_scene=None, _depsgraph=None):
-    """After an undo or a redo the file's objects are others than those drawn in, some of them gone. (Until 25 December
-    2026, after an undo that went back past a flight, no flight started till another file was loaded.)"""
-    forget()
     draw_soon()
 
 
@@ -376,7 +460,8 @@ def after_update(_scene, depsgraph=None):
         sweep()
 
 
-HANDLERS = (("load_post", after_load), ("undo_post", after_undo), ("redo_post", after_undo),
+HANDLERS = (("load_post", after_load), ("undo_pre", before_undo), ("redo_pre", before_undo),
+            ("undo_post", after_undo), ("redo_post", after_undo),
             ("blend_import_post", after_import), ("depsgraph_update_post", after_update),
             ("frame_change_post", after_update), ("save_pre", before_save), ("save_post", after_save),
             ("save_post_fail", after_save), ("render_init", draw_left_out))
@@ -398,5 +483,6 @@ def unregister():
         handlers = getattr(bpy.app.handlers, name)
         for handler in filter(is_ours, list(handlers)):
             handlers.remove(handler)
-    if bpy.app.timers.is_registered(draw_left_out):
-        bpy.app.timers.unregister(draw_left_out)
+    for timer in (draw_left_out, sweep):
+        if bpy.app.timers.is_registered(timer):
+            bpy.app.timers.unregister(timer)

@@ -33,10 +33,27 @@ class Errors extends Logger:
 var errors := Errors.new()
 
 
+## Each frame, once everything in it stands where it's drawn: at the frame's start a head that sways (the made-up
+## headset's) has moved on already, and the HUD about it is still the last frame's
+class Placed extends Node:
+	signal placed
+
+	func _ready() -> void:
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		process_priority = 1001
+
+	func _process(_delta: float) -> void:
+		placed.emit()
+
+
+var late := Placed.new()
+
+
 func _ready() -> void:
 	main = get_parent()
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	process_priority = -5
+	add_child(late)
 	run.call_deferred()
 
 
@@ -55,7 +72,7 @@ func check(what: String, ok: bool, got = null) -> void:
 func wait(seconds: float) -> void:
 	var until := Time.get_ticks_msec() + seconds * 1000.0
 	while Time.get_ticks_msec() < until:
-		await get_tree().process_frame
+		await late.placed
 
 
 func run() -> void:
