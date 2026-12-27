@@ -376,7 +376,8 @@ pub(crate) fn put(arrays: &mut VarArray, sides: &[Sides]) {
 
 /// A mesh of an object's as its material draws the lines on it, each of its levels of detail with corners of its own in
 /// the one list of them (a level's triangles run over others of the full mesh's sides). `flat`: its faces have each one
-/// way they look, whatever its corners' normals say.
+/// way they look, whatever its corners' normals say; but those between black corners, of a level that's shaded from
+/// corner to corner (scene/shapes.rs).
 pub(crate) fn object(mesh: &Gd<ArrayMesh>, flat: bool) -> Gd<ArrayMesh> {
     use godot::classes::{RenderingServer, mesh::PrimitiveType};
     let mut made = ArrayMesh::new_gd();
@@ -384,6 +385,7 @@ pub(crate) fn object(mesh: &Gd<ArrayMesh>, flat: bool) -> Gd<ArrayMesh> {
         let arrays = mesh.surface_get_arrays(surface);
         let places: PackedVector3Array = arrays.at(ArrayType::VERTEX.ord() as usize).to();
         let normals: PackedVector3Array = arrays.at(ArrayType::NORMAL.ord() as usize).to();
+        let colors = arrays.at(ArrayType::COLOR.ord() as usize).try_to::<PackedColorArray>().unwrap_or_default();
         let full = arrays.at(ArrayType::INDEX.ord() as usize).try_to::<PackedInt32Array>().unwrap_or_default();
         let full = if full.is_empty() { (0..places.len() as i32).collect() } else { full.to_vec() };
         // (the coarser levels, as the renderer keeps them: how far off the full one each is, and its indices' bytes,
@@ -403,11 +405,13 @@ pub(crate) fn object(mesh: &Gd<ArrayMesh>, flat: bool) -> Gd<ArrayMesh> {
             levels.push((off, indices));
         }
         let (mut at, mut ways, mut known) = (Vec::new(), Vec::new(), Vec::new());
+        let mut shades = Vec::new();
         let (mut triangles, mut coarser) = (Vec::new(), VarDictionary::new());
         for (off, indices) in levels {
             let first = at.len() as i32;
+            let shaded = indices.first().and_then(|&i| colors.get(i as usize)).is_some_and(|color| color.r < 0.5);
             // (a flat face's corners' normals its own)
-            let (own_places, own_normals, indices) = if flat {
+            let (own_places, own_normals, indices) = if flat && !shaded {
                 flattened(places.as_slice(), &indices)
             } else {
                 (places.to_vec(), normals.to_vec(), indices)
@@ -418,6 +422,7 @@ pub(crate) fn object(mesh: &Gd<ArrayMesh>, flat: bool) -> Gd<ArrayMesh> {
                 ways.push(own_normals[corner]);
                 known.push(sides);
             }
+            shades.resize(at.len(), if shaded { Color::BLACK } else { Color::WHITE });
             let over: Vec<i32> = over.iter().map(|i| first + i).collect();
             if triangles.is_empty() {
                 triangles = over;
@@ -430,6 +435,9 @@ pub(crate) fn object(mesh: &Gd<ArrayMesh>, flat: bool) -> Gd<ArrayMesh> {
         arrays.set(ArrayType::VERTEX.ord() as usize, &PackedVector3Array::from(at.as_slice()).to_variant());
         arrays.set(ArrayType::NORMAL.ord() as usize, &PackedVector3Array::from(ways.as_slice()).to_variant());
         arrays.set(ArrayType::INDEX.ord() as usize, &PackedInt32Array::from(triangles.as_slice()).to_variant());
+        if !colors.is_empty() {
+            arrays.set(ArrayType::COLOR.ord() as usize, &PackedColorArray::from(shades.as_slice()).to_variant());
+        }
         put(&mut arrays, &known);
         made.add_surface_from_arrays_ex(PrimitiveType::TRIANGLES, &arrays)
             .lods(&coarser)

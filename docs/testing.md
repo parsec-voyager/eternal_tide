@@ -904,7 +904,9 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   (python/tests/test_engine.py).
 - 12-25 no test flew a scene map of its own (their files aren't in git), and none anywhere had an object parented to
   another: each was drawn far from where it's hit (found by a code review) -> regress `scene_places`, which makes up its
-  maps.
+  maps. Since 27 December `scene_parts` makes up one of over a million triangles, whose big objects are drawn in parts
+  from near by: all of each, once, wherever the camera is; and it holds a flat-shaded object's faces and coarser levels
+  in both sizes of scene, and that each corner is where the file has it.
 - 12-25 nothing ever changed Camera Tilt in the game, nor flew the same sticks in both programs: the setting turned
   nothing, or the drone instead of the camera, for as long as the game has had it (found by a code review) ->
   `crates/flight/tests/tilt.rs`, and `same_start.gd` with the add-on's `tools/checks/same_start.py`.

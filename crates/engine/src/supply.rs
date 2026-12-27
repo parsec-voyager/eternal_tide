@@ -193,7 +193,7 @@ fn children_of(shape: &Shape) -> Children {
 const SHAPE_THREADS: usize = 4;
 
 /// Each item's answer, in the items' order, worked out on up to SHAPE_THREADS threads, each taking the next item left
-fn side_by_side<A: Sync, B: Send>(items: &[A], work: impl Fn(&A) -> B + Sync) -> Vec<B> {
+pub fn side_by_side<A: Sync, B: Send>(items: &[A], work: impl Fn(&A) -> B + Sync) -> Vec<B> {
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(SHAPE_THREADS).min(items.len());
     if threads < 2 {
         return items.iter().map(work).collect();
