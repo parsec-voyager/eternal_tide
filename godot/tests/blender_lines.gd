@@ -24,6 +24,8 @@ const SETTLE := 8.0
 const FRAMES := 12
 ## The map's to be made again, for its materials to draw the lines or to stop, within this long (s)
 const REMADE := 40.0
+## The picture to stand still within this long after it (s)
+const STILL := 10.0
 ## The least share of the picture with lines, for them to count as drawn
 const LEAST := 0.002
 ## How far a line's strength may be off Blender's, for the picture's 8 bits, and the least light that's judged by
@@ -85,11 +87,54 @@ func picture(name: String, file: String) -> Image:
 	# (and with it the readouts are shown again)
 	main.show_text(false)
 	await frames(FRAMES)
-	var image := get_viewport().get_texture().get_image()
-	image.convert(Image.FORMAT_RGB8)
+	var image := shot()
+	# (once it stands still: on a machine's first flight of the game shaders are still being compiled behind the first
+	# pictures, and on GitHub's Macs, 27 December 2026, one of the five was now and then another than it ended as)
+	waited = 0.0
+	while true:
+		var began := Time.get_ticks_usec()
+		var compiled := pipelines()
+		await frames(FRAMES)
+		var next := shot()
+		if next.get_data() == image.get_data():
+			break
+		waited += (Time.get_ticks_usec() - began) / 1e6
+		print("%s: the picture changed yet, %s, %d pipelines made meanwhile" % [file, where(image, next), pipelines() - compiled])
+		image = next
+		if waited >= STILL:
+			check("%s: the picture stands still within %.0f s" % [file, STILL], false)
+			break
 	if out != "":
 		image.save_png(out.path_join("lines_%s.png" % file))
 	return image
+
+
+func shot() -> Image:
+	var image := get_viewport().get_texture().get_image()
+	image.convert(Image.FORMAT_RGB8)
+	return image
+
+
+## How many pipelines Godot has compiled since it started
+func pipelines() -> int:
+	var all := 0
+	for kind in [RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_MESH, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SPECIALIZATION]:
+		all += RenderingServer.get_rendering_info(kind)
+	return all
+
+
+## How many pixels two pictures differ in, and in what part of them
+func where(one: Image, other: Image) -> String:
+	var before := one.get_data()
+	var after := other.get_data()
+	var count := 0
+	var part := Rect2i()
+	for i in range(0, before.size(), 3):
+		if before[i] != after[i] or before[i + 1] != after[i + 1] or before[i + 2] != after[i + 2]:
+			var at := Vector2i(i / 3 % one.get_width(), i / 3 / one.get_width())
+			part = part.expand(at) if count > 0 else Rect2i(at, Vector2i.ZERO)
+			count += 1
+	return "%d pixels from %s to %s" % [count, part.position, part.end]
 
 
 func check(what: String, held: bool) -> void:
@@ -191,6 +236,8 @@ func run() -> void:
 	var both := await picture("both", "both")
 	var again := await picture("neither", "again")
 	check("neither again is the same picture", again.get_data() == plain.get_data())
+	if again.get_data() != plain.get_data():
+		print("  %s" % where(plain, again))
 	if (RenderingServer.get_current_rendering_method() != "forward_plus" and not by_itself) or "--none" in Args.user():
 		for lined in [cavity, outlines, both]:
 			check("no lines with this renderer", lined.get_data() == plain.get_data())
