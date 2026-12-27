@@ -4,6 +4,9 @@ extends Node
 ## (menu/key_page.html): how to get a key, and the place to paste it. What's sent is tried with Google and kept as one put
 ## in any other way, and the phone is told what Google said.
 ##
+## Others on that Wi-Fi find the address too, by asking every device there. So it ends in a number (CODE), another each
+## time, which only who sees the headset's page knows: nobody else gets the page, or can send a key. After WRONG_MOST
+## wrong ones there's no more asking.
 ## The network isn't trusted with it: the page has a lock made for this once (an RSA key's public half) and closes the key in
 ## it, the headset opens it with the half that never leaves it. A page elsewhere can't send one: it would need this one's
 ## word (TOKEN), which it can't read, and the address asked for has to be this device's.
@@ -11,15 +14,23 @@ extends Node
 ## would, which a device at home has no certificate for.
 
 const PAGE := "res://menu/key_page.html"
+## What a phone's told that asked without the number, or with another
+const LOST := "<!doctype html><meta name=viewport content='width=device-width'><title>Eternal Tide</title><body style='font: 20px sans-serif; margin: 2em'>Type the whole address the headset shows, with the number at its end."
 const PORTS := [8080, 8081, 8090, 18080]
 const BITS := 2048
 ## A request's most (bytes), how long one may take to come and to be answered (s), and how many at once
 const MOST := 8192
 const PATIENCE := 30.0
 const AT_ONCE := 8
+## The number's digits, and how many wrong ones are asked with till it's closed
+const CODE := 4
+const WRONG_MOST := 20
 
 var keys
 var address := ""
+var code := ""
+var wrong := 0
+var closed := false
 var host := ""
 var server := TCPServer.new()
 var crypto := Crypto.new()
@@ -35,11 +46,12 @@ func _ready() -> void:
 	# (a second or so of the headset's: not the frame's)
 	lock_task = WorkerThreadPool.add_task(func() -> void: lock = crypto.generate_rsa(BITS))
 	token = crypto.generate_random_bytes(16).hex_encode()
+	code = str(crypto.generate_random_bytes(4).decode_u32(0) % int(pow(10, CODE))).pad_zeros(CODE)
 	for ip in own_addresses():
 		for port in PORTS:
 			if server.listen(port, ip) == OK:
 				host = "%s:%d" % [ip, port]
-				address = "http://" + host
+				address = "http://%s/%s" % [host, code]
 				return
 
 
@@ -101,7 +113,14 @@ func serve(guest: Dictionary) -> bool:
 		return true
 	if asked.size() < 2 or said.get("host", "") != host:
 		return reply(peer, "403 Forbidden", "text/plain", "")
-	if asked[0] == "GET" and asked[1] == "/":
+	var path := asked[1].trim_suffix("/")
+	if asked[0] == "GET" and path != "/" + code and (path == "" or path.trim_prefix("/").is_valid_int()):
+		# (mistyped, or somebody trying them all)
+		wrong += int(path != "")
+		if wrong >= WRONG_MOST:
+			close()
+		return reply(peer, "404 Not Found", "text/html; charset=utf-8", LOST)
+	if asked[0] == "GET" and path == "/" + code:
 		# (its lock may still be in the making)
 		if not WorkerThreadPool.is_task_completed(lock_task):
 			return true
@@ -117,6 +136,14 @@ func serve(guest: Dictionary) -> bool:
 			guest["since"] = -INF)
 		return true
 	return reply(peer, "404 Not Found", "text/plain", "")
+
+
+## Too many wrong numbers: nobody's served till the headset's page is opened anew, and it says so
+func close() -> void:
+	server.stop()
+	closed = true
+	address = ""
+	keys.show_address()
 
 
 ## The page, with this once's lock in it: the public half's modulus, which a 2048 bit key's file (DER) has at its byte 33

@@ -177,7 +177,8 @@ func _process(_delta: float) -> void:
 		var word: String = asking.answer()
 		if word != "":
 			answer(word)
-	var receives := shown() and alone()
+	# (only while a key's asked for: with one there, whoever found the page could put another over it)
+	var receives: bool = shown() and alone() and (place() == "" or changing)
 	if receives and wifi == null:
 		wifi = ByWifi.new()
 		wifi.keys = self
@@ -344,7 +345,8 @@ func paste() -> void:
 ## Where the page for a phone is, once it's there (key_by_wifi.gd)
 func show_address() -> void:
 	if is_instance_valid(address):
-		address.text = "..." if wifi == null else wifi.address if wifi.address != "" else "(this headset isn't on a Wi-Fi network)"
+		address.text = "..." if wifi == null else wifi.address if wifi.address != "" \
+			else "(closed after too many wrong numbers: go back, and open this page again)" if wifi.closed else "(this headset isn't on a Wi-Fi network)"
 
 
 ## The first of Google's maps, as the menu has them ("": none in this build)
