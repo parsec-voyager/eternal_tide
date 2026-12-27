@@ -114,7 +114,11 @@ func run() -> void:
 	for argument in Args.user():
 		if argument.begins_with("--out="):
 			out = argument.trim_prefix("--out=")
-	await wait(6.0)
+	# (once the map is seen: it's shown again as its hold ends, and what clear() had hidden before with it; on a slow
+	# machine that came after the 6 s, 27 December 2026)
+	while main.map == null or main.load_hold >= 0.0:
+		await get_tree().process_frame
+	await wait(3.0)
 	var shader := level_shader()
 	if shader == null:
 		print("XR STEREO FAIL: no surface with a push in its material, or its two drawings placed apart")
