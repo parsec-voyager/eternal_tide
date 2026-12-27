@@ -54,6 +54,16 @@ pub fn is_web(url: &str) -> bool {
     url.starts_with("http://") || url.starts_with("https://")
 }
 
+/// A tileset's address without what can hold a key to it, whatever a provider calls it, for what's printed: its query and
+/// fragment, and a name and password before its host. A path is as it was (export_earth.py's public_address() is the
+/// same for the map's file)
+pub fn public_address(url: &str) -> String {
+    let Some((scheme, rest)) = url.split_once("://") else { return url.to_string() };
+    let rest = rest.split(['?', '#']).next().unwrap_or("");
+    let (host, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
+    format!("{scheme}://{}{path}", host.rsplit('@').next().unwrap_or(""))
+}
+
 /// A URL split: (what's before its path: scheme and host, "" for a plain path; its path; its query, without the "?")
 fn split(url: &str) -> (&str, &str, &str) {
     let url = url.split('#').next().unwrap_or("");
@@ -303,6 +313,23 @@ pub fn flatten(
 mod tests {
     use super::*;
     use crate::geo::sub;
+
+    /// An address as it's printed has no key in it, wherever a provider wants it but in the path
+    #[test]
+    fn an_address_without_its_key() {
+        for (address, printed) in [
+            ("https://tiles.example/v1/root.json?key=SECRET", "https://tiles.example/v1/root.json"),
+            ("https://tiles.example/root.json?v=1&access_token=SECRET#SECRET", "https://tiles.example/root.json"),
+            ("http://me:SECRET@tiles.example:81/a/root.json", "http://tiles.example:81/a/root.json"),
+            ("http://me:SEC@RET@tiles.example", "http://tiles.example"),
+            ("https://tiles.example/@2x/root.json", "https://tiles.example/@2x/root.json"),
+            ("https://tiles.example?key=SECRET/x@y", "https://tiles.example"),
+            ("/home/me/tiles?/root@2.json", "/home/me/tiles?/root@2.json"),
+            ("google", "google"),
+        ] {
+            assert_eq!(public_address(address), printed);
+        }
+    }
 
     /// A region's box holds all of it, and is as high as the region is, not as wide as it's high: a tile 60 m wide in the
     /// mountains, its region 5 km high, isn't within a kilometer of a camera 3 km beside it

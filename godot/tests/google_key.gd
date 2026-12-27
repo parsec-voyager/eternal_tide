@@ -7,7 +7,8 @@ extends Node
 ## the Earth is then flown in one session however often it's left and come back to; refused, the map is left and the page
 ## says why, once for one who follows a pilot there too; the settings' button opens the same page, as new; the app never opens on it; the key's in nothing that's
 ## printed, nor among the settings; the headset's page for a phone, there only while a key's asked for and only at the
-## address with its number, takes one that was locked for it and nothing else; and it's removed. "KEY PASS", or what's NOT so and FAIL.
+## address with its number, takes one that was locked for it and nothing else; and it's removed; another provider's key,
+## in its tiles' address, is in nothing printed either. "KEY PASS", or what's NOT so and FAIL.
 
 const EARTH := "res://maps/google_earth.earth.json"
 ## Google's reasons (google.rs's refusal()) and the page's words for them
@@ -94,6 +95,7 @@ class Followed extends Node:
 	var loaded := ""
 
 
+const Args := preload("res://args.gd")
 const Xr := preload("res://xr.gd")
 
 
@@ -322,12 +324,38 @@ func run() -> void:
 	await frames(2)
 	await press("Remove")
 	check("removed: locked again, the file gone", keys.locked(EARTH) and not FileAccess.file_exists(file), keys.place())
+	await another_provider()
 	# Said and saved nowhere
 	main.ui.write_profile()
 	var all: String = "".join(words.said) + FileAccess.get_file_as_string(main.ui.profile_path)
 	check("the keys are in nothing printed, nor among the settings", all.length() > 100 and not GOOD in all and not OTHER in all)
 	print("KEY PASS" if failures == 0 else "KEY FAIL (%d)" % failures)
 	get_tree().quit(0 if failures == 0 else 1)
+
+
+## Another provider's tiles, whose address has its key in it (--tiles= in a run's arguments, here a map's own): it's asked
+## with it, and what's printed, which the log files keep, has the address without it; the headset's arguments too
+func another_provider() -> void:
+	var secret := "their-own-secret"
+	var address := "http://127.0.0.1:%d/theirs/root.json" % google.server.get_local_port()
+	var map: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(EARTH))
+	map["tiles"] = address + "?key=" + secret
+	var path := "user://another_provider.earth.json"
+	FileAccess.open(path, FileAccess.WRITE).store_string(JSON.stringify(map))
+	var before := words.said.size()
+	google.with.clear()
+	main.load_map(path)
+	check("another provider's tiles are asked for with their key", await within(10.0, func() -> bool: return secret in google.with), google.with)
+	var args: PackedStringArray = Args.words.duplicate()
+	var launch := FileAccess.open(Args.LAUNCH_ARGS, FileAccess.WRITE)
+	launch.store_string("--maps=a,b\n--tiles=http://me:%s@127.0.0.1:81/root.json?key=%s\n" % [secret, secret])
+	launch.close()
+	Args.read = false
+	check("the headset's arguments are whole for the game", Args.user().has("--tiles=http://me:%s@127.0.0.1:81/root.json?key=%s" % [secret, secret]))
+	Args.words = args
+	var said := "".join(words.said.slice(before))
+	check("what's printed has the address without the key", said.contains(address) and said.contains("--maps=a,b --tiles=http://127.0.0.1:81/root.json") and not said.contains(secret), said)
+	DirAccess.remove_absolute(path)
 
 
 ## What a phone is answered by the headset's page: [the status, the words]

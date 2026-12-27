@@ -33,6 +33,7 @@ use eternal_return_earth::content::{Content, Form};
 use eternal_return_earth::flight::{Ground, LEAST, Settings};
 use eternal_return_earth::geo::{Globe, V3, add, cross, length, sub, times, unit};
 use eternal_return_earth::made_up::SOURCE;
+use eternal_return_earth::records::public_address;
 use eternal_return_earth::shape::Shape;
 use eternal_return_earth::tileset::{GOOGLE, Limits, MAX_HOLES, Tileset, View};
 use eternal_return_flight::look::Eased;
@@ -598,10 +599,11 @@ impl ErEarth {
         self.white = Image::create_from_data(1, 1, false, Format::RGBA8, &pixel)
             .and_then(|i| ImageTexture::create_from_image(&i));
         let (lat, lon, height) = self.globe.over(camera);
+        // (without a key in it: what's printed is kept in the game's log files, and those are sent to others)
+        let whose = if source == GOOGLE { "Google's".to_string() } else { public_address(&source) };
         godot_print!(
-            "ErEarth: {} (tiles {}, over {:.4}, {:.4} at {:.0} m, drone {:.3e} m)",
+            "ErEarth: {} (tiles {whose}, over {:.4}, {:.4} at {:.0} m, drone {:.3e} m)",
             self.name,
-            if source == GOOGLE { "Google's" } else { source.as_str() },
             lat.to_degrees(),
             lon.to_degrees(),
             height,

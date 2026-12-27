@@ -19,8 +19,19 @@ static func user() -> PackedStringArray:
 				if line.strip_edges() != "":
 					words.append(line.strip_edges())
 			DirAccess.remove_absolute(LAUNCH_ARGS)
-			print("launch args: %s" % " ".join(words))
+			print("launch args: %s" % " ".join(Array(words).map(public)))
 	return words
+
+
+## An argument as it's printed: an address in it without what can hold a key to it (what follows its ?, a name and
+## password), as records.rs's public_address() has it. What's printed is kept in log files, and those are sent to others
+static func public(word: String) -> String:
+	var at := word.find("://")
+	if at < 0:
+		return word
+	var rest := word.substr(at + 3).get_slice("?", 0).get_slice("#", 0)
+	var host := rest.get_slice("/", 0)
+	return word.left(at + 3) + host.get_slice("@", host.get_slice_count("@") - 1) + rest.substr(host.length())
 
 
 ## Whether a headset is a PC's (SteamVR's, Meta's by its Link, any OpenXR has), the game run by the computer; not the
