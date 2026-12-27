@@ -1927,14 +1927,12 @@ friend's PC is one way); then frame rates, and Steam's second launch option once
 
 ### [~] The game as a download, for Windows, the Mac, Linux and the Quest
 
-Origin: planned with the user (22 December 2026), asked for by them on the 24th. Last checked: 24 December, on 7642b6c.
+Origin: planned with the user (22 December 2026), asked for by them on the 24th. Last checked: 27 December, on 91b9c61d.
 
 How a version is made, from its number to its draft on GitHub, is in `docs/game-release.md`; what goes with it is in
-`docs/game-release-notes.md` and `docs/playing.txt`. The first, 0.1.0, is an early test version, a pre-release. Left:
-- The maps, the user's to choose: most aren't public, and a release makes the ones in it so (never the Google key: the
-  Earth asks for one's own).
-- The files made on their Mac, tried there and in their headset, and their yes to it going out.
-- The README's pitch, which says there's no download yet: changed once there is.
+`docs/game-release-notes.md` and `docs/playing.txt`. The first, 0.1.0, an early test version (a pre-release), is out since
+27 December 2026; 0.1.1 has the bugs mended that were found since, the same nine worlds, and goes out on the user's yes to
+its draft. Left:
 - What no build has met yet: a PC's graphics card, a PC's headset, another Mac than the user's, a Quest 3S. The Mac's is
   signed but not notarized (which takes a paid Apple account: decided against, 23 December), so macOS blocks it till it's
   allowed once in System Settings.
