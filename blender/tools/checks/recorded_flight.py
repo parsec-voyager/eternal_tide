@@ -26,11 +26,13 @@ the real Fly operator (hand_flown.py):
 - flights with Keep Drone at Origin on, recorded by Record, Bake Animation and Record Camera: nothing in the scene but
   the Drone or the camera has keys, the next flight doesn't jump, and Reset Locations puts everything back for good
   (until 25 December 2026 every object of the scene was left keys, which played on). A recording's keys as they were
-  until then are played back the same, and taken off by the next flight or Reset Locations.
+  until then are played back the same, and taken off by the next flight or Reset Locations. An object linked from
+  another file stays with the others (until 27 December 2026 not after an undo, or a save and opening).
 Each time but with the maps, the recording's replay (the camera Record Camera keyed) is held to where the flight had
 the camera on every frame.
 Prints a RECORDED FLIGHT line a case, then RECORDED FLIGHT PASS; an assertion fails otherwise."""
 import os
+import shutil
 import sys
 import tempfile
 
@@ -282,6 +284,69 @@ def moving_world():
     world_origin.move_to = move_to
 
 
+def linked():
+    """An object linked from another file, and one parented to it, in a flight that moves the world: they stay with the
+    Cube through the landing, undo, redo, a save and opening, and Reset Locations"""
+    def new_file():
+        bpy.ops.wm.read_homefile(use_factory_startup=True)
+        bpy.ops.er.add_to_scene()
+
+    def together(case, moved=True):
+        bpy.context.view_layer.update()
+        place = bpy.data.objects["Cube"].matrix_world.translation
+        assert (place.length > 1.0) == moved, f"{case}: the Cube is at {place}"
+        for name, there in (("Theirs", (6.0, 0.0, 0.0)), ("On Theirs", (6.0, 0.0, 2.0))):
+            off = (bpy.data.objects[name].matrix_world.translation - place - Vector(there)).length
+            assert off < 1e-4, f"{case}: {name} is {off} from its place beside the Cube"
+
+    with tempfile.TemporaryDirectory() as folder:
+        library, saved = os.path.join(folder, "library.blend"), os.path.join(folder, "flown.blend")
+        new_file()
+        theirs, on_it = bpy.data.objects["Cube"], bpy.data.objects.new("On Theirs", None)
+        theirs.name, theirs.location, theirs.delta_location = "Theirs", (5.0, 0.0, 0.0), (1.0, 0.0, 0.0)
+        on_it.parent, on_it.location = theirs, (0.0, 0.0, 2.0)
+        bpy.context.view_layer.update()
+        bpy.data.libraries.write(library, {theirs, on_it})
+        new_file()
+        with bpy.data.libraries.load(library, link=True) as (_there, here):
+            here.objects = ["Theirs", "On Theirs"]
+        for obj in here.objects:
+            bpy.context.scene.collection.objects.link(obj)
+        together("linked", moved=False)
+        settings = bpy.context.scene.control_settings
+        settings.keep_drone_at_origin, settings.max_thrust = True, 60.0
+        bpy.context.scene.drone_rig.camera.data.clip_start = 0.001
+        step("linked")
+        fly(100)
+        land()
+        together("landed")
+        bpy.ops.ed.undo()
+        together("a flight undone", moved=False)
+        bpy.ops.ed.redo()
+        together("a flight redone")
+        for again in range(2):
+            bpy.ops.wm.save_as_mainfile(filepath=saved)
+            bpy.ops.wm.open_mainfile(filepath=saved)
+            together(f"saved and opened, {again}")
+        first = bpy.context.scene
+        bpy.ops.scene.new(type='LINK_COPY')
+        world_origin.after_read()
+        together("in a linked copy of the scene")
+        bpy.data.scenes.remove(bpy.context.scene)
+        bpy.context.window.scene = first
+        # (a scene that's linked has its objects where its own file has moved them)
+        shutil.copy(saved, library + "2")
+        with bpy.data.libraries.load(library + "2", link=True) as (_there, here):
+            here.scenes = [first.name]
+        theirs = next(obj for obj in here.scenes[0].objects if obj.name == "Cube")
+        assert max(abs(sum(pair)) for pair in zip(theirs.delta_location, first.drone_rig.world_offset)) < 1e-4, \
+            f"a linked scene's objects are moved again, by {theirs.delta_location}"
+        bpy.data.scenes.remove(here.scenes[0])
+        assert bpy.ops.er.reset_locations() == {'FINISHED'}
+        together("Reset Locations", moved=False)
+    print("RECORDED FLIGHT a linked object in a moving world: it stays with the others")
+
+
 def looked_after():
     """What has become of the recordings looked at, as Blender's window does right after an undo (none runs here)"""
     if bpy.app.timers.is_registered(takes.put_back):
@@ -509,6 +574,7 @@ tiled("a flight and another file")
 bpy.ops.wm.read_homefile(use_factory_startup=True)
 bpy.ops.er.add_to_scene()
 moving_world()
+linked()
 
 bpy.ops.wm.read_homefile(use_factory_startup=True)
 bpy.ops.er.add_to_scene()

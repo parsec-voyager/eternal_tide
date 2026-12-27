@@ -371,3 +371,6 @@ What the Blender harness missed, and the plug (one line each, from October to De
 - 12-27 maps were only appended by Python's libraries.load(), not as File > Append does it, which puts collections that
   are in no scene of their file into this one's: 16 of the frames' pieces lay at the world's origin, in renders too, and
   stayed after Remove Map (found by a code review) -> `tools/checks/map_life.py`'s by_the_menu().
+- 12-27 Keep Drone at Origin's moves of the world were only tried with the file's own objects: one linked from another
+  file stood as far from them as they had been moved, after an undo and in a file saved after a flight (found by a code
+  review) -> `tools/checks/recorded_flight.py`'s linked().
