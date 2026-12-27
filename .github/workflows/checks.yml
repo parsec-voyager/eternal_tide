@@ -3,6 +3,9 @@
 # the one that main asks for, so it's there for every pull request, whatever it changes, a note's too: none of the
 # others is. On main each workflow starts by itself (its own `on: push`, whose paths say here too when it applies).
 #
+# The tools' own tests run first, whatever the change: they hold files that none of the workflows starts for (the build
+# scripts', the shell scripts', the lists'), and take a second.
+#
 # A Mac's tests aren't among them: they're asked for (mac.yml, addon_mac.yml).
 
 name: checks
@@ -43,6 +46,9 @@ jobs:
 
       - id: what
         run: python3 tools/what_to_run.py workflows | tee -a "$GITHUB_OUTPUT"
+
+      - name: The tools' tests
+        run: python3 -I python/tests/test_tools.py
 
   game:
     needs: what
