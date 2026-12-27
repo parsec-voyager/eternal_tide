@@ -6,8 +6,8 @@ extends Node
 ## says to it is told in words that fit the page, and a good one is kept in a file of its own, for its owner's eyes alone;
 ## the Earth is then flown in one session however often it's left and come back to; refused, the map is left and the page
 ## says why, once for one who follows a pilot there too; the settings' button opens the same page, as new; the app never opens on it; the key's in nothing that's
-## printed, nor among the settings; the headset's page for a phone takes one that was locked for it and nothing else; and
-## it's removed. "KEY PASS", or what's NOT so and FAIL.
+## printed, nor among the settings; the headset's page for a phone, there only while a key's asked for and only at the
+## address with its number, takes one that was locked for it and nothing else; and it's removed. "KEY PASS", or what's NOT so and FAIL.
 
 const EARTH := "res://maps/google_earth.earth.json"
 ## Google's reasons (google.rs's refusal()) and the page's words for them
@@ -361,15 +361,20 @@ func headset() -> void:
 	await frames(3)
 	var said := [keys.address.text, keys.wifi.address]
 	check("the headset's page says where a phone's is", said[0] == said[1] and said[0].begins_with("http://127.0.0.1:"), said)
-	var page: Array = await phone("GET /")
+	for path in ["/", "/%04d" % ((int(keys.wifi.code) + 1) % 10000), "/favicon.ico"]:
+		var lost: Array = await phone("GET " + path)
+		check("not without the number at the address's end (%s)" % ["another", "none", "a browser's own ask"][["/", "/favicon.ico"].find(path) + 1], lost[0] == "404" and not lost[1].contains(keys.wifi.token), lost)
+	var page: Array = await phone("GET /" + keys.wifi.code)
 	check("there it is, with its lock", page[0] == "200" and page[1].contains(keys.wifi.token) and not page[1].contains("{{"), page[0])
-	check("not under another name", (await phone("GET /", "", "example.com"))[0] == "403")
+	check("not under another name", (await phone("GET /" + keys.wifi.code, "", "example.com"))[0] == "403")
 	var locked := func(text: String) -> String: return Marshalls.raw_to_base64(Crypto.new().encrypt(keys.wifi.lock, text.to_utf8_buffer()))
 	check("a key without the page's word isn't taken", (await phone("POST /key", JSON.stringify({"token": "", "key": locked.call(GOOD)})))[0] == "403" and ClassDB.class_call_static("ErGoogleKey", "ending") == OTHER.right(4))
 	var bad: Array = await phone("POST /key", JSON.stringify({"token": keys.wifi.token, "key": locked.call("made-up-key-made-up-key-SERVICE_DISABLED")}))
 	check("a refused one: the phone's told why", bad[1].contains(keys.WORDS["off"]) and bad[1].contains("false"), bad)
 	var good: Array = await phone("POST /key", JSON.stringify({"token": keys.wifi.token, "key": locked.call(GOOD)}))
 	check("a good one is kept", good[1].contains("true") and ClassDB.class_call_static("ErGoogleKey", "ending") == GOOD.right(4), good)
+	await frames(3)
+	check("with one there, the headset shows it and nobody can send another", menu.page == "key" and keys.wifi == null, menu.page)
 	# Every answer in the room the headset's panel has, by itself and as a PC's: with a key, and for another in its place
 	var window := get_window()
 	var size := window.size
@@ -379,6 +384,16 @@ func headset() -> void:
 		main.xr.pc = pc
 		over += (await too_long()).map(func(state: Array) -> Array: return [pc] + state)
 	check("the headset's page fits its panel, whatever it says", over.is_empty() and menu.root.size.y > menu.root.size.x, [over, menu.root.size])
+	main.xr.pc = false
+	keys.changing = true
+	menu.show_page("key")
+	await frames(3)
+	for k in range(keys.wifi.WRONG_MOST - 1):
+		await phone("GET /%d" % (10000 + k))
+	check("nineteen wrong numbers, and the page is still there", keys.wifi.address != "", keys.address.text)
+	await phone("GET /99999")
+	check("one more, and it's closed", keys.wifi.address == "" and not keys.wifi.server.is_listening() and keys.address.text.begins_with("(closed") and fits(), [keys.address.text, fits()])
+	keys.changing = false
 	window.size = size
 	menu.show_page("list")
 	await frames(3)
