@@ -159,14 +159,19 @@ impl OwnReach {
                 let step = mesh.cell_at(chart, m, &key)?;
                 // (by so many faces cells are several times longer than wide, and a level is chosen by their mean)
                 let cell = if mesh.by_many_faces(f) { step * scale } else { cell.max(step * scale) };
-                let wanted = |times: f64| -> Result<f64, Stop> {
-                    let past = scale * mesh.past_corner(chart, m, &key, times * seen.cells, step)?;
-                    Ok((times * seen.cells * cell).min(times * seen.round * cell + high).min(off.hypot(past)))
+                let by_cells = |times: f64| (times * seen.cells * cell).min(times * seen.round * cell + high);
+                let past = |times: f64| -> Result<f64, Stop> {
+                    Ok(scale * mesh.past_corner(chart, m, &key, times * seen.cells, step)?)
                 };
-                reach = reach.min(wanted(ROOM)?);
+                let (off, round) = (nearest.off, past(ROOM)?);
+                let to_round = off.hypot(round);
+                reach = reach.min(by_cells(ROOM)).min(to_round);
                 if reach < apart + ring {
                     // (half of the way there is: toward the corner the cells it's told by get longer)
-                    own.clear.eye.1 = own.clear.eye.1.min(0.5 * (off.max(reach) - wanted(1.0)?));
+                    let clear = 0.5 * (off.max(reach) - by_cells(1.0));
+                    // (what's taken round the corner is told by the way there over the surface, however far off that is)
+                    let clear = if to_round <= reach { clear.max(round - past(1.0)?.min(round)) } else { clear };
+                    own.clear.eye.1 = own.clear.eye.1.min(clear);
                 }
             } else if reach < apart + ring {
                 let off = off.max(reach);

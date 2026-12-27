@@ -14,7 +14,7 @@ use eternal_return_engine::levels::Levels;
 use eternal_return_engine::mesh_giants::GiantShape;
 use eternal_return_engine::mesh_pieces::Pieces;
 use eternal_return_engine::numbers::{float_rational, int_float};
-use eternal_return_engine::own_reach::Seen;
+use eternal_return_engine::own_reach::{Clear, Seen};
 use eternal_return_surface::frames::Ground;
 use eternal_return_surface::frames_ground::OnSurface;
 use eternal_return_surface::{Surface, Today, shape, world_text};
@@ -405,6 +405,9 @@ fn a_levels_frames_near_enough_to_see_are_all_there() {
         let said = |why: String| said(format!("level {level}, {radius:.2} cells round, seen {seen:.2} off: {why}"));
         let others = By::of(&some);
         let clear = some.clear.map_or(f64::INFINITY, |clear| clear.eye.1);
+        if clear <= 0.0 {
+            return Err(said(format!("DUE at once, {:?}", some.clear)));
+        }
         let mut found = HashSet::new();
         let mut changed = Vec::new();
         // (a walk over cells as thin as some of these takes no more steps than so many, and may stop short within its
@@ -528,6 +531,56 @@ fn frames_by_a_small_balls_pole_are_no_more_the_finer_they_are() {
     }
 }
 
+/// 3D frames flown under the pole of a small smooth ball, a corner of 32 quads: the pole's post and its beams are there as
+/// long as they're seen, 32 of their cells off, and the level isn't built again at every step of the way
+#[test]
+fn frames_under_a_small_balls_pole_last_a_while() {
+    let (mut points, coarse) = ball(32);
+    let (mut faces, mut middle_of) = (Vec::new(), HashMap::new());
+    for face in &coarse {
+        // (cut in four round its middle, a triangle in three)
+        let mut middle = |of: &[usize]| {
+            let mut key = of.to_vec();
+            key.sort_unstable();
+            *middle_of.entry(key).or_insert_with(|| {
+                points.push([0, 1, 2].map(|k| of.iter().map(|&v| points[v][k]).sum::<f64>() / of.len() as f64));
+                points.len() - 1
+            })
+        };
+        let (n, center) = (face.len(), middle(face));
+        let sides: Vec<usize> = (0..n).map(|k| middle(&[face[k], face[(k + 1) % n]])).collect();
+        faces.extend((0..n).map(|k| vec![face[k], sides[k], center, sides[(k + n - 1) % n]]));
+    }
+    let mesh = on_ground(10.0, (points, faces), 0.56);
+    let (map, level) = (Arc::new(made(cells(&mesh, "catmull_clark", "0 0 0 0 0", 2))), 8);
+    let place_of = |f: i64, u: f64, v: f64| map.asked(|| map.chart().points(&[f], &[u], &[v])).unwrap()[0];
+    let ground = place_of(0, 0.0, 0.0);
+    // (the ball's second point, the lower pole, after the ground's four)
+    let f = (0..map.mesh.len()).find(|&f| map.mesh.face_corners(f)[0] == 5).unwrap();
+    let pole = less(place_of(f as i64, 0.0, 0.0), ground);
+    let m = IBig::from(1) << level as usize;
+    let cell =
+        map.asked(|| map.mesh.cell_at(&map.chart(), &m, &map.mesh.key(f, &IBig::ZERO, &IBig::ZERO, &m))).unwrap();
+    let cell = cell / int_float(&m);
+    let pole_there = |built: &Pieces| {
+        (0..built.kinds.len()).any(|r| built.kinds[r] == 0 && length(less(place(built, r), pole)) < 1e-6 * cell)
+    };
+    for cells_off in [20.0, 26.0, 31.0] {
+        let built = level_there(&map, [pole[0], pole[1], pole[2] - cells_off * cell], level, 14.0, 32.0);
+        assert!(pole_there(&built), "{cells_off} cells off the pole, its post isn't there");
+    }
+    let (mut builds, mut last) = (0, None);
+    for tick in 0..96 {
+        // (its height a second, 24 ticks a second)
+        let drone = less([0.02 * (tick as f64 / 24.0 - 2.0), 0.003, 0.02], ground);
+        if !last.is_some_and(|clear: Clear| clear.holds(1.0, drone, drone)) {
+            last = level_there(&map, drone, level, 14.0, 32.0).clear;
+            builds += 1;
+        }
+    }
+    assert!(builds <= 30, "built {builds} times in 96 ticks");
+}
+
 /// A ground `wide` across, and a unit in size a thing with its middle so high over the ground's
 fn on_ground(wide: f64, (thing, on): Mesh, high: f64) -> Mesh {
     let w = wide / 2.0;
@@ -541,12 +594,16 @@ fn on_ground(wide: f64, (thing, on): Mesh, high: f64) -> Mesh {
 /// ground's middle: with none left out, and with those left out more than 32 cells off
 fn pieces_there(mesh: &Mesh, eye: V3, level: i64) -> [usize; 2] {
     let map = Arc::new(made(cells(mesh, "catmull_clark", "0 0 0 0 0", 2)));
+    let drone = less(eye, map.asked(|| map.chart().points(&[0], &[0.0], &[0.0])).unwrap()[0]);
+    [f64::INFINITY, 32.0].map(|seen| level_there(&map, drone, level, 32.0, seen).kinds.len())
+}
+
+/// A level of 3D frames of a map in its first world, from a drone there, what's more than so many cells off left out
+fn level_there(map: &Arc<Surface>, drone: V3, level: i64, radius: f64, seen: f64) -> Pieces {
     let shape = Arc::new(GiantShape::of(&shape::pieces(&posts()).unwrap()));
     let (levels, world) = World::from_text(&map.text, map.rho, 2, &map.mesh).unwrap();
-    let drone = less(eye, map.asked(|| map.chart().points(&[0], &[0.0], &[0.0])).unwrap()[0]);
     let under = map.asked(|| below(&map.mesh, &map.chart(), &map.search, &world, drone, None)).unwrap();
     let today = Today { text: map.text.clone(), world: Arc::new(world), levels, below: under };
-    let ground = OnSurface::new(&map, &Arc::default(), &Arc::default(), &today, drone, 0.0).unwrap();
-    [f64::INFINITY, 32.0]
-        .map(|seen| ground.level(&shape, level, [0.0; 3], 32.0, Seen::from(drone, seen))().unwrap().kinds.len())
+    let ground = OnSurface::new(map, &Arc::default(), &Arc::default(), &today, drone, 0.0).unwrap();
+    ground.level(&shape, level, [0.0; 3], radius, Seen::from(drone, seen))().unwrap()
 }
