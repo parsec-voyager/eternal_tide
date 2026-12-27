@@ -56,7 +56,8 @@ MINUTES = 5
 FLIGHT = ["--window", "--no-link", "--detail=70", "--pieces-most=11.8", "--reach-most=9.8", "--view-reach=off",
           "--set=app.far_arches=true", "--tiles=synthetic", "--test=res://tests/draw_limits.gd"]
 GODOT = ["--resolution", "528x432", "--rendering-method", "mobile", "--fixed-fps", "60"]
-DIVE = "--dive=8"
+# How fast the dive goes, in heights a second: slower where it soon ends at a bare surface, with nothing else in view
+DIVE, DIVES = 8, {"scene": 1, "rooms": 0.3}
 
 Counts = collections.namedtuple("Counts", "mean most calls")
 Line = collections.namedtuple("Line", "words counts")
@@ -130,6 +131,12 @@ def made(name, folder, godot):
     raise SystemExit(f"no way to make {name}")
 
 
+def flown_with(name, words):
+    """A map's flight's own arguments, with the dive of its kind if they don't say how fast (torus_cells has no kind)."""
+    dive = DIVES.get(re.split("[.:]", name)[-1], DIVE)
+    return words if any(word.startswith("--dive=") for word in words) else [f"--dive={dive}", *words]
+
+
 def fly(words, file, folder, layer_says, godot):
     """A map's dive flown: its counts or None, and what went wrong. A flight that broke off is flown once more, and says
     so: Mesa's way of drawing outlines has crashed now and then, whatever was drawn. What it counts is never tried twice."""
@@ -144,11 +151,10 @@ def flown(words, file, folder, layer_says, godot):
     """One try at it: its counts or None, what went wrong, and whether it broke off without a word of why."""
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True)
-    own = [] if any(word.startswith("--dive=") for word in words) else [DIVE]
     # (a home of its own: its settings, and what it keeps of the map, are nobody's)
     env = {**os.environ, **layer_says, "GODOT": godot, "DRAW_COUNT": str(folder / "counts.txt"),
            "XDG_DATA_HOME": str(folder / "home")}
-    flight = [HERE / "godot_test.sh", folder, *GODOT, "--", f"--map={file}", *FLIGHT, *own, *words]
+    flight = [HERE / "godot_test.sh", folder, *GODOT, "--", f"--map={file}", *FLIGHT, *words]
     # (a group of its own, to be stopped whole: the script, the made-up screen and the game)
     running = subprocess.Popen(flight, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     try:
@@ -204,7 +210,7 @@ def main():
         files = {name: made(name, pathlib.Path(makings), godot) if name.startswith("made:")
                  else (given.maps / f"{name}.json").resolve() for name in names}
         folders = {name: out / name.replace(":", "_") for name in names}
-        flights = {name: pool.submit(fly, lines[name].words, files[name], folders[name], says, godot) for name in names}
+        flights = {name: pool.submit(fly, flown_with(name, lines[name].words), files[name], folders[name], says, godot) for name in names}
         for name in names:
             counts, problem = flights[name].result()
             before = lines[name].counts

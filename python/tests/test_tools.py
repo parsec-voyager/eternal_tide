@@ -348,6 +348,10 @@ def test_draws():
     assert draw_limits.counted(log + "DRAWN ALL\n") == Counts(200, 301, 6)
     assert draw_limits.counted(log) is None, "a flight that ended early"
 
+    flown_with = draw_limits.flown_with
+    assert flown_with("knobs", ["--lit"]) == ["--dive=8", "--lit"] and flown_with("knobs", ["--dive=2"]) == ["--dive=2"]
+    assert flown_with("a.scene", []) == flown_with("made:scene", []) == ["--dive=1"]
+
     lines = draw_limits.read(draw_limits.LIST)
     maps = {name.removesuffix(".json") for name in os.listdir(draw_limits.ROOT / "vectors/maps") if name.endswith(".json")}
     assert {name for name in lines if not name.startswith("made:")} == maps - draw_limits.UNCOUNTED, "every public map"

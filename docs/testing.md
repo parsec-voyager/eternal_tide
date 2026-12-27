@@ -339,7 +339,8 @@ A map that draws much more after a change is slow in the headset, and that used 
 GitHub counts it for every change to the game or the engine (`.github/workflows/game.yml`, "what the maps draw", some 3
 minutes): each public map is flown down the same dive, stopped at nine moments, and the triangles that are in the view
 and face the eye are counted at each, and the draw calls. A map that draws a tenth more than `tools/draw_limits.txt` says,
-or a tenth less, is a FAIL, and its line says what grew, from what to what.
+or a tenth less, is a FAIL, and its line says what grew, from what to what. The list stays as it is till someone writes it
+anew, so a map can't grow past it by small steps either.
 
 - **It failed and that's meant** (more detail, or a gain): `tools/draw_limits.py --write <map>` writes its counts anew, and
   the pull request says why. A gain is written down too, or a later change could take it back unseen.
