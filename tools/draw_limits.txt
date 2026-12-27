@@ -6,14 +6,14 @@
 # (made:scene is made by godot/tests/draw_scene.gd: a scene of big objects, behind and inside one another)
 forest.copies                 |    5522   37523       6 |
 fork.copies                   |    1784    2548      11 |
-knobs                         |   85603  247033      63 |
-knobs_triangles               |  134731  414935      64 |
-mandelbrot.mandelbrot         |    5454    5454       2 |
-plane_2x2_strapwork           |   61263   67631      71 |
-plane_penrose_frames          |   82101   87823     216 |
+knobs                         |   86100  252476      63 |
+knobs_triangles               |  134944  416889      64 |
+mandelbrot.mandelbrot         |    5451    5454       2 |
+plane_2x2_strapwork           |   61256   68963      71 |
+plane_penrose_frames          |   80944   87157     216 |
 rooms.rooms                   |  210153  212259       3 |
 sierpinski.fractal            |    3416    4906       1 |
 sphere_cube_sierpinski.sphere |   22624   40088      41 |
-torus_cells                   |  105236  176660      87 |
-torus_penrose                 |  116510  280053     124 |
-made:scene                    |   35193   56164      14 |
+torus_cells                   |  105627  175348      87 |
+torus_penrose                 |  115829  274183     124 |
+made:scene                    |   32557   48417      14 |
