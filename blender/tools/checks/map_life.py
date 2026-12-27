@@ -102,7 +102,7 @@ def file():
     """The file, as far as a map changes it"""
     layer = bpy.context.view_layer
     return {"objects": {obj.name: (obj.hide_render, obj.hide_viewport, obj.name in layer.objects and obj.hide_get(),
-                                   tuple(sorted(c.name for c in obj.users_collection)),
+                                   tuple(sorted(c.name for c in obj.users_collection)), obj.parent and obj.parent.name,
                                    tuple(round(x, 5) for x in obj.matrix_world.translation))
                         for obj in bpy.data.objects},
             "meshes": {mesh.name for mesh in bpy.data.meshes if mesh.users},
@@ -425,6 +425,108 @@ def deleted():
                 assert bpy.ops.ed.redo() == {'FINISHED'}
                 bpy.context.view_layer.update()
     said("deleted by hand, undone and redone")
+
+
+def deleted_and_undone():
+    """A map deleted by hand and taken back is the map it was, with all that's the user's about it: that which no undo
+    step since has touched too, which Blender's undo leaves as the add-on made it"""
+    preferences = bpy.context.preferences
+    asked = preferences.view.show_developer_ui, preferences.experimental.use_undo_legacy, preferences.is_dirty
+
+    def tied():
+        """What the user has tied to the map: a constraint, a driver, a property"""
+        camera = bpy.data.objects["Camera"]
+        return (camera.constraints["Track To"].target, camera["the map"],
+                camera.animation_data.drivers[0].driver.variables[0].targets[0].id)
+
+    for home in ("in a collection", "in the scene's own"):
+        cube, scene, lamp = new_file(), bpy.context.scene, bpy.data.objects["Light"]
+        if home == "in the scene's own":
+            scene.collection.objects.link(cube)
+            bpy.data.collections["Collection"].objects.unlink(cube)
+        obj = tile()
+        obj.rotation_euler.z, obj.location.x = 1.0, 3.0
+        bpy.context.view_layer.update()
+        select(lamp, obj)
+        bpy.context.view_layer.objects.active = obj
+        assert bpy.ops.object.parent_set('EXEC_DEFAULT', True, type='OBJECT') == {'FINISHED'}
+        # (M in the view moves what's selected: the map's object, and none of what's drawn of it)
+        other = bpy.data.collections.new("Other")
+        scene.collection.children.link(other)
+        for collection in obj.users_collection:
+            collection.objects.unlink(obj)
+        other.objects.link(obj)
+        camera = bpy.data.objects["Camera"]
+        camera.constraints.new('TRACK_TO').target = camera["the map"] = obj
+        variable = camera.driver_add("scale", 0).driver.variables.new()
+        variable.targets[0].id = obj
+        # (and another animated)
+        for frame in (1, 20):
+            lamp.location.z = frame
+            lamp.keyframe_insert("location", frame=frame)
+        scene.frame_set(1)
+        for step in ("a map with a lamp", "something else"):
+            bpy.data.objects["Drone"].location.x += 1.0
+            bpy.context.view_layer.update()
+            bpy.ops.ed.undo_push(message=step)
+        select(obj)
+        bpy.ops.ed.undo_push(message="selected")
+        before, seen = file(), {obj.name for obj in drawn()}
+        assert bpy.ops.object.delete('EXEC_DEFAULT', True) == {'FINISHED'}
+        bpy.context.view_layer.update()
+        deleted = file()
+        assert tied() == (None, None, None)
+        for _ in range(2):
+            scene = bpy.context.scene
+            scene.frame_set(2)
+            scene.frame_set(1)
+            undone()
+            same(before)
+            assert set(tied()) == {bpy.data.objects["Cube Map"]}, f"{home}: tied to {tied()}"
+            assert {obj.name for obj in drawn()} == seen
+            obj, lamp = bpy.data.objects["Cube Map"], bpy.data.objects["Light"]
+            place = lamp.matrix_world.translation.copy()
+            obj.location.x += 1.0
+            bpy.context.view_layer.update()
+            assert abs(lamp.matrix_world.translation.x - place.x - 1.0) < 1e-5, f"{home}: the lamp stays behind"
+            obj.location.x -= 1.0
+            bpy.context.view_layer.update()
+            settle(obj)
+            whole(obj, collections=2)
+            assert bpy.ops.ed.redo() == {'FINISHED'}
+            bpy.context.view_layer.update()
+            same(deleted)
+        # From the Delete's step to any before it at once (Edit > Undo History), and on by one at a time
+        # (Blender 5.2 may crash going on by more)
+        states = [deleted]
+        while bpy.ops.ed.undo.poll():
+            undone()
+            states.insert(0, file())
+        for item in range(len(states) - 1):
+            while bpy.ops.ed.redo.poll():
+                assert bpy.ops.ed.redo() == {'FINISHED'}
+                bpy.context.view_layer.update()
+            same(deleted)
+            assert bpy.ops.ed.undo_history(item=item) == {'FINISHED'}
+            bpy.context.view_layer.update()
+            same(states[item])
+
+    # The object a map is made of deleted (in the Outliner: it's hidden), and taken back
+    cube = new_file()
+    tile()
+    for step in ("a map", "something else"):
+        bpy.data.objects["Camera"].location.x += 1.0
+        bpy.context.view_layer.update()
+        bpy.ops.ed.undo_push(message=step)
+    bpy.data.collections["Collection"].objects.unlink(cube)
+    bpy.ops.ed.undo_push(message="the Cube deleted")
+    bpy.context.view_layer.update()
+    assert bpy.data.objects["Cube Map"].get(map_objects.ORIGINAL) is None
+    undone()
+    assert bpy.data.objects["Cube Map"][map_objects.ORIGINAL] == bpy.data.objects["Cube"], "it's a map of nothing"
+    now = preferences.view.show_developer_ui, preferences.experimental.use_undo_legacy, preferences.is_dirty
+    assert now == asked, f"the preferences are {now}, not {asked}"
+    said("deleted by hand and undone, with what's the user's")
 
 
 def held(obj, *more):
@@ -761,7 +863,7 @@ def in_flight():
 
 
 CASES = (made_and_removed, fails_halfway, open_edges, collections, renamed, two_pictures, appended, duplicated, deleted,
-         deleted_before, out_of_view, made_before, saved, one_deleted, in_flight)
+         deleted_and_undone, deleted_before, out_of_view, made_before, saved, one_deleted, in_flight)
 with FOLDER:
     for case in [case for case in CASES if case.__name__ == sys.argv[-1]] or CASES:
         case()

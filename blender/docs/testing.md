@@ -358,3 +358,7 @@ What the Blender harness missed, and the plug (one line each, from October to De
 - 12-27 a map deleted by a Blender without the add-on was only opened with nothing of the user's on it: that was put at
   the world's origin, at scale 1, as Blender hasn't worked any place out as a file opens (found by a code review) ->
   `tools/checks/map_life.py`'s deleted_before() and out_of_view().
+- 12-27 a map deleted by hand and taken back was only looked at in the view, with nothing tied to it: Blender's undo
+  leaves alone what the add-on changed after the Delete's step on objects that no step differs in, so the user's object
+  lost its parent, a constraint its target, and the hidden object was rendered inside the map (found by a code review's
+  random edits) -> `tools/checks/map_life.py`'s deleted_and_undone().

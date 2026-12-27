@@ -265,13 +265,60 @@ def deleted_maps():
 def sweep(loading=False):
     """What's left of maps deleted by hand removed, the objects they were made of shown again (but as a file opens,
     which has them as they're to be). A deleted object that a map was made of is let go of, or every save would hold
-    it."""
+    it. It comes after the Delete's undo step, and is in none: before_undo()."""
+    global _swept
     for obj in deleted_maps():
         remove(obj, not loading, not loading)
+        _swept = True
     for obj in bpy.data.objects:
         original = obj.get(ORIGINAL)
         if original is not None and obj.library is None and not original.users_collection:
             del obj[ORIGINAL]
+            _swept = True
+
+
+# ----- undone -----
+
+# Whether sweep() has changed the file since the last undo, and the preferences set aside while an undo is made
+_swept, _preferences = False, None
+
+
+@bpy.app.handlers.persistent
+def before_undo(_scene=None, _depsgraph=None):
+    """An undo or a redo after sweep() reads all of the file again. Else Blender reads what differs between its two
+    steps, and leaves the rest as it finds it: as sweep() made it, which is in neither. (Until 27 December 2026, after a
+    map's Delete and Ctrl+Z, an object parented to the map had no parent, a constraint to it no target, the object it
+    was made of was rendered inside it, and a map in another collection than its parts wasn't seen.)"""
+    global _preferences
+    preferences = bpy.context.preferences
+    view, experimental = preferences.view, preferences.experimental
+    if _swept and _preferences is None and hasattr(experimental, "use_undo_legacy"):
+        _preferences = view.show_developer_ui, experimental.use_undo_legacy, preferences.is_dirty
+        # (an experimental one counts only with Developer Extras on)
+        view.show_developer_ui = experimental.use_undo_legacy = True
+
+
+@bpy.app.handlers.persistent
+def after_undo(_scene=None, _depsgraph=None):
+    """After an undo or a redo the file's objects are others than those drawn in, some of them gone. (Until 25 December
+    2026, after an undo that went back past a flight, no flight started till another file was loaded.) Back at a
+    Delete's step, what it left of a map is swept again, and once more a moment later, as Adjust Last Operation deletes
+    it anew after the undo: Blender doesn't say what has changed after one that read the whole file (after_update())."""
+    global _swept, _preferences
+    preferences = bpy.context.preferences
+    if _preferences is not None:
+        preferences.view.show_developer_ui, preferences.experimental.use_undo_legacy, dirty = _preferences
+        preferences.is_dirty, _preferences = dirty, None
+    # (the steps of Edit Mode, sculpting and the like are of one object's data, and read nothing else)
+    if bpy.context.mode == 'OBJECT':
+        _swept = False
+    forget()
+    if deleted_maps():
+        bpy.context.view_layer.update()
+        sweep()
+    if not bpy.app.timers.is_registered(sweep):
+        bpy.app.timers.register(sweep)
+    draw_soon()
 
 
 # ----- saved without its weight -----
@@ -368,22 +415,16 @@ def forget():
 def after_load(_path=None):
     """Another file's maps don't apply. What an older version left of maps deleted in this one goes; the objects they
     were made of stay as the file has them."""
+    global _swept
     forget()
     sweep(loading=True)
+    _swept = False
     draw_soon()
 
 
 @bpy.app.handlers.persistent
 def after_import(_context=None):
     """Maps appended from another file are drawn whole"""
-    draw_soon()
-
-
-@bpy.app.handlers.persistent
-def after_undo(_scene=None, _depsgraph=None):
-    """After an undo or a redo the file's objects are others than those drawn in, some of them gone. (Until 25 December
-    2026, after an undo that went back past a flight, no flight started till another file was loaded.)"""
-    forget()
     draw_soon()
 
 
@@ -395,7 +436,8 @@ def after_update(_scene, depsgraph=None):
         sweep()
 
 
-HANDLERS = (("load_post", after_load), ("undo_post", after_undo), ("redo_post", after_undo),
+HANDLERS = (("load_post", after_load), ("undo_pre", before_undo), ("redo_pre", before_undo),
+            ("undo_post", after_undo), ("redo_post", after_undo),
             ("blend_import_post", after_import), ("depsgraph_update_post", after_update),
             ("frame_change_post", after_update), ("save_pre", before_save), ("save_post", after_save),
             ("save_post_fail", after_save), ("render_init", draw_left_out))
@@ -417,5 +459,6 @@ def unregister():
         handlers = getattr(bpy.app.handlers, name)
         for handler in filter(is_ours, list(handlers)):
             handlers.remove(handler)
-    if bpy.app.timers.is_registered(draw_left_out):
-        bpy.app.timers.unregister(draw_left_out)
+    for timer in (draw_left_out, sweep):
+        if bpy.app.timers.is_registered(timer):
+            bpy.app.timers.unregister(timer)
