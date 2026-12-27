@@ -2,10 +2,10 @@ extends Node
 ## What nobody can see of a scene of many triangles is left out of what's drawn (crates/godot/src/scene/seen.rs), and the
 ## picture stays the same: a made-up one of over a million triangles, seen from many places and drawn as the game draws
 ## it, then whole, and the two held against each other. In it a row of balls behind a wall; a ball drawn in parts with a
-## copy lying exactly on it; one with a small hole that its inside shows through; half a ball, open; and three objects of
-## two boxes, one box of each in one place, whose faces are as near as each other to the last bit: with the eye in one's
-## other box, so that it's drawn from both sides and the others aren't, the same one of them has to win. And a thousand
-## small ones, more than Godot has priorities to draw them in turn by.
+## copy lying exactly on it; one with a small hole that its inside shows through; half a ball, open; two mirrored ones;
+## and three objects of two boxes, one box of each in one place, whose faces are as near as each other to the last bit:
+## with the eye in one's other box, so that it's drawn from both sides and the others aren't, the same one of them has to
+## win. And a thousand small ones, more than Godot has priorities to draw them in turn by.
 ## The places: ones that show each of these, and then some right at a surface, in it or before it (--places=), any way
 ## round. Prints a SCENE SEEN line a check, and SCENE SEEN PASS or FAIL, then quits. --shots=<folder>: both pictures of
 ## each place where they differ. Any map to start with.
@@ -110,6 +110,10 @@ func made() -> Dictionary:
 	wanted["Hole"] = [holed(), true, Vector3(0.0, -160.0, 0.0), Color(0.9, 0.9, 0.3),
 		Transform3D(Basis(Vector3.UP, 1.0).scaled(2.0 * Vector3.ONE), Vector3(30.0, 20.0, 10.0))]
 	wanted["Half"] = [mesh_of(without(ball(), func(middle: Vector3) -> bool: return middle.x > 0.0)), false, Vector3(-200.0, 0.0, 0.0), Color(0.4, 0.9, 0.5)]
+	# (mirrored, smooth and flat: Godot turns the normals of such a one's faces)
+	for flat: bool in [false, true]:
+		wanted["Mirrored_flat" if flat else "Mirrored"] = [whole, flat, Vector3(-250.0, -300.0, -60.0 + 120.0 * int(flat)),
+			Color(0.8, 0.7, 0.9), Basis.from_scale(Vector3(-0.8, 0.8, 0.8))]
 	# (each has the same box at the right, and each one off by itself that an eye can be in. Faces of other corners in one
 	# plane won't do: how far each is comes out a last digit apart, and on a Mac each was in front here and there)
 	for k in PLANES.size():
@@ -250,6 +254,7 @@ func seen_from_places() -> void:
 	await from("the hole's far side", Vector3(0.0, 0.0, 20.0), Vector3.BACK)
 	await from("through a hole, right at it", Vector3(1.0, 1.0, 211.0), Vector3(0.02, 0.0, -1.0))
 	await from("half a ball", Vector3(-80.0, 0.0, 0.0), Vector3.LEFT)
+	await from("mirrored balls", Vector3(-250.0, 0.0, 150.0), Vector3.BACK)
 	# Those with a box in one place: which of them is seen there, from outside them and from in each.
 	# (Right before a side of the box that it's in, which its view's start cuts: it sees out there)
 	var to := Vector3(240.0, 10.0, 0.0)

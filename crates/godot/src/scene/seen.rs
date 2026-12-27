@@ -240,7 +240,13 @@ pub(super) fn shaders(code: &str, objects: usize) -> Vec<[Gd<Shader>; 2]> {
         all.iter_mut().for_each(|shader| shader.set_code(";"));
         all.sort_by_key(|shader| number(shader.get_rid()));
     }
-    let front = code.replacen("cull_disabled", "cull_back", 1);
+    // (drawing both sides, Godot turns the normal of a face that it takes for a far one, as it does all those of a mirrored
+    // object that are seen: the same here, or one's light changed as the drone came out of it)
+    let front = code.replacen("cull_disabled", "cull_back", 1).replacen(
+        "void fragment() {",
+        "void fragment() {\n    NORMAL = FRONT_FACING ? NORMAL : -NORMAL;",
+        1,
+    );
     all.iter_mut().zip([code, &front].into_iter().cycle()).for_each(|(shader, code)| shader.set_code(code));
     all.as_chunks::<2>().0.to_vec()
 }
