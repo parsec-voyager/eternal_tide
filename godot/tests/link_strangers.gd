@@ -3,7 +3,10 @@ extends SceneTree
 ## res://tests/link_strangers.gd): it's reached from this machine alone, where adb carries the headset's to, and by no
 ## other address of its own; a stream that says a packet is 4 GB is shut, not waited for and kept; and a pilot's states
 ## are taken in still, in whatever pieces they come, the newest of a pile. (Till 25 December 2026 anyone on the network
-## could connect, and all that was sent was kept: 1.2 GB of it, tried.)
+## could connect, and all that was sent was kept: 1.2 GB of it, tried.) Then over the air: a packet of the followed
+## pilot's run from another machine, its count past all others or its map another, isn't followed, and one that was, the
+## pilot being quiet, is only till it's quiet itself. (Till 27 December 2026 one such packet and the pilot was never
+## followed again.)
 ## Prints a LINK STRANGERS line a check, and LINK STRANGERS PASS or FAIL. Not while another flight of this machine sends
 ## or follows: the ports are theirs.
 
@@ -22,6 +25,7 @@ func _init() -> void:
 	from_elsewhere()
 	too_big()
 	a_pilot()
+	another_machine()
 	link.stop()
 	link.free()
 	print("LINK STRANGERS %s" % ("PASS" if failed == 0 else "FAIL (%d)" % failed))
@@ -98,3 +102,43 @@ func a_pilot() -> void:
 	frames(3)
 	check(link.state == "state-299", "the rest of it come, that one is (%s)" % link.state)
 	pilot.disconnect_from_host()
+
+
+## A state of a run over the air from an address, or down the cable from ""
+func state(run: int, count: int, from: String, says: String, file := "a.json") -> void:
+	var packet := "ER2 %d %d %f %s\n{}\n%s" % [run, count, Time.get_unix_time_from_system(), file, says]
+	link.take(packet.to_utf8_buffer(), link.by_cable if from == "" else link.by_air, from)
+
+
+func another_machine() -> void:
+	const PILOT := "10.0.0.2"
+	const STRANGER := "10.0.0.9"
+	const PAST_ALL := 9000000000000000000
+	link.quiet = link.KEPT
+	state(9, 1, PILOT, "first")
+	check(link.state == "first", "the run before quiet: the next pilot is followed")
+	state(9, PAST_ALL, STRANGER, "stranger")
+	state(9, 2, STRANGER, "stranger", "b.json")
+	check(link.state == "first" and link.map_file == "a.json", "its run said by another machine: left alone (%s)" % link.state)
+	state(9, 2, PILOT, "second")
+	check(link.state == "second", "and the pilot followed on")
+	state(9, 3, "", "third")
+	state(9, 4, PILOT, "fourth")
+	check(link.state == "fourth", "down its cable too, and over the air again")
+	state(9, 3, PILOT, "third")
+	check(link.state == "fourth", "an older one that comes late is not")
+	link.quiet = link.KEPT
+	state(9, PAST_ALL, STRANGER, "stranger")
+	state(9, 5, PILOT, "fifth")
+	check(link.state == "stranger", "the pilot quiet, whoever sends then is followed")
+	link.quiet = link.KEPT
+	state(9, 6, PILOT, "sixth")
+	state(9, 7, PILOT, "seventh")
+	check(link.state == "seventh" and link.history.size() == 2, "till it's quiet itself: the pilot again, from its own count")
+	# (the address is the one a datagram comes from)
+	var sender := PacketPeerUDP.new()
+	sender.connect_to_host("127.0.0.1", link.STATE_PORT)
+	link.quiet = link.KEPT
+	sender.put_packet(("ER2 11 1 %f a.json\n{}\nsent" % Time.get_unix_time_from_system()).to_utf8_buffer())
+	frames(3)
+	check(link.state == "sent" and link.followed == "127.0.0.1", "a datagram's address is known (%s)" % link.followed)
