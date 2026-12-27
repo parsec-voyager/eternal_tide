@@ -1,0 +1,19 @@
+# What each public map gives the headset's graphics chip to draw in a set dive (tools/draw_limits.py, which says how it's
+# counted and what a count is worth). A change that has one draw a fifth more, or less, than here fails GitHub's check
+# "what the maps draw". Where that's meant: tools/draw_limits.py --write <map>, and the pull request says why.
+#
+# name | triangles facing the eye: on average, at the heaviest moment, draw calls | the flight's own arguments
+# (made:scene is made by godot/tests/draw_scene.gd: a scene of big objects, behind and inside one another)
+forest.copies                 |    5522   37523       6 |
+fork.copies                   |    1784    2548      11 |
+knobs                         |   85603  247033      63 |
+knobs_triangles               |  134731  414935      64 |
+mandelbrot.mandelbrot         |    5454    5454       2 |
+plane_2x2_strapwork           |   61263   67631      71 |
+plane_penrose_frames          |   82101   87823     216 |
+rooms.rooms                   |  210153  212259       3 | --dive=0.3
+sierpinski.fractal            |    3416    4906       1 |
+sphere_cube_sierpinski.sphere |   22624   40088      41 |
+torus_cells                   |  105236  176660      87 |
+torus_penrose                 |  116510  280053     124 |
+made:scene                    |   22379   56164      12 | --dive=1

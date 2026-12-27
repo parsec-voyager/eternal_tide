@@ -1,0 +1,53 @@
+# (a trial of the job that counts what the maps draw, on this branch alone: gone before the pull request)
+name: try
+on:
+  push:
+    branches: [claude/project-thread-wdrg2l]
+    paths: [".github/workflows/try.yml"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  draws:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: extension-linux-x64
+          path: ${{ runner.temp }}/bin
+          run-id: 52131808763
+          github-token: ${{ github.token }}
+      - name: What it needs
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy zsh xvfb mesa-vulkan-drivers libvulkan-dev
+      - name: Godot, and the project's first import
+        shell: bash
+        env:
+          FILE: linux.x86_64
+          GODOT_VERSION: "4.7.2"
+          GODOT_SHA512: 9aa00f7a605200940bce3027a567b782f49bd8e940dd06ae9e987bd65aee1b1467edd56ed84fcdcbdd44354bf613bdbb4e5d2913e925850368e150c59ed54c65
+        run: |
+          curl -sSfL --retry 3 -o godot.zip "https://github.com/godotengine/godot/releases/download/$GODOT_VERSION-stable/Godot_v$GODOT_VERSION-stable_$FILE.zip"
+          echo "$GODOT_SHA512  godot.zip" | sha512sum -c
+          7z x -bso0 -o"$RUNNER_TEMP/godot" godot.zip
+          rm godot.zip
+          godot="$RUNNER_TEMP/godot/Godot_v$GODOT_VERSION-stable_$FILE"
+          echo "GODOT=$godot" >> "$GITHUB_ENV"
+          "$godot" --headless --path godot --import > import.txt 2>&1 || { cat import.txt; exit 1; }
+          mkdir -p godot/bin
+          cp "$RUNNER_TEMP"/bin/* godot/bin/
+      - name: Count it
+        shell: bash
+        run: |
+          dpkg -l mesa-vulkan-drivers | tail -1; nproc; free -g | head -2
+          { time tools/draw_limits.py --out="$RUNNER_TEMP/draws"; } 2>&1 || true
+          { time LANES=2 tools/draw_limits.py --out="$RUNNER_TEMP/draws2"; } 2>&1 || true
+          sed 's/$/ --frames-whole/;s/^#.*//' tools/draw_limits.txt > whole.txt
+          { time tools/draw_limits.py --list=whole.txt --out="$RUNNER_TEMP/draws3"; } 2>&1 || true

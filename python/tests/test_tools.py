@@ -1,5 +1,5 @@
 """The tools' own checks tried on what they're to refuse (tools/earth_rim.py, stereo_pairs.py, png_diff.py,
-gpu_segments.py, battery_compare.py, record_reference_features.py, game_copy.sh): made-up pictures, a made-up Blender
+gpu_segments.py, battery_compare.py, record_reference_features.py, draw_limits.py, game_copy.sh): made-up pictures, a made-up Blender
 and a made-up library, so neither ffmpeg, Blender nor a headset is needed. The game's tests as tests_for.py chooses them
 for a change, and the workflows as what_to_run.py does. And THIRD_PARTY.txt (tools/third_party.py) held to Cargo.lock,
 the game's shaders to what a Mac takes and to names of their own, and every crate with tests to being one whose tests
@@ -16,6 +16,7 @@ import tomllib
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools"))
 import battery_compare
+import draw_limits
 import earth_rim
 import gpu_segments
 import png_diff
@@ -314,11 +315,47 @@ def test_what_applies():
     assert applies("crates/engine/src/tick.rs") == ["game", "wheels"]
     assert applies("godot/main.gd") == applies("tools/regress.sh") == applies("tools/stand_in_headset.sh") == ["game"]
     assert applies("tools/regress_verdicts.sh") == ["game"]
+    assert applies("tools/draw_limits.txt") == ["game", "wheels"], "the counts, and whether it's written as it's read"
     assert applies("vectors/starts/flights.json") == ["game", "addon"], "the flights both are held to"
     assert applies("godot/fog.gdshaderinc") == ["game", "wheels"]
     assert applies("python/tests/test_tools.py") == ["wheels"]
     assert applies("blender/eternal_return/hud.py", "blender/README.md") == ["addon"]
     assert applies("crates/engine/src/tick.rs", "blender/tools/ci_register.py") == ["game", "wheels", "addon"]
+
+
+def test_draws():
+    """A change that can have a map draw more is counted, and a count that grew or shrank is told from one that didn't"""
+    for file in ("crates/engine/src/tick.rs", "godot/main.gd", "godot/ui_layout.json", "vectors/maps/knobs.json",
+                 "tools/draw_limits.txt", "godot/tests/draw_limits.gd", "Cargo.lock"):
+        assert what_to_run.draws(["TODO.md", file]), file
+    assert not what_to_run.draws(["TODO.md", "docs/maps.md", "crates/engine/tests/below.rs", "crates/python/src/lib.rs",
+                                  "godot/tests/hud_clock.gd", "tools/regress.sh", "blender/README.md"])
+
+    Counts, judged = draw_limits.Counts, draw_limits.judged
+    before = Counts(100_000, 200_000, 100)
+    assert judged(before, before) == judged(Counts(115_000, 170_000, 90), before) == []
+    for counts, said in [(Counts(130_000, 200_000, 100), "130,000 triangles on average, 30% more than the 100,000 before"),
+                         (Counts(100_000, 700_000, 100), "700,000 triangles at the heaviest moment, 3.5 times the 200,000 before"),
+                         (Counts(60_000, 200_000, 100), "60,000 triangles on average, 40% less than the 100,000 before"),
+                         (Counts(100_000, 200_000, 160), "160 draw calls, 60% more than the 100 before")]:
+        assert judged(counts, before) == [said], judged(counts, before)
+    assert judged(Counts(900, 1200, 9), Counts(300, 400, 3)) == [], "a few triangles more"
+    assert judged(Counts(300_000, 300_000, 9), Counts(0, 0, 3))[0].startswith("300,000 triangles on average"), "none before"
+
+    log = "a word\nDRAWN 0.0 s, height 2: 100 triangles, 4 draw calls, 900 triangles sent\n" \
+          "DRAWN 0.5 s, height 1e-3: 301 triangles, 7 draw calls, 900 triangles sent\n"
+    assert draw_limits.counted(log + "DRAWN ALL\n") == Counts(200, 301, 6)
+    assert draw_limits.counted(log) is None, "a flight that ended early"
+
+    lines = draw_limits.read(draw_limits.LIST)
+    maps = {name.removesuffix(".json") for name in os.listdir(draw_limits.ROOT / "vectors/maps") if name.endswith(".json")}
+    assert {name for name in lines if not name.startswith("made:")} == maps - draw_limits.UNCOUNTED, "every public map"
+    assert all(line.counts for line in lines.values()), "a map that was never counted"
+    with tempfile.TemporaryDirectory() as folder:
+        copy = draw_limits.pathlib.Path(folder) / "limits.txt"
+        copy.write_bytes(draw_limits.LIST.read_bytes())
+        draw_limits.written(copy, draw_limits.read(copy))
+        assert copy.read_text(encoding="utf-8") == draw_limits.LIST.read_text(encoding="utf-8"), "written as it was read"
 
 
 def test_builds_code():
@@ -382,6 +419,7 @@ if __name__ == "__main__":
     test_tests_for()
     test_named()
     test_what_applies()
+    test_draws()
     test_every_crates_tests_run()
     test_builds_code()
     test_third_party()
