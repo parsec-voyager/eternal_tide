@@ -11,7 +11,8 @@ the real Fly operator (hand_flown.py), what a flight sets up (left()) compared w
   core can't fly by, and an error in each step of the start (until 25 December 2026 each left what came before it).
 And what ended flights so: with an audio device that can't play the sound picked, and beside an object scaled to nothing
 with auto scale to its mesh, the drone flies. So it does with an object selected that's disabled in viewports, before
-the flight or during it (until 25 December 2026 an error), its size going on from what it was. Record turned on in
+the flight or during it (until 25 December 2026 an error), its size going on from what it was; and after a click on
+another object, with such a one or a linked one selected before (until 27 December 2026 an error). Record turned on in
 flight keys nothing, and landing doesn't say it did.
 Prints a FLIGHT LIFE line a case, then FLIGHT LIFE PASS; an assertion fails otherwise."""
 import contextlib
@@ -327,4 +328,47 @@ for case, disable in (("disabled in viewports", disabled), ("in a collection tha
             land()
         disable(cube, True)
         far(f"{case} before the flight")
+
+
+def clicked(case, first, then=lambda obj: None):
+    """In flight, a click on another object while first is the active one, then() done to it: the flight goes on, with
+    the other one selected (what the click hits is set by hand: Blender picks it in a window only)"""
+    bpy.ops.mesh.primitive_uv_sphere_add(location=(5.0, 0.0, 0.0))
+    ball, axis = bpy.context.object, int(bpy.context.scene.control_axes.click)
+
+    def pick(_features, _context):
+        for obj in bpy.context.selected_objects:
+            obj.select_set(False)
+        ball.select_set(True)
+        bpy.context.view_layer.objects.active = ball
+
+    def pressed(_controller):
+        return [(1.0 if press[0] else -1.0) if k == axis else 0.0 for k in range(16)]
+
+    press = [False]
+    with nothing_left(f"a click after {case}"), replaced(flight.FlightFeatures, "select_center", pick), \
+            replaced(controls, "read_axes", pressed):
+        ball.select_set(False)
+        bpy.context.view_layer.objects.active = first
+        fly(2)
+        then(first)
+        press[0] = True
+        hand_flown.play(2)
+        assert flying(), f"{case}: a click ended the flight"
+        now = bpy.context.view_layer.objects.active
+        assert now == ball, f"{case}: a click selected {now}"
+        land()
+
+
+new_file()
+clicked("one on an object since disabled", bpy.data.objects["Cube"], lambda obj: disabled(obj, True))
+with tempfile.TemporaryDirectory() as folder:
+    library = os.path.join(folder, "library.blend")
+    bpy.data.objects["Cube"].name = "Theirs"
+    bpy.data.libraries.write(library, {bpy.data.objects["Theirs"]})
+    new_file()
+    with bpy.data.libraries.load(library, link=True) as (_there, here):
+        here.objects = ["Theirs"]
+    bpy.context.scene.collection.objects.link(here.objects[0])
+    clicked("one on a linked object", here.objects[0])
 print("FLIGHT LIFE PASS")

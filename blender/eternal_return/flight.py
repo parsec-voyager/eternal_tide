@@ -638,7 +638,9 @@ class FlightFeatures:
             if not self._click_bool:
                 self._click_bool = True
 
-                if bpy.context.active_object:
+                # (Blender refuses this for an active object that's linked from another file or disabled in viewports,
+                # which is in no other mode: until 27 December 2026 the click ended the flight then)
+                if bpy.context.mode != 'OBJECT' and bpy.ops.object.mode_set.poll():
                     bpy.ops.object.mode_set(mode='OBJECT')
                 self.click_center_of_viewport(context)
                 # A Mandelbrot floor's plane isn't drawn (the floor is, in its place), so the click can't hit it, and a
