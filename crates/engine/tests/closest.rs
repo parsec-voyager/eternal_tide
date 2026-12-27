@@ -20,6 +20,11 @@ fn a_square_by_hand() {
     assert_eq!(square.ray([0.25, 0.75, 2.0], [0.0, 0.0, -1.0]), Some((2.0, 1)));
     assert_eq!(square.ray([0.25, 0.75, 2.0], [0.0, 0.0, 1.0]), None);
     assert_eq!(square.ray([1.5, 0.5, 2.0], [0.0, 0.0, -1.0]), None);
+    // The box about both, and about the first alone: its middle and how far its corners are from there
+    assert_eq!(square.about(0, 2), ([0.5, 0.5, 0.0], 0.5f64.sqrt()));
+    let tall = Triangles::new(vec![[[0.0; 3]; 3], [[1.0, 0.0, 0.0], [4.0, 0.0, 0.0], [1.0, 4.0, 0.0]]]);
+    assert_eq!(tall.about(1, 1), ([2.5, 2.0, 0.0], 2.5), "the second's own");
+    assert_eq!(tall.about(1, 0).1, 0.0, "about none of them: no reach");
 }
 
 #[test]
@@ -54,6 +59,31 @@ fn the_tree_finds_what_trying_every_triangle_finds() {
         let d = [random() - 0.5, random() - 0.5, random() - 0.5];
         let first = triangles.iter().filter_map(|t| ray_triangle(p, d, t[0], t[1], t[2])).fold(f64::INFINITY, f64::min);
         assert_eq!(tree.ray(p, d).map_or(f64::INFINITY, |(t, _)| t), first, "a ray from {p:?} along {d:?}");
+    }
+}
+
+#[test]
+fn a_tree_grown_on_many_threads_finds_every_triangle() {
+    // A plate of 512 x 512 squares, rough so that no two of its corners are as high: over each of some corners (more
+    // than the threads each have a share of), the nearest is that corner, and a ray down meets it there
+    let n = 512;
+    let high = |i: usize, j: usize| ((i * 7919 + j * 104_729) % 4096) as f64 / 65536.0;
+    let at = |i: usize, j: usize| [i as f64, j as f64, high(i, j)];
+    let squares = (0..n).flat_map(|i| (0..n).map(move |j| (i, j)));
+    let plate = Triangles::new(
+        squares
+            .flat_map(|(i, j)| {
+                let [a, b, c, d] = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)];
+                [[a, b, c], [a, c, d]]
+            })
+            .collect(),
+    );
+    for (i, j) in (1..n).step_by(9).flat_map(|i| (1..n).step_by(9).map(move |j| (i, j))) {
+        let [x, y, z] = at(i, j);
+        let (found, far) = plate.nearest([x, y, z]).unwrap();
+        assert!(far == 0.0 && found == [x, y, z], "at corner {i}, {j}: {found:?}, {far} off");
+        let (far, _) = plate.ray([x + 0.25, y + 0.5, 3.0], [0.0, 0.0, -1.0]).unwrap();
+        assert!((2.9..=3.0).contains(&far), "down beside corner {i}, {j}: {far}");
     }
 }
 

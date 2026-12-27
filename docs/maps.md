@@ -31,8 +31,22 @@ maps"), the same way. The crosshairs are off by the add-on's own default and in 
 
 Exported by the add-on's `tools/export_scene.py` (the meshes as glTF, each object's place and color, the scene's
 flight settings) and flown by `ErScene` (`crates/godot/src/scene.rs`). Godot makes levels of detail for every mesh of
-a scene map as it loads (`add_lods()`, cached): on the user's vr_drone_simple map they took the headset from 38 to 72
+a scene map as it loads (`scene/shapes.rs`, cached): on the user's vr_drone_simple map they took the headset from 38 to 72
 fps at the start view.
+- Objects alike share one mesh, whether they're linked copies in Blender or each has its own that comes out the same
+  after its modifiers: the exporter tells by the corners, faces and normals. 198 copies of trees went from 117 MB to 1.
+- A flat-shaded object (Blender's default) has one corner a place in the file, and `"flat"` in the map's says so: the
+  game works out each face's own way. With a corner for each face, as until 27 December 2026, Godot could make it no
+  coarser levels, which move a corner only if it's the only one there. The coarser ones are shaded from corner to
+  corner, and drawn only where the faces they shade over are under 2 pixels (`scene/flat.rs`, `scene/shapes.rs`).
+- In a scene of over a million triangles, a mesh of over 32,768 is also kept cut in parts of up to 8,192 near each other
+  in space (`scene/parts.rs`), and drawn so from near by: a mesh's level of detail goes by the nearest point of its box,
+  so a tunnel, or thousands of copies made by an Array, were drawn at their finest all round the camera, and what's
+  behind it too. From farther off an object is drawn whole again, where its coarser levels make that fewer triangles: a
+  net of wires has next to none, and stays in parts. Smaller scenes have the headset's cavity lines from their meshes'
+  own sides (`edges.rs`), and aren't cut.
+- The corners are where Blender has them. Until 27 December 2026 Godot kept them on a grid of 65,536 steps across each
+  mesh (its own way to spare memory): wires thinner than a few steps were bent, and small faces shaded wrongly.
 
 **r6c_looper** and **r6c_configs** are no worlds to fly: small scenes for the tests `replay_smooth_scene` and
 `follow_refused` (`r6c_configs`: three objects, each with scaling settings of its own). Since 24 December 2026 they're
