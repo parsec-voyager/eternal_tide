@@ -347,6 +347,59 @@ def appended(older=False):
     if not older:
         appended(older=True)
         said("appended beside one of its name, and removed")
+        by_the_menu(path)
+
+
+def by_the_menu(path):
+    """File > Append of the collection a map is in, which puts the collection of its frames' pieces into the scene too:
+    they're drawn where the frames instance them, and nowhere else. And a file saved with them loose, opened"""
+    def loose():
+        return [obj.name for obj in bpy.context.scene.objects if ".parts.ref." in obj.name]
+
+    def append():
+        new_file()
+        before = file()
+        bpy.ops.wm.append(directory=path + "/Collection/", files=[{"name": "Collection"}])
+        bpy.context.view_layer.update()
+        return before, bpy.data.objects["Cube Map"]
+
+    before, obj = append()
+    assert not loose(), loose()
+    settle(obj)
+    whole(obj, collections=2)
+    select(obj)
+    assert bpy.ops.er.remove_map('EXEC_DEFAULT', True) == {'FINISHED'}
+    after = file()
+    # (the drone of its file came with its drivers, into no scene)
+    new = {obj.name for obj in bpy.context.scene.objects} - set(before["objects"])
+    assert new == {"Cube.001", "Light.001", "Camera.001"}, new
+    assert after["collections"] - before["collections"] == {"Collection.001"}, after["collections"]
+
+    map_objects.unregister()
+    try:
+        append()
+        assert loose()
+        # (the user's own, of a property's name alike)
+        bpy.data.collections["Collection"]["stamp"] = "mine"
+        saved = os.path.join(FOLDER.name, "loose.blend")
+        bpy.ops.wm.save_as_mainfile(filepath=saved)
+    finally:
+        map_objects.register()
+    bpy.ops.wm.open_mainfile(filepath=saved)
+    assert not loose(), loose()
+    assert "Light" in bpy.context.scene.objects, "a collection of the user's is out of the scene"
+    obj = bpy.data.objects["Cube Map"]
+    settle(obj)
+    whole(obj, collections=2)
+
+    # (linked with them loose, and overridden: Blender lets no collection of the library's be changed)
+    new_file()
+    with bpy.data.libraries.load(saved, link=True) as (_there, here):
+        here.collections = ["Collection.001"]
+    here.collections[0].override_hierarchy_create(bpy.context.scene, bpy.context.view_layer)
+    saved_and_opened("overridden.blend")
+    assert bpy.app.timers.is_registered(map_objects.draw_left_out), "opening a file stopped halfway"
+    said("appended by the menu, with its pieces")
 
 
 def duplicated():

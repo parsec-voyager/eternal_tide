@@ -368,3 +368,6 @@ What the Blender harness missed, and the plug (one line each, from October to De
 - 12-27 a map's levels were only looked at as it's made, not turned or scaled by the user after: they stood beside its
   frames, or under its bare floor (found by a code review) -> `tools/checks/drone_again.py`'s turned map, and one with
   the drivers of an older file.
+- 12-27 maps were only appended by Python's libraries.load(), not as File > Append does it, which puts collections that
+  are in no scene of their file into this one's: 16 of the frames' pieces lay at the world's origin, in renders too, and
+  stayed after Remove Map (found by a code review) -> `tools/checks/map_life.py`'s by_the_menu().

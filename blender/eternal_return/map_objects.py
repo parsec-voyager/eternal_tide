@@ -195,6 +195,23 @@ def remove_drawn(drawn):
             bpy.data.collections.remove(collection)
 
 
+def put_pieces_away():
+    """The collections of maps' pieces taken out of the scenes: they're there to be instanced. (File > Append of a
+    collection with a map in it puts what's in no scene of that file into this one's. Until 27 December 2026 they stayed
+    there, as loose posts and beams at the world's origin, in renders too, and after Remove Map.) Only what a map's
+    frames instance, and nothing that the user has put an object of their own in."""
+    from . import parts
+    found = {parts.pieces_instanced(child) for child in bpy.data.objects if FRAMES in child and child.library is None}
+    for collection in found - {None}:
+        if STAMP not in collection or any(".parts.ref." not in obj.name for obj in collection.objects):
+            continue
+        for above in (*(scene.collection for scene in bpy.data.scenes), *bpy.data.collections):
+            # (Blender changes no collection of a linked file's, overridden or not)
+            if above.is_editable and above.override_library is None \
+                    and any(child == collection for child in above.children):
+                above.children.unlink(collection)
+
+
 def original_of(obj):
     """The object a map was made of, or None if it's gone or not known. A map from before 25 December 2026 has it only
     in its mesh's name: "<object> Map Source", both with a number after it if they were appended."""
@@ -440,10 +457,11 @@ def forget():
 
 @bpy.app.handlers.persistent
 def after_load(_path=None):
-    """Another file's maps don't apply. What an older version left of maps deleted in this one goes; the objects they
-    were made of stay as the file has them."""
+    """Another file's maps don't apply. What an older version left of maps deleted or appended in this one goes; the
+    objects they were made of stay as the file has them."""
     global _swept
     forget()
+    put_pieces_away()
     sweep(loading=True)
     _swept = False
     draw_soon()
@@ -451,7 +469,8 @@ def after_load(_path=None):
 
 @bpy.app.handlers.persistent
 def after_import(_context=None):
-    """Maps appended from another file are drawn whole"""
+    """Maps appended from another file are drawn whole, and by their pieces' instances alone"""
+    put_pieces_away()
     draw_soon()
 
 
