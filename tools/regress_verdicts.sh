@@ -40,7 +40,8 @@ done
 closes() { print "ErTest: closed"; exit $1 }
 falls() { zmodload zsh/zselect; kill -SEGV $$; zselect -t 500 }
 round() { print "YOYO round $1: down to n 16 of 16 and back, the longest frame so far 20 ms, 0 over 50 ms" }
-flies() { print '{"s": '$1'}' >> "$ER_FLIGHTS/a_map.jsonl" }
+# (a second of the flight's log as the game writes it: its names in the order of the alphabet, "s" among them)
+flies() { print '{"draws_most":86,"fps":72.0,"s":'$1'.25,"stats":"n 4","worst":{"tick":{}},"worst_ms":15.5}' >> "$ER_FLIGHTS/a_map.jsonl" }
 case $does in
   passes*) print "MADE UP PASS"; closes 0 ;;
   fails) print "MADE UP FAIL: a thing isn't so"; closes 1 ;;
@@ -51,6 +52,8 @@ case $does in
   hangs) print "MADE UP begun"; print -u2 "ERROR: the thing it hangs on"; sleep 15 ;;
   has_errors) print "MADE UP PASS"; print -u2 "ERROR: a thing of Godot's"; closes 0 ;;
   soaks) round 1; flies 59; round 2; print "YOYO PASS: 0 long frames after the first round, the longest of the flight 20 ms"; closes 0 ;;
+  soak_unsaid) round 1; flies 61; round 2; closes 0 ;;
+  soak_short) round 1; flies 20; round 2; closes 0 ;;
   soak_falls) round 1; flies 20; round 2; falls ;;
   soak_falls_at_once) falls ;;
   *) print "no such thing: $does"; closes 1 ;;
@@ -126,6 +129,10 @@ print 'print("  held (first quarter\x27s median to the last\x27s): mem 100 to 10
 soak() { said="$(ER_DOES=$1 HOME=$out/home $tools/soak.sh $out/runs/soak a_map 1 2>&1), exit $?" }
 soak soaks
 so "a soak that flies its minute passes" "$said" "SOAK PASS" "exit 0"
+soak soak_unsaid
+so "one that ends before its verdict, its minute flown, is judged by its rounds" "$said" "SOAK PASS" "by its 2 rounds" "exit 0"
+soak soak_short
+so "one that ends before both fails" "$said" "SOAK FAIL (it ended by itself, after 20 s of its 60)" "exit 1"
 soak soak_falls
 so "one that crashes after 20 s fails, and says when" "$said" "SOAK FAIL (a crash, after 20 s of its 60)" "exit 1"
 soak soak_falls_at_once
