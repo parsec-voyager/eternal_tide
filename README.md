@@ -24,11 +24,15 @@ Fly it on a computer, or standalone in a Meta Quest 3, with an RC radio, a gamep
 second screen can follow the headset's flight live, from the drone's own camera or chasing behind it, because Eternal
 Tide is meant to be played for a crowd: live visuals for electronic music, with a drone as the instrument.
 
-It's a work in progress, flown so far on an Apple silicon Mac and a Quest 3. The game itself isn't available to download
-yet: the files under Releases are only its engine, packaged for the Blender add-on. To try it now,
-build the game and make its worlds in Blender with the
-[Eternal Tide add-on](blender/): [the guide](CONTRIBUTING.md) goes
-through both, and how to send in a change. The Earth also needs [a Google key of your own](docs/google-key.md).
+**[Download the first test version](https://github.com/parsec-voyager/eternal_tide/releases/tag/game-v0.1.0)** for
+Windows, the Mac (Apple silicon), Linux or the Quest 3, with nine worlds in it. One of them is the Earth, which also needs
+[a Google key of your own](docs/google-key.md). It's early: it's been flown so far on one Mac and one Quest 3, and never yet
+on a real Windows or Linux PC. If something goes wrong,
+[tell us](https://github.com/parsec-voyager/eternal_tide/issues/new/choose). (The other files under Releases, those with
+a plain version number, are only the game's engine, packaged for the Blender add-on.)
+
+To make worlds of your own, or to build the game yourself, start with the [Eternal Tide add-on](blender/) for Blender and
+[the guide](CONTRIBUTING.md), which goes through both and how to send in a change.
 
 ## What's in this repo
 
