@@ -133,7 +133,7 @@ while IFS='|' read -r -u 3 name host seconds args; do
   (( $# )) && (( ! ${argv[(Ie)$name]} )) && continue
   [[ -n $public && $args == *@public=no* ]] && (( ! $# )) && { left_out+=($name); continue }
   if [[ $where == mac && -n $public && -n $pc ]] && (( ! $# )); then
-    [[ $args != *@pc* ]] && { not_drawn+=($name); continue }
+    [[ $args != *@pc* || $args == *@pc=no* ]] && { not_drawn+=($name); continue }
     [[ $args == *@pc=slow* ]] && { [[ -n $SLOW ]] || { slow+=($name); continue } } || { [[ -n $SLOW ]] && continue }
   fi
   chosen+=("$name|$(( pc ? seconds * 4 : seconds ))|$args")
