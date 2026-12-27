@@ -26,6 +26,9 @@ From then on it opens like any other app.
 
 Linux: unzip it and run ./eternal_tide.x86_64
 
+A newer version goes in the old one's place, and keeps your settings and your key for Earth. Windows and the Mac ask
+about each new version once more.
+
 Quest 3 and 3S, without a computer: further down.
 
 A PC needs 64-bit Windows 10 or 11, or Linux, and a graphics card or chip that does Vulkan, or Direct3D 12 on Windows
