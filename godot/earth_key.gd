@@ -119,9 +119,11 @@ func open(back: String, why := "", path := "") -> void:
 
 
 ## The map flown is one Google doesn't give its tiles for: the one before in its place, or its tiles were asked for in
-## vain every two minutes, with the page that says why over it
+## vain every two minutes, with the page that says why over it. One who follows a pilot there stays off it, as off a map
+## that isn't on this machine: taken back to it the next frame, they'd be refused again, thirty times a second
 func refused(why: String) -> void:
 	var path: String = main.map_path
+	main.map_missing = path.get_file()
 	leave()
 	open("list", why, path)
 

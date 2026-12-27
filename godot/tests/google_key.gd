@@ -5,7 +5,7 @@ extends Node
 ## locked, never flown by going from map to map, and asked for by nobody; a key is tried without a session, what Google
 ## says to it is told in words that fit the page, and a good one is kept in a file of its own, for its owner's eyes alone;
 ## the Earth is then flown in one session however often it's left and come back to; refused, the map is left and the page
-## says why; the settings' button opens the same page, as new; the app never opens on it; the key's in nothing that's
+## says why, once for one who follows a pilot there too; the settings' button opens the same page, as new; the app never opens on it; the key's in nothing that's
 ## printed, nor among the settings; the headset's page for a phone takes one that was locked for it and nothing else; and
 ## it's removed. "KEY PASS", or what's NOT so and FAIL.
 
@@ -83,6 +83,13 @@ class Google extends Node:
 			body = {"error": {"message": "no such tile"}}
 		var text := JSON.stringify(body)
 		peer.put_data(("HTTP/1.1 %d X\r\nContent-Length: %d\r\n\r\n%s" % [status, text.length(), text]).to_utf8_buffer())
+
+
+## Enough of the link for one who follows a pilot, who's on the Earth
+class Followed extends Node:
+	var pilot := false
+	var map_file := EARTH.get_file()
+	var loaded := ""
 
 
 const Xr := preload("res://xr.gd")
@@ -268,6 +275,22 @@ func run() -> void:
 	var left: bool = await within(20.0, func() -> bool: return menu.is_open and menu.page == "key")
 	await frames(2)
 	check("refused, the map's left and the page says why", left and main.map_path == began and keys.said == "billing" and keys.status.text == keys.WORDS["billing"] and fits() and keys.place() == "kept", [main.map_path, keys.said, menu.page, keys.place()])
+	# The same for one who follows a pilot there
+	var roots := google.roots()
+	var loads: int = main.loads
+	menu.fly()
+	main.link = Followed.new()
+	# (as apply_link() has it when Follow a Pilot is switched on)
+	main.map_missing = ""
+	var told: bool = await within(20.0, func() -> bool: return menu.is_open and menu.page == "key")
+	menu.show_page("list")
+	# (the menu stops no flight that's followed)
+	get_tree().paused = false
+	await get_tree().create_timer(1.0).timeout
+	check("a pilot followed there, it's asked for once and the page put up once", told and menu.page == "list" and google.roots() == roots + 1 and main.loads == loads + 2 and main.map_path == began,
+		[told, menu.page, google.roots() - roots, main.loads - loads, main.map_path])
+	main.link.free()
+	main.link = null
 	google.refuses = ""
 	await headset()
 	# The settings' own button, in an app that hasn't been asked for the Earth yet, and with an old no still said
