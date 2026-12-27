@@ -1,4 +1,4 @@
-**Fly an FPV drone into worlds that never run out.** Dive at a surface and you shrink as you near it: the pattern below opens into a smaller one, and that into a smaller one again, for as long as you keep diving.
+**Fly an FPV drone through space at infinite depth.** Dive at a surface and you shrink as you near it: the pattern below opens into a smaller one, and that into a smaller one again, for as long as you keep diving.
 
 This is the first version of Eternal Tide to download, and an early test version: things will go wrong, and hearing about them is what it's for.
 
