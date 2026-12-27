@@ -1,9 +1,9 @@
 """The tools' own checks tried on what they're to refuse (tools/earth_rim.py, stereo_pairs.py, png_diff.py,
 gpu_segments.py, battery_compare.py, record_reference_features.py, game_copy.sh): made-up pictures, a made-up Blender
 and a made-up library, so neither ffmpeg, Blender nor a headset is needed. The game's tests as tests_for.py chooses them
-for a change, and the workflows as what_to_run.py does. And THIRD_PARTY.txt (tools/third_party.py) held to Cargo.lock,
-the game's shaders to what a Mac takes and to names of their own, and every crate with tests to being one whose tests
-are run. Run: python -I python/tests/test_tools.py"""
+for a change, and the workflows as what_to_run.py does. And THIRD_PARTY.txt (tools/third_party.py) held to the crates
+linked in, as cargo has them, the game's shaders to what a Mac takes and to names of their own, and every crate with
+tests to being one whose tests are run. Run: python -I python/tests/test_tools.py"""
 import contextlib
 import io
 import json
@@ -22,6 +22,7 @@ import png_diff
 import record_reference_features as features
 import stereo_pairs
 import tests_for
+import third_party
 import what_to_run
 
 SPACE, AIR, GLOBE, WHITE = (0, 0, 0), (91, 153, 251), (238, 232, 255), (255, 255, 255)
@@ -205,13 +206,15 @@ def test_battery_gone():
 
 
 def test_third_party():
-    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
-    with open(os.path.join(root, "THIRD_PARTY.txt"), encoding="utf-8") as f:
-        named = re.findall(r"^(\S+) (\d\S*): .*\((?:game|Blender wheel)", f.read(), re.M)
-    with open(os.path.join(root, "Cargo.lock"), encoding="utf-8") as f:
-        locked = set(re.findall(r'^name = "(.+)"\nversion = "(.+)"$', f.read(), re.M))
-    stale = [f"{name} {version}" for name, version in named if (name, version) not in locked]
-    assert len(named) > 40 and not stale, f"run tools/third_party.py again: {stale or len(named)}"
+    """Every crate that's linked into the game or the Blender wheel is in THIRD_PARTY.txt, in the version Cargo.lock has,
+    and none that isn't"""
+    with open(third_party.OUT, encoding="utf-8") as f:
+        named = re.findall(r"^(\S+) (\d\S*): .* \(([^()]*)\)$", f.read().split("\n2. OTHER PARTS")[0], re.M)
+    for build, package in third_party.CRATES.items():
+        there = {(name, version) for name, version, builds in named if build in builds.split(", ")}
+        linked = third_party.linked(package)
+        assert len(linked) > 40 and there == linked, (f"run tools/third_party.py again. In the {build} and not in "
+            f"THIRD_PARTY.txt: {sorted(linked - there)}; there and not in the {build}: {sorted(there - linked)}")
 
 
 def varyings(folder, name, read=None):
