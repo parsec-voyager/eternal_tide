@@ -154,6 +154,9 @@ with nothing_left("the button"):
     land()
 with nothing_left("Esc"):
     fly(3)
+    # (its press ended a move or a menu, say)
+    for event in (hand_flown.ESC_HELD, hand_flown.ESC_LET_GO):
+        assert hand_flown.operator.modal(bpy.context, event) == {'PASS_THROUGH'} and flying(), f"{event} lands the drone"
     assert hand_flown.operator.modal(bpy.context, hand_flown.ESC) == {'CANCELLED'}
 with nothing_left("an error in a tick"):
     fly(3)

@@ -383,3 +383,5 @@ What the Blender harness missed, and the plug (one line each, from October to De
 - 12-27 Record Camera was only tried on a camera with no parent in XYZ rotation, and only by where it was: one in
   Quaternion or Axis Angle rotation kept its old angle, a parented one was keyed as if it had none, and a full circle
   between two keys played as a spin (found by a code review) -> `tools/checks/recorded_flight.py`'s by_record_camera().
+- 12-27 Esc was only tried as an event with no value: its release, which goes on to the flight when something else took
+  the press, landed the drone too (found by a code review) -> `tools/checks/flight_life.py`'s Esc let go.
