@@ -1,4 +1,4 @@
-"""A recorded flight past the timeline's end, and flights and maps through undo and redo. 6 s, no window:
+"""A recorded flight past the timeline's end, and flights and maps through undo and redo. 8 s, no window:
 
     Blender -b --python-exit-code 1 --python tools/checks/recorded_flight.py
 
@@ -11,6 +11,10 @@ the real Fly operator (hand_flown.py):
   the recording was gone for good, and what was done before the flight was taken back with it);
 - an undo in flight, after a setting changed in flight, lands the drone and keeps the flight and the setting, and the
   next ones take them back; a redo in flight lands too (Blender crashed);
+- a number changed in Adjust Last Operation, of an object added before the flight or in it, keeps the recording, which
+  the next undo takes back as after the landing (until 27 December 2026 it was gone for good);
+- a file saved in flight has the recording so far, and the flight goes on;
+- a recording deleted stays deleted when that's undone and redone; an NLA strip on the Drone doesn't hold it in flight;
 - Tile Selected Object after a flight that's undone, and after a flight and another file: a whole map, its levels scaled
   about the camera the file has (until 25 December 2026 it failed: it took the flight's camera, which was gone, hid the
   object and left half a map);
@@ -34,7 +38,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hand_flown  # noqa: E402
 from hand_flown import camera_at, controls, fly, land, landed, module, play, shown  # noqa: E402
 
-flight, physics, world_origin = (module(name) for name in ("flight", "physics", "world_origin"))
+flight, physics, takes, world_origin = (module(name) for name in ("flight", "physics", "takes", "world_origin"))
 
 
 def step(name):
@@ -125,7 +129,7 @@ assert physics.recording is None and not physics.is_flying()
 recorded("an undo in flight", 30)
 assert bpy.context.scene.control_settings.max_thrust == 20.0
 bpy.ops.ed.undo()
-assert bpy.context.scene.control_settings.max_thrust == 20.0 and new_recording()
+assert bpy.context.scene.control_settings.max_thrust == 20.0 and not new_recording()
 bpy.ops.ed.undo()
 assert bpy.context.scene.control_settings.max_thrust != 20.0 and not new_recording()
 assert bpy.data.objects["Cube"].location.x == 7.0
@@ -275,6 +279,110 @@ def moving_world():
     world_origin.move_to = move_to
 
 
+def looked_after():
+    """What has become of the recordings looked at, as Blender's window does right after an undo (none runs here)"""
+    if bpy.app.timers.is_registered(takes.put_back):
+        bpy.app.timers.unregister(takes.put_back)
+        takes.put_back()
+
+
+def adjusted(times=1):
+    """A number changed in the panel Adjust Last Operation, of the cube added last"""
+    window = bpy.context.window_manager.windows[0]
+    area = next(area for area in window.screen.areas if area.type == 'VIEW_3D')
+    region = next(region for region in area.regions if region.type == 'WINDOW')
+    for _ in range(times):
+        with bpy.context.temp_override(window=window, area=area, region=region):
+            assert bpy.ops.ed.undo_redo('EXEC_DEFAULT', True) == {'FINISHED'}
+        landed("an operation adjusted")
+
+
+def cubes():
+    return sum(obj.name.startswith("Cube") for obj in bpy.data.objects)
+
+
+def adjusting():
+    """Recordings whose undo steps Blender drops, as an operation before them is run again"""
+    def recordings():
+        return [action for action in bpy.data.actions if physics.is_recording(action)]
+
+    bpy.ops.mesh.primitive_cube_add('EXEC_DEFAULT', True, location=(3.0, 0.0, 0.0))
+    there = cubes()
+    fly(100)
+    land()
+    for case, times in (("the object before it adjusted", 1), ("adjusted again", 1), ("adjusted twice at once", 2)):
+        adjusted(times)
+        assert not recordings() and cubes() == there, f"{case}: Blender keeps the steps after an operation run again"
+        looked_after()
+        recorded(case, 100)
+    bpy.ops.ed.undo()
+    looked_after()
+    assert not recordings() and cubes() == there, "a flight taken back by an undo is put back"
+    bpy.ops.ed.redo()
+    looked_after()
+    recorded("undone and redone after that", 100)
+    bpy.ops.ed.undo()
+    looked_after()
+    bpy.ops.mesh.primitive_cube_add('EXEC_DEFAULT', True, location=(3.0, 0.0, 3.0))
+    adjusted()
+    looked_after()
+    assert not recordings(), "a flight taken back comes back later"
+    there = cubes()
+
+    fly(50)
+    bpy.ops.mesh.primitive_cube_add('EXEC_DEFAULT', True, location=(-3.0, 0.0, 0.0))
+    play(50)
+    adjusted()
+    looked_after()
+    assert cubes() == there + 1
+    recorded("an object added in flight adjusted", 100)
+
+    fly(50)
+    with tempfile.TemporaryDirectory() as folder:
+        bpy.ops.wm.save_as_mainfile(filepath=os.path.join(folder, "flying.blend"), copy=True)
+        with bpy.data.libraries.load(os.path.join(folder, "flying.blend")) as (saved, wanted):
+            wanted.actions = [name for name in saved.actions if name.startswith(physics.RECORDING_NAME)]
+    lengths = [len(action.layers[0].strips[0].channelbags[0].fcurves.find("location").keyframe_points)
+               for action in wanted.actions]
+    assert 51 in lengths, f"a file saved in flight has recordings of {lengths} frames, none of the flight's 50"
+    for action in wanted.actions:
+        bpy.data.actions.remove(action)
+    play(50)
+    land()
+    recorded("saved in flight", 100)
+
+    for action in recordings():
+        bpy.data.actions.remove(action)
+    step("The recordings deleted")
+    bpy.ops.ed.undo()
+    bpy.ops.ed.redo()
+    looked_after()
+    assert not recordings(), "a deleted recording comes back as its deletion is redone"
+
+
+def on_the_drone():
+    """What else the Drone may have: a recording among its NLA strips, and another name"""
+    scene = bpy.context.scene
+    fly(20)
+    land()
+    drone = scene.drone_rig.drone
+    animation = drone.animation_data
+    animation.nla_tracks.new().strips.new("Recording", 1, animation.action)
+    animation.action = None
+    drone.name = "My Drone"
+    fly(20)
+    drone.scale = (0.5, 0.5, 0.5)
+    play(20)
+    assert round(drone.matrix_world.to_scale().x, 6) == 0.5, "an NLA strip holds the Drone while it's flown"
+    land()
+    recorded("over an NLA strip", 40)
+    assert animation.use_nla, "the Drone's NLA strips are left out for good"
+    action = animation.action
+    drone.animation_data_clear()
+    drone.animation_data_create().action = action
+    assert drone.animation_data.action_slot is not None, "a recording assigned to the Drone again doesn't replay"
+
+
 def undo_and_redo():
     """The last flight undone, Fly pressed where it gets the maps ready and stops, and redone"""
     bpy.ops.ed.undo()
@@ -330,4 +438,11 @@ tiled("a flight and another file")
 bpy.ops.wm.read_homefile(use_factory_startup=True)
 bpy.ops.er.add_to_scene()
 moving_world()
+
+bpy.ops.wm.read_homefile(use_factory_startup=True)
+bpy.ops.er.add_to_scene()
+bpy.context.scene.flight_options.record = True
+step("a drone")
+adjusting()
+on_the_drone()
 print("RECORDED FLIGHT PASS")

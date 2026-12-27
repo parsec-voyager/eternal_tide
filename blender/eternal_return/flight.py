@@ -21,6 +21,7 @@ from . import physics
 from . import solid_sky
 from . import sphere
 from . import surface
+from . import takes
 from . import velocity
 from . import world_origin
 from . import controls
@@ -289,17 +290,13 @@ def move_world_origin(scene, location):
 
 def make_room(scene):
     """While the flight is recorded (Record, or Record Camera onto a camera), the timeline goes on past the frame it's
-    at: its End, and the preview range's if that's on, is moved a frame on once the flight is there, and stays there.
+    at (takes.make_room()): its End is moved a frame on once the flight is there, and stays there.
     Playback starts over at the end, and until 25 December 2026 a flight longer than the timeline (10 s in a new file)
     went on recording over its own start: the replay was neither lap's flight."""
     options = scene.flight_options
     if physics.recording is None and not (options.record_camera and world_origin.recorded_camera(scene)):
         return
-    after = scene.frame_current + 1
-    if scene.frame_end < after:
-        scene.frame_end = after
-    if scene.use_preview_range and scene.frame_preview_end < after:
-        scene.frame_preview_end = after
+    takes.make_room(scene, scene.frame_current)
 
 
 def ends_the_flight(handler):
