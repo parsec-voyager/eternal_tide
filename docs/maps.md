@@ -16,6 +16,10 @@ with no map named. 34 of the user's 41 maps have it on, in the settings they wer
 map puts on, so what `own_on` holds at its default a click doesn't change either (`keep_setting()`). One saved as on for
 every map, as the panel did until 7 December 2026, isn't read any more; a map's own is.
 
+The HUD's crosshairs and velocity marker are on, on every map (the user's, 27 December 2026: "on by default on all
+maps"), the same way. The crosshairs are off by the add-on's own default and in every map made with it, so their line in
+`ui_layout.json` has the game's (`default`).
+
 ## Scene maps (a Blender scene of objects)
 
 Exported by the add-on's `tools/export_scene.py` (the meshes as glTF, each object's place and color, the scene's

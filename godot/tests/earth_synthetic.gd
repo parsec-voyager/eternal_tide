@@ -5,10 +5,10 @@ extends Node
 ## the ground is 2 km away; a coarser Tile Error set in the panel shows fewer tiles, and the finer one more
 ## again; then a dive at full throttle into the ground: the drone shrinks in step with its distance all the way down, till
 ## the floor holds it 1 m off (never under, never nearer), grown twenty times as big there too; and from a meter over
-## the plain the mountain 50 km away still shows, far past the drone's clip end; then the next map flown and the Earth
-## again: a new node, its tiles streamed again (over the web they'd be in the run's first session: the earth crate's
-## tests/stream.rs a_session_a_run). Prints each step and EARTH PASS or FAIL, then quits. Windowed (a headless run
-## draws no view to select tiles for).
+## the plain the mountain 50 km away still shows, far past the drone's clip end, with the lens clip pulled in too; then
+## the next map flown and the Earth again: a new node, its tiles streamed again (over the web they'd be in the run's
+## first session: the earth crate's tests/stream.rs a_session_a_run). Prints each step and EARTH PASS or FAIL, then
+## quits. Windowed (a headless run draws no view to select tiles for).
 
 var main
 var failures := 0
@@ -43,6 +43,19 @@ func settle(seconds: float) -> bool:
 func shown() -> int:
 	var found := RegEx.create_from_string("(\\d+) shown").search(String(main.map.stats()))
 	return int(found.get_string(1)) if found != null else -1
+
+
+## How far the mountain's color is from the sky's over it, the view 20 degrees down
+func mountain_from_sky() -> float:
+	await RenderingServer.frame_post_draw
+	var picture := get_viewport().get_texture().get_image()
+	var focal: float = 0.5 * picture.get_width() / tan(deg_to_rad(0.5 * main.map.fov()))
+	var at_height := func(degrees: float) -> Color:
+		var up := focal * tan(deg_to_rad(20.0 + degrees))
+		return picture.get_pixel(picture.get_width() / 2, int(0.5 * picture.get_height() - up))
+	var mountain: Color = at_height.call(1.0)
+	var sky: Color = at_height.call(6.0)
+	return absf(mountain.r - sky.r) + absf(mountain.g - sky.g) + absf(mountain.b - sky.b)
 
 
 func run() -> void:
@@ -115,17 +128,20 @@ func run() -> void:
 			break
 		map.fly_controls(PackedFloat64Array(), {"scale": -1.0}, 1.0 / 60.0)
 	await settle(10.0)
-	await RenderingServer.frame_post_draw
-	var picture := get_viewport().get_texture().get_image()
-	var focal: float = 0.5 * picture.get_width() / tan(deg_to_rad(0.5 * map.fov()))
-	var at_height := func(degrees: float) -> Color:
-		var up := focal * tan(deg_to_rad(20.0 + degrees))
-		return picture.get_pixel(picture.get_width() / 2, int(0.5 * picture.get_height() - up))
-	var mountain: Color = at_height.call(1.0)
-	var sky: Color = at_height.call(6.0)
-	var apart := absf(mountain.r - sky.r) + absf(mountain.g - sky.g) + absf(mountain.b - sky.b)
+	var apart := await mountain_from_sky()
 	check("the mountain past the clip end shows", map.clip_end() < 4.0e4 and apart > 0.02,
 		"%.3f from the sky's color, clip end %.1f km" % [apart, map.clip_end() / 1000.0])
+	# The lens clip pulled in, for things close by, cut it off again (the user, 27 December 2026: "the lens end length
+	# gets shorter than the fog and becomes visible")
+	var clip_end: float = map.clip_end()
+	for k in 2000:
+		if map.clip_end() < 0.01 * clip_end:
+			break
+		map.fly_controls(PackedFloat64Array(), {"lens_clip": -1.0}, 1.0 / 60.0)
+	await settle(10.0)
+	apart = await mountain_from_sky()
+	check("and with the lens clip pulled in", map.clip_end() < 0.02 * clip_end and apart > 0.02,
+		"%.3f from the sky's color, clip end %.3f km" % [apart, map.clip_end() / 1000.0])
 	# Maps cycled on (N) and back onto the Earth (its card in the Maps tab): a new node, which takes the run's
 	# --tiles= as the first did (args.gd's, as the headset's file gives them) and streams its tiles again
 	main.camera.sticks = []

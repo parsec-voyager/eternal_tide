@@ -1125,3 +1125,7 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   `a_drone_grown_too_big_flies_on_at_what_it_would_fly_through` (crates/core/tests/features.rs). A freeze mended on one
   kind of map is tried on every kind: `grown_dive.gd` flies any. On the smooth maps it stands while their floor isn't
   ready in the first seconds, grown or not: let them load first.
+- 12-27 `earth_synthetic` had the mountain past the clip end show with the lens clip untouched only: pulled in, it
+  brought the Earth's far end in by the same share, as it was meant to, and the mountains round a valley were cut off
+  sharp a few kilometers away (the user's, in the README's video of their own flight, the lens clip at 1/86) ->
+  `earth_synthetic` pulls it in to a hundredth and looks again.
