@@ -349,3 +349,6 @@ What the Blender harness missed, and the plug (one line each, from October to De
   before a recorded flight, has Blender drop the flight's step, and the recording was gone for good; and no recording was
   ever long, whose keys cost its flight 2 ms a frame after 3 minutes, 8 after 6 (found by a code review) ->
   `tools/checks/recorded_flight.py`.
+- 12-27 Add Drone was only ever pressed with nothing recorded and in a file of one scene: the replaced drone's recording
+  was gone at the next opening, and every scene was given the new drone (found by a code review) ->
+  `tools/checks/recorded_flight.py`, `tools/checks/drone_again.py`.

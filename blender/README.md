@@ -19,7 +19,7 @@ The Eternal Tide tab is then in the 3D viewport's sidebar (N). To update, instal
 
 ### Physics
 
-The drone flies on the Eternal Tide core, a compiled module bundled with the add-on, in double precision. Each flight goes on from where the last one stopped, at the same position, orientation and speed, so stopping and starting again doesn't move the view. The physics settings (mass, gravity, ground, drag, air density and camera tilt) are the scene's, in the Drone panel. Add Drone builds the drone and its camera, which is also the scene's camera if it had none.
+The drone flies on the Eternal Tide core, a compiled module bundled with the add-on, in double precision. Each flight goes on from where the last one stopped, at the same position, orientation and speed, so stopping and starting again doesn't move the view. The physics settings (mass, gravity, ground, drag, air density and camera tilt) are the scene's, in the Drone panel. Add Drone builds the drone and its camera, which is also the scene's camera if it had none. A drone the scene had goes, but what it recorded stays in the file (Drone Recording), and Ctrl+Z brings it back. The drones of the file's other scenes stay as they are.
 
 A flight is one undo step: Ctrl+Z after landing takes back all of it, its recording too, and Ctrl+Shift+Z brings it back. Ctrl+Z while flying lands the drone and keeps the flight. A recording outlives what else undo does: change a number in Adjust Last Operation, of an object you added before the flight, and Blender drops every undo step made since, but the recording is put back on the Drone.
 
