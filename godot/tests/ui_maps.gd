@@ -6,10 +6,10 @@ extends Node
 ## puts its settings back to the map's own and forgets them; the Scaling tab's options are greyed while their switches
 ## are off, all the way up (an axis under Split Axes under Auto Scale); a setting a map was exported without is there at
 ## its default; Bounded is off however a map was exported, but on the two maps named for it, and the HUD's horizon on
-## every map, clicked or not, till it's turned on there; a map's card in Maps flies it, and Back to Start flies it
-## again; a renamed map keeps its settings and its picture; each tab says where its settings are saved as the map flown
-## has them (the View tab's for every map, its Mandelbrot section's for the map). Prints each step and PASS or FAIL,
-## then quits. Headless is fine.
+## every map, clicked or not, till it's turned on there; the crosshairs and the velocity marker are on, the same way; a
+## map's card in Maps flies it, and Back to Start flies it again; a renamed map keeps its settings and its picture; each
+## tab says where its settings are saved as the map flown has them (the View tab's for every map, its Mandelbrot
+## section's for the map). Prints each step and PASS or FAIL, then quits. Headless is fine.
 
 var main
 var failures := 0
@@ -51,9 +51,14 @@ func setting(ui, group: String, id: String) -> Variant:
 	return ui.current().get(group, {}).get(id)
 
 
-## A setting of a map's flight (control_settings) as the map was exported
-func exported(map, id: String) -> Variant:
-	return JSON.parse_string(map.defaults_json()).get("control_settings", {}).get(id)
+## A setting of a map's flight as the map was exported
+func exported(map, id: String, group := "control_settings") -> Variant:
+	return JSON.parse_string(map.defaults_json()).get(group, {}).get(id)
+
+
+## Whether the crosshairs and the velocity marker are on, as the HUD is told
+func aims(map) -> Array:
+	return [map.hud()["crosshairs"], map.hud()["velocity"]]
 
 
 ## The map clicked (on: a follower made to select it, as its pilot's click does), or let go of, then whether auto scale
@@ -225,6 +230,25 @@ func run() -> void:
 	ui.map_defaults(page_named(ui, "HUD"))
 	check("Map Defaults: off again, and forgotten", setting(ui, "control_settings", "horizon") == false
 		and not ui.profile["maps"].has(ui.map_name))
+	ui.profile["settings"].erase("control_settings")
+	# The crosshairs and the velocity marker: on on every map, the same way (the crosshairs off in the map's file and by
+	# the add-on's own default)
+	check("a map exported with the crosshairs off starts with them on, and the velocity marker",
+		exported(main.map, "crosshairs", "drone_hud") == false and aims(main.map) == [true, true])
+	clicked(main.map, false)
+	check("let go, then clicked: still on", aims(main.map) == [true, true] and clicked(main.map, true)[0] and aims(main.map) == [true, true])
+	ui.profile["settings"].merge({"drone_hud": {"crosshairs": false}, "control_settings": {"velocity": false}})
+	main.load_map(other)
+	await get_tree().create_timer(0.3).timeout
+	check("off for every map in an old profile: on all the same", aims(main.map) == [true, true])
+	ui.change("drone_hud", "crosshairs", false)
+	ui.change("control_settings", "velocity", false)
+	main.load_map(other)
+	await get_tree().create_timer(0.3).timeout
+	check("turned off here: off when it's flown again", aims(main.map) == [false, false])
+	ui.map_defaults(page_named(ui, "HUD"))
+	check("Map Defaults: on again, and forgotten", aims(main.map) == [true, true] and not ui.profile["maps"].has(ui.map_name))
+	ui.profile["settings"].erase("drone_hud")
 	ui.profile["settings"].erase("control_settings")
 	var zoom := "user://zoom.json"
 	DirAccess.copy_absolute(other, zoom)
