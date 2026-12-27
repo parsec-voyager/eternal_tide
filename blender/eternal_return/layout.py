@@ -538,7 +538,11 @@ def _laid(work, whole, scale, faces, chart, seed, triangles, onto):
     laid.transform(Matrix.Scale(scale, 4))
     # Its corners onto the shape (the object's own, not the voxels'), then regularized there, an open edge's
     # corners kept on it
-    wanted = onto(points_of(laid))
+    wanted = points_of(laid)
+    if not np.isfinite(wanted).all():
+        # (now and then it says it's done, all of them not a number)
+        raise ValueError("layout: QuadriFlow's corners are nowhere")
+    wanted = onto(wanted)
     # (A lattice of triangles has half as many corners as faces)
     ring = ringed(laid, wanted, faces // (2 if triangles else 1), onto, triangles=triangles)
     if ring:

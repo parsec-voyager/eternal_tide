@@ -392,3 +392,5 @@ What the Blender harness missed, and the plug (one line each, from October to De
   `tools/checks/frame_pace.py`.
 - 12-27 Bake Animation's undo was never tried: it had no step of its own, so Ctrl+Z on the next change took the baked
   camera away too (found by a code review) -> `tools/checks/recorded_flight.py`'s baked().
+- 12-27 QuadriFlow now and then lays a shape out with no numbers for corners, by chance, and Tile Selected Object ended in
+  an error (found by the random shapes, on their first evening) -> `tools/checks/tile_shapes.py`'s few().
