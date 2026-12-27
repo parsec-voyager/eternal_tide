@@ -63,6 +63,9 @@ var home := false
 var behind := ""
 var page := ""
 var worlds_title := "Worlds"
+## The worlds' page: its cards (a map's path -> its button), and the folder shown, in the list beside them
+var cards := {}
+var folder_item: Button
 var root: Control
 var units := 1.0
 ## The home view: how long it has drifted, the loading it's of (main.loads), and the flight as it began, to begin again
@@ -577,23 +580,49 @@ static func version() -> String:
 
 
 ## The worlds: each with its picture and its name, those worlds.json names first and in its order, any others there are by
-## their files' names
+## their files' names. Many of them are in folders, as in the settings (ui.gd): a list of those down the left, and beside
+## it the worlds in the one shown
 func worlds_page() -> void:
 	var headset: bool = main.xr != null
-	var column := page_column(worlds_title)
+	var title := worlds_title
 	worlds_title = "Worlds"
+	var column := page_column(title)
+	var body := HBoxContainer.new()
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 12 if headset else 20)
+	column.add_child(body)
+	main.ui.show_folder(main.ui.folder)
+	var folders: Array = main.ui.folders()
+	var list := VBoxContainer.new()
+	list.visible = not folders.is_empty()
+	body.add_child(list)
+	for folder in folders:
+		var item := Button.new()
+		item.text = folder
+		item.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		item.add_theme_font_size_override("font_size", 21 if headset else 25)
+		dress(item, Color(1.0, 1.0, 1.0, 0.14 if folder == main.ui.folder else 0.0), 11.0 if headset else 16.0)
+		item.pressed.connect(show_folder.bind(folder, title))
+		item.focus_entered.connect(func() -> void: come_to.call_deferred(item, folder, title))
+		list.add_child(item)
+		if folder == main.ui.folder:
+			folder_item = item
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.follow_focus = true
-	column.add_child(scroll)
+	body.add_child(scroll)
 	var grid := GridContainer.new()
 	grid.columns = 2 if headset else 4
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for side in ["h_separation", "v_separation"]:
 		grid.add_theme_constant_override(side, 14)
 	scroll.add_child(grid)
+	cards = {}
 	for world in worlds():
+		if not folders.is_empty() and main.ui.folder_of(world["path"]) != main.ui.folder:
+			continue
 		var card := Button.new()
 		card.text = world["name"]
 		card.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -603,7 +632,8 @@ func worlds_page() -> void:
 		card.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 		card.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		card.expand_icon = true
-		card.icon = world["picture"]
+		card.icon = picture(world["path"])
+		main.ui.draw_twice(card)
 		dress(card, Color(1.0, 1.0, 1.0, 0.05), 8.0)
 		card.pressed.connect(fly_world.bind(world["path"]))
 		if main.earth_key.locked(world["path"]):
@@ -611,6 +641,41 @@ func worlds_page() -> void:
 		if world["path"] == main.map_path:
 			card.set_meta("first", true)
 		grid.add_child(card)
+		cards[world["path"]] = card
+	if not folders.is_empty():
+		join(list.get_children(), grid.columns)
+
+
+## The folders and the shown one's cards for what moves by steps: a card's left is the folder shown, not whichever is
+## beside it, and that one's right the world flown, or the first; the folders go round by themselves, Back over the first
+func join(items: Array, columns: int) -> void:
+	var all: Array = cards.values()
+	folder_item.focus_neighbor_right = folder_item.get_path_to(cards.get(main.map_path, all[0]))
+	if not cards.has(main.map_path):
+		folder_item.set_meta("first", true)
+	for i in range(0, all.size(), columns):
+		all[i].focus_neighbor_left = all[i].get_path_to(folder_item)
+	items[-1].focus_neighbor_bottom = items[-1].get_path_to(items[0])
+	var back: Button = buttons()[0]
+	back.focus_neighbor_bottom = back.get_path_to(folder_item)
+
+
+## A folder picked: its worlds shown, itself still what's lit; picked again, on into them
+func show_folder(folder: String, title: String) -> void:
+	if folder == main.ui.folder:
+		(folder_item.get_node(folder_item.focus_neighbor_right) as Button).grab_focus()
+		return
+	main.ui.show_folder(folder)
+	worlds_title = title
+	show_page("worlds")
+	folder_item.grab_focus()
+
+
+## A folder come to by steps is shown, as the settings' pages are. The mouse only lights it: on its way to the worlds it
+## goes over others
+func come_to(item, folder: String, title: String) -> void:
+	if is_instance_valid(item) and item.has_focus() and not item.is_hovered() and folder != main.ui.folder:
+		show_folder(folder, title)
 
 
 ## A world's card shown locked: its picture dim behind a lock, and what it takes
@@ -644,7 +709,7 @@ static func first_world(maps: Array) -> String:
 	return maps[0]
 
 
-## The worlds there are, in the order they're shown: [{path, name, picture}]
+## The worlds there are, in the order they're shown: [{path, name}]
 func worlds() -> Array:
 	var named: Array = main.ui.read_json(WORLDS).get("worlds", [])
 	var out := []
@@ -653,20 +718,18 @@ func worlds() -> Array:
 		var path: String = "res://maps/" + world["map"]
 		if left.has(path):
 			left.erase(path)
-			out.append({"path": path, "name": world["name"], "picture": picture(path)})
+			out.append({"path": path, "name": world["name"]})
 	for path in left:
-		out.append({"path": path, "name": main.ui.name_of(path).replace("_", " ").capitalize(), "picture": picture(path)})
+		out.append({"path": path, "name": main.ui.name_of(path).replace("_", " ").capitalize()})
 	return out
 
 
-## A world's picture: the app's own, else the one taken as it was flown
+## A world's picture: the app's own, else the one taken as it was flown, which its card in the settings has
 func picture(path: String) -> Texture2D:
 	var ours: String = "res://worlds/%s.jpg" % main.ui.name_of(path)
 	if FileAccess.file_exists(ours):
 		return own_picture(ours)
-	var taken: String = main.ui.thumbnail_path(main.ui.name_of(path))
-	var image: Image = Image.load_from_file(taken) if FileAccess.file_exists(taken) else null
-	return ImageTexture.create_from_image(image) if image != null else null
+	return main.ui.map_cards[path].icon if main.ui.map_cards.has(path) else null
 
 
 ## One of the menu's own pictures, from its file as it is (importer="keep"): a checkout that took them in with a newer

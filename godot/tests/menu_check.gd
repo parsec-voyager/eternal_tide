@@ -208,8 +208,13 @@ func run() -> void:
 	ui.change("app", "drone_sound", "")
 	# The pages
 	await press("Worlds")
-	var cards: int = menu.buttons().size() - 1
-	check("a card for each world (%d)" % cards, menu.page == "worlds" and cards == main.maps.size(), [cards, main.maps.size()])
+	check("the worlds' page", menu.page == "worlds", menu.page)
+	var cards := 0
+	for folder in ui.folders() if not ui.folders().is_empty() else [ui.folder]:
+		ui.show_folder(folder)
+		menu.show_page("worlds")
+		cards += menu.cards.size()
+	check("a card for each world (%d)" % cards, cards == main.maps.size(), [cards, main.maps.size()])
 	var names := {}
 	for world in menu.worlds():
 		names[world["name"]] = true
@@ -249,10 +254,9 @@ func run() -> void:
 	var other: String = main.maps[(main.maps.find(main.map_path) + 1) % main.maps.size()]
 	if main.maps.size() > 1:
 		await key(KEY_ESCAPE)
+		ui.show_folder(ui.folder_of(other))
 		await press("Worlds")
-		for world in menu.worlds():
-			if world["path"] == other:
-				await press(world["name"])
+		menu.cards[other].pressed.emit()
 		await loaded()
 		check("a world picked is flown (%s)" % other.get_file(), main.map_path == other and not menu.is_open and not get_tree().paused, main.map_path)
 		check("with no lines of numbers there either", not ui.app("text") and not main.readout.visible)
