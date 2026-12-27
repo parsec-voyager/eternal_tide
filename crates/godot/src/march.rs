@@ -32,7 +32,7 @@ use crate::drone::{self, DRONE_HEIGHT, Drone, map_axes};
 use crate::map::{Live, Selection, Sky, field, floats};
 use crate::march_low::{self, Low};
 use crate::march_share::{Share, Told};
-use crate::solid::{FINEST, flight, nearest, pixel};
+use crate::solid::{FINEST, flight, pixel};
 use crate::sphere::passes::{headset, headset_refresh};
 use crate::xr_region::drawn_part;
 use eternal_return_engine::chart::V3;
@@ -145,9 +145,9 @@ struct ErMarch {
     seen: Option<Seen>,
     /// Whether the last frame was drawn (a run without a screen draws none, and works the fractal out in its tick)
     drawn: bool,
-    /// The nearest point of the surface to the drone's camera (shown), and its distance: the height the scripts read
-    /// (None inside the fractal)
-    closest: Option<(V3, f64)>,
+    /// How far the surface is from the drone's camera (shown), the height the scripts read, and the way to its nearest
+    /// point (None inside the fractal)
+    closest: Option<(f64, V3)>,
     material: Option<Gd<ShaderMaterial>>,
     sky: Option<Sky>,
     /// The share of the view's pixels drawn, across and down; and once there's one (pictured()), the picture drawn at it
@@ -278,7 +278,7 @@ impl ErMarch {
         (self.sky, self.selected, self.live) = flight(&data, "ErMarch");
         // The drone sized for how far the surface is: DRONE_HEIGHT of its meters (auto scale keeps it there)
         let first = Seen::new(&self.kind, &place, camera, 1.0, 1.0e6);
-        let (_, far) = nearest(&first, camera, FINEST).ok_or("the camera is inside the fractal")?;
+        let (far, _) = first.measure(camera, FINEST).ok_or("the camera is inside the fractal")?;
         self.drone = Drone::new(self.live.flight.as_ref().ok(), camera, far / DRONE_HEIGHT);
         self.drone.set_host_clip_start(self.host_clip_start);
         (self.place, self.seen) = (Some(place), Some(first));

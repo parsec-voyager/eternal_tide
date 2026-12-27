@@ -1627,6 +1627,63 @@ fn a_drone_inside_a_solid_flies_free_till_it_is_out() {
     }
 }
 
+/// A solid out to 1 from the middle each way, nothing to measure to inside it, but for a room HALF of a unit each way
+struct Closed;
+
+const HALF: f64 = 0.2 * CLOSE;
+
+impl Surroundings for Closed {
+    fn measure(&mut self, p: [f64; 3]) -> Option<Target> {
+        let far = p.iter().fold(0.0, |far: f64, x| far.max(x.abs()));
+        let side = if far < HALF { HALF } else { 1.0 };
+        let nearest = Some(p.map(|x| if x.abs() == far { side * x.signum() } else { x }));
+        let target = Target { origin: [0.0; 3], nearest, surface_only: true, rotation: NO_TURN, selection: 1 };
+        (far < HALF || far >= 1.0).then_some(target)
+    }
+
+    fn crossing(&mut self, a: [f64; 3], b: [f64; 3]) -> Option<(f64, f64)> {
+        // Out of the room, or into the solid from out of it (from right before a side of it, as it's flown at here)
+        let long = distance(a, b);
+        let side = if a.iter().all(|x| x.abs() < HALF) { HALF } else { 1.0 };
+        let met = |k: usize| {
+            let (way, toward) = (b[k] - a[k], if side == HALF { (b[k] - a[k]).signum() } else { a[k].signum() });
+            let met = (toward * side - a[k]) / way;
+            (way != 0.0 && met >= 0.0 && (side == HALF || a[k].abs() >= 1.0)).then_some(met)
+        };
+        let met = (0..3).filter_map(met).reduce(f64::min)?;
+        (met < 1.0).then_some((met * long, (1.0 - met) * long))
+    }
+
+    fn close(&self) -> Option<f64> {
+        Some(CLOSE)
+    }
+}
+
+#[test]
+fn a_drone_shut_in_a_room_too_small_for_it_gets_out() {
+    // Selected in a room of a solid that's 0.4 as wide as it's too big within, by one of its walls, with auto scale off:
+    // pushed at that wall for five seconds it stays in, stopped, and pushed this way and that it's out of the solid within
+    // two, and is stopped by it from out there again. (It was held in there for good, or, in ever narrower places between
+    // a fractal's walls, where each push moved it by a millionth of its size. 27 December 2026)
+    let (s, mut p, mut d) = by_the_slit([0.9 * HALF, 0.0, 0.0], 1.0, [0.0; 3], false);
+    let mut f = Features::new(0.1, 1e4);
+    let mut push = |ways: &[[f64; 3]], steps: usize| {
+        for way in ways {
+            for _ in 0..steps {
+                d.velocity = *way;
+                f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut Closed);
+            }
+        }
+        p.position
+    };
+    let at = push(&[[10.0, 0.0, 0.0], [10.0, 1.0, 0.0]], 250);
+    assert!(at.iter().all(|x| x.abs() < HALF), "through the wall it was pushed at: {at:?}");
+    let at = push(&[[-10.0, 0.0, 0.0], [10.0, 2.0, 0.0]].repeat(5), 20);
+    assert!(at.iter().any(|x| x.abs() >= 1.0), "held in the room: {at:?}");
+    let at = push(&[at.map(|x| -10.0 * x)], 500);
+    assert!(at.iter().any(|x| x.abs() >= 1.0), "into the solid again: {at:?}");
+}
+
 #[test]
 fn a_drone_out_of_a_tight_place_is_in_step_from_where_it_fits() {
     // At a wall, 100 times too big for where it is: flown away, it keeps its size till it's as far as it's big (CLOSE of

@@ -1204,6 +1204,10 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   past a zoom of about 1e38 the floor was all land there, one flat color, in the game and in Blender (found by a code
   review that held the shader, in float32 on the processor, against exact numbers by 24 such copies) ->
   `mandelbrot_copies` and `blender/tools/checks/small_copy.py`: one 1e-47.6 the set's size from near by and from afar.
+- 12-27 `select_inside` flew one seed on one solid fractal, at the machine's own pace: whether one of its 24 drones was
+  held by a wall went by the machine, and over 5,000 of them, on three fractals, 16 were held or flown no more (a code
+  review's) -> it flies the same every time now, on the Mandelbulb and by a seed that found both in the Mandelbox
+  (`select_inside_box`), and `a_drone_shut_in_a_room_too_small_for_it_gets_out` (crates/core/tests/features.rs).
 - 12-26 every test of a map's big tiles by an uneven corner held where they are, none what the tick works out exactly to
   place them: a tile that starts right at such a corner was taken to be a rounding error off it, and its shape there
   worked out some 50 halvings down the face, 46 to 53 ms of a frame the first times the smooth Darb torus was dived at

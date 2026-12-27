@@ -120,7 +120,8 @@ grown_dive_mandelbrot | mac   | 120 | @test=grown_dive --map=res://maps/mandelbr
 grown_dive_cells      | mac   | 200 | @fps=60 @test=grown_dive --map=@made:cantor.copies.json
 grown_dive_tetra      | mac   | 200 | @fps=60 @test=grown_dive --map=res://maps/sierpinski.fractal.json
 march_click           | mac   | 200 | @pc=headless --map=@made:menger.march.json
-select_inside         | mac   | 200 | --map=@made:mandelbulb.march.json
+select_inside         | mac   | 200 | @fps=60 --map=@made:mandelbulb.march.json
+select_inside_box     | mac   | 200 | @fps=60 @test=select_inside --map=@made:mandelbox.march.json --seed=11 --inside=0
 march_click_bulb      | mac   | 200 | @pc=headless @test=march_click --map=@made:mandelbulb.march.json
 march_click_box       | mac   | 200 | @pc=headless @test=march_click --map=@made:mandelbox.march.json
 copies_fork           | mac   | 200 | @pc @test=march_check --map=@made:fork_near.copies.json --drone
