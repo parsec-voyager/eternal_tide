@@ -341,6 +341,7 @@ def test_draws():
                          (Counts(100_000, 200_000, 160), "160 draw calls, 60% more than the 100 before")]:
         assert judged(counts, before) == [said], judged(counts, before)
     assert judged(Counts(900, 1200, 9), Counts(300, 400, 3)) == [], "a few triangles more"
+    assert len(judged(Counts(0, 0, 0), Counts(1784, 2548, 11))) == 3, "an empty picture, of a map of few triangles"
     assert judged(Counts(300_000, 300_000, 9), Counts(0, 0, 3))[0].startswith("300,000 triangles on average"), "none before"
 
     log = "a word\nDRAWN 0.0 s, height 2: 100 triangles, 4 draw calls, 900 triangles sent\n" \
@@ -350,7 +351,7 @@ def test_draws():
 
     flown_with = draw_limits.flown_with
     assert flown_with("knobs", ["--lit"]) == ["--dive=8", "--lit"] and flown_with("knobs", ["--dive=2"]) == ["--dive=2"]
-    assert flown_with("a.scene", []) == flown_with("made:scene", []) == ["--dive=1"]
+    assert flown_with("a.scene", []) == flown_with("made:scene", []) == ["--dive=2"]
 
     lines = draw_limits.read(draw_limits.LIST)
     maps = {name.removesuffix(".json") for name in os.listdir(draw_limits.ROOT / "vectors/maps") if name.endswith(".json")}

@@ -25,8 +25,8 @@ From the repo's root:
 - **Before an app with new maps, or with other code than the last:** what its maps draw, counted on a Linux machine or in
   a cloud session, with no headset: `tools/draw_limits.py --maps=<the folder with their files> --list=<a list of
   theirs>`. The list is kept off GitHub, as the maps are; one that isn't in it yet is added. A map that fails draws a
-  tenth more than in the last app: find the change before it's installed. "HEAVY" beside a new one says it draws more
-  than the headset has held at 72 frames a second ([testing.md](testing.md), "What the maps draw").
+  tenth more than in the last app: find the change before it's installed. "HEAVY" beside a new one says it draws so
+  much that it may not hold 72 frames a second there: time it ([testing.md](testing.md), "What the maps draw").
 - Raw files Godot would import (`.glb`) need a `<file>.import` with `importer="keep"`, or the APK carries only
   Godot's converted scene (the add-on's `export_scene.py` writes it).
 - The Mac's own build of the extension goes in by copy to `.new` and `mv` ([testing.md](testing.md)).

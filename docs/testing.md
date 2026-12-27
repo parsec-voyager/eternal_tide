@@ -347,9 +347,11 @@ anew, so a map can't grow past it by small steps either.
 - **It failed and that's not meant:** `tools/draw_limits.py <map>` flies it where you are, a minute or less, and `--out=`
   keeps the log: `DRAWN` lines, one a moment, with the height. The words at the end of a map's line are its flight's own:
   with `--frames-whole` or `--floor-whole` there, in a copy of the list (`--list=`), what's left out of the view is drawn.
-- **What a count is worth:** in the headset a frame took some 6 ms and 7.5 ms more for each million of these triangles
-  (16 scene maps, December 2026): up to 0.81 million held 72 frames a second. The count is the same on every machine and
-  from run to run but for 1 to 3% (what's built in the background lands in another order).
+- **What a count is worth:** it tells how a map's own drawing changed: it's the same on every machine and from run to run
+  but for 1 to 3% (what's built in the background lands in another order). One map against another it tells only roughly.
+  Of 15 scenes timed in the headset (December 2026) the seven with under 0.55 million on average held 72 frames a second,
+  six of the eight with more didn't: the chip draws in bins, so a big triangle that lies in many costs it more than a
+  small one, and each is counted once here.
 - **What it doesn't see:** a pixel's own cost (the solid fractals, the spheres and the endless rooms are few triangles and
   much shader), the builds' and the frame thread's time, and what's drawn because a build came late, as each moment waits
   till all are in. The headset's timing stays what counts.

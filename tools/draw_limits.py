@@ -10,9 +10,8 @@
                                                                one that isn't in it yet is added
 
 For each map the triangles in the view that face the eye, on average over the dive's stops and at the heaviest one, and
-the draw calls. In the headset a frame goes by the first (some 6 ms and 7.5 more for each million: scene maps with up to
-0.81 million held 72 frames a second there in December 2026, those with more didn't), the frame's own thread by the
-second. SHARE more than the list says is a FAIL, and as much less is one too: something's missing from the picture,
+the draw calls. In the headset a frame of many triangles goes by the first (the chip sorts them into its bins), the
+frame's own thread by the second. SHARE more than the list says is a FAIL, and as much less is one too: something's missing from the picture,
 or the list is to be written anew, or a later change could take back what this one gained and nobody would know.
 
 What it doesn't see: how long a pixel takes (the maps drawn a ray a pixel, whose triangles are few), the builds' and the
@@ -25,7 +24,6 @@ LANES maps at once (as many as the machine has cores). Exits with 0 only if ever
 import argparse
 import collections
 import concurrent.futures
-import contextlib
 import json
 import os
 import pathlib
@@ -35,6 +33,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -46,10 +45,13 @@ SHARE = 0.1
 # The public maps that aren't counted: the Earth (made-up tiles are a few triangles on a globe, the real ones Google's),
 # and a scene whose meshes aren't in the repo (made:scene is in its place)
 UNCOUNTED = {"google_earth.earth", "r6c_configs.scene"}
-# Below so many, a share says nothing (a map drawn a ray a pixel has a few big triangles)
+# So many more or fewer cost nothing, whatever share of a map's few they are; but a map is to have half its own left
 LEAST = {"mean": 5000, "most": 5000, "calls": 15}
-# What the headset has held 72 frames a second with (triangles at a stop), for maps that are new to a list
-HOLDS = 810_000
+# On average over the dive, for maps that are new to a list: of 15 scenes timed in the headset in December 2026 the seven
+# under it held 72 frames a second, six of the eight over it didn't. (A triangle that lies in several of the chip's bins
+# costs it several times and is counted once here, one too small to touch a pixel nothing: so it's a map held against
+# itself that a count tells most of)
+HOLDS = 550_000
 MINUTES = 5
 # The headset's own ceilings and settings (main.gd's PIECES_MOST_HEADSET and REACH_MOST_HEADSET, ui_layout.json's
 # headset_default), and a window as wide as its two eyes together (draw_limits.gd's HIGH)
@@ -57,11 +59,14 @@ FLIGHT = ["--window", "--no-link", "--detail=70", "--pieces-most=11.8", "--reach
           "--set=app.far_arches=true", "--tiles=synthetic", "--test=res://tests/draw_limits.gd"]
 GODOT = ["--resolution", "528x432", "--rendering-method", "mobile", "--fixed-fps", "60"]
 # How fast the dive goes, in heights a second: slower where it soon ends at a bare surface, with nothing else in view
-DIVE, DIVES = 8, {"scene": 1, "rooms": 0.3}
+DIVE, DIVES = 8, {"scene": 2, "rooms": 0.3}
 
 Counts = collections.namedtuple("Counts", "mean most calls")
 Line = collections.namedtuple("Line", "words counts")
 SAID = {"mean": "triangles on average", "most": "triangles at the heaviest moment", "calls": "draw calls"}
+
+# The flights under way, and whether they're being stopped (Ctrl-C, or whoever runs this has no more time for it)
+RUNNING, STOPPING = set(), threading.Event()
 
 
 def read(path):
@@ -89,7 +94,7 @@ def judged(counts, before):
     wrong = []
     for name, now in counts._asdict().items():
         old = getattr(before, name)
-        if abs(now - old) <= max(SHARE * old, LEAST[name]):
+        if abs(now - old) <= max(SHARE * old, LEAST[name]) and 2 * now >= old:
             continue
         if now > 2 * old:
             share = f"{now / old:.1f} times" if old else "against"
@@ -109,7 +114,10 @@ def counted(log):
 
 
 def layer(folder):
-    """The counting layer built, and what tells Vulkan of it."""
+    """The counting layer built, and what tells Vulkan of it, and to draw by the processor whatever else is there."""
+    drivers = sorted(pathlib.Path("/usr/share/vulkan/icd.d").glob("lvp_icd*.json"))
+    if not drivers:
+        sys.exit("Mesa's lavapipe isn't there: apt-get install mesa-vulkan-drivers")
     library = folder / "draw_count.so"
     subprocess.run(["cc", "-O2", "-shared", "-fPIC", "-fvisibility=hidden", "-Wall", "-Werror", "-o", library,
                     HERE / "draw_count.c"], check=True)
@@ -118,7 +126,8 @@ def layer(folder):
         "implementation_version": "1", "description": "what each frame gives the graphics chip to draw",
         "functions": {"vkGetInstanceProcAddr": "count_instance", "vkGetDeviceProcAddr": "count_device"}}}
     (folder / "draw_count.json").write_text(json.dumps(manifest), encoding="utf-8")
-    return {"VK_LAYER_PATH": str(folder), "VK_INSTANCE_LAYERS": manifest["layer"]["name"]}
+    return {"VK_LAYER_PATH": str(folder), "VK_INSTANCE_LAYERS": manifest["layer"]["name"],
+            "VK_DRIVER_FILES": str(drivers[0]), "VK_ICD_FILENAMES": str(drivers[0])}
 
 
 def made(name, folder, godot):
@@ -137,11 +146,30 @@ def flown_with(name, words):
     return words if any(word.startswith("--dive=") for word in words) else [f"--dive={dive}", *words]
 
 
+def end(flights):
+    """Flights stopped whole: each its script, the made-up screen and the game. (The script gives the game 5 s to go, then
+    sees to its log)"""
+    def signalled(flight, number):
+        try:
+            flight.poll()
+            os.killpg(flight.pid, number)
+        except ProcessLookupError:
+            return False
+        return True
+
+    flights = [flight for flight in flights if signalled(flight, signal.SIGTERM)]
+    until = time.monotonic() + 8
+    while (flights := [flight for flight in flights if signalled(flight, 0)]) and time.monotonic() < until:
+        time.sleep(0.1)
+    for flight in flights:
+        signalled(flight, signal.SIGKILL)
+
+
 def fly(words, file, folder, layer_says, godot):
     """A map's dive flown: its counts or None, and what went wrong. A flight that broke off is flown once more, and says
     so: Mesa's way of drawing outlines has crashed now and then, whatever was drawn. What it counts is never tried twice."""
     counts, problem, broke = flown(words, file, folder, layer_says, godot)
-    if broke:
+    if broke and not STOPPING.is_set():
         counts, second, _ = flown(words, file, folder / "again", layer_says, godot)
         problem = f"the first try broke off: {problem}" if counts else f"{second}, and so did a first try: {problem}"
     return counts, problem
@@ -154,19 +182,21 @@ def flown(words, file, folder, layer_says, godot):
     # (a home of its own: its settings, and what it keeps of the map, are nobody's)
     env = {**os.environ, **layer_says, "GODOT": godot, "DRAW_COUNT": str(folder / "counts.txt"),
            "XDG_DATA_HOME": str(folder / "home")}
+    # (on a made-up screen even where there's one: nobody's to resize it, or to look at it)
+    env.pop("DISPLAY", None)
     flight = [HERE / "godot_test.sh", folder, *GODOT, "--", f"--map={file}", *FLIGHT, *words]
-    # (a group of its own, to be stopped whole: the script, the made-up screen and the game)
+    # (a group of its own, to be stopped whole)
     running = subprocess.Popen(flight, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    RUNNING.add(running)
+    if STOPPING.is_set():
+        end([running])
     try:
         ended = running.wait(60 * MINUTES)
     except subprocess.TimeoutExpired:
         ended = f"still running after {MINUTES} minutes"
-        # (the script gives the game 5 s to go, then sees to its log)
-        for stop, wait in ((signal.SIGTERM, 8), (signal.SIGKILL, 0)):
-            with contextlib.suppress(ProcessLookupError):
-                os.killpg(running.pid, stop)
-            time.sleep(wait)
+        end([running])
         running.wait()
+    RUNNING.discard(running)
     log = (folder / "log.txt").read_text(encoding="utf-8", errors="replace") if (folder / "log.txt").exists() else ""
     shutil.rmtree(folder / "home", ignore_errors=True)
     errors = [line for line in log.splitlines() if re.match(r"(SCRIPT |USER )?ERROR", line) and "leaked at exit" not in line]
@@ -192,6 +222,8 @@ def main():
         sys.exit("Godot's program isn't found: GODOT=<its path> tools/draw_limits.py")
     lines = read(given.list)
     own = given.maps.resolve() != ROOT / "vectors/maps"
+    if own and given.list.resolve() == LIST:
+        parser.error("--maps wants a --list of its own: this repo's is public")
     if own:
         for file in sorted(given.maps.glob("*.json")):
             lines.setdefault(file.name.removesuffix(".json"), Line([], None))
@@ -203,6 +235,7 @@ def main():
     # (the game lists its own maps' folder, which a fresh checkout has none of, and errors without one)
     (ROOT / "godot/maps").mkdir(exist_ok=True)
     says = layer(out)
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     failed, changed = [], []
     # (what's made is 100 MB, and nobody's once it's flown)
     with tempfile.TemporaryDirectory(prefix="draw_limits_made_") as makings, \
@@ -211,25 +244,31 @@ def main():
                  else (given.maps / f"{name}.json").resolve() for name in names}
         folders = {name: out / name.replace(":", "_") for name in names}
         flights = {name: pool.submit(fly, flown_with(name, lines[name].words), files[name], folders[name], says, godot) for name in names}
-        for name in names:
-            counts, problem = flights[name].result()
-            before = lines[name].counts
-            if counts is None:
-                failed.append(name)
-                print(f"draw {name}: FAIL ({problem}; its log: {folders[name]}/log.txt)", flush=True)
-                continue
-            said = f"{counts.mean:,} triangles on average, {counts.most:,} at the most, {counts.calls} draw calls"
-            said += f" ({problem})" if problem else ""
-            if before is None or given.write:
-                lines[name] = lines[name]._replace(counts=counts)
-                heavy = f"; HEAVY: the headset has held 72 frames a second with up to {HOLDS:,}" if counts.most > HOLDS else ""
-                print(f"draw {name}: {said}, {'new' if before is None else 'written'}{heavy}", flush=True)
-            elif wrong := judged(counts, before):
-                failed.append(name)
-                changed.append(name)
-                print(f"draw {name}: FAIL: {'; '.join(wrong)}", flush=True)
-            else:
-                print(f"draw {name}: PASS: {said}", flush=True)
+        try:
+            for name in names:
+                counts, problem = flights[name].result()
+                before = lines[name].counts
+                if counts is None:
+                    failed.append(name)
+                    print(f"draw {name}: FAIL ({problem}; its log: {folders[name]}/log.txt)", flush=True)
+                    continue
+                said = f"{counts.mean:,} triangles on average, {counts.most:,} at the most, {counts.calls} draw calls"
+                said += f" ({problem})" if problem else ""
+                if before is None or given.write:
+                    lines[name] = lines[name]._replace(counts=counts)
+                    heavy = f"; HEAVY: over {HOLDS:,}, few held 72 frames a second in the headset" if counts.mean > HOLDS else ""
+                    print(f"draw {name}: {said}, {'new' if before is None else 'written'}{heavy}", flush=True)
+                elif wrong := judged(counts, before):
+                    failed.append(name)
+                    changed.append(name)
+                    print(f"draw {name}: FAIL: {'; '.join(wrong)}", flush=True)
+                else:
+                    print(f"draw {name}: PASS: {said}", flush=True)
+        except BaseException:
+            STOPPING.set()
+            pool.shutdown(wait=False, cancel_futures=True)
+            end(list(RUNNING))
+            raise
     if given.write or own:
         written(given.list, lines)
     print(f"draw limits: {len(names) - len(failed)} of {len(names)} pass" + (f". Not: {' '.join(failed)}" if failed else ""))

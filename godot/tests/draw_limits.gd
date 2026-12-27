@@ -83,12 +83,12 @@ func run() -> void:
 	var camera: Camera3D = main.camera
 	for stop in range(STOPS + 1):
 		var whole := true
-		while camera.flown < stop * step - 0.001:
+		while whole and camera.flown < stop * step - 0.001:
 			camera.autopilot = INF
 			await get_tree().process_frame
 			camera.autopilot = 0.0
-			whole = await rest(1) and whole
-		if not (await rest(RESTED) and whole):
+			whole = await rest(1)
+		if not (whole and await rest(RESTED)):
 			print("DRAWN FAIL: builds still under way after %.0f s" % PATIENCE)
 			get_tree().quit(1)
 			return
