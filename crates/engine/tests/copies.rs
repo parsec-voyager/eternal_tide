@@ -1414,6 +1414,56 @@ fn a_map_that_cannot_be_flown_is_refused_by_name() {
     }
 }
 
+/// A place a stranger on the network says its pilot is at, in pieces of the cantor cubes' or the Sierpinski's kind, each
+/// within the last without end: refused, or answered in no time, on the small stack a builder's thread has. (A piece said
+/// to be 2^4000 times the drone's size, or 4,000 steps up from the one it's in, ended a spectator's game; one a million
+/// steps up hung it)
+#[test]
+fn a_strangers_place_neither_crashes_nor_hangs() {
+    let text = std::fs::read_to_string("../../vectors/maps/sierpinski.fractal.json").unwrap();
+    let rules =
+        Arc::new(Rules::from_settings(&copies_map(&serde_json::from_str(&text).unwrap()).unwrap()["rules"]).unwrap());
+    let held = perch(&rules, 3, 2_000, &mut Random(5)).place().state(&rules);
+    let near = |place: Place| Flown::new(rules.clone(), place).measure([0.0; 3], 0.0).map(|(far, _)| far);
+    let mut refused = 0;
+    for corner in 0..4 {
+        // (at a corner of the piece the same corner's copies are each within the last)
+        let spot = &rules.kinds[rules.home].spots[corner];
+        let corner = [0, 1, 2].map(|k| spot.at[k] / (1.0 - spot.scale));
+        for (up, exponent) in [
+            (0, -1),
+            (0, -1_000),
+            (0, -2_000),
+            (0, -8_000),
+            (0, -100_000),
+            (4_000, -1),
+            (40_000, -1),
+            (1_000_000, -1),
+            (32_768, 32_768),
+            (30_000, 8_000),
+        ] {
+            let center = corner.map(|x| format!("{:x}", IBig::from((x * 2f64.powi(60)) as i64) << 40usize));
+            let state = json!({ "piece": {"up": up, "down": []}, "bits": 100, "unit": "0.5", "exponent": exponent, "center": center });
+            let began = std::time::Instant::now();
+            let (rules, state, near) = (&rules, &state, &near);
+            let answer = std::thread::scope(|scope| {
+                // (and found from where a spectator is)
+                let home = Place::new(rules, ["0.1", "0.2", "0.3"], 0.5).unwrap();
+                let found = move |place: Place| (home.finds(rules, &place), near(place));
+                let ask = move || Place::from_state(rules, state).map(found);
+                std::thread::Builder::new().stack_size(2 << 20).spawn_scoped(scope, ask).unwrap().join().unwrap()
+            });
+            refused += answer.is_err() as usize;
+            let took = began.elapsed().as_secs_f64();
+            println!("{up} up, 2^{exponent}: {answer:?} in {took:.3} s");
+            assert!(took < 1.0, "{up} up, 2^{exponent}: {took} s");
+        }
+    }
+    assert!(refused >= 4 * 5, "{refused}");
+    // And a flight's own, thousands of pieces down
+    assert_eq!(Place::from_state(&rules, &held).unwrap().state(&rules), held);
+}
+
 #[test]
 fn every_kinds_ball_holds_all_that_grows_from_it() {
     for seed in seeds(91) {

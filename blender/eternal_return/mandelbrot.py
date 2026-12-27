@@ -98,8 +98,10 @@ FOG_CUTOFF = 9.0 * max(EXTINCTION)
 # twice as far before they're rebuilt. Its textures are BLA_WIDTH texels wide.
 BLA_NEAR = 40.0
 BLA_WIDTH = 1024
-# Offsets are scaled on the GPU while 2^scaleExponent is under 2^SCALED_BELOW (float32 holds down to about 2^-126)
+# Offsets are scaled on the GPU where 2^scaleExponent is under 2^SCALED_BELOW (float32 holds down to about 2^-126) and the
+# offset itself under 2^PLAIN_FROM: its square is then still well inside float32
 SCALED_BELOW = -96
+PLAIN_FROM = -48
 # The set is about this wide, for the zoom shown and the iteration limit
 SET_WIDTH = 3.0
 # Past this zoom the CPU's float64 offsets (the search, the skip-ahead tables) underflow
@@ -213,11 +215,13 @@ void main()
     bool escaped = false;
     float edge = 1.0e9;        // the distance from the set, in pixels (smooth filaments)
     if (distance < fogDistance * FOG_CUTOFF) {
-        // The pixel's z minus the reference orbit's, d, in one of two forms. Deep down it starts far below float32's
-        // smallest numbers, so it's kept scaled: d = dS 2^(scaleExponent + k), dS renormalized as it grows. Once d
-        // fits a float32 by itself it's kept as d. (Squared, a scaled d's square is far smaller still and, under
-        // float32's smallest, rightly nothing.)
-        bool scaled = scaleExponent < SCALED_BELOW;
+        // The pixel's z minus the reference orbit's, d. Deep down it starts far below float32's smallest numbers, so
+        // it's kept scaled: d = dS 2^(scaleExponent + k), dS renormalized as d grows and shrinks. d itself is what a
+        // float32 holds of it, and all there is once it's big enough for its square to fit one too. It can be tiny
+        // again later: by a small copy of the set the orbits come back to within about the square root of the copy's
+        // size of 0, once a period.
+        bool deep = scaleExponent < SCALED_BELOW;
+        bool scaled = deep;
         vec2 dS = vec2(0.0);
         int k = 0;
         vec2 d = vec2(0.0);
@@ -285,27 +289,38 @@ void main()
                 dz = 2.0 * cmul(z, dz) + vec2(1.0, 0.0);
 #endif
                 if (scaled) {
-                    dS = 2.0 * cmul(Z, dS) + ldexp(cmul(dS, dS), ivec2(scaleExponent + k)) + ldexp(dc, ivec2(-k));
+                    if (max_part(Z) < 1.0e-3 || max_part(dS) < 1.0e-6) {
+                        // Where the reference and the offset are both small, by 0, what comes next is as much smaller,
+                        // and dc counts again: all three terms are brought up by that before they'd be under float32's
+                        // least
+                        float shrinks = max(max_part(Z), max_part(d)) * min(max_part(dS), 1.0);
+                        int up = clamp(-int(floor(log2(max(shrinks, 1.0e-30)))), 0, k);
+                        dS = 2.0 * cmul(ldexp(Z, ivec2(up)), dS) + ldexp(cmul(dS, dS), ivec2(scaleExponent + k + up))
+                           + ldexp(dc, ivec2(up - k));
+                        k -= up;
+                    }
+                    else {
+                        // (the square of an offset this small is nothing beside it)
+                        dS = 2.0 * cmul(Z, dS) + ldexp(dc, ivec2(-k));
+                    }
                 }
                 else {
                     d = 2.0 * cmul(Z, d) + cmul(d, d) + dcU;
                 }
                 steps = 1;
             }
-            if (scaled && dot(dS, dS) > 1.8e19) {
-                dS = ldexp(dS, ivec2(-32));
-                k += 32;
-            }
-            // Big enough to be a float32 by itself
-            if (scaled && scaleExponent + k >= SCALED_BELOW) {
+            if (scaled) {
+                if (dot(dS, dS) > 1.8e19) {
+                    dS = ldexp(dS, ivec2(-32));
+                    k += 32;
+                }
                 d = ldexp(dS, ivec2(scaleExponent + k));
-                scaled = false;
+                scaled = max_part(d) < ldexp(1.0, PLAIN_FROM);
             }
             m += steps;
             n += steps;
             Z = orbit_at(m);
-            vec2 dNow = scaled ? ldexp(dS, ivec2(scaleExponent + k)) : d;
-            z = Z + dNow;
+            z = Z + d;
             r2 = dot(z, z);
             if (r2 > BAILOUT) {
                 escaped = true;
@@ -315,12 +330,22 @@ void main()
             // start of the reference orbit instead, where Z is 0, so d stays small next to Z. Also at the reference
             // orbit's end, if it escaped before this pixel. Compared by their bigger parts, which tiny offsets keep
             // (both squares would be 0, and the pixel never rebased).
-            if (max_part(z) < max_part(dNow) || m >= orbitLength - 1) {
+            float size = max_part(d);
+            if (max_part(z) < size || m >= orbitLength - 1) {
                 d = z;
+                size = max_part(d);
                 scaled = false;
                 m = 0;
                 Z = vec2(0.0);
                 skip = blaLevels > 0 && dot(dc, dc) <= blaCMax2;
+            }
+            // Too small for its square to fit a float32, after a step or a rebase: scaled (again). A quarter of where
+            // it stops being so, not to go back and forth.
+            if (deep && !scaled && size < ldexp(0.25, PLAIN_FROM)) {
+                // (0 stays 0: GLSL leaves ldexp() open past 2^128)
+                k = size > 0.0 ? max(0, int(floor(log2(size))) - scaleExponent) : 0;
+                dS = size > 0.0 ? ldexp(d, ivec2(-(scaleExponent + k))) : vec2(0.0);
+                scaled = true;
             }
         }
 #if SMOOTH_FILAMENTS
@@ -636,6 +661,7 @@ def make_shader(smooth_filaments=False):
     for name, rgb in EARTH_COLORS.items():
         info.define(name, "vec3(%r, %r, %r)" % srgb_to_linear(rgb))
     info.define("SCALED_BELOW", str(SCALED_BELOW))
+    info.define("PLAIN_FROM", str(PLAIN_FROM))
     info.define("BLA_WIDTH", str(BLA_WIDTH))
     rows = " ".join(f"{'ivec4' if row in FLOOR_INT_ROWS else 'vec4'} {row};" for row in FLOOR_ROWS)
     info.typedef_source(f"struct FloorValues {{ mat4 view_projection; {rows} }};")

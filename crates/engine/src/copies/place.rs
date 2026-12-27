@@ -19,6 +19,12 @@ const LET_GO: f64 = 1.25;
 /// How far off the piece that holds it a saved place in an endless map may be, and how big a map unit there (the piece's
 /// units, a power of two): past any flight's, and quickly gone up from
 const MOST_OFF: i64 = 1 << 10;
+/// How many halvings down or doublings up from the home piece a saved place's unit may be: more than an address has steps
+/// for, whatever the copies' scales
+const DEEPEST: i64 = 1 << 17;
+/// How many pieces from the one that holds a saved place the one it's really in may be (a flight's is it or one near by):
+/// a search goes through them all, each within the last
+const MOST_AWAY: usize = 1 << 10;
 /// Only copies whose ball is this many map units or more are gone into
 const LEAST: f64 = 1.0;
 
@@ -84,8 +90,17 @@ impl Place {
         if !p.iter().all(|x| x.is_finite()) {
             return false;
         }
+        let piece = self.holder_at(rules, p, usize::MAX).ok().flatten();
+        let Some(piece) = piece.filter(|piece| *piece != self.piece) else { return false };
+        *self = self.held_by(rules, piece);
+        true
+    }
+
+    /// The piece the drone is in, at the map point p, from the one that holds the place (None: that one), or Err once
+    /// it's more than so many steps away
+    fn holder_at(&self, rules: &Rules, p: V3, most: usize) -> Result<Option<Address>, ()> {
         let (mut at, mut piece) = (self.point(p), None::<Address>);
-        loop {
+        for steps in 0.. {
             let held = piece.as_ref().unwrap_or(&self.piece);
             let kind = held.piece().kind(rules);
             let (x, map_unit) = (at.floats(), at.unit.float());
@@ -103,18 +118,24 @@ impl Place {
                     None => break,
                 }
             };
-            let mut to = held.clone();
+            if steps >= most {
+                return Err(());
+            }
+            let (was, to) = (*held.piece(), piece.get_or_insert_with(|| self.piece.clone()));
+            // (each step as Address::carried() has it)
             match next {
-                Some(which) => to.go_down(rules, which),
-                None if to.go_up(rules) => (),
+                Some(which) => {
+                    to.go_down(rules, which);
+                    let into = to.piece();
+                    at = into.spot(rules).map_or(at.clone(), |spot| spot.inward(&at, self.unit.over(into.size)));
+                }
+                None if to.go_up(rules) => {
+                    at = was.spot(rules).map_or(at.clone(), |spot| spot.out(&at, self.unit.over(to.piece().size)));
+                }
                 None => break,
             }
-            at = held.carried(rules, &at, &to, self.unit);
-            piece = Some(to);
         }
-        let Some(piece) = piece.filter(|piece| *piece != self.piece) else { return false };
-        *self = self.held_by(rules, piece);
-        true
+        Ok(piece)
     }
 
     /// The place in a map made anew (its file changed), where the map point p is just where it was in the same piece,
@@ -202,7 +223,7 @@ impl Place {
 
     pub fn from_state(rules: &Rules, state: &Value) -> Result<Place, String> {
         let piece = Address::from_state(rules, state.get("piece").ok_or("piece: missing")?)?;
-        let at = Point::from_state(state)?;
+        let at = Point::read(state, DEEPEST)?;
         let unit = at.unit;
         let at = Point { unit: unit.over(piece.piece().size), ..at };
         // (an endless map's drone is in the piece that holds it or close by: from farther off hold() would go up for ever)
@@ -211,6 +232,12 @@ impl Place {
         if rules.endless && off > MOST_OFF {
             return Err(format!("2^{off} off the piece that holds it"));
         }
-        Ok(Place { at, piece, unit })
+        // (nor one that's really in a piece thousands of times within that one: a stranger's, whose followers' games went
+        // through each of them till they had no stack left, and crashed. The map's origin is never far from the drone)
+        let place = Place { at, piece, unit };
+        if place.holder_at(rules, [0.0; 3], MOST_AWAY).is_err() {
+            return Err(format!("in a piece over {MOST_AWAY} from the one that holds it"));
+        }
+        Ok(place)
     }
 }

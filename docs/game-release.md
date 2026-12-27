@@ -20,7 +20,8 @@ releases beside it (tags `vX.Y.Z`, the add-on's wheels) are another matter: AGEN
 
 1. The version raised in `godot/project.godot`, and the notes (`docs/game-release-notes.md`) brought up to date, by a pull
    request. The notes say plainly what hasn't been tried.
-2. What only the owner's Mac and headset can say, as before any release.
+2. What only the owner's Mac and headset can say, as before any release; the headset's is
+   [quest.md](quest.md#before-a-release), "Before a release".
 3. A run of everything on `main`'s newest commit, by hand (`gh workflow run game.yml --ref main`, half an hour): what
    `main` runs by itself after a merge often builds nothing, a group having passed. Once it has passed, on the owner's Mac,
    in a checkout of that commit:

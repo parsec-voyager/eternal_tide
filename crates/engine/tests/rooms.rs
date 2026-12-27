@@ -663,6 +663,37 @@ fn a_move_or_wall_that_isnt_one_changes_nothing() {
     }
 }
 
+/// Where a flight comes to is settled, in all it does; what a stranger may say is one isn't, and it's told so before a
+/// step is taken from there, which never ended
+#[test]
+fn a_place_that_isnt_one_is_told() {
+    let mut random = Random(17);
+    for (name, room, size) in rooms() {
+        let mut place = Place::default();
+        for _ in 0..2_000 {
+            assert!(place.is_settled(&room), "{name}: {place:?}");
+            let far = random.next().powi(3) * 8.0 * size;
+            place.step(&room, random.way().map(|x| x * far));
+        }
+        let off: [fn(&mut Pose); 9] = [
+            |pose| pose[3][3] = -pose[3][3],
+            |pose| pose[3] = [1e12, 0.0, 0.0, 1.0],
+            |pose| pose[3] = [1e12, 0.0, 0.0, 1e12],
+            |pose| pose[3] = [0.0; 4],
+            |pose| pose[3] = pose[3].map(|x| 1e200 * x),
+            |pose| pose[0] = pose[0].map(|x| 1e12 * x),
+            |pose| pose[1] = pose[0],
+            |pose| pose[2] = [0.0; 4],
+            |pose| pose[2][3] += 1.0,
+        ];
+        for (k, off) in off.iter().enumerate() {
+            let mut bad = place.clone();
+            off(&mut bad.pose);
+            assert!(!bad.is_settled(&room), "{name}, {k}: {bad:?}");
+        }
+    }
+}
+
 // ----- what's drawn -----
 
 /// The product of the space's ways, as the module's own (its is private)

@@ -8,7 +8,8 @@
 # verdict, 0 for a pass. The headset's tests that hold up in it, all of them: tools/regress.sh <out> standin.
 #   tools/stand_in_headset.sh /tmp/out 100 -- --map=res://maps/menger.march.json --test=res://tests/xr_march.gd \
 #     --size=3 --region=0.88
-# Once: apt-get install monado-service libopenxr1-monado libopenxr-loader1 mesa-vulkan-drivers xvfb
+# Once: apt-get install monado-service libopenxr1-monado libopenxr-loader1 mesa-vulkan-drivers xvfb ffmpeg
+# (ffmpeg: the pictures xr_sky and xr_stereo leave are read with it)
 # With --vr among the flight's arguments the game takes it for a PC's headset instead (docs/pc-vr.md); then HANDS=1
 # makes the made-up headset one whose head and Valve Index controllers a test moves (godot/tests/remote_hands.gd):
 #   HANDS=1 tools/stand_in_headset.sh /tmp/out 110 -- --vr --menu --test=res://tests/pc_headset.gd

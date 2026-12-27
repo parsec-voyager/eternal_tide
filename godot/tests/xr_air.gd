@@ -40,11 +40,20 @@ class Errors extends Logger:
 var errors := Errors.new()
 
 
+## Each frame, once everything in it stands where it's drawn: at the frame's start the head has moved on already and the
+## air is still the last frame's, 2.6 mm apart under a head that sways (the made-up headset's)
+signal placed
+
+
 func _ready() -> void:
 	main = get_parent()
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	OS.add_logger(errors)
+	process_priority = 1001
 	run.call_deferred()
+
+
+func _process(_delta: float) -> void:
+	placed.emit()
 
 
 func wait(seconds: float) -> void:
@@ -72,7 +81,7 @@ func phase(name: String, seconds: float) -> void:
 	var frames := 0
 	var until := Time.get_ticks_msec() + seconds * 1000.0
 	while Time.get_ticks_msec() < until:
-		await get_tree().process_frame
+		await placed
 		var now := apart()
 		worst = Vector2(maxf(worst.x, now.x), maxf(worst.y, now.y))
 		frames += 1
@@ -88,6 +97,8 @@ func phase(name: String, seconds: float) -> void:
 
 func run() -> void:
 	await wait(8.0)
+	# (what goes wrong as the app starts is the log's to say: the made-up headset's own start has an error each time)
+	OS.add_logger(errors)
 	var map = main.map
 	if not map.has_method("set_eyes"):
 		print("XR AIR FAIL: the map isn't the Earth (%s)" % main.map_path)

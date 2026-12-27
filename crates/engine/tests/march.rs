@@ -926,7 +926,7 @@ fn a_ray_stops_near_the_fractal_itself() {
 fn a_place_too_far_down_is_refused() {
     let place = Place::new(["0.25", "-1.25", "0.7"], 1e-300).unwrap();
     assert_eq!(Place::from_state(&place.state()).unwrap().state(), place.state());
-    for exponent in [-40_000_000_000_i64, 40_000_000_000, i64::MIN, i64::MAX, -(1 << 24) - 1, 1 << 24] {
+    for exponent in [-40_000_000_000_i64, 40_000_000_000, i64::MIN, i64::MAX, -(1 << 13) - 1, 1 << 13] {
         let mut state = place.state();
         state["exponent"] = exponent.into();
         assert!(Place::from_state(&state).is_err(), "{exponent}");

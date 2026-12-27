@@ -253,6 +253,7 @@ def map_object(context, obj, mesh, flat, chart, floor, frames, factor):
     config = bpy.data.texts.new(name + " config")
     config.write(designs.scaling_config(factor))
     empty[map_objects.CONFIG] = config
+    source[map_objects.ORIGINAL], source[map_objects.CONFIG] = obj, config
     return empty, eye
 
 

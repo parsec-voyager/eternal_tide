@@ -182,11 +182,14 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
 - **What the game says where it can't run (`start.gd`):** `tools/start_check.sh <out>` (Linux): with no Vulkan, with the
   extension away, and drawn by the processor. `tests/pressed_as_it_loads.gd`: keys pressed before the first frame.
 - **The headset's code, for a PC's headset too** (`xr.gd`, `menu.gd`, the settings' defaults, `vr_controllers.tres`):
-  `tools/regress.sh <out> standin`, 8 minutes on any Linux machine, no headset and no graphics chip needed (what to
-  install: `tools/stand_in_headset.sh`'s head). It flies the PC headset's test (`pc_headset`: its own defaults, every
-  button of an Index's, the wearer's place, the first start, a flight, the end) and 13 of the headset's, those marked
-  `@standin`: the panel, the menu, the first start, the hands, the throttle, the camera, the clips and the HUD in each
-  eye. All 14 passed on GitHub's Linux machines too (24 December 2026). [pc-vr.md](pc-vr.md) has what that can't tell.
+  `tools/regress.sh <out> standin`, 14 minutes on any Linux machine, no headset and no graphics chip needed (what
+  to install: `tools/stand_in_headset.sh`'s head). It flies the PC headset's test (`pc_headset`: its own defaults, every
+  button of an Index's, the wearer's place, the first start, a flight, the end) and the headset's marked `@standin`, all
+  but two: the panel, the menu, the first start, the hands, the throttle, the camera, the clips, the HUD in each eye,
+  the Earth's sky, what two eyes see of the floor's levels, and each world opened. A frame there can take half a second
+  and its head sways, so a test holds a stick or a button by the game's time, not by the clock, and compares with the
+  head's place late in a frame (`xr_panel_list.gd`, `xr_air.gd`). [pc-vr.md](pc-vr.md) has what that can't tell; what's
+  left for the headset itself before a release is in [quest.md](quest.md#before-a-release).
 - **Anything at all:** `tools/regress.sh <out> mac` (the verdict tests the batteries don't fly; `quest` in the
   headset, `standin` in the made-up one). A test passes only if it says PASS and the game then closes by itself: a crash
   or a hang after it is a FAIL, and so is a name that isn't in the list.
@@ -320,7 +323,7 @@ PC, or one anywhere, shows before the merge and without a Mac.
   test waits for so much of the flight, not for so many frames (`frames()` in `who_flies.gd`).
 - `@pc=slow` are the slow ones, the floor's and the frames' pictures above all: Linux machines of their own fly them
   (`SLOW=1`), two at once, Windows none. One that doesn't pass beside others is flown again alone, and its line says so.
-- The headset's own code: a Linux machine of its own flies the 14 tests that hold up in a made-up headset
+- The headset's own code: a Linux machine of its own flies the tests that hold up in a made-up headset
   (`tools/regress.sh <out> standin`; marked `@standin` in the list), and then looks at what the game says where it can't
   run (`tools/start_check.sh`): on `main`, by hand, and for a change to what they go through. How fast it is and how it
   looks worn stays the headset's.
@@ -1159,6 +1162,16 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   download, a release build, its seventh channel was read from 0 to 1 and Lens Clip went one way ("the axis are
   unidirectional": the user's), as in every build till 4 December (docs/pitfalls.md, "A Java object's methods") ->
   `who_flies.gd` flies a made-up radio with made-up Android devices, whose list answers as a release build's.
+- 12-27 what a follower takes from a pilot had been held to limits by one number on each kind of map (the entry of 25
+  December), and the tests tried numbers past all sense: a place within them, 4,000 halvings down in the Sierpinski,
+  still crashed a follower, one off the space hung it in the endless rooms, and the solid fractals had no case (found by
+  a code review that changed one number of a real state at a time, on every kind) -> `follow_refused` has the rooms and
+  places far off their piece, `a_strangers_place_neither_crashes_nor_hangs` (crates/engine/tests/copies.rs) a builder
+  thread's small stack, `a_place_that_isnt_one_is_told` (rooms.rs) flights held to the same rule.
+- 12-27 the Mandelbrot floor was dived at along the big set's border and at its tip, never at a small copy of the set:
+  past a zoom of about 1e38 the floor was all land there, one flat color, in the game and in Blender (found by a code
+  review that held the shader, in float32 on the processor, against exact numbers by 24 such copies) ->
+  `mandelbrot_copies` and `blender/tools/checks/small_copy.py`: one 1e-47.6 the set's size from near by and from afar.
 - 12-26 every test of a map's big tiles by an uneven corner held where they are, none what the tick works out exactly to
   place them: a tile that starts right at such a corner was taken to be a rounding error off it, and its shape there
   worked out some 50 halvings down the face, 46 to 53 ms of a frame the first times the smooth Darb torus was dived at
@@ -1169,6 +1182,13 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   its minutes stop before its own verdict, "ended by itself, after 0 s" and failed (found by the soak of that evening) ->
   the made-up line is one the game writes, and a soak that ends unsaid is tried, its minute flown and not
   (`tools/regress_verdicts.sh`).
+- 12-27 nine of the headset's 23 tests were flown in no made-up headset, so before a release somebody had to unlock the
+  real one for them: they went by the clock (a command held for one of its slow frames), read a head that sways a frame
+  late, or were judged by a capture of the Quest's -> seven of them hold up there now (`@standin`), `xr_stereo` and
+  `xr_sky` reading the eyes themselves; two were seen to fail with their old faults put back (`xr_air` with
+  `--air-in-tick`, `xr_sky` with `--sky-from-screen`: a rim of 0 and 57 px, 0 and 56 in the headset on the 19th).
+- 12-27 that each world opens in the headset and holds its frame rate was looked at by hand, with a list of maps typed
+  in anew each time -> `xr_worlds.gd` (the start menu's worlds, a dive each, a verdict).
 - 12-27 the tools' own tests (`python/tests/test_tools.py`) ran with the wheels' alone, which a change to the shell
   scripts doesn't start: a pull request could have taken out the guard on what a game for others is built round, its
   checks green (found by a code review, which did) -> `checks.yml` runs them first, for every pull request.
@@ -1184,3 +1204,6 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-27 the list of others' work (`THIRD_PARTY.txt`) was held to `Cargo.lock` by the names in it, so a crate that's in the
   game and not in the list went unseen (found by a code review; none was missing) -> `test_third_party` asks cargo what's
   linked into the game and into the wheel, and wants just those (python/tests/test_tools.py).
+- 12-27 the push check looked at what a zip holds, not at the names of the files in it: a zip of a folder named after
+  somebody went through (found by a code review) -> it reads those too, and the name gzip keeps; `tools/git-hooks/test.sh`
+  has both, and a keystore in a zip.

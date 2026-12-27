@@ -19,6 +19,7 @@ import time
 
 import bpy
 import numpy as np
+from mathutils import Matrix
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hand_flown  # noqa: E402
@@ -101,7 +102,7 @@ def file():
     """The file, as far as a map changes it"""
     layer = bpy.context.view_layer
     return {"objects": {obj.name: (obj.hide_render, obj.hide_viewport, obj.name in layer.objects and obj.hide_get(),
-                                   tuple(sorted(c.name for c in obj.users_collection)),
+                                   tuple(sorted(c.name for c in obj.users_collection)), obj.parent and obj.parent.name,
                                    tuple(round(x, 5) for x in obj.matrix_world.translation))
                         for obj in bpy.data.objects},
             "meshes": {mesh.name for mesh in bpy.data.meshes if mesh.users},
@@ -346,6 +347,59 @@ def appended(older=False):
     if not older:
         appended(older=True)
         said("appended beside one of its name, and removed")
+        by_the_menu(path)
+
+
+def by_the_menu(path):
+    """File > Append of the collection a map is in, which puts the collection of its frames' pieces into the scene too:
+    they're drawn where the frames instance them, and nowhere else. And a file saved with them loose, opened"""
+    def loose():
+        return [obj.name for obj in bpy.context.scene.objects if ".parts.ref." in obj.name]
+
+    def append():
+        new_file()
+        before = file()
+        bpy.ops.wm.append(directory=path + "/Collection/", files=[{"name": "Collection"}])
+        bpy.context.view_layer.update()
+        return before, bpy.data.objects["Cube Map"]
+
+    before, obj = append()
+    assert not loose(), loose()
+    settle(obj)
+    whole(obj, collections=2)
+    select(obj)
+    assert bpy.ops.er.remove_map('EXEC_DEFAULT', True) == {'FINISHED'}
+    after = file()
+    # (the drone of its file came with its drivers, into no scene)
+    new = {obj.name for obj in bpy.context.scene.objects} - set(before["objects"])
+    assert new == {"Cube.001", "Light.001", "Camera.001"}, new
+    assert after["collections"] - before["collections"] == {"Collection.001"}, after["collections"]
+
+    map_objects.unregister()
+    try:
+        append()
+        assert loose()
+        # (the user's own, of a property's name alike)
+        bpy.data.collections["Collection"]["stamp"] = "mine"
+        saved = os.path.join(FOLDER.name, "loose.blend")
+        bpy.ops.wm.save_as_mainfile(filepath=saved)
+    finally:
+        map_objects.register()
+    bpy.ops.wm.open_mainfile(filepath=saved)
+    assert not loose(), loose()
+    assert "Light" in bpy.context.scene.objects, "a collection of the user's is out of the scene"
+    obj = bpy.data.objects["Cube Map"]
+    settle(obj)
+    whole(obj, collections=2)
+
+    # (linked with them loose, and overridden: Blender lets no collection of the library's be changed)
+    new_file()
+    with bpy.data.libraries.load(saved, link=True) as (_there, here):
+        here.collections = ["Collection.001"]
+    here.collections[0].override_hierarchy_create(bpy.context.scene, bpy.context.view_layer)
+    saved_and_opened("overridden.blend")
+    assert bpy.app.timers.is_registered(map_objects.draw_left_out), "opening a file stopped halfway"
+    said("appended by the menu, with its pieces")
 
 
 def duplicated():
@@ -426,10 +480,264 @@ def deleted():
     said("deleted by hand, undone and redone")
 
 
+def deleted_and_undone():
+    """A map deleted by hand and taken back is the map it was, with all that's the user's about it: that which no undo
+    step since has touched too, which Blender's undo leaves as the add-on made it"""
+    preferences = bpy.context.preferences
+    asked = preferences.view.show_developer_ui, preferences.experimental.use_undo_legacy, preferences.is_dirty
+
+    def tied():
+        """What the user has tied to the map: a constraint, a driver, a property"""
+        camera = bpy.data.objects["Camera"]
+        return (camera.constraints["Track To"].target, camera["the map"],
+                camera.animation_data.drivers[0].driver.variables[0].targets[0].id)
+
+    def worked_out():
+        """The lamp's animation too. (Let go of by the map, it's where it stood until the next frame change, or until
+        Blender happens to work its animation out: which of the two an undo ends with differs from run to run)"""
+        bpy.context.scene.frame_set(bpy.context.scene.frame_current)
+
+    for home in ("in a collection", "in the scene's own"):
+        cube, scene, lamp = new_file(), bpy.context.scene, bpy.data.objects["Light"]
+        if home == "in the scene's own":
+            scene.collection.objects.link(cube)
+            bpy.data.collections["Collection"].objects.unlink(cube)
+        obj = tile()
+        obj.rotation_euler.z, obj.location.x = 1.0, 3.0
+        bpy.context.view_layer.update()
+        select(lamp, obj)
+        bpy.context.view_layer.objects.active = obj
+        assert bpy.ops.object.parent_set('EXEC_DEFAULT', True, type='OBJECT') == {'FINISHED'}
+        # (M in the view moves what's selected: the map's object, and none of what's drawn of it)
+        other = bpy.data.collections.new("Other")
+        scene.collection.children.link(other)
+        for collection in obj.users_collection:
+            collection.objects.unlink(obj)
+        other.objects.link(obj)
+        camera = bpy.data.objects["Camera"]
+        camera.constraints.new('TRACK_TO').target = camera["the map"] = obj
+        variable = camera.driver_add("scale", 0).driver.variables.new()
+        variable.targets[0].id = obj
+        # (and another animated)
+        for frame in (1, 20):
+            lamp.location.z = frame
+            lamp.keyframe_insert("location", frame=frame)
+        scene.frame_set(1)
+        for step in ("a map with a lamp", "something else"):
+            bpy.data.objects["Drone"].location.x += 1.0
+            bpy.context.view_layer.update()
+            bpy.ops.ed.undo_push(message=step)
+        select(obj)
+        bpy.ops.ed.undo_push(message="selected")
+        before, seen = file(), {obj.name for obj in drawn()}
+        assert bpy.ops.object.delete('EXEC_DEFAULT', True) == {'FINISHED'}
+        bpy.context.view_layer.update()
+        worked_out()
+        deleted = file()
+        assert tied() == (None, None, None)
+        for _ in range(2):
+            scene = bpy.context.scene
+            scene.frame_set(2)
+            scene.frame_set(1)
+            undone()
+            same(before)
+            assert set(tied()) == {bpy.data.objects["Cube Map"]}, f"{home}: tied to {tied()}"
+            assert {obj.name for obj in drawn()} == seen
+            obj, lamp = bpy.data.objects["Cube Map"], bpy.data.objects["Light"]
+            place = lamp.matrix_world.translation.copy()
+            obj.location.x += 1.0
+            bpy.context.view_layer.update()
+            assert abs(lamp.matrix_world.translation.x - place.x - 1.0) < 1e-5, f"{home}: the lamp stays behind"
+            obj.location.x -= 1.0
+            bpy.context.view_layer.update()
+            settle(obj)
+            whole(obj, collections=2)
+            assert bpy.ops.ed.redo() == {'FINISHED'}
+            bpy.context.view_layer.update()
+            worked_out()
+            same(deleted)
+        # From the Delete's step to any before it at once (Edit > Undo History), and on by one at a time
+        # (Blender 5.2 may crash going on by more)
+        states = [deleted]
+        while bpy.ops.ed.undo.poll():
+            undone()
+            states.insert(0, file())
+        for item in range(len(states) - 1):
+            while bpy.ops.ed.redo.poll():
+                assert bpy.ops.ed.redo() == {'FINISHED'}
+                bpy.context.view_layer.update()
+            worked_out()
+            same(deleted)
+            assert bpy.ops.ed.undo_history(item=item) == {'FINISHED'}
+            bpy.context.view_layer.update()
+            same(states[item])
+
+    # The object a map is made of deleted (in the Outliner: it's hidden), and taken back
+    cube = new_file()
+    tile()
+    for step in ("a map", "something else"):
+        bpy.data.objects["Camera"].location.x += 1.0
+        bpy.context.view_layer.update()
+        bpy.ops.ed.undo_push(message=step)
+    bpy.data.collections["Collection"].objects.unlink(cube)
+    bpy.ops.ed.undo_push(message="the Cube deleted")
+    bpy.context.view_layer.update()
+    assert bpy.data.objects["Cube Map"].get(map_objects.ORIGINAL) is None
+    undone()
+    assert bpy.data.objects["Cube Map"][map_objects.ORIGINAL] == bpy.data.objects["Cube"], "it's a map of nothing"
+    now = preferences.view.show_developer_ui, preferences.experimental.use_undo_legacy, preferences.is_dirty
+    assert now == asked, f"the preferences are {now}, not {asked}"
+    said("deleted by hand and undone, with what's the user's")
+
+
+def freed():
+    """A map whose object Blender frees at once. A copy never drawn, deleted after the first map: nothing of it is left,
+    the Cube is shown, and Ctrl+Z takes it back. One deleted from the whole file: the Cube is shown, and what was drawn
+    stays"""
+    def tiled():
+        cube = new_file()
+        before = file()
+        return cube, before, tile()
+
+    def gone(before, case):
+        bpy.context.view_layer.update()
+        assert bpy.data.objects["Cube"].visible_get(), f"{case}: the Cube is hidden"
+        same(before, but=("selected",))
+
+    _, before, first = tiled()
+    select(first)
+    assert bpy.ops.object.duplicate() == {'FINISHED'}
+    second = bpy.context.object
+    assert second != first and not second.children
+    for obj in (first, second):
+        assert bpy.data.objects["Cube"].hide_get() and bpy.data.objects["Cube"].hide_render
+        select(obj)
+        bpy.ops.ed.undo_push(message="selected")
+        there = file()
+        assert bpy.ops.object.delete('EXEC_DEFAULT', True) == {'FINISHED'}
+        bpy.context.view_layer.update()
+    gone(before, "a copy never drawn")
+    undone()
+    same(there)
+    assert bpy.ops.ed.redo() == {'FINISHED'}
+    gone(before, "a copy never drawn, redone")
+
+    # A file with such a map's leavings, from a Blender without the add-on: they go as it opens, and the Cube stays as
+    # it is. So does the user's own object that's called and hidden as a map's mesh is
+    _, before, first = tiled()
+    own = bpy.data.objects.new("World Map Source", bpy.data.meshes.new("World"))
+    bpy.context.scene.collection.objects.link(own)
+    own.hide_viewport = own.hide_render = own.hide_select = True
+    map_objects.unregister()
+    try:
+        map_objects.remove_drawn([child for child in first.children if map_objects.is_drawn(child)])
+        bpy.data.objects.remove(first)
+        path = os.path.join(FOLDER.name, "freed.blend")
+        bpy.ops.wm.save_as_mainfile(filepath=path)
+    finally:
+        map_objects.register()
+    bpy.ops.wm.open_mainfile(filepath=path)
+    assert "Cube Map Source" not in bpy.data.objects and bpy.data.objects["Cube"].hide_get()
+    assert "World Map Source" in bpy.data.objects, "the user's own object is deleted"
+
+    for case in ("Delete Global", "a script"):
+        _, before, obj = tiled()
+        select(obj)
+        if case == "a script":
+            bpy.data.objects.remove(obj)
+        else:
+            assert bpy.ops.object.delete('EXEC_DEFAULT', True, use_global=True) == {'FINISHED'}
+        bpy.context.view_layer.update()
+        map_objects.remove_drawn([obj for obj in bpy.data.objects if map_objects.is_drawn(obj)])
+        gone(before, case)
+
+    # The user's own object has the map's config too
+    cube, before, obj = tiled()
+    config = bpy.data.objects["Light"][map_objects.CONFIG] = obj[map_objects.CONFIG]
+    select(obj)
+    assert bpy.ops.er.remove_map('EXEC_DEFAULT', True) == {'FINISHED'}
+    assert bpy.data.objects["Light"][map_objects.CONFIG] == config and "Cube Map Source" not in bpy.data.objects
+    said("a copy never drawn deleted, and maps deleted from the whole file")
+
+
+def held(obj, *more):
+    """The Light parented to a map that's turned and scaled, itself parented to something moved, as are more; each is
+    moved, turned and scaled on it. Where each is, by name"""
+    rig = bpy.data.objects.new("Rig", None)
+    bpy.context.scene.collection.objects.link(rig)
+    rig.location, rig.rotation_euler = (5.0, 6.0, 7.0), (0.3, 0.0, 0.2)
+    obj.parent, obj.rotation_euler, obj.scale = rig, (0.0, 0.0, 1.0), (1.5, 1.5, 1.5)
+    things = bpy.data.objects["Light"], *more
+    for place, thing in enumerate(things):
+        thing.parent, thing.location = obj, (2.0, 3.0, place)
+        thing.rotation_euler, thing.scale = (0.3, 0.2, 0.1), (2.0, 2.0, 2.0)
+        thing.delta_location.x = 0.5
+        thing.matrix_parent_inverse = Matrix.Translation((0.0, 1.0, 0.0))
+    bpy.context.view_layer.update()
+    return {thing.name: thing.matrix_world.copy() for thing in things}
+
+
+def stay(places, case):
+    """What was parented to a map (held()) is on nothing now, and where it was"""
+    bpy.context.view_layer.update()
+    for name, place in places.items():
+        thing = bpy.data.objects[name]
+        off = max(abs(a - b) for now, was in zip(thing.matrix_world, place) for a, b in zip(now, was))
+        assert thing.parent is None and off < 1e-5, f"{case}: {name}, on {thing.parent}, is {off} off its place"
+
+
+def out_of_view():
+    """The user's own objects on a map, one in a collection left out of the view layer, one disabled in viewports, whose
+    places Blender hasn't worked out since the file was opened: the map removed, they're where they were. And where the
+    map has taken them since they were put out of view, a deleted map that a constraint holds elsewhere too"""
+    def on_a_map():
+        new_file()
+        obj = tile()
+        away = bpy.data.collections.new("Away")
+        bpy.context.scene.collection.children.link(away)
+        mine, off = (bpy.data.objects.new(name, None) for name in ("Mine", "Off"))
+        away.objects.link(mine)
+        bpy.context.scene.collection.objects.link(off)
+        return obj, mine, off
+
+    def out(hidden):
+        bpy.context.view_layer.layer_collection.children["Away"].exclude = hidden
+        bpy.data.objects["Off"].hide_viewport = hidden
+        bpy.context.view_layer.update()
+
+    places = held(*on_a_map())
+    out(True)
+    saved_and_opened("away.blend")
+    bpy.context.view_layer.update()
+    select(bpy.data.objects["Cube Map"])
+    assert bpy.ops.er.remove_map('EXEC_DEFAULT', True) == {'FINISHED'}
+    out(False)
+    stay(places, "out of view")
+
+    obj, *mine = on_a_map()
+    held(obj, *mine)
+    obj.constraints.new('COPY_LOCATION').target = bpy.data.objects["Camera"]
+    bpy.data.objects["Camera"].location = (-3.0, 4.0, 5.0)
+    bpy.context.view_layer.update()
+    places = {name: bpy.data.objects[name].matrix_world.copy() for name in ("Light", "Mine", "Off")}
+    bpy.data.objects["Camera"].location = (0.0, 0.0, 0.0)
+    out(True)
+    bpy.data.objects["Camera"].location = (-3.0, 4.0, 5.0)
+    bpy.context.view_layer.update()
+    select(obj)
+    assert bpy.ops.object.delete() == {'FINISHED'}
+    bpy.context.view_layer.update()
+    out(False)
+    stay(places, "out of view, on a map that's held elsewhere")
+    said("objects on a map, out of view")
+
+
 def deleted_before():
-    """A file saved after a map was deleted by hand, until 25 December 2026: its frames still stand"""
+    """A file saved after a map was deleted by hand, until 25 December 2026, or in a Blender without the add-on: its
+    frames still stand, and the user's own object on it is where it was"""
     new_file()
     obj = tile()
+    places = held(obj)
     map_objects.unregister()
     try:
         select(obj)
@@ -443,6 +751,7 @@ def deleted_before():
     bpy.context.view_layer.update()
     assert not drawn() and "Cube Map Source" not in bpy.data.objects
     assert bpy.data.objects["Cube"].hide_get(), "opening a file has shown an object"
+    stay(places, "deleted before")
     said("a file with a deleted map's frames in it")
 
 
@@ -685,7 +994,7 @@ def in_flight():
 
 
 CASES = (made_and_removed, fails_halfway, open_edges, collections, renamed, two_pictures, appended, duplicated, deleted,
-         deleted_before, made_before, saved, one_deleted, in_flight)
+         deleted_and_undone, freed, deleted_before, out_of_view, made_before, saved, one_deleted, in_flight)
 with FOLDER:
     for case in [case for case in CASES if case.__name__ == sys.argv[-1]] or CASES:
         case()

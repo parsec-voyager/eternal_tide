@@ -278,8 +278,8 @@ def test_tests_for():
     assert copies | floor | panel < everything
     headset = [bool(tests_for.for_headset([file], tests_for.LIST.read_text(encoding="utf-8"))) for file in (
         "godot/main.gd", "godot/xr.gd", "godot/tests/xr_panel.gd", "godot/tests/remote_hands.gd", "tools/start_check.sh",
-        "godot/tests/hud_clock.gd", "tools/regress_tests.txt", "crates/engine/src/copies/near.rs", "TODO.md")]
-    assert headset == [True] * 5 + [False] * 4, headset
+        "godot/tests/xr_earth.gd", "tools/earth_rim.py", "godot/tests/hud_clock.gd", "tools/regress_tests.txt", "crates/engine/src/copies/near.rs", "TODO.md")]
+    assert headset == [True] * 7 + [False] * 4, headset
     for names in (copies, floor, panel, chosen("godot/tests/hud_clock.gd")):
         assert "replay_smooth_sphere" in names, "a flight on each kind of map, whatever is chosen"
     assert "same_start" in chosen("vectors/starts/flights.json") <= copies & floor & panel

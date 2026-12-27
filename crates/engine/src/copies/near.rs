@@ -36,6 +36,8 @@ pub(super) const ROUND_DRAWN: f64 = 1.0e6;
 const WALL: f64 = 1.0e6;
 /// The most pieces a neighborhood is made of. Of a map whose copies lie in each other there may be more, without end
 const MOST: usize = 20_000;
+/// And how many of them one within the other, down from one the place is in: a thread's stack holds some two thousand
+const DEEPEST: usize = 1 << 10;
 /// How many pieces up a piece of a kind with a whole shape is asked for its walls' shades: one in thousands of millions
 /// has a wall that's still not told by then, and that one's is plain
 const COLORED: usize = 32;
@@ -318,6 +320,8 @@ struct Look<'a> {
     /// The eye in the piece that holds the place, and the way from there
     held: Point,
     way: Vec<Step<'a>>,
+    /// How many pieces down from that way up it is
+    down: usize,
 }
 
 impl Near {
@@ -325,7 +329,7 @@ impl Near {
         let home = place.piece().home_side().to_vec();
         let (twigs, limbs) = (Vec::new(), Vec::new());
         let near = Near { eye, reach, twigs, limbs, home, all: false, looked: 0, crowded: false };
-        let mut look = Look { rules, unit: place.unit(), near, held: place.point(eye), way: Vec::new() };
+        let mut look = Look { rules, unit: place.unit(), near, held: place.point(eye), way: Vec::new(), down: 0 };
         look.climb(place);
         look.near
     }
@@ -452,8 +456,12 @@ impl<'a> Look<'a> {
             let color = rules.color(copy.name.kind, Some((piece.name.kind, which, color)));
             if radius * size.float() <= reach {
                 self.twig(&copy, x, off, color);
-            } else {
+            } else if self.down < DEEPEST {
+                self.down += 1;
                 self.inside(&copy, x, off, None, color);
+                self.down -= 1;
+            } else {
+                self.near.crowded = true;
             }
             self.way.pop();
         }

@@ -9,14 +9,15 @@ moved: with the first drone; after Add Drone; after the drone was deleted by han
 puts the map right (as it does a file saved broken); and after a flight that ended before Add Drone, a new map made.
 Until 25 December 2026 Add Drone deleted the camera those drivers read, Blender stopped running them, and the file was
 saved so. Then Add Drone taken back by an undo, and in a file of several scenes: each has a drone of its own, tilted by
-its own Camera Tilt and what its maps read (until 27 December 2026 all were given the drone added last), but for a linked
-copy, whose objects are the first scene's too.
+its own Camera Tilt and what its maps read (until 27 December 2026 all were given the drone added last), but for a
+linked copy, whose objects are the first scene's too. A map turned and scaled by the user has its levels scaled about the
+camera as well (until 27 December 2026 they stood beside its frames, or under its floor).
 Prints a DRONE AGAIN line a case, then DRONE AGAIN PASS; an assertion fails otherwise."""
 import math
 import sys
 
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 
 def module(name):
@@ -48,6 +49,18 @@ def sky():
     return follower
 
 
+def older(map_obj):
+    """The map's levels' drivers as they were made until 27 December 2026"""
+    for obj in map_obj.children:
+        for curve in obj.animation_data.drivers if "sub_push" in obj else ():
+            if curve.data_path == "location":
+                driver, axis = curve.driver, "xyz"[curve.array_index]
+                for variable in list(driver.variables):
+                    if variable.name not in ("p", "b", axis, "o" + axis):
+                        driver.variables.remove(variable)
+                driver.expression = f"(1 + p) * b - p * min(1e9, max(-1e9, {axis} - o{axis}))"
+
+
 def placed(obj):
     return obj.evaluated_get(bpy.context.evaluated_depsgraph_get()).matrix_world
 
@@ -60,13 +73,15 @@ def check(case, map_obj, follower=None):
     assert sum(obj.type == 'CAMERA' and obj.name.startswith("Drone_Camera") for obj in scene.objects) == 1, case
     drone.location = Vector((5.0, -40.0, 12.0))
     bpy.context.view_layer.update()
-    eye, middle = placed(camera).translation, placed(map_obj).translation
+    eye = placed(camera).translation
     pushed = [obj for obj in map_obj.children if "sub_push" in obj]
     assert len(pushed) > 1 and max(obj["sub_push"] for obj in pushed) > 0.0, f"{case}: {len(pushed)} levels"
     worst = 0.0
     for obj in pushed:
         push, place = obj["sub_push"], Vector((obj["sub_bx"], obj["sub_by"], obj["sub_bz"]))
-        worst = max(worst, (placed(obj).translation - (middle + (1 + push) * place - push * (eye - middle))).length)
+        there = placed(map_obj) @ Matrix.LocRotScale(place, None, Vector.Fill(3, obj["sub_bs"]))
+        there = Matrix.Translation(eye) @ Matrix.Scale(1 + push, 4) @ Matrix.Translation(-eye) @ there
+        worst = max(worst, *((a - b).length for a, b in zip(placed(obj).col, there.col)))
         assert all(curve.driver.is_valid for curve in obj.animation_data.drivers), f"{case}: {obj.name}'s drivers off"
     print(f"DRONE AGAIN {case}: {len(pushed)} levels, {worst:.1e} off")
     assert worst < 1e-4, f"{case}: a level {worst} off"
@@ -116,7 +131,20 @@ check("deleted by hand, Add Drone, a flight's start", torus)
 
 flight.drone_obj, flight.drone_camera = bpy.data.objects["Drone"], bpy.data.objects["Drone_Camera"]
 bpy.ops.er.add_to_scene()
-check("after a flight, Add Drone, another map", tiled("Other", 20.0))
+turned = tiled("Other", 20.0)
+check("after a flight, Add Drone, another map", turned)
+
+# (a map that the user has turned and scaled, parented to something turned)
+stand = bpy.data.objects.new("Stand", None)
+bpy.context.scene.collection.objects.link(stand)
+stand.rotation_euler, stand.scale = (0.4, -1.0, 0.2), (0.5, 0.5, 0.5)
+turned.parent, turned.rotation_euler, turned.scale = stand, (math.pi, 0.3, 1.0), (3.0, 3.0, 3.0)
+check("a map turned and scaled", turned)
+older(turned)
+bpy.data.objects["Drone"].location = placed(turned) @ Vector((3.0, -1.0, 2.0))
+bpy.context.view_layer.update()
+surface.settle(turned, bpy.data.objects["Drone_Camera"].matrix_world.translation)
+check("an older map turned and scaled, a flight's start", turned)
 
 bpy.data.objects["Drone"]["the first"] = True
 name = torus.name
