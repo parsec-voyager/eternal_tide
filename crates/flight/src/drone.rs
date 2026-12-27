@@ -835,13 +835,14 @@ pub type Placing = (V3, f64);
 /// straight lines it's made of are off an orbit's arc by less than a hundredth of the drone's size
 const ROUND: f64 = 1000.0;
 
-/// What of a flight state moves between two: the drone's pose, the camera's own turn on it, and its clip planes and the
-/// camera's own size on it
+/// What of a flight state moves between two: the drone's pose, the camera's own turn on it, its clip planes and the
+/// camera's own size on it, and its velocity (drone meters a second: the same in any world's units)
 #[derive(Clone, Copy)]
 struct Moving {
     pose: Pose,
     camera: Option<Quat>,
     sizes: [f64; 3],
+    velocity: Option<V3>,
 }
 
 impl Moving {
@@ -855,7 +856,7 @@ impl Moving {
         };
         let [start, end] = floats(drone, "clip").ok()?;
         let sizes = [start, end, float(drone, "camera_scale").unwrap_or(1.0)];
-        Some(Moving { pose, camera: floats(drone, "camera").ok(), sizes })
+        Some(Moving { pose, camera: floats(drone, "camera").ok(), sizes, velocity: floats(drone, "velocity").ok() })
     }
 
     fn write(&self, state: &mut serde_json::Value) -> Option<()> {
@@ -870,6 +871,9 @@ impl Moving {
         drone.insert("scale".into(), exact(self.pose.scale));
         drone.insert("clip".into(), [start, end].map(exact).to_vec().into());
         drone.insert("camera_scale".into(), exact(camera));
+        if let Some(velocity) = self.velocity {
+            drone.insert("velocity".into(), velocity.map(exact).to_vec().into());
+        }
         Some(())
     }
 
@@ -899,7 +903,8 @@ impl Moving {
             pose.position = lifted;
         }
         let camera = self.camera.zip(to.camera).map(|(from, to)| if from == to { to } else { turned(from, to, t) });
-        Moving { pose, camera, sizes: [0, 1, 2].map(|k| share(self.sizes[k], to.sizes[k])) }
+        let velocity = self.velocity.zip(to.velocity).map(|(v, w)| [0, 1, 2].map(|k| v[k] + (w[k] - v[k]) * t));
+        Moving { pose, camera, sizes: [0, 1, 2].map(|k| share(self.sizes[k], to.sizes[k])), velocity }
     }
 
     /// The point a share t of the way from p to q on a line bent round a center: as far from it as the same share of the

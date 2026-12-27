@@ -130,6 +130,11 @@ or a picture.
   (`Tileset::trouble()`).
 - A city tile is about 0.9 MB as RGBA with mipmaps (Tokyo at 400 m: 224 tiles, about 520 MB).
 - The quota is 12,000 tile requests a minute (200 a second).
+- The README's video of the Earth goes by Google's rules for promotional videos (its
+  [Map Tiles policies](https://developers.google.com/maps/documentation/tile/policies), read 27 December 2026): at most 30
+  seconds, about what the game does, marked "For promotional purposes only", the logo and the credits in sight. They say
+  nothing of still pictures, so there are none. It was filmed with no HUD in one session; the crosshairs and the velocity
+  marker, drawn from the same flight log, were laid over it.
 - Every run that flies Google's tiles, a test's too, starts a billed Google session (a "root request"): count them, and
   prefer the free tests. All the run's maps of them share it (`KEPT_ROOTS`, `crates/earth/src/loader.rs`), until it runs
   out: one that needs the root while another's request for it is under way waits for that.

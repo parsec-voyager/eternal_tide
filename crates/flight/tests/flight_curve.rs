@@ -106,6 +106,32 @@ fn the_curve_goes_through_every_state_with_no_corner() {
     assert!(worst < 0.15 * straight, "{worst} off, a straight line {straight}");
 }
 
+/// Its own velocity goes by the curve too, not the nearest state's held till the next's (a movie's velocity marker
+/// jumped nine times a second), and it's the drone's own: the same whatever units its world is in
+#[test]
+fn the_velocity_goes_on_evenly() {
+    // (turning at a radian a second, faster and faster)
+    let flown = |t: f64| [30.0 * t.cos(), 30.0 * t.sin(), 4.0 + 10.0 * t * t];
+    let given = |(t, text): &(f64, String)| {
+        let mut state: Value = serde_json::from_str(text).unwrap();
+        state["drone"]["velocity"] = json!(flown(*t).map(|x| x.to_string()));
+        (*t, state.to_string())
+    };
+    for worlds in [["w"; 6], ["w", "w", "w", "x", "x", "x"]] {
+        let states: Vec<_> = climbing(|k| worlds[k]).iter().map(given).collect();
+        let at = |t: f64| {
+            let from = states.iter().rposition(|(time, _)| *time <= t).unwrap().saturating_sub(1);
+            let near = &states[from..(from + 4).min(states.len())];
+            let (state, _) = between(near, t, &mut |_, _, _| Some(([5.0, -3.0, 2.0], 64.0)));
+            [0, 1, 2].map(|k| number(&state["drone"]["velocity"][k]))
+        };
+        for k in 0..100 {
+            let t = 0.1 + 0.35 * f64::from(k) / 100.0;
+            assert!(apart(at(t), flown(t)) < 0.03, "at {t}: {:?}, not {:?}", at(t), flown(t));
+        }
+    }
+}
+
 #[test]
 fn a_dives_height_goes_as_the_drones_size() {
     // Auto scale's dive: the drone always five of its sizes over the ground, 30 times smaller every tenth of a second
