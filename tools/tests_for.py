@@ -107,7 +107,7 @@ def listed(text=None):
     slow. Of the list as it is here, or as it's given."""
     tests = {}
     for line in (LIST.read_text(encoding="utf-8") if text is None else text).splitlines():
-        if line.startswith("#") or "@pc" not in line:
+        if line.startswith("#") or "@pc" not in line or "@pc=no" in line:
             continue
         name, _, _, words = (part.strip() for part in line.split("|", 3))
         script = re.search(r"@test=(\S+)", words)
@@ -131,6 +131,12 @@ def headset(text=None):
     lines = (LIST.read_text(encoding="utf-8") if text is None else text).splitlines()
     split = [[part.strip() for part in line.split("|", 3)] for line in lines if line.count("|") > 2 and line[0] != "#"]
     return {name: words for name, where, _, words in split if where == "standin" or "@standin" in words}
+
+
+def new(before):
+    """The tests that weren't flown on GitHub by the list as it was, a PC's or the headset's: those are flown there three
+    times at once (regress_ci.sh), so that one that passes now and then shows before it's everybody's."""
+    return [test for test in listed() if test not in listed(before)] + [test for test in headset() if test not in headset(before)]
 
 
 def for_headset(files, before):
@@ -211,13 +217,14 @@ def used(script):
 
 
 def since(commit, to=None):
-    """The tests for what has changed since this commit, in the checkout as it is or in another commit."""
+    """The tests for what has changed since this commit, in the checkout as it is or in another commit, and those of
+    them that are new."""
     def git(*command):
         return subprocess.run(["git", *command], capture_output=True, text=True, check=True, cwd=LIST.parent).stdout
     files = git("diff", "--name-only", "--no-renames", commit, *([to] if to else []), "--", ":/").splitlines()
     before = git("show", f"{commit}:tools/regress_tests.txt")
-    return chosen(files, before) + for_headset(files, before)
+    return chosen(files, before) + for_headset(files, before), new(before)
 
 
 if __name__ == "__main__":
-    print(" ".join(since(sys.argv[1])))
+    print(" ".join(since(sys.argv[1])[0]))

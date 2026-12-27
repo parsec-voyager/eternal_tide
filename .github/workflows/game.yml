@@ -72,6 +72,7 @@ jobs:
       release: ${{ steps.what.outputs.release }}
       rust: ${{ steps.what.outputs.rust }}
       tests: ${{ steps.what.outputs.tests }}
+      new: ${{ steps.what.outputs.new }}
       machines: ${{ steps.what.outputs.machines }}
       draws: ${{ steps.what.outputs.draws }}
       code: ${{ steps.what.outputs.code }}
@@ -268,6 +269,7 @@ jobs:
       PART: ${{ matrix.part }}
       WHERE: ${{ matrix.headset && 'standin' || 'public' }}
       TESTS: ${{ needs.what.outputs.tests }}
+      NEW: ${{ needs.what.outputs.new }}
       PYTHONUTF8: 1   # (Windows' Python reads files in an older alphabet unless told)
     steps:
       - uses: actions/checkout@v7

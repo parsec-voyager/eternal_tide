@@ -4,6 +4,7 @@
   release     what's made of them as it ships: the exported games, started, the Quest's extension and its app
   rust        the game's Rust code tested, and checked for the other systems (check_systems.sh)
   tests       the game's tests by name, where not all those marked are flown
+  new         those of them that are new, flown three times
   machines    the machines that share them
   draws       what each map draws counted (draw_limits.py)
   code        a name for the Rust code the extension is built from, the same as long as that is: one built earlier is
@@ -103,7 +104,7 @@ def main():
         for name in ("game", "wheels", "addon"):
             print(f"{name}={int(applies(f'{name}.yml', changed))}")
         return
-    systems, release, rust, tests, shared, counted = ["windows-x64", "linux-x64"], "1", "1", [], [], "1"
+    systems, release, rust, tests, new, shared, counted = ["windows-x64", "linux-x64"], "1", "1", [], [], [], "1"
     if named:
         # (one spelt wrong was left out without a word, and the run passed by the others)
         if tests_for.unknown(named):
@@ -114,7 +115,7 @@ def main():
         changed = git("diff", "--name-only", "--no-renames", "HEAD^1", "HEAD").splitlines()
         release = "1" if any(one_of(file, RELEASE) for file in changed) else ""
         rust = "1" if any(one_of(file, RUST) for file in changed) else ""
-        tests = tests_for.since("HEAD^1", "HEAD")
+        tests, new = tests_for.since("HEAD^1", "HEAD")
         shared = shared_by("linux-x64", tests)
         counted = "1" if draws(changed) else ""
         systems = systems if release else ["linux-x64"] if tests or counted else []
@@ -129,6 +130,7 @@ def main():
     print("release=" + release)
     print("rust=" + rust)
     print("tests=" + " ".join(tests))
+    print("new=" + " ".join(new))
     print("machines=" + json.dumps(shared))
     print("draws=" + counted)
     print("code=" + hashlib.sha256("\n".join(files).encode()).hexdigest()[:16])

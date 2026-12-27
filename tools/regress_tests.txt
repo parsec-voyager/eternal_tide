@@ -17,11 +17,15 @@
 # port. A new test starts without. @pc: flown on Linux and Windows too, where GitHub's machines have no graphics chip
 # and the processor draws, 2 to 20 pictures a second; @pc=headless: the same without drawing, 72 frames a second, for a
 # test that looks at no picture; @pc=beside: that, and several of them at once (one that uses no port); @pc=slow: drawn,
-# and slow: GitHub flies those on a Linux machine of their own. Marked once it has passed there several times in a row:
-# a new test starts without. For a run with the repo's own maps alone (`regress.sh <out> public`): @public=no, left out
-# of it; @public=--maps=<...>, this in place of the test's own --maps=. Left out are those that need the lesson's own
-# world (lesson_check), a pilot's own flight (spectator_order), a planet's tiles, a map that isn't there
-# (replay_smooth_scene), or are held to a figure of one (frames_glide: the frames' reach in the Darb torus's budget).
+# and slow: GitHub flies those on a Linux machine of their own; @pc=no: not there, and why is said below.
+# Each of the Mac's has one of these from its first day, or @public=no (python/tests/test_tools.py asks for it), and the
+# pull request that brings a new one flies it there three times. For a run with the repo's own maps alone
+# (`regress.sh <out> public`): @public=no, left out of it; @public=--maps=<...>, this in place of the test's own --maps=.
+# Left out are those that need the lesson's own world (lesson_check), a pilot's own flight (spectator_order), a planet's
+# tiles, a map that isn't there (replay_smooth_scene), or are held to a figure of one (frames_glide: the frames' reach in
+# the Darb torus's budget). By @pc=no: those that go by the frame rate (xr_yoyo; sphere_frames_flight, whose dive isn't
+# down in its 240 s), two of 20 and 25 minutes there (sphere_tiles_check, sphere_modes), one whose two pictures differ
+# there by more than what it looks at (drone_shift), and one that needs a Mac's ffmpeg (replay_movie).
 # Nothing else is added: --window gives a smaller window than none, and a test's pixel counts were set at the one it was
 # verified in (drone_shift's pivot mark: 112 pixels without, 20 with). Tests a battery already runs (floor_order,
 # hover_flicker, surface_level, xr_loops) are left to it.
@@ -38,11 +42,11 @@ click_what_you_see    | mac   | 300 | @beside @pc --map=res://maps/torus_strapwo
 crossing_parts        | mac   | 120 | @beside @pc --map=res://maps/torus_strapwork.json
 deselect_check        | mac   | 120 | @beside @pc=slow --map=res://maps/torus_strapwork.json
 deselect_through      | mac   | 300 | @beside @pc=beside --map=res://maps/sphere_cube_sierpinski.sphere.json --maps=mandelbrot.mandelbrot,google_earth.earth --tiles=synthetic
-drone_shift           | mac   | 120 | @beside --map=res://maps/torus_strapwork.json
+drone_shift           | mac   | 120 | @beside @pc=no --map=res://maps/torus_strapwork.json
 fast_at_what_you_see  | mac   | 240 | @beside @pc=beside --map=res://maps/torus_strapwork.json --thrusts=100 --grid=3
 fast_approach_surface | mac   | 240 | @beside @pc=beside @test=fast_approach --map=res://maps/torus_strapwork.json
 fog_lens_clip         | mac   | 180 | @beside @pc=beside --map=res://maps/torus_strapwork.json
-free_through          | mac   | 120 | --map=res://maps/knot_smooth.json --maps=torus_penrose,plane_2x2_strapwork
+free_through          | mac   | 120 | @pc=beside --map=res://maps/knot_smooth.json --maps=torus_penrose,plane_2x2_strapwork
 fog_match             | mac   | 400 | @beside @pc=slow --map=res://maps/torus_strapwork.json
 frames_bend           | mac   | 240 | @beside @pc=beside --map=res://maps/sphere_cube_sierpinski.sphere.json
 frames_far            | mac   | 120 | @beside @pc=beside --map=res://maps/torus_strapwork.json
@@ -52,7 +56,7 @@ own_lines_sphere      | mac   | 240 | @pc @mobile @test=blender_lines --map=res:
 own_lines_rooms       | mac   | 240 | @pc @mobile @test=blender_lines --map=res://maps/rooms.rooms.json
 ground_near_edge      | mac   | 120 | @beside @pc --map=res://maps/plane_penrose_frames.json
 grown_view            | mac   | 180 | @beside @pc=beside --map=res://maps/torus_strapwork.json
-floor_in_dives        | mac   | 180 | --map=res://maps/knot_smooth.json --maps=torus_penrose,monkey_penrose_smooth @public=--maps=torus_penrose
+floor_in_dives        | mac   | 180 | @pc=beside --map=res://maps/knot_smooth.json --maps=torus_penrose,monkey_penrose_smooth @public=--maps=torus_penrose
 level_off             | mac   | 300 | @pc=slow @res=1280x720 --window --map=res://maps/monkey_triangles_smooth.json
 late_pipelines        | mac   | 240 | @pc=slow @res=640x360 --window --map=res://maps/knot_smooth.json
 level_off_knot        | mac   | 300 | @pc=slow @test=level_off @res=1280x720 --window --map=res://maps/knot_smooth.json
@@ -66,13 +70,13 @@ sub_floor_flight      | mac   | 300 | @pc=slow --map=res://maps/darb_torus_frame
 reload_map            | mac   | 180 | @pc=beside @res=1280x720 --window --map=res://maps/torus_strapwork.json --autopilot=200 --dive=1
 reload_map_sticks     | mac   | 180 | @pc=beside @test=reload_map @res=1280x720 --window --map=res://maps/darb_torus_smooth_frames.json --autopilot=200 --sticks=0.3,0.2,-0.1,0 --before=12
 surface_under_design  | mac   | 420 | @pc=slow @res=1280x720 --window --map=res://maps/knot_smooth.json --levels=12 --shots=@out
-xr_yoyo               | mac   | 200 | @res=1280x720 --window --map=res://maps/monkey_smooth.json --detail=70 --pieces-most=24 --frames-lod=14 --view-reach=off
+xr_yoyo               | mac   | 200 | @pc=no @res=1280x720 --window --map=res://maps/monkey_smooth.json --detail=70 --pieces-most=24 --frames-lod=14 --view-reach=off
 
 # The other map kinds
 earth_synthetic       | mac   | 300 | @beside @pc @res=1280x720 --window --map=res://maps/google_earth.earth.json --tiles=synthetic
 fast_approach         | mac   | 300 | @beside @pc --map=res://maps/google_earth.earth.json --tiles=synthetic
 mandelbrot_settings   | mac   | 180 | @beside @pc=beside --map=res://maps/mandelbrot.mandelbrot.json
-mandelbrot_copies     | mac   | 120 | @res=640x360 --window --map=res://maps/mandelbrot.mandelbrot.json --shots=@out
+mandelbrot_copies     | mac   | 120 | @pc @res=640x360 --window --map=res://maps/mandelbrot.mandelbrot.json --shots=@out
 lens_clip_mandelbrot  | mac   | 120 | @pc=headless @test=fractal_lens_clip --map=res://maps/mandelbrot.mandelbrot.json
 lens_clip_sphere      | mac   | 120 | @pc=headless @test=fractal_lens_clip --map=res://maps/sphere_cube.sphere.json
 lens_clip_rooms       | mac   | 120 | @pc=headless @test=fractal_lens_clip --map=res://maps/rooms.rooms.json
@@ -81,23 +85,23 @@ point_mandelbrot      | mac   | 120 | @pc=headless @test=point_drone --map=res:/
 point_sphere          | mac   | 120 | @pc=headless @test=point_drone --map=res://maps/sphere_cube.sphere.json --fixed
 point_rooms           | mac   | 120 | @pc=headless @test=point_drone --map=res://maps/rooms.rooms.json --as-big --fixed
 orbit_height          | mac   | 120 | @pc=beside --map=res://maps/sphere_cube.sphere.json
-frames_in_time        | mac   | 120 | --map=res://maps/sphere_cube.sphere.json --maps=sphere_ico.sphere,plane_penrose_frames
-orbit_into_beam       | mac   | 120 | --map=res://maps/rooms.rooms.json
+frames_in_time        | mac   | 120 | @pc=headless --map=res://maps/sphere_cube.sphere.json --maps=sphere_ico.sphere,plane_penrose_frames
+orbit_into_beam       | mac   | 120 | @pc=beside --map=res://maps/rooms.rooms.json
 rooms_flight          | mac   | 200 | @pc=slow --map=res://maps/rooms.rooms.json
 rooms_log             | mac   | 120 | @pc=headless --map=res://maps/rooms.rooms.json --flight-log
 under_surface         | mac   | 120 | @beside @pc=beside --map=res://maps/mandelbrot.mandelbrot.json
 under_sphere          | mac   | 120 | @beside @pc=beside @test=under_surface --map=res://maps/sphere_cube.sphere.json
-under_floor           | mac   | 200 | @fps=60 @res=640x400 --window --map=res://maps/sphere_ico_sierpinski.sphere.json --shots=@out
-under_floor_mandelbrot | mac  | 200 | @fps=60 @res=640x400 --window @test=under_floor --map=res://maps/mandelbrot.mandelbrot.json --over=-0.743643887,0.131825904 --shots=@out
+under_floor           | mac   | 200 | @pc @fps=60 @res=640x400 --window --map=res://maps/sphere_ico_sierpinski.sphere.json --shots=@out
+under_floor_mandelbrot | mac  | 200 | @pc @fps=60 @res=640x400 --window @test=under_floor --map=res://maps/mandelbrot.mandelbrot.json --over=-0.743643887,0.131825904 --shots=@out
 far_out               | mac   | 120 | @pc=beside --map=res://maps/torus_strapwork.json
 far_out_sphere        | mac   | 120 | @pc=beside @test=far_out --map=res://maps/sphere_cube.sphere.json
 sphere_flight         | mac   | 300 | @beside @pc=slow --map=res://maps/sphere_cube.sphere.json
-sphere_frames_flight  | mac   | 1200 | @res=1280x720 --window --map=res://maps/sphere_cube_sierpinski.sphere.json --loops=400 --rate=6 @public=--tick-most=1000
-sphere_modes          | mac   | 900 | --window --map=res://maps/sphere_cube.sphere.json
+sphere_frames_flight  | mac   | 1200 | @pc=no @res=1280x720 --window --map=res://maps/sphere_cube_sierpinski.sphere.json --loops=400 --rate=6 @public=--tick-most=1000
+sphere_modes          | mac   | 900 | @pc=no --window --map=res://maps/sphere_cube.sphere.json
 sphere_planet_check   | mac   | 180 | @beside --map=res://maps/sphere_cube_sierpinski_planet.sphere.json @public=no
 sphere_shader_check   | mac   | 180 | @beside @pc --map=res://maps/sphere_cube.sphere.json
 sphere_steps          | mac   | 120 | @pc @res=640x360 --window --map=res://maps/sphere_cube.sphere.json
-sphere_tiles_check    | mac   | 900 | --window --map=res://maps/sphere_cube.sphere.json
+sphere_tiles_check    | mac   | 900 | @pc=no --window --map=res://maps/sphere_cube.sphere.json
 xr_maps_1             | mac   | 400 | @beside @pc=beside @test=xr_maps @res=1280x720 --window --part=1/3
 xr_maps_2             | mac   | 400 | @beside @pc=beside @test=xr_maps @res=1280x720 --window --part=2/3
 xr_maps_3             | mac   | 400 | @beside @pc=beside @test=xr_maps @res=1280x720 --window --part=3/3
@@ -110,24 +114,24 @@ march_box             | mac   | 200 | @pc @test=march_check --map=@made:mandelbo
 march_lines           | mac   | 200 | @pc @test=blender_lines --map=@made:mandelbulb_near.march.json --rounds=1
 march_lens_clip       | mac   | 200 | @pc=headless @test=fractal_lens_clip --map=@made:menger.march.json
 point_sponge          | mac   | 200 | @pc=headless @test=point_drone --map=@made:menger_in.march.json
-point_sponge_94       | mac   | 200 | @fps=94 @test=point_drone --map=@made:menger_in.march.json
+point_sponge_94       | mac   | 200 | @pc=beside @fps=94 @test=point_drone --map=@made:menger_in.march.json
 point_sponge_fixed    | mac   | 200 | @pc=headless @test=point_drone --map=@made:menger_in.march.json --fixed
 point_sponge_through  | mac   | 200 | @pc=headless @test=point_drone --map=@made:menger_in.march.json --through
 point_bulb            | mac   | 200 | @pc=headless @test=point_drone --map=@made:mandelbulb.march.json
-grown_dive            | mac   | 200 | --map=@made:menger.march.json
-grown_dive_box        | mac   | 200 | @test=grown_dive --map=@made:mandelbox.march.json
-grown_dive_mandelbrot | mac   | 120 | @test=grown_dive --map=res://maps/mandelbrot.mandelbrot.json
-grown_dive_cells      | mac   | 200 | @fps=60 @test=grown_dive --map=@made:cantor.copies.json
-grown_dive_tetra      | mac   | 200 | @fps=60 @test=grown_dive --map=res://maps/sierpinski.fractal.json
+grown_dive            | mac   | 200 | @pc=beside --map=@made:menger.march.json
+grown_dive_box        | mac   | 200 | @pc=beside @test=grown_dive --map=@made:mandelbox.march.json
+grown_dive_mandelbrot | mac   | 120 | @pc=beside @test=grown_dive --map=res://maps/mandelbrot.mandelbrot.json
+grown_dive_cells      | mac   | 200 | @pc=beside @fps=60 @test=grown_dive --map=@made:cantor.copies.json
+grown_dive_tetra      | mac   | 200 | @pc=beside @fps=60 @test=grown_dive --map=res://maps/sierpinski.fractal.json
 march_click           | mac   | 200 | @pc=headless --map=@made:menger.march.json
-select_inside         | mac   | 200 | @fps=60 --map=@made:mandelbulb.march.json
-select_inside_box     | mac   | 200 | @fps=60 @test=select_inside --map=@made:mandelbox.march.json --seed=11 --inside=0
+select_inside         | mac   | 200 | @pc=beside @fps=60 --map=@made:mandelbulb.march.json
+select_inside_box     | mac   | 200 | @pc=beside @fps=60 @test=select_inside --map=@made:mandelbox.march.json --seed=11 --inside=0
 march_click_bulb      | mac   | 200 | @pc=headless @test=march_click --map=@made:mandelbulb.march.json
 march_click_box       | mac   | 200 | @pc=headless @test=march_click --map=@made:mandelbox.march.json
 copies_fork           | mac   | 200 | @pc @test=march_check --map=@made:fork_near.copies.json --drone
 copies_fork_deep      | mac   | 200 | @pc @test=march_check --map=@made:fork_deep.copies.json --drone
 copies_fork_inside    | mac   | 200 | @pc @test=march_check --map=@made:fork_inside.copies.json --drone
-copies_fork_end       | mac   | 200 | @test=march_check --map=@made:fork_end.copies.json --drone
+copies_fork_end       | mac   | 200 | @pc @test=march_check --map=@made:fork_end.copies.json --drone
 copies_forest         | mac   | 200 | @pc @test=march_check --map=@made:forest_in.copies.json --drone
 copies_forest_ground  | mac   | 200 | @pc @test=march_check --map=@made:forest_ground.copies.json --drone
 copies_forest_lace    | mac   | 200 | @pc @test=march_check --map=@made:forest_lace.copies.json --drone --past=0.005
@@ -141,8 +145,8 @@ copies_climb          | mac   | 300 | @pc=beside --map=@made:climb.copies.json
 copies_climb_odd      | mac   | 300 | @pc=beside @test=copies_climb --map=@made:odd.copies.json
 copies_lens_clip      | mac   | 200 | @pc=headless @test=fractal_lens_clip --map=@made:forest.copies.json
 point_forest          | mac   | 200 | @pc=headless @test=point_drone --map=@made:forest.copies.json
-deep_dive_forest      | mac   | 200 | @fps=60 @test=deep_dive --map=@made:forest.copies.json --autopilot=200 --dive=8 --down=330
-deep_dive_fork        | mac   | 200 | @fps=60 @test=deep_dive --map=res://maps/fork.copies.json --autopilot=200 --dive=24 --down=330
+deep_dive_forest      | mac   | 200 | @pc=beside @fps=60 @test=deep_dive --map=@made:forest.copies.json --autopilot=200 --dive=8 --down=330
+deep_dive_fork        | mac   | 200 | @pc=beside @fps=60 @test=deep_dive --map=res://maps/fork.copies.json --autopilot=200 --dive=24 --down=330
 copies_reload         | mac   | 200 | @pc=beside @test=reload_map --map=@made:forest_in.copies.json --autopilot=200 --dive=0.6
 # (the kinds drawn whole, a ray a pixel; the Sierpinski tetrahedron by a file in the older form, .fractal.json)
 cells_cantor          | mac   | 200 | @pc @test=march_check --map=@made:cantor.copies.json --drone
@@ -164,7 +168,7 @@ replay_smooth_mandelbrot | mac | 90 | @pc=headless @test=replay_smooth @fps=72 -
 replay_smooth_scene   | mac   | 90  | @test=replay_smooth @fps=72 --map=res://tests/maps/r6c_looper.scene.json @public=no
 replay_smooth_march   | mac   | 120 | @pc=headless @test=replay_smooth @fps=72 --map=@made:menger.march.json --autopilot=60 --dive=3
 replay_smooth_copies  | mac   | 120 | @pc=headless @test=replay_smooth @fps=72 --map=res://maps/fork.copies.json --autopilot=60 --dive=3
-replay_movie          | mac   | 180 | @res=1280x720 --window --map=res://maps/torus_strapwork.json --spectator --no-link --replay-state=@flight:torus_strapwork --replay-smooth --replay-speed=0 --replay-from=10 --replay-to=12 --movie=@out/movie.mp4 --ffmpeg=/opt/homebrew/bin/ffmpeg
+replay_movie          | mac   | 180 | @pc=no @res=1280x720 --window --map=res://maps/torus_strapwork.json --spectator --no-link --replay-state=@flight:torus_strapwork --replay-smooth --replay-speed=0 --replay-from=10 --replay-to=12 --movie=@out/movie.mp4 --ffmpeg=/opt/homebrew/bin/ffmpeg
 
 # The spectator, the HUD, the panel and the controls
 auto_resolution       | mac   | 240 | @pc @res=1280x720 --window --map=res://maps/torus_strapwork.json --auto-resolution
@@ -200,7 +204,7 @@ ui_fits               | mac   | 120 | @beside @pc --map=res://maps/torus_strapwo
 ui_keys               | mac   | 90  | @pc @beside
 thumbnail             | mac   | 120 | @beside @pc --map=res://maps/darb_torus_smooth_frames.json --window --build-slow=4
 paused_load           | mac   | 120 | @beside @pc=beside --map=res://maps/torus_strapwork.json --window @public=--maps=plane_2x2_strapwork,plane_penrose_frames,sphere_cube_sierpinski.sphere,sierpinski.fractal
-view_reach            | mac   | 120 | --map=res://maps/plane_penrose_frames.json --pieces-most=11.8 --reach-most=9.8 --pieces-ahead=30 --window
+view_reach            | mac   | 120 | @pc=headless --map=res://maps/plane_penrose_frames.json --pieces-most=11.8 --reach-most=9.8 --pieces-ahead=30 --window
 paused_view           | mac   | 120 | @pc --map=res://maps/monkey_smooth.json --autopilot=60 --dive=0.15 --window
 ui_maps               | mac   | 180 | @pc=beside @beside
 ui_number_pad         | mac   | 90  | @beside @pc @res=1280x720 --window --map=res://maps/torus_strapwork.json --number-pad
@@ -211,15 +215,15 @@ xr_hud_stub           | mac   | 120 | @beside @pc --map=res://maps/torus_strapwo
 pointed_throttle      | mac   | 120 | @beside @pc=beside --map=res://maps/torus_strapwork.json
 easy_controls         | mac   | 120 | @pc=headless --map=res://maps/torus_strapwork.json
 menu_check            | mac   | 120 | @beside @pc=beside --map=res://maps/torus_strapwork.json --menu
-ui_folders            | mac   | 60  | --map=res://maps/torus_strapwork.json
+ui_folders            | mac   | 60  | @pc=beside --map=res://maps/torus_strapwork.json
 google_key            | mac   | 120 | @beside @pc=beside --map=res://maps/plane_2x2_strapwork.json --maps=google_earth.earth
 menu_watching         | mac!  | 60  | @pc=headless --map=res://maps/torus_strapwork.json --menu --spectator
 lesson_check          | mac   | 200 | --map=res://maps/knot_smooth.json @public=no
 lesson_lets_go        | mac   | 120 | --map=res://maps/knot_smooth.json @public=no
-follow_nobody         | mac!  | 120 | --map=res://maps/torus_strapwork.json
-cant_fly              | mac   | 120 | --map=res://maps/torus_strapwork.json
-pressed_as_it_loads   | mac   | 60  | --map=res://maps/torus_strapwork.json
-flown_by_hand         | mac   | 200 | --map=res://maps/torus_strapwork.json @public=--maps=torus_strapwork,plane_2x2_strapwork,sphere_cube_sierpinski,sierpinski,mandelbrot
+follow_nobody         | mac!  | 120 | @pc=headless --map=res://maps/torus_strapwork.json
+cant_fly              | mac   | 120 | @pc --map=res://maps/torus_strapwork.json
+pressed_as_it_loads   | mac   | 60  | @pc=beside --map=res://maps/torus_strapwork.json
+flown_by_hand         | mac   | 200 | @pc=beside --map=res://maps/torus_strapwork.json @public=--maps=torus_strapwork,plane_2x2_strapwork,sphere_cube_sierpinski,sierpinski,mandelbrot
 # (the flight's sound: mixed and measured, played to no one, godot_test.sh)
 sound_check           | mac   | 90  | @pc=headless --map=res://maps/torus_strapwork.json --sound
 
