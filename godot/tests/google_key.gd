@@ -44,6 +44,7 @@ class Google extends Node:
 	var server := TCPServer.new()
 	var peers := []
 	var asked := []
+	var with := []
 	## What a good key is told from now on ("": it's good)
 	var refuses := ""
 
@@ -68,6 +69,7 @@ class Google extends Node:
 	func answer(peer: StreamPeerTCP, target: String) -> void:
 		var key := target.get_slice("key=", 1)
 		asked.append(target.get_slice("?", 0).get_file())
+		with.append(key.get_slice("&", 0))
 		var reason := refuses
 		for of in REASONS:
 			if key.ends_with(of):
@@ -295,6 +297,12 @@ func run() -> void:
 	check("and gone after with a key that's good", await within(20.0, func() -> bool: return main.map_path == EARTH and google.roots() == roots + 2), [main.map_path, google.roots() - roots])
 	main.link.free()
 	main.link = null
+	# Another key put in while the Earth's flown
+	await tried(GOOD)
+	google.with.clear()
+	menu.fly_world(EARTH)
+	check("flown again with another key, it's that one Google's asked with", await within(10.0, func() -> bool: return GOOD in google.with), google.asked)
+	await tried(OTHER)
 	main.load_map(began)
 	await headset()
 	# The settings' own button, in an app that hasn't been asked for the Earth yet, and with an old no still said

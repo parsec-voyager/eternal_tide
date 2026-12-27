@@ -170,6 +170,8 @@ struct TilesFrom {
     start: Option<V3>,
     /// The file of the shape they're wrapped onto
     shape: Option<String>,
+    /// The key Google's are asked for with (none for the others)
+    key: Option<String>,
 }
 
 /// One of the air's globals (air.gdshaderinc) set to a vector, if that isn't what it already is: Godot doesn't look, and
@@ -537,11 +539,13 @@ impl ErEarth {
         // ("synthetic-globe": with the whole planet under the patch, eight coarse tiles at sea level, for what's seen
         // from space: the sky's planet against the tiles' globe. In a folder of its own.)
         let synthetic = source == "synthetic" || source == "synthetic-globe";
+        let key = if source == GOOGLE { crate::google_key::key(&arguments) } else { None };
         let from = TilesFrom {
             source: source.clone(),
             written: std::fs::metadata(&source).and_then(|m| m.modified()).ok(),
             start: synthetic.then_some(camera),
             shape,
+            key: key.clone(),
         };
         self.to_take = self.beside.as_ref() == Some(&from);
         self.tiles_from = Some(from);
@@ -562,7 +566,6 @@ impl ErEarth {
             source = write(std::path::Path::new(&folder), (lat.to_degrees(), lon.to_degrees()), 2.0, 7)?;
         }
         let told = crate::google_key::allowed(&arguments);
-        let key = if source == GOOGLE { crate::google_key::key(&arguments) } else { None };
         if source == GOOGLE && !told {
             godot_warn!(
                 "ErEarth: no tiles. A test asks for Google's only with --tiles=google: each time is a session its owner pays for"
@@ -1459,10 +1462,13 @@ impl ErEarth {
 
     /// The map flown again from its start, as it was loaded (the panel's Back to Start), on the tiles it has: a new
     /// node's tileset loads every tile again (in the run's session of Google's all the same: the loader keeps the
-    /// root, the one request Google bills). Whether it could (its file read again).
+    /// root, the one request Google bills). Whether it could (its file read again): not with another key put in since,
+    /// as the tiles it has go on being asked for with the one before.
     #[func]
     fn restart(&mut self) -> bool {
-        if self.tiles.is_none() {
+        let another =
+            |from: &TilesFrom| from.source == GOOGLE && from.key != crate::google_key::key(&crate::user_args());
+        if self.tiles.is_none() || self.tiles_from.as_ref().is_some_and(another) {
             return false;
         }
         // (a jump, not flight: another selection to the flight's features, the picture placed anew)
