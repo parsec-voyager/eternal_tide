@@ -1134,3 +1134,7 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-27 the tests of a movie's curve held the drone's place, turn and size on it, not its velocity, and no movie had a
   HUD: the velocity marker held still from one of the log's states to the next, nine jumps a second (the user's, in the
   README's video) -> `the_velocity_goes_on_evenly` (crates/flight/tests/flight_curve.rs).
+- 12-27 `earth_synthetic` had the mountain past the clip end show with the lens clip untouched only: pulled in, it
+  brought the Earth's far end in by the same share, as it was meant to, and the mountains round a valley were cut off
+  sharp a few kilometers away (the user's, in the README's video of their own flight, the lens clip at 1/86) ->
+  `earth_synthetic` pulls it in to a hundredth and looks again.

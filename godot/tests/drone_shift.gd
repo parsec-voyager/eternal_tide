@@ -118,6 +118,8 @@ func run() -> void:
 	main.camera.set_process(false)
 	main.camera.global_transform.basis = Basis.looking_at(pivot.normalized(), Vector3.UP if absf(pivot.normalized().y) < 0.9 else Vector3.RIGHT)
 	main.hud.horizon_parts = {"line": false, "dots": false, "rings": false}
+	# (and nothing over the mark)
+	main.ui.change("drone_hud", "crosshairs", false)
 	# (the map held as it is for the two pictures: its frames go on building)
 	map.set_process(false)
 	var with: Image = await picture()

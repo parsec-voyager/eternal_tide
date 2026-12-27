@@ -29,6 +29,7 @@ Google's Photorealistic 3D Tiles, flown on the Mac, in the Quest 3 and in Blende
 - The view reaches as far as any ground can be seen from where the drone is (`Globe::sight()`: over the horizon to the
   highest mountains, some 350 km from sea level), not as far as the drone's clip end, which goes with its size: a meter
   up that's 3.5 km, and the Earth's air doesn't shrink with the drone, so what's past it was cut off sharp in clear view.
+  The Lens Clip control pulled in moves only the near end, the view goes on to the horizon.
   The camera's far plane stays where it was (Godot's culling fails with it ten million times as far as the near one, the
   headset's past some 500 km). Tiles past it are drawn all the same, only their depth is written differently
   (`godot/far.gdshaderinc`, `ErEarth::set_far()`). What it costs: near the ground up to a third more tiles in view, never
