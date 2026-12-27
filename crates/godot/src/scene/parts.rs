@@ -82,10 +82,31 @@ fn halves(pieces: &mut [Piece], most: usize) -> Option<usize> {
     Some(to.min(pieces.len() - 1))
 }
 
+/// Which loose piece each of these triangles is of, given by the places of their corners, so many in all: the number of
+/// one of its places. Those that share a place are of one
+pub(super) fn loose(places: usize, triangles: impl Iterator<Item = [u32; 3]> + Clone) -> Vec<u32> {
+    // Which place each hangs together with (the root of a tree of them)
+    let mut over: Vec<u32> = (0..places as u32).collect();
+    fn root(over: &mut [u32], mut p: u32) -> u32 {
+        while over[p as usize] != p {
+            over[p as usize] = over[over[p as usize] as usize];
+            p = over[p as usize];
+        }
+        p
+    }
+    for t in triangles.clone() {
+        let [a, b, c] = t.map(|p| root(&mut over, p));
+        over[b as usize] = a;
+        let c = root(&mut over, c);
+        over[c as usize] = a;
+    }
+    triangles.map(|t| root(&mut over, t[0])).collect()
+}
+
 /// What of a mesh stays together: each loose piece of it (its triangles share corners' places), or, of one that's more
 /// than a part, each triangle
 fn pieces(places: &[Vector3], triangles: &[[i32; 3]], most: usize) -> Pieces {
-    // Each corner's place, and which place it hangs together with (the root of a tree of them)
+    // Each corner's place
     let mut at: Map<[u32; 3], u32> = map_with(places.len());
     // (+ 0.0: -0 and 0 the same)
     let welded: Vec<u32> = (places.iter())
@@ -94,23 +115,9 @@ fn pieces(places: &[Vector3], triangles: &[[i32; 3]], most: usize) -> Pieces {
             *at.entry([p.x, p.y, p.z].map(|x| (x + 0.0).to_bits())).or_insert(next)
         })
         .collect();
-    let mut over: Vec<u32> = (0..at.len() as u32).collect();
-    fn root(over: &mut [u32], mut p: u32) -> u32 {
-        while over[p as usize] != p {
-            over[p as usize] = over[over[p as usize] as usize];
-            p = over[p as usize];
-        }
-        p
-    }
-    for t in triangles {
-        let [a, b, c] = t.map(|i| root(&mut over, welded[i as usize]));
-        over[b as usize] = a;
-        let c = root(&mut over, c);
-        over[c as usize] = a;
-    }
     // How many triangles each root has, then where its own start among all in the pieces' order
-    let roots: Vec<u32> = triangles.iter().map(|t| root(&mut over, welded[t[0] as usize])).collect();
-    let mut counts = vec![0u32; over.len()];
+    let roots = loose(at.len(), triangles.iter().map(|t| t.map(|i| welded[i as usize])));
+    let mut counts = vec![0u32; at.len()];
     roots.iter().for_each(|&r| counts[r as usize] += 1);
     let mut next = 0;
     let firsts: Vec<u32> = (counts.iter())

@@ -92,6 +92,7 @@
 //! - [`tick`]: a floor tick's measurement: the levels wanted, by the drone's height and the sight.
 //! - [`motion`]: the drone's motion over the surface, smoothed: its descent (d ln h / dt), speed and the builds' costs.
 //! - [`closest`]: the nearest triangle and ray hits on a scene's meshes.
+//! - [`behind`]: what's wholly behind big triangles near an eye.
 //! - [`subdivide`]: a face's exact subdivision.
 //! - [`supply`], [`supply_bounds`]: a smooth chart's needs answered from the mesh, and the faces' balls, sigmas and
 //!   bends.
@@ -106,6 +107,7 @@
 #![forbid(unsafe_code)]
 
 pub mod bars;
+pub mod behind;
 pub mod below;
 pub mod cell_floor;
 pub mod cells;
