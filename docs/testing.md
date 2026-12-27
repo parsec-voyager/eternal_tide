@@ -957,7 +957,8 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   `scene_mirrored` (and `scene_mirrored_mobile`), each such ball's picture beside that of one with its scale applied.
 - 12-27 no test had the headset's lines on a flat face with thousands of sides: a plate with 10,000 studs held the game
   still for two minutes as it loaded (found by a code review) -> `cargo test -p eternal_return_godot --lib edges`: such
-  plates within 5 s, and the quicker search finds what going over everything does.
+  a plate takes no longer than its studs do each on a plate of its own, and the quicker search finds what going over
+  everything does.
 - 12-25 nothing ever changed Camera Tilt in the game, nor flew the same sticks in both programs: the setting turned
   nothing, or the drone instead of the camera, for as long as the game has had it (found by a code review) ->
   `crates/flight/tests/tilt.rs`, and `same_start.gd` with the add-on's `tools/checks/same_start.py`.

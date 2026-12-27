@@ -822,21 +822,31 @@ mod tests {
     }
 
     #[test]
-    fn a_plate_of_many_studs_takes_no_time() {
-        for (n, round, turned) in [(100, 4, false), (100, 4, true), (50, 16, true)] {
-            let (places, normals, indices) = mesh(&studs(n, round, turned));
-            let began = std::time::Instant::now();
-            let (corners, over) = sides(&places, &normals, &indices);
-            let took = began.elapsed().as_secs_f64();
-            println!("{} triangles, {} corners: {took:.2} s", indices.len() / 3, corners.len());
-            assert_eq!(over.len(), indices.len());
-            // (the plate's own, all one face: each stud's side is known once where it's joined to it)
-            let plate = over.as_chunks::<3>().0.iter().map(|t| corners[t[0] as usize]);
-            let plate: Vec<_> = plate.filter(|(c, _)| places[*c].z == 0.0 && normals[*c].z != 0.0).collect();
-            assert!(plate.iter().all(|(c, _)| normals[*c].z == normals[plate[0].0].z));
-            assert_eq!(plate.iter().filter(|(_, s)| known(s) == 1).count(), n * n * round);
-            // Going over all of the plate for each stud's side it took one to two minutes in a release build
-            assert!(took < 5.0, "{took} s");
+    fn a_plate_of_many_studs_takes_no_longer_than_as_many_plates_of_one() {
+        for (n, round, turned) in [(40, 4, false), (40, 4, true), (20, 16, true)] {
+            let joined = studs(n, round, turned);
+            let cell = joined.len() / (n * n);
+            let apart = |(i, face): (usize, &Vec<Vector3>)| {
+                let off = Vector3::new((i / cell % n) as f32, (i / cell / n) as f32, 0.0);
+                face.iter().map(|&p| p + off).collect()
+            };
+            let apart = joined.iter().enumerate().map(apart).collect::<Vec<_>>();
+            let [joined, apart] = [joined, apart].map(|faces| {
+                let (places, normals, indices) = mesh(&faces);
+                let began = std::time::Instant::now();
+                let (corners, over) = sides(&places, &normals, &indices);
+                let took = began.elapsed().as_secs_f64();
+                assert_eq!(over.len(), indices.len());
+                // (the plate's own: each stud's side is known once where it's joined to it)
+                let plate = over.as_chunks::<3>().0.iter().map(|t| corners[t[0] as usize]);
+                let plate: Vec<_> = plate.filter(|(c, _)| places[*c].z == 0.0 && normals[*c].z != 0.0).collect();
+                assert!(plate.iter().all(|(c, _)| normals[*c].z == normals[plate[0].0].z));
+                assert_eq!(plate.iter().filter(|(_, s)| known(s) == 1).count(), n * n * round);
+                took
+            });
+            println!("{n} x {n} studs of {round} sides: {joined:.3} s on one plate, {apart:.3} s on one each");
+            // Going over all of the plate for each stud's side it took 40 to 70 times as long
+            assert!(joined < 10.0 * apart, "{joined} s, and {apart} s");
         }
     }
 
