@@ -77,7 +77,7 @@ fn looked_object() -> String {
         )
         .replacen(
             "    ALBEDO = object_color.rgb * fog.tint;",
-            "    NORMAL = FRONT_FACING ? NORMAL : -NORMAL;\n    ALBEDO = er_look_with(object_color.rgb, NORMAL, VERTEX, INV_VIEW_MATRIX, matcap_diffuse, matcap_shine, matcap_specular) * fog.tint;",
+            "    NORMAL = FRONT_FACING != mirrored ? NORMAL : -NORMAL;\n    ALBEDO = er_look_with(object_color.rgb, NORMAL, VERTEX, INV_VIEW_MATRIX, matcap_diffuse, matcap_shine, matcap_specular) * fog.tint;",
             1,
         )
         // (an unshaded material's roughness is free to say which object it is: util.rs's numbered())
@@ -100,7 +100,10 @@ uniform float object_number = 0.0;
 // are black: a level that stands for faces smaller than a pixel, which its own normals go from one to the other of
 // (shapes.rs)
 uniform bool flat_faces = false;
+// One mirrored by its scale: Godot takes each face seen of it for a far one, and has turned its normal
+uniform bool mirrored = false;
 void fragment() {
+    NORMAL = mirrored ? -NORMAL : NORMAL;
     if (flat_faces && COLOR.r > 0.5) {
         vec3 face = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
         NORMAL = dot(face, VERTEX) > 0.0 ? -face : face;
@@ -717,7 +720,7 @@ impl ErScene {
         let mut stage = Node3D::new_alloc();
         stage.add_child(&root);
         self.base_mut().add_child(&stage);
-        self.stage = Some(stage);
+        self.stage = Some(stage.clone());
         let mut outline_material = ShaderMaterial::new_gd();
         let mut shader = Shader::new_gd();
         shader.set_code(OUTLINE);
@@ -782,6 +785,8 @@ impl ErScene {
             material.set_shader(&shaders[0][0]);
             material.set_shader_parameter("object_color", &Color::from_rgba(c[0], c[1], c[2], c[3]).to_variant());
             material.set_shader_parameter("flat_faces", &flat.to_variant());
+            let mirrored = axes_of(&mesh, &stage).basis.determinant() < 0.0;
+            material.set_shader_parameter("mirrored", &mirrored.to_variant());
             material.set_shader_parameter("object_number", &(0.618034 * found as f64).fract().to_variant());
             if let Some((diffuse, shine)) = &look {
                 material.set_shader_parameter("matcap_diffuse", &diffuse.to_variant());
