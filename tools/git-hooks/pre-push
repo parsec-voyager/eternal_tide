@@ -4,14 +4,15 @@
 #
 #   - Private details: nothing the pushed commits add (in any of them, not only the end result: history is public; a
 #     merge's own lines too) may hold one: no line of a text file, no byte of a picture, sound, .blend or other binary
-#     (one that's packed is unpacked first), no file's name, no commit's message or a pushed tag's, and none of their
-#     authors' and committers' names and addresses. What's looked for: a cloud folder's full name, a home folder on a
-#     Mac, the usual forms of keys and tokens (KEYS below), a key's own file, and the patterns of the checkout's own
-#     `.git/info/private_patterns` (one extended regex a line, case ignored; git doesn't track it, so the user's address
-#     is never written into a repo). An author's or committer's address has to be one that gets no mail (GitHub's and
-#     Anthropic's noreply ones). What can't be read or looked for, a commit, a packed file or a pattern that is no regex,
-#     is refused too, never taken for clean. Override, only once the user has said the line may go public:
-#     `PRIVATE_CHECKED=1 git push ...`.
+#     (one that's packed is unpacked first; the names in it too), no file's name, no commit's message or a pushed tag's,
+#     and none of their authors' and committers' names and addresses. What's looked for: a cloud folder's full name, a
+#     home folder on a Mac, the usual forms of keys and tokens (KEYS below), a key's own file, and the patterns of the
+#     checkout's own `.git/info/private_patterns` (one extended regex a line, without ^ or $: what's looked through has
+#     its commit and file in front; case ignored; git doesn't track it, so the user's address is never written into a
+#     repo). An author's or committer's address has to be one that gets no mail
+#     (GitHub's and Anthropic's noreply ones). What can't be read or looked for, a commit, a packed file or a pattern
+#     that is no regex, is refused too, never taken for clean. Override, only once the user has said the line may go
+#     public: `PRIVATE_CHECKED=1 git push ...`.
 #   - The to-do list, for a push of main where TODO.md is: the pushed commits change TODO.md, and every item above the
 #     code-review item (the first `###` heading naming a code review, else the end of section 1) has a
 #     `Last checked: YYYY-MM-DD, <commit>: <result>` line from the last two days. Override, only once every item was
@@ -96,13 +97,19 @@ binaries() {
   done
 }
 
-# A binary file's bytes, unpacked if it's a packed one (a .blend is saved packed by zstd): fails if it can't be
+# A binary file's bytes, unpacked if it's a packed one (a .blend is saved packed by zstd), after the names it has of
+# what's in it, a line each as those of a commit's files are, so that a key's own file is known by its name there too:
+# fails if it can't be
 unpacked() {
+  setopt local_options pipe_fail
   case $(git cat-file blob $1 | head -c 4 | od -An -tx1 | tr -d ' \n') in
-    1f8b*) git cat-file blob $1 | gzip -dc ;;
+    1f8b*)  # (its name is in its head)
+      git cat-file blob $1 | head -c 1024 | LC_ALL=C tr '\000-\037' '\n' | LC_ALL=C sed 's/^/0 name: /'; print
+      git cat-file blob $1 | gzip -dc ;;
     28b52ffd) git cat-file blob $1 | zstd -dcq ;;
-    504b0304)  # (unzip reads no pipe)
-      local archive=$(mktemp) && git cat-file blob $1 > $archive && unzip -p $archive
+    504b0304)  # (unzip reads no pipe. The zip as it is, too: unzip changes a name's letters past ASCII in some)
+      local archive=$(mktemp) && git cat-file blob $1 > $archive &&
+        unzip -Z1 $archive | LC_ALL=C sed 's/^/0 name: /' && cat $archive && print && unzip -p $archive
       local rc=$?; rm -f $archive; return $rc ;;
     *) git cat-file blob $1 ;;
   esac
@@ -149,8 +156,8 @@ if [[ -z $PRIVATE_CHECKED ]]; then
   shown=()
   for line in ${(f)listed}; do
     parts=("${(@s:	:)line}")
-    # (each find with a little of what's round it, the bytes no terminal can show left out)
-    bytes=$(unpacked $parts[3] | LC_ALL=C tr -c '[:print:]' '\n' | LC_ALL=C grep -a -E '.{4}'; exit $pipestatus[1])
+    # (each find with a little of what's round it, the control bytes left out; a name may have letters past ASCII)
+    bytes=$(unpacked $parts[3] | LC_ALL=C tr -c '[:print:]\200-\377' '\n' | LC_ALL=C grep -a -E '.{4}'; exit $pipestatus[1])
     if (( $? )); then
       problems+=("$parts[2] (in $parts[1]) is packed and couldn't be unpacked here (zstd, gzip or unzip missing?), so it isn't known to hold no private details")
       continue

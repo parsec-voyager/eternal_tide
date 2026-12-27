@@ -12,6 +12,7 @@ check() {  # name, the push's or commit's expected outcome (pass/refused), the c
   (( $4 )) && got=refused
   if [[ $got == $2 ]]; then print -r -- "ok    $1"; else print -r -- "FAIL  $1: $got ($3)"; failed+=1; fi
 }
+shows() { [[ $out == *"$1"* ]] || { print "FAIL  ... showing the line: $out"; failed+=1 } }
 today=$(date +%F)
 pd=ProtonDrive  # (put together here, so this file holds no folder's full name itself)
 old=$(date -v-5d +%F 2>/dev/null || date -d '5 days ago' +%F)
@@ -110,6 +111,38 @@ binary "from /maps/secret@example.org/x.png" gzip -c
 check "... in one packed by gzip" refused "$out" $rc
 [[ $out == *"secret@example.org"* ]] || { print "FAIL  ... unpacked: $out"; failed+=1 }
 git reset -q --hard HEAD~1
+print x > secret@example.org.txt; gzip -c secret@example.org.txt > thing.blend; rm secret@example.org.txt
+git add thing.blend; git commit -qm thing; push TODO_CHECKED=1
+check "... in the name of what gzip packed" refused "$out" $rc
+shows "secret@example.org.txt"
+git reset -q --hard HEAD~1
+zipped() {  # a zip of a folder with a file of that name in it; pushed
+  mkdir $1:h; print -l {1..99} > $1; python3 -m zipfile -c things.zip $1:h; rm -r $1:h
+  git add things.zip; git commit -qm things; push TODO_CHECKED=1
+}
+zipped secret@example.org_maps/map.json; check "... in the name of a file in a zip" refused "$out" $rc
+shows "things.zip: 0 name: secret@example.org_maps/map.json"
+git reset -q --hard HEAD~1
+zipped schlüssel/release.keystore; check "a keystore in a zip is refused by its name" refused "$out" $rc
+git reset -q --hard HEAD~1
+print x > release.keystore; gzip -c release.keystore > thing.blend; rm release.keystore
+git add thing.blend; git commit -qm thing; push TODO_CHECKED=1
+check "... and one that gzip packed" refused "$out" $rc
+git reset -q --hard HEAD~1
+print 'Müllers' > .git/info/private_patterns
+zipped Müllers/map.json; check "a private name with a letter past ASCII, in a zip, is refused" refused "$out" $rc
+git reset -q --hard HEAD~1
+# (as Java and Windows make one: unzip takes its names to be in an old code page. An unzip of the machine's own, not one
+# put in front of it that says otherwise)
+python3 -c 'import zipfile; i = zipfile.ZipInfo("Müllers/map.json"); i.create_system = 0; zipfile.ZipFile("things.zip", "w").writestr(i, "0" * 99)'
+git add things.zip; git commit -qm things; push TODO_CHECKED=1 LC_ALL=${${(M)$(locale -a):#(C|en_US).(utf8|UTF-8)}[1]:-C} PATH=/usr/bin:/bin:$PATH
+check "... in a zip that Windows made" refused "$out" $rc
+git reset -q --hard HEAD~1
+print 'secret@example\.org' > .git/info/private_patterns
+zipped maps/map.json; check "a clean zip passes" pass "$out" $rc
+mkdir $tmp/bin; print -l '#!/bin/sh' '[ "$1" = -Z1 ] && exit 9' "exec $(whence -p unzip) \"\$@\"" > $tmp/bin/unzip; chmod +x $tmp/bin/unzip
+PATH=$tmp/bin:$PATH zipped maps/other.json; check "a zip whose names can't be read is refused, not taken for clean" refused "$out" $rc
+git reset -q --hard HEAD~1
 printf '\x28\xb5\x2f\xfd\x00 not what it says' > thing.blend; git add thing.blend; git commit -qm thing; push TODO_CHECKED=1
 check "a packed file that can't be unpacked is refused, not taken for clean" refused "$out" $rc
 git reset -q --hard HEAD~1
@@ -122,7 +155,6 @@ print 'secret@example\.org' > .git/info/private_patterns; push TODO_CHECKED=1
 check "... mended, it passes" pass "$out" $rc
 
 # Where else a push can carry one: a message, a merge commit's own lines, the commits a forced push puts in
-shows() { [[ $out == *"$1"* ]] || { print "FAIL  ... showing the line: $out"; failed+=1 } }
 print two > c.txt; git add c.txt; git commit -qm "found it" -m "the key is $key"; push TODO_CHECKED=1
 check "a private detail in a commit's message is refused" refused "$out" $rc
 shows "message: the key is $key"

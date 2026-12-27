@@ -1181,3 +1181,6 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-27 the list of others' work (`THIRD_PARTY.txt`) was held to `Cargo.lock` by the names in it, so a crate that's in the
   game and not in the list went unseen (found by a code review; none was missing) -> `test_third_party` asks cargo what's
   linked into the game and into the wheel, and wants just those (python/tests/test_tools.py).
+- 12-27 the push check looked at what a zip holds, not at the names of the files in it: a zip of a folder named after
+  somebody went through (found by a code review) -> it reads those too, and the name gzip keeps; `tools/git-hooks/test.sh`
+  has both, and a keystore in a zip.
