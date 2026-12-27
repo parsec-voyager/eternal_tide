@@ -6,17 +6,19 @@
 //! first picture's own pipelines are made behind the black, and these with them. A scene's objects change shaders as the
 //! drone flies in and out of them (scene/seen.rs), and its first picture is still part of its opening.
 
-use godot::classes::{MeshInstance3D, Node3D, Shader, ShaderMaterial};
+use godot::classes::{MeshInstance3D, Node3D, Shader, ShaderMaterial, VisibleOnScreenNotifier3D};
 use godot::prelude::*;
 
 use crate::edges::Sides;
 use crate::mesh_data::MeshBuilder;
 
-/// How many frames of the map in view they're drawn in: one makes the pipelines, one to spare
+/// How many pictures they're drawn in: one makes the pipelines, one to spare
 const FRAMES: u32 = 2;
 
 /// How far off a map's own mesh is drawn, which is out of any view
 const AWAY: f32 = 1.0e20;
+/// A box from this corner, twice as far across, is in every view
+const FAR: f32 = 1.0e30;
 
 /// The nodes that draw them: a triangle of one point each, which covers no pixel, laid out as every mesh of the map's
 /// is (a pipeline goes by its mesh's layout too; a MultiMesh's is its mesh's); or one of the map's own meshes, away from
@@ -24,7 +26,10 @@ const AWAY: f32 = 1.0e20;
 #[derive(Default)]
 pub struct FirstDraws {
     nodes: Vec<Gd<MeshInstance3D>>,
-    drawn: u32,
+    /// Whether they've been drawn, said by the renderer: as the app starts, its first map's frames go by without a
+    /// picture till the headset shows it
+    drawn: Option<Gd<VisibleOnScreenNotifier3D>>,
+    pictures: u32,
 }
 
 impl FirstDraws {
@@ -58,22 +63,29 @@ impl FirstDraws {
     fn draw(&mut self, parent: &mut Gd<Node3D>, mut node: Gd<MeshInstance3D>) {
         node.set_name("FirstDraw");
         // (never culled: out of the view it wouldn't be drawn)
-        node.set_custom_aabb(Aabb::new(Vector3::splat(-1.0e30), Vector3::splat(2.0e30)));
+        let all = Aabb::new(Vector3::splat(-FAR), Vector3::splat(2.0 * FAR));
+        node.set_custom_aabb(all);
         parent.add_child(&node);
         self.nodes.push(node);
-        self.drawn = 0;
+        self.pictures = 0;
+        self.drawn.get_or_insert_with(|| {
+            let mut drawn = VisibleOnScreenNotifier3D::new_alloc();
+            drawn.set_name("FirstDrawn");
+            drawn.set_aabb(all);
+            parent.add_child(&drawn);
+            drawn
+        });
     }
 
-    /// A frame's tick: let go of once they've been drawn (`shown`: the map is in view, so this frame draws them)
-    pub fn tick(&mut self, shown: bool) {
-        if self.nodes.is_empty() || !shown {
+    /// A frame's tick: let go of once they've been drawn
+    pub fn tick(&mut self) {
+        if !self.drawn.as_ref().is_some_and(|drawn| drawn.is_on_screen()) {
             return;
         }
-        if self.drawn == FRAMES {
-            for mut node in self.nodes.drain(..) {
-                node.queue_free();
-            }
+        self.pictures += 1;
+        if self.pictures == FRAMES {
+            self.nodes.drain(..).for_each(|mut node| node.queue_free());
+            self.drawn.take().into_iter().for_each(|mut drawn| drawn.queue_free());
         }
-        self.drawn += 1;
     }
 }

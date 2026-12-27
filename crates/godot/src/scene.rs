@@ -317,8 +317,7 @@ impl INode3D for ErScene {
                 cut.shown_from(shown.position, seen);
             }
         }
-        let shown = self.base().is_visible_in_tree();
-        self.first_draws.tick(shown);
+        self.first_draws.tick();
         self.spent += began.elapsed().as_secs_f64();
         self.ticks += 1;
     }

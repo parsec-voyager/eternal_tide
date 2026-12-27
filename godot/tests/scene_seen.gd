@@ -228,11 +228,15 @@ func run() -> void:
 	view.add_child(scene)
 	add_child(view)
 	eye.make_current()
-	# (its first picture's frames, drawn from both sides)
+	# (some frames without a picture first, as the map the app starts on has them in the headset)
+	for k in 5:
+		await get_tree().process_frame
 	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	for k in 4:
 		await RenderingServer.frame_post_draw
 	view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	await get_tree().process_frame
+	check(scene.find_child("FirstDraw*", true, false) == null, "what's drawn for that only is let go of")
 	var first := made_ready()
 	await seen_from_places()
 	await seen_from_anywhere()
