@@ -3,7 +3,7 @@
 //! triangles some seconds, so they're kept in a file (scene.rs's meshes()).
 
 use super::flat::{self, Facets};
-use super::parts;
+use super::{closed, parts};
 use eternal_return_engine::hash::Map;
 use eternal_return_engine::supply::side_by_side;
 use godot::classes::mesh::{ArrayType, PrimitiveType};
@@ -81,6 +81,13 @@ struct Surface {
     smooth_from: usize,
 }
 
+/// Which parts of a mesh are of a closed one (Shape::closed), and its holes (Shape::hole)
+#[derive(Default)]
+struct Closed {
+    parts: Vec<bool>,
+    hole: Option<(Vector3, f32)>,
+}
+
 /// A mesh ready to draw: whole, and in the parts it's drawn in from near by (none: always whole). No whole: in parts
 /// from everywhere, for one whose whole would save nothing
 #[derive(Default)]
@@ -89,6 +96,10 @@ pub(super) struct Shape {
     pub parts: Vec<Gd<ArrayMesh>>,
     /// From how far off its middle it's whole, for each 1 it reaches from there
     pub from: f32,
+    /// Whether the whole, and each part, is of a closed mesh (closed.rs), with no hole of it in it; and the middle of
+    /// its holes, and how far they reach from there. Only told in a scene that's cut
+    pub closed: (bool, Vec<bool>),
+    pub hole: Option<(Vector3, f32)>,
 }
 
 /// A mesh to make ready: whether its faces are flat (each looks one way, whatever its corners' normals say), and
@@ -111,14 +122,26 @@ pub(super) fn shapes(wanted: &[Wanted], cut: bool) -> Vec<Shape> {
         let mut parts = parts::parts(&solid.places, &solid.indices, if whole { usize::MAX } else { PART_MOST });
         // (none, of a flat one squashed to a line or a point)
         parts.retain(|part| !part.is_empty());
-        Some((solid, parts))
+        let open = if !cut {
+            None
+        } else if *flat {
+            // (it has one corner a place)
+            let at: Vec<i32> = (0..solid.places.len() as i32).collect();
+            closed::open(&solid.places, &at, &solid.indices)
+        } else {
+            let (at, places) = flat::one_place(&solid.places);
+            closed::open(&places, &at, &solid.indices)
+        };
+        let whole = |of: &[i32]| open.as_ref().is_some_and(|open| of.iter().all(|&i| !open.corners[i as usize]));
+        let closed = parts.iter().map(|part| whole(part)).collect();
+        Some((solid, parts, Closed { parts: closed, hole: open.and_then(|open| open.hole) }))
     });
     let flat: Vec<bool> = read.into_iter().map(|(_, flat)| flat).collect();
     let as_is: Vec<bool> = meshes.iter().map(Option::is_none).collect();
-    let counts: Vec<usize> = meshes.iter().map(|mesh| mesh.as_ref().map_or(0, |(_, parts)| parts.len())).collect();
+    let counts: Vec<usize> = meshes.iter().map(|mesh| mesh.as_ref().map_or(0, |(_, parts, _)| parts.len())).collect();
     let each: Vec<(&Solid, bool, &Vec<i32>)> = (meshes.iter().zip(&flat))
         .filter_map(|(mesh, &flat)| Some((mesh.as_ref()?, flat)))
-        .flat_map(|((solid, parts), flat)| parts.iter().map(move |part| (solid, flat, part)))
+        .flat_map(|((solid, parts, _), flat)| parts.iter().map(move |part| (solid, flat, part)))
         .collect();
     let parts = side_by_side(&each, |(solid, flat, triangles)| {
         let mut part = solid.part(triangles);
@@ -129,7 +152,8 @@ pub(super) fn shapes(wanted: &[Wanted], cut: bool) -> Vec<Shape> {
         }
         part
     });
-    drop(meshes);
+    let closed: Vec<Closed> =
+        meshes.into_iter().map(|mesh| mesh.map_or(Closed::default(), |(.., told)| told)).collect();
     let mut parts = leveled(parts);
     parts.iter_mut().for_each(Solid::faces_kept);
     // The wholes, made of their parts
@@ -157,11 +181,12 @@ pub(super) fn shapes(wanted: &[Wanted], cut: bool) -> Vec<Shape> {
     let drawn = side_by_side(&parts, Solid::surfaces);
     let mut drawn = drawn.into_iter().map(|surfaces| mesh_of(&surfaces));
     let mut out = Vec::with_capacity(wanted.len());
-    for ((((span, wanted), as_is), whole_at), from) in spans.iter().zip(wanted).zip(as_is).zip(whole_of).zip(froms) {
+    let told = whole_of.into_iter().zip(froms).zip(closed);
+    for (((span, wanted), as_is), ((whole_at, from), closed)) in spans.iter().zip(wanted).zip(as_is).zip(told) {
         let mut own: Vec<Gd<ArrayMesh>> = drawn.by_ref().take(span.len()).collect();
         out.push(match own.len() {
             0 => Shape { whole: as_is.then(|| wanted.mesh.clone()), ..Shape::default() },
-            1 => Shape { whole: own.pop(), ..Shape::default() },
+            1 => Shape { whole: own.pop(), closed: (closed.parts[0], vec![]), hole: closed.hole, ..Shape::default() },
             _ => {
                 let off = whole_off(of(span), from);
                 let whole = whole_at.map(|i| &wholes[i]).filter(|whole| worth(whole, of(span)));
@@ -170,7 +195,8 @@ pub(super) fn shapes(wanted: &[Wanted], cut: bool) -> Vec<Shape> {
                     whole.coarser.iter_mut().for_each(|(own, _)| *own += off);
                     mesh_of(&whole.surfaces())
                 });
-                Shape { whole, parts: own, from }
+                let Closed { parts, hole } = closed;
+                Shape { whole, parts: own, from, closed: (parts.iter().all(|&c| c), parts), hole }
             }
         });
     }

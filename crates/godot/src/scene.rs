@@ -17,10 +17,13 @@
 //!
 //! Objects can share a mesh (the exporter gives those alike one), whose levels of detail are made once (shapes.rs): a
 //! flat-shaded one's over one corner a place, or it has none to speak of (flat.rs). In a scene of more than LINED_MOST
-//! triangles a big mesh is also kept in parts (parts.rs), drawn in its place from near by (Cut).
+//! triangles a big mesh is also kept in parts (parts.rs), drawn in its place from near by (Cut), and what nobody can see
+//! is left out: far sides, and what's behind a wall (seen.rs).
 
+mod closed;
 mod flat;
 mod parts;
+mod seen;
 mod shapes;
 
 use crate::drone::GodotDrone;
@@ -37,8 +40,9 @@ use godot::classes::{
     ResourceLoader, ResourceSaver, Shader, ShaderMaterial,
 };
 use godot::prelude::*;
+use seen::{Coats, Drawn, Seen};
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -173,6 +177,8 @@ pub struct ErScene {
     objects: Vec<(Gd<Node3D>, V3)>,
     /// Those drawn in parts from near by
     cut: Vec<Cut>,
+    /// What of it is left out, as nobody can see it: of a scene of more than LINED_MOST triangles
+    seen: Option<Seen>,
     /// Each object's material, and the outlines' (its next pass while they're drawn: set_own_outlines())
     materials: Vec<Gd<ShaderMaterial>>,
     outlines: Option<Gd<ShaderMaterial>>,
@@ -219,6 +225,8 @@ pub struct ErScene {
     sky: Option<Sky>,
     spent: f64,
     ticks: u64,
+    /// The time that leaving out what isn't seen took (s)
+    looked: f64,
     base: Base<Node3D>,
 }
 
@@ -231,6 +239,7 @@ impl INode3D for ErScene {
             stage: None,
             objects: Vec::new(),
             cut: Vec::new(),
+            seen: None,
             materials: Vec::new(),
             outlines: None,
             outlined: Vec::new(),
@@ -262,6 +271,7 @@ impl INode3D for ErScene {
             sky: None,
             spent: 0.0,
             ticks: 0,
+            looked: 0.0,
             base,
         }
     }
@@ -293,8 +303,10 @@ impl INode3D for ErScene {
                 o[2] - shown.position[2],
             ]));
         }
-        for cut in &mut self.cut {
-            cut.shown_from(shown.position);
+        if let Some(seen) = &mut self.seen {
+            for cut in &mut self.cut {
+                cut.shown_from(shown.position, seen);
+            }
         }
         self.spent += began.elapsed().as_secs_f64();
         self.ticks += 1;
@@ -343,6 +355,10 @@ fn unparented(root: &Gd<Node>, objects: &mut [(Gd<Node3D>, V3)]) {
 
 /// The mark of a node that's a part of the mesh of the node over it
 const PART: &str = "part";
+/// The mark of a node whose mesh is of a closed one, its faces looking out, with no hole in it (seen.rs)
+const CLOSED: &str = "closed";
+/// The middle of such a one's holes (its own axes), and how far they reach from there
+const HOLE: &str = "hole";
 /// The mark of a node whose mesh is drawn whole from this far off, for each 1 it reaches from its middle, and by its
 /// parts from nearer; the parts of one without it are drawn from everywhere
 const WHOLE_FROM: &str = "whole_from";
@@ -353,11 +369,26 @@ fn parts_of(node: &Gd<MeshInstance3D>) -> Vec<Gd<MeshInstance3D>> {
     under.iter_shared().filter(|n| n.has_meta(PART)).filter_map(|n| n.try_cast().ok()).collect()
 }
 
+/// A mesh's axes, and its middle, in those of what's over `top` (over all it hangs in, without one), but for where `top`
+/// itself is
+fn axes_of(mesh: &Gd<MeshInstance3D>, top: Option<&Gd<Node3D>>) -> Transform3D {
+    let (mut place, mut node) = (Transform3D::IDENTITY, Some(mesh.clone().upcast::<Node3D>()));
+    while let Some(own) = node {
+        if top == Some(&own) {
+            return Transform3D::new(own.get_transform().basis, Vector3::ZERO) * place;
+        }
+        place = own.get_transform() * place;
+        node = own.get_parent().and_then(|n| n.try_cast().ok());
+    }
+    place
+}
+
 /// An object whose mesh is drawn in parts from near by and whole from farther off, where its far side is about as far
 /// as its near one: one draw then, and fewer triangles (its parts' edges stay as they are at every level of detail)
 struct Cut {
-    whole: Gd<MeshInstance3D>,
-    parts: Vec<Gd<MeshInstance3D>>,
+    /// The whole's and the parts' places among the meshes drawn (Seen's)
+    whole: usize,
+    parts: std::ops::Range<usize>,
     /// Its middle (Blender's world units and axes)
     middle: V3,
     /// From how far off its middle it's whole
@@ -368,20 +399,20 @@ struct Cut {
 
 impl Cut {
     /// Shown for a camera there
-    fn shown_from(&mut self, camera: V3) {
+    fn shown_from(&mut self, camera: V3, seen: &mut Seen) {
         let off = (0..3).map(|k| (camera[k] - self.middle[k]).powi(2)).sum::<f64>().sqrt();
         let near = off < self.from;
         if near != self.near {
-            self.show(near);
+            self.show(near, seen);
         }
     }
 
-    fn show(&mut self, near: bool) {
+    fn show(&mut self, near: bool, seen: &mut Seen) {
         self.near = near;
-        // (by its layers: hidden, a node hides those under it)
-        self.whole.set_layer_mask(u32::from(!near));
-        for part in &mut self.parts {
-            part.set_visible(near);
+        for i in self.parts.clone().chain([self.whole]) {
+            let drawn = seen.drawn(i);
+            drawn.near = near != (i == self.whole);
+            drawn.show();
         }
     }
 }
@@ -390,7 +421,7 @@ impl Cut {
 /// vr_drone_simple's 4.3M triangles, each time it loaded)
 const MESH_CACHE: &str = "user://map_meshes";
 /// How they're made: another text here when that changes, so those kept from before aren't read
-const MESHES_MADE: &str = "in parts, flat ones by their places, coarser smooth 4";
+const MESHES_MADE: &str = "in parts, flat ones by their places, coarser smooth 4, closed ones and holes told";
 
 /// How a glTF is read: its corners where they are (EditorSceneFormatImporter's IMPORT_FORCE_DISABLE_MESH_COMPRESSION).
 /// As it reads one by itself, Godot puts each on a grid of 65,536 steps across its mesh, as it did here until 27
@@ -401,13 +432,15 @@ const UNSQUEEZED: u32 = 64;
 /// else read from its glTF, made ready (shapes.rs) and cached (the one before of this map removed). The cached file is
 /// named for the glTF's length and the scene file's text: a new export makes it again, and so does a glTF newer than it
 /// (a shape edited with every count and size as it was; in the headset's APK a file has no time). Also whether it was
-/// cached. `cut`: big ones in parts too, nodes under their object's; `flat`: whether a node's object is flat-shaded.
+/// cached. `cut`: big ones in parts too, nodes under their object's; `flat`: whether a node's object is flat-shaded;
+/// `looks_out`: whether its faces look out of it, if it's closed.
 fn meshes(
     name: &str,
     glb: &str,
     text: &str,
     cut: bool,
     flat: impl Fn(&Gd<MeshInstance3D>) -> bool,
+    looks_out: impl Fn(&Gd<MeshInstance3D>) -> bool,
 ) -> Result<(Gd<Node>, bool), String> {
     // FNV-1a over the scene file's text: the same text, the same name on every device and run (and MESHES_MADE's)
     let hash = text
@@ -448,17 +481,31 @@ fn meshes(
         });
         nodes.push((node, at));
     }
-    let made = shapes::shapes(&wanted, cut);
+    let mut made = shapes::shapes(&wanted, cut);
+    let mut asked = vec![false; made.len()];
     for (mut node, at) in nodes {
-        let shape = &made[at];
+        let shape = &mut made[at];
+        let (whole, parts) = &mut shape.closed;
+        if (*whole || parts.contains(&true)) && !std::mem::replace(&mut asked[at], true) && !looks_out(&node) {
+            (*whole, *parts) = (false, vec![false; parts.len()]);
+        }
+        if shape.closed.0 {
+            node.set_meta(CLOSED, &true.to_variant());
+        }
+        if let Some((middle, reach)) = shape.hole {
+            node.set_meta(HOLE, &Vector4::new(middle.x, middle.y, middle.z, reach).to_variant());
+        }
         node.set_mesh(shape.whole.as_ref());
         if !shape.parts.is_empty() && shape.whole.is_some() {
             node.set_meta(WHOLE_FROM, &shape.from.to_variant());
         }
-        for part in &shape.parts {
+        for (part, &closed) in shape.parts.iter().zip(&shape.closed.1) {
             let mut other = MeshInstance3D::new_alloc();
             other.set_mesh(part);
             other.set_meta(PART, &true.to_variant());
+            if closed {
+                other.set_meta(CLOSED, &true.to_variant());
+            }
             node.add_child(&other);
             other.set_owner(&root);
         }
@@ -672,7 +719,15 @@ impl ErScene {
             }
         };
         let flat = |mesh: &Gd<MeshInstance3D>| entry_of(mesh).is_some_and(|(_, (_, _, flat, _))| flat);
-        let (root, cached) = meshes(&self.name, &glb, &text, many, flat)?;
+        // (an object whose axes are mirrored has its triangles turned over)
+        let looks_out = |mesh: &Gd<MeshInstance3D>| {
+            let (Some((_, (_, _, _, place))), Some(all)) = (entry_of(mesh), self.triangles.as_ref()) else {
+                return false;
+            };
+            let (start, count) = self.ranges[place];
+            seen::looks_out(all, start, count, axes_of(mesh, None).basis.determinant() < 0.0)
+        };
+        let (root, cached) = meshes(&self.name, &glb, &text, many, flat, looks_out)?;
         let mut stage = Node3D::new_alloc();
         stage.add_child(&root);
         self.base_mut().add_child(&stage);
@@ -711,8 +766,17 @@ impl ErScene {
         let code = if look.is_some() { looked_object() } else { OBJECT.to_string() };
         let lines = edges::own() && !many;
         let code = if lines { edged(&code) } else { code };
-        object_shader.set_code(&crate::numbered(&crate::material_code(&code), "object_number"));
+        let code = crate::numbered(&crate::material_code(&code), "object_number");
+        object_shader.set_code(&code);
+        // (the same without the faces turned away: seen.rs)
+        let mut front_shader = Shader::new_gd();
+        front_shader.set_code(&code.replacen("cull_disabled", "cull_back", 1));
         let mut found = 0;
+        // The meshes drawn, each with its object's node and place; the objects that lie exactly on another
+        let mut drawn: Vec<(Drawn, Gd<Node3D>, V3)> = Vec::new();
+        let mut coats: Vec<Coats> = Vec::new();
+        let looks = wanted.values().map(|&(_, c, flat, place)| (place, (c, flat))).collect();
+        let doubled = self.doubled(&looks);
         // (the meshes with their lines, by the mesh and whether its faces are flat: objects can share one)
         let mut lined: BTreeMap<(InstanceId, bool), Gd<ArrayMesh>> = BTreeMap::new();
         let mut stack: Vec<Gd<Node>> = vec![root.clone()];
@@ -720,6 +784,13 @@ impl ErScene {
             stack.extend(node.get_children().iter_shared().filter(|n| !n.has_meta(PART)));
             let Ok(mut mesh) = node.clone().try_cast::<MeshInstance3D>() else { continue };
             let Some((placed, (at, c, flat, place))) = entry_of(&mesh) else { continue };
+            if doubled.contains(&place) {
+                mesh.set_mesh(Gd::null_arg());
+                parts_of(&mesh).into_iter().for_each(|part| part.free());
+                self.objects.push((placed, at));
+                found += 1;
+                continue;
+            }
             if lines && let Some(shape) = mesh.get_mesh().and_then(|m| m.try_cast::<ArrayMesh>().ok()) {
                 mesh.set_mesh(
                     &*lined.entry((shape.instance_id(), flat)).or_insert_with(|| edges::object(&shape, flat)),
@@ -741,34 +812,68 @@ impl ErScene {
             material.set_next_pass(&outline_material);
             self.materials.push(material.clone());
             let parts = parts_of(&mesh);
-            let mut bare = None;
-            for part in [&mesh].into_iter().chain(&parts) {
-                let mut part = part.clone();
-                if part.get_mesh().and_then(|m| m.try_cast().ok()).is_some_and(|m| shapes::outlined(&m)) {
-                    // (its outlines are a surface of their own: the object's without the pass that draws them)
-                    let bare = bare.get_or_insert_with(|| {
-                        let mut bare: Gd<ShaderMaterial> = material.duplicate_resource();
-                        bare.set_next_pass(Gd::null_arg());
-                        bare
-                    });
-                    part.set_surface_override_material(0, &*bare);
-                    part.set_surface_override_material(1, &outline_material);
-                    self.outlined.push(part);
-                } else {
-                    part.set_material_override(&material);
-                }
+            if !many {
+                mesh.set_material_override(&material);
+                self.objects.push((placed, at));
+                found += 1;
+                continue;
             }
+            // (one without the pass that draws the outlines, for those whose outlines are a surface of their own)
+            let pair = |material: Gd<ShaderMaterial>| {
+                let mut bare: Gd<ShaderMaterial> = material.duplicate_resource();
+                bare.set_next_pass(Gd::null_arg());
+                [material, bare]
+            };
+            let all: Vec<_> = [&mesh].into_iter().chain(&parts).cloned().collect();
+            let closed = |node: &Gd<MeshInstance3D>| node.has_meta(CLOSED);
+            let open = (all.iter().any(closed) && !all.iter().all(closed)).then(|| {
+                let open: Gd<ShaderMaterial> = material.duplicate_resource();
+                self.materials.push(open.clone());
+                pair(open)
+            });
+            let hole = mesh.has_meta(HOLE).then(|| {
+                let (axes, hole) = (axes_of(&mesh, Some(&placed)), mesh.get_meta(HOLE).to::<Vector4>());
+                let middle = map_axes(axes * Vector3::new(hole.x, hole.y, hole.z));
+                let long = [axes.basis.col_a(), axes.basis.col_b(), axes.basis.col_c()].map(|way| way.length());
+                let reach = f64::from(hole.w) * f64::from(long.into_iter().fold(0.0, f32::max));
+                (std::array::from_fn(|k| at[k] + middle[k]), reach)
+            });
+            let mut coat = Coats::new(place, pair(material), open, hole);
+            let first = drawn.len();
+            for mut node in all {
+                let shape = node.get_mesh().and_then(|m| m.try_cast().ok());
+                let outlined = shape.is_some_and(|m| shapes::outlined(&m));
+                let mut one = Drawn::new(node.clone(), coats.len(), closed(&node), outlined);
+                coat.count(&mut one);
+                if outlined {
+                    node.set_surface_override_material(1, &outline_material);
+                    self.outlined.push(node.clone());
+                }
+                drawn.push((one, placed.clone(), at));
+            }
+            coats.push(coat);
             if let Some(from) = mesh.has_meta(WHOLE_FROM).then(|| mesh.get_meta(WHOLE_FROM).to::<f64>()) {
                 let (start, count) = self.ranges[place];
                 let (middle, reach) = self.triangles.as_ref().map_or(([0.0; 3], 0.0), |all| all.about(start, count));
-                self.cut.push(Cut { whole: mesh.clone(), parts, middle, from: from * reach, near: false });
+                let parts = first + 1..first + 1 + parts.len();
+                self.cut.push(Cut { whole: first, parts, middle, from: from * reach, near: false });
             }
             self.objects.push((placed, at));
             found += 1;
         }
         unparented(&root, &mut self.objects);
-        for cut in &mut self.cut {
-            cut.show(false);
+        if let (true, Some(triangles)) = (many, self.triangles.as_ref()) {
+            let drawn = drawn.into_iter().map(|(mut one, object, at)| {
+                one.place(at, axes_of(&one.node, Some(&object)));
+                one
+            });
+            let shaders = [object_shader, front_shader];
+            let owners = (&self.owners[..], self.sizes.len());
+            let mut seen = Seen::new(drawn.collect(), coats, &mut outline_material, shaders, triangles, owners);
+            for cut in &mut self.cut {
+                cut.show(false, &mut seen);
+            }
+            self.seen = Some(seen);
         }
         godot_print!(
             "ErScene: {} ({found} objects of {}, {} triangles; the meshes {} in {:.1} s)",
@@ -779,6 +884,35 @@ impl ErScene {
             lods_started.elapsed().as_secs_f64()
         );
         Ok(())
+    }
+
+    /// The objects that lie exactly on another of their looks (a color, and whether it's flat-shaded, by their places in
+    /// the map's order), triangle on triangle: copies left where they were made. One scene has an object of
+    /// 49,152 triangles 29 times, and with it drawn once it looks as it did
+    fn doubled(&self, looks: &BTreeMap<usize, ([f32; 4], bool)>) -> BTreeSet<usize> {
+        let Some(triangles) = self.triangles.as_ref() else { return BTreeSet::new() };
+        let near = |a: V3, b: V3, off: f64| (0..3).all(|k| (a[k] - b[k]).abs() <= off);
+        let alike = |a: usize, b: usize| {
+            let ((from, count), (start, same), size) = (self.ranges[a], self.ranges[b], self.sizes[a]);
+            let off = 1e-6 * size;
+            count == same
+                && count > 0
+                && looks.get(&a).is_some()
+                && looks.get(&a) == looks.get(&b)
+                && (self.sizes[b] - size).abs() <= off
+                && near(self.origins[a], self.origins[b], off)
+                && (0..count).all(|t| {
+                    let (p, q) = (triangles.triangle(from + t), triangles.triangle(start + t));
+                    (0..3).all(|k| near(p[k], q[k], off))
+                })
+        };
+        let mut found = BTreeSet::new();
+        for b in 1..self.ranges.len() {
+            if (0..b).any(|a| !found.contains(&a) && alike(a, b)) {
+                found.insert(b);
+            }
+        }
+        found
     }
 
     fn own_outlines(&self) -> bool {
@@ -1015,6 +1149,35 @@ impl ErScene {
         self.background
     }
 
+    /// Where the eyes are the picture is drawn from this frame, as it's about to be drawn (main.gd's frames_look()): what
+    /// they can't see of a scene of many triangles is left out (seen.rs). None: everything is drawn
+    #[func]
+    fn frames_look(&mut self, eyes: Array<Transform3D>, lenses: Array<Projection>, slack: f64) {
+        let began = Instant::now();
+        let (map, shown) = (self.base().get_global_transform(), self.drone.shown().position);
+        let (Some(seen), Some(triangles)) = (self.seen.as_mut(), self.triangles.as_ref()) else { return };
+        // (the map's drawn so many times its size about the drone's camera)
+        let size = f64::from(map.basis.col_a().length());
+        let ways = [map.basis.col_a(), map.basis.col_b(), map.basis.col_c()];
+        let to_scene = |p: Vector3| {
+            let off = p - map.origin;
+            let own = ways.map(|way| f64::from(way.dot(off)) / size / size);
+            [shown[0] + own[0], shown[1] - own[2], shown[2] + own[1]]
+        };
+        let eyes: Vec<_> = (eyes.iter_shared().zip(lenses.iter_shared()))
+            .map(|(eye, lens)| seen::eye_of(eye, lens, to_scene, size))
+            .collect();
+        seen.look(&eyes, slack / size, triangles, &self.owners);
+        self.looked += began.elapsed().as_secs_f64();
+    }
+
+    /// A test's: how many of the biggest triangles things were looked for behind last frame, how many meshes were behind
+    /// them, and how many of those drawn were drawn from the front only
+    #[func]
+    fn seen_stats(&self) -> PackedInt32Array {
+        self.seen.as_ref().map_or(PackedInt32Array::new(), |seen| seen.told.iter().map(|&n| n as i32).collect())
+    }
+
     /// The scene's own outlines (each object's back faces drawn wider) drawn or not: not while the host draws Blender's
     #[func]
     fn set_own_outlines(&mut self, on: bool) {
@@ -1102,7 +1265,8 @@ impl ErScene {
 
     #[func]
     fn stats(&self) -> GString {
-        let ms = if self.ticks > 0 { 1000.0 * self.spent / self.ticks as f64 } else { 0.0 };
+        let each = if self.ticks > 0 { 1000.0 / self.ticks as f64 } else { 0.0 };
+        let (ms, looked) = (each * self.spent, each * self.looked);
         let mesh = self.live.flight.as_ref().map_or(true, |f| f.features.auto_scale_mesh);
         let on = self.live.flight.as_ref().is_ok_and(|f| f.features.auto_scale);
         let about = match self.selected {
@@ -1114,12 +1278,16 @@ impl ErScene {
         let f = &self.drone.features;
         GString::from(
             format!(
-                "drone x{:.3e}, nearest geometry {:.3e} away, clip {:.2e}..{:.2e}, {about}, tick {:.2} ms",
+                "drone x{:.3e}, nearest geometry {:.3e} away, clip {:.2e}..{:.2e}, {about}, tick {:.2} ms{}",
                 self.drone.pose.scale,
                 self.height_now(),
                 f.clip_start,
                 f.clip_end,
-                ms
+                ms,
+                self.seen.as_ref().map_or(String::new(), |s| {
+                    let [walls, behind, front] = s.told;
+                    format!(", {walls} walls, {behind} meshes behind them, {front} without far sides, {looked:.2} ms")
+                })
             )
             .as_str(),
         )

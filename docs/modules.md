@@ -44,7 +44,8 @@ The point below and the map's surface:
   and the builders ask it through, the frame's turn always next. `weights.rs`: its points as blends of others.
 - `threads.rs`: the threads started here that nobody waits for, for a host to see them end.
 - `numbers.rs`: exact numbers (for scales no float can hold) and their way back to floats.
-- `closest.rs`: the nearest point of a set of triangles, and the first a ray hits.
+- `closest.rs`: the nearest point of a set of triangles, the first a ray hits and all that it goes through, those in a
+  box, and the ones that look biggest from a point. `behind.rs`: what's wholly behind such big ones, for an eye.
 - `faces.rs`, `centers.rs`: a labeled mesh's faces and the point below as each face sees it.
 
 Floors:
@@ -167,7 +168,8 @@ of detail, and which it takes; `copies/mesh.rs`: their meshes; `copies/cells.rs`
 `solid.rs` (what the solid fractals and those have alike: selection, the height, a follower), `earth.rs` (`ErEarth`),
 `google_key.rs` (`ErGoogleKey`: the player's key for it, found, tried and kept), `scene.rs` (`ErScene`: a Blender scene
 of objects; `scene/shapes.rs`: its meshes made ready to draw, `scene/flat.rs`: a flat-shaded one's corners and faces,
-`scene/parts.rs`: a big one cut in parts drawn by themselves).
+`scene/parts.rs`: a big one cut in parts drawn by themselves, `scene/closed.rs`: whether it has an outside only,
+`scene/seen.rs`: what nobody can see of a big scene left out).
 
 The rest: `drone.rs` (the drone's Godot side; the flight functions every map class has), `syphon.rs` (Syphon out on
 the Mac), `window.rs` (test windows kept behind), `process.rs` (the process's memory for the flight log),
