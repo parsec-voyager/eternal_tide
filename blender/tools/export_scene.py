@@ -216,6 +216,16 @@ def node_names(names):
     return out
 
 
+def shared_corners(mesh):
+    """A flat-shaded mesh as if it were smooth: a glTF's corner has one normal, so each flat triangle had three of its
+    own, five times as many as there are, for the game to read, keep and draw. It's told that the object is flat ("flat"
+    in the map's file), and works out each face's own way by itself. (One that's another object's too: done already.)"""
+    mesh.shade_smooth()
+    for name in ("sharp_edge", "sharp_face", "custom_normal"):
+        if name in mesh.attributes:
+            mesh.attributes.remove(mesh.attributes[name])
+
+
 def write_glb(path, nodes):
     """The glTF of these (a node's name, its mesh, its matrix): each a node of its own right under the scene, whatever
     was parented to what"""
@@ -233,7 +243,8 @@ def write_glb(path, nodes):
         o.select_set(o.name in named)
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_apply=True,
                               export_materials="NONE", export_yup=True, export_cameras=False, export_lights=False,
-                              export_animations=False)
+                              export_animations=False, export_texcoords=False, export_vertex_color="NONE",
+                              export_morph=False, export_skins=False)
     # (a mesh may be several objects')
     meshes = {obj.data for obj in collection.objects}
     for obj in list(collection.objects):
@@ -326,12 +337,14 @@ def main():
         entries[entry]["node"] = node
     glb = os.path.join(folder, name + ".glb")
     nodes, own = [], {}
-    for node, (_entry, evaluated, mesh, place, key) in zip(names, made):
+    for node, (entry, evaluated, mesh, place, key) in zip(names, made):
+        # Objects whose meshes are alike share one: the game reads, keeps and simplifies it once
+        mesh = mesh or own.get(key)
         if mesh is None:
-            # Objects whose meshes are alike share one: the game reads, keeps and simplifies it once
-            mesh = own.get(key) or bpy.data.meshes.new_from_object(evaluated, depsgraph=depsgraph)
-            own[key] = mesh
+            mesh = own[key] = bpy.data.meshes.new_from_object(evaluated, depsgraph=depsgraph)
         nodes.append((node, mesh, place))
+        if entries[entry]["flat"]:
+            shared_corners(mesh)
     write_glb(glb, nodes)
     # Kept as it is by Godot (the host reads the file itself, GltfDocument at run time): imported, an exported app (the
     # Quest's APK) carries only Godot's own scene made of it, not the file, and the map loads without its objects

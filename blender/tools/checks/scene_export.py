@@ -11,7 +11,8 @@ that are one in Godot; hidden objects, and a curve and points without a surface.
 - A scene with nothing to draw isn't exported, and says why.
 - Each entry has one node of its own in the glTF, right under the scene, and it's drawn where the entry's triangles are
   (which the drone flies into and clicks), its faces and their normals turned the way Blender's are.
-- Objects alike share one mesh in the glTF, however each came by it.
+- Objects alike share one mesh in the glTF, however each came by it, of places and normals alone; a flat-shaded one
+  has one corner a place.
 Until 25 December 2026 an unselectable object was solid but not drawn, and everything but meshes was left out without a
 word.
 Prints SCENE EXPORT PASS; an assertion fails otherwise."""
@@ -101,7 +102,7 @@ def scattered(name, at, points, realize_points=False):
 
 def read_glb(path):
     """Each node of a glTF by its name: its triangles and their normals (n x 3 x 3) in Blender's world; and which mesh
-    of the file's is each node's"""
+    of the file's is each node's, and how many corners it has at how many places"""
     with open(path, "rb") as file:
         data = file.read()
     length = struct.unpack("<I", data[12:16])[0]
@@ -116,7 +117,7 @@ def read_glb(path):
         found = np.frombuffer(rest, kind, accessor["count"] * wide, view.get("byteOffset", 0))
         return found.reshape(-1, wide)
 
-    found = {}
+    found, meshes = {}, {}
     for number in tree["scenes"][0].get("nodes", ()):
         node = tree["nodes"][number]
         assert "children" not in node and node["name"] not in found, node["name"]
@@ -128,19 +129,23 @@ def read_glb(path):
         scale = np.array(node.get("scale", (1.0, 1.0, 1.0)))
         # (glTF's Y is up: Blender's x, y, z are its x, -z, y)
         blender = np.array([[1.0, 0.0, 0.0], [0.0, 0.0, -1.0], [0.0, 1.0, 0.0]])
-        corners, normals = [], []
+        corners, normals, places = [], [], []
         for part in tree["meshes"][node["mesh"]]["primitives"]:
+            assert set(part["attributes"]) == {"POSITION", "NORMAL"}, f"{node['name']}: {sorted(part['attributes'])}"
+            places.append(values(part["attributes"]["POSITION"]))
             order = values(part["indices"]).ravel()
             if scale.prod() < 0.0:
                 order = order.reshape(-1, 3)[:, ::-1].ravel()
             corners.append(values(part["attributes"]["POSITION"])[order] * scale @ turn.T
                            + node.get("translation", (0.0, 0.0, 0.0)))
             normals.append(values(part["attributes"]["NORMAL"])[order] / scale @ turn.T)
+        places = np.concatenate(places)
+        meshes[node["name"]] = (node["mesh"], len(places), len(np.unique(places, axis=0)))
         found[node["name"]] = tuple((np.concatenate(each) @ blender.T).reshape(-1, 3, 3) for each in (corners, normals))
     assert len(found) == len(tree.get("nodes", ())), "a node that isn't the scene's own"
     # (Godot names the node over them so, and one of the same name otherwise)
     assert tree["scenes"][0]["name"] not in found
-    return found, {node["name"]: node["mesh"] for node in tree.get("nodes", ())}
+    return found, meshes
 
 
 def same_triangles(one, other):
@@ -184,7 +189,9 @@ def check(expected, missing, boxes, alike=()):
     of = {}
     for name, entry in entries.items():
         if entry["triangles"]:
-            of.setdefault(meshes[entry["node"]], set()).add(one.get(name, name))
+            mesh, corners, places = meshes[entry["node"]]
+            of.setdefault(mesh, set()).add(one.get(name, name))
+            assert corners == places or not entry["flat"], f"{name}: {corners} corners at {places} places"
     assert all(len(shared) == 1 for shared in of.values()) and len(of) == len(set().union(*of.values())), \
         f"meshes shared by {of}"
     assert set(entries) == set(expected), f"{sorted(set(entries) ^ set(expected))}"
@@ -200,7 +207,8 @@ def check(expected, missing, boxes, alike=()):
         # (a pole's triangles in a text's or a ball's mesh can be next to nothing)
         big = np.linalg.norm(across, axis=1) > 1e-6
         along = np.einsum("ij,ikj->ik", across, normals)[big]
-        assert (along > 0.0).mean() > 0.99, f"{name}: {(along <= 0.0).mean():.0%} of its normals point backward"
+        # (a flat-shaded one's faces look the way they're wound, whatever its corners' normals)
+        assert entries[name]["flat"] or (along > 0.0).mean() > 0.99, f"{name}: {(along <= 0.0).mean():.0%} of its normals point backward"
         assert np.einsum("ij,ij->", corners[:, 0] - corners[0, 0], across) > 0.0, f"{name} is inside out"
     for name, (low, high) in boxes.items():
         found = triangles[name].reshape(-1, 3)

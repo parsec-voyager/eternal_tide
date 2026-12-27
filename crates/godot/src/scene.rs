@@ -15,23 +15,26 @@
 //! its own units, so a face of an object 10^15 across can't be drawn a hair from the camera (nearer, the screen went
 //! black).
 //!
-//! Objects can share a mesh (the exporter gives those alike one), whose levels of detail are made once. In a scene of
-//! more than LINED_MOST triangles a big mesh is also kept in parts (parts.rs), drawn in its place from near by (Cut).
+//! Objects can share a mesh (the exporter gives those alike one), whose levels of detail are made once (shapes.rs): a
+//! flat-shaded one's over one corner a place, or it has none to speak of (flat.rs). In a scene of more than LINED_MOST
+//! triangles a big mesh is also kept in parts (parts.rs), drawn in its place from near by (Cut).
+
+mod flat;
+mod parts;
+mod shapes;
 
 use crate::drone::GodotDrone;
 use crate::drone::{self, Drone, godot_axes, map_axes, overrides};
 use crate::edges;
 use crate::map::{Configs, Live, Sky, color, configs, field, floats, sky};
-use crate::parts;
 use eternal_return_core::Quat;
 use eternal_return_core::features::{Surroundings, Target};
 use eternal_return_engine::chart::V3;
 use eternal_return_engine::closest::Triangles;
 use godot::classes::file_access::ModeFlags;
-use godot::classes::mesh::{ArrayType, PrimitiveType};
 use godot::classes::{
-    ArrayMesh, DirAccess, FileAccess, GltfDocument, GltfState, INode3D, ImporterMesh, MeshInstance3D, Node, Node3D,
-    PackedScene, ResourceLoader, ResourceSaver, Shader, ShaderMaterial,
+    ArrayMesh, DirAccess, FileAccess, GltfDocument, GltfState, INode3D, MeshInstance3D, Node, Node3D, PackedScene,
+    ResourceLoader, ResourceSaver, Shader, ShaderMaterial,
 };
 use godot::prelude::*;
 use serde_json::Value;
@@ -87,10 +90,12 @@ uniform float glow = 0.18;
 // (which object it is, for the outlines: util.rs's numbered())
 uniform float object_number = 0.0;
 // A flat-shaded object: each face's own normal (from how the position changes across the pixel), toward the camera:
-// its coarser levels of detail share the full mesh's vertices, whose normals are other faces'
+// its coarser levels of detail share the full mesh's vertices, whose normals are other faces'. Not where the vertices
+// are black: a level that stands for faces smaller than a pixel, which its own normals go from one to the other of
+// (shapes.rs)
 uniform bool flat_faces = false;
 void fragment() {
-    if (flat_faces) {
+    if (flat_faces && COLOR.r > 0.5) {
         vec3 face = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
         NORMAL = dot(face, VERTEX) > 0.0 ? -face : face;
     }
@@ -147,6 +152,14 @@ void fragment() {
 }
 ";
 
+/// What draws nothing: every corner at one point
+const UNSEEN: &str = "shader_type spatial;
+render_mode unshaded;
+void vertex() {
+    POSITION = vec4(0.0, 0.0, 0.0, 1.0);
+}
+";
+
 #[derive(GodotClass)]
 #[class(base=Node3D)]
 pub struct ErScene {
@@ -163,6 +176,9 @@ pub struct ErScene {
     /// Each object's material, and the outlines' (its next pass while they're drawn: set_own_outlines())
     materials: Vec<Gd<ShaderMaterial>>,
     outlines: Option<Gd<ShaderMaterial>>,
+    /// The meshes whose outlines are a surface of their own (shapes.rs), and what that has when they aren't drawn
+    outlined: Vec<Gd<MeshInstance3D>>,
+    unseen: Option<Gd<ShaderMaterial>>,
     origin: Option<V3>,
     triangles: Option<Triangles>,
     /// Each triangle's object (its place in `sizes`), and each object's size, origin (world units) and name
@@ -217,6 +233,8 @@ impl INode3D for ErScene {
             cut: Vec::new(),
             materials: Vec::new(),
             outlines: None,
+            outlined: Vec::new(),
+            unseen: None,
             origin: None,
             triangles: None,
             owners: Vec::new(),
@@ -323,67 +341,11 @@ fn unparented(root: &Gd<Node>, objects: &mut [(Gd<Node3D>, V3)]) {
     }
 }
 
-/// The angle (degrees) under which a mesh's corners at one place count as one for its levels of detail (Godot's
-/// importer's own)
-const LOD_MERGE_ANGLE: f32 = 60.0;
-
-/// The most triangles of a part of a mesh drawn by itself (parts.rs), in a scene of more than LINED_MOST: enough that a
-/// scene of millions is a few hundred draws, few enough that what's behind the camera or far off is told from what's near
-const PART_MOST: usize = 8192;
-
 /// The mark of a node that's a part of the mesh of the node over it
 const PART: &str = "part";
-
-/// A mesh with its levels of detail, as Godot's importer makes them (the glTF read at run time has none): coarser index
-/// lists over the same vertices, the one drawn chosen by how many pixels its error would be on the screen, so the same
-/// at every scale; a far object a few triangles. Its flat faces stay flat only by the shader's own normals (flat_faces).
-/// `cut`: in parts, each with its own levels, if it's big.
-fn with_lods(mesh: &Gd<ArrayMesh>, cut: bool) -> Vec<Gd<ArrayMesh>> {
-    let surfaces =
-        (0..mesh.get_surface_count()).map(|s| (mesh.surface_get_primitive_type(s), mesh.surface_get_arrays(s)));
-    let meshes: Vec<Vec<(PrimitiveType, VarArray)>> = if cut {
-        surfaces
-            .flat_map(|(kind, arrays)| in_parts(kind, arrays).into_iter().map(move |part| vec![(kind, part)]))
-            .collect()
-    } else {
-        vec![surfaces.collect()]
-    };
-    let made = |surfaces: Vec<(PrimitiveType, VarArray)>| {
-        let mut importer = ImporterMesh::new_gd();
-        for (kind, arrays) in surfaces {
-            importer.add_surface(kind, &arrays);
-        }
-        importer.generate_lods(LOD_MERGE_ANGLE, 0.0, &VarArray::new());
-        importer.get_mesh()
-    };
-    meshes.into_iter().filter_map(made).collect()
-}
-
-/// A surface's corners and triangles in parts (parts.rs)
-fn in_parts(kind: PrimitiveType, arrays: VarArray) -> Vec<VarArray> {
-    let list = |kind: ArrayType| arrays.at(kind.ord() as usize);
-    let places: PackedVector3Array = list(ArrayType::VERTEX).to();
-    let normals: PackedVector3Array = list(ArrayType::NORMAL).try_to().unwrap_or_default();
-    let indices: PackedInt32Array = list(ArrayType::INDEX).try_to().unwrap_or_default();
-    if indices.is_empty() || kind != PrimitiveType::TRIANGLES {
-        return vec![arrays];
-    }
-    let made = parts::parts(places.as_slice(), indices.as_slice(), PART_MOST);
-    made.iter()
-        .map(|indices| {
-            let (corners, over) = parts::own_corners(indices);
-            let own = |all: &PackedVector3Array| -> PackedVector3Array { corners.iter().map(|&c| all[c]).collect() };
-            let mut part = VarArray::new();
-            part.resize(ArrayType::MAX.ord() as usize, &Variant::nil());
-            part.set(ArrayType::VERTEX.ord() as usize, &own(&places).to_variant());
-            if !normals.is_empty() {
-                part.set(ArrayType::NORMAL.ord() as usize, &own(&normals).to_variant());
-            }
-            part.set(ArrayType::INDEX.ord() as usize, &PackedInt32Array::from(over.as_slice()).to_variant());
-            part
-        })
-        .collect()
-}
+/// The mark of a node whose mesh is drawn whole from this far off, for each 1 it reaches from its middle, and by its
+/// parts from nearer; the parts of one without it are drawn from everywhere
+const WHOLE_FROM: &str = "whole_from";
 
 /// The parts of a node's mesh: nodes under it
 fn parts_of(node: &Gd<MeshInstance3D>) -> Vec<Gd<MeshInstance3D>> {
@@ -396,18 +358,19 @@ fn parts_of(node: &Gd<MeshInstance3D>) -> Vec<Gd<MeshInstance3D>> {
 struct Cut {
     whole: Gd<MeshInstance3D>,
     parts: Vec<Gd<MeshInstance3D>>,
-    /// Its middle (Blender's world units and axes) and how far it reaches from there
+    /// Its middle (Blender's world units and axes)
     middle: V3,
-    reach: f64,
+    /// From how far off its middle it's whole
+    from: f64,
     /// Which are shown now
     near: bool,
 }
 
 impl Cut {
-    /// Shown for a camera there: in parts within one more reach of what it's in
+    /// Shown for a camera there
     fn shown_from(&mut self, camera: V3) {
         let off = (0..3).map(|k| (camera[k] - self.middle[k]).powi(2)).sum::<f64>().sqrt();
-        let near = off < 2.0 * self.reach;
+        let near = off < self.from;
         if near != self.near {
             self.show(near);
         }
@@ -427,14 +390,25 @@ impl Cut {
 /// vr_drone_simple's 4.3M triangles, each time it loaded)
 const MESH_CACHE: &str = "user://map_meshes";
 /// How they're made: another text here when that changes, so those kept from before aren't read
-const MESHES_MADE: &str = "in parts";
+const MESHES_MADE: &str = "in parts, flat ones by their places, coarser smooth 4";
 
-/// The map's meshes (a node each, by its object's name) with their levels of detail: from the cache, else read from
-/// its glTF, the levels made (with_lods()) and the whole cached (the one before of this map removed). The cached file is
+/// How a glTF is read: its corners where they are (EditorSceneFormatImporter's IMPORT_FORCE_DISABLE_MESH_COMPRESSION).
+/// As it reads one by itself, Godot puts each on a grid of 65,536 steps across its mesh, as it did here until 27
+/// December 2026: a tree's thinnest twigs were bent flat
+const UNSQUEEZED: u32 = 64;
+
+/// The map's meshes (a node each, by its object's name) as they're drawn, with their levels of detail: from the cache,
+/// else read from its glTF, made ready (shapes.rs) and cached (the one before of this map removed). The cached file is
 /// named for the glTF's length and the scene file's text: a new export makes it again, and so does a glTF newer than it
 /// (a shape edited with every count and size as it was; in the headset's APK a file has no time). Also whether it was
-/// cached. `cut`: big ones in parts (with_lods()).
-fn meshes(name: &str, glb: &str, text: &str, cut: bool) -> Result<(Gd<Node>, bool), String> {
+/// cached. `cut`: big ones in parts too, nodes under their object's; `flat`: whether a node's object is flat-shaded.
+fn meshes(
+    name: &str,
+    glb: &str,
+    text: &str,
+    cut: bool,
+    flat: impl Fn(&Gd<MeshInstance3D>) -> bool,
+) -> Result<(Gd<Node>, bool), String> {
     // FNV-1a over the scene file's text: the same text, the same name on every device and run (and MESHES_MADE's)
     let hash = text
         .bytes()
@@ -453,26 +427,35 @@ fn meshes(name: &str, glb: &str, text: &str, cut: bool) -> Result<(Gd<Node>, boo
     }
     let mut document = GltfDocument::new_gd();
     let state = GltfState::new_gd();
-    let error = document.append_from_file(glb, &state);
+    let error = document.append_from_file_ex(glb, &state).flags(UNSQUEEZED).done();
     if error != godot::global::Error::OK {
         return Err(format!("{glb}: {error:?}"));
     }
     let root = document.generate_scene(&state).ok_or("the glTF made no scene")?;
     // (objects can share a mesh: it's made once)
-    let (mut stack, mut made): (Vec<Gd<Node>>, BTreeMap<InstanceId, (Option<Gd<ArrayMesh>>, Vec<Gd<ArrayMesh>>)>) =
-        (vec![root.clone()], BTreeMap::new());
+    let mut nodes: Vec<(Gd<MeshInstance3D>, usize)> = Vec::new();
+    let mut wanted: Vec<shapes::Wanted> = Vec::new();
+    let mut seen: BTreeMap<(InstanceId, bool), usize> = BTreeMap::new();
+    let mut stack: Vec<Gd<Node>> = vec![root.clone()];
     while let Some(node) = stack.pop() {
         stack.extend(node.get_children().iter_shared());
-        let Ok(mut node) = node.try_cast::<MeshInstance3D>() else { continue };
+        let Ok(node) = node.try_cast::<MeshInstance3D>() else { continue };
         let Some(mesh) = node.get_mesh().and_then(|m| m.try_cast::<ArrayMesh>().ok()) else { continue };
-        let (whole, parts) = made.entry(mesh.instance_id()).or_insert_with(|| {
-            let parts = if cut { with_lods(&mesh, true) } else { Vec::new() };
-            (with_lods(&mesh, false).pop(), parts)
+        let flat = flat(&node);
+        let at = *seen.entry((mesh.instance_id(), flat)).or_insert_with(|| {
+            wanted.push(shapes::Wanted { mesh, flat });
+            wanted.len() - 1
         });
-        if let Some(whole) = whole {
-            node.set_mesh(&*whole);
+        nodes.push((node, at));
+    }
+    let made = shapes::shapes(&wanted, cut);
+    for (mut node, at) in nodes {
+        let shape = &made[at];
+        node.set_mesh(shape.whole.as_ref());
+        if !shape.parts.is_empty() && shape.whole.is_some() {
+            node.set_meta(WHOLE_FROM, &shape.from.to_variant());
         }
-        for part in parts.iter().filter(|_| parts.len() > 1) {
+        for part in &shape.parts {
             let mut other = MeshInstance3D::new_alloc();
             other.set_mesh(part);
             other.set_meta(PART, &true.to_variant());
@@ -680,7 +663,16 @@ impl ErScene {
         let glb = format!("{folder}{}", field(&data, "glb")?.as_str().ok_or("the glTF's file")?);
         let lods_started = std::time::Instant::now();
         let many = self.triangles.as_ref().map_or(0, |t| t.len()) > LINED_MOST;
-        let (root, cached) = meshes(&self.name, &glb, &text, many)?;
+        // (an object's node: the mesh's own, or its parent's if that's the one named for it)
+        let entry_of = |mesh: &Gd<MeshInstance3D>| {
+            let parent = mesh.get_parent().and_then(|p| p.try_cast::<Node3D>().ok());
+            match wanted.get(&mesh.get_name().to_string()) {
+                Some(entry) => Some((mesh.clone().upcast::<Node3D>(), *entry)),
+                None => parent.and_then(|p| Some((p.clone(), *wanted.get(&p.get_name().to_string())?))),
+            }
+        };
+        let flat = |mesh: &Gd<MeshInstance3D>| entry_of(mesh).is_some_and(|(_, (_, _, flat, _))| flat);
+        let (root, cached) = meshes(&self.name, &glb, &text, many, flat)?;
         let mut stage = Node3D::new_alloc();
         stage.add_child(&root);
         self.base_mut().add_child(&stage);
@@ -695,6 +687,7 @@ impl ErScene {
         );
         self.outlines = Some(outline_material.clone());
         self.materials.clear();
+        self.outlined.clear();
         // The objects' look: the scene's own, as its file's view shows it in Blender (the map's "look": the MatCap of
         // its Solid view, with its specular layer if the view has Specular Highlights; or the Rendered look's of a
         // scene with the fog); a map file that doesn't say is lit as before, as its glTF's materials
@@ -726,18 +719,7 @@ impl ErScene {
         while let Some(node) = stack.pop() {
             stack.extend(node.get_children().iter_shared().filter(|n| !n.has_meta(PART)));
             let Ok(mut mesh) = node.clone().try_cast::<MeshInstance3D>() else { continue };
-            // The object's node: the mesh's own, or its parent's if that's the one named for it
-            let own = mesh.get_name().to_string();
-            let parent = mesh.get_parent().and_then(|p| p.try_cast::<Node3D>().ok());
-            let (placed, entry) = match (
-                wanted.get(&own),
-                parent.as_ref().and_then(|p| wanted.get(&p.get_name().to_string()).map(|e| (p.clone(), e))),
-            ) {
-                (Some(entry), _) => (mesh.clone().upcast::<Node3D>(), *entry),
-                (None, Some((p, entry))) => (p, *entry),
-                _ => continue,
-            };
-            let (at, c, flat, place) = entry;
+            let Some((placed, (at, c, flat, place))) = entry_of(&mesh) else { continue };
             if lines && let Some(shape) = mesh.get_mesh().and_then(|m| m.try_cast::<ArrayMesh>().ok()) {
                 mesh.set_mesh(
                     &*lined.entry((shape.instance_id(), flat)).or_insert_with(|| edges::object(&shape, flat)),
@@ -758,15 +740,28 @@ impl ErScene {
             }
             material.set_next_pass(&outline_material);
             self.materials.push(material.clone());
-            mesh.set_material_override(&material);
-            let mut parts = parts_of(&mesh);
-            for part in &mut parts {
-                part.set_material_override(&material);
+            let parts = parts_of(&mesh);
+            let mut bare = None;
+            for part in [&mesh].into_iter().chain(&parts) {
+                let mut part = part.clone();
+                if part.get_mesh().and_then(|m| m.try_cast().ok()).is_some_and(|m| shapes::outlined(&m)) {
+                    // (its outlines are a surface of their own: the object's without the pass that draws them)
+                    let bare = bare.get_or_insert_with(|| {
+                        let mut bare: Gd<ShaderMaterial> = material.duplicate_resource();
+                        bare.set_next_pass(Gd::null_arg());
+                        bare
+                    });
+                    part.set_surface_override_material(0, &*bare);
+                    part.set_surface_override_material(1, &outline_material);
+                    self.outlined.push(part);
+                } else {
+                    part.set_material_override(&material);
+                }
             }
-            if !parts.is_empty() {
+            if let Some(from) = mesh.has_meta(WHOLE_FROM).then(|| mesh.get_meta(WHOLE_FROM).to::<f64>()) {
                 let (start, count) = self.ranges[place];
                 let (middle, reach) = self.triangles.as_ref().map_or(([0.0; 3], 0.0), |all| all.about(start, count));
-                self.cut.push(Cut { whole: mesh.clone(), parts, middle, reach, near: false });
+                self.cut.push(Cut { whole: mesh.clone(), parts, middle, from: from * reach, near: false });
             }
             self.objects.push((placed, at));
             found += 1;
@@ -1023,13 +1018,26 @@ impl ErScene {
     /// The scene's own outlines (each object's back faces drawn wider) drawn or not: not while the host draws Blender's
     #[func]
     fn set_own_outlines(&mut self, on: bool) {
-        let Some(outlines) = self.outlines.as_ref().filter(|_| on != self.own_outlines()) else { return };
+        let Some(outlines) = self.outlines.clone().filter(|_| on != self.own_outlines()) else { return };
         for material in &mut self.materials {
             if on {
-                material.set_next_pass(outlines);
+                material.set_next_pass(&outlines);
             } else {
                 material.set_next_pass(Gd::null_arg());
             }
+        }
+        if self.outlined.is_empty() {
+            return;
+        }
+        let unseen = self.unseen.get_or_insert_with(|| {
+            let (mut shader, mut material) = (Shader::new_gd(), ShaderMaterial::new_gd());
+            shader.set_code(UNSEEN);
+            material.set_shader(&shader);
+            material
+        });
+        let drawn = if on { &outlines } else { &*unseen };
+        for mesh in &mut self.outlined {
+            mesh.set_surface_override_material(1, drawn);
         }
     }
 

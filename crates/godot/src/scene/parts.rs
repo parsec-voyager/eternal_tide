@@ -1,4 +1,4 @@
-//! A scene's big mesh cut into parts near each other in space, each drawn as a mesh of its own (scene.rs). The renderer
+//! A scene's big mesh cut into parts near each other in space, each drawn as a mesh of its own (shapes.rs). The renderer
 //! chooses a mesh's level of detail by how near its box is, and leaves it out only if its box is out of the view: one
 //! that goes all round the camera (a tunnel, a shell, a Blender Array of thousands of copies) was drawn whole and at its
 //! finest, the far side and what's behind the camera too.
@@ -9,41 +9,48 @@
 use eternal_return_engine::hash::{Map, map_with};
 use godot::builtin::{Vector3, Vector3Axis};
 
-/// What stays in one part: its triangles (their places in the list) and its middle
+/// What stays in one part: its triangles, one after another in Pieces::triangles, and its middle
+#[derive(Clone, Copy)]
 struct Piece {
-    triangles: Vec<u32>,
+    first: u32,
+    count: u32,
     middle: Vector3,
+}
+
+/// A mesh's pieces, and its triangles in their order
+struct Pieces {
+    all: Vec<Piece>,
+    triangles: Vec<u32>,
 }
 
 /// The triangles (three corners each, of these places) in parts of `most` at the most, but for pieces all about one
 /// middle, which no cut would tell apart: each part's own corners in turn, of the same list
-pub(crate) fn parts(places: &[Vector3], indices: &[i32], most: usize) -> Vec<Vec<i32>> {
+pub(super) fn parts(places: &[Vector3], indices: &[i32], most: usize) -> Vec<Vec<i32>> {
     let triangles = indices.as_chunks::<3>().0;
     if triangles.len() <= most {
         return vec![indices.to_vec()];
     }
-    let mut pieces = pieces(places, triangles, most);
-    let (mut spans, mut made) = (vec![(0, pieces.len())], Vec::new());
+    let Pieces { mut all, triangles: order } = pieces(places, triangles, most);
+    let (mut spans, mut made) = (vec![(0, all.len())], Vec::new());
     while let Some((start, end)) = spans.pop() {
-        match halves(&mut pieces[start..end], most) {
+        match halves(&mut all[start..end], most) {
             Some(at) => spans.extend([(start + at, end), (start, start + at)]),
-            None => made.push(corners(&pieces[start..end], triangles)),
+            None => {
+                let own = all[start..end].iter().flat_map(|p| &order[p.first as usize..][..p.count as usize]);
+                // (in the order the mesh had them: the renderer's cache of corners likes it)
+                let mut own: Vec<u32> = own.copied().collect();
+                own.sort_unstable();
+                made.push(own.into_iter().flat_map(|t| triangles[t as usize]).collect());
+            }
         }
     }
     made
 }
 
-/// The corners of a part's triangles, in the order the mesh had them (the renderer's cache of corners likes it)
-fn corners(pieces: &[Piece], triangles: &[[i32; 3]]) -> Vec<i32> {
-    let mut all: Vec<u32> = pieces.iter().flat_map(|p| p.triangles.iter().copied()).collect();
-    all.sort_unstable();
-    all.into_iter().flat_map(|t| triangles[t as usize]).collect()
-}
-
-/// Pieces sorted along the longest way their middles reach, and where to cut them so each half has about as many
-/// triangles: None if they're few enough for one part, or have all one middle
+/// Pieces parted along the longest way their middles reach, and where, so each half has about as many triangles: None
+/// if they're few enough for one part, or have all one middle
 fn halves(pieces: &mut [Piece], most: usize) -> Option<usize> {
-    let count = |pieces: &[Piece]| pieces.iter().map(|p| p.triangles.len()).sum::<usize>();
+    let count = |pieces: &[Piece]| pieces.iter().map(|p| p.count as usize).sum::<usize>();
     let all = count(pieces);
     if all <= most || pieces.len() < 2 {
         return None;
@@ -57,22 +64,27 @@ fn halves(pieces: &mut [Piece], most: usize) -> Option<usize> {
     if reach[axis] <= 0.0 {
         return None;
     }
-    pieces.sort_by(|a, b| a.middle[axis].total_cmp(&b.middle[axis]));
-    let mut before = 0;
-    let at = pieces.iter().position(|p| {
-        before += p.triangles.len();
-        2 * before >= all
-    })?;
-    Some((at + 1).min(pieces.len() - 1))
+    // The span that the half is in, halved itself until it's one piece: a few looks at each piece, where sorting them
+    // all, again for every cut, took a mesh of two million triangles three seconds
+    let (mut from, mut to, mut before) = (0, pieces.len(), 0);
+    while to - from > 1 {
+        let middle = (to - from) / 2;
+        let along = |a: &Piece, b: &Piece| a.middle[axis].total_cmp(&b.middle[axis]);
+        pieces[from..to].select_nth_unstable_by(middle, along);
+        let nearer = count(&pieces[from..from + middle]);
+        if 2 * (before + nearer) >= all {
+            to = from + middle;
+        } else {
+            from += middle;
+            before += nearer;
+        }
+    }
+    Some(to.min(pieces.len() - 1))
 }
 
 /// What of a mesh stays together: each loose piece of it (its triangles share corners' places), or, of one that's more
 /// than a part, each triangle
-fn pieces(places: &[Vector3], triangles: &[[i32; 3]], most: usize) -> Vec<Piece> {
-    let middle = |t: u32| {
-        let [a, b, c] = triangles[t as usize].map(|i| places[i as usize]);
-        (a + b + c) / 3.0
-    };
+fn pieces(places: &[Vector3], triangles: &[[i32; 3]], most: usize) -> Pieces {
     // Each corner's place, and which place it hangs together with (the root of a tree of them)
     let mut at: Map<[u32; 3], u32> = map_with(places.len());
     // (+ 0.0: -0 and 0 the same)
@@ -96,29 +108,42 @@ fn pieces(places: &[Vector3], triangles: &[[i32; 3]], most: usize) -> Vec<Piece>
         let c = root(&mut over, c);
         over[c as usize] = a;
     }
-    let mut loose: Map<u32, usize> = Map::default();
-    let mut found: Vec<Vec<u32>> = Vec::new();
-    for (t, corners) in triangles.iter().enumerate() {
-        let piece = *loose.entry(root(&mut over, welded[corners[0] as usize])).or_insert_with(|| {
-            found.push(Vec::new());
-            found.len() - 1
-        });
-        found[piece].push(t as u32);
+    // How many triangles each root has, then where its own start among all in the pieces' order
+    let roots: Vec<u32> = triangles.iter().map(|t| root(&mut over, welded[t[0] as usize])).collect();
+    let mut counts = vec![0u32; over.len()];
+    roots.iter().for_each(|&r| counts[r as usize] += 1);
+    let mut next = 0;
+    let firsts: Vec<u32> = (counts.iter())
+        .map(|count| {
+            next += count;
+            next - count
+        })
+        .collect();
+    let mut order = vec![0; triangles.len()];
+    let mut ends = firsts.clone();
+    for (t, &r) in roots.iter().enumerate() {
+        order[ends[r as usize] as usize] = t as u32;
+        ends[r as usize] += 1;
     }
-    let mut pieces = Vec::with_capacity(found.len());
-    for triangles in found {
-        if triangles.len() > most {
-            pieces.extend(triangles.into_iter().map(|t| Piece { triangles: vec![t], middle: middle(t) }));
+    let middle = |t: u32| {
+        let [a, b, c] = triangles[t as usize].map(|i| places[i as usize]);
+        (a + b + c) / 3.0
+    };
+    let mut all = Vec::new();
+    for (first, count) in firsts.into_iter().zip(counts).filter(|(_, count)| *count > 0) {
+        let own = &order[first as usize..][..count as usize];
+        if count as usize > most {
+            all.extend(own.iter().zip(first..).map(|(&t, first)| Piece { first, count: 1, middle: middle(t) }));
         } else {
-            let middle = triangles.iter().fold(Vector3::ZERO, |sum, &t| sum + middle(t)) / triangles.len() as f32;
-            pieces.push(Piece { triangles, middle });
+            let middle = own.iter().fold(Vector3::ZERO, |sum, &t| sum + middle(t)) / count as f32;
+            all.push(Piece { first, count, middle });
         }
     }
-    pieces
+    Pieces { all, triangles: order }
 }
 
 /// The corners that these triangles use, once each, and the triangles over them
-pub(crate) fn own_corners(indices: &[i32]) -> (Vec<usize>, Vec<i32>) {
+pub(super) fn own_corners(indices: &[i32]) -> (Vec<usize>, Vec<i32>) {
     let mut own: Map<i32, i32> = map_with(indices.len() / 4);
     let mut corners = Vec::new();
     let over = (indices.iter())
