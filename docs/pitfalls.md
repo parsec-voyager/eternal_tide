@@ -26,7 +26,8 @@ Found from headset flight logs in December 2026. The code's comments carry the d
   the frame waits: 0.1 to 0.35 s in the headset the first times after an install, 2 to 20 ms once the system has kept
   it (so a second run on the same build shows nothing). In the headset the renderer makes four ahead as a surface is
   added and still another at the draw, so only drawing it helps: `first_draws.rs`. The flight log's `pipelines` count
-  them; `tests/late_pipelines.gd` fails on one after the first picture.
+  them; `tests/late_pipelines.gd` fails on one after a surface map's first picture, `tests/scene_seen.gd` after a scene
+  map's.
 - **The Mac's memory compressor.** The 8 GB MacBook Air runs with about 60 MB free and 2 to 3 GB in its compressor;
   a swing of about 1 GB in a second (the engine's builds' working memory at a dive's bottom) made it compress 120 to
   170 thousand pages a second, and the renderer's turn took 40 to 95 ms. The Mac's GPU time reads 0, so the log
