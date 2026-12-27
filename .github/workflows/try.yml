@@ -48,6 +48,6 @@ jobs:
         run: |
           dpkg -l mesa-vulkan-drivers | tail -1; nproc; free -g | head -2
           { time tools/draw_limits.py --out="$RUNNER_TEMP/draws"; } 2>&1 || true
-          { time LANES=2 tools/draw_limits.py --out="$RUNNER_TEMP/draws2"; } 2>&1 || true
+          grep -h ^DRAWN "$RUNNER_TEMP"/draws/torus_cells/log.txt || true
           sed 's/$/ --frames-whole/;s/^#.*//' tools/draw_limits.txt > whole.txt
           { time tools/draw_limits.py --list=whole.txt --out="$RUNNER_TEMP/draws3"; } 2>&1 || true

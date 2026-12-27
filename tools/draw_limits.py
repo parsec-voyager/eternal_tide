@@ -180,6 +180,8 @@ def main():
     names = given.names or list(lines)
     out = (given.out or pathlib.Path(tempfile.mkdtemp(prefix="draw_limits_"))).resolve()
     out.mkdir(parents=True, exist_ok=True)
+    # (the game lists its own maps' folder, which a fresh checkout has none of, and errors without one)
+    (ROOT / "godot/maps").mkdir(exist_ok=True)
     says = layer(out)
     failed = []
     # (what's made is 100 MB, and nobody's once it's flown)
