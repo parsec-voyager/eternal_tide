@@ -1251,6 +1251,9 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   late, or were judged by a capture of the Quest's -> seven of them hold up there now (`@standin`), `xr_stereo` and
   `xr_sky` reading the eyes themselves; two were seen to fail with their old faults put back (`xr_air` with
   `--air-in-tick`, `xr_sky` with `--sky-from-screen`: a rim of 0 and 57 px, 0 and 56 in the headset on the 19th).
+- 12-27 `xr_stereo` failed on GitHub, beside others and alone, on a commit whose game was fine: it hid the map 6 s after
+  its start, and on a slow machine the map's own hold ended after that and showed it again, its lines' colors among the
+  test's quads -> it waits for the hold's end (`load_hold` under 0) first, as a test that hides the map has to.
 - 12-27 that each world opens in the headset and holds its frame rate was looked at by hand, with a list of maps typed
   in anew each time -> `xr_worlds.gd` (the start menu's worlds, a dive each, a verdict).
 - 12-27 the tools' own tests (`python/tests/test_tools.py`) ran with the wheels' alone, which a change to the shell
