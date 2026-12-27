@@ -3,11 +3,14 @@ extends Node
 ## --test=res://tests/select_inside.gd --profile=<a test's own>, --headless too), or by its surface, which is all
 ## cracks, with Auto Scale off: the drone flies on. Once a drone too big for its place was made a point, stopped by what
 ## it flies into alone, each move from inside met the surface where it began, and one from a crack its walls: it was
-## held there for good, whatever the controls, in half the tries (26 December 2026). Prints SELECT INSIDE PASS or FAIL.
+## held there for good, whatever the controls, in half the tries (26 December 2026). One by a single wall, in no crack
+## yet, still was at times, or went so near one that it had no way up and the game flew no drone at all (27 December):
+## each flight finds other places, so --seed=<n> has it always find the same, with --fixed-fps. --inside=<n>: so many
+## begun inside at the least, or nothing was tried. Prints SELECT INSIDE PASS or FAIL.
 
-## So many times let go of, and so many of them inside at the least, or nothing was tried
+const Args := preload("res://args.gd")
+## So many times let go of
 const TRIES := 24
-const LEAST_INSIDE := 4
 ## Let go of, taken this far off (of its scale) first, then to its surface and on, up to so many times as far
 const OFF := 3.0
 const FARTHEST := 2.5
@@ -21,6 +24,7 @@ const INSIDE := 10.0
 var main: Node
 var extra := {}
 var rng := RandomNumberGenerator.new()
+var least_inside := 4
 
 
 func _ready() -> void:
@@ -28,6 +32,11 @@ func _ready() -> void:
 	# (after the controls are read, before fly.gd uses them: tests/xr_panel.gd's way)
 	process_priority = -5
 	rng.seed = 1
+	for argument in Args.user():
+		if argument.begins_with("--seed="):
+			rng.seed = int(argument.trim_prefix("--seed="))
+		elif argument.begins_with("--inside="):
+			least_inside = int(argument.trim_prefix("--inside="))
 	run.call_deferred()
 
 
@@ -70,6 +79,7 @@ func run() -> void:
 	main.ui.change("drone_physics", "gravity", 0.0)
 	var began_inside := 0
 	var held := 0
+	var not_flown := 0
 	for k in TRIES:
 		# Let go of: a click beside it
 		set_control("auto_scale", true)
@@ -103,7 +113,8 @@ func run() -> void:
 			extra = {}
 			furthest = maxf(furthest, place().distance_to(from) / size())
 		held += int(furthest < MOVES)
-	var passed := held == 0 and began_inside >= LEAST_INSIDE
-	print("SELECT INSIDE %s: of %d drones %d began inside, %d were held" % [
-		"PASS" if passed else "FAIL", TRIES, began_inside, held])
+		not_flown += int(not main.camera.flies())
+	var passed := held == 0 and not_flown == 0 and began_inside >= least_inside
+	print("SELECT INSIDE %s: of %d drones %d began inside, %d were held, %d flown no more" % [
+		"PASS" if passed else "FAIL", TRIES, began_inside, held, not_flown])
 	get_tree().quit(0 if passed else 1)

@@ -35,7 +35,7 @@ use crate::frames::given;
 use crate::frames::view::{Lens, Turning, lens};
 use crate::map::{Live, Selection, Sky, field, floats};
 use crate::march_low::shader;
-use crate::solid::{FINEST, flight, nearest, pixel};
+use crate::solid::{FINEST, flight, pixel};
 use crate::xr_region::drawn_part;
 use batch::{Batch, Order, Picker};
 use cut::{CUTS, LEVELS};
@@ -90,9 +90,9 @@ struct ErCopies {
     told: bool,
     /// A test's: the batch kept, whatever the drone and the view do
     kept: bool,
-    /// The nearest point of the surface to the drone's camera (shown), and its distance: the height the scripts read
-    /// (None right on it)
-    closest: Option<(V3, f64)>,
+    /// How far the surface is from the drone's camera (shown), the height the scripts read, and the way to its nearest
+    /// point (None right on it)
+    closest: Option<(f64, V3)>,
     sky: Option<Sky>,
     /// Whether the map is selected, and the configs a click and letting go of it apply
     selected: Selection,
@@ -208,7 +208,7 @@ impl ErCopies {
         // work, and past some hundred digits too many)
         let mut flown = Flown::new(rules.clone(), place);
         flown.hold(camera);
-        let (_, far) = nearest(&flown, camera, 0.0).ok_or("the camera is on a branch's very side")?;
+        let (far, _) = flown.measure(camera, 0.0).ok_or("the camera is on a branch's very side")?;
         if let Some(wall) = flown.inside(camera) {
             godot_warn!("ErCopies: {}: starts inside a branch, its wall {wall:.3e} map units off", self.name);
         }

@@ -29,11 +29,10 @@ pub(crate) fn pixel(node: &Gd<Node3D>) -> f64 {
     lens().map_or(PIXEL, |lens| 1.0 / lens.pixels)
 }
 
-/// The surface's nearest point to the map point p and how far it is (map units), told down to finest; None on it, or in a
-/// solid fractal
-pub(crate) fn nearest(surface: &impl Surface, p: V3, finest: f64) -> Option<(V3, f64)> {
+/// The surface's nearest point to the map point p (map units), told down to finest; None on it, or in a solid fractal
+pub(crate) fn nearest(surface: &impl Surface, p: V3, finest: f64) -> Option<V3> {
     let (far, way) = surface.measure(p, finest)?;
-    Some(([0, 1, 2].map(|k| p[k] + far * way[k]), far))
+    Some([0, 1, 2].map(|k| p[k] + far * way[k]))
 }
 
 /// What the drone flies through (the core's Surroundings): the fractal as last drawn, and whether it's selected
@@ -52,7 +51,7 @@ impl<S: Surface> Surroundings for Around<'_, S> {
         if !self.selected {
             return None;
         }
-        let nearest = nearest(self.surface, p, self.finest)?.0;
+        let nearest = nearest(self.surface, p, self.finest)?;
         Some(Target {
             origin: nearest,
             nearest: Some(nearest),
@@ -136,8 +135,8 @@ macro_rules! solid_funcs {
             /// while the fractal's selected: the drone let go flies through it
             fn measure_shown(&mut self) {
                 let (finest, shown) = (self.finest(), self.drone.shown().position);
-                self.closest = self.$surface.as_ref().and_then(|s| $crate::solid::nearest(s, shown, finest));
-                self.drone.fit_camera(self.closest.filter(|_| self.selected.on && self.has_solids()).map(|c| c.1));
+                self.closest = self.$surface.as_ref().and_then(|s| s.measure(shown, finest));
+                self.drone.fit_camera(self.closest.filter(|_| self.selected.on && self.has_solids()).map(|c| c.0));
             }
 
             /// follow(), its errors as text
@@ -238,18 +237,19 @@ macro_rules! solid_funcs {
             /// height (the scripts fly no drone at 0)
             #[func]
             fn height(&self) -> f64 {
-                self.closest.map_or($crate::drone::DRONE_HEIGHT * self.drone.shown().scale, |c| c.1)
+                self.closest.map_or($crate::drone::DRONE_HEIGHT * self.drone.shown().scale, |c| c.0)
             }
 
             /// The way up from the camera (Godot's axes): away from the nearest point of the surface; inside the
             /// fractal, the camera's own
             #[func]
             fn up(&self) -> Vector3 {
-                let Some((point, d)) = self.closest.filter(|c| c.1 > 0.0) else {
+                // (the way as it's measured, not the point's from the camera: nearer than the last digit of the camera's
+                // place that's 0, and fly.gd flies no drone without an up. 27 December 2026)
+                let Some((_, way)) = self.closest.filter(|c| c.0 > 0.0) else {
                     return self.drone.camera_basis().col_b();
                 };
-                let c = self.drone.shown().position;
-                $crate::drone::godot_axes([0, 1, 2].map(|k| (c[k] - point[k]) / d))
+                $crate::drone::godot_axes(way.map(|x| -x))
             }
 
             /// The background's color without a sky of the scene's: the sky's color (sRGB), else a plain one
@@ -295,7 +295,6 @@ macro_rules! solid_funcs {
                 let target = self.selected.on.then(|| {
                     let from = [0, 1, 2].map(|k| c[k] + e[k]);
                     let nearest = level.then(|| $crate::solid::nearest(surface, from, self.finest())).flatten();
-                    let nearest = nearest.map(|n| n.0);
                     (nearest.unwrap_or(c), nearest)
                 });
                 let down = self.drone.horizon_down(flight, &flight.features, target, e);

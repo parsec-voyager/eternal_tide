@@ -69,6 +69,9 @@ const NEAREST: f64 = 1e-6;
 /// A drone selected between two surfaces nearer each other than this share of that far is in a crack of what it had let go
 /// of, and flies out of it as from inside it (Features::inside())
 const CRACK: f64 = 0.1;
+/// A drone too big for its place that's stopped for so many steps, going this way and that, and hasn't come as far as it's
+/// too big within (Surroundings::close()) all the while, is shut in, and flies out as from inside (Features::shut_in())
+const SHUT_IN: u32 = 60;
 /// The most steps the way into a place too narrow is looked along in, and the least of one (of how narrow it may be)
 const NARROWING: usize = 32;
 const NARROWING_BY: f64 = 0.1;
@@ -380,6 +383,9 @@ pub struct Features {
     /// there, or in a crack of it: Features::inside()), till it's out of it and no longer too big for its place
     /// (Surroundings::close()): nothing stops it till then
     within: bool,
+    /// Where what it flies into began to stop it (bump()), for how many steps it has, and the mean of the ways it flew in
+    /// them (unit vectors), the last SHUT_IN most: shut_in()
+    stopped: Option<(Vec3, u32, Vec3)>,
     /// What the reference was measured by (auto scale's Mesh and Split Axes): by another, it's taken anew
     measured_by: (bool, Option<SplitAxes>),
     remainder: f64,
@@ -571,6 +577,7 @@ impl Features {
             least: None,
             ahead: None,
             within: false,
+            stopped: None,
             measured_by: (false, None),
             remainder: 1.0,
             carry: 1.0,
@@ -629,6 +636,7 @@ impl Features {
         (self.start, self.carry) = (from.start.map(|d| d * s), from.carry * s);
         (self.remainder, self.near_start) = (from.remainder, from.near_start);
         (self.close, self.least, self.within) = (from.close, from.least.map(|d| d * s), from.within);
+        self.stopped = None;
         self.relabel = from.relabel - s.log2();
         // (0: auto_scale() takes the next distance for it, and nothing else starts over)
         self.reference = from.reference.map(|_| 0.0);
@@ -831,8 +839,10 @@ impl Features {
                 near = Self::near(start, pose, (close, far), self.most_approach(), least, world);
             }
             if near.is_none() {
+                let meant = sub(pose.position, start);
                 Self::bump(start, pose, drone, close, world);
                 Self::stay_out(start, pose, drone, close, world);
+                self.within |= !settings.auto_scale && self.shut_in(start, meant, pose.position, close);
             }
         }
         if let Some((point, floor)) = world.floor(pose.position) {
@@ -1318,6 +1328,26 @@ impl Features {
             }
             drone.velocity = [0.0; 3];
         }
+    }
+
+    /// Whether a drone too big for its place can't get out of it: a step from start that was meant to go so far, and ended
+    /// at end, is another one stopped by what it flies into (close as bump()'s). Selected close by a wall, not in a crack
+    /// yet, it went on into ever narrower places between the walls, or stood in a room far smaller than itself, and no
+    /// control moved it (27 December 2026)
+    fn shut_in(&mut self, start: Vec3, meant: Vec3, end: Vec3, close: f64) -> bool {
+        let long = length(meant);
+        if !(long > 0.0) || length(sub(end, start)) > 0.5 * long {
+            return false;
+        }
+        let way = times(meant, 1.0 / long);
+        let near = self.stopped.filter(|(from, ..)| length(sub(end, *from)) < close);
+        let (from, steps, mean) = near.unwrap_or((end, 0, [0.0; 3]));
+        let steps = steps.saturating_add(1);
+        let mean = add(mean, times(sub(way, mean), 1.0 / steps.min(SHUT_IN) as f64));
+        // (all one way, it's stopped by a wall, or in a corner, and can go back)
+        let shut = steps >= SHUT_IN && length(mean) < 0.25;
+        self.stopped = (!shut).then_some((from, steps, mean));
+        shut
     }
 
     /// Whether p is inside the selected object, where there's nothing to measure to, or in a crack of it (CRACK; close as
