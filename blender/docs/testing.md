@@ -374,3 +374,6 @@ What the Blender harness missed, and the plug (one line each, from October to De
 - 12-27 Keep Drone at Origin's moves of the world were only tried with the file's own objects: one linked from another
   file stood as far from them as they had been moved, after an undo and in a file saved after a flight (found by a code
   review) -> `tools/checks/recorded_flight.py`'s linked().
+- 12-27 a click in flight was only tried on the file's own objects, all in view: Blender refuses to change the mode with
+  a linked or disabled one active, and the flight ended with its error (found by a code review) ->
+  `tools/checks/flight_life.py`'s clicked().
