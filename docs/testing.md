@@ -1171,3 +1171,7 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   another billed root; Blender's Select Nearest on a hidden map, which ends the flight with an error; and the radio's click
   in the open panel, which selects on the map too -> `a_key_of_ones_own` counts the roots, `a_full_quota_is_no_session_run_out`
   (crates/earth/tests/stream.rs), `hidden_map.py` flies each map with Select Nearest too, `who_flies.gd` clicks in the panel.
+- 12-27 a pull request changing `xr.gd` or the radio's code flew 37 of the game's tests, and left out the one made for the
+  headset's refresh rate and the one that works the settings by a radio's own events: neither was in `tools/tests_for.py`,
+  which chooses them (found by a code review) -> a test that names a script of the game's (`"res://xr.gd"`) is flown for a
+  change to it with nothing to list, and `test_tests_for` misses a listed test that's been renamed.

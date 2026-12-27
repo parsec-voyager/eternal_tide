@@ -289,6 +289,15 @@ def test_tests_for():
     for patterns, _ in tests_for.KINDS:
         for pattern in patterns:
             assert not pattern.startswith("crates/") or any(tests_for.one_of(file, [pattern]) for file in files), pattern
+    # (so is a test or a script of the game's)
+    listed = [line.split("|")[0].strip() for line in tests_for.LIST.read_text(encoding="utf-8").splitlines()
+              if line.count("|") > 2 and not line.startswith("#")]
+    for pattern in sum(tests_for.SCRIPTS.values(), tests_for.ALWAYS + tests_for.INTERFACE):
+        assert any(tests_for.one_of(test, [pattern]) for test in listed), f"tests_for.py: no test is named {pattern}"
+    for script in " ".join(tests_for.SCRIPTS).split():
+        assert os.path.isfile(os.path.join(root, "godot", script)), f"tests_for.py: there's no godot/{script}"
+    assert "radio_panel" in chosen("godot/gamepad.gd") & chosen("godot/ui.gd"), "a radio's way through the panel"
+    assert "xr_refresh" in chosen("godot/xr.gd") and "rooms_log" in chosen("godot/link.gd"), "a test made for the script"
 
 
 def test_named():
