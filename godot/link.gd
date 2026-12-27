@@ -13,8 +13,8 @@ extends Node
 ## A packet: a line "ER2 <session> <count> <time> <map's file>" (the file's name to the line's end, spaces and all), a line of the pilot's own besides the map's state
 ## (JSON: its head's turn in the headset, the view it asks its spectators for), then the state's text. The session is
 ## the pilot's run (a pilot started again counts from 1 again, and is followed again once the run before has been quiet
-## for KEPT s: till then any other is a second pilot on the network, and is left alone), the count orders the packets
-## (an older one arriving after a newer is dropped), the time is the pilot's (s since 1970 as it started, and its
+## for KEPT s: till then any other is a second pilot on the network, and is left alone, as is another machine that says
+## it's the same run: take()), the count orders the packets (an older one arriving after a newer is dropped), the time is the pilot's (s since 1970 as it started, and its
 ## frames' time since), and the map's file lets a spectator load the map the pilot is on. One too big for a datagram as
 ## it is (MOST_PLAIN: a long flight through the endless rooms, whose state has every wall crossed) goes packed: a line
 ## "ERZ <its bytes>", then all of it compressed.
@@ -85,6 +85,8 @@ var beacon_sent := -BEACON_EVERY
 var server := TCPServer.new()
 var streams: Array = []
 var latest_session := 0
+## The address the followed pilot's datagrams come from, "" while none has: its cable's stream needs none
+var followed := ""
 var latest_count := 0
 var state := ""
 var map_file := ""
@@ -279,7 +281,8 @@ func take_in() -> void:
 	for i in range(maxi(socket.get_available_packet_count() - BACKLOG, 0)):
 		socket.get_packet()
 	while socket.get_available_packet_count() > 0:
-		take(socket.get_packet(), by_air)
+		var packet := socket.get_packet()
+		take(packet, by_air, socket.get_packet_ip())
 	while server.is_connection_available():
 		streams.append([server.take_connection(), PackedByteArray()])
 		print("link: a pilot on the cable")
@@ -318,8 +321,12 @@ func take_whole(stream: Array) -> bool:
 	return true
 
 
-## A packet taken in: kept if it's newer than the newest (or a new session's first), and the followed pilot's
-func take(packet: PackedByteArray, way: Array) -> void:
+## A packet taken in, from an address on the network or down the cable (""). Whose count: the followed pilot's, its run's
+## from the machine it was first heard from or down the cable, those newer than the newest; anyone's once the pilot has
+## been quiet for KEPT s, whatever they count from. (Each pilot tells its run's number to whoever listens: one packet of
+## that run from any machine, with a count past all others, and every state of the pilot's was late from then on, till
+## it started its game again. 27 December 2026)
+func take(packet: PackedByteArray, way: Array, from := "") -> void:
 	var text := unpacked(packet).get_string_from_utf8()
 	var end := text.find("\n")
 	var words := text.substr(0, maxi(end, 0)).split(" ", true, 4)
@@ -328,22 +335,25 @@ func take(packet: PackedByteArray, way: Array) -> void:
 		return
 	var of := int(words[1])
 	var n := int(words[2])
-	if of != latest_session and latest_session != 0 and quiet < KEPT:
+	var anyone := latest_session == 0 or quiet >= KEPT
+	var theirs := of == latest_session and (from == "" or followed in ["", from])
+	if not anyone and not theirs:
 		return
 	received += 1
 	way[0] += 1
 	way[2] = Time.get_unix_time_from_system() - float(words[3])
-	if of == latest_session and n <= latest_count:
+	var newer := of == latest_session and n > latest_count
+	if not anyone and not newer:
 		late += 1
 		return
-	if of == latest_session:
+	if newer:
 		missed += n - latest_count - 1
 	# A new session, or the pilot on another map within one: the states kept are of the other flight, a map of another
 	# kind, and were followed by this end's new map for its first frames ("following: a scene map's flight state, for
 	# a earth map")
 	# (the map's a file of this machine's own maps folder, whatever a packet says)
 	var file := words[4].get_file()
-	var fresh := of != latest_session or file != map_file
+	var fresh := not newer or file != map_file
 	if fresh:
 		print("link: following a pilot on %s" % file)
 		history.clear()
@@ -351,6 +361,8 @@ func take(packet: PackedByteArray, way: Array) -> void:
 	way[1] += 1
 	latest_session = of
 	latest_count = n
+	if from != "" or anyone:
+		followed = from
 	heard_at = clock
 	quiet = 0.0
 	sent_at = float(words[3])

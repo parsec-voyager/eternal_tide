@@ -305,6 +305,24 @@ def test_tests_for():
     assert "xr_refresh" in chosen("godot/xr.gd") and "rooms_log" in chosen("godot/link.gd"), "a test made for the script"
 
 
+def test_flown_on_github():
+    """Every test of the game's says in its line how GitHub flies it, or that it doesn't: of 38 tests written in a few days
+    17 had no word of it, and flew when somebody asked for them alone (27 December 2026)"""
+    text = tests_for.LIST.read_text(encoding="utf-8")
+    ways = {"@pc", "@pc=headless", "@pc=beside", "@pc=slow", "@pc=no", "@public=no"}
+    for line in text.splitlines():
+        if line.startswith("#") or line.count("|") < 3 or line.split("|")[1].strip() not in ("mac", "mac!"):
+            continue
+        said = {word for word in line.split("|", 3)[3].split() if word.startswith("@pc") or word == "@public=no"}
+        assert said and said <= ways, f"how GitHub flies it, one of {sorted(ways)} (the list's head has what each is): {line}"
+    assert tests_for.new(text) == []
+    without = "\n".join(line for line in text.splitlines() if not line.startswith(("ui_fits ", "xr_panel ")))
+    assert tests_for.new(without) == ["ui_fits", "xr_panel"]
+    assert {"ui_fits", "xr_panel"} <= set(tests_for.chosen(["tools/regress_tests.txt"], without)
+                                          + tests_for.for_headset(["tools/regress_tests.txt"], without))
+    assert "sphere_modes" not in tests_for.listed(), "@pc=no"
+
+
 def test_named():
     """Tests asked for by name (what_to_run.py): one that isn't there stops the run, in place of being left out"""
     def asked(names):
@@ -435,20 +453,8 @@ def test_every_crates_tests_run():
 
 
 if __name__ == "__main__":
-    test_varyings()
-    test_shader_names()
-    test_tests_for()
-    test_named()
-    test_what_applies()
-    test_draws()
-    test_every_crates_tests_run()
-    test_builds_code()
-    test_third_party()
-    test_rim()
-    test_stereo()
-    test_png_blocks()
-    test_gpu_segments()
-    test_battery_pops()
-    test_battery_gone()
-    test_recording()
+    # (every one above: named one by one here, a new one was forgotten and never ran)
+    for name, test in list(globals().items()):
+        if name.startswith("test_"):
+            test()
     print("the tools' checks: ok")

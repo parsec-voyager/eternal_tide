@@ -15,7 +15,8 @@ PYTHONPATH and --python-use-system-env do too).
 - merged(): overlapping parts made one surface (Merge Parts), and a tiny object. Until 25 December 2026 QuadriFlow
   refused both, nearly always: it takes no edge shorter than 1e-4 units, and voxels round a curve have some.
 - few(): plain shapes in few tiles, and a strip one tile wide. Until 25 December 2026 QuadriFlow gave up on some, laid
-  three faces at an edge of others, and the strip, with no corner off its edges, failed with numpy's words.
+  three faces at an edge of others, and the strip, with no corner off its edges, failed with numpy's words. Until 27
+  December 2026 a layout with no numbers for corners, which it makes by chance, ended in an error.
 Prints TILE SHAPES lines as it starts and ends each, then TILE SHAPES PASS or FAIL. A layout that isn't back in a minute
 ends Blender with a traceback and no such last line: a FAIL too.
 """
@@ -197,6 +198,18 @@ def few():
             for chart, triangles in (("catmull_clark", False), ("bilinear", False), ("loop", True), ("bilinear", True)):
                 check(f"{name} in {count} {'triangles' if triangles else 'quads'}, {chart}",
                       lambda: layout.laid_out(obj, count, chart=chart, triangles=triangles)[0], surface(count))
+
+    # Now and then it says it's done with every corner not a number (seen of a monkey, by chance): the next try is taken
+    points_of, asked = layout.points_of, []
+
+    def nowhere(mesh):
+        # (the shape's own, twice, then the first try's)
+        asked.append(mesh)
+        return points_of(mesh) * (math.nan if len(asked) == 3 else 1.0)
+
+    layout.points_of = nowhere
+    check("a thin strip, its first layout nowhere", lambda: layout.laid_out(obj, 50)[0], surface(50))
+    layout.points_of = points_of
 
     # A shape it takes in no number of faces: said in the user's words, with nothing left behind
     def refused(*_args):

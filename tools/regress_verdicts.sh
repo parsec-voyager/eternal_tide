@@ -45,6 +45,12 @@ flies() { print '{"draws_most":86,"fps":72.0,"s":'$1'.25,"stats":"n 4","worst":{
 case $does in
   passes*) print "MADE UP PASS"; closes 0 ;;
   fails) print "MADE UP FAIL: a thing isn't so"; closes 1 ;;
+  now_and_then)
+    if [[ -e $ER_FLIGHTS/flown ]]; then print "MADE UP FAIL: not this time"; closes 1; fi
+    touch "$ER_FLIGHTS/flown"; print "MADE UP PASS"; closes 0 ;;
+  clashes)
+    if [[ -e $ER_FLIGHTS/clashed ]]; then print "MADE UP PASS"; closes 0; fi
+    touch "$ER_FLIGHTS/clashed"; print "MADE UP FAIL: another in its way"; closes 1 ;;
   falls_after) print "MADE UP PASS"; falls ;;
   falls_before) print "MADE UP begun"; falls ;;
   says_nothing) print "MADE UP begun"; closes 0 ;;
@@ -62,7 +68,7 @@ GODOT
 chmod +x $app/Contents/MacOS/Godot
 export GODOT=$app/Contents/MacOS/Godot GODOT_APP=$app ER_FLIGHTS=$flights
 # (what the run it's part of is told is not for these: GitHub's third of three machines flew a third of them)
-unset PART SLOW WHERE LANES GODOT_PROJECT GODOT_STUCK ROUNDS_A_MINUTE XDG_DATA_HOME
+unset PART SLOW WHERE LANES NEW GODOT_PROJECT GODOT_STUCK ROUNDS_A_MINUTE XDG_DATA_HOME
 # (no window's made up for it)
 [[ -n $mac ]] || export DISPLAY=${DISPLAY:-:0}
 
@@ -79,11 +85,13 @@ so() {
 # ----- regress.sh -----
 {
   for name in passes passes_beside fails falls_after falls_before says_nothing hangs_after hangs has_errors; do
-    print "$name | mac | $( [[ $name == hangs* ]] && print ${${mac:+6}:-1} || print 20) | $( [[ $name == *_beside ]] && print @beside)"
+    print "$name | mac | $( [[ $name == hangs* ]] && print ${${mac:+6}:-1} || print 20) | $( [[ $name == *_beside ]] && print @beside @pc=beside)"
   done
   print "script_passes | mac | 20 | @test=passes"
   print "passes_alone | mac | 20 | @script"
   print "far_off | quest | 20 |"
+  print "now_and_then | mac | 20 |"
+  print "clashes | mac | 20 | @beside @pc=beside"
 } > $tools/regress_tests.txt
 run() { ER_DOES= HOME=$out/home $tools/regress.sh $out/runs/$1 mac "${@:2}" > /dev/null 2>&1; code=$? }
 line() { grep "^regress $2[ :]" $out/runs/$1/summary.txt }
@@ -101,7 +109,7 @@ so "a hang after the PASS is a FAIL" "$(line all hangs_after)" ": FAIL (it said 
 so "a hang is no verdict, with the errors before it" "$(line all hangs)" ": NO VERDICT (still running at its time limit" "s: ERROR: the thing it hangs on)"
 so "Godot's errors are a FAIL" "$(line all has_errors)" "regress has_errors errors: 1 of Godot's in its log FAIL"
 so "the headset's isn't flown here" "$(line all far_off)"
-so "and the run's end is said" "$(line all done)" "regress done: 5 pass, "
+so "and the run's end is said" "$(line all done)" "regress done: 7 pass, "
 run good passes script_passes
 so "a run where all pass exits with 0" "exit $code" "exit 0"
 run named passes pases far_off
@@ -119,6 +127,15 @@ ci() { ER_DOES= HOME=$out/home WHERE=mac GITHUB_STEP_SUMMARY=/dev/null $tools/re
 ci ci_good passes; so "on GitHub a run where all pass is green" "exit $code" "exit 0"
 ci ci_falls passes falls_after; so "a crash after the PASS is red" "exit $code" "exit 1"
 ci ci_misspelt passes pases; so "a name spelt wrong is red" "exit $code" "exit 1"
+export NEW="passes elsewhere"
+ci ci_new passes script_passes; so "a new test is flown three times" "exit $code: $(grep -hc ': PASS' $out/runs/ci_new/{,second/,third/}summary.txt | xargs)" "exit 0: 2 1 1"
+NEW=now_and_then; rm $ER_FLIGHTS/flown
+ci ci_now passes now_and_then; so "one that passes the first time alone is red" "exit $code: $(<$out/runs/ci_now.txt)" "exit 1" "::group::now_and_then, the second time" "not this time"
+rm $ER_FLIGHTS/clashed; export NEW=
+ci ci_old passes_beside clashes; so "one that fails beside others and passes alone is green" "exit $code" "exit 0"
+rm $ER_FLIGHTS/clashed; NEW=clashes
+ci ci_clash passes_beside clashes; so "but red while it's new" "exit $code: $(<$out/runs/ci_clash.txt)" "exit 1" "clashes is new, and failed beside others" "::group::clashes.first" "another in its way"
+unset NEW
 cp $tools/regress.sh $tools/regress_whole.sh
 print '#!/bin/zsh\nprint "regress run: now\\nregress passes: PASS, 1 s" > $1/summary.txt' > $tools/regress.sh
 ci ci_cut passes; so "a run cut short is red" "exit $code: $(tail -n 1 $out/runs/ci_cut.txt)" "exit 1: the run was cut short"

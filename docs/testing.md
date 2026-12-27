@@ -329,10 +329,13 @@ PC, or one anywhere, shows before the merge and without a Mac.
   (`tools/regress.sh <out> standin`; marked `@standin` in the list), and then looks at what the game says where it can't
   run (`tools/start_check.sh`): on `main`, by hand, and for a change to what they go through. How fast it is and how it
   looks worn stays the headset's.
-- Left out: what goes by the clock or the frame rate, and `sphere_modes` and `sphere_tiles_check`, 25 and 20 minutes
-  there.
-- A test is marked once it has passed there several times in a row, on both: the user gets an email for each run that
-  fails. A new test starts without the mark, and the run's summary names those left out.
+- `@pc=no` leaves a test out there: what goes by the frame rate, and `sphere_modes` and `sphere_tiles_check`, 25 and 20
+  minutes there. The list's head has why, for each.
+- A new test has one of these marks from its first day (`python/tests/test_tools.py`, which every pull request runs,
+  asks for one), and the pull request that brings it flies it on Linux three times (`NEW` in `tools/regress_ci.sh`): the
+  user gets an email for each run that fails, so one that passes now and then has to show there. (One that fails beside
+  others and passes alone is red too, while it's new.) Try it on Windows as well before the merge: `gh workflow run
+  game.yml --ref <branch> -f tests="<its name>"`. The same goes for an older test that gets a mark in place of `@pc=no`.
 - The same on a Linux machine of one's own, or a cloud session's: `apt-get install zsh xvfb mesa-vulkan-drivers`, the
   extension in `godot/bin/`, then `GODOT=<Godot's program> tools/regress.sh /tmp/out public [names]`.
 
@@ -1216,6 +1219,9 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   held by a wall went by the machine, and over 5,000 of them, on three fractals, 16 were held or flown no more (a code
   review's) -> it flies the same every time now, on the Mandelbulb and by a seed that found both in the Mandelbox
   (`select_inside_box`), and `a_drone_shut_in_a_room_too_small_for_it_gets_out` (crates/core/tests/features.rs).
+- 12-27 whom a spectator follows was tried with two honest pilots alone: a packet from any machine that said the
+  followed pilot's run, with a count past all others, stopped the following for good, every state of the pilot's late
+  from then on (found by a code review) -> `link_strangers` has one from another address, and a pilot that's quiet.
 - 12-26 every test of a map's big tiles by an uneven corner held where they are, none what the tick works out exactly to
   place them: a tile that starts right at such a corner was taken to be a rounding error off it, and its shape there
   worked out some 50 halvings down the face, 46 to 53 ms of a frame the first times the smooth Darb torus was dived at
@@ -1251,3 +1257,7 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-27 the push check looked at what a zip holds, not at the names of the files in it: a zip of a folder named after
   somebody went through (found by a code review) -> it reads those too, and the name gzip keeps; `tools/git-hooks/test.sh`
   has both, and a keystore in a zip.
+- 12-27 of the 38 game tests new since the code review before, 17 were flown on GitHub only when somebody started the Mac's
+  run: a new test began without a mark, to get one once it had passed several times, and nobody came back to do it (found
+  by a code review; what they guard was mended that week) -> no test is without a mark now (`test_flown_on_github`), a new
+  one is flown three times by its own pull request, and the older ones have theirs, six of them `@pc=no`.
