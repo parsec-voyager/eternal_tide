@@ -36,7 +36,7 @@ NONE = ["*.md", "*.uid", "docs/*", "crates/*/tests/*", "crates/python/*", "pytho
 # One short flight on a map of each kind, and every map of the repo's opened: flown with whatever else is chosen
 ALWAYS = ["replay_smooth*", "same_start", "xr_maps_*", "ui_maps"]
 # The panel, the menus and the controls, whatever the map
-INTERFACE = ["ui_*", "menu_*", "pad_*", "bindings_check", "hud_clock", "xr_hud_stub", "pointed_throttle",
+INTERFACE = ["ui_*", "menu_*", "pad_*", "radio_panel", "bindings_check", "hud_clock", "xr_hud_stub", "pointed_throttle",
              "easy_controls", "sound_check", "profile_*", "link_*", "pilots_followed", "cant_fly", "pressed_as_it_loads",
              "who_flies", "loop_shown"]
 # A kind of map's own files: measured on 24 December 2026, by which functions of the Rust code each test runs. The first
@@ -74,7 +74,8 @@ KINDS = [
 ]
 # A kind's older files, by what ends their names
 OLDER = {"fractal": "copies"}
-# The scripts that few tests do more with than load them
+# The scripts that few tests do more with than load them, and the tests for each: with these any that names the script
+# itself ("res://xr.gd")
 SCRIPTS = {
     "bindings.gd gamepad.gd helm.gd pads.gd": INTERFACE,
     "earth_key.gd key_by_wifi.gd": ["google_key", "menu_check", "attribution_wrap"],
@@ -170,8 +171,13 @@ def of_file(file, tests):
     if folder == "godot":
         for names, patterns in SCRIPTS.items():
             if name in names.split():
-                return [test for test in tests if one_of(test, patterns)]
+                return [test for test in tests if one_of(test, patterns) or names_it(tests[test].script, name)]
     return None
+
+
+def names_it(script, name):
+    """Whether a test's script names this one of the game's: made for it, as xr_refresh.gd is for xr.gd"""
+    return f'"res://{name}"' in (LIST.parent.parent / f"godot/tests/{script}.gd").read_text(encoding="utf-8")
 
 
 def chosen(files, before):

@@ -24,6 +24,7 @@ from . import designs
 from . import layout
 from . import map_objects
 from . import parts
+from . import rig
 from . import surface
 from . import surface_substitution
 
@@ -288,7 +289,7 @@ def tileable(obj):
     """Whether obj has a shape to tile, and isn't a map already or a part of one"""
     return (obj is not None and obj.type in {'MESH', 'CURVE', 'SURFACE', 'META', 'FONT'}
             and not surface.is_surface(obj) and not map_objects.is_drawn(obj)
-            and obj.name not in {"Drone", "Drone_Camera"})
+            and not rig.is_drone(obj))
 
 
 class ER_OT_TileObject(bpy.types.Operator):

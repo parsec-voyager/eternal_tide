@@ -1187,7 +1187,7 @@ def main():
         make_video(frames_dir, os.path.join(out, "flight.mp4"), fps / args.every)
         print(f"FLIGHT video {os.path.join(out, 'flight.mp4')}")
     if args.save_as:
-        # The flight's end, as cancel() ends it: a recording of inputs gets its keyframes' handles worked out
+        # The flight's end, as cancel() ends it: a recording of inputs is put on the Drone
         physics = getattr(m, "physics", None)
         if physics is not None and getattr(physics, "recording", None) is not None:
             physics.stop()

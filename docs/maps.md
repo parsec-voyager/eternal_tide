@@ -45,6 +45,22 @@ fps at the start view.
   behind it too. From farther off an object is drawn whole again, where its coarser levels make that fewer triangles: a
   net of wires has next to none, and stays in parts. Smaller scenes have the headset's cavity lines from their meshes'
   own sides (`edges.rs`), and aren't cut.
+- What nobody can see of such a big scene isn't drawn (`scene/seen.rs`, since 27 December 2026). In the headset it goes
+  by how many triangles in the view the graphics chip has to put in its bins, some 0.8 million at 72 fps: six scenes of
+  0.9 to 2.4 million ran at 37 to 57.
+  - A closed object's far sides, from outside it: a third of all triangles, the outlines counted. The game finds out by
+    itself which objects are closed (`scene/closed.rs`); a small hole, or a face turned over, does no harm, but a shape
+    that's open, or has a loose piece turned inside out, is drawn from both sides (in Blender, Mesh > Normals >
+    Recalculate Outside turns it back). In an object, or as the view's start cuts it, both sides are drawn too.
+  - Whatever is wholly behind the biggest faces near by (`crates/engine/src/behind.rs`), a mesh or a part of one at a
+    time. A wall of a few big faces hides best; one of thousands of small ones hides nothing.
+  - Copies lying exactly on each other, of one color: one is drawn. (An object duplicated in Blender and never moved
+    looks like one, and costs as much each time: a scene had one of 49,152 triangles 29 times.) `scene/doubles.rs`.
+  - Where the faces of two objects lie in one plane and come out as near as each other to the last digit, the one drawn
+    last is what's seen, so the objects are drawn in one order always (their materials' render_priority, and by which of
+    a few alike shaders; past 2,040 objects some share a place in it, and can still trade theirs). By Godot's own
+    order all those drawn from both sides come first, and a color came and went as the drone flew into an object and out.
+    (A last digit apart, each is in front here and there, on some graphics chips more than on others. That's the scene's.)
 - The corners are where Blender has them. Until 27 December 2026 Godot kept them on a grid of 65,536 steps across each
   mesh (its own way to spare memory): wires thinner than a few steps were bent, and small faces shaded wrongly.
 

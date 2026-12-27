@@ -31,9 +31,10 @@ Google's console moves its buttons now and then; the names below are those of Oc
 **On a Windows PC, a Mac or Linux:** in the menu, choose Worlds, then Earth. Copy the key, and press "Paste the key".
 
 **In a Quest headset**, nobody has to type it. In the menu, choose Worlds, then Earth. The page shows an address, like
-`http://192.168.1.23:8080`. Open that on your phone or a computer on the same Wi-Fi, paste the key there and send it. Keep
-the headset on meanwhile, with that page open: two taps on the headset's side let you see your phone. Or copy the key in
-the headset's own browser, and press "Paste the key" in the game.
+`http://192.168.1.23:8080/4711`. Open that on your phone or a computer on the same Wi-Fi, paste the key there and send it.
+The number at its end is another each time, so that nobody else on the Wi-Fi can send a key. Keep the headset on meanwhile,
+with that page open: two taps on the headset's side let you see your phone. Or copy the key in the headset's own browser,
+and press "Paste the key" in the game.
 
 The game asks Google whether the key works, which costs nothing, and says what to do if it doesn't.
 
@@ -43,7 +44,8 @@ Google counts how often Earth is started: once each time you open the game and f
 hours or more of flying there. Going to other worlds and back doesn't count. 1,000 starts a month are free, then the next
 1,000 cost $6. Those are Google's prices of October 2026;
 [today's](https://developers.google.com/maps/documentation/tile/usage-and-billing) are under Photorealistic 3D Tiles. The
-game never flies to Earth by itself, only when you pick it.
+game never flies to Earth by itself: only when you pick it, or while you follow a pilot who does (Follow a Pilot, in the
+settings).
 
 ## Where the key is, and how to take it away
 

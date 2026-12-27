@@ -23,6 +23,8 @@ import re
 
 import bpy
 
+from . import rig
+
 # What's drawn of a map, by the property that marks an object as it. Its value is the map's object's name.
 FLOOR = "surface_floor_of"
 DESIGN = "surface_substitution_level_of"
@@ -126,13 +128,6 @@ def map_of(obj):
 
 # ----- put right -----
 
-def drone_camera():
-    """The scene's drone camera, as the file has it now. (Until 25 December 2026 the last flight's was taken first, gone
-    once that flight is undone or another file opened: Tile Selected Object failed halfway.)"""
-    drone_rig = getattr(bpy.context.scene, "drone_rig", None)
-    return getattr(drone_rig, "camera", None) or bpy.data.objects.get("Drone_Camera")
-
-
 def repair(obj):
     """What's drawn of the map put right, at a flight's start.
     - Its objects of a kind that are named for the map as it's called now are its own. If there are any, the others are
@@ -162,7 +157,7 @@ def repair(obj):
         forget()
     for kind in KINDS:
         _children.pop((obj.session_uid, kind), None)
-    camera = drone_camera()
+    camera = rig.drone_camera()
     for child in obj.children if camera is not None else ():
         if "sub_push" not in child or child.animation_data is None:
             continue
@@ -208,16 +203,34 @@ def original_of(obj):
     return found if found is not None and found.users_collection else None
 
 
-def remove(obj, show=True):
+def place_of(obj, worked_out=True):
+    """An object's place in the world. Blender works it out for what's in the view layer, but for what's disabled in
+    viewports, and for what those hang on; and not yet as a file opens (worked_out False). Any other's is told from the
+    transforms in the file, its own and its parents'. (Until 27 December 2026 the user's object let go of by a map was
+    put at the world's origin, at scale 1: what Blender has for a place it hasn't worked out.)"""
+    graph = bpy.context.view_layer.depsgraph if worked_out else None
+    known = graph is not None and obj.evaluated_get(graph).is_evaluated
+    # (a bone's or a vertex's place is Blender's to work out)
+    if known or (obj.parent is not None and obj.parent_type != 'OBJECT'):
+        return obj.matrix_world.copy()
+    if obj.parent is None:
+        return obj.matrix_basis.copy()
+    return place_of(obj.parent, worked_out) @ obj.matrix_parent_inverse @ obj.matrix_basis
+
+
+def remove(obj, show=True, worked_out=True):
     """Remove a map with all that's its own: what's drawn of it, its mesh and its config. The user's own objects
-    parented to it stay where they are. The object it was made of is shown again (with show), and returned."""
+    parented to it stay where they are (place_of()). The object it was made of is shown again (with show), and
+    returned."""
     original = original_of(obj)
     source, config = obj.get(SOURCE), obj.get(CONFIG)
-    remove_drawn([child for child in obj.children if is_drawn(child)])
-    for child in obj.children:
-        placed = child.matrix_world.copy()
+    drawn = [child for child in obj.children if is_drawn(child)]
+    # (told while what's drawn of it is there: a map deleted by hand has a place in the view layer by that alone)
+    placed = [(child, place_of(child, worked_out)) for child in obj.children if not is_drawn(child)]
+    remove_drawn(drawn)
+    for child, place in placed:
         child.parent = None
-        child.matrix_world = placed
+        child.matrix_world = place
     bpy.data.objects.remove(obj)
     forget()
 
@@ -249,11 +262,12 @@ def deleted_maps():
     return [obj for obj in found if obj.library is None and not obj.users_collection]
 
 
-def sweep(show=True):
-    """What's left of maps deleted by hand removed, the objects they were made of shown again (with show). A deleted
-    object that a map was made of is let go of, or every save would hold it."""
+def sweep(loading=False):
+    """What's left of maps deleted by hand removed, the objects they were made of shown again (but as a file opens,
+    which has them as they're to be). A deleted object that a map was made of is let go of, or every save would hold
+    it."""
     for obj in deleted_maps():
-        remove(obj, show)
+        remove(obj, not loading, not loading)
     for obj in bpy.data.objects:
         original = obj.get(ORIGINAL)
         if original is not None and obj.library is None and not original.users_collection:
@@ -276,7 +290,7 @@ def before_save(_path=None):
     name while it writes.)"""
     from . import sphere, surface
     after_save()
-    if drone_camera() is None or sphere.drone_clip_end() <= 0.0:
+    if rig.drone_camera() is None or sphere.drone_clip_end() <= 0.0:
         return
     for obj in surface.surface_objects(bpy.context.scene):
         levels = [child for child in children(obj, DESIGN) if len(child.data.vertices) and child.mode == 'OBJECT']
@@ -325,7 +339,7 @@ def draw_left_out(_scene=None, _depsgraph=None):
     them. (Before a render too: a Blender without a window runs no timers.)"""
     from . import parts, sphere, surface
     found = [obj for obj in bpy.context.scene.objects if LEFT_OUT in obj and obj.library is None]
-    camera = drone_camera()
+    camera = rig.drone_camera()
     if not found or camera is None or sphere.drone_clip_end() <= 0.0:
         return
     bpy.context.view_layer.update()
@@ -355,7 +369,7 @@ def after_load(_path=None):
     """Another file's maps don't apply. What an older version left of maps deleted in this one goes; the objects they
     were made of stay as the file has them."""
     forget()
-    sweep(show=False)
+    sweep(loading=True)
     draw_soon()
 
 

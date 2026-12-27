@@ -4,6 +4,7 @@ keeps the controls' settings in."""
 import traceback
 
 import bpy
+from bpy_extras import anim_utils
 
 from . import airborne
 from . import controls
@@ -12,6 +13,7 @@ from . import hud_render
 from . import physics
 from . import rig
 from . import sound
+from . import takes
 from . import world_origin
 
 # What Bake Animation names the camera it bakes the flight into
@@ -117,30 +119,30 @@ class ER_OT_Fly(flight.FlightFeatures, bpy.types.Operator):
         self._flight.land(undo_step=False)
 
 
-def is_drone(obj):
-    """A Drone this add-on built: its mesh is the drone's (rig.MESH_NAME)"""
-    return obj.type == 'MESH' and obj.name.startswith("Drone") and obj.data.name.startswith(rig.MESH_NAME)
-
-
-def is_drone_camera(obj):
-    return obj.type == 'CAMERA' and obj.name.startswith("Drone_Camera") and obj.data.name.startswith("Drone_Camera")
-
-
-def replace_drones(drone, camera):
-    """Delete every earlier drone in the file, with its camera and their data, the new ones in their place wherever the
-    file has them: in the drivers that keep a map's levels in their order and its sky and fog with the lens clip, in
-    constraints and as parents. (Deleted alone, until 25 December 2026, they left those drivers without a camera, which
-    Blender then doesn't run: the levels no longer followed the drone, and the file was saved so.)"""
-    for obj in [obj for obj in bpy.data.objects if is_drone(obj) or is_drone_camera(obj)]:
+def replace_drones(scene, drone, camera):
+    """Delete every earlier drone but the other scenes' own, with its camera and their data, the new ones in their place
+    wherever the file has them: in the drivers that keep a map's levels in their order and its sky and fog with the lens
+    clip, in constraints and as parents. (Deleted alone, until 25 December 2026, they left those drivers without a
+    camera, which Blender then doesn't run: the levels no longer followed the drone, and the file was saved so.) What was
+    recorded on them stays in the file. (Until 27 December 2026 it didn't, and the other scenes were given this one's
+    new drone, tilted by its Camera Tilt.)"""
+    # (one that's in this scene too, in a linked copy, is replaced in both)
+    kept = {obj for other in bpy.data.scenes for obj in rig.own_drone(other)} - set(rig.own_drone(scene))
+    named = scene.drone_rig.drone, scene.drone_rig.camera
+    for obj in [obj for obj in bpy.data.objects if obj in named or rig.is_drone(obj) or rig.is_drone_camera(obj)]:
         new = camera if obj.type == 'CAMERA' else drone
-        if obj != new:
+        if obj == new or obj in kept:
+            continue
+        physics.put_aside_recording(obj)
+        if all(obj.data != other.data for other in kept):
             obj.data.user_remap(new.data)
-            obj.user_remap(new)
-            bpy.data.objects.remove(obj, do_unlink=True)
+        obj.user_remap(new)
+        bpy.data.objects.remove(obj, do_unlink=True)
     # Their data, and any left over without an object
-    for mesh in [mesh for mesh in bpy.data.meshes if mesh.name.startswith(rig.MESH_NAME) and mesh != drone.data]:
+    kept_data = {obj.data for obj in (drone, camera, *kept)}
+    for mesh in [mesh for mesh in bpy.data.meshes if mesh.name.startswith(rig.MESH_NAME) and mesh not in kept_data]:
         bpy.data.meshes.remove(mesh, do_unlink=True)
-    for data in [data for data in bpy.data.cameras if data.name.startswith("Drone_Camera") and data != camera.data]:
+    for data in [data for data in bpy.data.cameras if data.name.startswith("Drone_Camera") and data not in kept_data]:
         bpy.data.cameras.remove(data, do_unlink=True)
     # (the names they're found by, taken until now)
     drone.name, drone.data.name = "Drone", rig.MESH_NAME
@@ -154,6 +156,9 @@ class ER_OT_AddToScene(bpy.types.Operator):
     as after its old drone is deleted"""
     bl_idname = "er.add_to_scene"
     bl_label = "Add Drone to Scene"
+    # (An undo step of its own, and the last operation there is to adjust: one before it, run again, would take the
+    # drone with it)
+    bl_options = {'REGISTER', 'UNDO'}
 
     def execute(self, context):
         scene = context.scene
@@ -163,7 +168,7 @@ class ER_OT_AddToScene(bpy.types.Operator):
         drone_rig = scene.drone_rig
         drone = rig.build_drone(scene)
         camera = rig.build_camera(scene, drone, scene.control_settings.default_clip_start)
-        replace_drones(drone, camera)
+        replace_drones(scene, drone, camera)
         drone_rig.drone, drone_rig.camera = drone, camera
         if scene.camera is None:
             scene.camera = drone_rig.camera
@@ -229,9 +234,28 @@ class ER_OT_BakeAnimation(bpy.types.Operator):
         if moved is not None:
             world_origin.key_offsets(camera, {frame: [curve.evaluate(frame) for curve in moved]
                                               for frame in range(self.start_frame, self.end_frame + 1)})
+        self.bake_lens_clip(scene, camera)
         self.report({'INFO'}, f"Baked frames {self.start_frame}-{self.end_frame} into {camera.name}: its location and "
                               f"rotation keys can be edited in the Graph Editor.")
         return {'FINISHED'}
+
+
+    def bake_lens_clip(self, scene, camera):
+        """The lens clip of the recorded flight on each frame, keyed on the baked camera's data, in the action its place
+        is baked into"""
+        take = physics.Recording.of(scene.drone_rig.drone) if scene.drone_rig.drone and physics.available() else None
+        curves = take.clip_curves() if take is not None else None
+        if curves is None:
+            return
+        track = takes.Track()
+        for data_path, curve in zip(("clip_start", "clip_end"), curves):
+            for frame in range(self.start_frame, self.end_frame + 1):
+                track.key(data_path, 0, frame, curve.evaluate(frame), "Lens Clip")
+        action = camera.animation_data.action
+        slot = action.slots.new('CAMERA', camera.data.name)
+        track.write(anim_utils.action_ensure_channelbag_for_slot(action, slot).fcurves)
+        animation = camera.data.animation_data_create()
+        animation.action, animation.action_slot = action, slot
 
 
 def copy_settings(source, target):

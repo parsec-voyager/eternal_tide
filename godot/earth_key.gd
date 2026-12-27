@@ -6,7 +6,7 @@ extends Node
 ##
 ## The key itself is the extension's (ErGoogleKey: a file of the app's own on this device, sent to Google alone). It's never
 ## printed, nor in the profile, a flight's log or a picture: the page shows its last four characters. Trying it starts no
-## session of Google's, which is what Google bills: that's only ever a map's, once one that needs the key is picked.
+## session of Google's, which is what Google bills: that's only ever a map's, once one that needs the key is flown.
 
 const Args := preload("res://args.gd")
 const ByWifi := preload("res://key_by_wifi.gd")
@@ -119,9 +119,11 @@ func open(back: String, why := "", path := "") -> void:
 
 
 ## The map flown is one Google doesn't give its tiles for: the one before in its place, or its tiles were asked for in
-## vain every two minutes, with the page that says why over it
+## vain every two minutes, with the page that says why over it. One who follows a pilot there stays off it, as off a map
+## that isn't on this machine: taken back to it the next frame, they'd be refused again, thirty times a second
 func refused(why: String) -> void:
 	var path: String = main.map_path
+	main.map_missing = path.get_file()
 	leave()
 	open("list", why, path)
 
@@ -152,6 +154,8 @@ func answer(word: String) -> void:
 	tell = Callable()
 	if word == "good":
 		changing = false
+		# (a pilot on the Earth, followed without a key or with one Google refused, is gone after now)
+		main.map_missing = ""
 		main.ui.build_maps()
 		if shown():
 			main.menu.show_page("key")
@@ -173,7 +177,8 @@ func _process(_delta: float) -> void:
 		var word: String = asking.answer()
 		if word != "":
 			answer(word)
-	var receives := shown() and alone()
+	# (only while a key's asked for: with one there, whoever found the page could put another over it)
+	var receives: bool = shown() and alone() and (place() == "" or changing)
 	if receives and wifi == null:
 		wifi = ByWifi.new()
 		wifi.keys = self
@@ -340,7 +345,8 @@ func paste() -> void:
 ## Where the page for a phone is, once it's there (key_by_wifi.gd)
 func show_address() -> void:
 	if is_instance_valid(address):
-		address.text = "..." if wifi == null else wifi.address if wifi.address != "" else "(this headset isn't on a Wi-Fi network)"
+		address.text = "..." if wifi == null else wifi.address if wifi.address != "" \
+			else "(closed after too many wrong numbers: go back, and open this page again)" if wifi.closed else "(this headset isn't on a Wi-Fi network)"
 
 
 ## The first of Google's maps, as the menu has them ("": none in this build)

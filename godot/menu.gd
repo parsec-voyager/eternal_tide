@@ -279,8 +279,12 @@ func _input(event: InputEvent) -> void:
 		main.earth_key.paste()
 		get_viewport().set_input_as_handled()
 		return
-	# (a key typed into the page's own line)
+	# (a key typed into the page's own line. Tab goes on from there, as in any form: left alone, the panel's _input() took
+	# it, and opened under the menu)
 	if get_viewport().gui_get_focus_owner() is LineEdit and event.keycode != KEY_ESCAPE:
+		if event.keycode in [KEY_TAB, KEY_BACKTAB]:
+			nav("up" if event.shift_pressed else "down")
+			get_viewport().set_input_as_handled()
 		return
 	match event.keycode:
 		KEY_ESCAPE:

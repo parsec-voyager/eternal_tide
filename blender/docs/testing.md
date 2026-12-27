@@ -345,3 +345,16 @@ What the Blender harness missed, and the plug (one line each, from October to De
 - 12-26 every map was flown at and drawn from over its floor: from under a sphere's or the Mandelbrot floor there was
   none, nor could a click there select it (found while the game's was mended, by the user's flight) ->
   `tools/checks/under_floor.py`.
+- 12-27 undo was only ever tried a step back and forth: a number changed in Adjust Last Operation, of an object added
+  before a recorded flight, has Blender drop the flight's step, and the recording was gone for good; and no recording was
+  ever long, whose keys cost its flight 2 ms a frame after 3 minutes, 8 after 6 (found by a code review) ->
+  `tools/checks/recorded_flight.py`.
+- 12-27 Add Drone was only ever pressed with nothing recorded and in a file of one scene: the replaced drone's recording
+  was gone at the next opening, and every scene was given the new drone (found by a code review) ->
+  `tools/checks/recorded_flight.py`, `tools/checks/drone_again.py`.
+- 12-27 a replay was only ever compared by where the camera was: its lens clip was the landing's on every frame, so a
+  dive's replay started with nearly everything cut off, and so did the next flight (found by a code review) ->
+  `tools/checks/recorded_flight.py`'s dive.
+- 12-27 a map deleted by a Blender without the add-on was only opened with nothing of the user's on it: that was put at
+  the world's origin, at scale 1, as Blender hasn't worked any place out as a file opens (found by a code review) ->
+  `tools/checks/map_life.py`'s deleted_before() and out_of_view().

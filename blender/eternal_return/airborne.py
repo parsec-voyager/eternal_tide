@@ -25,6 +25,7 @@ from . import horizon
 from . import hud
 from . import physics
 from . import sound
+from . import takes
 from . import velocity
 
 # The modal timer's interval, in seconds: one tick of flight each
@@ -41,7 +42,7 @@ class Flight:
     whichever one the window shows when it lands"""
 
     def __init__(self, operator, context):
-        self.operator, self.scene = operator, context.scene
+        self.operator, self.scene, self.scene_uid = operator, context.scene, context.scene.session_uid
         self.controller = None
         self.gamepad = None
         self.sound = None
@@ -139,7 +140,7 @@ class Flight:
 
     def _stop_drone(self):
         """The core's drone and the physics let go. The drone stays where the flight left it, for the next one to go on
-        from (physics.py), and a recorded flight goes back to its first frame, ready to replay."""
+        from (physics.py), and a recorded flight goes back to its first frame, ready to replay (physics.Recorder)."""
         global last_frames
         # Nothing measures the horizon once flying stops, and the drone may be moved anywhere. The velocity marker would
         # go on showing the flight's last velocity.
@@ -150,19 +151,19 @@ class Flight:
             flight.dict_controls[control] = 0.0
 
         core_flight.stop()
+        # (before physics.stop(), which puts the timeline back; and the scene may have been deleted in flight)
+        scene = takes.by_uid(bpy.data.scenes, self.scene_uid)
+        if self.flying and scene is not None:
+            last_frames = self.start_frame, scene.frame_current
         physics.stop()
-        if self.flying:
-            last_frames = self.start_frame, self.scene.frame_current
-        if self.recorded:
-            self.scene.frame_current = self.start_frame
-            physics.replay(self.scene)
 
     def _landed(self):
         said = "Landed."
         if self.recorded:
             said += " The flight's inputs are keyed on the Drone: play the timeline to replay it."
         # (flight.make_room())
-        end = timeline_end(self.scene)
+        scene = takes.by_uid(bpy.data.scenes, self.scene_uid)
+        end = timeline_end(scene) if scene is not None else self.timeline_end
         if end != self.timeline_end:
             said += f" It was longer than the timeline, which now ends at frame {end}."
         return said

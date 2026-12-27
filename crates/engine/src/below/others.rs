@@ -79,8 +79,8 @@ pub struct Others<'a> {
     /// The faces that may come so near and weren't come to or found too far off, by their balls the nearest first, and
     /// what's been told of each
     near: Vec<(usize, Option<Told>)>,
-    /// Those that are only beside what was come to ([`Others::go_beside`])
-    beside: Vec<usize>,
+    /// Which faces are only beside what was come to ([`Others::go_beside`]), by the mesh's faces
+    beside: Vec<bool>,
 }
 
 /// The point nearest p of each of the mesh's parts but face f's that comes within reach of it (map units from the
@@ -309,7 +309,7 @@ impl<'a> Others<'a> {
         search.far.spare(s, reach * to_mesh, &mut near);
         near.sort_by(|&g, &h| ball_from(search, g, s).total_cmp(&ball_from(search, h, s)));
         let near = near.into_iter().map(|g| (g, None)).collect();
-        Ok(Others { mesh, chart, search, world, p, reach, s, to_mesh, near, beside: Vec::new() })
+        Ok(Others { mesh, chart, search, world, p, reach, s, to_mesh, near, beside: vec![false; mesh.len()] })
     }
 
     /// A point within reach of p on a face that no walk came to yet (`come` says which faces they did), however deep the
@@ -453,28 +453,35 @@ impl<'a> Others<'a> {
     }
 
     /// Lets go of the faces surely within reach whose nearest point is on a side or at a corner they share with a face
-    /// come to, or with another such: what's nearest there is that face's, and the way to them is over it
+    /// come to, or with another such: what's nearest there is that face's, and the way to them is over it.
+    ///
+    /// Pass after pass over them all, till one lets none go. (Begun again from the first for each let go, the work went
+    /// with the square of how many there are and more: over a map's big face its 2,000 small ones were all within reach,
+    /// and the game stood still at 0.6 s a frame. 27 December 2026)
     fn go_beside(&mut self, come: &dyn Fn(usize) -> bool) {
         let reach = self.reach * self.to_mesh;
+        let (mut near, mut beside) = (std::mem::take(&mut self.near), std::mem::take(&mut self.beside));
         loop {
-            let (mesh, beside) = (self.mesh, &self.beside);
-            let there = |g: usize| come(g) || beside.contains(&g);
-            let Some(at) = self.near.iter().position(|&(g, told)| {
-                let Some(told) = told.filter(|told| told.off + told.room <= reach) else { return false };
-                let corners = mesh.face_corners(g);
+            let before = near.len();
+            near.retain(|&(g, told)| {
+                let Some(told) = told.filter(|told| told.off + told.room <= reach) else { return true };
+                let there = |h: usize| beside[h] || come(h);
+                let corners = self.mesh.face_corners(g);
                 let on = on_sides(told.uv, corners.len(), ON_SIDE);
                 let next = |s: usize| (s + 1) % corners.len();
-                (0..corners.len()).any(|s| {
+                let gone = (0..corners.len()).any(|s| {
                     on[s]
                         && (self.led_from(g, s).is_some_and(there)
                             || on[next(s)] && self.round_a_corner(g, corners[next(s)], &there))
-                })
-            }) else {
-                return;
-            };
-            let (g, _) = self.near.remove(at);
-            self.beside.push(g);
+                });
+                beside[g] |= gone;
+                !gone
+            });
+            if near.len() == before {
+                break;
+            }
         }
+        (self.near, self.beside) = (near, beside);
     }
 
     /// A face's point nearest p, by Gauss-Newton steps kept on the face: from its middle, or where p may be over

@@ -124,6 +124,13 @@ class Drawn:
         """The corners in the world, float64 (the matrix is Blender's float32)"""
         return self.shape.corners @ self.matrix[:3, :3].T + self.matrix[:3, 3]
 
+    def mirrored(self):
+        return np.linalg.det(self.matrix[:3, :3]) < 0.0
+
+    def faces(self):
+        """Its triangles, over its corners: counterclockwise as they're seen, a mirrored one's too"""
+        return self.shape.triangles[:, ::-1] if self.mirrored() else self.shape.triangles
+
 
 def in_view(scene, depsgraph):
     """What Blender draws of the scene, by the object that it's drawn for, in the scene's order: [(object, [Drawn])],
@@ -174,18 +181,17 @@ def joined(drawn, origin):
     """One mesh of all these, in the world's axes and units about the origin"""
     corners, triangles, normals, count = [], [], [], 0
     for d in drawn:
-        linear, faces, turned = d.matrix[:3, :3], d.shape.triangles + count, d.shape.normals
+        linear, turned = d.matrix[:3, :3], d.shape.normals
         # (normals turn by the cofactors, which a copy flattened to nothing along an axis has too)
         cofactors = np.stack([np.cross(linear[:, 1], linear[:, 2]), np.cross(linear[:, 2], linear[:, 0]),
                               np.cross(linear[:, 0], linear[:, 1])], axis=1)
         turned = turned @ cofactors.T
-        if np.linalg.det(linear) < 0.0:
-            # Mirrored: its faces wind the other way
-            faces, turned = faces[:, ::-1], -turned[:, ::-1]
+        if d.mirrored():
+            turned = -turned[:, ::-1]
         length = np.linalg.norm(turned, axis=2, keepdims=True)
         normals.append(np.where(length > 0.0, turned / np.where(length > 0.0, length, 1.0), (0.0, 0.0, 1.0)))
         corners.append(d.corners() - origin)
-        triangles.append(faces)
+        triangles.append(d.faces() + count)
         count += len(d.shape.corners)
     corners, triangles, normals = (np.concatenate(found) for found in (corners, triangles, normals))
     mesh = bpy.data.meshes.new("joined")
@@ -307,7 +313,7 @@ def main():
     for o, drawn in objects:
         evaluated = o.evaluated_get(depsgraph)
         world = evaluated.matrix_world
-        corners = [(d.corners(), d.shape.triangles) for d in drawn]
+        corners = [(d.corners(), d.faces()) for d in drawn]
         if not drawn or as_it_is(drawn, evaluated):
             size = max(evaluated.dimensions)
             mesh, place = None, world.copy()

@@ -5,8 +5,9 @@ extends Node
 ## locked, never flown by going from map to map, and asked for by nobody; a key is tried without a session, what Google
 ## says to it is told in words that fit the page, and a good one is kept in a file of its own, for its owner's eyes alone;
 ## the Earth is then flown in one session however often it's left and come back to; refused, the map is left and the page
-## says why; the app never opens on it; the key's in nothing that's printed, nor among the settings; the headset's page for a
-## phone takes one that was locked for it and nothing else; and it's removed. "KEY PASS", or what's NOT so and FAIL.
+## says why, once for one who follows a pilot there too; the settings' button opens the same page, as new; the app never opens on it; the key's in nothing that's
+## printed, nor among the settings; the headset's page for a phone, there only while a key's asked for and only at the
+## address with its number, takes one that was locked for it and nothing else; and it's removed. "KEY PASS", or what's NOT so and FAIL.
 
 const EARTH := "res://maps/google_earth.earth.json"
 ## Google's reasons (google.rs's refusal()) and the page's words for them
@@ -43,6 +44,7 @@ class Google extends Node:
 	var server := TCPServer.new()
 	var peers := []
 	var asked := []
+	var with := []
 	## What a good key is told from now on ("": it's good)
 	var refuses := ""
 
@@ -67,6 +69,7 @@ class Google extends Node:
 	func answer(peer: StreamPeerTCP, target: String) -> void:
 		var key := target.get_slice("key=", 1)
 		asked.append(target.get_slice("?", 0).get_file())
+		with.append(key.get_slice("&", 0))
 		var reason := refuses
 		for of in REASONS:
 			if key.ends_with(of):
@@ -82,6 +85,13 @@ class Google extends Node:
 			body = {"error": {"message": "no such tile"}}
 		var text := JSON.stringify(body)
 		peer.put_data(("HTTP/1.1 %d X\r\nContent-Length: %d\r\n\r\n%s" % [status, text.length(), text]).to_utf8_buffer())
+
+
+## Enough of the link for one who follows a pilot, who's on the Earth
+class Followed extends Node:
+	var pilot := false
+	var map_file := EARTH.get_file()
+	var loaded := ""
 
 
 const Xr := preload("res://xr.gd")
@@ -148,6 +158,28 @@ func press(text: String) -> void:
 	check("%s is there to press" % text, false, menu.buttons().map(func(b: Button) -> String: return b.text))
 
 
+func tab() -> void:
+	for down in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = KEY_TAB
+		event.pressed = down
+		Input.parse_input_event(event)
+		await frames(3)
+
+
+## The page by the settings' button, Google's last no still in it
+func by_settings() -> void:
+	menu.shut()
+	keys.said = "billing"
+	main.ui.set_open(true)
+	await frames(3)
+	var there: Array = main.ui.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.text == "Google Key for Earth")
+	check("the settings have the key's button", there.size() == 1, there.size())
+	if not there.is_empty():
+		there[0].pressed.emit()
+	await frames(3)
+
+
 func fits() -> bool:
 	return menu.root.get_children().all(func(part: Control) -> bool: return part.position.y + part.size.y <= menu.root.size.y + 1.0)
 
@@ -209,8 +241,17 @@ func run() -> void:
 	menu.nav_back()
 	check("Back goes to the worlds", menu.page == "worlds", menu.page)
 	check("and Google wasn't asked for a session", google.roots() == 0 and google.asked.size() == REASONS.size(), google.asked)
-	# A good one
+	# Tab in its field, as in any form
 	keys.open("worlds")
+	keys.field.grab_focus()
+	var stopped := get_tree().paused
+	for k in range(2):
+		await tab()
+		var at := get_viewport().gui_get_focus_owner()
+		check("Tab in the key's field goes on to the button beneath%s" % ["", ", and again"][k], at is Button and at.text == "Check and save" and menu.is_open and menu.page == "key"
+			and not main.ui.is_open and get_tree().paused == stopped, [at, menu.page, main.ui.is_open, get_tree().paused])
+		keys.field.grab_focus()
+	# A good one
 	check("a good key, with a line's end after it, is kept", await tried(GOOD + "\n") == "good" and keys.place() == "kept" and not keys.locked(EARTH), [keys.said, keys.place()])
 	var file := ProjectSettings.globalize_path("user://google_maps_key_test")
 	check("in a file of its own", FileAccess.get_file_as_string(file) == GOOD)
@@ -236,8 +277,44 @@ func run() -> void:
 	var left: bool = await within(20.0, func() -> bool: return menu.is_open and menu.page == "key")
 	await frames(2)
 	check("refused, the map's left and the page says why", left and main.map_path == began and keys.said == "billing" and keys.status.text == keys.WORDS["billing"] and fits() and keys.place() == "kept", [main.map_path, keys.said, menu.page, keys.place()])
+	# The same for one who follows a pilot there
+	var roots := google.roots()
+	var loads: int = main.loads
+	menu.fly()
+	main.link = Followed.new()
+	# (as apply_link() has it when Follow a Pilot is switched on)
+	main.map_missing = ""
+	var told: bool = await within(20.0, func() -> bool: return menu.is_open and menu.page == "key")
+	menu.show_page("list")
+	# (the menu stops no flight that's followed)
+	get_tree().paused = false
+	await get_tree().create_timer(1.0).timeout
+	check("a pilot followed there, it's asked for once and the page put up once", told and menu.page == "list" and google.roots() == roots + 1 and main.loads == loads + 2 and main.map_path == began,
+		[told, menu.page, google.roots() - roots, main.loads - loads, main.map_path])
 	google.refuses = ""
+	await tried(OTHER)
+	menu.shut()
+	check("and gone after with a key that's good", await within(20.0, func() -> bool: return main.map_path == EARTH and google.roots() == roots + 2), [main.map_path, google.roots() - roots])
+	main.link.free()
+	main.link = null
+	# Another key put in while the Earth's flown
+	await tried(GOOD)
+	google.with.clear()
+	menu.fly_world(EARTH)
+	check("flown again with another key, it's that one Google's asked with", await within(10.0, func() -> bool: return GOOD in google.with), google.asked)
+	await tried(OTHER)
+	main.load_map(began)
 	await headset()
+	# The settings' own button, in an app that hasn't been asked for the Earth yet, and with an old no still said
+	keys.wanted = ""
+	await by_settings()
+	check("the settings' button opens the page as new", menu.is_open and menu.page == "key" and not main.ui.is_open and keys.said == "", [menu.page, main.ui.is_open, keys.said])
+	menu.nav_back()
+	check("Back goes to the settings", main.ui.is_open and not menu.is_open, [main.ui.is_open, menu.page])
+	await by_settings()
+	await press("Fly to Earth")
+	check("and the Earth's flown from there", main.map_path == EARTH and main.googles(), main.map_path)
+	main.load_map(began)
 	# Removed
 	keys.open("worlds")
 	await in_windows("with one")
@@ -284,15 +361,20 @@ func headset() -> void:
 	await frames(3)
 	var said := [keys.address.text, keys.wifi.address]
 	check("the headset's page says where a phone's is", said[0] == said[1] and said[0].begins_with("http://127.0.0.1:"), said)
-	var page: Array = await phone("GET /")
+	for path in ["/", "/%04d" % ((int(keys.wifi.code) + 1) % 10000), "/favicon.ico"]:
+		var lost: Array = await phone("GET " + path)
+		check("not without the number at the address's end (%s)" % ["another", "none", "a browser's own ask"][["/", "/favicon.ico"].find(path) + 1], lost[0] == "404" and not lost[1].contains(keys.wifi.token), lost)
+	var page: Array = await phone("GET /" + keys.wifi.code)
 	check("there it is, with its lock", page[0] == "200" and page[1].contains(keys.wifi.token) and not page[1].contains("{{"), page[0])
-	check("not under another name", (await phone("GET /", "", "example.com"))[0] == "403")
+	check("not under another name", (await phone("GET /" + keys.wifi.code, "", "example.com"))[0] == "403")
 	var locked := func(text: String) -> String: return Marshalls.raw_to_base64(Crypto.new().encrypt(keys.wifi.lock, text.to_utf8_buffer()))
 	check("a key without the page's word isn't taken", (await phone("POST /key", JSON.stringify({"token": "", "key": locked.call(GOOD)})))[0] == "403" and ClassDB.class_call_static("ErGoogleKey", "ending") == OTHER.right(4))
 	var bad: Array = await phone("POST /key", JSON.stringify({"token": keys.wifi.token, "key": locked.call("made-up-key-made-up-key-SERVICE_DISABLED")}))
 	check("a refused one: the phone's told why", bad[1].contains(keys.WORDS["off"]) and bad[1].contains("false"), bad)
 	var good: Array = await phone("POST /key", JSON.stringify({"token": keys.wifi.token, "key": locked.call(GOOD)}))
 	check("a good one is kept", good[1].contains("true") and ClassDB.class_call_static("ErGoogleKey", "ending") == GOOD.right(4), good)
+	await frames(3)
+	check("with one there, the headset shows it and nobody can send another", menu.page == "key" and keys.wifi == null, menu.page)
 	# Every answer in the room the headset's panel has, by itself and as a PC's: with a key, and for another in its place
 	var window := get_window()
 	var size := window.size
@@ -302,6 +384,16 @@ func headset() -> void:
 		main.xr.pc = pc
 		over += (await too_long()).map(func(state: Array) -> Array: return [pc] + state)
 	check("the headset's page fits its panel, whatever it says", over.is_empty() and menu.root.size.y > menu.root.size.x, [over, menu.root.size])
+	main.xr.pc = false
+	keys.changing = true
+	menu.show_page("key")
+	await frames(3)
+	for k in range(keys.wifi.WRONG_MOST - 1):
+		await phone("GET /%d" % (10000 + k))
+	check("nineteen wrong numbers, and the page is still there", keys.wifi.address != "", keys.address.text)
+	await phone("GET /99999")
+	check("one more, and it's closed", keys.wifi.address == "" and not keys.wifi.server.is_listening() and keys.address.text.begins_with("(closed") and fits(), [keys.address.text, fits()])
+	keys.changing = false
 	window.size = size
 	menu.show_page("list")
 	await frames(3)
