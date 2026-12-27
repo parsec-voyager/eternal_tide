@@ -293,6 +293,9 @@ struct Asked {
     /// given in
     served_from: usize,
     links_change: bool,
+    /// All but the root is refused for asking too much (429), as Google does past a quota
+    over_quota: bool,
+    /// The tiles refused so, or for their session
     refused: usize,
 }
 
@@ -376,6 +379,11 @@ fn answer(mut stream: TcpStream, folder: &Path, asked: &Mutex<Asked>) {
             asked.refuse -= refused as usize;
             refused
         };
+        let over_quota = file != "tileset.json" && {
+            let mut asked = asked.lock().unwrap();
+            asked.refused += asked.over_quota as usize;
+            asked.over_quota
+        };
         let key = query.split('&').find_map(|p| p.strip_prefix("key="));
         let refused_key = {
             let mut asked = asked.lock().unwrap();
@@ -385,6 +393,7 @@ fn answer(mut stream: TcpStream, folder: &Path, asked: &Mutex<Asked>) {
         let (status, body) = match body {
             _ if run_out => ("403 Forbidden", br#"{"error": {"message": "The session has expired."}}"#.to_vec()),
             _ if refused => ("503 Service Unavailable", Vec::new()),
+            _ if over_quota => ("429 Too Many Requests", br#"{"error": {"status": "RESOURCE_EXHAUSTED"}}"#.to_vec()),
             _ if refused_key.is_some() => (
                 "403 Forbidden",
                 format!("[{{\"error\": {{\"details\": [{{\"reason\": \"{}\"}}]}}}}]", refused_key.unwrap())
@@ -561,6 +570,39 @@ fn a_session_run_out() {
     std::fs::remove_dir_all(&folder).ok();
 }
 
+/// A quota run out says nothing of the session, however old: the tiles refused are waited for, and come in it. (Another
+/// session is a billed request.)
+#[test]
+fn a_full_quota_is_no_session_run_out() {
+    let folder = std::env::temp_dir().join(format!("eternal_return_earth_quota_{}", std::process::id()));
+    write(&folder, FOCUS, SPAN, LEVELS).unwrap();
+    let (port, asked) = serve(folder.clone());
+    let root = format!("http://127.0.0.1:{port}/tileset.json");
+    let limits = Limits { workers: 8, decoders: 2, in_flight: 32, memory: 100_000_000 };
+    let over = |lon: f64| {
+        let camera = ecef(FOCUS.0.to_radians(), lon.to_radians(), height(FOCUS, FOCUS.0, lon) + 2000.0);
+        view(camera, times(up_and_height(camera).0, -1.0), 16.0)
+    };
+    let mut lon = FOCUS.1 - 0.3;
+    let mut tiles = Tileset::new(&root, None, limits, Form::default());
+    settle(&mut tiles, &over(lon), 2000.0);
+    // As old as one that has run out: twice as many refusals as end it then
+    Loader::new(None, 0, 0, Form::default()).slept(&root, Duration::from_secs(4 * 3600));
+    asked.lock().unwrap().over_quota = true;
+    let started = Instant::now();
+    while asked.lock().unwrap().refused < 48 {
+        assert!(started.elapsed() < Duration::from_secs(30), "{}", tiles.info());
+        tiles.take_results(&mut || true, &mut |_, _| {});
+        lon = (lon + 0.01).min(FOCUS.1 + 0.3);
+        tiles.selection(&over(lon), 2000.0, false);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    asked.lock().unwrap().over_quota = false;
+    settle(&mut tiles, &over(lon), 2000.0);
+    assert_eq!(asked.lock().unwrap().files.get("tileset.json"), Some(&1), "another session for a quota run out");
+    std::fs::remove_dir_all(&folder).ok();
+}
+
 /// On a line that takes long over what's asked for, less is asked for at once, and as much as may be on a quick one
 #[test]
 fn a_slow_line() {
@@ -642,9 +684,11 @@ fn a_key_of_ones_own() {
     let check = |key: &str| google::check(key.into()).recv_timeout(Duration::from_secs(10)).unwrap();
     asked.lock().unwrap().refused_key = Some("SERVICE_DISABLED");
     assert_eq!(check("a-made-up-key"), "off");
-    let (refused, message) = fly(Some("a-made-up-key"), 0.5);
+    // (longer than a tile refused waits for its next try: the root, billed, waits much longer)
+    let (refused, message) = fly(Some("a-made-up-key"), 3.0);
     assert_eq!(refused, Some("off"));
     assert!(!message.contains("a-made-up-key"), "{message}");
+    assert_eq!(asked.lock().unwrap().files.get("tileset.json"), Some(&1), "a refused root asked for again");
     *asked.lock().unwrap() = Asked { root_unreadable: true, ..Asked::default() };
     assert_eq!(check("a-made-up-key"), "");
     assert_eq!(asked.lock().unwrap().files.get("tileset.json"), None, "a session to try a key");
