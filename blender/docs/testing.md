@@ -390,3 +390,5 @@ What the Blender harness missed, and the plug (one line each, from October to De
 - 12-27 auto resolution was only tried on a screen of 60 Hz with little else to draw: at 30 frames a second for any other
   reason than the floor it went to its least and stayed there, under ten it did nothing (found by a code review) ->
   `tools/checks/frame_pace.py`.
+- 12-27 Bake Animation's undo was never tried: it had no step of its own, so Ctrl+Z on the next change took the baked
+  camera away too (found by a code review) -> `tools/checks/recorded_flight.py`'s baked().
