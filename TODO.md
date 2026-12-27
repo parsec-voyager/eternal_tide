@@ -367,10 +367,10 @@ with no tile cut, 0.83 s into a dive. In the cloud such ticks (8 to 17 ms by the
 alone, in any part of the tick, whose own thread works 5 ms of them at the most: the builders have the cores. (Builders
 of a lower priority brought nothing in the headset: set aside, 23 December.)
 And a fourth, the same day (#299, in no release): the headset's soak of that evening (ad34a651, 18 minutes, 133 dives on
-the smooth Darb torus) SOAK FAIL by 3 frames over 60 ms, 69 at the longest, the first since 21 December's with none;
-each a rung cut in the tick, 46 to 53 ms of exact pieces for 45 to 95 tiles, all in the first 4 minutes. A level's tiles
+the smooth Darb torus) SOAK FAIL: 3 frames over 60 ms in its first two dives, 69 at the longest (none on 21 December),
+and four more of 42 to 56 in its first 4 minutes, each a rung cut in the tick with 27 to 53 ms of exact pieces. Tiles
 are placed by a model of each face's shape where a tile starts, and by an uneven corner that shape is taken a step off
-the corner since #299. A tile that starts at the corner itself was told as 2e-16 off it, a rounding error, and so had its
+the corner since #299. A tile that starts at the corner itself was told as 2e-16 off it, a rounding error, so it had its
 shape there worked out exactly, some 52 halvings down the face: half a millisecond each, the first time only, which is
 why it stops after a few dives. Such a tile is at the corner now (`ON_CORNER`). In the cloud, 50 s of the same dives,
 the first second's load left out: 3 frames over 60 ms (65 to 67) before, none now, the longest 36, which isn't a rung

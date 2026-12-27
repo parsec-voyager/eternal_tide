@@ -60,8 +60,10 @@ func _process(delta: float) -> void:
 	if extra.has("thrust"):
 		stand(delta, maxf(now, height))
 	height = now
-	# (in a solid fractal there's no nearest surface, and the height is the DRONE_HEIGHT the drone has with none)
-	inside += int(not now > 0.0 or (extra.has("thrust") and is_equal_approx(size(), 0.1)))
+	# (in a solid fractal there's no nearest surface, and the height is the DRONE_HEIGHT the drone has with none, to the last
+	# digits: flown out of a hole its size goes through 0.1 as well, and within the 1e-5 of is_equal_approx() it was taken for
+	# inside now and then, on GitHub's Mac on 27 December 2026)
+	inside += int(not now > 0.0 or (extra.has("thrust") and absf(size() - 0.1) < 1.0e-12))
 	cut += int(main.map.clip_start() * CORNER > now * (1.0 + STILL))
 
 
