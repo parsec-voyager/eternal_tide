@@ -366,6 +366,16 @@ and 6.2 for 11.6, 52.7 and 11.0 on the torus, 1,763 tiles at the most in one fra
 with no tile cut, 0.83 s into a dive. In the cloud such ticks (8 to 17 ms by the clock) come in a dive's first second
 alone, in any part of the tick, whose own thread works 5 ms of them at the most: the builders have the cores. (Builders
 of a lower priority brought nothing in the headset: set aside, 23 December.)
+And a fourth, the same day (#299, in no release): the headset's soak of that evening (ad34a651, 18 minutes, 133 dives on
+the smooth Darb torus) SOAK FAIL: 3 frames over 60 ms in its first two dives, 69 at the longest (none on 21 December),
+and four more of 42 to 56 in its first 4 minutes, each a rung cut in the tick with 27 to 53 ms of exact pieces. Tiles
+are placed by a model of each face's shape where a tile starts, and by an uneven corner that shape is taken a step off
+the corner since #299. A tile that starts at the corner itself was told as 2e-16 off it, a rounding error, so it had its
+shape there worked out exactly, some 52 halvings down the face: half a millisecond each, the first time only, which is
+why it stops after a few dives. Such a tile is at the corner now (`ON_CORNER`). In the cloud, 50 s of the same dives,
+the first second's load left out: 3 frames over 60 ms (65 to 67) before, none now, the longest 36, which isn't a rung
+cut. The floor as before: every level drawn from its tiles the same to the bit at some 3,300 random places on the smooth
+Darb torus, the smooth Penrose monkey and a smooth Penrose cube, 0 to 30 halvings down. To do: the headset's soak again.
 Another part of it was never the map's: the headset's HUD text (25 December). A new profile has the Engine Stats on, as
 these test dives do, and their some 30 lines were wrapped and drawn in one frame, ten times a second, and in every frame
 a stick moved a gimbal's dot: in the logs of 24 December's dives the slow frames have 6 to 8 ms between the scripts' end

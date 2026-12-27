@@ -1151,3 +1151,8 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   download, a release build, its seventh channel was read from 0 to 1 and Lens Clip went one way ("the axis are
   unidirectional": the user's), as in every build till 4 December (docs/pitfalls.md, "A Java object's methods") ->
   `who_flies.gd` flies a made-up radio with made-up Android devices, whose list answers as a release build's.
+- 12-26 every test of a map's big tiles by an uneven corner held where they are, none what the tick works out exactly to
+  place them: a tile that starts right at such a corner was taken to be a rounding error off it, and its shape there
+  worked out some 50 halvings down the face, 46 to 53 ms of a frame the first times the smooth Darb torus was dived at
+  (found by the headset's soak) -> `a_tile_that_starts_at_a_corner_asks_for_no_exact_pieces`
+  (crates/surface/tests/tiles_by_corners.rs): a count, 0, on faces that start so.
