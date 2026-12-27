@@ -2,7 +2,12 @@
 
 *Eternal Tide Drone Sim*, by Parsec Voyager
 
-**Fly an FPV drone into worlds that never run out.**
+**Fly an FPV drone through space at infinite depth**
+
+<img src="docs/media/sponge-dive.webp" width="100%" alt="From the drone's camera, crosshairs in its middle and a ring where the drone is heading: a blue cube full of square holes hangs in the sky. The drone flies up to it and into one of the holes, whose walls are full of smaller holes, and on into one of those.">
+
+*Into the Menger sponge: a cube with holes cut through it, and smaller holes through all that's left, without end. The
+author's own flight in a Quest 3, filmed again from its log.*
 
 In Eternal Tide, size is one more direction to fly in. Dive at a surface and you shrink as you near it, so you never
 reach the ground: the pattern below opens into a smaller one, and that into a smaller one again, for as long as you
@@ -11,18 +16,28 @@ real momentum and handles the same at every size, whether you're as big as a mou
 
 The worlds are made to be fallen into. There are spheres, rings, knots and planes covered in endless tilings, with
 open frames of posts and beams standing on them, and some of the patterns, like Penrose's, never repeat. There
-are fractals: a Sierpinski tetrahedron, Cantor cubes made of ever smaller gem-colored ones, and the Mandelbrot set as
-a floor to skim over. And there's the Earth, from orbit down to the rooftops, in Google's photorealistic 3D tiles.
+are fractals: a Menger sponge, a Sierpinski tetrahedron, Cantor cubes made of ever smaller gem-colored ones, and the
+Mandelbrot set as a floor to skim over. And there's the Earth, from orbit down to the rooftops, in Google's
+photorealistic 3D tiles.
+
+<img src="docs/media/earth-dive.webp" width="100%" alt="From the drone's camera: the whole Earth among the stars grows until the Alps fill the view, and the drone comes in low toward the Matterhorn. Then it flips over the mountain's summit, upside down, and then it flies out along a high valley and dives toward a town in the wide green one it leads to. Google Maps' logo and the imagery's sources are at the bottom left.">
+
+*From orbit down to the Matterhorn, then two moments of the author's own flight: over the summit, and down into the Rhône
+valley. Imagery: Google Maps, its sources named in the picture. For promotional purposes only.*
 
 Fly it on a computer, or standalone in a Meta Quest 3, with an RC radio, a gamepad or the Quest's own controllers. A
 second screen can follow the headset's flight live, from the drone's own camera or chasing behind it, because Eternal
 Tide is meant to be played for a crowd: live visuals for electronic music, with a drone as the instrument.
 
-It's a work in progress, flown so far on an Apple silicon Mac and a Quest 3. The game itself isn't available to download
-yet: the files under Releases are only its engine, packaged for the Blender add-on. To try it now,
-build the game and make its worlds in Blender with the
-[Eternal Tide add-on](blender/): [the guide](CONTRIBUTING.md) goes
-through both, and how to send in a change. The Earth also needs [a Google key of your own](docs/google-key.md).
+**[Download the first test version](https://github.com/parsec-voyager/eternal_tide/releases/tag/game-v0.1.0)** for
+Windows, the Mac (Apple silicon), Linux or the Quest 3, with nine worlds in it. One of them is the Earth, which also needs
+[a Google key of your own](docs/google-key.md). It's early: it's been flown so far on one Mac and one Quest 3, and never yet
+on a real Windows or Linux PC. If something goes wrong,
+[tell us](https://github.com/parsec-voyager/eternal_tide/issues/new/choose). (The other files under Releases, those with
+a plain version number, are only the game's engine, packaged for the Blender add-on.)
+
+To make worlds of your own, or to build the game yourself, start with the [Eternal Tide add-on](blender/) for Blender and
+[the guide](CONTRIBUTING.md), which goes through both and how to send in a change.
 
 ## What's in this repo
 

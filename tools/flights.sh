@@ -12,9 +12,10 @@
 #                     held: tools/quest_test.sh), the builds the host's own as it follows: the replay's own flight log
 #                     (--flight-log) is then reported beside the flight's, its frames a second and its floor and
 #                     frames against the pilot's. Into <out>, default /tmp/er_replay.
-#   movie <flight> [<out.mp4>] [--from=<s>] [--to=<s>] [--size=1920x1080] [--fps=60]   the flight as a movie, from the
-#                     drone's camera (tests/replay_movie.gd: as evenly as it was flown, each picture with all its
-#                     builds in, however long it takes), made on the Mac. Beside the flight if no other place is named.
+#   movie <flight> [<out.mp4>] [--from=<s>] [--to=<s>] [--size=1920x1080] [--fps=60] [--hud]   the flight as a movie,
+#                     from the drone's camera (tests/replay_movie.gd: as evenly as it was flown, each picture with all
+#                     its builds in, however long it takes; --hud: the crosshairs and the velocity marker in it), made
+#                     on the Mac. Beside the flight if no other place is named.
 # The headset by adb (the app's files, through run-as); nothing there is changed but the replay's copy of the flight,
 # removed after.
 set -u

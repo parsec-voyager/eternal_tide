@@ -445,7 +445,15 @@ doesn't fill the disk. In the endless rooms a state says only what's new of the 
   of any logged flight, from the drone's camera, as smooth as it was flown (`tests/replay_movie.gd`; ffmpeg needed). It
   sets the flight's clock itself, a picture at a time, and each picture waits for all its builds (`settled()`, every
   map's; its last line says how many didn't get them in time), so a fast Mac and a busy one make the same video. No HUD
-  and no text but a map's credit; edges multisampled 4x, as in the headset at its smoothest.
+  and no text but a map's credit, or with `--hud` the crosshairs and the velocity marker too; edges multisampled 4x, as
+  in the headset at its smoothest.
+- The README's moving pictures (`docs/media/`) are such movies, with `--hud --fps=30`, made small and turned into WebP,
+  which GitHub plays by itself where it won't play a video of the repo's: `ffmpeg -i <movie> -vf
+  "scale=800:-2:flags=area" <folder>/%04d.png`, then `img2webp -loop 0 -kmin 0 -kmax 1 -d 33 -lossy -q 30 -m 6
+  <folder>/*.png -o <out.webp>`. All the movie's pictures are kept (30 a second made 24 leaves out every fifth: a
+  stutter), and each is whole (`-kmax 1`): ffmpeg's own WebP keeps what changed little since the picture before, and a sky
+  had smudges of old ones for seconds. The sponge is the hardest there is to pack, 1 MB a second. Every version stays in
+  the repo's history: add one only when it's final.
 - How it's smooth: the log's 9 states a second are put on a curve (`drone.rs`'s `state_between()`, the maps'
   `flight_between()`; `--replay-smooth` on any replay), each first carried into the world of the nearest across any
   loops, recenters and wraps between them (each map's `placing()`; a new map kind needs one). On a map with a center
@@ -1124,6 +1132,9 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   `a_drone_grown_too_big_flies_on_at_what_it_would_fly_through` (crates/core/tests/features.rs). A freeze mended on one
   kind of map is tried on every kind: `grown_dive.gd` flies any. On the smooth maps it stands while their floor isn't
   ready in the first seconds, grown or not: let them load first.
+- 12-27 the tests of a movie's curve held the drone's place, turn and size on it, not its velocity, and no movie had a
+  HUD: the velocity marker held still from one of the log's states to the next, nine jumps a second (the user's, in the
+  README's video) -> `the_velocity_goes_on_evenly` (crates/flight/tests/flight_curve.rs).
 - 12-27 `earth_synthetic` had the mountain past the clip end show with the lens clip untouched only: pulled in, it
   brought the Earth's far end in by the same share, as it was meant to, and the mountains round a valley were cut off
   sharp a few kilometers away (the user's, in the README's video of their own flight, the lens clip at 1/86) ->
