@@ -1127,3 +1127,8 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   brought the Earth's far end in by the same share, as it was meant to, and the mountains round a valley were cut off
   sharp a few kilometers away (the user's, in the README's video of their own flight, the lens clip at 1/86) ->
   `earth_synthetic` pulls it in to a hundredth and looks again.
+- 12-26 every test of a map's big tiles by an uneven corner held where they are, none what the tick works out exactly to
+  place them: a tile that starts right at such a corner was taken to be a rounding error off it, and its shape there
+  worked out some 50 halvings down the face, 46 to 53 ms of a frame the first times the smooth Darb torus was dived at
+  (found by the headset's soak) -> `a_tile_that_starts_at_a_corner_asks_for_no_exact_pieces`
+  (crates/surface/tests/tiles_by_corners.rs): a count, 0, on faces that start so.

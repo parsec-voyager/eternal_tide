@@ -90,6 +90,12 @@ pub struct Corner {
 pub const CORNER_REACH: f64 = 16384.0;
 /// How near a shallow world's root (level units; its (u, v) floats) an extraordinary corner is the root's own place
 const SAME_CORNER: f64 = 1e-3;
+/// Nearer than this to an extraordinary corner (level units) a place on a face is the corner's own: what's between them
+/// is rounding, up to some 1e-11 where both are [`CORNER_REACH`] from the root. (A tile that starts at the corner was
+/// taken to be 2e-16 off it, and the surface's slopes there, 0 or without end that near, were worked out exactly, 52
+/// halvings down the face's tree: 25 to 50 ms of the headset's frame the first time a coarse level was cut by a corner
+/// of the smooth Darb torus, the endurance test of 26 December 2026)
+const ON_CORNER: f64 = 1e-10;
 /// Nearer than this to an extraordinary corner (level units) a root's own model says nothing of the tiles round it
 const AT_CORNER: f64 = 0.5;
 /// How many times a model by an extraordinary corner is taken nearer the foot at most ([`take_by`]), and how near is
