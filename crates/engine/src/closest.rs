@@ -2,7 +2,8 @@
 //! is from the nearest geometry (auto scale's size, gravity's way down) where no surface map gives a point below, and
 //! what the drone's view points at (the add-on's click at the middle of the view). The triangles in a bounding volume
 //! hierarchy (their middles split in half along the longest side, a few to a leaf), searched nearest box first and
-//! pruned by the best found so far.
+//! pruned by the best found so far. And what's asked of them to leave out what nobody sees: all that a ray goes through
+//! (is a point in something?), all that a box touches, and those that look big from a point.
 
 use crate::chart::V3;
 
@@ -36,6 +37,10 @@ fn sub(a: V3, b: V3) -> V3 {
 
 fn dot(a: V3, b: V3) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+fn cross(a: V3, b: V3) -> V3 {
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 }
 
 fn along(a: V3, d: V3, t: f64) -> V3 {
@@ -307,4 +312,180 @@ impl Triangles {
         }
         which.map(|t| (best, t))
     }
+
+    /// Every triangle a ray (origin, direction) goes through ahead of its start: which one, and whether it's come at
+    /// from its front (the side it's counterclockwise from)
+    pub fn through(&self, origin: V3, direction: V3, mut each: impl FnMut(usize, bool)) {
+        let inverse = [1.0 / direction[0], 1.0 / direction[1], 1.0 / direction[2]];
+        let mut stack = Vec::from_iter((!self.nodes.is_empty()).then_some(0));
+        while let Some(n) = stack.pop() {
+            let node = &self.nodes[n];
+            if box_entry(origin, inverse, node.lo, node.hi, f64::INFINITY).is_none() {
+                continue;
+            }
+            if node.count == 0 {
+                stack.extend([n + node.right, n + 1]);
+                continue;
+            }
+            for &t in &self.order[node.start..node.start + node.count] {
+                let [a, b, c] = self.triangles[t];
+                if ray_triangle(origin, direction, a, b, c).is_some() {
+                    each(t, dot(direction, cross(sub(b, a), sub(c, a))) < 0.0);
+                }
+            }
+        }
+    }
+
+    /// Whose triangles a block touches or holds: `each` is told of each owner once
+    pub fn touching(&self, block: &Block, owners: &Owners, mut each: impl FnMut(usize)) {
+        // (a box about it, along the axes the nodes' are along: a node apart from that, or from it along its own axes)
+        let about: V3 = std::array::from_fn(|k| (0..3).map(|i| block.half[i] * block.axes[i][k].abs()).sum());
+        let mut told = vec![false; owners.count];
+        let mut stack = Vec::from_iter((!self.nodes.is_empty()).then_some(0));
+        while let Some(n) = stack.pop() {
+            let node = &self.nodes[n];
+            let half: V3 = std::array::from_fn(|k| 0.5 * (node.hi[k] - node.lo[k]));
+            let off: V3 = std::array::from_fn(|k| 0.5 * (node.hi[k] + node.lo[k]) - block.middle[k]);
+            let apart = (0..3).any(|k| off[k].abs() > half[k] + about[k])
+                || (0..3).any(|i| {
+                    let reach: f64 = (0..3).map(|k| half[k] * block.axes[i][k].abs()).sum();
+                    dot(off, block.axes[i]).abs() > reach + block.half[i]
+                });
+            // (nothing more to learn of one that's been told of)
+            if apart || owners.nodes[n].is_some_and(|owner| told[owner as usize]) {
+                continue;
+            }
+            if node.count == 0 {
+                stack.extend([n + node.right, n + 1]);
+                continue;
+            }
+            for &t in &self.order[node.start..node.start + node.count] {
+                let owner = owners.triangles[t] as usize;
+                if !told[owner] && block.touches(&self.triangles[t]) {
+                    told[owner] = true;
+                    each(owner);
+                }
+            }
+        }
+    }
+
+    /// Whose each triangle is, by a number under `count`, and each node's that holds triangles of one owner only
+    pub fn owners(&self, of: &[usize], count: usize) -> Owners {
+        let mut nodes = vec![None; self.nodes.len()];
+        // (a node's children come after it)
+        for (n, node) in self.nodes.iter().enumerate().rev() {
+            nodes[n] = if node.count > 0 {
+                let mut all = self.order[node.start..node.start + node.count].iter().map(|&t| of[t] as u32);
+                all.next().filter(|&first| all.all(|other| other == first))
+            } else {
+                nodes[n + 1].filter(|_| nodes[n + 1] == nodes[n + node.right])
+            };
+        }
+        Owners { triangles: of.iter().map(|&owner| owner as u32).collect(), nodes, count }
+    }
+
+    /// How big the biggest triangle under each node is: twice its area
+    pub fn biggest(&self) -> Biggest {
+        let twice = |&t: &usize| {
+            let [a, b, c] = self.triangles[t];
+            let across = cross(sub(b, a), sub(c, a));
+            dot(across, across).sqrt()
+        };
+        let mut all = vec![0.0f64; self.nodes.len()];
+        // (a node's children come after it)
+        for (n, node) in self.nodes.iter().enumerate().rev() {
+            all[n] = if node.count > 0 {
+                self.order[node.start..node.start + node.count].iter().map(twice).fold(0.0, f64::max)
+            } else {
+                all[n + 1].max(all[n + node.right])
+            };
+        }
+        Biggest(all)
+    }
+
+    /// A search from p for the triangles that look biggest from there (big_from()); not those wholly nearer than `start`,
+    /// before where a view begins
+    pub fn search(&self, p: V3, start: f64) -> Search {
+        Search { from: p, start, left: Vec::from_iter((!self.nodes.is_empty()).then_some(0)) }
+    }
+
+    /// Those that could look as big as `least` from where the search is from, each with how big at the most: its area
+    /// over its distance from there squared (a small one's solid angle, faced squarely). A part of them, going through
+    /// so many boxes at the most; whether that was the last of it. `big` is these triangles' own.
+    pub fn big_from(
+        &self,
+        search: &mut Search,
+        big: &Biggest,
+        least: f64,
+        boxes: usize,
+        mut each: impl FnMut(usize, f64),
+    ) -> bool {
+        let looks = |twice: f64, away2: f64| 0.5 * twice / away2.max(f64::MIN_POSITIVE);
+        let (p, start2) = (search.from, search.start * search.start);
+        for _ in 0..boxes {
+            let Some(n) = search.left.pop() else { return true };
+            let node = &self.nodes[n];
+            let farthest: V3 = std::array::from_fn(|k| (p[k] - node.lo[k]).max(node.hi[k] - p[k]));
+            if looks(big.0[n], box_distance2(p, node.lo, node.hi)) < least || dot(farthest, farthest) < start2 {
+                continue;
+            }
+            if node.count == 0 {
+                search.left.extend([n + node.right, n + 1]);
+                continue;
+            }
+            for &t in &self.order[node.start..node.start + node.count] {
+                let [a, b, c] = self.triangles[t];
+                let (across, off) = (cross(sub(b, a), sub(c, a)), sub(nearest_on_triangle(p, a, b, c), p));
+                let size = looks(dot(across, across).sqrt(), dot(off, off));
+                let begun = || [a, b, c].iter().any(|&corner| dot(sub(corner, p), sub(corner, p)) >= start2);
+                if size >= least && begun() {
+                    each(t, size);
+                }
+            }
+        }
+        search.left.is_empty()
+    }
 }
+
+/// How far a search for the triangles that look biggest from a place has come (Triangles::search())
+pub struct Search {
+    from: V3,
+    start: f64,
+    left: Vec<usize>,
+}
+
+/// Whose the triangles of a [`Triangles`] are (Triangles::owners())
+pub struct Owners {
+    triangles: Vec<u32>,
+    nodes: Vec<Option<u32>>,
+    count: usize,
+}
+
+/// A box that lies any way round: its middle, its axes (unit, square to each other) and how far it goes along each
+#[derive(Clone, Copy, Debug)]
+pub struct Block {
+    pub middle: V3,
+    pub axes: [V3; 3],
+    pub half: V3,
+}
+
+impl Block {
+    /// Whether it touches a triangle, or holds it: there's no way they lie apart, along its own axes, the triangle's
+    /// straight up, nor what's square to a side of each
+    fn touches(&self, triangle: &[V3; 3]) -> bool {
+        let t = triangle.map(|p| self.axes.map(|axis| dot(axis, sub(p, self.middle))));
+        let apart = |way: V3| {
+            let at = t.map(|p| dot(way, p));
+            let reach = (0..3).map(|k| self.half[k] * way[k].abs()).sum::<f64>();
+            at.iter().all(|&x| x > reach) || at.iter().all(|&x| x < -reach)
+        };
+        let unit = |k: usize| std::array::from_fn(|i| f64::from(u8::from(i == k)));
+        let sides: [V3; 3] = std::array::from_fn(|k| sub(t[(k + 1) % 3], t[k]));
+        !((0..3).any(|k| apart(unit(k)))
+            || apart(cross(sides[0], sides[1]))
+            || sides.iter().any(|&side| (0..3).any(|k| apart(cross(unit(k), side)))))
+    }
+}
+
+/// How big the triangles in each of a [`Triangles`]' boxes are at the most (Triangles::biggest())
+pub struct Biggest(Vec<f64>);

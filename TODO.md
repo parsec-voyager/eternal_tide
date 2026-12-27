@@ -4,7 +4,7 @@ One list for the engine, the Godot game and the Blender add-on (`blender/`), in 
 the top is worked on first. Nothing is parked, only lower down. The order follows what would be noticed most when
 flying, and changes as interests do. Kept current as items move.
 
-Last updated: 2026-12-26.
+Last updated: 2026-12-27.
 
 Every bug says where it came from, in its item's `Origin:` line: a regression from a commit (bisected), found by a
 test or flight (there before anything saw it), or unknown, to bisect before it's worked (the user's rule, 20 December).
@@ -873,6 +873,21 @@ heights a second): 72 on the Darb maps, 69 to 72 on the knot, the smooth monkey 
 most of the dive on the Penrose plane (53.8 to 53.9), `ico_triangles` (61.9 to 63.7), the triangles monkey (63.6 to
 64.2) and the Penrose monkey (65.2 to 65.6, 8 and 10 of 27 s).
 
+### [~] Six scene maps under 72 frames a second in the headset
+
+Flown there on 27 December 2026 at 549b18a, each one's second dive on average: 37, 41, 43, 54, 57 and 57 frames a second,
+where ten others hold 71.5 to 72. By the triangles in the view that the graphics chip puts in its bins, worked out in the
+cloud over six moments of the same dive: 0.93 to 2.35 million in the six, up to 0.81 in those that hold 72. Mended for
+all scenes of over a million triangles (`crates/godot/src/scene/seen.rs`: far sides, what's behind walls, copies lying in
+one place): 0.35 to 0.80 now. Left:
+- The timing in the headset again, with `--frames-whole` against it (everything drawn, as before). Leaving out costs the
+  main thread 0.3 to 1.1 ms a frame in the cloud, for two eyes; maybe 2.5 times that there.
+- One map has 1.4 million for some two seconds as the drone comes near a net of 123,000 wires, and one a steady 1.0
+  million of small faces. Fewer would change how they look from afar: the user's to say, after the timing.
+Origin: there since the maps are (found by the first headset flights of them, 27 December 2026).
+Last checked: 2026-12-27, in the cloud, on 549b18a with the mend: the counts above, and the same pictures but for a pixel
+here and there in 15 maps.
+
 ### [~] What's outside the view not drawn: the frames and the floor's built levels done, to look at in the headset
 
 Godot drops what's outside the view an object at a time, and the frames' chunks and the floor's levels all surround
@@ -1222,7 +1237,7 @@ Tests and comments:
   every other case and run. A plan remade or a tile landing between the two pictures? (`sphere.rs:803`'s plan
   remade at 0.6% of a height is the review's.) Not seen again on 19 December: that case alone 12 times, and the
   whole test in the day's regress.
-- A scene map's mesh its map file doesn't name keeps its glTF material, unfogged (`scene.rs:497`). No map has
+- A scene map's mesh its map file doesn't name keeps its glTF material, unfogged (`scene.rs`'s `load()`). No map has
   one: the four scene maps' models and files name the same meshes, as the exporter writes them (18 December).
   Left as it is.
 
