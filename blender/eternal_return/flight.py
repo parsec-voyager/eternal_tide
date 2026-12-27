@@ -9,6 +9,7 @@ import functools
 
 import bpy
 from . import scaling_settings
+from . import camera_take
 from . import copies
 from . import core_flight
 from . import horizon
@@ -494,9 +495,10 @@ class FlightFeatures:
         record_camera = scene.flight_options.record_camera
         record_obj = world_origin.recorded_camera(scene)
         current_frame = scene.frame_current
+        # (before the world is moved: where a parent of the object is, is worked out with the next frame)
+        self.record_camera(record_camera, record_obj, current_frame)
         # (its move of the world relabels the core's drone: move_world_origin())
         self.keep_drone_at_origin()
-        self.record_camera(record_camera, record_obj, current_frame)
 
         # The Earth's valley level around the drone, which auto scale measures its height over (the core, through
         # Surroundings: sphere.surface_vector())
@@ -1243,30 +1245,23 @@ class FlightFeatures:
             # measure from, is stale until the depsgraph updates
             bpy.context.view_layer.update()
 
+    # The object that Record Camera has said it can't key
+    _not_keyed = None
+
     def record_camera(self, record_camera, record_obj, current_frame):
-        if record_camera and record_obj:
-            camera_matrix = get_camera_matrix()
-            # (without what Keep Drone at Origin moved it by, or its own delta: Blender adds that on top)
-            record_obj.location = camera_matrix.translation - record_obj.delta_location
-            record_obj.rotation_euler = camera_matrix.to_euler()
-            record_obj.scale = camera_matrix.to_scale()
-
-            record_obj.keyframe_insert(data_path="location", frame=current_frame)
-            record_obj.keyframe_insert(data_path="rotation_euler", frame=current_frame)
-            record_obj.keyframe_insert(data_path="scale", frame=current_frame)
-
-            # (its place is in the world as far as Keep Drone at Origin has moved it)
-            record_obj.drone_recording.world_offset = bpy.context.scene.drone_rig.world_offset
-            record_obj.keyframe_insert(data_path=world_origin.OFFSET_PATH, frame=current_frame, group="World Offset")
-
-            if record_obj.type == 'CAMERA':
-                record_obj.data.lens = drone_camera.data.lens
-                record_obj.data.clip_start = drone_camera.data.clip_start
-                record_obj.data.clip_end = drone_camera.data.clip_end
-
-                record_obj.data.keyframe_insert(data_path="lens", frame=current_frame)
-                record_obj.data.keyframe_insert(data_path="clip_start", frame=current_frame)
-                record_obj.data.keyframe_insert(data_path="clip_end", frame=current_frame)
+        """Record Camera: the drone's camera keyed on record_obj (camera_take.py)"""
+        if not record_camera or not record_obj:
+            return
+        why_not = ("it's linked from another file" if not record_obj.is_editable
+                   else "it's the drone's own, which flies" if record_obj == drone_camera else None)
+        if why_not:
+            if self._not_keyed != record_obj.name:
+                self._not_keyed = record_obj.name
+                self.report({'WARNING'}, f"Record Camera can't key {record_obj.name}: {why_not}")
+            return
+        scene = bpy.context.scene
+        camera_take.of(record_obj, scene).key(record_obj, current_frame, get_camera_matrix(), drone_camera,
+                                              scene.drone_rig.world_offset)
 
     def find_drone(self, context):
         """Find the drone and its camera for a flight: False, after saying so, if the scene has none"""

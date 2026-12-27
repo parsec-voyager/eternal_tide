@@ -31,6 +31,7 @@ the real Fly operator (hand_flown.py):
 Each time but with the maps, the recording's replay (the camera Record Camera keyed) is held to where the flight had
 the camera on every frame.
 Prints a RECORDED FLIGHT line a case, then RECORDED FLIGHT PASS; an assertion fails otherwise."""
+import math
 import os
 import shutil
 import sys
@@ -428,6 +429,242 @@ def adjusting():
     assert not recordings(), "a deleted recording comes back as its deletion is redone"
 
 
+def keys(obj, path="location", index=0):
+    """One of the object's F-curves: {frame: (value, interpolation, right handle)}, {} if it has none"""
+    fcurves = world_origin.fcurves_of(obj)
+    fcurve = fcurves.find(path, index=index) if fcurves is not None else None
+    points = fcurve.keyframe_points if fcurve is not None else ()
+    return {point.co.x: (point.co.y, point.interpolation, *point.handle_right) for point in points}
+
+
+def seen(camera):
+    return camera_at(camera), camera.matrix_world.to_quaternion()
+
+
+def off(one, other):
+    """How far two cameras (seen()) are apart, and turned from each other (radians)"""
+    turn = one[1].rotation_difference(other[1]).angle
+    return max((one[0] - other[0]).length, min(turn, 2.0 * math.pi - turn))
+
+
+def flown_as(camera, flown, case):
+    """The camera is where the flight's was on every frame flown ({frame: seen()}), its angles going on from one to the
+    next: a full circle between two would play as a spin"""
+    scene = bpy.context.scene
+    worst = 0.0
+    for frame, there in flown.items():
+        scene.frame_set(frame)
+        worst = max(worst, off(seen(camera), there))
+    path = physics.transform_path(camera)
+    for index in range(len(getattr(camera, path))):
+        angles = [key[0] for frame, key in sorted(keys(camera, path, index).items())]
+        most = max(abs(b - a) for a, b in zip(angles, angles[1:]))
+        # (keys of half an influence are twice as far apart)
+        most *= camera.animation_data.action_influence
+        assert most < math.pi, f"{case}: {path} {index} goes {most} from one frame to the next"
+    print(f"RECORDED FLIGHT by Record Camera, {case}: {worst:.1e} off")
+    assert worst < 2e-4, f"{case}: {worst} off"
+
+
+def fly_seen(frames, flown):
+    """The flight flown on, where its camera was gathered in flown"""
+    scene = bpy.context.scene
+    for _ in range(frames):
+        play(1)
+        flown[scene.frame_current] = seen(scene.drone_rig.camera)
+        hand_flown.operator.modal(bpy.context, hand_flown.TIMER)
+        bpy.context.view_layer.update()
+
+
+def record_onto(camera, moving=False):
+    """Record Camera on for one of a new file's cameras, moving: in a world that Keep Drone at Origin moves"""
+    scene = bpy.context.scene
+    scene.flight_options.record_camera, scene.flight_options.record_obj = True, camera
+    if moving:
+        scene.control_settings.keep_drone_at_origin, scene.control_settings.max_thrust = True, 60.0
+        scene.drone_rig.camera.data.clip_start = 0.001
+
+
+def by_record_camera():
+    """Record Camera onto cameras of every rotation mode, on a turned rig in a world that Keep Drone at Origin moves, on
+    vertices, and over the NLA's strips, the drone turning all the way round: on every frame each is where the flight's
+    was, turned as it was, and so it is in flight. What it had keyed outside the flight stays, a file saved in flight has
+    the recording so far, and an operation run again keeps it."""
+    def plain(camera):
+        # (keys of the user's: before the flight, in it and after it)
+        for frame, x in ((2, 1.0), (30, 2.0), (300, 3.0)):
+            camera.location.x = x
+            camera.keyframe_insert("location", index=0, frame=frame)
+        fcurve = world_origin.fcurves_of(camera).find("location", index=0)
+        fcurve.keyframe_points[2].handle_right_type = 'FREE'
+        fcurve.keyframe_points[2].handle_right = (310.0, 7.0)
+
+    def turned_by(mode):
+        return lambda camera: setattr(camera, "rotation_mode", mode)
+
+    def on_a_rig(camera):
+        rig = bpy.data.objects.new("Rig", None)
+        bpy.context.scene.collection.objects.link(rig)
+        rig.location, rig.rotation_euler, rig.scale = (3.0, 2.0, 1.0), (0.4, 0.2, 1.0), (2.0, 2.0, 2.0)
+        camera.parent, camera.delta_location, camera.delta_rotation_euler = rig, (0.5, 0.0, 0.0), (0.0, 0.3, 0.0)
+        record_onto("Camera", moving=True)
+
+    def on_vertices(camera):
+        cube = bpy.data.objects["Cube"]
+        cube.rotation_euler = (0.2, 0.3, 0.4)
+        camera.parent, camera.parent_type, camera.parent_vertices = cube, 'VERTEX_3', (0, 1, 2)
+
+    def over_a_strip(camera):
+        plain(camera)
+        animation = camera.animation_data
+        animation.nla_tracks.new().strips.new("Strip", 20, animation.action)
+        animation.action = bpy.data.actions.new("Added")
+        animation.action_slot, animation.action_blend_type = animation.action.slots.new('OBJECT', "Camera"), 'ADD'
+        animation.action_influence = 0.5
+
+    def in_a_strip(camera):
+        plain(camera)
+        animation = camera.animation_data
+        strip = animation.nla_tracks.new().strips.new("Strip", 20, animation.action)
+        animation.action = None
+        strip.select, animation.nla_tracks.active = True, animation.nla_tracks[0]
+        animation.use_tweak_mode = True
+
+    def turning(controller):
+        axes = steer(controller)
+        axes[int(bpy.context.scene.control_axes.yaw)] = 0.6
+        return axes
+
+    steer, controls.read_axes = controls.read_axes, turning
+    # (saved in flight, or an operation run again after it: Blender runs none again from before a save)
+    for case, prepare, saving in (
+            ("with keys", plain, False), ("with keys, saved in flight", plain, True),
+            ("QUATERNION", turned_by('QUATERNION'), False), ("ZYX", turned_by('ZYX'), True),
+            ("AXIS_ANGLE", turned_by('AXIS_ANGLE'), False), ("on a rig", on_a_rig, False),
+            ("on a rig, saved in flight", on_a_rig, True), ("on vertices", on_vertices, False),
+            ("added to a strip", over_a_strip, False), ("added to a strip, saved in flight", over_a_strip, True),
+            ("in a strip that's edited", in_a_strip, False)):
+        bpy.ops.wm.read_homefile(use_factory_startup=True)
+        bpy.ops.er.add_to_scene()
+        scene, camera, flown = bpy.context.scene, bpy.data.objects["Camera"], {}
+        record_onto("Camera")
+        prepare(camera)
+        bpy.context.view_layer.update()
+        step("a camera")
+        bpy.ops.mesh.primitive_cube_add('EXEC_DEFAULT', True, location=(3.0, 0.0, 0.0))
+        before = keys(camera)
+        scene.frame_set(10)
+        fly(0)
+        for _ in range(80):
+            fly_seen(1, flown)
+            live = off(seen(camera), seen(scene.drone_rig.camera))
+            assert live < 2e-4, f"{case}: in flight, on frame {scene.frame_current}, the camera is {live} off"
+            if saving and len(flown) == 40:
+                with tempfile.TemporaryDirectory() as folder:
+                    path = os.path.join(folder, "flying.blend")
+                    bpy.ops.wm.save_as_mainfile(filepath=path, copy=True)
+                    with bpy.data.libraries.load(path) as (_there, here):
+                        here.objects = ["Camera"]
+                saved = here.objects[0]
+                there = set(keys(saved))
+                assert set(range(11, 51)) <= there, f"{case}: a file saved in flight has frames {sorted(there)}"
+                for thing in (saved, saved.data):
+                    bpy.data.actions.remove(thing.animation_data.action)
+                bpy.data.cameras.remove(saved.data)
+                assert keys(camera) == before, f"{case}: keys left in flight"
+        land()
+        assert any(scene.drone_rig.world_offset) == (prepare is on_a_rig), f"{case}: the world has moved, or not"
+        flown_as(camera, flown, case)
+        kept = keys(camera)
+        # (an automatic handle is as long as the next key's near)
+        assert prepare is not plain or (kept[2][:2], kept[300]) == (before[2][:2], before[300]), \
+            f"{case}: {before} are now {kept}"
+        if not saving:
+            adjusted()
+            looked_after()
+            flown_as(bpy.data.objects["Camera"], flown, f"{case}, an object before it adjusted")
+        bpy.ops.ed.undo()
+        looked_after()
+        now = keys(bpy.data.objects["Camera"])
+        assert now == before, f"{case}: undone, it has keys on {sorted(now)}"
+    controls.read_axes = steer
+
+
+def by_record_camera_again():
+    """Record Camera onto two cameras in one flight, and onto one in two flights: each has what was flown with it, also
+    once an operation from before them has run again"""
+    def new_file():
+        bpy.ops.wm.read_homefile(use_factory_startup=True)
+        bpy.ops.er.add_to_scene()
+        step("a drone")
+        return bpy.context.scene, bpy.data.objects["Camera"], {}
+
+    def flight_onto(camera, frames, flown):
+        record_onto(camera, moving=True)
+        fly(0)
+        fly_seen(frames, flown)
+        land()
+
+    def and_adjusted(name, flown, case):
+        flown_as(bpy.data.objects[name], flown, case)
+        adjusted()
+        looked_after()
+        # (the option is as it was too, and only the camera of the option or the scene moves the world)
+        bpy.context.scene.camera = bpy.data.objects[name]
+        flown_as(bpy.context.scene.camera, flown, f"{case}, adjusted")
+
+    # (of one lens, so its keys are both cameras', in a file saved in flight)
+    scene, first, flown = new_file()
+    second, then = bpy.data.objects.new("Second", first.data), {}
+    scene.collection.objects.link(second)
+    record_onto("Camera", moving=True)
+    fly(0)
+    fly_seen(50, flown)
+    record_onto("Second")
+    fly_seen(50, then)
+    with tempfile.TemporaryDirectory() as folder:
+        bpy.ops.wm.save_as_mainfile(filepath=os.path.join(folder, "flying.blend"), copy=True)
+    assert not bpy.data.actions, f"a file saved in flight leaves {bpy.data.actions[:]}"
+    land()
+    assert scene.drone_rig.world_offset[:] != (0.0, 0.0, 0.0), "the world hasn't moved"
+    for camera, there in ((first, flown), (second, then)):
+        scene.camera = camera
+        flown_as(camera, there, f"{camera.name} of two in one flight")
+
+    # From the middle of a flight, and on from a frame far after it: what's keyed between stays
+    scene, camera, flown = new_file()
+    camera.keyframe_insert("location", frame=150)
+    step("a key")
+    bpy.ops.mesh.primitive_cube_add('EXEC_DEFAULT', True, location=(3.0, 0.0, 0.0))
+    scene.frame_set(1)
+    flight_onto("Camera", 60, flown)
+    scene.frame_set(30)
+    fly(0)
+    fly_seen(60, flown)
+    scene.frame_set(200)
+    fly_seen(20, flown)
+    land()
+    # (keyed at takeoff, and as the timeline was moved)
+    flown.pop(30)
+    and_adjusted("Camera", flown, "flown over from the middle")
+    between = set(keys(bpy.data.objects["Camera"])) - set(flown)
+    assert between == {1, 30, 150, 200}, f"it has keys on {sorted(between)} as well"
+
+    # Onto a camera that's added again itself
+    scene, _camera, flown = new_file()
+    bpy.ops.object.camera_add('EXEC_DEFAULT', True, location=(3.0, 0.0, 0.0))
+    flight_onto(bpy.context.object.name, 50, flown)
+    and_adjusted("Camera.001", flown, "added before the flight")
+
+    # After a flight that moved the world with the camera in it, undone too
+    scene, camera, flown = new_file()
+    bpy.ops.mesh.primitive_cube_add('EXEC_DEFAULT', True, location=(3.0, 0.0, 0.0))
+    flight_onto("", 50, {})
+    assert camera.delta_location.length > 1.0, "the camera hasn't moved with the world"
+    flight_onto("Camera", 50, flown)
+    and_adjusted("Camera", flown, "in a world moved before")
+
+
 def on_the_drone():
     """What else the Drone may have: a recording among its NLA strips, and another name"""
     scene = bpy.context.scene
@@ -582,6 +819,8 @@ bpy.context.scene.flight_options.record = True
 step("a drone")
 adjusting()
 on_the_drone()
+by_record_camera()
+by_record_camera_again()
 
 bpy.ops.wm.read_homefile(use_factory_startup=True)
 bpy.ops.er.add_to_scene()

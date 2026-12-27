@@ -19,6 +19,10 @@ import numpy as np
 # before the undos put_back() hasn't looked at yet
 flown, landed, _before = [], [], []
 
+# Frames recorded that are further apart than this are of two stretches: the timeline was moved by hand between them. (Up
+# to it, playback may have dropped some.)
+STRETCH = 25
+
 
 class Track:
     """The keys recorded for one datablock, by F-curve ((data path, index)): (frames, values, group, interpolation)"""
@@ -39,22 +43,82 @@ class Track:
             values.append(value)
 
     def write(self, fcurves):
-        """The keys as new F-curves of an action's (a channelbag's fcurves)"""
+        """The keys put into an action's F-curves (a channelbag's fcurves): into new ones, or into those it has, in place
+        of what's keyed there in the stretches recorded. What the ones it had held is returned, for unwrite()."""
+        before = self.held(fcurves)
         linear = bpy.types.Keyframe.bl_rna.properties["interpolation"].enum_items
         for (data_path, index), (frames, values, group, interpolation) in self.curves.items():
             # In the frames' order, the last one recorded on a frame: the timeline may have been set back by hand
             at, last = np.unique(np.array(frames)[::-1], return_index=True)
             points = np.stack((at, np.array(values)[::-1][last]), axis=1)
-            fcurve = fcurves.new(data_path, index=index, group_name=group)
+            fcurve = fcurves.find(data_path, index=index)
+            if fcurve is None:
+                fcurve = fcurves.new(data_path, index=index, group_name=group)
+            fcurve.keyframe_points.clear()
             fcurve.keyframe_points.add(len(points))
             fcurve.keyframe_points.foreach_set("co", points.ravel())
             fcurve.keyframe_points.foreach_set("interpolation",
                                                np.full(len(points), linear[interpolation].value, dtype=np.int32))
             fcurve.update()
+            if (data_path, index) in before:
+                kept = before[data_path, index]
+                # (the frame recorded that's at or after each, and the one before it)
+                after = np.searchsorted(at, kept["co"][:, 0])
+                ends = np.concatenate(([-np.inf], at, [np.inf]))
+                outside = (ends[after + 1] - ends[after] > STRETCH) & (ends[after + 1] != kept["co"][:, 0])
+                if outside.any():
+                    new = keys_of(fcurve)
+                    set_keys(fcurve, {name: np.concatenate((kept[name][outside], new[name])) for name in new})
+        return before
+
+    def held(self, fcurves):
+        """What those of the F-curves that it's keyed on hold"""
+        found = {curve: fcurves.find(curve[0], index=curve[1]) for curve in self.curves}
+        return {curve: keys_of(fcurve) for curve, fcurve in found.items() if fcurve is not None}
+
+    def unwrite(self, fcurves, before):
+        """write() taken back: before is what it returned"""
+        for data_path, index in self.curves:
+            fcurve = fcurves.find(data_path, index=index)
+            if (data_path, index) in before:
+                set_keys(fcurve, before[data_path, index])
+            else:
+                fcurves.remove(fcurve)
+
+
+# All there is to a key, with how many numbers each takes and of what type
+KEY_PARTS = {"co": (2, np.float32), "handle_left": (2, np.float32), "handle_right": (2, np.float32),
+             "handle_left_type": (1, np.int32), "handle_right_type": (1, np.int32), "interpolation": (1, np.int32),
+             "easing": (1, np.int32), "back": (1, np.float32), "amplitude": (1, np.float32), "period": (1, np.float32),
+             "type": (1, np.int32), "select_control_point": (1, bool)}
+
+
+def keys_of(fcurve):
+    """An F-curve's keys, by KEY_PARTS"""
+    found, points = {}, fcurve.keyframe_points
+    for name, (size, kind) in KEY_PARTS.items():
+        found[name] = np.empty((len(points), size), dtype=kind)
+        flat = found[name].ravel()
+        points.foreach_get(name, flat)
+    return found
+
+
+def set_keys(fcurve, keys):
+    """An F-curve's keys, as keys_of() has them, in any order, in place of all it has"""
+    order, points = np.argsort(keys["co"][:, 0], kind="stable"), fcurve.keyframe_points
+    points.clear()
+    points.add(len(order))
+    # (the handles last: a handle's type says how it's told from its neighbors)
+    for name in sorted(keys, key=lambda name: name in ("handle_left", "handle_right")):
+        points.foreach_set(name, keys[name][order].ravel())
+    fcurve.update()
 
 
 class Take:
     """A flight's recording, from its start (start()) to its landing (land())"""
+
+    # What it's keyed on is found by after an undo: the object's session_uid
+    object_uid = None
 
     def put(self):
         """The take written into the file"""
@@ -80,6 +144,11 @@ class Take:
         landed.append(self)
         self.put()
         self.show()
+
+
+def recorded_on(obj):
+    """Whether a flight is being recorded on obj now"""
+    return any(take.object_uid == obj.session_uid for take in flown)
 
 
 def by_uid(datablocks, uid):
@@ -127,7 +196,7 @@ def put_back():
             return
         for take in lost:
             take.put()
-        lost[-1].show()
+            take.show()
         bpy.ops.ed.undo_push(message="Fly")
 
 
@@ -141,7 +210,8 @@ def before_save(_path=None):
 @bpy.app.handlers.persistent
 def after_save(_path=None):
     """Its keys would hold the drone in place in the air"""
-    for take in flown:
+    # (the last first: two may be keyed on the same data)
+    for take in reversed(flown):
         take.take_out()
 
 

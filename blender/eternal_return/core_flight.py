@@ -639,7 +639,8 @@ class CoreDrone:
         mid-flight: the Drone object to a scale of 1, the camera's own size and clip planes as it leaves them): the
         core's drone followed to it, its place, turns, velocity and clip start's rest as they were, and put on the rig.
         Else the core's next frame put its old scale back."""
-        state = dict(self.shown)
+        # (keyed, and played on before the first frame is flown: nothing's shown yet)
+        state = dict(self.shown or json.loads(self.drone.state()))
         state["scale"] = exact(max(drone_obj.matrix_basis.to_scale()) * self.parent_scale)
         state["camera_scale"] = exact(drone_camera.scale.z)
         state["clip"] = exact((drone_camera.data.clip_start, drone_camera.data.clip_end))

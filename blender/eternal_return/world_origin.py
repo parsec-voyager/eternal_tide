@@ -15,6 +15,8 @@ import bpy
 import numpy as np
 from bpy_extras import anim_utils
 
+from . import takes
+
 # The scene's offset as a recording keys it on an object, in physics.DroneRecording
 OFFSET_PATH = "drone_recording.world_offset"
 
@@ -26,9 +28,11 @@ def recorded_camera(scene):
 
 def world_objects(scene):
     """The top-level objects that move, through delta_location: all but the Drone and the recording camera, which follow
-    the Drone_Camera, and the cameras recorded or baked earlier, whose places are in the world as it was then."""
+    the Drone_Camera, and the cameras recorded or baked earlier, whose places are in the world as it was then (one
+    recorded earlier in this flight, too, whose keys aren't in the file yet)."""
     apart = (scene.drone_rig.drone, recorded_camera(scene))
-    return [obj for obj in scene.objects if not obj.parent and obj not in apart and offset_curves(obj) is None]
+    return [obj for obj in scene.objects
+            if not obj.parent and obj not in apart and offset_curves(obj) is None and not takes.recorded_on(obj)]
 
 
 def move_to(scene, offset):

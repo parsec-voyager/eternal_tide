@@ -419,7 +419,7 @@ class Recorder(takes.Take):
         """From start_state, at the scene's current frame"""
         self.drone_obj, self.camera = drone_obj, flown_camera(drone_obj)
         # (what they're found by after an undo)
-        self.drone_uid, self.scene_uid, self.action_uid = drone_obj.session_uid, scene.session_uid, None
+        self.object_uid, self.scene_uid, self.action_uid = drone_obj.session_uid, scene.session_uid, None
         self.dt = scene.render.fps_base / scene.render.fps
         self.recenter_distance = RECENTER_DISTANCE
         # (it starts at the flight's first tick (restart()), maybe a frame later)
@@ -436,7 +436,7 @@ class Recorder(takes.Take):
 
     def hold_nla(self):
         """The Drone's NLA strips, if it has any, left out while it's flown (put() has them back)"""
-        drone_obj = takes.by_uid(bpy.data.objects, self.drone_uid)
+        drone_obj = takes.by_uid(bpy.data.objects, self.object_uid)
         animation = drone_obj.animation_data if drone_obj is not None else None
         if animation is not None and animation.nla_tracks:
             animation.use_nla = False
@@ -508,7 +508,7 @@ class Recorder(takes.Take):
         action[RECORDING_KEY] = {
             "start_frame": self.start_frame, "position": list(start.position), "velocity": list(start.velocity),
             "orientation": list(start.orientation), "dt": self.dt, "recenter_distance": self.recenter_distance}
-        drone_obj = takes.by_uid(bpy.data.objects, self.drone_uid)
+        drone_obj = takes.by_uid(bpy.data.objects, self.object_uid)
         # (under the Drone's name, Blender picks the slot by itself when the action is assigned to it again)
         slot = action.slots.new('OBJECT', drone_obj.name if drone_obj is not None else "Drone")
         self.track.write(anim_utils.action_ensure_channelbag_for_slot(action, slot).fcurves)

@@ -380,3 +380,6 @@ What the Blender harness missed, and the plug (one line each, from October to De
 - 12-27 an unevenly scaled object was only measured alone and unchanging: with two in reach Select Nearest built both
   their trees at each look, and one animated by a modifier was measured by the shape it had first (found by a code
   review) -> `tools/checks/curve_surface.py`'s swelling ball and its twin.
+- 12-27 Record Camera was only tried on a camera with no parent in XYZ rotation, and only by where it was: one in
+  Quaternion or Axis Angle rotation kept its old angle, a parented one was keyed as if it had none, and a full circle
+  between two keys played as a spin (found by a code review) -> `tools/checks/recorded_flight.py`'s by_record_camera().
