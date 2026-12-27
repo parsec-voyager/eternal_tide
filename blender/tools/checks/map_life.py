@@ -529,6 +529,76 @@ def deleted_and_undone():
     said("deleted by hand and undone, with what's the user's")
 
 
+def freed():
+    """A map whose object Blender frees at once. A copy never drawn, deleted after the first map: nothing of it is left,
+    the Cube is shown, and Ctrl+Z takes it back. One deleted from the whole file: the Cube is shown, and what was drawn
+    stays"""
+    def tiled():
+        cube = new_file()
+        before = file()
+        return cube, before, tile()
+
+    def gone(before, case):
+        bpy.context.view_layer.update()
+        assert bpy.data.objects["Cube"].visible_get(), f"{case}: the Cube is hidden"
+        same(before, but=("selected",))
+
+    _, before, first = tiled()
+    select(first)
+    assert bpy.ops.object.duplicate() == {'FINISHED'}
+    second = bpy.context.object
+    assert second != first and not second.children
+    for obj in (first, second):
+        assert bpy.data.objects["Cube"].hide_get() and bpy.data.objects["Cube"].hide_render
+        select(obj)
+        bpy.ops.ed.undo_push(message="selected")
+        there = file()
+        assert bpy.ops.object.delete('EXEC_DEFAULT', True) == {'FINISHED'}
+        bpy.context.view_layer.update()
+    gone(before, "a copy never drawn")
+    undone()
+    same(there)
+    assert bpy.ops.ed.redo() == {'FINISHED'}
+    gone(before, "a copy never drawn, redone")
+
+    # A file with such a map's leavings, from a Blender without the add-on: they go as it opens, and the Cube stays as
+    # it is. So does the user's own object that's called and hidden as a map's mesh is
+    _, before, first = tiled()
+    own = bpy.data.objects.new("World Map Source", bpy.data.meshes.new("World"))
+    bpy.context.scene.collection.objects.link(own)
+    own.hide_viewport = own.hide_render = own.hide_select = True
+    map_objects.unregister()
+    try:
+        map_objects.remove_drawn([child for child in first.children if map_objects.is_drawn(child)])
+        bpy.data.objects.remove(first)
+        path = os.path.join(FOLDER.name, "freed.blend")
+        bpy.ops.wm.save_as_mainfile(filepath=path)
+    finally:
+        map_objects.register()
+    bpy.ops.wm.open_mainfile(filepath=path)
+    assert "Cube Map Source" not in bpy.data.objects and bpy.data.objects["Cube"].hide_get()
+    assert "World Map Source" in bpy.data.objects, "the user's own object is deleted"
+
+    for case in ("Delete Global", "a script"):
+        _, before, obj = tiled()
+        select(obj)
+        if case == "a script":
+            bpy.data.objects.remove(obj)
+        else:
+            assert bpy.ops.object.delete('EXEC_DEFAULT', True, use_global=True) == {'FINISHED'}
+        bpy.context.view_layer.update()
+        map_objects.remove_drawn([obj for obj in bpy.data.objects if map_objects.is_drawn(obj)])
+        gone(before, case)
+
+    # The user's own object has the map's config too
+    cube, before, obj = tiled()
+    config = bpy.data.objects["Light"][map_objects.CONFIG] = obj[map_objects.CONFIG]
+    select(obj)
+    assert bpy.ops.er.remove_map('EXEC_DEFAULT', True) == {'FINISHED'}
+    assert bpy.data.objects["Light"][map_objects.CONFIG] == config and "Cube Map Source" not in bpy.data.objects
+    said("a copy never drawn deleted, and maps deleted from the whole file")
+
+
 def held(obj, *more):
     """The Light parented to a map that's turned and scaled, itself parented to something moved, as are more; each is
     moved, turned and scaled on it. Where each is, by name"""
@@ -863,7 +933,7 @@ def in_flight():
 
 
 CASES = (made_and_removed, fails_halfway, open_edges, collections, renamed, two_pictures, appended, duplicated, deleted,
-         deleted_and_undone, deleted_before, out_of_view, made_before, saved, one_deleted, in_flight)
+         deleted_and_undone, freed, deleted_before, out_of_view, made_before, saved, one_deleted, in_flight)
 with FOLDER:
     for case in [case for case in CASES if case.__name__ == sys.argv[-1]] or CASES:
         case()
