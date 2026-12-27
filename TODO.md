@@ -375,7 +375,8 @@ shape there worked out exactly, some 52 halvings down the face: half a milliseco
 why it stops after a few dives. Such a tile is at the corner now (`ON_CORNER`). In the cloud, 50 s of the same dives,
 the first second's load left out: 3 frames over 60 ms (65 to 67) before, none now, the longest 36, which isn't a rung
 cut. The floor as before: every level drawn from its tiles the same to the bit at some 3,300 random places on the smooth
-Darb torus, the smooth Penrose monkey and a smooth Penrose cube, 0 to 30 halvings down. To do: the headset's soak again.
+Darb torus, the smooth Penrose monkey and a smooth Penrose cube, 0 to 30 halvings down. The headset's soak
+again, 27 December (549b18a, 18 minutes): SOAK PASS, 72.0 frames a second, none over 60 ms after the first round.
 Another part of it was never the map's: the headset's HUD text (25 December). A new profile has the Engine Stats on, as
 these test dives do, and their some 30 lines were wrapped and drawn in one frame, ten times a second, and in every frame
 a stick moved a gimbal's dot: in the logs of 24 December's dives the slow frames have 6 to 8 ms between the scripts' end

@@ -63,6 +63,24 @@ log buffer: `adb logcat -G 16M`.
   Forward and back: the right grip forward, the left back); left stick scale and roll; right stick pitch (pulled back =
   nose up) and yaw, its click orbits; A clicks, B the next map.
 
+## Before a release
+
+What only the headset can say, some 25 minutes, nobody wearing it. Everything else of the headset's is flown in the
+made-up one by GitHub, and isn't flown again here.
+
+1. On its charger, from cold (40 °C or less), the release's own app installed, unlocked and held (`tools/quest_hold.sh
+   on`).
+2. `tools/regress.sh <out> quest xr_worlds`, 5 minutes: each world of the start menu opens, and is dived at with 65
+   frames a second or more and no frame over 60 ms (the Earth on made-up ground: Google isn't asked).
+3. `tools/soak.sh <out>/soak darb_torus_smooth_frames 15 quest`, 18 minutes: heat, memory, and long frames that come late.
+
+For the game's download, one thing more, by its owner with their radio, 3 minutes: the download's own app opened (it's a
+release build, which the daily one isn't: [pitfalls.md](pitfalls.md), "A Java object's methods"), a world flown, Lens
+Clip turned both ways.
+
+A change that only the headset can judge (what it costs the graphics chip, how it looks worn) is flown with it, by a
+short round of its own, not saved up for here.
+
 ## Facts
 
 - The headset's clip start is 1 m. Its depth buffer is coarse: at a near of 0.5 it tells apart 0.1% at 1 km and 1%

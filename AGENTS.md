@@ -151,7 +151,8 @@ engine useful for other kinds of flight too.
   (`PILOTS_ONLY=1 tools/mac_battery.sh <out> <maps>`), and `tools/floor_repeat.sh` dives when the floor or the frames
   changed (always with `monkey_triangles_smooth`); in the headset, when its code changed, the soak first on a cool
   headset (`tools/soak.sh <out> <smooth map> 15 quest`), then `tools/quest_battery.sh` and `tools/regress.sh <out>
-  quest`. Godot errors in any test's log are a FAIL.
+  quest`. Godot errors in any test's log are a FAIL. (A release asks less of the headset: `docs/quest.md`, "Before a
+  release".)
 - When the local commits pile up past what targeted runs can cover (big refactors, 15 or so floor or frames
   commits), say so in a report rather than starting the suite unasked.
 - **Push to a pull request seldom.** GitHub's checks are for work that's done, not for trying things out: a push of

@@ -7,6 +7,7 @@ extends Node
 ## run (Google's root; tools/quest_earth.sh asks for it with --tiles=google): run it sparingly.
 
 const Args := preload("res://args.gd")
+const EyePictures := preload("res://tests/eye_pictures.gd")
 ## The longest --near may take to grow the drone, a wait of the machine's own frames (s)
 const GROW_MOST := 30.0
 ## name, latitude, longitude, height (m), heading, pitch
@@ -18,6 +19,9 @@ const PLACES := [
 const HOLD := 14.0
 ## How near the Earth's ground --near grows the drone to (its own meters)
 const NEAR := 0.7
+## An eye of the Quest's capture (pixels)
+const CAPTURED := Vector2i(2064, 2208)
+const PART := 0.88
 
 var main
 var running := true
@@ -54,6 +58,28 @@ func hold(name: String, seconds: float) -> void:
 	await wait(maxf(5.0, (until - Time.get_ticks_msec()) / 1000.0))
 
 
+## The two eyes side by side as the Quest's capture has them, read by the test itself (eye_pictures.gd) where there's no
+## capture: in the made-up headset (tools/stand_in_headset.sh, which says --out=). Drawn in a part of the picture as the
+## Quest's system has it (docs/quest.md, "Dynamic resolution"): that's what once put the sky's planet beside the globe
+func capture(path: String) -> void:
+	XRServer.primary_interface.render_target_size_multiplier = CAPTURED.x / XRServer.primary_interface.get_render_target_size().x
+	await wait(0.5)
+	var part := Vector2i(XRServer.primary_interface.get_render_target_size() * PART)
+	OpenXRAPIExtension.new().set_render_region(Rect2i(Vector2i.ZERO, part))
+	var eyes := EyePictures.new()
+	eyes.on(get_viewport())
+	await wait(2.0)
+	var light := await eyes.take()
+	var both := Image.create(2 * CAPTURED.x, CAPTURED.y, false, Image.FORMAT_RGB8)
+	for eye in 2:
+		light[eye] = light[eye].get_region(Rect2i(Vector2i.ZERO, part))
+		light[eye].convert(Image.FORMAT_RGB8)
+		light[eye].linear_to_srgb()
+		light[eye].resize(CAPTURED.x, CAPTURED.y, Image.INTERPOLATE_NEAREST)
+		both.blit_rect(light[eye], Rect2i(Vector2i.ZERO, CAPTURED), Vector2i(eye * CAPTURED.x, 0))
+	both.save_png(path)
+
+
 func run() -> void:
 	# The headset's clocks held at their sustained top, so the frame rate is the map's, not the runtime's saving
 	var openxr = XRServer.find_interface("OpenXR")
@@ -72,6 +98,9 @@ func run() -> void:
 			var at := argument.trim_prefix("--head=").split(",")
 			main.xr.test_head = Vector3(float(at[0]), float(at[1]), float(at[2]))
 			await hold("orbit_head", HOLD)
+			for other in Args.user():
+				if other.begins_with("--out="):
+					await capture(other.trim_prefix("--out=") + "/earth_orbit_head.full.png")
 			running = false
 			print("XR EARTH DONE")
 			return
