@@ -576,8 +576,7 @@ impl INode3D for ErSurfaceMap {
         self.cost.asked = map::asked_tally();
         self.spent += took;
         self.ticks += 1;
-        let shown = self.base().is_visible_in_tree();
-        self.first_draws.tick(shown);
+        self.first_draws.tick();
         let last = self.ticked.replace(began);
         if let (Some(last), Some(found), Some(map)) = (last, self.below.as_ref(), self.map.as_ref()) {
             let k = map.k as f64;
