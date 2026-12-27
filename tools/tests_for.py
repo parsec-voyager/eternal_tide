@@ -93,7 +93,8 @@ SCRIPTS = {
 }
 # What the headset's tests go through that not every test does: a change to one of these flies them all, and so does one
 # that flies every other test. (Their pictures are of where things are in each eye, not of how a map is drawn)
-HEADSET = ["godot/xr.gd", "godot/tests/remote_hands.gd", "tools/stand_in_headset.sh", "tools/start_check.sh"] + [
+HEADSET = ["godot/xr.gd", "godot/tests/remote_hands.gd", "tools/stand_in_headset.sh", "tools/start_check.sh",
+           "godot/earth_sky.gdshader", "tools/earth_rim.py", "tools/stereo_pairs.py"] + [
     f"godot/{name}" for names in SCRIPTS for name in names.split()]
 
 
@@ -133,15 +134,17 @@ def headset(text=None):
 
 
 def for_headset(files, before):
-    """The headset's tests for a change to these files: all of them or none, 8 minutes on a machine of their own."""
+    """The headset's tests for a change to these files: all of them or none, 14 minutes on a machine of their own."""
     tests = headset()
-    texts = [(LIST.parent.parent / f"godot/tests/{test}.gd").read_text(encoding="utf-8") for test in tests]
+    # (a test may be another's script, with arguments of its own: @test=)
+    scripts = {(re.search(r"@test=(\S+)", words) or [None, test])[1] for test, words in tests.items()}
+    texts = [(LIST.parent.parent / f"godot/tests/{script}.gd").read_text(encoding="utf-8") for script in scripts]
     for file in files:
         name = file.rpartition("/")[2]
         if file == "tools/regress_tests.txt":
             found = tests != headset(before)
         elif file.startswith("godot/tests/") and file.endswith(".gd"):
-            found = name.removesuffix(".gd") in tests or any(f"/{name}" in text for text in texts)
+            found = name.removesuffix(".gd") in scripts or any(f"/{name}" in text for text in texts)
         else:
             found = one_of(file, HEADSET) or of_file(file, {}) is None
         if found:

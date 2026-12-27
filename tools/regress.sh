@@ -194,6 +194,7 @@ fly() {
     if [[ $word == @public=* ]]; then
       word=${word#@public=}
       [[ -n $public && $word != no ]] && flight_args=(${flight_args:#${word%%=*}=*} $word)
+      [[ -n $public && $word == --map=* ]] && flown=", on ${${word##*maps/}%.json}"
       continue
     fi
     if [[ -n $public && $word == *maps/*.json ]]; then

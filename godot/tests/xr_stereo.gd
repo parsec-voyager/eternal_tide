@@ -11,7 +11,12 @@ extends Node
 ## magenta on green, red on yellow), which has the verdict (tools/regress.sh's @after=). Then XR STEREO DONE.
 ## In the headset, 2026-12-03: the shader's pair 3 px apart between the eyes (the HUD's text over its corners), the
 ## scaled pair 20 px (17 by the geometry: quads at 1 m and 1.3 m, the eyes 63 mm apart).
+## --out=<folder> (tools/stand_in_headset.sh's): in the made-up headset, of which there's no capture, the test reads the
+## two eyes itself (eye_pictures.gd) and leaves that picture there. Its eyes aren't turned against each other, so the
+## quads are, about the way to them: stereo_pairs.py wants them as diamonds.
 
+const Args := preload("res://args.gd")
+const EyePictures := preload("res://tests/eye_pictures.gd")
 const PUSHED := 0.3
 const AWAY := 1.0
 ## The headset's clip start for the test (m): with the panel's own, 1 m, the small quads stood right at it and weren't
@@ -19,6 +24,9 @@ const AWAY := 1.0
 const CLIP_START := 0.1
 const SMALL := 0.16
 const BIG := 0.3
+## In the made-up headset: how far the quads are turned (degrees), and its eyes' pixels, times its own 128
+const TURNED := 40.0
+const SHARPER := 6.0
 
 var main
 
@@ -89,7 +97,23 @@ func clear() -> void:
 		layer.visible = false
 
 
+## The two eyes side by side, as a capture of the headset's has them
+func capture(eyes: EyePictures, path: String) -> void:
+	var light := await eyes.take()
+	var size := light[0].get_size()
+	var both := Image.create(2 * size.x, size.y, false, light[0].get_format())
+	for eye in 2:
+		both.blit_rect(light[eye], Rect2i(Vector2i.ZERO, size), Vector2i(eye * size.x, 0))
+	both.convert(Image.FORMAT_RGB8)
+	both.linear_to_srgb()
+	both.save_png(path)
+
+
 func run() -> void:
+	var out := ""
+	for argument in Args.user():
+		if argument.begins_with("--out="):
+			out = argument.trim_prefix("--out=")
 	await wait(6.0)
 	var shader := level_shader()
 	if shader == null:
@@ -106,6 +130,9 @@ func run() -> void:
 	# and 2.8 m from where it started, 22 December 2026, one eye had the quads level, where stereo_pairs.py takes the
 	# middle of a side the lens bends for a corner, 11.3 px apart for 0.7, and a small quad over a big one's corner)
 	var facing := head.basis.orthonormalized()
+	if out != "":
+		facing = facing.rotated(facing.z, deg_to_rad(TURNED))
+		XRServer.primary_interface.render_target_size_multiplier = SHARPER
 	for pair in [[-0.28, Color(1.0, 0.0, 1.0), Color(0.0, 1.0, 0.0), true], [0.28, Color(1.0, 0.0, 0.0), Color(1.0, 1.0, 0.0), false]]:
 		var at: Vector3 = head.origin - head.basis.z * AWAY + head.basis.x * pair[0] + head.basis.y * 0.22
 		quad(shader, pair[1], SMALL, 0.0, Transform3D(facing, at))
@@ -119,6 +146,11 @@ func run() -> void:
 		if layer.visible:
 			print("XR STEREO FAIL: %s is shown over the quads" % layer)
 			return
+	if out != "":
+		var eyes := EyePictures.new()
+		eyes.on(get_viewport())
+		await wait(1.0)
+		await capture(eyes, out + "/stereo_pairs.full.png")
 	print("XR SHOT stereo_pairs")
 	await wait(6.0)
 	print("XR STEREO DONE")

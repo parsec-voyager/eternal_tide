@@ -40,10 +40,13 @@ func check(what: String, ok: bool, got = null) -> void:
 		failures += 1
 
 
+## By the game's own time, which a slow frame moves on by 0.13 s at most: by the clock, a command held for 1.2 s was a
+## frame or three of the made-up headset's, less than the command takes, and the panel never opened
 func wait(seconds: float) -> void:
-	var until := Time.get_ticks_msec() + seconds * 1000.0
-	while Time.get_ticks_msec() < until:
+	var passed := 0.0
+	while passed < seconds:
 		await get_tree().process_frame
+		passed += get_process_delta_time()
 
 
 ## A stick pushed a third of the way and let go: [right x, right y, left y, left x]

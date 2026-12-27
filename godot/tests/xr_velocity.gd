@@ -29,14 +29,15 @@ var errors := Errors.new()
 func _ready() -> void:
 	main = get_parent()
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	OS.add_logger(errors)
 	run.call_deferred()
 
 
+## By the game's own time, which a slow frame (the made-up headset's) moves on by 0.13 s at most
 func wait(seconds: float) -> void:
-	var until := Time.get_ticks_msec() + seconds * 1000.0
-	while Time.get_ticks_msec() < until:
+	var passed := 0.0
+	while passed < seconds:
 		await get_tree().process_frame
+		passed += get_process_delta_time()
 
 
 func check(what: String, ok: bool, got = null) -> void:
@@ -47,6 +48,11 @@ func check(what: String, ok: bool, got = null) -> void:
 
 func run() -> void:
 	await wait(6.0)
+	# (what goes wrong as the app starts is the log's to say: the made-up headset's own start has an error each time)
+	OS.add_logger(errors)
+	# (a map still loading isn't flown: in the made-up headset that's longer than it was waited for)
+	while main.map == null or main.load_hold >= 0.0 or main.since_load < 1.0:
+		await get_tree().process_frame
 	var xr = main.xr
 	main.ui.change("drone_hud", "velocity", true)
 	main.camera.drone = true
