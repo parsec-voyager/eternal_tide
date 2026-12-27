@@ -447,10 +447,12 @@ doesn't fill the disk. In the endless rooms a state says only what's new of the 
   and no text but a map's credit, or with `--hud` the crosshairs and the velocity marker too; edges multisampled 4x, as
   in the headset at its smoothest.
 - The README's moving pictures (`docs/media/`) are such movies, with `--hud --fps=30`, made small and turned into WebP,
-  which GitHub plays by itself where it won't play a video of the repo's: `ffmpeg -i <movie> -vf "scale=800:-2:flags=area"
-  -c:v libwebp_anim -quality 36 -compression_level 6 -loop 0 <out.webp>`, all of the movie's pictures kept (30 a second
-  made 24 leaves out every fifth: a stutter). The sponge is the hardest there is to pack, over 1 MB a second. Every
-  version stays in the repo's history: add one only when it's final.
+  which GitHub plays by itself where it won't play a video of the repo's: `ffmpeg -i <movie> -vf
+  "scale=800:-2:flags=area" <folder>/%04d.png`, then `img2webp -loop 0 -kmin 0 -kmax 1 -d 33 -lossy -q 30 -m 6
+  <folder>/*.png -o <out.webp>`. All the movie's pictures are kept (30 a second made 24 leaves out every fifth: a
+  stutter), and each is whole (`-kmax 1`): ffmpeg's own WebP keeps what changed little since the picture before, and a sky
+  had smudges of old ones for seconds. The sponge is the hardest there is to pack, 1 MB a second. Every version stays in
+  the repo's history: add one only when it's final.
 - How it's smooth: the log's 9 states a second are put on a curve (`drone.rs`'s `state_between()`, the maps'
   `flight_between()`; `--replay-smooth` on any replay), each first carried into the world of the nearest across any
   loops, recenters and wraps between them (each map's `placing()`; a new map kind needs one). On a map with a center

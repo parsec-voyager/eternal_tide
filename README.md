@@ -20,6 +20,11 @@ are fractals: a Menger sponge, a Sierpinski tetrahedron, Cantor cubes made of ev
 Mandelbrot set as a floor to skim over. And there's the Earth, from orbit down to the rooftops, in Google's
 photorealistic 3D tiles.
 
+<img src="docs/media/earth-dive.webp" width="100%" alt="From the drone's camera: the whole Earth among the stars grows until the Alps fill the view, and the drone comes in low toward the Matterhorn. Then it flips over the mountain's summit, upside down, and then it drops into a wide green valley and flies low along a motorway. Google Maps' logo and the imagery's sources are at the bottom left.">
+
+*From orbit down to the Matterhorn, then two moments of the author's own flight: over the summit, and down into the Rhône
+valley. Imagery: Google Maps, its sources named in the picture. For promotional purposes only.*
+
 Fly it on a computer, or standalone in a Meta Quest 3, with an RC radio, a gamepad or the Quest's own controllers. A
 second screen can follow the headset's flight live, from the drone's own camera or chasing behind it, because Eternal
 Tide is meant to be played for a crowd: live visuals for electronic music, with a drone as the instrument.
