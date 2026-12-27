@@ -73,6 +73,8 @@ bug counts as fixed, the test gaps) are in [the game's](../../docs/testing.md); 
   (a few seconds; in the CI too).
 - **A sphere map's floor or the Mandelbrot floor, drawn, clicked or flown at:** `tools/checks/under_floor.py` (10 s; on
   GitHub too, and on one of its Macs with the label `mac-addon`): from under it as from over it.
+- **When auto resolution (`auto_resolution.py`) lowers or raises a floor's:** `tools/checks/frame_pace.py` (a moment; in
+  the CI too).
 - **What the selected object's surface is, or how it's measured to:** `tools/checks/curve_surface.py` (5 s; in the
   CI too).
 - **Lens Clip:** `tools/checks/lens_clip_end.py` (a few seconds).
@@ -385,3 +387,6 @@ What the Blender harness missed, and the plug (one line each, from October to De
   between two keys played as a spin (found by a code review) -> `tools/checks/recorded_flight.py`'s by_record_camera().
 - 12-27 Esc was only tried as an event with no value: its release, which goes on to the flight when something else took
   the press, landed the drone too (found by a code review) -> `tools/checks/flight_life.py`'s Esc let go.
+- 12-27 auto resolution was only tried on a screen of 60 Hz with little else to draw: at 30 frames a second for any other
+  reason than the floor it went to its least and stayed there, under ten it did nothing (found by a code review) ->
+  `tools/checks/frame_pace.py`.
