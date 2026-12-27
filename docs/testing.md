@@ -1281,3 +1281,7 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   run: a new test began without a mark, to get one once it had passed several times, and nobody came back to do it (found
   by a code review; what they guard was mended that week) -> no test is without a mark now (`test_flown_on_github`), a new
   one is flown three times by its own pull request, and the older ones have theirs, six of them `@pc=no`.
+- 12-27 every map with a Penrose or Darb floor that a test flies has faces 1 to 30 across, and its levels' sizes were
+  taken as on faces 1 across: on something 20 cm big, its faces a hundredth of that, a tick took 0.5 to 1.5 s (found by
+  a code review, with maps made in Blender from its own shapes at other sizes) -> `floor_in_dives.gd --small`, the
+  Penrose torus at a thousandth of its size.

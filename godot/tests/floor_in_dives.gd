@@ -1,6 +1,7 @@
 extends Node
 ## The floor in dives and a climb, tick by tick (main.gd --map=<a surface map> --test=res://tests/floor_in_dives.gd
-## [--maps=<name>,...: more maps of godot/maps, in turn] --profile=<a test's own>): each map flown by FLIGHT.
+## [--maps=<name>,...: more maps of godot/maps, in turn] [--small=<name>: that one again, SMALL its size]
+## --profile=<a test's own>): each map flown by FLIGHT.
 ## No level goes for a frame: one that's wanted and was drawn, or lay under a bar that holds the view, the tick before is
 ## so in this one, or has nothing in sight any more (the stats' "gone for a frame"). On a substitution map a level whose
 ## tiles were to give way to its cut near the drone, but was too bent for one, was drawn by nothing till its build was
@@ -11,15 +12,21 @@ extends Node
 ## Nor does one tick cut more than MOST_TILES tiles of a substitution map's rungs (tick_cost()'s sub_rung_tiles): on the
 ## smooth Penrose monkey, whose faces are squeezed here and there, they were cut up to 4 times as wide as the sight asks,
 ## several levels in one tick, 24,744 tiles at the most (26 December 2026; now 2,415; the maps in git never show it).
+## And a map is drawn the same whatever its size: a level's unit was taken as on faces 1 across, and with a Penrose floor
+## on something 20 cm big, whose faces are a hundredth of that, a tick cut up to 942,000 tiles, 1 to 2 seconds a frame
+## (27 December 2026: --small's torus 960,000, now 850).
 ## "FLOOR IN DIVES PASS", or how many of each and FAIL.
 
 const Args := preload("res://args.gd")
+const Crossing := preload("res://tests/crossing_parts.gd")
 ## How fast (heights a second, a climb's under 0) and how long (s) each part of the flight is
 const FLIGHT := [[2.0, 8.0], [6.0, 12.0], [-8.0, 8.0]]
 const MOST := 5000
 const MOST_TILES := 8000
 ## The least levels a flight goes through: less, and it wasn't flown
 const DEEP := 20
+## --small's size beside the map's own (torus_penrose's faces are 8 to 11 across, its 0.01)
+const SMALL := 0.001
 
 var main: Node
 var failed := 0
@@ -81,6 +88,26 @@ func fly(path: String) -> void:
 			path.get_file(), blinks, most, polygons, most_tiles, deepest])
 
 
+## The map again, SMALL its size: a file of the test's own
+func small(map_name: String) -> String:
+	var map: Dictionary = Crossing.whole(
+			JSON.parse_string(FileAccess.get_file_as_string("res://maps/%s.json" % map_name)))
+	var lengths := {
+		"mesh": ["positions", "middle", "radius", "sigma_lo", "sigma_hi", "bend"],
+		"faces": ["middle", "radius", "sigma", "sigma_hi"],
+		"search": ["patches"],
+	}
+	map["corner_edges"] = map["corner_edges"].map(func(x: float) -> float: return x * SMALL)
+	for part: String in lengths:
+		for key: String in lengths[part]:
+			map[part][key] = map[part][key].map(func(x: float) -> float: return x * SMALL)
+	var path := "user://small_%s.json" % map_name
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string(JSON.stringify(map, "", false, true))
+	file.close()
+	return path
+
+
 func run() -> void:
 	Engine.max_fps = 72
 	var paths: Array[String] = [main.map_path]
@@ -88,6 +115,8 @@ func run() -> void:
 		if argument.begins_with("--maps="):
 			for name in argument.trim_prefix("--maps=").split(",", false):
 				paths.append("res://maps/%s.json" % name)
+		if argument.begins_with("--small="):
+			paths.append(small(argument.trim_prefix("--small=")))
 	for path in paths:
 		if path != main.map_path:
 			main.load_map(path)
