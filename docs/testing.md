@@ -1236,6 +1236,9 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   tile of 752 bytes that claims 300 million points both asked for more memory than there is, which ends the game with
   nothing to catch it (found by a code review) -> `a_list_too_slow_to_follow_is_refused`,
   `a_map_file_held_to_what_can_be_drawn` and `a_tile_that_claims_too_much`.
+- 12-27 three bugs of one review were of when Google's billed request is made, whose rules lay in three places -> they're in
+  session.rs, `as_many_as_there_may_be` tries its count over days and two games at once, and `google_key` holds the game's
+  count against what its server was asked for.
 - 12-26 every test of a map's big tiles by an uneven corner held where they are, none what the tick works out exactly to
   place them: a tile that starts right at such a corner was taken to be a rounding error off it, and its shape there
   worked out some 50 halvings down the face, 46 to 53 ms of a frame the first times the smooth Darb torus was dived at

@@ -103,7 +103,8 @@ Godot's log isn't kept there (its default on Android).
 Nothing is sent anywhere by itself. With Send to Spectators switched on, which it isn't at first, the flight as it's
 flown, with the way the head is turned, goes to copies of the game on the same network. The Earth would change this:
 its tiles come from Google, asked for with a key the player puts in and the game keeps in a file of its own
-(`google_maps_key`, [earth.md](earth.md)). Without the Earth among its maps nothing in the game asks for one.
+(`google_maps_key`, [earth.md](earth.md)), and beside it the times it was started in the last 24 hours (`google_starts`).
+Without the Earth among its maps nothing in the game asks for one.
 Whether a store's build may have it isn't settled, so the check refuses it there, and lets it into the download's
 (`DOWNLOAD=1`).
 

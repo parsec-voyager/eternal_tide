@@ -8,6 +8,7 @@ use eternal_return_earth::geo::{Globe, RADIUS, V3, across, add, ecef, length, su
 use eternal_return_earth::google;
 use eternal_return_earth::loader::Loader;
 use eternal_return_earth::records::GLB;
+use eternal_return_earth::session::{at_most, starts};
 use eternal_return_earth::shape::Shape;
 use eternal_return_earth::synthetic::{height, write, write_globe};
 use eternal_return_earth::tileset::{GOOGLE, Limits, Tileset, View};
@@ -658,7 +659,7 @@ fn nothing_asked_without_a_key() {
 }
 
 /// Google's own (a server here in its place): nothing asked for without a key, why it says no told, a root that can't be
-/// read not asked for again, and a key tried without a session
+/// read not asked for again, a key tried without a session, and the sessions counted and held to a limit
 #[test]
 fn a_key_of_ones_own() {
     let folder = std::env::temp_dir().join(format!("eternal_return_earth_key_{}", std::process::id()));
@@ -689,6 +690,7 @@ fn a_key_of_ones_own() {
     assert_eq!(refused, Some("off"));
     assert!(!message.contains("a-made-up-key"), "{message}");
     assert_eq!(asked.lock().unwrap().files.get("tileset.json"), Some(&1), "a refused root asked for again");
+    assert_eq!((starts().run, starts().day), (0, 0), "a refused root counted");
     *asked.lock().unwrap() = Asked { root_unreadable: true, ..Asked::default() };
     assert_eq!(check("a-made-up-key"), "");
     assert_eq!(asked.lock().unwrap().files.get("tileset.json"), None, "a session to try a key");
@@ -710,8 +712,23 @@ fn a_key_of_ones_own() {
     std::thread::sleep(Duration::from_millis(100));
     assert!(tiles.take_results(&mut || true, &mut |_, _| {}) > 0);
     assert_eq!((tiles.refused, tiles.error_message.is_some()), (None, true));
-    let asked = asked.lock().unwrap();
-    assert_eq!((asked.files.get("tileset.json"), asked.keys.len()), (Some(&1), 1));
+    let roots = || asked.lock().unwrap().files.get("tileset.json").copied();
+    assert_eq!((roots(), asked.lock().unwrap().keys.len()), (Some(1), 1));
+    // (that one, and the one that came and couldn't be read)
+    assert_eq!((starts().run, starts().day), (2, 2));
+    // As many as there may be: another key's root isn't asked for, and one kept is flown on
+    at_most(Some(2));
+    assert_eq!(fly(Some("another-made-up-key"), 1.0).0, Some("limit"));
+    assert_eq!(fly(Some("a-made-up-key"), 0.5).0, None);
+    assert_eq!((roots(), starts().run), (Some(1), 2), "a session over the limit");
+    at_most(Some(3));
+    fly(Some("another-made-up-key"), 1.0);
+    assert_eq!((roots(), starts().run), (Some(2), 3), "no session with room for one");
+    // No server there: none is started, however often it's asked for
+    google::stand_in("http://127.0.0.1:1/root.json");
+    at_most(None);
+    assert_eq!(fly(Some("a-made-up-key"), 1.0).0, Some("offline"));
+    assert_eq!(starts().run, 3, "one counted that got to nobody");
     std::fs::remove_dir_all(&folder).ok();
 }
 

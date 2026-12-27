@@ -36,6 +36,7 @@ use crate::ground::{TileMesh, line_meets_box, outside_box, segment_meets_box};
 use crate::loader::{Failed, Loaded, Loader};
 use crate::made_up::{Planet, ROOT, SOURCE};
 use crate::records::{GLB, JSON, NONE, Records, in_session, is_web, session_of};
+use crate::session::SESSION_MIN;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::Instant;
 
@@ -83,7 +84,6 @@ pub const MAX_HOLES: usize = 8;
 /// A tileset's session has expired, and its root is asked for again: tile requests refused this many times in a row (once
 /// with none loaded), the session at least SESSION_MIN seconds old
 const SESSION_FAILURES: u32 = 24;
-const SESSION_MIN: f64 = 1800.0;
 /// loaded_around() keeps the loaded tiles near a point this long (s), while it moves (and the reach grows) less than
 /// this share of the reach
 const AROUND_KEPT: f64 = 0.2;
@@ -319,8 +319,9 @@ struct Around {
 
 pub struct Tileset {
     pub google: bool,
-    /// Why Google doesn't give its tiles to who asks, while it doesn't: google::refusal()'s words, "offline", or "none" for
-    /// no key to ask with (and then it isn't asked)
+    /// Why Google doesn't give its tiles to who asks, while it doesn't: google::refusal()'s words, "offline", "limit" (as
+    /// many of its sessions as the host allows: session.rs), or "none" for no key to ask with (and in those two it isn't
+    /// asked)
     pub refused: Option<&'static str>,
     pub globe: Globe,
     root_url: String,
@@ -701,7 +702,7 @@ impl Tileset {
                     self.nodes[index].state = NEW;
                     self.version += 1;
                 }
-                Err(Failed { message, status, refusal }) => {
+                Err(Failed { message, status, refusal, .. }) => {
                     let failures = self.retries.get(&index).map_or(0, |r| r.0) + 1;
                     let mut retry_at = now + RETRY_MAX.min(RETRY * 2f64.powi(failures as i32 - 1));
                     self.error_message = Some(message);
@@ -727,7 +728,7 @@ impl Tileset {
                         self.session.refused += 1;
                     }
                     if index == 0 {
-                        // (a root that came whole and can't be read is kept for the run, loader.rs's KEPT_ROOTS: not
+                        // (a root that came whole and can't be read is kept for the run, session.rs: not
                         // that one again)
                         self.loader.forget_session(&self.root_url);
                     }

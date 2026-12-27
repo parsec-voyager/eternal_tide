@@ -414,6 +414,7 @@ func _ready() -> void:
 	ui.earth_key = earth_key
 	ui.helm = helm
 	add_child(ui)
+	earth_key.hold_starts()
 	ui.app_changed.connect(app_changed)
 	ui.map_chosen.connect(choose_map.bind("settings"))
 	ui.thumbnail_wanted.connect(take_thumbnail)
@@ -1546,7 +1547,9 @@ func engine_stats() -> String:
 			line += "\n%s on axis %d" % [stick, map.stick_axis(stick)] if stick == "throttle" else ", %s on %d" % [stick, map.stick_axis(stick)]
 	# (and how much of its resolution the view is drawn at, while that isn't all of it)
 	var drawn := "" if resolution == null or resolution.share == 1.0 else "\nresolution %d%%" % roundi(100.0 * resolution.share)
-	return "%s   (N: next map, F1: hide these lines)\n%s\n%s%s" % [ui.name_of(map_path), line, map.stats(), drawn]
+	# (and what Google counts, on a map of its)
+	var starts := "\n" + str(earth_key.starts_line()) if googles() else ""
+	return "%s   (N: next map, F1: hide these lines)\n%s\n%s%s%s" % [ui.name_of(map_path), line, map.stats(), starts, drawn]
 
 
 ## What goes on for a map just loaded while the flight's paused (held_frame()), after the map's tick as main's own frame is
