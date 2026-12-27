@@ -1,9 +1,10 @@
 """The tools' own checks tried on what they're to refuse (tools/earth_rim.py, stereo_pairs.py, png_diff.py,
-gpu_segments.py, battery_compare.py, record_reference_features.py, draw_limits.py, game_copy.sh): made-up pictures, a made-up Blender
-and a made-up library, so neither ffmpeg, Blender nor a headset is needed. The game's tests as tests_for.py chooses them
-for a change, and the workflows as what_to_run.py does. And THIRD_PARTY.txt (tools/third_party.py) held to Cargo.lock,
-the game's shaders to what a Mac takes and to names of their own, and every crate with tests to being one whose tests
-are run. Run: python -I python/tests/test_tools.py"""
+gpu_segments.py, battery_compare.py, record_reference_features.py, draw_limits.py, game_copy.sh): made-up pictures, a
+made-up Blender and a made-up library, so neither ffmpeg, Blender nor a headset is needed. The game's tests as
+tests_for.py chooses them for a change, and the workflows as what_to_run.py does. And THIRD_PARTY.txt
+(tools/third_party.py) held to the crates linked in, as cargo has them, the game's shaders to what a Mac takes and to
+names of their own, and every crate with tests to being one whose tests are run. Run: python -I
+python/tests/test_tools.py"""
 import contextlib
 import io
 import json
@@ -23,6 +24,7 @@ import png_diff
 import record_reference_features as features
 import stereo_pairs
 import tests_for
+import third_party
 import what_to_run
 
 SPACE, AIR, GLOBE, WHITE = (0, 0, 0), (91, 153, 251), (238, 232, 255), (255, 255, 255)
@@ -206,13 +208,15 @@ def test_battery_gone():
 
 
 def test_third_party():
-    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
-    with open(os.path.join(root, "THIRD_PARTY.txt"), encoding="utf-8") as f:
-        named = re.findall(r"^(\S+) (\d\S*): .*\((?:game|Blender wheel)", f.read(), re.M)
-    with open(os.path.join(root, "Cargo.lock"), encoding="utf-8") as f:
-        locked = set(re.findall(r'^name = "(.+)"\nversion = "(.+)"$', f.read(), re.M))
-    stale = [f"{name} {version}" for name, version in named if (name, version) not in locked]
-    assert len(named) > 40 and not stale, f"run tools/third_party.py again: {stale or len(named)}"
+    """Every crate that's linked into the game or the Blender wheel is in THIRD_PARTY.txt, in the version Cargo.lock has,
+    and none that isn't"""
+    with open(third_party.OUT, encoding="utf-8") as f:
+        named = re.findall(r"^(\S+) (\d\S*): .* \(([^()]*)\)$", f.read().split("\n2. OTHER PARTS")[0], re.M)
+    for build, package in third_party.CRATES.items():
+        there = {(name, version) for name, version, builds in named if build in builds.split(", ")}
+        linked = third_party.linked(package)
+        assert len(linked) > 40 and there == linked, (f"run tools/third_party.py again. In the {build} and not in "
+            f"THIRD_PARTY.txt: {sorted(linked - there)}; there and not in the {build}: {sorted(there - linked)}")
 
 
 def varyings(folder, name, read=None):
@@ -290,6 +294,15 @@ def test_tests_for():
     for patterns, _ in tests_for.KINDS:
         for pattern in patterns:
             assert not pattern.startswith("crates/") or any(tests_for.one_of(file, [pattern]) for file in files), pattern
+    # (so is a test or a script of the game's)
+    listed = [line.split("|")[0].strip() for line in tests_for.LIST.read_text(encoding="utf-8").splitlines()
+              if line.count("|") > 2 and not line.startswith("#")]
+    for pattern in sum(tests_for.SCRIPTS.values(), tests_for.ALWAYS + tests_for.INTERFACE):
+        assert any(tests_for.one_of(test, [pattern]) for test in listed), f"tests_for.py: no test is named {pattern}"
+    for script in " ".join(tests_for.SCRIPTS).split():
+        assert os.path.isfile(os.path.join(root, "godot", script)), f"tests_for.py: there's no godot/{script}"
+    assert "radio_panel" in chosen("godot/gamepad.gd") & chosen("godot/ui.gd"), "a radio's way through the panel"
+    assert "xr_refresh" in chosen("godot/xr.gd") and "rooms_log" in chosen("godot/link.gd"), "a test made for the script"
 
 
 def test_named():
@@ -320,6 +333,8 @@ def test_what_applies():
     assert applies("godot/fog.gdshaderinc") == ["game", "wheels"]
     assert applies("python/tests/test_tools.py") == ["wheels"]
     assert applies("blender/eternal_return/hud.py", "blender/README.md") == ["addon"]
+    for read_by_all in ("vectors/maps/sierpinski.fractal.json", "tools/copies_map.py", "tools/march_map.py"):
+        assert applies(read_by_all) == ["game", "wheels", "addon"], read_by_all
     assert applies("crates/engine/src/tick.rs", "blender/tools/ci_register.py") == ["game", "wheels", "addon"]
 
 

@@ -37,7 +37,7 @@ fn wall(z: f64, reach: f64, squares: usize, without: Option<(usize, usize)>) -> 
 #[test]
 fn a_wall_hides_whats_behind_it() {
     let small = a_box([0.0, 0.0, -10.0], [1.0; 3]);
-    let sees = |walls: Vec<[V3; 3]>, slack, of: [V3; 4]| Screen::new(AHEAD, &Walls::new(walls), slack).sees(&of);
+    let sees = |walls: Vec<[V3; 3]>, slack, of: [V3; 4]| Screen::new(AHEAD, &Walls::new(walls), slack).sees(&of, 0.0);
     assert_eq!(sees(vec![], 0.0, small), Sight::Seen, "nothing in front of it");
     // (of one square, and of many: they share their sides)
     for squares in [1, 7, 20] {
@@ -57,6 +57,17 @@ fn a_wall_hides_whats_behind_it() {
     assert_eq!(sees(wall(-2.0, 1.0, 1, None), 0.0, a_box([0.0; 3], [20.0; 3])), Sight::Seen);
     assert_eq!(sees(vec![], 0.0, a_box([0.0, 0.0, 10.0], [1.0; 3])), Sight::Outside, "behind the eye");
     assert_eq!(sees(vec![], 0.0, a_box([50.0, 0.0, -10.0], [1.0; 3])), Sight::Outside, "far to the side");
+}
+
+#[test]
+fn a_wall_never_hides_itself() {
+    // Its own box, a hair behind it by the numbers' last digits, looked at squarely
+    let own = a_box([0.0, 0.0, -2.0 - 1e-5], [0.5, 0.5, 0.0]);
+    let screen = Screen::new(AHEAD, &Walls::new(wall(-2.0, 1.0, 1, None)), 0.0);
+    assert_eq!(screen.sees(&own, 0.0), Sight::Behind);
+    assert_eq!(screen.sees(&own, 4e-5), Sight::Seen);
+    assert_eq!(screen.sees(&a_box([0.0, 0.0, -2.1], [0.5, 0.5, 0.0]), 4e-5), Sight::Behind);
+    assert_eq!(screen.sees(&own, 3.0), Sight::Seen, "it may be anywhere up to the eye");
 }
 
 #[test]
@@ -80,8 +91,8 @@ fn a_corner_of_two_walls_hides_too() {
     let (left, right) = ([-4.0, 0.0, -5.0], [4.0, 0.0, -5.0]);
     let walls = vec![[up, down, left], [up, right, down]];
     let small = a_box([0.0, 0.0, -20.0], [1.0; 3]);
-    assert_eq!(Screen::new(AHEAD, &Walls::new(walls.clone()), 0.01).sees(&small), Sight::Behind);
-    assert_eq!(Screen::new(AHEAD, &Walls::new(walls[..1].to_vec()), 0.01).sees(&small), Sight::Seen);
+    assert_eq!(Screen::new(AHEAD, &Walls::new(walls.clone()), 0.01).sees(&small, 0.0), Sight::Behind);
+    assert_eq!(Screen::new(AHEAD, &Walls::new(walls[..1].to_vec()), 0.01).sees(&small, 0.0), Sight::Seen);
 }
 
 #[test]
@@ -122,7 +133,7 @@ fn nothing_hidden_can_be_seen() {
             let ahead = 2.0 + 10.0 * random();
             let middle = [1.6 * ahead * (random() - 0.5), 1.6 * ahead * (random() - 0.5), -ahead];
             let half = [0.02 + random() * 0.5, 0.02 + random() * 0.5, 0.02 + random() * 0.5];
-            if screen.sees(&a_box(middle, half)) != Sight::Behind {
+            if screen.sees(&a_box(middle, half), 0.0) != Sight::Behind {
                 continue;
             }
             hidden += 1;

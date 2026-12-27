@@ -36,6 +36,8 @@ import math
 import bpy
 from bpy.app.handlers import persistent
 
+from . import rig
+
 
 COLLECTION = "Solid_sky"
 _owner = object()
@@ -101,7 +103,7 @@ def fog_distance(scene, camera=None):
     view short of the fog: the far side of a map cut off sharp (the user's, 7 December 2026: "have the fog follow the
     lens clip"). The Godot host's the same (its drone.rs's fog_distance()), and Rendered's driver (fog_look.py)."""
     distance = float(scene.get("fog_distance", 23000.0))
-    camera = camera or bpy.data.objects.get("Drone_Camera")
+    camera = camera or rig.drone_camera(scene)
     if camera is None or camera.type != 'CAMERA':
         return distance
     settings = getattr(scene, "control_settings", None)
@@ -276,7 +278,7 @@ class Fog:
     def draw(self, context, look):
         import gpu
         scene = context.scene
-        camera = bpy.data.objects.get("Drone_Camera")
+        camera = rig.drone_camera(scene)
         P = context.region_data.window_matrix
         if camera is None or P[3][3] != 0.0:        # orthographic: no eye to measure from
             return

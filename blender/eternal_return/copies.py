@@ -36,6 +36,7 @@ import numpy as np
 # The engine in Rust (the eternal_return_core wheel's, which the add-on ships)
 from eternal_return_core import _native
 
+from . import rig
 from . import solid_sky
 from . import sphere
 
@@ -170,8 +171,7 @@ def size_of(obj):
 
 def drone_size(obj):
     """How big the drone is, in map units"""
-    import bpy
-    camera = bpy.data.objects.get("Drone_Camera")
+    camera = rig.drone_camera()
     return (camera.matrix_world.to_scale().x if camera is not None else 1.0) / size_of(obj)
 
 
@@ -347,7 +347,7 @@ class Drawing:
         region_data = context.region_data
         if not region_data.is_perspective:
             return
-        camera = bpy.data.objects.get("Drone_Camera")
+        camera = rig.drone_camera(context.scene)
         through = region_data.view_perspective == 'CAMERA' and context.scene.camera is not None
         clip_end = context.scene.camera.data.clip_end if through else context.space_data.clip_end
         if through and context.scene.camera == camera:

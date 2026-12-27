@@ -879,7 +879,7 @@ Flown there on 27 December 2026 at 549b18a, each one's second dive on average: 3
 where ten others hold 71.5 to 72. By the triangles in the view that the graphics chip puts in its bins, worked out in the
 cloud over six moments of the same dive: 0.93 to 2.35 million in the six, up to 0.81 in those that hold 72. Mended for
 all scenes of over a million triangles (`crates/godot/src/scene/seen.rs`: far sides, what's behind walls, copies lying in
-one place): 0.41 to 0.83 now. Left:
+one place): 0.35 to 0.80 now. Left:
 - The timing in the headset again, with `--frames-whole` against it (everything drawn, as before). Leaving out costs the
   main thread 0.3 to 1.1 ms a frame in the cloud, for two eyes; maybe 2.5 times that there.
 - One map has 1.4 million for some two seconds as the drone comes near a net of 123,000 wires, and one a steady 1.0

@@ -6,7 +6,7 @@
 the real Fly operator (hand_flown.py), what a flight sets up (left()) compared with before it, after each:
 - every way out: the Fly button, Esc, an error in a tick, an error in a frame (until 25 December 2026 the drone stood
   still without a word, the flight still on), the drone deleted, an undo and a redo, another scene shown in the window,
-  another file, and the add-on turned off;
+  the scene deleted, another file, and the add-on turned off;
 - every way not to start: no drone, no controller (the file as it was too, the Drone's recording with it), settings the
   core can't fly by, and an error in each step of the start (until 25 December 2026 each left what came before it).
 And what ended flights so: with an audio device that can't play the sound picked, and beside an object scaled to nothing
@@ -28,9 +28,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hand_flown  # noqa: E402
 from hand_flown import airborne, controls, fly, flying, gamepad, land, landed, module, opened  # noqa: E402
 
-background, copies, core_flight, flight, physics, registration, sound, velocity = (
+background, copies, core_flight, flight, physics, registration, sound, takes, velocity = (
     module(name) for name in ("background", "copies", "core_flight", "flight", "physics", "registration", "sound",
-                              "velocity"))
+                              "takes", "velocity"))
 playing = []                 # the sounds playing
 said = []                    # what a flight has said as it ended
 
@@ -70,7 +70,7 @@ def left():
     scene, window_manager = bpy.context.scene, bpy.context.window_manager
     return {
         "the flight": airborne.current, "the core's drone": core_flight.current,
-        "the physics": physics.is_flying(), "the recording under way": physics.recording,
+        "the physics": physics.is_flying(), "the recording under way": physics.recording, "its keys": len(takes.flown),
         "the handlers": {name: [handler.__name__ for handler in getattr(bpy.app.handlers, name)]
                          for name in dir(bpy.app.handlers) if isinstance(getattr(bpy.app.handlers, name), list)},
         "the collector's hold": len(gc.callbacks), "Sync Mode": scene.sync_mode, "SDL": list(opened),
@@ -174,8 +174,16 @@ for name, change in (("an undo", bpy.ops.ed.undo), ("a redo", bpy.ops.ed.redo)):
 bpy.context.scene.flight_options.record = True
 with nothing_left("an error in ending the recording"):
     fly(3)
-    with replaced(physics.Recording, "finish", fail):
+    with replaced(physics.Recorder, "put", fail):
         airborne.current.land()
+with nothing_left("its scene deleted, recorded"):
+    before_it = len(bpy.data.actions)
+    # (what's linked to a scene of its own: the settings, and the drone, which stays)
+    bpy.ops.scene.new(type='LINK_COPY')
+    fly(3)
+    bpy.data.scenes.remove(bpy.context.scene)
+    airborne.current.land()
+    assert len(bpy.data.actions) == before_it + 1, "the recording is lost"
 bpy.context.scene.flight_options.record = False
 with nothing_left("another scene in the window"):
     fly(3)

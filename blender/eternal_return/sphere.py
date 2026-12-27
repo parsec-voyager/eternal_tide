@@ -1403,8 +1403,9 @@ def rest_clip_reach():
     camera's scale (as flight.py sets it with lens clip untouched), out to the clip plane's corners. 0 without the
     camera."""
     import bpy
+    from . import rig
     data = _camera_frame()
-    camera = bpy.data.objects.get("Drone_Camera")
+    camera = rig.drone_camera()
     if data is None or camera is None:
         return 0.0
     rest = bpy.context.scene.control_settings.default_clip_start
@@ -1421,7 +1422,8 @@ def view_tangents():
 def _camera_frame():
     """The drone camera's data, its frame's corners measured (_corner) for its settings, or None without the camera"""
     import bpy
-    camera = bpy.data.objects.get("Drone_Camera")
+    from . import rig
+    camera = rig.drone_camera()
     if camera is None or camera.type != 'CAMERA':
         return None
     scene = bpy.context.scene
@@ -1446,8 +1448,8 @@ _corner = [None, 1.0, None]
 
 def drone_clip_start():
     """The drone camera's clip_start (world units: a camera's scale doesn't scale its clipping), 0 without one"""
-    import bpy
-    camera = bpy.data.objects.get("Drone_Camera")
+    from . import rig
+    camera = rig.drone_camera()
     if camera is None or camera.type != 'CAMERA':
         return 0.0
     return camera.data.clip_start
@@ -1455,8 +1457,8 @@ def drone_clip_start():
 
 def drone_clip_end():
     """The drone camera's clip_end (world units), 0 without one"""
-    import bpy
-    camera = bpy.data.objects.get("Drone_Camera")
+    from . import rig
+    camera = rig.drone_camera()
     if camera is None or camera.type != 'CAMERA':
         return 0.0
     return camera.data.clip_end
@@ -1640,11 +1642,11 @@ class Floor:
     def draw(self, context, scene, obj):
         """From the draw handler: this view's matrices and size, and the drone camera's clip end when looking through
         it"""
-        import bpy
+        from . import rig
         region_data = context.region_data
         if not region_data.is_perspective:
             return
-        drone_camera = bpy.data.objects.get("Drone_Camera")
+        drone_camera = rig.drone_camera(scene)
         looking_through = region_data.view_perspective == 'CAMERA' and drone_camera is not None
         clip_end = drone_camera.data.clip_end if looking_through else context.space_data.clip_end
         drone_scale = drone_camera.matrix_world.to_scale()[0] if drone_camera is not None else 1.0

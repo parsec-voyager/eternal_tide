@@ -10,7 +10,8 @@ that are one in Godot; hidden objects, and a curve and points without a surface.
 - Every object that's drawn is an entry of the map file with its triangles, and those that aren't are named.
 - A scene with nothing to draw isn't exported, and says why.
 - Each entry has one node of its own in the glTF, right under the scene, and it's drawn where the entry's triangles are
-  (which the drone flies into and clicks), its faces and their normals turned the way Blender's are.
+  (which the drone flies into and clicks), its faces and their normals turned the way Blender's are, and its triangles'
+  too (the game tells by them whether an eye is in it).
 - Objects alike share one mesh in the glTF, however each came by it, of places and normals alone; a flat-shaded one
   has one corner a place.
 Until 25 December 2026 an unselectable object was solid but not drawn, and everything but meshes was left out without a
@@ -209,7 +210,9 @@ def check(expected, missing, boxes, alike=()):
         along = np.einsum("ij,ikj->ik", across, normals)[big]
         # (a flat-shaded one's faces look the way they're wound, whatever its corners' normals)
         assert entries[name]["flat"] or (along > 0.0).mean() > 0.99, f"{name}: {(along <= 0.0).mean():.0%} of its normals point backward"
-        assert np.einsum("ij,ij->", corners[:, 0] - corners[0, 0], across) > 0.0, f"{name} is inside out"
+        for what, own in (("drawn", corners), ("hit", triangles[name])):
+            across = np.cross(own[:, 1] - own[:, 0], own[:, 2] - own[:, 0])
+            assert np.einsum("ij,ij->", own[:, 0] - own[0, 0], across) > 0.0, f"{name} is {what} inside out"
     for name, (low, high) in boxes.items():
         found = triangles[name].reshape(-1, 3)
         assert np.allclose((found.min(axis=0), found.max(axis=0)), (low, high), atol=1e-5), \

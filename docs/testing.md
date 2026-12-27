@@ -1201,3 +1201,18 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   its minutes stop before its own verdict, "ended by itself, after 0 s" and failed (found by the soak of that evening) ->
   the made-up line is one the game writes, and a soak that ends unsaid is tried, its minute flown and not
   (`tools/regress_verdicts.sh`).
+- 12-27 the tools' own tests (`python/tests/test_tools.py`) ran with the wheels' alone, which a change to the shell
+  scripts doesn't start: a pull request could have taken out the guard on what a game for others is built round, its
+  checks green (found by a code review, which did) -> `checks.yml` runs them first, for every pull request.
+- 12-27 four guards could be taken out and every test still passed (a code review took them out one at a time): a refused
+  key's root, a billed request, asked for again after 2 s in place of 2 minutes; a full quota taken for a session run out,
+  another billed root; Blender's Select Nearest on a hidden map, which ends the flight with an error; and the radio's click
+  in the open panel, which selects on the map too -> `a_key_of_ones_own` counts the roots, `a_full_quota_is_no_session_run_out`
+  (crates/earth/tests/stream.rs), `hidden_map.py` flies each map with Select Nearest too, `who_flies.gd` clicks in the panel.
+- 12-27 a pull request changing `xr.gd` or the radio's code flew 37 of the game's tests, and left out the one made for the
+  headset's refresh rate and the one that works the settings by a radio's own events: neither was in `tools/tests_for.py`,
+  which chooses them (found by a code review) -> a test that names a script of the game's (`"res://xr.gd"`) is flown for a
+  change to it with nothing to list, and `test_tests_for` misses a listed test that's been renamed.
+- 12-27 the list of others' work (`THIRD_PARTY.txt`) was held to `Cargo.lock` by the names in it, so a crate that's in the
+  game and not in the list went unseen (found by a code review; none was missing) -> `test_third_party` asks cargo what's
+  linked into the game and into the wheel, and wants just those (python/tests/test_tools.py).

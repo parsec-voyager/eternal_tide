@@ -18,9 +18,10 @@
 //! Objects can share a mesh (the exporter gives those alike one), whose levels of detail are made once (shapes.rs): a
 //! flat-shaded one's over one corner a place, or it has none to speak of (flat.rs). In a scene of more than LINED_MOST
 //! triangles a big mesh is also kept in parts (parts.rs), drawn in its place from near by (Cut), and what nobody can see
-//! is left out: far sides, and what's behind a wall (seen.rs).
+//! is left out: far sides, and what's behind a wall (seen.rs), and copies lying on what they're of (doubles.rs).
 
 mod closed;
+mod doubles;
 mod flat;
 mod parts;
 mod seen;
@@ -30,6 +31,7 @@ use crate::drone::GodotDrone;
 use crate::drone::{self, Drone, godot_axes, map_axes, overrides};
 use crate::edges;
 use crate::map::{Configs, Live, Sky, color, configs, field, floats, sky};
+use doubles::{Object, doubles};
 use eternal_return_core::Quat;
 use eternal_return_core::features::{Surroundings, Target};
 use eternal_return_engine::chart::V3;
@@ -355,7 +357,7 @@ fn unparented(root: &Gd<Node>, objects: &mut [(Gd<Node3D>, V3)]) {
 
 /// The mark of a node that's a part of the mesh of the node over it
 const PART: &str = "part";
-/// The mark of a node whose mesh is of a closed one, its faces looking out, with no hole in it (seen.rs)
+/// The mark of a node whose mesh is of a closed one with no hole in it (seen.rs)
 const CLOSED: &str = "closed";
 /// The middle of such a one's holes (its own axes), and how far they reach from there
 const HOLE: &str = "hole";
@@ -369,12 +371,11 @@ fn parts_of(node: &Gd<MeshInstance3D>) -> Vec<Gd<MeshInstance3D>> {
     under.iter_shared().filter(|n| n.has_meta(PART)).filter_map(|n| n.try_cast().ok()).collect()
 }
 
-/// A mesh's axes, and its middle, in those of what's over `top` (over all it hangs in, without one), but for where `top`
-/// itself is
-fn axes_of(mesh: &Gd<MeshInstance3D>, top: Option<&Gd<Node3D>>) -> Transform3D {
+/// A mesh's axes, and its middle, in those of what's over `top`, but for where `top` itself is
+fn axes_of(mesh: &Gd<MeshInstance3D>, top: &Gd<Node3D>) -> Transform3D {
     let (mut place, mut node) = (Transform3D::IDENTITY, Some(mesh.clone().upcast::<Node3D>()));
     while let Some(own) = node {
-        if top == Some(&own) {
+        if *top == own {
             return Transform3D::new(own.get_transform().basis, Vector3::ZERO) * place;
         }
         place = own.get_transform() * place;
@@ -421,7 +422,7 @@ impl Cut {
 /// vr_drone_simple's 4.3M triangles, each time it loaded)
 const MESH_CACHE: &str = "user://map_meshes";
 /// How they're made: another text here when that changes, so those kept from before aren't read
-const MESHES_MADE: &str = "in parts, flat ones by their places, coarser smooth 4, closed ones and holes told";
+const MESHES_MADE: &str = "in parts, flat ones by their places, coarser smooth 4, closed ones and holes told 2";
 
 /// How a glTF is read: its corners where they are (EditorSceneFormatImporter's IMPORT_FORCE_DISABLE_MESH_COMPRESSION).
 /// As it reads one by itself, Godot puts each on a grid of 65,536 steps across its mesh, as it did here until 27
@@ -432,15 +433,13 @@ const UNSQUEEZED: u32 = 64;
 /// else read from its glTF, made ready (shapes.rs) and cached (the one before of this map removed). The cached file is
 /// named for the glTF's length and the scene file's text: a new export makes it again, and so does a glTF newer than it
 /// (a shape edited with every count and size as it was; in the headset's APK a file has no time). Also whether it was
-/// cached. `cut`: big ones in parts too, nodes under their object's; `flat`: whether a node's object is flat-shaded;
-/// `looks_out`: whether its faces look out of it, if it's closed.
+/// cached. `cut`: big ones in parts too, nodes under their object's; `flat`: whether a node's object is flat-shaded.
 fn meshes(
     name: &str,
     glb: &str,
     text: &str,
     cut: bool,
     flat: impl Fn(&Gd<MeshInstance3D>) -> bool,
-    looks_out: impl Fn(&Gd<MeshInstance3D>) -> bool,
 ) -> Result<(Gd<Node>, bool), String> {
     // FNV-1a over the scene file's text: the same text, the same name on every device and run (and MESHES_MADE's)
     let hash = text
@@ -481,14 +480,9 @@ fn meshes(
         });
         nodes.push((node, at));
     }
-    let mut made = shapes::shapes(&wanted, cut);
-    let mut asked = vec![false; made.len()];
+    let made = shapes::shapes(&wanted, cut);
     for (mut node, at) in nodes {
-        let shape = &mut made[at];
-        let (whole, parts) = &mut shape.closed;
-        if (*whole || parts.contains(&true)) && !std::mem::replace(&mut asked[at], true) && !looks_out(&node) {
-            (*whole, *parts) = (false, vec![false; parts.len()]);
-        }
+        let shape = &made[at];
         if shape.closed.0 {
             node.set_meta(CLOSED, &true.to_variant());
         }
@@ -719,15 +713,7 @@ impl ErScene {
             }
         };
         let flat = |mesh: &Gd<MeshInstance3D>| entry_of(mesh).is_some_and(|(_, (_, _, flat, _))| flat);
-        // (an object whose axes are mirrored has its triangles turned over)
-        let looks_out = |mesh: &Gd<MeshInstance3D>| {
-            let (Some((_, (_, _, _, place))), Some(all)) = (entry_of(mesh), self.triangles.as_ref()) else {
-                return false;
-            };
-            let (start, count) = self.ranges[place];
-            seen::looks_out(all, start, count, axes_of(mesh, None).basis.determinant() < 0.0)
-        };
-        let (root, cached) = meshes(&self.name, &glb, &text, many, flat, looks_out)?;
+        let (root, cached) = meshes(&self.name, &glb, &text, many, flat)?;
         let mut stage = Node3D::new_alloc();
         stage.add_child(&root);
         self.base_mut().add_child(&stage);
@@ -762,15 +748,11 @@ impl ErScene {
                 self.name
             );
         }
-        let mut object_shader = Shader::new_gd();
         let code = if look.is_some() { looked_object() } else { OBJECT.to_string() };
         let lines = edges::own() && !many;
         let code = if lines { edged(&code) } else { code };
         let code = crate::numbered(&crate::material_code(&code), "object_number");
-        object_shader.set_code(&code);
-        // (the same without the faces turned away: seen.rs)
-        let mut front_shader = Shader::new_gd();
-        front_shader.set_code(&code.replacen("cull_disabled", "cull_back", 1));
+        let shaders = seen::shaders(&code, if many { wanted.len() } else { 1 });
         let mut found = 0;
         // The meshes drawn, each with its object's node and place; the objects that lie exactly on another
         let mut drawn: Vec<(Drawn, Gd<Node3D>, V3)> = Vec::new();
@@ -797,7 +779,7 @@ impl ErScene {
                 );
             }
             let mut material = ShaderMaterial::new_gd();
-            material.set_shader(&object_shader);
+            material.set_shader(&shaders[0][0]);
             material.set_shader_parameter("object_color", &Color::from_rgba(c[0], c[1], c[2], c[3]).to_variant());
             material.set_shader_parameter("flat_faces", &flat.to_variant());
             material.set_shader_parameter("object_number", &(0.618034 * found as f64).fract().to_variant());
@@ -831,14 +813,7 @@ impl ErScene {
                 self.materials.push(open.clone());
                 pair(open)
             });
-            let hole = mesh.has_meta(HOLE).then(|| {
-                let (axes, hole) = (axes_of(&mesh, Some(&placed)), mesh.get_meta(HOLE).to::<Vector4>());
-                let middle = map_axes(axes * Vector3::new(hole.x, hole.y, hole.z));
-                let long = [axes.basis.col_a(), axes.basis.col_b(), axes.basis.col_c()].map(|way| way.length());
-                let reach = f64::from(hole.w) * f64::from(long.into_iter().fold(0.0, f32::max));
-                (std::array::from_fn(|k| at[k] + middle[k]), reach)
-            });
-            let mut coat = Coats::new(place, pair(material), open, hole);
+            let mut coat = Coats::new(place, pair(material), open);
             let first = drawn.len();
             for mut node in all {
                 let shape = node.get_mesh().and_then(|m| m.try_cast().ok());
@@ -863,13 +838,17 @@ impl ErScene {
         }
         unparented(&root, &mut self.objects);
         if let (true, Some(triangles)) = (many, self.triangles.as_ref()) {
-            let drawn = drawn.into_iter().map(|(mut one, object, at)| {
-                one.place(at, axes_of(&one.node, Some(&object)));
+            // (only now are they all where they're drawn)
+            let placed = drawn.into_iter().map(|(mut one, object, at)| {
+                let axes = axes_of(&one.node, &object);
+                one.place(at, axes);
+                if one.node.has_meta(HOLE) {
+                    coats[one.coat].holed(one.node.get_meta(HOLE).to(), at, axes);
+                }
                 one
             });
-            let shaders = [object_shader, front_shader];
-            let owners = (&self.owners[..], self.sizes.len());
-            let mut seen = Seen::new(drawn.collect(), coats, &mut outline_material, shaders, triangles, owners);
+            let (drawn, owners) = (placed.collect(), (&self.owners[..], self.sizes.len()));
+            let mut seen = Seen::new(drawn, coats, &mut outline_material, shaders, triangles, owners);
             for cut in &mut self.cut {
                 cut.show(false, &mut seen);
             }
@@ -886,33 +865,15 @@ impl ErScene {
         Ok(())
     }
 
-    /// The objects that lie exactly on another of their looks (a color, and whether it's flat-shaded, by their places in
-    /// the map's order), triangle on triangle: copies left where they were made. One scene has an object of
-    /// 49,152 triangles 29 times, and with it drawn once it looks as it did
+    /// The objects that lie exactly on another (doubles.rs), by their looks: a color, and whether it's flat-shaded, by
+    /// their places in the map's order
     fn doubled(&self, looks: &BTreeMap<usize, ([f32; 4], bool)>) -> BTreeSet<usize> {
         let Some(triangles) = self.triangles.as_ref() else { return BTreeSet::new() };
-        let near = |a: V3, b: V3, off: f64| (0..3).all(|k| (a[k] - b[k]).abs() <= off);
-        let alike = |a: usize, b: usize| {
-            let ((from, count), (start, same), size) = (self.ranges[a], self.ranges[b], self.sizes[a]);
-            let off = 1e-6 * size;
-            count == same
-                && count > 0
-                && looks.get(&a).is_some()
-                && looks.get(&a) == looks.get(&b)
-                && (self.sizes[b] - size).abs() <= off
-                && near(self.origins[a], self.origins[b], off)
-                && (0..count).all(|t| {
-                    let (p, q) = (triangles.triangle(from + t), triangles.triangle(start + t));
-                    (0..3).all(|k| near(p[k], q[k], off))
-                })
+        let object = |(i, &(start, count)): (usize, &(usize, usize))| {
+            let (size, at, look) = (self.sizes[i], self.origins[i], looks.get(&i));
+            Object { start, count: if look.is_some() { count } else { 0 }, size, at, look }
         };
-        let mut found = BTreeSet::new();
-        for b in 1..self.ranges.len() {
-            if (0..b).any(|a| !found.contains(&a) && alike(a, b)) {
-                found.insert(b);
-            }
-        }
-        found
+        doubles(triangles, &self.ranges.iter().enumerate().map(object).collect::<Vec<_>>())
     }
 
     fn own_outlines(&self) -> bool {

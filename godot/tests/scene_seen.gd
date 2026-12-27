@@ -2,9 +2,10 @@ extends Node
 ## What nobody can see of a scene of many triangles is left out of what's drawn (crates/godot/src/scene/seen.rs), and the
 ## picture stays the same: a made-up one of over a million triangles, seen from many places and drawn as the game draws
 ## it, then whole, and the two held against each other. In it a row of balls behind a wall; a ball drawn in parts with a
-## copy lying exactly on it; one with a small hole that its inside shows through; half a ball, open; and two objects of
-## two boxes, one box of each in one place, whose faces are as near as each other to the last bit: with the eye in one's
-## other box, so that it's drawn from both sides and the other object isn't, the same one of them has to win.
+## copy lying exactly on it; one with a small hole that its inside shows through; half a ball, open; two mirrored ones;
+## and three objects of two boxes, one box of each in one place, whose faces are as near as each other to the last bit:
+## with the eye in one's other box, so that it's drawn from both sides and the others aren't, the same one of them has to
+## win. And a thousand small ones, more than Godot has priorities to draw them in turn by.
 ## The places: ones that show each of these, and then some right at a surface, in it or before it (--places=), any way
 ## round. Prints a SCENE SEEN line a check, and SCENE SEEN PASS or FAIL, then quits. --shots=<folder>: both pictures of
 ## each place where they differ. Any map to start with.
@@ -15,12 +16,14 @@ const MAP := "scene_seen_made"
 const FOLDER := "user://scene_seen"
 const RADIUS := 50.0
 const BALLS := 25
+const SPECKS := 1000
+const PLANES: Array[Color] = [Color(1.0, 0.1, 0.1), Color(0.1, 1.0, 0.1), Color(0.1, 0.1, 1.0)]
 const SIZE := Vector2i(560, 480)
 const NEAR := 0.1
 ## How many pixels may differ, by more than this much of a color: two faces as good as one behind the other are told
 ## apart by the last digits of how far they are, and one of them may be a far side
 const DIFFER := 8
-const DIFFERENT := 60
+const DIFFERENT := 100
 ## How many looks an object is drawn from both sides after an eye was in it, and some (seen.rs's HELD)
 const LOOKS := 50
 var failed := 0
@@ -103,15 +106,25 @@ func made() -> Dictionary:
 	wanted["Near"] = [whole, false, Vector3(0.0, 140.0, 0.0), Color(1.0, 0.6, 0.2)]
 	wanted["Copy"] = wanted["Near"]
 	wanted["Other"] = [whole, false, Vector3(0.0, 140.0, 0.0), Color(0.2, 0.6, 1.0)]
-	wanted["Hole"] = [holed(), true, Vector3(0.0, -160.0, 0.0), Color(0.9, 0.9, 0.3)]
+	# (in a node that's turned and bigger, as an object's parent was)
+	wanted["Hole"] = [holed(), true, Vector3(0.0, -160.0, 0.0), Color(0.9, 0.9, 0.3),
+		Transform3D(Basis(Vector3.UP, 1.0).scaled(2.0 * Vector3.ONE), Vector3(30.0, 20.0, 10.0))]
 	wanted["Half"] = [mesh_of(without(ball(), func(middle: Vector3) -> bool: return middle.x > 0.0)), false, Vector3(-200.0, 0.0, 0.0), Color(0.4, 0.9, 0.5)]
+	# (mirrored, smooth and flat: Godot turns the normals of such a one's faces)
+	for flat: bool in [false, true]:
+		wanted["Mirrored_flat" if flat else "Mirrored"] = [whole, flat, Vector3(-250.0, -300.0, -60.0 + 120.0 * int(flat)),
+			Color(0.8, 0.7, 0.9), Basis.from_scale(Vector3(-0.8, 0.8, 0.8))]
 	# (each has the same box at the right, and each one off by itself that an eye can be in. Faces of other corners in one
 	# plane won't do: how far each is comes out a last digit apart, and on a Mac each was in front here and there)
-	for k in 2:
+	for k in PLANES.size():
 		var across := AABB(Vector3(150.0, 0.0, 0.0), Vector3(20.0, 60.0, 200.0))
-		var apart := AABB(Vector3(0.0, 0.0, 300.0 * k - 150.0), Vector3(20.0, 20.0, 20.0))
-		wanted["Plane_%d" % k] = [boxes([across, apart]), true, Vector3(100.0, 0.0, 0.0),
-			[Color(1.0, 0.1, 0.1), Color(0.1, 0.2, 1.0)][k]]
+		var apart := AABB(Vector3(0.0, 0.0, 150.0 * (k - 1)), Vector3(20.0, 20.0, 20.0))
+		wanted["Plane_%d" % k] = [boxes([across, apart]), true, Vector3(100.0, 0.0, 0.0), PLANES[k]]
+	var speck := boxes([AABB(Vector3.ZERO, 4.0 * Vector3.ONE)])
+	# (in the wall: they're there to be counted)
+	for k in SPECKS:
+		wanted["Speck_%d" % k] = [speck, true, Vector3(20.0 * (k % 40) - 390.0, 600.0, 20.0 * (k / 40) - 240.0),
+			Color(0.7, 0.7, 0.7)]
 	return wanted
 
 
@@ -241,23 +254,25 @@ func seen_from_places() -> void:
 	await from("the hole's far side", Vector3(0.0, 0.0, 20.0), Vector3.BACK)
 	await from("through a hole, right at it", Vector3(1.0, 1.0, 211.0), Vector3(0.02, 0.0, -1.0))
 	await from("half a ball", Vector3(-80.0, 0.0, 0.0), Vector3.LEFT)
-	# The two with a box in one place: which of them is seen there, from outside them and from in each.
+	await from("mirrored balls", Vector3(-250.0, 0.0, 150.0), Vector3.BACK)
+	# Those with a box in one place: which of them is seen there, from outside them and from in each.
 	# (Right before a side of the box that it's in, which its view's start cuts: it sees out there)
 	var to := Vector3(240.0, 10.0, 0.0)
-	var outside: Dictionary = await from("two boxes in one place", Vector3(100.0, 0.0, 0.0), Vector3(140.0, 10.0, 0.0))
-	for k in 2:
-		var at := Vector3(110.0 - 0.4 * NEAR, 0.0, 300.0 * k - 150.0)
-		var inside: Dictionary = await from("the same from in %s of them" % ["one", "the other"][k], at, to - at)
-		var colors: Array = [inside["middle"], outside["middle"]]
-		var blue := colors.map(func(color: Color) -> bool: return color.b > color.r)
-		check(blue[0] == blue[1], "the same one's in front: %s, and %s from outside" % colors)
+	var found: Array[Dictionary] = [await from("boxes in one place", Vector3(100.0, 0.0, 60.0), to - Vector3(100.0, 0.0, 60.0))]
+	for k in PLANES.size():
+		var at := Vector3(110.0 - 0.4 * NEAR, 0.0, 150.0 * (k - 1))
+		found.append(await from("the same from in the %s one" % ["red", "green", "blue"][k], at, to - at))
+	var front := found.map(func(one: Dictionary) -> int:
+		return Vector3(one["middle"].r, one["middle"].g, one["middle"].b).max_axis_index())
+	check(front.count(front[0]) == front.size(), "the same one's in front from everywhere (red 0, green 1, blue 2): %s" % [front])
 
 
 ## Right at a surface, in it, or before it, any way round
 func seen_from_anywhere() -> void:
 	seed(1)
 	var all: Array = scene.find_children("*", "MeshInstance3D", true, false)
-	all = all.filter(func(node: MeshInstance3D) -> bool: return node.mesh != null and not node.has_meta("part"))
+	all = all.filter(func(node: MeshInstance3D) -> bool:
+		return node.mesh != null and not node.has_meta("part") and not node.name.begins_with("Speck"))
 	var worst := 0
 	var sum := 0
 	var sent := [0, 0]

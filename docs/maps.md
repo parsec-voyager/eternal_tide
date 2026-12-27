@@ -50,13 +50,15 @@ fps at the start view.
   0.9 to 2.4 million ran at 37 to 57.
   - A closed object's far sides, from outside it: a third of all triangles, the outlines counted. The game finds out by
     itself which objects are closed (`scene/closed.rs`); a small hole, or a face turned over, does no harm, but a shape
-    that's open is drawn from both sides. In an object, or as the view's start cuts it, both sides are drawn too.
+    that's open, or has a loose piece turned inside out, is drawn from both sides (in Blender, Mesh > Normals >
+    Recalculate Outside turns it back). In an object, or as the view's start cuts it, both sides are drawn too.
   - Whatever is wholly behind the biggest faces near by (`crates/engine/src/behind.rs`), a mesh or a part of one at a
     time. A wall of a few big faces hides best; one of thousands of small ones hides nothing.
   - Copies lying exactly on each other, of one color: one is drawn. (An object duplicated in Blender and never moved
-    looks like one, and costs as much each time: a scene had one of 49,152 triangles 29 times.)
+    looks like one, and costs as much each time: a scene had one of 49,152 triangles 29 times.) `scene/doubles.rs`.
   - Where the faces of two objects lie in one plane and come out as near as each other to the last digit, the one drawn
-    last is what's seen, so the objects are drawn in one order always (their materials' render_priority). By Godot's own
+    last is what's seen, so the objects are drawn in one order always (their materials' render_priority, and by which of
+    a few alike shaders; past 2,040 objects some share a place in it, and can still trade theirs). By Godot's own
     order all those drawn from both sides come first, and a color came and went as the drone flew into an object and out.
     (A last digit apart, each is in front here and there, on some graphics chips more than on others. That's the scene's.)
 - The corners are where Blender has them. Until 27 December 2026 Godot kept them on a grid of 65,536 steps across each

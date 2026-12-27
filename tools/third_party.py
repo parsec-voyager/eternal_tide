@@ -11,7 +11,7 @@ that have to go with it.
   NASA's picture.
 
 Of a choice of licenses the first in CHOICE is taken. Run it again when Cargo.lock, Godot or a part changes:
-python/tests/test_tools.py fails while a crate's version here isn't Cargo.lock's.
+python/tests/test_tools.py fails while the crates here aren't those linked in.
 """
 
 import json
@@ -107,15 +107,17 @@ func _init():
 
 
 def cargo(*args):
-    return subprocess.run(["cargo", *args, "--locked"], cwd=ROOT, check=True, capture_output=True, text=True).stdout
+    # (its errors are left to be read)
+    return subprocess.run(["cargo", *args, "--locked", "--quiet"], cwd=ROOT, check=True, stdout=subprocess.PIPE,
+                          text=True).stdout
 
 
 def linked(package):
     """{(name, version)} of the crates linked into package on any of TARGETS, this project's own left out"""
     targets = [a for t in TARGETS for a in ("--target", t)]
     tree = cargo("tree", "-p", package, "-e", "normal,no-proc-macro", "--prefix", "none", "--format", "{p}", *targets)
-    found = {tuple(line.split()[:2]) for line in tree.splitlines() if line.strip() and str(ROOT) not in line}
-    return {(name, version.removeprefix("v")) for name, version in found}
+    found = {tuple(line.split()[:2]) for line in tree.splitlines() if line.strip()}
+    return {(name, version.removeprefix("v")) for name, version in found if not name.startswith("eternal_return_")}
 
 
 def chosen(expression):

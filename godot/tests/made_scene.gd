@@ -43,8 +43,9 @@ static func to_godot(v: Vector3) -> Vector3:
 
 
 ## A scene of these objects written, `map`.scene.json in this folder, with nothing to fly by: a name to its mesh, whether
-## it's flat-shaded, its place (Blender's axes) and its color. `look`: how they're lit (tools/export_scene.py's
-## scene_look()), all in their plain colors without one. Whether it could be
+## it's flat-shaded, its place (Blender's axes) and its color; and, for some, its own turn and scale (a Basis, Godot's
+## axes), or the place of a node that it's in as a map exported until 25 December 2026 has it (a Transform3D). `look`: how
+## they're lit (tools/export_scene.py's scene_look()), all in their plain colors without one. Whether it could be
 static func of_objects(folder: String, map: String, wanted: Dictionary, look: Variant = null) -> bool:
 	DirAccess.make_dir_recursive_absolute(folder)
 	var all := Node3D.new()
@@ -56,16 +57,25 @@ static func of_objects(folder: String, map: String, wanted: Dictionary, look: Va
 		node.mesh = wanted[name][0]
 		var at: Vector3 = wanted[name][2]
 		node.position = to_godot(at)
-		all.add_child(node)
+		var more: Variant = wanted[name][4] if wanted[name].size() > 4 else null
+		var own: Basis = more if more is Basis else Basis.IDENTITY
+		node.basis = own
+		var over := Node3D.new() if more is Transform3D else all
+		if over != all:
+			over.transform = more
+			node.transform = over.transform.affine_inverse() * node.transform
+			all.add_child(over)
+		over.add_child(node)
 		var arrays: Array = node.mesh.surface_get_arrays(0)
 		var places: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-		# (counterclockwise seen from in front, as Blender has them: Godot's go the other way round)
-		indices.reverse()
+		# (counterclockwise seen from in front, as Blender has them: Godot's go the other way round, but a mirrored one's)
+		if own.determinant() > 0.0:
+			indices.reverse()
 		var corners := PackedVector3Array()
 		for i: int in indices:
 			corners.append(places[i])
-		corners = Transform3D(Basis(Vector3.RIGHT, 0.5 * PI), at) * corners
+		corners = Transform3D(Basis(Vector3.RIGHT, 0.5 * PI) * own, at) * corners
 		file.store_buffer(PackedFloat64Array(Array(corners.to_byte_array().to_float32_array())).to_byte_array())
 		var color: Color = wanted[name][3]
 		objects[name] = {"location": [at.x, at.y, at.z], "rotation": [1.0, 0.0, 0.0, 0.0], "size": 1.0,

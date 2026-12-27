@@ -46,6 +46,28 @@ def build_camera(scene, drone_obj, clip_start):
     return camera_obj
 
 
+def drone_camera(scene=None):
+    """scene's drone camera (the window's scene's), as the file has it now, None without one. By its name only in a
+    scene that says none: another scene's drone has a camera of the same name."""
+    drone_rig = getattr(scene or bpy.context.scene, "drone_rig", None)
+    return getattr(drone_rig, "camera", None) or bpy.data.objects.get("Drone_Camera")
+
+
+def own_drone(scene):
+    """The scene's drone and its camera, those that are in it: a new scene with another's settings names that one's"""
+    return [obj for obj in (scene.drone_rig.drone, scene.drone_rig.camera)
+            if obj is not None and scene.objects.get(obj.name) == obj]
+
+
+def is_drone(obj):
+    """A Drone this add-on built: its mesh is the drone's (MESH_NAME)"""
+    return obj.type == 'MESH' and obj.name.startswith("Drone") and obj.data.name.startswith(MESH_NAME)
+
+
+def is_drone_camera(obj):
+    return obj.type == 'CAMERA' and obj.name.startswith("Drone_Camera") and obj.data.name.startswith("Drone_Camera")
+
+
 def drive_camera_tilt(camera_obj, scene):
     """Have camera_obj's X rotation follow the scene's Camera Tilt, in place of any driver it had there"""
     animation = camera_obj.animation_data or camera_obj.animation_data_create()

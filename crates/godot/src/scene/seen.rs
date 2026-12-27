@@ -11,6 +11,7 @@
 //! them everything is drawn, from both sides.
 
 use super::PART;
+use super::closed::WAYS;
 use crate::drone::map_axes;
 use eternal_return_engine::behind::{Eye, Screen, Sight, Walls};
 use eternal_return_engine::chart::V3;
@@ -38,8 +39,16 @@ const OFF: f64 = 0.2;
 const HELD: u32 = 36;
 const CHANGES: usize = 64;
 /// How many looks a map is drawn from both sides at first, so what draws them is all ready before the drone is in
-/// something
+/// something; what draws the front only is as soon as they're over, as the map has just been opened
 const BOTH_FIRST: u32 = 6;
+/// How far a mesh may be drawn from where the scene's triangles are, in what it reaches from its object's place: a glTF
+/// has a turn and a scale for the object's matrix (export_scene.py's as_it_is()), and numbers of half the length. A
+/// wall a hair nearer than its own box hid itself
+const APART: f64 = 2e-5;
+/// How many ranks there are for objects to be drawn in (Godot's priorities, but for the outlines'); and how many times
+/// over the two shaders that draw an object may be made, for more objects than that (ordered())
+const RANKS: usize = 255;
+const PAIRS_MOST: usize = 8;
 /// Where nothing was behind anything, how many looks go by till it's looked for again, twice as many each time up to the
 /// most: it costs the frame most of what a look does, and among thin struts nothing ever is
 const REST: u32 = 4;
@@ -58,16 +67,22 @@ pub(super) struct Coats {
     hole: Option<(V3, f64)>,
     /// Whether those of `closed` are drawn from the front only now
     front: bool,
+    /// Which of Seen's shaders draw it
+    pair: usize,
 }
 
 impl Coats {
-    pub fn new(
-        object: usize,
-        closed: [Gd<ShaderMaterial>; 2],
-        open: Option<[Gd<ShaderMaterial>; 2]>,
-        hole: Option<(V3, f64)>,
-    ) -> Coats {
-        Coats { closed, open, object, meshes: 0, hole, front: false }
+    pub fn new(object: usize, closed: [Gd<ShaderMaterial>; 2], open: Option<[Gd<ShaderMaterial>; 2]>) -> Coats {
+        Coats { closed, open, object, meshes: 0, hole: None, front: false, pair: 0 }
+    }
+
+    /// Where its mesh's holes are (in the mesh's own axes, and how far they reach from there): `at` the object's place,
+    /// and the mesh's axes there
+    pub fn holed(&mut self, hole: Vector4, at: V3, axes: Transform3D) {
+        let middle = map_axes(axes * Vector3::new(hole.x, hole.y, hole.z));
+        let long = [axes.basis.col_a(), axes.basis.col_b(), axes.basis.col_c()].map(|way| way.length());
+        let reach = f64::from(hole.w) * f64::from(long.into_iter().fold(0.0, f32::max));
+        self.hole = Some((std::array::from_fn(|k| at[k] + middle[k]), reach));
     }
 
     /// One more mesh of the object's, given its coat
@@ -107,10 +122,10 @@ impl Coats {
         self.closed.iter_mut().chain(self.open.iter_mut().flatten())
     }
 
-    fn turn(&mut self, front: bool, shaders: &[Gd<Shader>; 2]) {
+    fn turn(&mut self, front: bool, shaders: &[[Gd<Shader>; 2]]) {
         self.front = front;
         for coat in &mut self.closed {
-            coat.set_shader(&shaders[usize::from(front)]);
+            coat.set_shader(&shaders[self.pair][usize::from(front)]);
         }
     }
 }
@@ -120,13 +135,15 @@ pub(super) struct Drawn {
     pub node: Gd<MeshInstance3D>,
     /// Its object's coats (Seen's); whether it's of a closed mesh, with no hole in it; whether its outlines are a surface
     /// of their own
-    coat: usize,
+    pub coat: usize,
     closed: bool,
     outlined: bool,
     /// Whether it wears the coat of what never is drawn from one side (Coats::open)
     open: bool,
     /// Its box: a corner, and the ways from there to the three next to it (Blender's world units and axes)
     about: [V3; 4],
+    /// How far from there it may be drawn (APART)
+    off: f64,
     /// Whether it's what the object is drawn by from as far off as the camera is (scene.rs's Cut)
     pub near: bool,
     /// Whether it's left out, as behind something
@@ -137,8 +154,8 @@ pub(super) struct Drawn {
 pub(super) struct Seen {
     drawn: Vec<Drawn>,
     coats: Vec<Coats>,
-    /// What draws an object from both sides, and from the front only
-    shaders: [Gd<Shader>; 2],
+    /// What draws an object from both sides, and from the front only: shaders()
+    shaders: Vec<[Gd<Shader>; 2]>,
     biggest: Biggest,
     owners: Owners,
     /// The biggest triangles about, the biggest first; the search for those that come after them, and what it found
@@ -157,7 +174,7 @@ pub(super) struct Seen {
 
 impl Drawn {
     pub fn new(node: Gd<MeshInstance3D>, coat: usize, closed: bool, outlined: bool) -> Drawn {
-        Drawn { node, coat, closed, outlined, open: false, about: [[0.0; 3]; 4], near: true, behind: false }
+        Drawn { node, coat, closed, outlined, open: false, about: [[0.0; 3]; 4], off: 0.0, near: true, behind: false }
     }
 
     /// The ball about its box: its middle, and how far it reaches
@@ -173,6 +190,8 @@ impl Drawn {
         let own = mesh.get_aabb();
         let [across, up, over] = [Vector3::RIGHT, Vector3::UP, Vector3::BACK].map(|way| axes.basis * (own.size * way));
         self.about = [axes * own.position, across, up, over].map(map_axes);
+        let long = |way: &V3| way.iter().map(|x| x * x).sum::<f64>().sqrt();
+        self.off = APART * self.about.iter().map(long).sum::<f64>();
         self.about[0] = std::array::from_fn(|k| at[k] + self.about[0][k]);
     }
 
@@ -211,51 +230,57 @@ fn start_of(eye: &Eye, slack: f64) -> Block {
     Block { middle, axes: eye.axes, half }
 }
 
-/// Ways to look out of a thing by, along nothing in particular
-const WAYS: [V3; 2] = [[0.5257, -0.3114, 0.7917], [-0.6733, 0.6121, 0.4147]];
-
-/// Whether an object's faces look out of it: right before a few dozen of them, a point isn't inside less than nothing,
-/// which it is of one turned inside out. (`turned`: its axes are mirrored, and its faces with them.)
-pub(super) fn looks_out(triangles: &Triangles, start: usize, count: usize, turned: bool) -> bool {
-    const TRIED: usize = 64;
-    let mut wrong = 0;
-    for k in 0..TRIED.min(count) {
-        let [a, b, c] = triangles.triangle(start + (2 * k + 1) * count / (2 * TRIED.min(count)));
-        let (u, v): (V3, V3) = (std::array::from_fn(|k| b[k] - a[k]), std::array::from_fn(|k| c[k] - a[k]));
-        let sign = if turned { -1.0 } else { 1.0 };
-        let way = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]].map(|x| sign * x);
-        let long = way.iter().map(|x| x * x).sum::<f64>().sqrt();
-        if long == 0.0 {
-            continue;
-        }
-        // (a hair off the face's middle, of its size; and not straight on, along other faces' sides)
-        let off = 1e-3 / long.sqrt();
-        let from = std::array::from_fn(|k| (a[k] + b[k] + c[k]) / 3.0 + off * way[k]);
-        let ray = std::array::from_fn(|k| way[k] / long + 0.1 * WAYS[0][k]);
-        let mut depth = 0;
-        triangles.through(from, ray, |t, front| {
-            if (start..start + count).contains(&t) {
-                depth += if front != turned { -1 } else { 1 };
-            }
-        });
-        wrong += usize::from(depth < 0);
+/// What draws an object from both sides, and from the front only: a pair for as many objects as there are ranks to draw
+/// them in, each pair with greater numbers of Godot's than the one before (ordered())
+pub(super) fn shaders(code: &str, objects: usize) -> Vec<[Gd<Shader>; 2]> {
+    let pairs = objects.div_ceil(RANKS).clamp(1, PAIRS_MOST);
+    let mut all: Vec<Gd<Shader>> = (0..2 * pairs).map(|_| Shader::new_gd()).collect();
+    if pairs > 1 {
+        // (one has its number as soon as it has any code, and not before)
+        all.iter_mut().for_each(|shader| shader.set_code(";"));
+        all.sort_by_key(|shader| number(shader.get_rid()));
     }
-    wrong <= 1
+    // (drawing both sides, Godot turns the normal of a face that it takes for a far one, as it does all those of a mirrored
+    // object that are seen: the same here, or one's light changed as the drone came out of it)
+    let front = code.replacen("cull_disabled", "cull_back", 1).replacen(
+        "void fragment() {",
+        "void fragment() {\n    NORMAL = FRONT_FACING ? NORMAL : -NORMAL;",
+        1,
+    );
+    all.iter_mut().zip([code, &front].into_iter().cycle()).for_each(|(shader, code)| shader.set_code(code));
+    all.as_chunks::<2>().0.to_vec()
+}
+
+/// The number that Godot sorts a material or a shader by
+fn number(of: Rid) -> u32 {
+    of.to_u64() as u32
 }
 
 /// The objects drawn in one order, whichever sides each is drawn from. Where the faces of several lie in one plane, the
 /// last drawn is what's seen; and Godot draws by the shader first, then by the material's number, so an object's color
 /// came and went as the drone flew into it and out. In the order they'd have by that number; the outlines
 /// first of all, as they were
-fn ordered(coats: &mut [Coats], outlines: &mut Gd<ShaderMaterial>) {
+fn ordered(coats: &mut [Coats], outlines: &mut Gd<ShaderMaterial>, shaders: &[[Gd<Shader>; 2]]) {
     outlines.set_render_priority(-128);
     let mut order: Vec<usize> = (0..coats.len()).collect();
-    order.sort_by_key(|&i| coats[i].closed[0].get_rid().to_u64() as u32);
-    for (rank, &i) in order.iter().enumerate() {
-        // (there are 255 left: of more objects, some that come after one another share theirs)
-        let rank = -127 + (rank * 255 / order.len().max(255)) as i32;
-        coats[i].all().for_each(|material| material.set_render_priority(rank));
+    order.sort_by_key(|&i| number(coats[i].closed[0].get_rid()));
+    for (k, &i) in order.iter().enumerate() {
+        let (priority, pair) = rank(k, order.len(), shaders.len());
+        coats[i].pair = pair;
+        for material in coats[i].all() {
+            material.set_render_priority(priority);
+            material.set_shader(&shaders[pair][0]);
+        }
     }
+}
+
+/// The k-th of so many objects' priority, and its pair of shaders of so many: by the one first, then by the other, none
+/// is drawn before one that comes before it
+fn rank(k: usize, objects: usize, pairs: usize) -> (i32, usize) {
+    // (of more objects than that, some that come after one another share theirs)
+    let ranks = RANKS * pairs;
+    let own = k * ranks / objects.max(ranks);
+    ((own / pairs) as i32 - 127, own % pairs)
 }
 
 impl Seen {
@@ -263,11 +288,11 @@ impl Seen {
         drawn: Vec<Drawn>,
         mut coats: Vec<Coats>,
         outlines: &mut Gd<ShaderMaterial>,
-        shaders: [Gd<Shader>; 2],
+        shaders: Vec<[Gd<Shader>; 2]>,
         triangles: &Triangles,
         (owners, objects): (&[usize], usize),
     ) -> Seen {
-        ordered(&mut coats, outlines);
+        ordered(&mut coats, outlines, &shaders);
         Seen {
             drawn,
             coats,
@@ -277,7 +302,7 @@ impl Seen {
             walls: Vec::new(),
             search: None,
             found: Vec::new(),
-            out: vec![0; objects],
+            out: vec![HELD; objects],
             looks: 0,
             rests: 0,
             rest: 0,
@@ -313,7 +338,7 @@ impl Seen {
         self.find_inside(eyes, slack, triangles, owners);
         let mut changes = CHANGES;
         for coats in self.coats.iter_mut().filter(|coats| coats.meshes > 0) {
-            let front = self.out[coats.object] > HELD;
+            let front = self.looks > BOTH_FIRST && self.out[coats.object] > HELD;
             if front != coats.front && (!front || changes > 0) {
                 changes = changes.saturating_sub(if front { coats.meshes } else { 0 });
                 coats.turn(front, &self.shaders);
@@ -335,7 +360,7 @@ impl Seen {
             // (out of one eye's view and behind something for the other: behind it)
             let mut behind = false;
             for screen in &screens {
-                match screen.sees(&d.about) {
+                match screen.sees(&d.about, d.off) {
                     Sight::Seen => {
                         behind = false;
                         break;
@@ -386,7 +411,7 @@ impl Seen {
     /// For how long no eye has been in each object: neither where its view starts, nor cut open there. All it sees of a
     /// closed object is its outside then
     fn find_inside(&mut self, eyes: &[Eye], slack: f64, triangles: &Triangles, owners: &[usize]) {
-        let mut outside = vec![self.looks > BOTH_FIRST; self.out.len()];
+        let mut outside = vec![true; self.out.len()];
         // (how many of each object's surfaces a point is in: those a ray from it goes out through, less those it goes in
         // through. Another way each look: a ray along a side of two triangles may miss both)
         let mut depths = vec![0; self.out.len()];
@@ -402,6 +427,23 @@ impl Seen {
         }
         for (out, outside) in self.out.iter_mut().zip(outside) {
             *out = if outside { out.saturating_add(1) } else { 0 };
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_object_is_drawn_after_the_one_before_it() {
+        for objects in [1usize, 2, 40, 255, 256, 845, 2040, 5000] {
+            let pairs = objects.div_ceil(RANKS).clamp(1, PAIRS_MOST);
+            let ranks: Vec<_> = (0..objects).map(|k| rank(k, objects, pairs)).collect();
+            assert!(ranks.is_sorted(), "{objects}");
+            assert!(ranks.iter().all(|&(priority, pair)| (-127..=127).contains(&priority) && pair < pairs));
+            let shared = ranks.windows(2).filter(|two| two[0] == two[1]).count();
+            assert_eq!(shared, objects.saturating_sub(RANKS * PAIRS_MOST), "{objects}");
         }
     }
 }

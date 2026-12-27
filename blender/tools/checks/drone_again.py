@@ -8,8 +8,11 @@ grows with its clip end, as a map's Solid sky does. Each is held to where the ca
 moved: with the first drone; after Add Drone; after the drone was deleted by hand and Add Drone, when a flight's start
 puts the map right (as it does a file saved broken); and after a flight that ended before Add Drone, a new map made.
 Until 25 December 2026 Add Drone deleted the camera those drivers read, Blender stopped running them, and the file was
-saved so.
+saved so. Then Add Drone taken back by an undo, and in a file of several scenes: each has a drone of its own, tilted by
+its own Camera Tilt and what its maps read (until 27 December 2026 all were given the drone added last), but for a linked
+copy, whose objects are the first scene's too.
 Prints a DRONE AGAIN line a case, then DRONE AGAIN PASS; an assertion fails otherwise."""
+import math
 import sys
 
 import bpy
@@ -51,9 +54,10 @@ def placed(obj):
 
 def check(case, map_obj, follower=None):
     """The drone moved, everything where its camera puts it"""
-    drone, camera = bpy.context.scene.drone_rig.drone, bpy.context.scene.drone_rig.camera
+    scene = bpy.context.scene
+    drone, camera = scene.drone_rig.drone, scene.drone_rig.camera
     assert (drone.name, camera.name) == ("Drone", "Drone_Camera"), f"{case}: {drone.name} and {camera.name}"
-    assert sum(obj.type == 'CAMERA' and obj.name.startswith("Drone_Camera") for obj in bpy.data.objects) == 1, case
+    assert sum(obj.type == 'CAMERA' and obj.name.startswith("Drone_Camera") for obj in scene.objects) == 1, case
     drone.location = Vector((5.0, -40.0, 12.0))
     bpy.context.view_layer.update()
     eye, middle = placed(camera).translation, placed(map_obj).translation
@@ -72,7 +76,27 @@ def check(case, map_obj, follower=None):
         assert abs(there.to_scale().x / camera.data.clip_end - 1) < 1e-5, f"{case}: the sky doesn't grow"
 
 
-surface, flight = module("surface"), module("flight")
+def own_drones(scenes, tilts):
+    """Each scene has a drone of its own, tilted as the scene says, and it's the one the maps read there"""
+    drones = [(scene.drone_rig.drone, scene.drone_rig.camera) for scene in scenes]
+    assert len({part for drone in drones for part in drone}) == 2 * len(scenes), f"shared drones: {drones}"
+    for scene, tilt in zip(scenes, tilts):
+        bpy.context.window.scene = scene
+        scene.drone_physics.camera_tilt = tilt
+    for scene, (drone, camera), tilt in zip(scenes, drones, tilts):
+        bpy.context.window.scene = scene
+        bpy.context.view_layer.update()
+        assert [obj for obj in scene.objects if obj.type == 'CAMERA'] == [camera] and drone.name in scene.objects, scene
+        assert rig.drone_camera() == scene.camera == camera and camera.parent == drone, scene.name
+        turned = camera.evaluated_get(bpy.context.evaluated_depsgraph_get()).rotation_euler.x
+        assert abs(turned - math.pi / 2 - tilt) < 1e-5, f"{scene.name}: tilted {turned - math.pi / 2}, not {tilt}"
+        clip_end, camera.data.clip_end = camera.data.clip_end, 1000.0 * (1 + tilt)
+        assert abs(sphere.drone_clip_end() - camera.data.clip_end) < 1e-3, f"{scene.name}: another's lens clip"
+        camera.data.clip_end = clip_end
+    print(f"DRONE AGAIN {len(scenes)} scenes: {', '.join(drone.name for drone, _camera in drones)}")
+
+
+flight, rig, sphere, surface = (module(name) for name in ("flight", "rig", "sphere", "surface"))
 for thing in list(bpy.data.objects):
     bpy.data.objects.remove(thing)
 bpy.ops.er.add_to_scene()
@@ -93,4 +117,52 @@ check("deleted by hand, Add Drone, a flight's start", torus)
 flight.drone_obj, flight.drone_camera = bpy.data.objects["Drone"], bpy.data.objects["Drone_Camera"]
 bpy.ops.er.add_to_scene()
 check("after a flight, Add Drone, another map", tiled("Other", 20.0))
+
+bpy.data.objects["Drone"]["the first"] = True
+name = torus.name
+bpy.ops.ed.undo_push(message="A drone")
+bpy.ops.er.add_to_scene('EXEC_DEFAULT', True)
+assert "the first" not in bpy.data.objects["Drone"]
+bpy.ops.ed.undo()
+assert "the first" in bpy.data.objects["Drone"], "Add Drone isn't taken back"
+torus = bpy.data.objects[name]
+surface.settle(torus, bpy.data.objects["Drone_Camera"].matrix_world.translation)
+check("Add Drone undone", torus)
+
+# (the settings of another, with its drone's name in them, and none of its objects)
+first = bpy.context.scene
+follower = sky()
+bpy.ops.scene.new(type='EMPTY')
+settings = bpy.context.scene
+bpy.context.window.scene = first
+bpy.ops.er.add_to_scene()
+check("Add Drone with a scene of the same settings", torus, follower)
+bpy.ops.scene.new(type='LINK_COPY')
+linked = bpy.context.scene
+bpy.ops.er.add_to_scene()
+assert linked.drone_rig.drone == first.drone_rig.drone and linked.drone_rig.drone.name in first.objects
+check("Add Drone in a linked copy", torus, follower)
+bpy.context.window.scene = first
+bpy.data.scenes.remove(linked)
+# (its Camera Tilt was the one read)
+bpy.ops.er.add_to_scene()
+
+bpy.context.window.scene = settings
+bpy.ops.er.add_to_scene()
+assert not bpy.ops.er.tile_object.poll(), "a second scene's drone can be tiled"
+bpy.context.window.scene = first
+bpy.ops.scene.new(type='FULL_COPY')
+copy = bpy.context.scene
+scenes, tilts = (first, settings, copy), (0.1, 0.2, 0.3)
+own_drones(scenes, tilts)
+kept = first.drone_rig.drone
+for scene in (settings, copy):
+    bpy.context.window.scene = scene
+    bpy.ops.er.add_to_scene()
+    own_drones(scenes, tilts)
+assert first.drone_rig.drone == kept and sum(obj.name.startswith("Drone") for obj in bpy.data.objects) == 6
+bpy.context.window.scene = first
+bpy.context.view_layer.update()
+surface.settle(torus, first.drone_rig.camera.matrix_world.translation)
+check("the first scene's map after them", torus)
 print("DRONE AGAIN PASS")
