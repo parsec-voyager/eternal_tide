@@ -1231,6 +1231,10 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-27 `google_key` looked for Google's key in all that's printed, but no test looked for another provider's, which is in
   the tiles' address the docs say to give the game: it was written whole to the log files (found by a code review) -> a
   key is looked for wherever the docs tell a player to put one.
+- 12-27 no test had given the game a file made to hurt it, only broken ones: a Mandelbox of scale 1.000001 and an Earth
+  tile of 752 bytes that claims 300 million points both asked for more memory than there is, which ends the game with
+  nothing to catch it (found by a code review) -> `a_list_too_slow_to_follow_is_refused`,
+  `a_map_file_held_to_what_can_be_drawn` and `a_tile_that_claims_too_much`.
 - 12-26 every test of a map's big tiles by an uneven corner held where they are, none what the tick works out exactly to
   place them: a tile that starts right at such a corner was taken to be a rounding error off it, and its shape there
   worked out some 50 halvings down the face, 46 to 53 ms of a frame the first times the smooth Darb torus was dived at
