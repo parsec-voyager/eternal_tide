@@ -20,6 +20,7 @@ from . import solid_sky
 from . import sphere
 from . import takes
 from . import tile_object
+from . import world_origin
 
 # Every settings group by the scene attribute it's kept under
 SCENE_GROUPS = {**controls.SCENE_GROUPS, **operators.SCENE_GROUPS}
@@ -45,7 +46,7 @@ CLASSES = (
 # The add-on's own modules with draw handlers, load handlers or properties of their own, registered after the settings
 # they read; solid_sky before the maps' own draw handlers (mandelbrot, sphere, copies), so they draw over its fog
 # layers; takes after airborne, whose handler lands a flight before an undo.
-MODULES = (takes, solid_sky, mandelbrot, sphere, copies, map_objects, hud_draw, design, bridge)
+MODULES = (takes, world_origin, solid_sky, mandelbrot, sphere, copies, map_objects, hud_draw, design, bridge)
 
 
 def register():

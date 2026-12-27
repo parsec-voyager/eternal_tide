@@ -47,11 +47,64 @@ def move_to(scene, offset):
         return shift
 
     for obj in world_objects(scene):
-        obj.delta_location = [delta - s for delta, s in zip(obj.delta_location, shift)]
+        if obj.library is None:
+            obj.delta_location = [delta - s for delta, s in zip(obj.delta_location, shift)]
+    move_linked()
     for obj in (drone_rig.drone, recorded_camera(scene)):
         if obj and not obj.parent:
             obj.location = [loc - s for loc, s in zip(obj.location, shift)]
     return shift
+
+
+# Of each object linked from a library, by its session_uid: its delta location as the library has it, and as
+# move_linked() has set it
+_linked = {}
+
+
+def move_linked():
+    """The objects linked from a library put where the scenes' offsets have them (the sum, for one in several scenes, as
+    it is for the file's own; but two alike count once, a linked copy of a scene has the other's). No file but theirs
+    keeps where they are, and no undo step: they come as their library has them, whatever the offset that's kept with
+    the scene. (Until 27 December 2026 a linked object stood as far from the others as they had been moved, in a file
+    saved after a flight, and after an undo of one.)"""
+    offsets = {}
+    for scene in bpy.data.scenes:
+        # (a linked scene's objects are where its own file has moved them)
+        if scene.library is None and any(obj.library is not None for obj in scene.objects):
+            for obj in world_objects(scene):
+                if obj.library is not None:
+                    offsets.setdefault(obj, set()).add(scene.drone_rig.world_offset[:])
+    for obj, moved in offsets.items():
+        own, was = _linked.get(obj.session_uid, (None, None))
+        now = obj.delta_location[:]
+        if now != was:
+            # (as it's read, for the first time or again)
+            own = now
+        if any(map(any, moved)) or now != own:
+            obj.delta_location = [delta - sum(offset) for delta, *offset in zip(own, *moved)]
+            _linked[obj.session_uid] = own, obj.delta_location[:]
+
+
+@bpy.app.handlers.persistent
+def after_read(_file=None, _depsgraph=None):
+    """The scenes read from a file, or taken back by an undo; or something linked into one"""
+    move_linked()
+
+
+HANDLERS = ("load_post", "undo_post", "redo_post", "blend_import_post")
+
+
+def register():
+    unregister()
+    for name in HANDLERS:
+        getattr(bpy.app.handlers, name).append(after_read)
+
+
+def unregister():
+    for name in HANDLERS:
+        handlers = getattr(bpy.app.handlers, name)
+        for handler in [handler for handler in handlers if getattr(handler, "__module__", "") == __name__]:
+            handlers.remove(handler)
 
 
 # ----- recorded and replayed -----
