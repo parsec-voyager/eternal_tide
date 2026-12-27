@@ -149,6 +149,15 @@ func press(text: String) -> void:
 	check("%s is there to press" % text, false, menu.buttons().map(func(b: Button) -> String: return b.text))
 
 
+func tab() -> void:
+	for down in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = KEY_TAB
+		event.pressed = down
+		Input.parse_input_event(event)
+		await frames(3)
+
+
 ## The page by the settings' button, Google's last no still in it
 func by_settings() -> void:
 	menu.shut()
@@ -223,8 +232,17 @@ func run() -> void:
 	menu.nav_back()
 	check("Back goes to the worlds", menu.page == "worlds", menu.page)
 	check("and Google wasn't asked for a session", google.roots() == 0 and google.asked.size() == REASONS.size(), google.asked)
-	# A good one
+	# Tab in its field, as in any form
 	keys.open("worlds")
+	keys.field.grab_focus()
+	var stopped := get_tree().paused
+	for k in range(2):
+		await tab()
+		var at := get_viewport().gui_get_focus_owner()
+		check("Tab in the key's field goes on to the button beneath%s" % ["", ", and again"][k], at is Button and at.text == "Check and save" and menu.is_open and menu.page == "key"
+			and not main.ui.is_open and get_tree().paused == stopped, [at, menu.page, main.ui.is_open, get_tree().paused])
+		keys.field.grab_focus()
+	# A good one
 	check("a good key, with a line's end after it, is kept", await tried(GOOD + "\n") == "good" and keys.place() == "kept" and not keys.locked(EARTH), [keys.said, keys.place()])
 	var file := ProjectSettings.globalize_path("user://google_maps_key_test")
 	check("in a file of its own", FileAccess.get_file_as_string(file) == GOOD)
