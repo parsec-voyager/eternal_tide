@@ -444,9 +444,10 @@ doesn't fill the disk. In the endless rooms a state says only what's new of the 
   of any logged flight, from the drone's camera, as smooth as it was flown (`tests/replay_movie.gd`; ffmpeg needed). It
   sets the flight's clock itself, a picture at a time, and each picture waits for all its builds (`settled()`, every
   map's; its last line says how many didn't get them in time), so a fast Mac and a busy one make the same video. No HUD
-  and no text but a map's credit; edges multisampled 4x, as in the headset at its smoothest.
-- The README's moving pictures (`docs/media/`) are such movies, made small and turned into WebP, which GitHub plays by
-  itself where it won't play a video of the repo's: `ffmpeg -ss <s> -t <s> -i <movie> -vf
+  and no text but a map's credit, or with `--hud` the crosshairs and the velocity marker too; edges multisampled 4x, as
+  in the headset at its smoothest.
+- The README's moving pictures (`docs/media/`) are such movies, with `--hud`, made small and turned into WebP, which
+  GitHub plays by itself where it won't play a video of the repo's: `ffmpeg -ss <s> -t <s> -i <movie> -vf
   "fps=24,scale=800:-2:flags=area" -c:v libwebp_anim -quality 42 -compression_level 6 -loop 0 <out.webp>`. The sponge is
   the hardest there is to pack, 1 MB a second. Every version stays in the repo's history: add one only when it's final.
 - How it's smooth: the log's 9 states a second are put on a curve (`drone.rs`'s `state_between()`, the maps'

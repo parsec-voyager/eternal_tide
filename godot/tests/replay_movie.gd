@@ -2,10 +2,11 @@ extends Node
 ## A recorded flight made into a movie, as evenly as it was flown (tools/flights.sh movie runs it: main.gd --spectator
 ## --no-link --replay-state=<a flight's log> --replay-smooth --replay-speed=0 --map=<its map>
 ## --test=res://tests/replay_movie.gd --movie=<out.mp4> --ffmpeg=<the program> [--size=<w>x<h>] [--fps=<n>]
-## [--replay-from=<s>] [--replay-to=<s>]).
+## [--replay-from=<s>] [--replay-to=<s>] [--hud]).
 ## The flight's clock is set here, a picture's time at a step, however long each takes to draw: the drone on the curve
 ## through the log's states (fly.gd's --replay-smooth), held there until the map has all its view takes (settled(), at
-## most SETTLE_MOST), so nothing is seen being built. No HUD and no text are drawn but a map's credit (Google's terms).
+## most SETTLE_MOST), so nothing is seen being built. No HUD and no text are drawn but a map's credit (Google's terms),
+## with --hud the crosshairs and the velocity marker too (an audience's HUD: docs/design.md, "The spectator view").
 ## The pictures go to ffmpeg as they're drawn. Prints a MOVIE line every PROGRESS seconds, then MOVIE DONE with how many
 ## pictures were drawn with builds still to come, or MOVIE FAIL, and quits.
 
@@ -76,7 +77,16 @@ func film() -> void:
 	if main.lines != null:
 		main.lines.reach = maxi(1, roundi(size.x / 1440.0))
 	main.show_text(false)
-	main.hud.visible = false
+	main.hud.visible = "--hud" in Args.user()
+	if main.hud.visible:
+		# (set on the map itself: changed in the panel, they'd be saved)
+		main.hud.readouts_shown = false
+		for part in main.hud.horizon_parts:
+			main.hud.horizon_parts[part] = false
+		for part in ["ring", "gimbals", "orbit_pivot"]:
+			map.set_setting("drone_hud", part, "false")
+		map.set_setting("drone_hud", "crosshairs", "true")
+		map.set_setting("control_settings", "velocity", "true")
 	if map.has_method("set_auto_resolution"):
 		map.set_resolution(1.0) # (a solid fractal's: held there)
 	elif map.has_method("set_resolution"):
