@@ -4,6 +4,7 @@ keeps the controls' settings in."""
 import traceback
 
 import bpy
+from bpy_extras import anim_utils
 
 from . import airborne
 from . import controls
@@ -12,6 +13,7 @@ from . import hud_render
 from . import physics
 from . import rig
 from . import sound
+from . import takes
 from . import world_origin
 
 # What Bake Animation names the camera it bakes the flight into
@@ -232,9 +234,28 @@ class ER_OT_BakeAnimation(bpy.types.Operator):
         if moved is not None:
             world_origin.key_offsets(camera, {frame: [curve.evaluate(frame) for curve in moved]
                                               for frame in range(self.start_frame, self.end_frame + 1)})
+        self.bake_lens_clip(scene, camera)
         self.report({'INFO'}, f"Baked frames {self.start_frame}-{self.end_frame} into {camera.name}: its location and "
                               f"rotation keys can be edited in the Graph Editor.")
         return {'FINISHED'}
+
+
+    def bake_lens_clip(self, scene, camera):
+        """The lens clip of the recorded flight on each frame, keyed on the baked camera's data, in the action its place
+        is baked into"""
+        take = physics.Recording.of(scene.drone_rig.drone) if scene.drone_rig.drone and physics.available() else None
+        curves = take.clip_curves() if take is not None else None
+        if curves is None:
+            return
+        track = takes.Track()
+        for data_path, curve in zip(("clip_start", "clip_end"), curves):
+            for frame in range(self.start_frame, self.end_frame + 1):
+                track.key(data_path, 0, frame, curve.evaluate(frame), "Lens Clip")
+        action = camera.animation_data.action
+        slot = action.slots.new('CAMERA', camera.data.name)
+        track.write(anim_utils.action_ensure_channelbag_for_slot(action, slot).fcurves)
+        animation = camera.data.animation_data_create()
+        animation.action, animation.action_slot = action, slot
 
 
 def copy_settings(source, target):

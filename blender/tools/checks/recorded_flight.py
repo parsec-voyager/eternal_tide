@@ -16,6 +16,8 @@ the real Fly operator (hand_flown.py):
 - a file saved in flight has the recording so far, and the flight goes on;
 - a recording deleted stays deleted when that's undone and redone; an NLA strip on the Drone doesn't hold it in flight;
   Add Drone keeps the recording of the drone it replaces (until 27 December 2026 it was gone at the next opening);
+- a recorded dive's replay, the camera baked from it and the next flight have the lens clip the flight had on each frame
+  (until 27 December 2026 the landing's: the replay started with nearly everything cut off);
 - Tile Selected Object after a flight that's undone, and after a flight and another file: a whole map, its levels scaled
   about the camera the file has (until 25 December 2026 it failed: it took the flight's camera, which was gone, hid the
   object and left half a map);
@@ -397,6 +399,61 @@ def on_the_drone():
     recorded("on another drone", 40)
 
 
+def dive():
+    """A flight that shrinks the drone: its replay, the baked camera and the next flight have the lens clip of each
+    frame, not the landing's"""
+    def lens(camera):
+        return camera.data.clip_start, camera.data.clip_end, camera.matrix_world.to_scale().z, camera.scale.z
+
+    def same(case, camera, whole=True):
+        """Every frame's as flown: with whole the camera's scale too, which a baked one hasn't"""
+        for frame, was in flown.items():
+            scene.frame_set(frame)
+            off = max(abs(now / then - 1) for now, then in list(zip(lens(camera), was))[:None if whole else 2])
+            assert off < 1e-5, f"{case}: a lens clip and scales of {lens(camera)} on frame {frame}, flown with {was}"
+        print(f"RECORDED FLIGHT {case}: the lens clip from {flown[min(flown)][:2]} to {flown[max(flown)][:2]}")
+
+    scene = bpy.context.scene
+    drone, steer = scene.drone_rig.drone, controls.read_axes
+    # (one of the user's own on the drone, which is the one that's flown)
+    camera = bpy.data.objects["Camera"]
+    camera.parent = drone
+    assert drone.children[0] == camera != scene.drone_rig.camera
+    camera.data.clip_start, camera.data.clip_end = 1.0, 100000.0
+    bpy.context.view_layer.update()
+    # (the camera's own scale changes too, by the axis that clicks)
+    scale_stick, camera_stick = int(scene.control_axes.scale), int(scene.control_axes.click)
+    scene.control_axes.camera, scene.control_axes.click = scene.control_axes.click, 'none'
+
+    def shrinking(controller):
+        axes = steer(controller)
+        axes[scale_stick], axes[camera_stick] = 0.8, -0.5
+        return axes
+
+    controls.read_axes = shrinking
+    start, flown = lens(camera), {}
+    fly(0)
+    for _ in range(80):
+        play(1)
+        flown[scene.frame_current] = lens(camera)
+    land()
+    controls.read_axes = steer
+    assert flown[max(flown)][1] < start[1] / 50 and flown[max(flown)][3] != 1.0, f"no dive: {start} to {flown[max(flown)]}"
+    assert max(abs(now / then - 1) for now, then in zip(lens(camera), start)) < 1e-5, f"landed with {lens(camera)}"
+    same("a dive", camera)
+    action = drone.animation_data.action
+    assert bpy.ops.er.bake_animation(start_frame=min(flown), end_frame=max(flown)) == {'FINISHED'}
+    same("a dive, baked", bpy.context.object, whole=False)
+
+    # A recording made before it was keyed
+    fcurves = action.layers[0].strips[0].channelbags[0].fcurves
+    for curve in [curve for curve in fcurves if curve.group.name == "Drone Camera"]:
+        fcurves.remove(curve)
+    camera.data.clip_start, camera.data.clip_end = 0.5, 500.0
+    scene.frame_set(max(flown))
+    assert (camera.data.clip_start, camera.data.clip_end) == (0.5, 500.0), "a recording without a lens clip sets one"
+
+
 def undo_and_redo():
     """The last flight undone, Fly pressed where it gets the maps ready and stops, and redone"""
     bpy.ops.ed.undo()
@@ -459,4 +516,9 @@ bpy.context.scene.flight_options.record = True
 step("a drone")
 adjusting()
 on_the_drone()
+
+bpy.ops.wm.read_homefile(use_factory_startup=True)
+bpy.ops.er.add_to_scene()
+bpy.context.scene.flight_options.record = True
+dive()
 print("RECORDED FLIGHT PASS")
