@@ -7,6 +7,13 @@ Blender in general is in [blender/docs/maps.md](../blender/docs/maps.md); the de
 (`godot/reload.gd`; not in the headset, whose maps are packed in the app). One that can't be opened says so over the
 view, with the reason (`godot/notice.gd`).
 
+More than a dozen maps are listed in folders, in the settings' Maps tab and on the start menu's Worlds page alike (the
+user's, 27 December 2026: "grouped in a few folders", a column of their own beside the settings' list of tabs):
+Tilings, Fractals, Blender, Earth. A map's folder is told by its kind, which its file's name ends in
+(`<name>.<kind>.json`), so one exported tomorrow is in its own with nothing to edit. `godot/worlds.json` has which kinds
+are in which; a kind that's in none is in the first, so a new kind of map gets its folder there and its place in
+`ui.gd`'s `KINDS`. A dozen or fewer are shown together with no folders, the download's nine among them.
+
 The lens clip's Bounded is off on every map but `vr_drone_simple` and `zoom` (the user's, 26 December 2026), whatever a
 map was exported with: the user's scenes all have it on. The two are named in `godot/ui_layout.json` (`own_on`); a map
 where it was changed in the panel keeps that.

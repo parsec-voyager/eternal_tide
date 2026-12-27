@@ -54,8 +54,9 @@ func run() -> void:
 		for i in range(6):
 			await get_tree().process_frame
 		var page: Control = ui.pages[k]
-		# (the room a page has: the scroll's width where no page has stretched it, the panel's less the list's)
-		var room: float = ui.FULL - ui.LIST - 2.0 * ui.MARGIN - 8.0
+		# (the room a page has: the scroll's width where no page has stretched it, the panel's less the list's, and the
+		# maps' folders' beside those)
+		var room: float = ui.FULL - ui.LIST - 2.0 * ui.MARGIN - 8.0 - (ui.FOLDERS if ui.folder_list.visible else 0.0)
 		var least: float = page.get_combined_minimum_size().x
 		var rows := []
 		widest(page, room, rows)

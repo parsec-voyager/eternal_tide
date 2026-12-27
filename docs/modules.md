@@ -196,14 +196,14 @@ what comes back is what changed of what's drawn, as the arrays Blender keeps. It
 - `xr.gd`: the headset (OpenXR): the rig, the controllers, the layered HUD and panel, performance levels, the
   pause under the headset's own menu. `xr_screen.gd`: the picture of its HUD's shapes and text, the text laid out a piece
   a frame.
-- `ui.gd`: the settings panel, from `ui_layout.json`; profiles. `hud.gd`: the screen's HUD.
+- `ui.gd`: the settings panel, from `ui_layout.json`; profiles; the maps' folders. `hud.gd`: the screen's HUD.
 - `gamepad.gd`, `bindings.gd`, `pads.gd`: controllers and their bindings. `helm.gd`: who has the controls: which device
   flies, what a flight goes on with while the panel or a menu has it, and whose a press is; whatever reads a controller
   asks it. `easy.gd`: the Easy controls, one hand
   pushing and the other looking, on every device (the engine's side: `look.rs` in crates/flight).
 - `menu.gd`: the start menu and the pause menu, over a live world; `worlds.json` and `worlds/` name and picture the
-  worlds it lists. `lesson.gd`: the first lesson, through three of the knot's gates
-  (`ErSurfaceMap.gates()`, `frames/gates.rs`).
+  worlds it lists, and `worlds.json` says what folders they're in, here and in the panel. `lesson.gd`: the first lesson,
+  through three of the knot's gates (`ErSurfaceMap.gates()`, `frames/gates.rs`).
 - `earth_key.gd`: the player's own Google key for the Earth: which maps are locked without it, the menu's page for it, and
   what Google's no means; `key_by_wifi.gd`: that key from a phone to the headset. See [earth.md](earth.md).
 - `notice.gd`: what keeps the game from flying, said over the view: a map that can't be opened, a radio or gamepad that

@@ -217,6 +217,11 @@ func run() -> void:
 			ui.nav("right")
 			await get_tree().process_frame
 			var to: Control = view.gui_get_focus_owner()
+			# (the maps' folders are a list between the two: ui_folders.gd)
+			if ui.folder_list.is_ancestor_of(to):
+				ui.nav("right")
+				await get_tree().process_frame
+				to = view.gui_get_focus_owner()
 			if to == null or not ui.pages[tab_at].is_ancestor_of(to) or (lefts == 1 and to != from):
 				stuck.append("%s, %d down: right didn't come back" % [ui.tab_buttons[tab_at].text, steps])
 	check("left from the settings of every panel: the list; right: back", stuck.is_empty(), stuck)
