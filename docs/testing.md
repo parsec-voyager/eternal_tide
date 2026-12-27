@@ -336,10 +336,10 @@ PC, or one anywhere, shows before the merge and without a Mac.
 ## What the maps draw: the speed alarm
 
 A map that draws much more after a change is slow in the headset, and that used to show only when someone timed it there.
-GitHub counts it for every change to the game or the engine (`.github/workflows/game.yml`, "what the maps draw", some 5
+GitHub counts it for every change to the game or the engine (`.github/workflows/game.yml`, "what the maps draw", some 3
 minutes): each public map is flown down the same dive, stopped at nine moments, and the triangles that are in the view
-and face the eye are counted at each, and the draw calls. A map that draws a fifth more than `tools/draw_limits.txt` says,
-or a fifth less, is a FAIL, and its line says what grew, from what to what.
+and face the eye are counted at each, and the draw calls. A map that draws a tenth more than `tools/draw_limits.txt` says,
+or a tenth less, is a FAIL, and its line says what grew, from what to what.
 
 - **It failed and that's meant** (more detail, or a gain): `tools/draw_limits.py --write <map>` writes its counts anew, and
   the pull request says why. A gain is written down too, or a later change could take it back unseen.
@@ -348,7 +348,7 @@ or a fifth less, is a FAIL, and its line says what grew, from what to what.
   with `--frames-whole` or `--floor-whole` there, in a copy of the list (`--list=`), what's left out of the view is drawn.
 - **What a count is worth:** in the headset a frame took some 6 ms and 7.5 ms more for each million of these triangles
   (16 scene maps, December 2026): up to 0.81 million held 72 frames a second. The count is the same on every machine and
-  from run to run, to a few percent (what's built in the background lands in another order).
+  from run to run but for 1 to 3% (what's built in the background lands in another order).
 - **What it doesn't see:** a pixel's own cost (the solid fractals, the spheres and the endless rooms are few triangles and
   much shader), the builds' and the frame thread's time, and what's drawn because a build came late, as each moment waits
   till all are in. The headset's timing stays what counts.

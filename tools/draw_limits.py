@@ -25,24 +25,29 @@ LANES maps at once (as many as the machine has cores). Exits with 0 only if ever
 import argparse
 import collections
 import concurrent.futures
+import contextlib
 import json
 import os
 import pathlib
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
 LIST = HERE / "draw_limits.txt"
-SHARE = 0.2
+# How far off is a FAIL. The same code's counts came within 0.035 of one another: 65 flights in a cloud session, 26 on
+# GitHub's machines, whose Mesa is a year newer; most within 0.01
+SHARE = 0.1
 # The public maps that aren't counted: the Earth (made-up tiles are a few triangles on a globe, the real ones Google's),
 # and a scene whose meshes aren't in the repo (made:scene is in its place)
 UNCOUNTED = {"google_earth.earth", "r6c_configs.scene"}
 # Below so many, a share says nothing (a map drawn a ray a pixel has a few big triangles)
-LEAST = {"mean": 5000, "most": 5000, "calls": 20}
+LEAST = {"mean": 5000, "most": 5000, "calls": 15}
 # What the headset has held 72 frames a second with (triangles at a stop), for maps that are new to a list
 HOLDS = 810_000
 MINUTES = 5
@@ -125,19 +130,18 @@ def made(name, folder, godot):
     raise SystemExit(f"no way to make {name}")
 
 
-def fly(name, words, file, out, layer_says, godot):
+def fly(words, file, folder, layer_says, godot):
     """A map's dive flown: its counts or None, and what went wrong. A flight that broke off is flown once more, and says
     so: Mesa's way of drawing outlines has crashed now and then, whatever was drawn. What it counts is never tried twice."""
-    counts, problem, broke = flown(name, words, file, out, layer_says, godot)
+    counts, problem, broke = flown(words, file, folder, layer_says, godot)
     if broke:
-        counts, second, _ = flown(name, words, file, out, layer_says, godot)
+        counts, second, _ = flown(words, file, folder / "again", layer_says, godot)
         problem = f"the first try broke off: {problem}" if counts else f"{second}, and so did a first try: {problem}"
     return counts, problem
 
 
-def flown(name, words, file, out, layer_says, godot):
+def flown(words, file, folder, layer_says, godot):
     """One try at it: its counts or None, what went wrong, and whether it broke off without a word of why."""
-    folder = out / name.replace(":", "_")
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True)
     own = [] if any(word.startswith("--dive=") for word in words) else [DIVE]
@@ -145,18 +149,28 @@ def flown(name, words, file, out, layer_says, godot):
     env = {**os.environ, **layer_says, "GODOT": godot, "DRAW_COUNT": str(folder / "counts.txt"),
            "XDG_DATA_HOME": str(folder / "home")}
     flight = [HERE / "godot_test.sh", folder, *GODOT, "--", f"--map={file}", *FLIGHT, *own, *words]
+    # (a group of its own, to be stopped whole: the script, the made-up screen and the game)
+    running = subprocess.Popen(flight, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     try:
-        ended = subprocess.run(flight, env=env, timeout=60 * MINUTES, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
+        ended = running.wait(60 * MINUTES)
     except subprocess.TimeoutExpired:
         ended = f"still running after {MINUTES} minutes"
+        # (the script gives the game 5 s to go, then sees to its log)
+        for stop, wait in ((signal.SIGTERM, 8), (signal.SIGKILL, 0)):
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(running.pid, stop)
+            time.sleep(wait)
+        running.wait()
     log = (folder / "log.txt").read_text(encoding="utf-8", errors="replace") if (folder / "log.txt").exists() else ""
     shutil.rmtree(folder / "home", ignore_errors=True)
     errors = [line for line in log.splitlines() if re.match(r"(SCRIPT |USER )?ERROR", line) and "leaked at exit" not in line]
     errors += re.findall(r"^DRAWN FAIL: .*", log, re.M)
     if errors:
         return None, errors[0], False
-    counts = None if ended else counted(log)
-    return counts, "" if counts else f"it ended with {ended}" if isinstance(ended, int) else ended, counts is None
+    if not ended:
+        counts = counted(log)
+        return counts, "" if counts else "it ended before its last stop", counts is None
+    return None, f"it ended with {ended}" if isinstance(ended, int) else ended, True
 
 
 def main():
@@ -183,19 +197,20 @@ def main():
     # (the game lists its own maps' folder, which a fresh checkout has none of, and errors without one)
     (ROOT / "godot/maps").mkdir(exist_ok=True)
     says = layer(out)
-    failed = []
+    failed, changed = [], []
     # (what's made is 100 MB, and nobody's once it's flown)
     with tempfile.TemporaryDirectory(prefix="draw_limits_made_") as makings, \
             concurrent.futures.ThreadPoolExecutor(int(os.environ.get("LANES", os.cpu_count()))) as pool:
         files = {name: made(name, pathlib.Path(makings), godot) if name.startswith("made:")
                  else (given.maps / f"{name}.json").resolve() for name in names}
-        flights = {name: pool.submit(fly, name, lines[name].words, files[name], out, says, godot) for name in names}
+        folders = {name: out / name.replace(":", "_") for name in names}
+        flights = {name: pool.submit(fly, lines[name].words, files[name], folders[name], says, godot) for name in names}
         for name in names:
             counts, problem = flights[name].result()
             before = lines[name].counts
             if counts is None:
                 failed.append(name)
-                print(f"draw {name}: FAIL ({problem}; its log: {out / name.replace(':', '_')}/log.txt)", flush=True)
+                print(f"draw {name}: FAIL ({problem}; its log: {folders[name]}/log.txt)", flush=True)
                 continue
             said = f"{counts.mean:,} triangles on average, {counts.most:,} at the most, {counts.calls} draw calls"
             said += f" ({problem})" if problem else ""
@@ -205,13 +220,15 @@ def main():
                 print(f"draw {name}: {said}, {'new' if before is None else 'written'}{heavy}", flush=True)
             elif wrong := judged(counts, before):
                 failed.append(name)
+                changed.append(name)
                 print(f"draw {name}: FAIL: {'; '.join(wrong)}", flush=True)
             else:
                 print(f"draw {name}: PASS: {said}", flush=True)
     if given.write or own:
         written(given.list, lines)
-    print(f"draw limits: {len(names) - len(failed)} of {len(names)} pass"
-          + (f". Not: {' '.join(failed)}. A change that means to: tools/draw_limits.py --write {' '.join(failed)}" if failed else ""))
+    print(f"draw limits: {len(names) - len(failed)} of {len(names)} pass" + (f". Not: {' '.join(failed)}" if failed else ""))
+    if changed:
+        print(f"Where the change means to: tools/draw_limits.py --write {' '.join(changed)}")
     sys.exit(1 if failed else 0)
 
 

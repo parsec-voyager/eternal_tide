@@ -333,8 +333,9 @@ def test_draws():
 
     Counts, judged = draw_limits.Counts, draw_limits.judged
     before = Counts(100_000, 200_000, 100)
-    assert judged(before, before) == judged(Counts(115_000, 170_000, 90), before) == []
-    for counts, said in [(Counts(130_000, 200_000, 100), "130,000 triangles on average, 30% more than the 100,000 before"),
+    assert judged(before, before) == judged(Counts(108_000, 185_000, 87), before) == []
+    for counts, said in [(Counts(112_000, 200_000, 100), "112,000 triangles on average, 12% more than the 100,000 before"),
+                         (Counts(130_000, 200_000, 100), "130,000 triangles on average, 30% more than the 100,000 before"),
                          (Counts(100_000, 700_000, 100), "700,000 triangles at the heaviest moment, 3.5 times the 200,000 before"),
                          (Counts(60_000, 200_000, 100), "60,000 triangles on average, 40% less than the 100,000 before"),
                          (Counts(100_000, 200_000, 160), "160 draw calls, 60% more than the 100 before")]:

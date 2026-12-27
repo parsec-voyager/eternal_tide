@@ -1,5 +1,5 @@
 # What each public map gives the headset's graphics chip to draw in a set dive (tools/draw_limits.py, which says how it's
-# counted and what a count is worth). A change that has one draw a fifth more, or less, than here fails GitHub's check
+# counted and what a count is worth). A change that has one draw a tenth more, or less, than here fails GitHub's check
 # "what the maps draw". Where that's meant: tools/draw_limits.py --write <map>, and the pull request says why.
 #
 # name | triangles facing the eye: on average, at the heaviest moment, draw calls | the flight's own arguments
