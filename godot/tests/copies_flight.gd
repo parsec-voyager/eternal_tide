@@ -107,6 +107,9 @@ func shot(title: String) -> Image:
 		title, 100.0 * share, map.stats()])
 	if share > SPECKS and out != "":
 		flown.save_png("%s/%s_%s_flown.png" % [out, main.ui.name_of(main.map_path), title])
+	# (the next step is asked for from what the map has measured here. Right after the picture that was the step before's, and
+	# the dive went elsewhere by a hair whenever the map told it in another way: 27 December 2026)
+	await get_tree().process_frame
 	return again
 
 
