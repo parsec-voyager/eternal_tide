@@ -117,30 +117,30 @@ class ER_OT_Fly(flight.FlightFeatures, bpy.types.Operator):
         self._flight.land(undo_step=False)
 
 
-def is_drone(obj):
-    """A Drone this add-on built: its mesh is the drone's (rig.MESH_NAME)"""
-    return obj.type == 'MESH' and obj.name.startswith("Drone") and obj.data.name.startswith(rig.MESH_NAME)
-
-
-def is_drone_camera(obj):
-    return obj.type == 'CAMERA' and obj.name.startswith("Drone_Camera") and obj.data.name.startswith("Drone_Camera")
-
-
-def replace_drones(drone, camera):
-    """Delete every earlier drone in the file, with its camera and their data, the new ones in their place wherever the
-    file has them: in the drivers that keep a map's levels in their order and its sky and fog with the lens clip, in
-    constraints and as parents. (Deleted alone, until 25 December 2026, they left those drivers without a camera, which
-    Blender then doesn't run: the levels no longer followed the drone, and the file was saved so.)"""
-    for obj in [obj for obj in bpy.data.objects if is_drone(obj) or is_drone_camera(obj)]:
+def replace_drones(scene, drone, camera):
+    """Delete every earlier drone but the other scenes' own, with its camera and their data, the new ones in their place
+    wherever the file has them: in the drivers that keep a map's levels in their order and its sky and fog with the lens
+    clip, in constraints and as parents. (Deleted alone, until 25 December 2026, they left those drivers without a
+    camera, which Blender then doesn't run: the levels no longer followed the drone, and the file was saved so.) What was
+    recorded on them stays in the file. (Until 27 December 2026 it didn't, and the other scenes were given this one's
+    new drone, tilted by its Camera Tilt.)"""
+    # (one that's in this scene too, in a linked copy, is replaced in both)
+    kept = {obj for other in bpy.data.scenes for obj in rig.own_drone(other)} - set(rig.own_drone(scene))
+    named = scene.drone_rig.drone, scene.drone_rig.camera
+    for obj in [obj for obj in bpy.data.objects if obj in named or rig.is_drone(obj) or rig.is_drone_camera(obj)]:
         new = camera if obj.type == 'CAMERA' else drone
-        if obj != new:
+        if obj == new or obj in kept:
+            continue
+        physics.put_aside_recording(obj)
+        if all(obj.data != other.data for other in kept):
             obj.data.user_remap(new.data)
-            obj.user_remap(new)
-            bpy.data.objects.remove(obj, do_unlink=True)
+        obj.user_remap(new)
+        bpy.data.objects.remove(obj, do_unlink=True)
     # Their data, and any left over without an object
-    for mesh in [mesh for mesh in bpy.data.meshes if mesh.name.startswith(rig.MESH_NAME) and mesh != drone.data]:
+    kept_data = {obj.data for obj in (drone, camera, *kept)}
+    for mesh in [mesh for mesh in bpy.data.meshes if mesh.name.startswith(rig.MESH_NAME) and mesh not in kept_data]:
         bpy.data.meshes.remove(mesh, do_unlink=True)
-    for data in [data for data in bpy.data.cameras if data.name.startswith("Drone_Camera") and data != camera.data]:
+    for data in [data for data in bpy.data.cameras if data.name.startswith("Drone_Camera") and data not in kept_data]:
         bpy.data.cameras.remove(data, do_unlink=True)
     # (the names they're found by, taken until now)
     drone.name, drone.data.name = "Drone", rig.MESH_NAME
@@ -154,6 +154,9 @@ class ER_OT_AddToScene(bpy.types.Operator):
     as after its old drone is deleted"""
     bl_idname = "er.add_to_scene"
     bl_label = "Add Drone to Scene"
+    # (An undo step of its own, and the last operation there is to adjust: one before it, run again, would take the
+    # drone with it)
+    bl_options = {'REGISTER', 'UNDO'}
 
     def execute(self, context):
         scene = context.scene
@@ -163,7 +166,7 @@ class ER_OT_AddToScene(bpy.types.Operator):
         drone_rig = scene.drone_rig
         drone = rig.build_drone(scene)
         camera = rig.build_camera(scene, drone, scene.control_settings.default_clip_start)
-        replace_drones(drone, camera)
+        replace_drones(scene, drone, camera)
         drone_rig.drone, drone_rig.camera = drone, camera
         if scene.camera is None:
             scene.camera = drone_rig.camera

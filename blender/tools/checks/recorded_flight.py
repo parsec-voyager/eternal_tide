@@ -15,6 +15,7 @@ the real Fly operator (hand_flown.py):
   the next undo takes back as after the landing (until 27 December 2026 it was gone for good);
 - a file saved in flight has the recording so far, and the flight goes on;
 - a recording deleted stays deleted when that's undone and redone; an NLA strip on the Drone doesn't hold it in flight;
+  Add Drone keeps the recording of the drone it replaces (until 27 December 2026 it was gone at the next opening);
 - Tile Selected Object after a flight that's undone, and after a flight and another file: a whole map, its levels scaled
   about the camera the file has (until 25 December 2026 it failed: it took the flight's camera, which was gone, hid the
   object and left half a map);
@@ -381,6 +382,19 @@ def on_the_drone():
     drone.animation_data_clear()
     drone.animation_data_create().action = action
     assert drone.animation_data.action_slot is not None, "a recording assigned to the Drone again doesn't replay"
+
+    # (as a recording was until 27 December 2026)
+    name, action.use_fake_user = action.name, False
+    bpy.ops.er.add_to_scene()
+    with tempfile.TemporaryDirectory() as folder:
+        path = os.path.join(folder, "replaced.blend")
+        bpy.ops.wm.save_as_mainfile(filepath=path)
+        bpy.ops.wm.open_mainfile(filepath=path)
+    assert name in bpy.data.actions, "Add Drone loses the recording on the drone it replaces"
+    animation, action = bpy.context.scene.drone_rig.drone.animation_data_create(), bpy.data.actions[name]
+    # (its slot goes by the name the other one had)
+    animation.action, animation.action_slot = action, action.slots[0]
+    recorded("on another drone", 40)
 
 
 def undo_and_redo():
