@@ -1165,6 +1165,10 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   a code review that changed one number of a real state at a time, on every kind) -> `follow_refused` has the rooms and
   places far off their piece, `a_strangers_place_neither_crashes_nor_hangs` (crates/engine/tests/copies.rs) a builder
   thread's small stack, `a_place_that_isnt_one_is_told` (rooms.rs) flights held to the same rule.
+- 12-27 the Mandelbrot floor was dived at along the big set's border and at its tip, never at a small copy of the set:
+  past a zoom of about 1e38 the floor was all land there, one flat color, in the game and in Blender (found by a code
+  review that held the shader, in float32 on the processor, against exact numbers by 24 such copies) ->
+  `mandelbrot_copies` and `blender/tools/checks/small_copy.py`: one 1e-47.6 the set's size from near by and from afar.
 - 12-26 every test of a map's big tiles by an uneven corner held where they are, none what the tick works out exactly to
   place them: a tile that starts right at such a corner was taken to be a rounding error off it, and its shape there
   worked out some 50 halvings down the face, 46 to 53 ms of a frame the first times the smooth Darb torus was dived at

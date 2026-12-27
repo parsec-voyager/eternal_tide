@@ -95,8 +95,10 @@ const ORBIT_WIDTH: usize = 1024;
 const EXTINCTION: [f64; 3] = [0.349, 0.256, 0.179];
 /// Fully fogged beyond this many fog distances (red is down to 1e-4 there), so those pixels skip the set
 const FOG_CUTOFF: f64 = 9.0 * 0.349;
-/// Offsets are scaled on the GPU while 2^scale_exponent is under 2^SCALED_BELOW (float32 holds down to about 2^-126)
+/// Offsets are scaled on the GPU where 2^scale_exponent is under 2^SCALED_BELOW (float32 holds down to about 2^-126) and
+/// the offset itself under 2^PLAIN_FROM: its square is then still well inside float32
 const SCALED_BELOW: i64 = -96;
+const PLAIN_FROM: i64 = -48;
 /// Skip-ahead's tables hold for offsets of the pixel's c from the reference's up to SKIP_NEAR drone heights (the floor
 /// near the camera, where iteration counts are highest), with room for the view to zoom out twice as far before
 /// they're rebuilt
@@ -125,8 +127,8 @@ const EARTH_COLORS: [(&str, [u8; 3]); 7] = [
 /// before it, and which palette and way of telling filaments it draws (RAINBOW, SMOOTH_FILAMENTS: shader_code()).
 /// Offsets come in units of a power of two about the view's size under the drone (2^scale_exponent), so the values
 /// handed over are ordinary numbers at any depth. A pixel's own offset is 2^scale_exponent times them: deep down
-/// that's far below float32's smallest numbers, so the loop keeps it scaled, with an exponent of its own, until it's
-/// grown into a float32 (the add-on's scaled offsets).
+/// that's far below float32's smallest numbers, so the loop keeps it scaled, with an exponent of its own, whenever it's
+/// too small for a float32 (the add-on's scaled offsets).
 const SHADER: &str = "
 #include \"res://tiny.gdshaderinc\"
 
@@ -228,11 +230,13 @@ void fragment() {
     float edge = 1.0e9;        // the distance from the set, in pixels
 #endif
     if (far < fog_heights * FOG_CUTOFF) {
-        // The pixel's z minus the reference orbit's, d, in one of two forms. Deep down it starts far below float32's
-        // smallest numbers, so it's kept scaled: d = ds 2^(scale_exponent + k), ds renormalized as it grows. Once d
-        // fits a float32 by itself it's kept as d. (Squared, a scaled d's square is far smaller still and, under
-        // float32's smallest, rightly nothing.)
-        bool scaled = scale_exponent < SCALED_BELOW;
+        // The pixel's z minus the reference orbit's, d. Deep down it starts far below float32's smallest numbers, so
+        // it's kept scaled: d = ds 2^(scale_exponent + k), ds renormalized as d grows and shrinks. d itself is what a
+        // float32 holds of it, and all there is once it's big enough for its square to fit one too. It can be tiny
+        // again later: by a small copy of the set the orbits come back to within about the square root of the copy's
+        // size of 0, once a period.
+        bool deep = scale_exponent < SCALED_BELOW;
+        bool scaled = deep;
         vec2 ds = vec2(0.0);
         int k = 0;
         vec2 d = vec2(0.0);
@@ -302,26 +306,36 @@ void fragment() {
                 dz = 2.0 * cmul(z, dz) + vec2(1.0, 0.0);
 #endif
                 if (scaled) {
-                    ds = 2.0 * cmul(ref_z, ds) + shifted(cmul(ds, ds), scale_exponent + k) + shifted(dc, -k);
+                    if (max_part(ref_z) < 1.0e-3 || max_part(ds) < 1.0e-6) {
+                        // Where the reference and the offset are both small, by 0, what comes next is as much smaller,
+                        // and dc counts again: all three terms are brought up by that before they'd be under float32's
+                        // least
+                        float shrinks = max(max_part(ref_z), max_part(d)) * min(max_part(ds), 1.0);
+                        int up = clamp(-int(floor(log2(max(shrinks, TINY)))), 0, k);
+                        ds = 2.0 * cmul(shifted(ref_z, up), ds) + shifted(cmul(ds, ds), scale_exponent + k + up)
+                           + shifted(dc, up - k);
+                        k -= up;
+                    } else {
+                        // (the square of an offset this small is nothing beside it)
+                        ds = 2.0 * cmul(ref_z, ds) + shifted(dc, -k);
+                    }
                 } else {
                     d = 2.0 * cmul(ref_z, d) + cmul(d, d) + dc_plain;
                 }
                 steps = 1;
             }
-            if (scaled && dot(ds, ds) > 1.8e19) {
-                ds = shifted(ds, -32);
-                k += 32;
-            }
-            // Big enough to be a float32 by itself
-            if (scaled && scale_exponent + k >= SCALED_BELOW) {
+            if (scaled) {
+                if (dot(ds, ds) > 1.8e19) {
+                    ds = shifted(ds, -32);
+                    k += 32;
+                }
                 d = shifted(ds, scale_exponent + k);
-                scaled = false;
+                scaled = max_part(d) < power_of_two(PLAIN_FROM);
             }
             m += steps;
             n += steps;
             ref_z = orbit_at(m);
-            vec2 d_now = scaled ? shifted(ds, scale_exponent + k) : d;
-            z = ref_z + d_now;
+            z = ref_z + d;
             r2 = dot(z, z);
             if (r2 > BAILOUT) {
                 escaped = true;
@@ -331,12 +345,21 @@ void fragment() {
             // start of the reference orbit instead, where its z is 0, so d stays small next to it. Also at the
             // reference orbit's end, if it escaped before this pixel. Compared by their bigger parts, which tiny
             // offsets keep (both squares would be 0, and the pixel never rebased).
-            if (max_part(z) < max_part(d_now) || m >= orbit_length - 1) {
+            float size = max_part(d);
+            if (max_part(z) < size || m >= orbit_length - 1) {
                 d = z;
+                size = max_part(d);
                 scaled = false;
                 m = 0;
                 ref_z = vec2(0.0);
                 skip = skip_levels > 0 && dot(dc, dc) <= skip_c_max2;
+            }
+            // Too small for its square to fit a float32, after a step or a rebase: scaled (again). A quarter of where
+            // it stops being so, not to go back and forth.
+            if (deep && !scaled && size < 0.25 * power_of_two(PLAIN_FROM)) {
+                k = size > 0.0 ? max(0, int(floor(log2(size))) - scale_exponent) : 0;
+                ds = shifted(d, -(scale_exponent + k));
+                scaled = true;
             }
         }
 #if SMOOTH_FILAMENTS
@@ -449,7 +472,9 @@ fn shader_code(look: Look) -> String {
     let [r, g, b] = EXTINCTION;
     code +=
         &format!("const vec3 EXTINCTION = vec3({r:.7}, {g:.7}, {b:.7});\nconst float FOG_CUTOFF = {FOG_CUTOFF:.7};\n");
-    code += &format!("const int SCALED_BELOW = {SCALED_BELOW};\nconst int SKIP_WIDTH = {SKIP_WIDTH};\n");
+    code += &format!(
+        "const int SCALED_BELOW = {SCALED_BELOW};\nconst int PLAIN_FROM = {PLAIN_FROM};\nconst int SKIP_WIDTH = {SKIP_WIDTH};\n"
+    );
     code + SHADER
 }
 
