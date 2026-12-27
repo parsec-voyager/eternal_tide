@@ -12,6 +12,8 @@ const GAMEPAD := 3
 const RADIO := 7
 ## The radio's channels at rest: its switches (orbit, the click) one-way, at their lower end
 const REST := [0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, -1.0]
+## The most a frame flies, in seconds, however long it took (features.rs's)
+const MOST_FRAME := 0.1
 
 var main: Node
 var ui: CanvasLayer
@@ -101,9 +103,18 @@ func check(what: String, ok: bool, got = null) -> void:
 		failures += 1
 
 
-func frames(n: int) -> void:
-	for i in range(n):
+## So many frames, and no less of the flight than they are at 72 a second: how much of it went by, as it counts it
+## itself. (Frames alone say nothing of it. Not drawn, 20 of them can go by within one of its steps, 0.01 s, and the
+## radio's throttle has flown nothing yet; on a machine that's busy, one can be ten steps)
+func frames(n: int) -> float:
+	var flown := 0.0
+	var gone := 0
+	while gone < n or flown < n / 72.0:
+		# (the frame that's about to go by: this goes on before anything else in it)
+		flown += minf(get_process_delta_time(), MOST_FRAME)
 		await get_tree().process_frame
+		gone += 1
+	return flown
 
 
 func wait(seconds: float) -> void:
@@ -366,15 +377,15 @@ func in_the_headset() -> void:
 	var rest := reach()
 	await frames(20)
 	check("Lens Clip at rest: the view ends where it did", is_equal_approx(reach(), rest), [rest, reach()])
-	var ends := []
+	var speeds := []
 	for at in [1.0, 0.0]:
 		await radio({6: 0.5})
 		var from := reach()
 		Joypads.move(RADIO, 6, at)
-		await frames(20)
-		ends.append(reach() / from)
-	check("at one end it goes one way, at the other the other, as far", (ends[0] - 1.0) * (ends[1] - 1.0) < 0.0
-		and absf(log(ends[0] * ends[1])) < 0.2 * absf(log(ends[0])), ends)
+		var flown: float = await frames(20)
+		speeds.append(log(reach() / from) / flown)
+	check("at one end it goes one way, at the other the other, as fast", speeds[0] * speeds[1] < 0.0
+		and absf(speeds[0] + speeds[1]) < 0.2 * absf(speeds[0]), speeds)
 	Joypads.pull(RADIO)
 	Pads.android = null
 	Pads.ranges.clear()

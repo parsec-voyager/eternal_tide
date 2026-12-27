@@ -315,7 +315,9 @@ PC, or one anywhere, shows before the merge and without a Mac.
   meet, a picture drawn over the whole view has its diagonal, a block of 4 by 2 pixels whose first one is the other
   triangle's can lose a color of the sun's light, red specks a pixel or three big. lavapipe's fault, not the shader's.)
 - `@pc=headless` flies a test without drawing at all, at 72 frames a second, for one that looks at no picture: it's
-  steady and quick there. `@pc=beside` the same, four at once.
+  steady and quick there. `@pc=beside` the same, four at once. Started by hand (`tools/godot_test.sh <out> --headless`)
+  nothing holds the frames back, and 20 of them can go by within one step of the flight, 0.01 s: `--max-fps 72`, and a
+  test waits for so much of the flight, not for so many frames (`frames()` in `who_flies.gd`).
 - `@pc=slow` are the slow ones, the floor's and the frames' pictures above all: Linux machines of their own fly them
   (`SLOW=1`), two at once, Windows none. One that doesn't pass beside others is flown again alone, and its line says so.
 - The headset's own code: a Linux machine of its own flies the 14 tests that hold up in a made-up headset
