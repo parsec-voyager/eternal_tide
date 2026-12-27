@@ -72,9 +72,13 @@ static func gimbals(pad: int) -> Array:
 		-Input.get_joy_axis(pad, JOY_AXIS_LEFT_Y), Input.get_joy_axis(pad, JOY_AXIS_LEFT_X)]
 
 
-## Each joypad's axes' least and most as Android lists them, by Godot's axis index (pad -> [name, [[least, most],
-## ...]]); empty off Android
+## Each joypad's axes' least and most as Android has them, by Godot's axis index (pad -> [its name, [[least, most],
+## ...], when it was asked (ms)]); empty off Android
 static var ranges := {}
+## A test's own in place of Android's class of input devices, android.view.InputDevice (null: Android's, if it's there)
+static var android = null
+## How long till Android is asked again for a joypad it had nothing on (ms)
+const ASK_AGAIN := 1000
 
 
 ## A joypad's axis as a radio's channel: -1 to 1 over its whole travel. The desktop gives every axis of a plain
@@ -83,46 +87,58 @@ static var ranges := {}
 ## Godot has no gamepad layout for: a gamepad's triggers are 0 to 1 on both, at rest at 0.
 static func position(pad: int, a: int) -> float:
 	var value := Input.get_joy_axis(pad, a)
-	if OS.get_name() != "Android" or is_gamepad(pad):
+	if (OS.get_name() != "Android" and android == null) or is_gamepad(pad):
 		return value
-	var name := name_of(pad)
-	if not ranges.has(pad) or ranges[pad][0] != name:
-		ranges[pad] = [name, android_ranges(name)]
-		# (what the device said of it kept in the app's data, user://controllers.txt: a radio takes the headset's
-		# only socket, so nothing can be read from it over the cable while it flies)
-		var report := FileAccess.open("user://controllers.txt", FileAccess.READ_WRITE if FileAccess.file_exists("user://controllers.txt") else FileAccess.WRITE)
-		if report != null:
-			report.seek_end()
-			report.store_line("%s: %s: axes' least and most %s" % [Time.get_datetime_string_from_system(), name, ranges[pad][1]])
-	var of: Array = ranges[pad][1]
+	var of := ranges_of(pad)
 	if a < of.size() and of[a][0] >= 0.0 and of[a][1] > of[a][0]:
 		return 2.0 * (value - of[a][0]) / (of[a][1] - of[a][0]) - 1.0
 	return value
 
 
+## The least and most of each of a joypad's axes, kept once Android has said them
+static func ranges_of(pad: int) -> Array:
+	var name := name_of(pad)
+	var kept = ranges.get(pad)
+	var known: bool = kept != null and kept[0] == name
+	if known and (not kept[1].is_empty() or Time.get_ticks_msec() - kept[2] < ASK_AGAIN):
+		return kept[1]
+	var of := android_ranges(name)
+	ranges[pad] = [name, of, Time.get_ticks_msec()]
+	# (what the device said of it kept in the app's data, user://controllers.txt: a radio takes the headset's only
+	# socket, so nothing can be read from it over the cable while it flies)
+	if android == null and not (known and of.is_empty()):
+		var report := FileAccess.open("user://controllers.txt", FileAccess.READ_WRITE if FileAccess.file_exists("user://controllers.txt") else FileAccess.WRITE)
+		if report != null:
+			report.seek_end()
+			report.store_line("%s: %s: axes' least and most %s" % [Time.get_datetime_string_from_system(), name, of])
+	return of
+
+
 ## The least and most of each axis of the Android input device of that name, in Godot's order of its axes (Godot's
-## Android input: a joystick's or gamepad's axes but the hat's, each once, sorted by Android's axis code)
+## Android input: a joystick's or gamepad's axes but the hat's, each once, sorted by Android's axis code); empty if
+## there's none. No method of a Java object is called here that Godot's own objects have too (a list's get()): Godot
+## asks its own first, and only a debug build then refuses what's wrong for it and goes on to Java's. In a release build
+## it answers null, without an error: in the download a radio had no ranges, and Lens Clip went one way (27 December
+## 2026)
 static func android_ranges(name: String) -> Array:
 	const JOYSTICK := 0x01000010
 	const GAMEPAD := 0x00000401
-	const HAT_X := 15
-	const HAT_Y := 16
-	var devices = JavaClassWrapper.wrap("android.view.InputDevice")
+	const HATS := [15, 16]
+	const CODES := 64
+	var devices = android if android != null else JavaClassWrapper.wrap("android.view.InputDevice")
 	if devices == null:
 		return []
 	for id in devices.getDeviceIds():
 		var device = devices.getDevice(id)
 		if device == null or device.getName() != name:
 			continue
-		var by_code := {}
-		var listed = device.getMotionRanges()
-		for k in range(listed.size()):
-			var r = listed.get(k)
-			var code: int = r.getAxis()
-			if (r.isFromSource(JOYSTICK) or r.isFromSource(GAMEPAD)) and code != HAT_X and code != HAT_Y and not by_code.has(code):
-				by_code[code] = [float(r.getMin()), float(r.getMax())]
-		var codes := by_code.keys()
-		codes.sort()
-		return codes.map(func(code: int) -> Array: return by_code[code])
+		var of := []
+		for code in range(CODES):
+			var r = device.getMotionRange(code, JOYSTICK)
+			if r == null:
+				r = device.getMotionRange(code, GAMEPAD)
+			if r != null and not code in HATS:
+				of.append([float(r.getMin()), float(r.getMax())])
+		if not of.is_empty():
+			return of
 	return []
-

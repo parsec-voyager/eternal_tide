@@ -29,6 +29,7 @@ func _ready() -> void:
 			var ranges = device.getMotionRanges()
 			var lines := []
 			for k in range(ranges.size()):
+				# (Java's get(), in the debug build a test flies in; a release build's is Godot's own: pads.gd)
 				var r = ranges.get(k)
 				lines.append("axis %d source 0x%x %s..%s" % [r.getAxis(), r.getSource(), r.getMin(), r.getMax()])
 			print("XR AXES android %d: %s (sources 0x%x): %s" % [id, device.getName(), device.getSources(), ", ".join(lines)])

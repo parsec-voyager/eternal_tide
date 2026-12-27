@@ -106,6 +106,12 @@ depth, then their children by name, for the map tick's callees. The headset's pr
 - **A lambda connected to OpenXR's `instance_exiting` or `session_loss_pending` crashes every quit** ("double free or
   corruption"): Godot 4.7.2 sends them again as it shuts down, the scripts already gone. Connect a method, or a
   `bind()` of a built-in one (`xr.gd`'s `start_on_pc()`).
+- **A release build says nothing of a wrong call, and goes on**: a method called on null gives null, and one of Godot's
+  own takes whatever it's handed (`Object.get(0)` answers null), where a debug build stops the function with an error.
+  The daily app in the headset is a debug build, the download isn't.
+- **A Java object's methods named like Godot's own** (`get`, `set`, `call`, `connect`): Godot asks its own first, and
+  goes on to Java's only if that one fails, so a Java list's `get(k)` works in a debug build and is always null in a
+  release one. Ask Java by a name Godot hasn't (`pads.gd`'s `android_ranges()`).
 - **An equirect layer where the headset's program can't draw one** is a sphere Godot stands in the world, and the map's
   levels, drawn in the order of their materials' ranks, went over parts of it: `xr.gd`'s `stand()` puts it last. Monado
   21 says it draws them, and does it wrong for any but a whole sphere (its `equirect2.frag` leaves out the layer's

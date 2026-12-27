@@ -3,8 +3,10 @@ extends Node
 ## plugged in (main.gd --test=res://tests/who_flies.gd --profile=<a test's own>, headless is fine): a radio pulled out and
 ## plugged in again; a radio beside a gamepad connected before it; a radio set up before it's there; the panel's switch
 ## and click of a radio; what flies on, and what doesn't, as the panel changes the map or the device; the menu worked by
-## either; the keys held as another window comes up. Prints each step and "WHO FLIES PASS" or FAIL.
+## either; the keys held as another window comes up; and a radio in the headset, where Android gives its Lens Clip
+## channel as 0 to 1. Prints each step and "WHO FLIES PASS" or FAIL.
 
+const Pads := preload("res://pads.gd")
 const Joypads := preload("res://tests/joypads.gd")
 const GAMEPAD := 3
 const RADIO := 7
@@ -14,6 +16,77 @@ const REST := [0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, -1.0]
 var main: Node
 var ui: CanvasLayer
 var failures := 0
+
+
+## Android's input devices as pads.gd asks Java for them (android.view.InputDevice): a keyboard, and once it's `there` a
+## radio, whose seventh channel (Android's axis 19, THROTTLE) goes from 0 to 1 and the rest from -1 to 1, with a hat
+## between them, which Godot has as buttons
+class Devices:
+	const AXES := {0: -1.0, 1: -1.0, 11: -1.0, 12: -1.0, 13: -1.0, 14: -1.0, 15: -1.0, 16: -1.0, 19: 0.0, 20: -1.0}
+	var there := false
+
+	func getDeviceIds() -> PackedInt32Array:
+		return PackedInt32Array([1, 5]) if there else PackedInt32Array([1])
+
+	func getDevice(id: int) -> Device:
+		return Device.new("A radio in the headset", AXES) if id == 5 else Device.new("A keyboard", {})
+
+
+class Device:
+	var name := ""
+	var ranges := []
+
+	func _init(own_name: String, axes: Dictionary) -> void:
+		name = own_name
+		for code in axes:
+			ranges.append(MotionRange.new(code, axes[code]))
+
+	func getName() -> String:
+		return name
+
+	func getMotionRanges() -> JavaList:
+		return JavaList.new(ranges)
+
+	func getMotionRange(axis: int, source: int) -> MotionRange:
+		for r in ranges:
+			if r.getAxis() == axis and r.getSource() == source:
+				return r
+		return null
+
+
+class MotionRange:
+	var axis := 0
+	var least := 0.0
+
+	func _init(code: int, from: float) -> void:
+		axis = code
+		least = from
+
+	func getAxis() -> int:
+		return axis
+
+	func getSource() -> int:
+		return 0x01000010
+
+	func isFromSource(source: int) -> bool:
+		return getSource() & source == source
+
+	func getMin() -> float:
+		return least
+
+	func getMax() -> float:
+		return 1.0
+
+
+## A Java list, as a release build has it: its get() is never reached, Godot's own object's answers
+class JavaList:
+	var items := []
+
+	func _init(of: Array) -> void:
+		items = of
+
+	func size() -> int:
+		return items.size()
 
 
 func _ready() -> void:
@@ -251,6 +324,57 @@ func run() -> void:
 	await frames(3)
 	check("another window comes up: W is let go", not Input.is_key_pressed(KEY_W) and not Input.is_physical_key_pressed(KEY_W), [Input.is_key_pressed(KEY_W), Input.is_physical_key_pressed(KEY_W)])
 
+	await in_the_headset()
+
 	Joypads.real()
 	print("WHO FLIES %s" % ("PASS" if failures == 0 else "FAIL (%d)" % failures))
 	get_tree().quit()
+
+
+## How far the view ends, in the drone's own size: Lens Clip moves it
+func reach() -> float:
+	return main.map.clip_end() / main.map.drone_scale()
+
+
+## A radio flown in the headset: Android gives its seventh channel, Lens Clip's, as 0 to 1, at rest at a half. (In the
+## download, a release build, it had stayed so: the control's whole way was one way, at rest halfway there. The user's,
+## 27 December 2026: "the axis are unidirectional instead of bidirectional")
+func in_the_headset() -> void:
+	Joypads.none()
+	var devices := Devices.new()
+	Pads.android = devices
+	ui.change("app", "fly_with", "joypad")
+	ui.change("control_settings", "bounded", false)
+	Joypads.plug(RADIO, "A radio in the headset")
+	await again()
+	var on = setting("control_axes", "lens_clip")
+	check("Lens Clip is on the seventh channel", on == "6", on)
+	await radio({6: 0.25})
+	check("Android hasn't its axes yet: as it's given", Pads.position(RADIO, 6) == 0.25, Pads.position(RADIO, 6))
+	devices.there = true
+	await wait(0.001 * Pads.ASK_AGAIN + 0.1)
+	var at_quarter := Pads.position(RADIO, 6)
+	check("asked again once it has: its seventh channel from -1 to 1", at_quarter == -0.5, at_quarter)
+	var whole := true
+	for a in [0, 1, 2, 3, 4, 5, 7]:
+		for at in [-1.0, -0.5, 0.0, 1.0]:
+			Joypads.move(RADIO, a, at)
+			await frames(1)
+			whole = whole and Pads.position(RADIO, a) == at
+	check("and the others as they are", whole)
+	await radio({6: 0.5})
+	var rest := reach()
+	await frames(20)
+	check("Lens Clip at rest: the view ends where it did", is_equal_approx(reach(), rest), [rest, reach()])
+	var ends := []
+	for at in [1.0, 0.0]:
+		await radio({6: 0.5})
+		var from := reach()
+		Joypads.move(RADIO, 6, at)
+		await frames(20)
+		ends.append(reach() / from)
+	check("at one end it goes one way, at the other the other, as far", (ends[0] - 1.0) * (ends[1] - 1.0) < 0.0
+		and absf(log(ends[0] * ends[1])) < 0.2 * absf(log(ends[0])), ends)
+	Joypads.pull(RADIO)
+	Pads.android = null
+	Pads.ranges.clear()
