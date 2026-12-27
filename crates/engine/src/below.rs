@@ -24,7 +24,7 @@ mod others;
 mod places;
 mod surface_about;
 mod world_text;
-pub use others::{Bent, Elsewhere, FarOff, Others, elsewhere, feet, reach_of};
+pub use others::{Bent, Elsewhere, FarOff, Others, elsewhere, feet, parts_reach};
 pub use places::Places;
 use places::loops_between;
 pub use surface_about::Reached;

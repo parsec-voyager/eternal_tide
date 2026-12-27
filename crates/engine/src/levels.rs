@@ -21,7 +21,7 @@
 //! On a smooth chart any call may stop at what the chart needs given ([`Stop::Need`]): nothing is half done then,
 //! and the call is made again.
 
-use crate::below::{self, Below, Others, reach_of};
+use crate::below::{self, Below, Others, parts_reach};
 use crate::centers::{Centers, centers, own, unfolded};
 use crate::chart::{Chart, V3};
 use crate::faces::{Faces, balls_near};
@@ -238,8 +238,9 @@ const ACROSS_SLACK: f64 = 1.5;
 const FACES_SLACK: f64 = 4.0;
 /// ... no further than so many map units
 const FARTHEST: f64 = 1e300;
-/// ... nor, where more than what's asked is looked for, than so many faces come
-const MOST_FACES: usize = 200;
+/// ... nor, where more than what's asked is looked for, than so many of the mesh's loose parts come: each found takes a
+/// look over all that's near
+const MOST_PARTS: usize = 32;
 /// Nearer a corner than this, of the face's parameters, the drone is at it (so many times as far off is past a float's
 /// range)
 const AT_CORNER: f64 = 1e-290;
@@ -523,7 +524,7 @@ pub fn cut_levels(
             let own_tile =
                 |d: i64| here.world.rho * rule.shrink_float(d, here.levels) * map.faces.frames.sigma[below.face];
             let widest = cuts.iter().map(|&(d, _)| keep::MIN_KEEP * own_tile(d)).fold(0.0, f64::max);
-            let most = reach_of(map.search, here.world, map.chart, center, MOST_FACES)?;
+            let most = parts_reach(map.mesh, map.chart, map.search, here.world, center, MOST_PARTS)?;
             looked = asked.max(py_min(py_min(FACES_SLACK * widest, FARTHEST), most));
         }
         seen_from = Some(seen_within(map, here, &world, below, center, looked)?);

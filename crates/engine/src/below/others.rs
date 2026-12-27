@@ -108,16 +108,27 @@ pub fn elsewhere(
     Ok(found)
 }
 
-/// How far from p (map units from the anchor's point) no more than `most` of the mesh's faces come, in floats: endless for
-/// a mesh of no more
-pub fn reach_of(search: &Search, world: &World, chart: &Chart, p: V3, most: usize) -> Result<f64, Stop> {
-    if search.middle.len() <= most {
+/// How far from p (map units from the anchor's point) no more than `most` of the mesh's parts come, by their faces' balls:
+/// endless for a mesh of no more
+pub fn parts_reach(
+    mesh: &Mesh,
+    chart: &Chart,
+    search: &Search,
+    world: &World,
+    p: V3,
+    most: usize,
+) -> Result<f64, Stop> {
+    if mesh.part_count() <= most {
         return Ok(f64::INFINITY);
     }
     let a = world.anchor_float(chart)?;
     let unit = world.rho * int_float(&world.n);
     let s = [0, 1, 2].map(|k| a[k] + p[k] / unit);
-    let mut off: Vec<f64> = (0..search.middle.len()).map(|f| ball_from(search, f, s)).collect();
+    let mut off = vec![f64::INFINITY; mesh.part_count()];
+    for f in 0..mesh.len() {
+        let off = &mut off[mesh.part_of(f)];
+        *off = off.min(ball_from(search, f, s));
+    }
     let (_, &mut next, _) = off.select_nth_unstable_by(most, f64::total_cmp);
     Ok(next.max(0.0) * unit)
 }

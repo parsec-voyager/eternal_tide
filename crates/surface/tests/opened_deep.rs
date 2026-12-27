@@ -8,6 +8,7 @@ mod common;
 use common::levels::tiled;
 use common::plain::{FINE, Plain, whole};
 use common::{Dice, Mesh, cells, cube, length, less, made};
+use dashu::integer::IBig;
 use eternal_return_engine::below::{World, below};
 use eternal_return_engine::levels::{Here, Levels};
 use eternal_return_engine::sub_ground::{self, ZeroPlaces};
@@ -34,8 +35,8 @@ fn opened(face: usize, halvings: usize, uv: [f64; 2]) -> Surface {
         data["faces"] = json!({"rhomb_kind": [1, 1, 1, 1, 1, 1]});
         made(data)
     };
-    let n = dashu::integer::IBig::ONE << halvings;
-    let [i, j] = uv.map(|x| dashu::integer::IBig::from((x * (halvings as f64).exp2()) as i64));
+    let n = IBig::ONE << halvings;
+    let [i, j] = uv.map(|x| IBig::from((x * (halvings as f64).exp2()) as i64));
     on(&world_text(halvings as i64, &on("0 0 0 0 0").mesh.key(face, &i, &j, &n)))
 }
 
@@ -123,22 +124,28 @@ fn a_level_holds_every_face_as_far_as_it_says() {
         [0.0, 1.0].into_iter().flat_map(|y| across.map(|x| [x, y, 0.0])).collect(),
         (0..3).map(|k| vec![k, k + 1, k + 5, k + 4]).collect(),
     );
-    // (more faces than a cut looks for past the window asked)
-    let town = town(7);
-    let (part, near) = (|x: f64| (x * 30f64.exp2()) as i64, |bits: i64| [9 << (bits - 4), 14 << (bits - 4)]);
+    // (more parts than a cut looks for past the window asked; and more faces of one part, all as near)
+    let round: Vec<[f64; 2]> = common::regular(256).into_iter().map(|[x, y]| [0.2 * x, 0.2 * y]).collect();
+    let (town, mut pipe) = (town(7), common::prism(&round, true));
+    pipe.1.truncate(round.len());
+    let few = |[i, j]: [i64; 2]| [i, j].map(IBig::from);
+    let share = |x: [f64; 2]| x.map(|x| IBig::from((x * 30f64.exp2()) as i64));
+    let near = |bits: usize| [9, 14].map(|x| IBig::from(x) << (bits - 4));
     // The mesh and the chart, how deep and the place there, the window asked, and by how many halvings deeper it's opened
     // and climbed from
     let cases = [
-        (&folded, "bilinear", 30, [9, 14], 2.0, 0),
-        (&folded, "bilinear", 30, [3, 11], 1.0, 0),
-        (&folded, "bilinear", 30, [900, 1400], 2.0, 0),
-        (&folded, "bilinear", 30, [30_000_000, 5], 5.0, 0),
-        (&folded, "catmull_clark", 30, [9, 14], 2.0, 0),
-        (&folded, "catmull_clark", 30, [900, 1400], 2.0, 0),
-        (&folded, "catmull_clark", 30, [30_000_000, 5], 5.0, 0),
-        (&narrow, "bilinear", 30, [part(0.98), part(0.37)], 2.0, 0),
-        (&town, "bilinear", 30, [part(0.501), part(0.37)], 2.0, 0),
+        (&folded, "bilinear", 30, few([9, 14]), 2.0, 0),
+        (&folded, "bilinear", 30, few([3, 11]), 1.0, 0),
+        (&folded, "bilinear", 30, few([900, 1400]), 2.0, 0),
+        (&folded, "bilinear", 30, few([30_000_000, 5]), 5.0, 0),
+        (&folded, "catmull_clark", 30, few([9, 14]), 2.0, 0),
+        (&folded, "catmull_clark", 30, few([900, 1400]), 2.0, 0),
+        (&folded, "catmull_clark", 30, few([30_000_000, 5]), 5.0, 0),
+        (&narrow, "bilinear", 30, share([0.98, 0.37]), 2.0, 0),
+        (&town, "bilinear", 30, share([0.501, 0.37]), 2.0, 0),
+        (&pipe, "bilinear", 30, share([0.4, 0.5]), 2.0, 0),
         (&folded, "bilinear", 60, near(50), 2.0, 950),
+        (&folded, "bilinear", 440, near(10), 2.0, 600),
         (&folded, "bilinear", 60, near(40), 2.0, 1040),
         (&folded, "bilinear", 60, near(40), 2.0, 1100),
     ];
@@ -146,7 +153,7 @@ fn a_level_holds_every_face_as_far_as_it_says() {
     for (case, (mesh, chart, depth, [i, j], window, climbed)) in cases.into_iter().enumerate() {
         let on = |text: &str| made(common::odd::ruled(mesh, chart, text, "penrose"));
         let at = |up: usize| {
-            let [i, j, n] = [i, j, 1 << depth].map(|x: i64| dashu::integer::IBig::from(x) << up);
+            let [i, j, n] = [&i, &j, &(IBig::ONE << depth)].map(|x| x << up);
             on(&world_text((depth + up) as i64, &on("0 0 0 0 0").mesh.key(0, &i, &j, &n)))
         };
         let (deep, map) = (at(climbed), at(0));
@@ -187,6 +194,10 @@ fn a_level_holds_every_face_as_far_as_it_says() {
                     }
                 }
             }
+            // (or the levels are all cut again every few halvings of a climb: a many-sided pipe's stood 30 ms, 1,000 down)
+            let wide =
+                map.asked(|| kept.level(&of, &here, 0)).unwrap().expect("level 0").window / (depth as f64).exp2();
+            assert!(wide > 1e-3 || !chart_of.flat() || climbed > 0, "case {case}: level 0 covers {wide:e} of a face");
             // (climbed from past a float's range, a level says it covers next to nothing, and is cut again when asked)
             assert!(looked > 100 || climbed > 1023, "case {case}: {looked} places looked at");
         }
