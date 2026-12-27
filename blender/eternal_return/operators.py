@@ -98,7 +98,9 @@ class ER_OT_Fly(flight.FlightFeatures, bpy.types.Operator):
         # Landed by the button, or by an undo (airborne.land_before_undo())
         if airborne.current is not self._flight:
             return {'CANCELLED', 'PASS_THROUGH'}
-        if event.type == 'ESC':
+        # (pressed anew: what's canceled with Esc in flight, a move or a menu, leaves its repeats and its release to the
+        # flight, which landed the drone too until 27 December 2026)
+        if event.type == 'ESC' and event.value == 'PRESS' and not event.is_repeat:
             self._flight.land()
             return {'CANCELLED'}
 

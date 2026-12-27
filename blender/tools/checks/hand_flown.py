@@ -15,7 +15,8 @@ def module(name):
 
 airborne, controls, flight, gamepad = (module(name) for name in ("airborne", "controls", "flight", "gamepad"))
 TIMER = SimpleNamespace(type='TIMER')
-ESC = SimpleNamespace(type='ESC')
+ESC, ESC_HELD, ESC_LET_GO = (SimpleNamespace(type='ESC', value=value, is_repeat=repeat)
+                             for value, repeat in (('PRESS', False), ('PRESS', True), ('RELEASE', False)))
 operator = None              # the Fly operator last started
 shown = {}                   # where the flight had the camera, by the frame
 clock = 0.0                  # the flight's time (s): a frame of playback takes as long as it should
