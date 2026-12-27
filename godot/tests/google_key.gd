@@ -5,8 +5,9 @@ extends Node
 ## locked, never flown by going from map to map, and asked for by nobody; a key is tried without a session, what Google
 ## says to it is told in words that fit the page, and a good one is kept in a file of its own, for its owner's eyes alone;
 ## the Earth is then flown in one session however often it's left and come back to; refused, the map is left and the page
-## says why; the app never opens on it; the key's in nothing that's printed, nor among the settings; the headset's page for a
-## phone takes one that was locked for it and nothing else; and it's removed. "KEY PASS", or what's NOT so and FAIL.
+## says why; the settings' button opens the same page, as new; the app never opens on it; the key's in nothing that's
+## printed, nor among the settings; the headset's page for a phone takes one that was locked for it and nothing else; and
+## it's removed. "KEY PASS", or what's NOT so and FAIL.
 
 const EARTH := "res://maps/google_earth.earth.json"
 ## Google's reasons (google.rs's refusal()) and the page's words for them
@@ -148,6 +149,19 @@ func press(text: String) -> void:
 	check("%s is there to press" % text, false, menu.buttons().map(func(b: Button) -> String: return b.text))
 
 
+## The page by the settings' button, Google's last no still in it
+func by_settings() -> void:
+	menu.shut()
+	keys.said = "billing"
+	main.ui.set_open(true)
+	await frames(3)
+	var there: Array = main.ui.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.text == "Google Key for Earth")
+	check("the settings have the key's button", there.size() == 1, there.size())
+	if not there.is_empty():
+		there[0].pressed.emit()
+	await frames(3)
+
+
 func fits() -> bool:
 	return menu.root.get_children().all(func(part: Control) -> bool: return part.position.y + part.size.y <= menu.root.size.y + 1.0)
 
@@ -238,6 +252,16 @@ func run() -> void:
 	check("refused, the map's left and the page says why", left and main.map_path == began and keys.said == "billing" and keys.status.text == keys.WORDS["billing"] and fits() and keys.place() == "kept", [main.map_path, keys.said, menu.page, keys.place()])
 	google.refuses = ""
 	await headset()
+	# The settings' own button, in an app that hasn't been asked for the Earth yet, and with an old no still said
+	keys.wanted = ""
+	await by_settings()
+	check("the settings' button opens the page as new", menu.is_open and menu.page == "key" and not main.ui.is_open and keys.said == "", [menu.page, main.ui.is_open, keys.said])
+	menu.nav_back()
+	check("Back goes to the settings", main.ui.is_open and not menu.is_open, [main.ui.is_open, menu.page])
+	await by_settings()
+	await press("Fly to Earth")
+	check("and the Earth's flown from there", main.map_path == EARTH and main.googles(), main.map_path)
+	main.load_map(began)
 	# Removed
 	keys.open("worlds")
 	await in_windows("with one")
