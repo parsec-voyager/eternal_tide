@@ -6,7 +6,7 @@ extends Node
 ##
 ## The key itself is the extension's (ErGoogleKey: a file of the app's own on this device, sent to Google alone). It's never
 ## printed, nor in the profile, a flight's log or a picture: the page shows its last four characters. Trying it starts no
-## session of Google's, which is what Google bills: that's only ever a map's, once one that needs the key is picked.
+## session of Google's, which is what Google bills: that's only ever a map's, once one that needs the key is flown.
 
 const Args := preload("res://args.gd")
 const ByWifi := preload("res://key_by_wifi.gd")
@@ -154,6 +154,8 @@ func answer(word: String) -> void:
 	tell = Callable()
 	if word == "good":
 		changing = false
+		# (a pilot on the Earth, followed without a key or with one Google refused, is gone after now)
+		main.map_missing = ""
 		main.ui.build_maps()
 		if shown():
 			main.menu.show_page("key")

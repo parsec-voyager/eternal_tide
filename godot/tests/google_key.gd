@@ -289,9 +289,13 @@ func run() -> void:
 	await get_tree().create_timer(1.0).timeout
 	check("a pilot followed there, it's asked for once and the page put up once", told and menu.page == "list" and google.roots() == roots + 1 and main.loads == loads + 2 and main.map_path == began,
 		[told, menu.page, google.roots() - roots, main.loads - loads, main.map_path])
+	google.refuses = ""
+	await tried(OTHER)
+	menu.shut()
+	check("and gone after with a key that's good", await within(20.0, func() -> bool: return main.map_path == EARTH and google.roots() == roots + 2), [main.map_path, google.roots() - roots])
 	main.link.free()
 	main.link = null
-	google.refuses = ""
+	main.load_map(began)
 	await headset()
 	# The settings' own button, in an app that hasn't been asked for the Earth yet, and with an old no still said
 	keys.wanted = ""
