@@ -1939,7 +1939,7 @@ func build_custom(item: Dictionary, accent: Color) -> Control:
 			line.visible = earth_key.needed()
 			var key := pill("Google Key for Earth", accent)
 			key.tooltip_text = "Your own key, which Google gives Earth's pictures for: put it in, change it, or remove it"
-			key.pressed.connect(func() -> void: menu_wanted.emit("key"))
+			key.pressed.connect(func() -> void: earth_key.open("settings"))
 			line.add_child(key)
 			return line
 		"credits":
