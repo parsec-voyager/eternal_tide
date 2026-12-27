@@ -2,7 +2,7 @@
 //! device: a file of the app's own that only they can read, sent to Google alone, never printed, and never given to a
 //! script whole (its last four characters tell one from another).
 
-use eternal_return_earth::google;
+use eternal_return_earth::{google, session};
 use godot::classes::ProjectSettings;
 use godot::prelude::*;
 use std::path::PathBuf;
@@ -13,9 +13,17 @@ const KEPT: &str = "user://google_maps_key";
 /// With a stand-in for Google (google::stand_in(), a test's): never the player's own, which a test would write over
 const KEPT_IN_TEST: &str = "user://google_maps_key_test";
 
+/// Where Google's sessions of the last day are counted (session.rs), and a test's
+const STARTS: &str = "user://google_starts";
+const STARTS_IN_TEST: &str = "user://google_starts_test";
+
+fn path_of(own: &str, in_test: &str) -> PathBuf {
+    let path = if google::stood_in() { in_test } else { own };
+    ProjectSettings::singleton().globalize_path(path).to_string().into()
+}
+
 fn kept_path() -> PathBuf {
-    let kept = if google::stood_in() { KEPT_IN_TEST } else { KEPT };
-    ProjectSettings::singleton().globalize_path(kept).to_string().into()
+    path_of(KEPT, KEPT_IN_TEST)
 }
 
 /// The key, and where it's from: the environment's GOOGLE_MAPS_API_KEY, else the one given to the game, else the file in
@@ -122,10 +130,29 @@ impl ErGoogleKey {
         find().is_none()
     }
 
+    /// Google's sessions, which it bills, held to so many in 24 hours from now on, and counted in a file of the app's own
+    #[func]
+    fn hold_starts(most: i64) {
+        session::at_most(Some(most.max(0) as usize));
+        session::keep_in(&path_of(STARTS, STARTS_IN_TEST));
+    }
+
+    /// How many were started since the app was opened, and in the last 24 hours, and how long (s) till there may be another
+    /// (0: now)
+    #[func]
+    fn starts() -> PackedInt64Array {
+        let starts = session::starts();
+        PackedInt64Array::from([starts.run as i64, starts.day as i64, starts.wait as i64].as_slice())
+    }
+
     /// A test's: Google's tiles and the question about a key asked of a server on this machine (google::stand_in())
     #[func]
     fn stand_in(root: GString) -> bool {
-        google::stand_in(&root.to_string())
+        let stood_in = google::stand_in(&root.to_string());
+        if stood_in {
+            session::keep_in(&path_of(STARTS, STARTS_IN_TEST));
+        }
+        stood_in
     }
 }
 

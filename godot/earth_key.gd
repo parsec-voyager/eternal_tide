@@ -6,7 +6,9 @@ extends Node
 ##
 ## The key itself is the extension's (ErGoogleKey: a file of the app's own on this device, sent to Google alone). It's never
 ## printed, nor in the profile, a flight's log or a picture: the page shows its last four characters. Trying it starts no
-## session of Google's, which is what Google bills: that's only ever a map's, once one that needs the key is flown.
+## session of Google's, which is what Google bills: that's only ever a map's, once one that needs the key is flown. Those are
+## counted (session.rs), the page and the Engine Stats show how many, and no more than the player lets it are started in 24
+## hours.
 
 const Args := preload("res://args.gd")
 const ByWifi := preload("res://key_by_wifi.gd")
@@ -26,12 +28,16 @@ const WORDS := {
 	"project": "Google has closed the project this key is from.",
 	"quota": "The limit for today is used up: yours at Google, or Google's own. Tomorrow it goes on.",
 	"region": "Google says no to this key, and not why. It does so for some minutes after the Map Tiles API is turned on, and to accounts billed in the European Economic Area.",
+	"limit": "All the starts of Earth the game allows in 24 hours are used. Allow it more here, or come back later.",
 	"later": "Google has trouble of its own just now. Try again in a while.",
 	"offline": "No answer from Google. Is this device on the internet?",
 	"unkept": "The key works, but couldn't be saved on this device.",
 }
 ## Those that say it's no use to go on asking for a map's tiles: it's left, and the page says why
-const NO_USE := ["key", "api", "place", "off", "billing", "project", "quota", "region"]
+const NO_USE := ["key", "api", "place", "off", "billing", "project", "quota", "region", "limit"]
+## The most starts in 24 hours a player may let the game make, a step at a time, and at first: as many as are free
+const MOST_STARTS := [1, 2, 3, 5, 10, 20, 30, 50, 100, 200, 500]
+const MOST_AT_FIRST := 30
 const STEPS := ["In Google's console, make a project with a billing account. That takes a card, even for what's free.",
 	"Turn on the Map Tiles API.", "Make an API key for it.", "Set a limit of 30 starts a day: that stays inside what's free."]
 const COST := "Google gives 1,000 starts of Earth a month for free, then takes $6 for the next 1,000 (its prices in October 2026). You use one each time you open the game and fly to Earth, and another after every three hours or more there."
@@ -49,6 +55,8 @@ var addresses := []
 var status: Label
 var address: Label
 var field: LineEdit
+## How often the Earth was started, and how often it may be (there())
+var counted: Label
 ## Whether each map is one of Google's (its file read once)
 var known := {}
 ## The tiles are others than the maps' own, by a test's --tiles=
@@ -101,6 +109,41 @@ func next_map(path: String) -> String:
 		if not of_google(next):
 			return next
 	return path
+
+
+# ----- how often the Earth is started: what Google counts -----
+
+## The most starts in 24 hours, by the player's settings
+func most_starts() -> int:
+	return clampi(int(main.ui.profile["app"].get("earth_starts", MOST_AT_FIRST)), MOST_STARTS[0], MOST_STARTS[-1])
+
+
+## The game held to them from now on. (Once the settings are read, before any map is: main.gd's)
+func hold_starts() -> void:
+	ClassDB.class_call_static("ErGoogleKey", "hold_starts", most_starts())
+
+
+## One step more of them, or fewer
+func let_start(step: int) -> void:
+	var at := MOST_STARTS.bsearch(most_starts())
+	main.ui.profile["app"]["earth_starts"] = MOST_STARTS[clampi(at + step, 0, MOST_STARTS.size() - 1)]
+	main.ui.save()
+	hold_starts()
+	show_starts()
+
+
+## For the Engine Stats
+func starts_line() -> String:
+	var starts: PackedInt64Array = ClassDB.class_call_static("ErGoogleKey", "starts")
+	return "starts of Earth: %d since the game was opened, %d of %d in 24 hours" % [starts[0], starts[1], most_starts()]
+
+
+func show_starts() -> void:
+	if not is_instance_valid(counted):
+		return
+	var starts: PackedInt64Array = ClassDB.class_call_static("ErGoogleKey", "starts")
+	var minutes := ceili(starts[2] / 60.0)
+	counted.text = "%d of %d starts used in 24 hours%s" % [starts[1], most_starts(), "" if minutes == 0 else ". The next in %d h %02d min" % [minutes / 60, minutes % 60]]
 
 
 # ----- a key put in, tried, and taken away -----
@@ -209,6 +252,7 @@ func page() -> void:
 	status = null
 	address = null
 	field = null
+	counted = null
 	var sides: BoxContainer = VBoxContainer.new() if headset else HBoxContainer.new()
 	sides.add_theme_constant_override("separation", 14 if headset else 48)
 	column.add_child(sides)
@@ -287,13 +331,27 @@ func there(on: VBoxContainer) -> void:
 	if said != "":
 		say(on, WORDS[said])
 	press(on, "Try again" if said in NO_USE else "Fly to Earth", main.menu.fly_world.bind(wanted), 27).set_meta("first", true)
-	press(on, "Use another key", func() -> void:
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 8)
+	on.add_child(line)
+	counted = menu.words("", 18, menu.PAPER, true)
+	counted.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.add_child(counted)
+	for step in [-1, 1]:
+		var button := press(line, "Fewer" if step < 0 else "More", let_start.bind(step), 18)
+		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		button.tooltip_text = "How often the game may start Earth in 24 hours"
+	show_starts()
+	var ways := HBoxContainer.new()
+	ways.add_theme_constant_override("separation", 10)
+	on.add_child(ways)
+	press(ways, "Use another key", func() -> void:
 		said = ""
 		changing = true
 		menu.show_page("key"), 20)
 	if at == "kept":
-		press(on, "Remove the key", forget, 20)
-		on.add_child(menu.words("That takes it off this device. To end it for good, delete it in Google's console too.", 17, menu.DIM, true))
+		press(ways, "Remove the key", forget, 20)
+		on.add_child(menu.words("Removing it takes it off this device. To end it for good, delete it in Google's console too.", 17, menu.DIM, true))
 
 
 ## Without one: the place to put it in. On a computer it's typed or pasted; in the headset it's sent from a phone or a

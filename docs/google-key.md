@@ -47,6 +47,10 @@ hours or more of flying there. Going to other worlds and back doesn't count. 1,0
 game never flies to Earth by itself: only when you pick it, or while you follow a pilot who does (Follow a Pilot, in the
 settings).
 
+The game counts its starts too, and makes no more than 30 in 24 hours. Worlds, Earth shows how many are used, and with
+Fewer and More you choose how many it may make. Each device counts its own, so the limit at Google (step 4) is the one
+that holds for all of them together.
+
 ## Where the key is, and how to take it away
 
 It's in a file of the game's own on that device alone, `google_maps_key`, and goes to nobody but Google. It isn't in the
