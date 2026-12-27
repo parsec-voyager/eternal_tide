@@ -1,0 +1,205 @@
+//! A scene's big mesh cut into parts near each other in space, each drawn as a mesh of its own (scene.rs). The renderer
+//! chooses a mesh's level of detail by how near its box is, and leaves it out only if its box is out of the view: one
+//! that goes all round the camera (a tunnel, a shell, a Blender Array of thousands of copies) was drawn whole and at its
+//! finest, the far side and what's behind the camera too.
+//!
+//! What hangs together stays together where it can: a mesh of many loose pieces is cut between them, and only a piece
+//! too big for a part is cut through. No crack shows there: a level of detail keeps a mesh's open edges as they are.
+
+use eternal_return_engine::hash::{Map, map_with};
+use godot::builtin::{Vector3, Vector3Axis};
+
+/// What stays in one part: its triangles (their places in the list) and its middle
+struct Piece {
+    triangles: Vec<u32>,
+    middle: Vector3,
+}
+
+/// The triangles (three corners each, of these places) in parts of `most` at the most, but for pieces all about one
+/// middle, which no cut would tell apart: each part's own corners in turn, of the same list
+pub(crate) fn parts(places: &[Vector3], indices: &[i32], most: usize) -> Vec<Vec<i32>> {
+    let triangles = indices.as_chunks::<3>().0;
+    if triangles.len() <= most {
+        return vec![indices.to_vec()];
+    }
+    let mut pieces = pieces(places, triangles, most);
+    let (mut spans, mut made) = (vec![(0, pieces.len())], Vec::new());
+    while let Some((start, end)) = spans.pop() {
+        match halves(&mut pieces[start..end], most) {
+            Some(at) => spans.extend([(start + at, end), (start, start + at)]),
+            None => made.push(corners(&pieces[start..end], triangles)),
+        }
+    }
+    made
+}
+
+/// The corners of a part's triangles, in the order the mesh had them (the renderer's cache of corners likes it)
+fn corners(pieces: &[Piece], triangles: &[[i32; 3]]) -> Vec<i32> {
+    let mut all: Vec<u32> = pieces.iter().flat_map(|p| p.triangles.iter().copied()).collect();
+    all.sort_unstable();
+    all.into_iter().flat_map(|t| triangles[t as usize]).collect()
+}
+
+/// Pieces sorted along the longest way their middles reach, and where to cut them so each half has about as many
+/// triangles: None if they're few enough for one part, or have all one middle
+fn halves(pieces: &mut [Piece], most: usize) -> Option<usize> {
+    let count = |pieces: &[Piece]| pieces.iter().map(|p| p.triangles.len()).sum::<usize>();
+    let all = count(pieces);
+    if all <= most || pieces.len() < 2 {
+        return None;
+    }
+    let first = pieces[0].middle;
+    let (low, high) = pieces.iter().fold((first, first), |(l, h), p| (l.coord_min(p.middle), h.coord_max(p.middle)));
+    let reach = high - low;
+    // (max_axis() has none for a cube, two of its ways being as long)
+    let axis =
+        [Vector3Axis::X, Vector3Axis::Y, Vector3Axis::Z].into_iter().max_by(|&a, &b| reach[a].total_cmp(&reach[b]))?;
+    if reach[axis] <= 0.0 {
+        return None;
+    }
+    pieces.sort_by(|a, b| a.middle[axis].total_cmp(&b.middle[axis]));
+    let mut before = 0;
+    let at = pieces.iter().position(|p| {
+        before += p.triangles.len();
+        2 * before >= all
+    })?;
+    Some((at + 1).min(pieces.len() - 1))
+}
+
+/// What of a mesh stays together: each loose piece of it (its triangles share corners' places), or, of one that's more
+/// than a part, each triangle
+fn pieces(places: &[Vector3], triangles: &[[i32; 3]], most: usize) -> Vec<Piece> {
+    let middle = |t: u32| {
+        let [a, b, c] = triangles[t as usize].map(|i| places[i as usize]);
+        (a + b + c) / 3.0
+    };
+    // Each corner's place, and which place it hangs together with (the root of a tree of them)
+    let mut at: Map<[u32; 3], u32> = map_with(places.len());
+    // (+ 0.0: -0 and 0 the same)
+    let welded: Vec<u32> = (places.iter())
+        .map(|p| {
+            let next = at.len() as u32;
+            *at.entry([p.x, p.y, p.z].map(|x| (x + 0.0).to_bits())).or_insert(next)
+        })
+        .collect();
+    let mut over: Vec<u32> = (0..at.len() as u32).collect();
+    fn root(over: &mut [u32], mut p: u32) -> u32 {
+        while over[p as usize] != p {
+            over[p as usize] = over[over[p as usize] as usize];
+            p = over[p as usize];
+        }
+        p
+    }
+    for t in triangles {
+        let [a, b, c] = t.map(|i| root(&mut over, welded[i as usize]));
+        over[b as usize] = a;
+        let c = root(&mut over, c);
+        over[c as usize] = a;
+    }
+    let mut loose: Map<u32, usize> = Map::default();
+    let mut found: Vec<Vec<u32>> = Vec::new();
+    for (t, corners) in triangles.iter().enumerate() {
+        let piece = *loose.entry(root(&mut over, welded[corners[0] as usize])).or_insert_with(|| {
+            found.push(Vec::new());
+            found.len() - 1
+        });
+        found[piece].push(t as u32);
+    }
+    let mut pieces = Vec::with_capacity(found.len());
+    for triangles in found {
+        if triangles.len() > most {
+            pieces.extend(triangles.into_iter().map(|t| Piece { triangles: vec![t], middle: middle(t) }));
+        } else {
+            let middle = triangles.iter().fold(Vector3::ZERO, |sum, &t| sum + middle(t)) / triangles.len() as f32;
+            pieces.push(Piece { triangles, middle });
+        }
+    }
+    pieces
+}
+
+/// The corners that these triangles use, once each, and the triangles over them
+pub(crate) fn own_corners(indices: &[i32]) -> (Vec<usize>, Vec<i32>) {
+    let mut own: Map<i32, i32> = map_with(indices.len() / 4);
+    let mut corners = Vec::new();
+    let over = (indices.iter())
+        .map(|&i| {
+            *own.entry(i).or_insert_with(|| {
+                corners.push(i as usize);
+                corners.len() as i32 - 1
+            })
+        })
+        .collect();
+    (corners, over)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A square of n by n cells in the plane z = 0 at x, two triangles each
+    fn sheet(places: &mut Vec<Vector3>, indices: &mut Vec<i32>, n: i32, x: f32) {
+        let first = places.len() as i32;
+        for i in 0..=n {
+            for j in 0..=n {
+                places.push(Vector3::new(x + i as f32 / n as f32, j as f32 / n as f32, 0.0));
+            }
+        }
+        for i in 0..n {
+            for j in 0..n {
+                let at = first + i * (n + 1) + j;
+                indices.extend([at, at + 1, at + n + 1, at + 1, at + n + 2, at + n + 1]);
+            }
+        }
+    }
+
+    fn sorted(parts: &[Vec<i32>]) -> Vec<[i32; 3]> {
+        let mut all: Vec<[i32; 3]> = parts.iter().flat_map(|p| p.as_chunks::<3>().0.iter().copied()).collect();
+        all.sort_unstable();
+        all
+    }
+
+    #[test]
+    fn every_triangle_is_in_one_part_and_no_part_is_too_big() {
+        let (mut places, mut indices) = (Vec::new(), Vec::new());
+        sheet(&mut places, &mut indices, 40, 0.0);
+        let parts = parts(&places, &indices, 500);
+        assert!(parts.len() >= 7 && parts.iter().all(|p| p.len() <= 3 * 500 && p.len() >= 3 * 150));
+        assert_eq!(sorted(&parts), sorted(&[indices]));
+    }
+
+    #[test]
+    fn a_mesh_is_cut_between_its_loose_pieces() {
+        let (mut places, mut indices) = (Vec::new(), Vec::new());
+        for k in 0..20 {
+            sheet(&mut places, &mut indices, 5, 3.0 * k as f32);
+        }
+        let parts = parts(&places, &indices, 200);
+        assert_eq!(parts.len(), 8);
+        // (each piece's 50 triangles in one part)
+        assert!(parts.iter().all(|p| p.len() % 150 == 0));
+        assert_eq!(sorted(&parts), sorted(&[indices]));
+    }
+
+    #[test]
+    fn shells_about_one_middle_and_a_small_mesh_stay_whole() {
+        let (mut places, mut indices) = (Vec::new(), Vec::new());
+        sheet(&mut places, &mut indices, 5, 0.0);
+        assert_eq!(parts(&places, &indices, 50), vec![indices.clone()]);
+        let one = places.clone();
+        for k in 1..4 {
+            let first = places.len() as i32;
+            let size = (k + 1) as f32;
+            places.extend(one.iter().map(|&p| (p - Vector3::new(0.5, 0.5, 0.0)) * size + Vector3::new(0.5, 0.5, 0.0)));
+            let own: Vec<i32> = indices[..150].iter().map(|i| i + first).collect();
+            indices.extend(own);
+        }
+        let parts = parts(&places, &indices, 60);
+        assert_eq!(sorted(&parts), sorted(&[indices]));
+    }
+
+    #[test]
+    fn a_part_has_only_the_corners_it_uses() {
+        let (corners, over) = own_corners(&[7, 3, 9, 9, 3, 4]);
+        assert_eq!((corners, over), (vec![7, 3, 9, 4], vec![0, 1, 2, 2, 1, 3]));
+    }
+}

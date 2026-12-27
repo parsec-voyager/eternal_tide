@@ -23,6 +23,7 @@ drone meter) in place of the scene's: bigger flies faster (auto scale keeps it i
 auto scale on from the start (a scene saved with it off, turned on in flight).
 """
 
+import hashlib
 import json
 import math
 import os
@@ -109,6 +110,8 @@ class Shape:
         self.normals = normals.reshape(-1, 3)[loops].reshape(-1, 3, 3).astype(np.float64)
         self.flat = len(smooth) > 0 and not smooth.any()
         evaluated.to_mesh_clear()
+        # (what tells it from another: objects of one mesh, or of meshes alike to the last bit, share one in the glTF)
+        self.key = hashlib.sha256(b"".join(a.tobytes() for a in (corners, triangles, loops, normals, smooth))).digest()
 
 
 class Drawn:
@@ -231,9 +234,11 @@ def write_glb(path, nodes):
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_apply=True,
                               export_materials="NONE", export_yup=True, export_cameras=False, export_lights=False,
                               export_animations=False)
+    # (a mesh may be several objects')
+    meshes = {obj.data for obj in collection.objects}
     for obj in list(collection.objects):
-        mesh = obj.data
         bpy.data.objects.remove(obj)
+    for mesh in meshes:
         bpy.data.meshes.remove(mesh)
     bpy.data.collections.remove(collection)
     for o in selected:
@@ -304,7 +309,7 @@ def main():
         entry = o.name if o.name not in entries else o.name_full
         by_name[entry] = o
         if drawn:
-            made.append((entry, evaluated, mesh, place))
+            made.append((entry, evaluated, mesh, place, None if mesh else drawn[0].shape.key))
         triangles += [c[t].reshape(-1, 9) for c, t in corners]
         level = round(math.log2(size)) if size > 0.0 else 0
         # Its scaling config (applied when a click selects it), and the object a click on it selects instead (the
@@ -316,12 +321,18 @@ def main():
                           "flat": bool(drawn) and all(d.shape.flat for d in drawn),
                           "config": export_common.config_json(o.get("scaling_config")),
                           "target": target.name if isinstance(target, bpy.types.Object) else None}
-    names = node_names(entry for entry, _evaluated, _mesh, _place in made)
+    names = node_names(entry for entry, *_shown in made)
     for node, (entry, *_shown) in zip(names, made):
         entries[entry]["node"] = node
     glb = os.path.join(folder, name + ".glb")
-    write_glb(glb, [(node, mesh or bpy.data.meshes.new_from_object(evaluated, depsgraph=depsgraph), place)
-                    for node, (_entry, evaluated, mesh, place) in zip(names, made)])
+    nodes, own = [], {}
+    for node, (_entry, evaluated, mesh, place, key) in zip(names, made):
+        if mesh is None:
+            # Objects whose meshes are alike share one: the game reads, keeps and simplifies it once
+            mesh = own.get(key) or bpy.data.meshes.new_from_object(evaluated, depsgraph=depsgraph)
+            own[key] = mesh
+        nodes.append((node, mesh, place))
+    write_glb(glb, nodes)
     # Kept as it is by Godot (the host reads the file itself, GltfDocument at run time): imported, an exported app (the
     # Quest's APK) carries only Godot's own scene made of it, not the file, and the map loads without its objects
     with open(glb + ".import", "w") as f:

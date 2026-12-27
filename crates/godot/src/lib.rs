@@ -28,6 +28,7 @@ mod marks;
 mod mesh_data;
 mod meshes;
 mod pace;
+mod parts;
 mod patches;
 mod plain;
 mod process;

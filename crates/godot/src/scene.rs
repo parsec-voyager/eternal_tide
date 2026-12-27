@@ -14,16 +14,21 @@
 //! dark outlines. The drone stops SURFACE_FLOOR of an object's size off its surface: a mesh's corners are float32 in
 //! its own units, so a face of an object 10^15 across can't be drawn a hair from the camera (nearer, the screen went
 //! black).
+//!
+//! Objects can share a mesh (the exporter gives those alike one), whose levels of detail are made once. In a scene of
+//! more than LINED_MOST triangles a big mesh is also kept in parts (parts.rs), drawn in its place from near by (Cut).
 
 use crate::drone::GodotDrone;
 use crate::drone::{self, Drone, godot_axes, map_axes, overrides};
 use crate::edges;
 use crate::map::{Configs, Live, Sky, color, configs, field, floats, sky};
+use crate::parts;
 use eternal_return_core::Quat;
 use eternal_return_core::features::{Surroundings, Target};
 use eternal_return_engine::chart::V3;
 use eternal_return_engine::closest::Triangles;
 use godot::classes::file_access::ModeFlags;
+use godot::classes::mesh::{ArrayType, PrimitiveType};
 use godot::classes::{
     ArrayMesh, DirAccess, FileAccess, GltfDocument, GltfState, INode3D, ImporterMesh, MeshInstance3D, Node, Node3D,
     PackedScene, ResourceLoader, ResourceSaver, Shader, ShaderMaterial,
@@ -153,6 +158,8 @@ pub struct ErScene {
     /// the point they're placed about
     stage: Option<Gd<Node3D>>,
     objects: Vec<(Gd<Node3D>, V3)>,
+    /// Those drawn in parts from near by
+    cut: Vec<Cut>,
     /// Each object's material, and the outlines' (its next pass while they're drawn: set_own_outlines())
     materials: Vec<Gd<ShaderMaterial>>,
     outlines: Option<Gd<ShaderMaterial>>,
@@ -207,6 +214,7 @@ impl INode3D for ErScene {
             name: String::new(),
             stage: None,
             objects: Vec::new(),
+            cut: Vec::new(),
             materials: Vec::new(),
             outlines: None,
             origin: None,
@@ -267,6 +275,9 @@ impl INode3D for ErScene {
                 o[2] - shown.position[2],
             ]));
         }
+        for cut in &mut self.cut {
+            cut.shown_from(shown.position);
+        }
         self.spent += began.elapsed().as_secs_f64();
         self.ticks += 1;
     }
@@ -316,39 +327,119 @@ fn unparented(root: &Gd<Node>, objects: &mut [(Gd<Node3D>, V3)]) {
 /// importer's own)
 const LOD_MERGE_ANGLE: f32 = 60.0;
 
-/// A mesh's levels of detail, as Godot's importer makes them (the glTF read at run time has none): coarser index lists
-/// over the same vertices, the one drawn chosen by how many pixels its error would be on the screen, so the same at
-/// every scale; a far object a few triangles. Its flat faces stay flat only by the shader's own normals (flat_faces).
-fn add_lods(instance: &mut Gd<MeshInstance3D>) {
-    let Some(mesh) = instance.get_mesh().and_then(|m| m.try_cast::<ArrayMesh>().ok()) else { return };
-    let mut importer = ImporterMesh::new_gd();
-    for s in 0..mesh.get_surface_count() {
-        let arrays = mesh.surface_get_arrays(s);
-        importer
-            .add_surface_ex(mesh.surface_get_primitive_type(s), &arrays)
-            .material(mesh.surface_get_material(s).as_ref())
-            .name(&mesh.surface_get_name(s))
-            .flags(mesh.surface_get_format(s).ord())
-            .done();
+/// The most triangles of a part of a mesh drawn by itself (parts.rs), in a scene of more than LINED_MOST: enough that a
+/// scene of millions is a few hundred draws, few enough that what's behind the camera or far off is told from what's near
+const PART_MOST: usize = 8192;
+
+/// The mark of a node that's a part of the mesh of the node over it
+const PART: &str = "part";
+
+/// A mesh with its levels of detail, as Godot's importer makes them (the glTF read at run time has none): coarser index
+/// lists over the same vertices, the one drawn chosen by how many pixels its error would be on the screen, so the same
+/// at every scale; a far object a few triangles. Its flat faces stay flat only by the shader's own normals (flat_faces).
+/// `cut`: in parts, each with its own levels, if it's big.
+fn with_lods(mesh: &Gd<ArrayMesh>, cut: bool) -> Vec<Gd<ArrayMesh>> {
+    let surfaces =
+        (0..mesh.get_surface_count()).map(|s| (mesh.surface_get_primitive_type(s), mesh.surface_get_arrays(s)));
+    let meshes: Vec<Vec<(PrimitiveType, VarArray)>> = if cut {
+        surfaces
+            .flat_map(|(kind, arrays)| in_parts(kind, arrays).into_iter().map(move |part| vec![(kind, part)]))
+            .collect()
+    } else {
+        vec![surfaces.collect()]
+    };
+    let made = |surfaces: Vec<(PrimitiveType, VarArray)>| {
+        let mut importer = ImporterMesh::new_gd();
+        for (kind, arrays) in surfaces {
+            importer.add_surface(kind, &arrays);
+        }
+        importer.generate_lods(LOD_MERGE_ANGLE, 0.0, &VarArray::new());
+        importer.get_mesh()
+    };
+    meshes.into_iter().filter_map(made).collect()
+}
+
+/// A surface's corners and triangles in parts (parts.rs)
+fn in_parts(kind: PrimitiveType, arrays: VarArray) -> Vec<VarArray> {
+    let list = |kind: ArrayType| arrays.at(kind.ord() as usize);
+    let places: PackedVector3Array = list(ArrayType::VERTEX).to();
+    let normals: PackedVector3Array = list(ArrayType::NORMAL).try_to().unwrap_or_default();
+    let indices: PackedInt32Array = list(ArrayType::INDEX).try_to().unwrap_or_default();
+    if indices.is_empty() || kind != PrimitiveType::TRIANGLES {
+        return vec![arrays];
     }
-    importer.generate_lods(LOD_MERGE_ANGLE, 0.0, &VarArray::new());
-    if let Some(with) = importer.get_mesh() {
-        instance.set_mesh(&with);
+    let made = parts::parts(places.as_slice(), indices.as_slice(), PART_MOST);
+    made.iter()
+        .map(|indices| {
+            let (corners, over) = parts::own_corners(indices);
+            let own = |all: &PackedVector3Array| -> PackedVector3Array { corners.iter().map(|&c| all[c]).collect() };
+            let mut part = VarArray::new();
+            part.resize(ArrayType::MAX.ord() as usize, &Variant::nil());
+            part.set(ArrayType::VERTEX.ord() as usize, &own(&places).to_variant());
+            if !normals.is_empty() {
+                part.set(ArrayType::NORMAL.ord() as usize, &own(&normals).to_variant());
+            }
+            part.set(ArrayType::INDEX.ord() as usize, &PackedInt32Array::from(over.as_slice()).to_variant());
+            part
+        })
+        .collect()
+}
+
+/// The parts of a node's mesh: nodes under it
+fn parts_of(node: &Gd<MeshInstance3D>) -> Vec<Gd<MeshInstance3D>> {
+    let under = node.get_children();
+    under.iter_shared().filter(|n| n.has_meta(PART)).filter_map(|n| n.try_cast().ok()).collect()
+}
+
+/// An object whose mesh is drawn in parts from near by and whole from farther off, where its far side is about as far
+/// as its near one: one draw then, and fewer triangles (its parts' edges stay as they are at every level of detail)
+struct Cut {
+    whole: Gd<MeshInstance3D>,
+    parts: Vec<Gd<MeshInstance3D>>,
+    /// Its middle (Blender's world units and axes) and how far it reaches from there
+    middle: V3,
+    reach: f64,
+    /// Which are shown now
+    near: bool,
+}
+
+impl Cut {
+    /// Shown for a camera there: in parts within one more reach of what it's in
+    fn shown_from(&mut self, camera: V3) {
+        let off = (0..3).map(|k| (camera[k] - self.middle[k]).powi(2)).sum::<f64>().sqrt();
+        let near = off < 2.0 * self.reach;
+        if near != self.near {
+            self.show(near);
+        }
+    }
+
+    fn show(&mut self, near: bool) {
+        self.near = near;
+        // (by its layers: hidden, a node hides those under it)
+        self.whole.set_layer_mask(u32::from(!near));
+        for part in &mut self.parts {
+            part.set_visible(near);
+        }
     }
 }
 
 /// Where the maps' meshes with their levels of detail are kept (making them took the headset 12.6 s for
 /// vr_drone_simple's 4.3M triangles, each time it loaded)
 const MESH_CACHE: &str = "user://map_meshes";
+/// How they're made: another text here when that changes, so those kept from before aren't read
+const MESHES_MADE: &str = "in parts";
 
 /// The map's meshes (a node each, by its object's name) with their levels of detail: from the cache, else read from
-/// its glTF, the levels made (add_lods) and the whole cached (the one before of this map removed). The cached file is
+/// its glTF, the levels made (with_lods()) and the whole cached (the one before of this map removed). The cached file is
 /// named for the glTF's length and the scene file's text: a new export makes it again, and so does a glTF newer than it
 /// (a shape edited with every count and size as it was; in the headset's APK a file has no time). Also whether it was
-/// cached.
-fn meshes(name: &str, glb: &str, text: &str) -> Result<(Gd<Node>, bool), String> {
-    // FNV-1a over the scene file's text: the same text, the same name on every device and run
-    let hash = text.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3));
+/// cached. `cut`: big ones in parts (with_lods()).
+fn meshes(name: &str, glb: &str, text: &str, cut: bool) -> Result<(Gd<Node>, bool), String> {
+    // FNV-1a over the scene file's text: the same text, the same name on every device and run (and MESHES_MADE's)
+    let hash = text
+        .bytes()
+        .chain(MESHES_MADE.bytes())
+        .fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3));
     // (opened for its length: FileAccess::get_size is -1 for a file packed in the headset's APK)
     let length = FileAccess::open(glb, ModeFlags::READ).map_or(0, |f| f.get_length());
     let file = format!("{name}.{length}.{hash:016x}.scn");
@@ -367,11 +458,26 @@ fn meshes(name: &str, glb: &str, text: &str) -> Result<(Gd<Node>, bool), String>
         return Err(format!("{glb}: {error:?}"));
     }
     let root = document.generate_scene(&state).ok_or("the glTF made no scene")?;
-    let mut stack: Vec<Gd<Node>> = vec![root.clone()];
+    // (objects can share a mesh: it's made once)
+    let (mut stack, mut made): (Vec<Gd<Node>>, BTreeMap<InstanceId, (Option<Gd<ArrayMesh>>, Vec<Gd<ArrayMesh>>)>) =
+        (vec![root.clone()], BTreeMap::new());
     while let Some(node) = stack.pop() {
         stack.extend(node.get_children().iter_shared());
-        if let Ok(mut mesh) = node.try_cast::<MeshInstance3D>() {
-            add_lods(&mut mesh);
+        let Ok(mut node) = node.try_cast::<MeshInstance3D>() else { continue };
+        let Some(mesh) = node.get_mesh().and_then(|m| m.try_cast::<ArrayMesh>().ok()) else { continue };
+        let (whole, parts) = made.entry(mesh.instance_id()).or_insert_with(|| {
+            let parts = if cut { with_lods(&mesh, true) } else { Vec::new() };
+            (with_lods(&mesh, false).pop(), parts)
+        });
+        if let Some(whole) = whole {
+            node.set_mesh(&*whole);
+        }
+        for part in parts.iter().filter(|_| parts.len() > 1) {
+            let mut other = MeshInstance3D::new_alloc();
+            other.set_mesh(part);
+            other.set_meta(PART, &true.to_variant());
+            node.add_child(&other);
+            other.set_owner(&root);
         }
     }
     let mut packed = PackedScene::new_gd();
@@ -394,6 +500,26 @@ fn meshes(name: &str, glb: &str, text: &str) -> Result<(Gd<Node>, bool), String>
         godot_warn!("ErScene: the meshes not cached ({cache}: {saved:?})");
     }
     Ok((root, false))
+}
+
+/// The triangles in a file, each three corners of three f64s: read some at a time, since a scene of millions has
+/// hundreds of megabytes of them, and whole they'd be in memory three times over
+fn triangles_of(path: &str) -> Result<Vec<[V3; 3]>, String> {
+    const BYTES: usize = 72;
+    let mut file = FileAccess::open(path, ModeFlags::READ).ok_or_else(|| format!("{path}: no such file"))?;
+    let length = file.get_length() as usize;
+    let mut triangles = Vec::with_capacity(length / BYTES);
+    while triangles.len() < length / BYTES {
+        let read = file.get_buffer((BYTES * (length / BYTES - triangles.len()).min(1 << 16)) as i64);
+        if read.is_empty() {
+            return Err(format!("{path}: {:?}", file.get_error()));
+        }
+        triangles.extend(read.as_slice().as_chunks::<BYTES>().0.iter().map(|t| {
+            let number = |at: usize| f64::from_le_bytes(std::array::from_fn(|k| t[8 * at + k]));
+            std::array::from_fn(|corner| std::array::from_fn(|k| number(3 * corner + k)))
+        }));
+    }
+    Ok(triangles)
 }
 
 /// What the drone flies through, for the core's features: the triangles (each one's object; the selected object's
@@ -502,18 +628,23 @@ impl ErScene {
         self.drone = Drone::new(self.live.flight.as_ref().ok(), camera, scale);
         self.drone.set_host_clip_start(self.host_clip_start);
         // The objects: their places and colors by their nodes' names
-        let mut wanted: BTreeMap<String, (V3, [f32; 4], bool)> = BTreeMap::new();
+        // (with which each is in the map's order of them)
+        let mut wanted: BTreeMap<String, (V3, [f32; 4], bool, usize)> = BTreeMap::new();
+        let order = field(&data, "order")?.as_array().ok_or("order: not a list")?;
+        let places: BTreeMap<&str, usize> =
+            order.iter().enumerate().filter_map(|(k, name)| Some((name.as_str()?, k))).collect();
         let objects = field(&data, "objects")?.as_object().ok_or("objects: not a table")?;
         for (name, entry) in objects {
             let at: V3 =
                 floats(entry, "location")?.try_into().map_err(|_| format!("{name}: a location not three numbers"))?;
             let flat = entry.get("flat").and_then(|f| f.as_bool()).unwrap_or(false);
             let node = entry.get("node").and_then(|n| n.as_str()).map_or_else(|| node_name(name), String::from);
-            wanted.insert(node, (at, color(field(entry, "color")?)?, flat));
+            let place = *places.get(name.as_str()).ok_or_else(|| format!("{name}: not in the order"))?;
+            wanted.insert(node, (at, color(field(entry, "color")?)?, flat, place));
         }
         // Each triangle's object, the objects' triangles in turn as the file has them
         let mut target_names = Vec::new();
-        for (k, name) in field(&data, "order")?.as_array().ok_or("order: not a list")?.iter().enumerate() {
+        for (k, name) in order.iter().enumerate() {
             let entry = name.as_str().and_then(|n| objects.get(n)).ok_or("order: an object the scene hasn't")?;
             let count =
                 entry.get("triangles").and_then(|c| c.as_u64()).ok_or("an object's count of triangles")? as usize;
@@ -536,17 +667,9 @@ impl ErScene {
         self.pinned = self.live.flight.as_ref().ok().and_then(|f| f.pinned.as_deref()).and_then(index);
         // Selected at the start: the one the scene pins, else the export's choice (its config is in the flight already)
         self.selected = self.pinned.or(data.get("selected").and_then(|n| n.as_str()).and_then(index));
-        // The triangles, every three corners nine f64s
-        let bytes =
-            crate::read_file(&format!("{folder}{}", field(&data, "triangles")?.as_str().ok_or("the triangles' file")?))
+        let triangles =
+            triangles_of(&format!("{folder}{}", field(&data, "triangles")?.as_str().ok_or("the triangles' file")?))
                 .map_err(|e| format!("the triangles: {e}"))?;
-        let values: Vec<f64> = bytes.as_chunks::<8>().0.iter().map(|b| f64::from_le_bytes(*b)).collect();
-        let triangles: Vec<[V3; 3]> = values
-            .as_chunks::<9>()
-            .0
-            .iter()
-            .map(|t| [[t[0], t[1], t[2]], [t[3], t[4], t[5]], [t[6], t[7], t[8]]])
-            .collect();
         if triangles.len() != self.owners.len() {
             return Err(format!("{} triangles for objects of {}", triangles.len(), self.owners.len()));
         }
@@ -556,7 +679,8 @@ impl ErScene {
         // The meshes, under the stage
         let glb = format!("{folder}{}", field(&data, "glb")?.as_str().ok_or("the glTF's file")?);
         let lods_started = std::time::Instant::now();
-        let (root, cached) = meshes(&self.name, &glb, &text)?;
+        let many = self.triangles.as_ref().map_or(0, |t| t.len()) > LINED_MOST;
+        let (root, cached) = meshes(&self.name, &glb, &text, many)?;
         let mut stage = Node3D::new_alloc();
         stage.add_child(&root);
         self.base_mut().add_child(&stage);
@@ -592,15 +716,15 @@ impl ErScene {
         }
         let mut object_shader = Shader::new_gd();
         let code = if look.is_some() { looked_object() } else { OBJECT.to_string() };
-        let lines = edges::own() && self.triangles.as_ref().map_or(0, |t| t.len()) <= LINED_MOST;
+        let lines = edges::own() && !many;
         let code = if lines { edged(&code) } else { code };
         object_shader.set_code(&crate::numbered(&crate::material_code(&code), "object_number"));
         let mut found = 0;
+        // (the meshes with their lines, by the mesh and whether its faces are flat: objects can share one)
+        let mut lined: BTreeMap<(InstanceId, bool), Gd<ArrayMesh>> = BTreeMap::new();
         let mut stack: Vec<Gd<Node>> = vec![root.clone()];
         while let Some(node) = stack.pop() {
-            for child in node.get_children().iter_shared() {
-                stack.push(child);
-            }
+            stack.extend(node.get_children().iter_shared().filter(|n| !n.has_meta(PART)));
             let Ok(mut mesh) = node.clone().try_cast::<MeshInstance3D>() else { continue };
             // The object's node: the mesh's own, or its parent's if that's the one named for it
             let own = mesh.get_name().to_string();
@@ -613,9 +737,11 @@ impl ErScene {
                 (None, Some((p, entry))) => (p, *entry),
                 _ => continue,
             };
-            let (at, c, flat) = entry;
+            let (at, c, flat, place) = entry;
             if lines && let Some(shape) = mesh.get_mesh().and_then(|m| m.try_cast::<ArrayMesh>().ok()) {
-                mesh.set_mesh(&edges::object(&shape, flat));
+                mesh.set_mesh(
+                    &*lined.entry((shape.instance_id(), flat)).or_insert_with(|| edges::object(&shape, flat)),
+                );
             }
             let mut material = ShaderMaterial::new_gd();
             material.set_shader(&object_shader);
@@ -633,10 +759,22 @@ impl ErScene {
             material.set_next_pass(&outline_material);
             self.materials.push(material.clone());
             mesh.set_material_override(&material);
+            let mut parts = parts_of(&mesh);
+            for part in &mut parts {
+                part.set_material_override(&material);
+            }
+            if !parts.is_empty() {
+                let (start, count) = self.ranges[place];
+                let (middle, reach) = self.triangles.as_ref().map_or(([0.0; 3], 0.0), |all| all.about(start, count));
+                self.cut.push(Cut { whole: mesh.clone(), parts, middle, reach, near: false });
+            }
             self.objects.push((placed, at));
             found += 1;
         }
         unparented(&root, &mut self.objects);
+        for cut in &mut self.cut {
+            cut.show(false);
+        }
         godot_print!(
             "ErScene: {} ({found} objects of {}, {} triangles; the meshes {} in {:.1} s)",
             self.name,

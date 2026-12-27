@@ -166,7 +166,7 @@ thread of its own; `copies/view.rs`: what of that is outside the view and isn't 
 of detail, and which it takes; `copies/mesh.rs`: their meshes; `copies/cells.rs`: the pieces a ray is followed into),
 `solid.rs` (what the solid fractals and those have alike: selection, the height, a follower), `earth.rs` (`ErEarth`),
 `google_key.rs` (`ErGoogleKey`: the player's key for it, found, tried and kept), `scene.rs` (`ErScene`: a Blender scene
-of objects).
+of objects; `parts.rs`: a big mesh of one cut in parts drawn by themselves).
 
 The rest: `drone.rs` (the drone's Godot side; the flight functions every map class has), `syphon.rs` (Syphon out on
 the Mac), `window.rs` (test windows kept behind), `process.rs` (the process's memory for the flight log),

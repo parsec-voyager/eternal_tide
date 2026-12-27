@@ -20,8 +20,15 @@ every map, as the panel did until 7 December 2026, isn't read any more; a map's 
 
 Exported by the add-on's `tools/export_scene.py` (the meshes as glTF, each object's place and color, the scene's
 flight settings) and flown by `ErScene` (`crates/godot/src/scene.rs`). Godot makes levels of detail for every mesh of
-a scene map as it loads (`add_lods()`, cached): on the user's vr_drone_simple map they took the headset from 38 to 72
+a scene map as it loads (`with_lods()`, cached): on the user's vr_drone_simple map they took the headset from 38 to 72
 fps at the start view.
+- Objects alike share one mesh, whether they're linked copies in Blender or each has its own that comes out the same
+  after its modifiers: the exporter tells by the corners, faces and normals. 198 copies of trees went from 117 MB to 1.
+- In a scene of over a million triangles, a mesh of over 8,192 is also kept cut in parts near each other in space
+  (`parts.rs`), and drawn so from near by: a mesh's level of detail goes by the nearest point of its box, so a tunnel, or
+  thousands of copies made by an Array, were drawn at their finest all round the camera, and what's behind it too. From
+  farther than about its own size an object is drawn whole again. Smaller scenes have the headset's cavity lines from
+  their meshes' own sides (`edges.rs`), and aren't cut.
 
 **r6c_looper** and **r6c_configs** are no worlds to fly: small scenes for the tests `replay_smooth_scene` and
 `follow_refused` (`r6c_configs`: three objects, each with scaling settings of its own). Since 24 December 2026 they're

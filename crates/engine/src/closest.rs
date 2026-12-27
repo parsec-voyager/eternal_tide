@@ -12,11 +12,16 @@ const LEAF: usize = 8;
 struct Node {
     lo: V3,
     hi: V3,
-    /// A leaf's triangles (start, count: in `order`), or an inner node's children (the next node, right) with count 0
+    /// A leaf's triangles (start, count: in `order`), or an inner node's children (the next node, and the one `right`
+    /// after it) with count 0
     start: usize,
     count: usize,
     right: usize,
 }
+
+/// From how many triangles a half of the tree is grown on a thread of its own, and how many times over (8 threads)
+const ALONE: usize = 1 << 15;
+const THREADED: usize = 3;
 
 /// A set of triangles searched for the point nearest a point (nearest())
 pub struct Triangles {
@@ -131,13 +136,71 @@ fn box_distance2(p: V3, lo: V3, hi: V3) -> f64 {
         .sum()
 }
 
+/// The box about both
+fn about((a, b): (V3, V3), (c, d): (V3, V3)) -> (V3, V3) {
+    (std::array::from_fn(|k| a[k].min(c[k])), std::array::from_fn(|k| b[k].max(d[k])))
+}
+
+/// The box about nothing
+const NOTHING: (V3, V3) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+
+/// The node of these triangles (by their middles, start of them before) and its subtree, put at the end of `nodes`: its
+/// left child is the node after it. The box about it is given back. Each half is cut across the longest way its middles
+/// reach, with as many triangles in each. `threaded`: how many times over a half may have a thread of its own.
+fn grow(
+    triangles: &[[V3; 3]],
+    middles: &mut [(V3, usize)],
+    start: usize,
+    nodes: &mut Vec<Node>,
+    threaded: usize,
+) -> (V3, V3) {
+    let (at, count) = (nodes.len(), middles.len());
+    let (lo, hi) = NOTHING;
+    nodes.push(Node { lo, hi, start, count, right: 0 });
+    let (lo, hi) = if count <= LEAF {
+        middles.iter().flat_map(|&(_, i)| &triangles[i]).fold(NOTHING, |all, &p| about(all, (p, p)))
+    } else {
+        let (low, high) = middles.iter().fold(NOTHING, |all, &(m, _)| about(all, (m, m)));
+        let k = (0..3).max_by(|&a, &b| (high[a] - low[a]).total_cmp(&(high[b] - low[b]))).unwrap_or(0);
+        let half = count / 2;
+        middles.select_nth_unstable_by(half, |a, b| a.0[k].total_cmp(&b.0[k]));
+        let (before, after) = middles.split_at_mut(half);
+        let (left, right) = if threaded > 0 && count >= 2 * ALONE {
+            std::thread::scope(|scope| {
+                let after = scope.spawn(|| {
+                    let mut own = Vec::with_capacity(after.len() / (LEAF / 2) + 1);
+                    let bounds = grow(triangles, after, start + half, &mut own, threaded - 1);
+                    (bounds, own)
+                });
+                let left = grow(triangles, before, start, nodes, threaded - 1);
+                let (right, mut own) = after.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+                nodes[at].right = nodes.len() - at;
+                nodes.append(&mut own);
+                (left, right)
+            })
+        } else {
+            let left = grow(triangles, before, start, nodes, 0);
+            nodes[at].right = nodes.len() - at;
+            (left, grow(triangles, after, start + half, nodes, 0))
+        };
+        nodes[at].count = 0;
+        about(left, right)
+    };
+    (nodes[at].lo, nodes[at].hi) = (lo, hi);
+    (lo, hi)
+}
+
 impl Triangles {
     pub fn new(triangles: Vec<[V3; 3]>) -> Triangles {
-        let mut out = Triangles { order: (0..triangles.len()).collect(), triangles, nodes: Vec::new() };
-        if !out.triangles.is_empty() {
-            out.build(0, out.order.len());
+        // (each triangle's middle beside its number: millions are sorted out by them, over and over)
+        let third = |t: &[V3; 3], k: usize| (t[0][k] + t[1][k] + t[2][k]) / 3.0;
+        let mut middles: Vec<(V3, usize)> =
+            triangles.iter().enumerate().map(|(i, t)| ([third(t, 0), third(t, 1), third(t, 2)], i)).collect();
+        let mut nodes = Vec::with_capacity(triangles.len() / (LEAF / 2) + 1);
+        if !triangles.is_empty() {
+            grow(&triangles, &mut middles, 0, &mut nodes, THREADED);
         }
-        out
+        Triangles { order: middles.into_iter().map(|(_, i)| i).collect(), triangles, nodes }
     }
 
     pub fn len(&self) -> usize {
@@ -153,38 +216,13 @@ impl Triangles {
         self.triangles[i]
     }
 
-    fn bounds(&self, start: usize, count: usize) -> (V3, V3) {
-        let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
-        for &t in &self.order[start..start + count] {
-            for p in &self.triangles[t] {
-                for k in 0..3 {
-                    lo[k] = lo[k].min(p[k]);
-                    hi[k] = hi[k].max(p[k]);
-                }
-            }
-        }
-        (lo, hi)
-    }
-
-    /// The node of order[start..start + count] and its subtree (its left child is the node after it); its index
-    fn build(&mut self, start: usize, count: usize) -> usize {
-        let (lo, hi) = self.bounds(start, count);
-        let at = self.nodes.len();
-        self.nodes.push(Node { lo, hi, start, count, right: 0 });
-        if count <= LEAF {
-            return at;
-        }
-        let middle = |t: &[V3; 3], k: usize| (t[0][k] + t[1][k] + t[2][k]) / 3.0;
-        let k = (0..3).max_by(|&a, &b| (hi[a] - lo[a]).total_cmp(&(hi[b] - lo[b]))).unwrap_or(0);
-        let triangles = &self.triangles;
-        self.order[start..start + count]
-            .sort_unstable_by(|&a, &b| middle(&triangles[a], k).total_cmp(&middle(&triangles[b], k)));
-        let half = count / 2;
-        self.build(start, half);
-        let right = self.build(start + half, count - half);
-        self.nodes[at].count = 0;
-        self.nodes[at].right = right;
-        at
+    /// The middle of the box about `count` triangles from `start`, and how far the box reaches from it
+    pub fn about(&self, start: usize, count: usize) -> (V3, f64) {
+        let own = self.triangles[start..start + count].iter().flatten();
+        let (lo, hi) = own.fold(NOTHING, |all, &p| about(all, (p, p)));
+        let middle = std::array::from_fn(|k| 0.5 * (lo[k] + hi[k]));
+        let out = sub(hi, middle);
+        (middle, if count > 0 { dot(out, out).sqrt() } else { 0.0 })
     }
 
     /// The point of the triangles nearest p and its distance; None for no triangles
@@ -217,7 +255,7 @@ impl Triangles {
                 }
             } else {
                 // The nearer child searched first (pushed last)
-                let (left, right) = (n + 1, node.right);
+                let (left, right) = (n + 1, n + node.right);
                 let (dl, dr) = (
                     box_distance2(p, self.nodes[left].lo, self.nodes[left].hi),
                     box_distance2(p, self.nodes[right].lo, self.nodes[right].hi),
@@ -256,7 +294,7 @@ impl Triangles {
                     }
                 }
             } else {
-                let (left, right) = (n + 1, node.right);
+                let (left, right) = (n + 1, n + node.right);
                 let entry = |i: usize| {
                     box_entry(origin, inverse, self.nodes[i].lo, self.nodes[i].hi, best).unwrap_or(f64::INFINITY)
                 };

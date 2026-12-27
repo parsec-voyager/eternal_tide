@@ -11,6 +11,7 @@ that are one in Godot; hidden objects, and a curve and points without a surface.
 - A scene with nothing to draw isn't exported, and says why.
 - Each entry has one node of its own in the glTF, right under the scene, and it's drawn where the entry's triangles are
   (which the drone flies into and clicks), its faces and their normals turned the way Blender's are.
+- Objects alike share one mesh in the glTF, however each came by it.
 Until 25 December 2026 an unselectable object was solid but not drawn, and everything but meshes was left out without a
 word.
 Prints SCENE EXPORT PASS; an assertion fails otherwise."""
@@ -99,7 +100,8 @@ def scattered(name, at, points, realize_points=False):
 
 
 def read_glb(path):
-    """Each node of a glTF by its name: its triangles and their normals (n x 3 x 3) in Blender's world"""
+    """Each node of a glTF by its name: its triangles and their normals (n x 3 x 3) in Blender's world; and which mesh
+    of the file's is each node's"""
     with open(path, "rb") as file:
         data = file.read()
     length = struct.unpack("<I", data[12:16])[0]
@@ -138,7 +140,7 @@ def read_glb(path):
     assert len(found) == len(tree.get("nodes", ())), "a node that isn't the scene's own"
     # (Godot names the node over them so, and one of the same name otherwise)
     assert tree["scenes"][0]["name"] not in found
-    return found
+    return found, {node["name"]: node["mesh"] for node in tree.get("nodes", ())}
 
 
 def same_triangles(one, other):
@@ -152,7 +154,8 @@ def same_triangles(one, other):
 
 
 def exported(*arguments):
-    """The scene exported: the map's file, its triangles by their entry, the glTF's nodes and what was said"""
+    """The scene exported: the map's file, its triangles by their entry, the glTF's nodes, their meshes and what was
+    said"""
     said, before = io.StringIO(), sys.argv
     with tempfile.TemporaryDirectory() as folder:
         try:
@@ -164,17 +167,26 @@ def exported(*arguments):
         with open(os.path.join(folder, "map.scene.json")) as file:
             data = json.load(file)
         corners = np.fromfile(os.path.join(folder, "map.triangles"), "<f8").reshape(-1, 3, 3)
-        nodes = read_glb(os.path.join(folder, "map.glb"))
+        nodes, meshes = read_glb(os.path.join(folder, "map.glb"))
     counts = [data["objects"][name]["triangles"] for name in data["order"]]
     assert sum(counts) == len(corners), f"{sum(counts)} triangles in the entries, {len(corners)} in the file"
     by_name = dict(zip(data["order"], np.split(corners, np.cumsum(counts)[:-1])))
-    return data["objects"], by_name, nodes, [line for line in said.getvalue().splitlines() if "EXPORT" in line]
+    said = [line for line in said.getvalue().splitlines() if "EXPORT" in line]
+    return data["objects"], by_name, nodes, meshes, said
 
 
-def check(expected, missing, boxes):
+def check(expected, missing, boxes, alike=()):
     """The scene's entries are these with so many triangles (None: some), what's left out is named, and each entry is
-    drawn where its triangles are; boxes: where some are in Blender, their least and their most corner"""
-    entries, triangles, nodes, said = exported()
+    drawn where its triangles are; boxes: where some are in Blender, their least and their most corner; alike: groups of
+    entries, each group with one mesh, and every other entry with its own"""
+    entries, triangles, nodes, meshes, said = exported()
+    one = {name: group[0] for group in alike for name in group}
+    of = {}
+    for name, entry in entries.items():
+        if entry["triangles"]:
+            of.setdefault(meshes[entry["node"]], set()).add(one.get(name, name))
+    assert all(len(shared) == 1 for shared in of.values()) and len(of) == len(set().union(*of.values())), \
+        f"meshes shared by {of}"
     assert set(entries) == set(expected), f"{sorted(set(entries) ^ set(expected))}"
     for name, count in expected.items():
         assert entries[name]["triangles"] == count or count is None and entries[name]["triangles"] > 0, \
@@ -238,7 +250,9 @@ half = math.sqrt(0.5)
 entries = check({"Backdrop": 12, "Base": 12, "Child": 12, "Grand": 12, "Long": 12, "Sheared": 12, "Mirrored": 62,
                  "Smooth": 960, "A.1": 12, "A_1": 12, "Scene": 12, "objects": 12}, (),
                 {"Child": ((9.5, 4.5, -0.5), (10.5, 5.5, 0.5)), "Grand": ((9.75, 4.75, 2.75), (10.25, 5.25, 3.25)),
-                 "Sheared": ((4.0 - 4.0 * half, 20.0 - half, -0.5), (4.0 + 4.0 * half, 20.0 + half, 0.5))})
+                 "Sheared": ((4.0 - 4.0 * half, 20.0 - half, -0.5), (4.0 + 4.0 * half, 20.0 + half, 0.5))},
+                # (a sheared one is drawn from its corners in the world)
+                (("Backdrop", "Child", "Long", "A.1", "A_1", "Scene", "objects"),))
 assert entries["Backdrop"]["flat"] and not entries["Smooth"]["flat"]
 
 # What isn't a mesh, or is a copy
@@ -265,6 +279,18 @@ entries = check({"Ring": None, "Words": None, "Blob": None, "Scatter": 36, "Dots
                 {"Scatter": ((-0.5, 9.5, -0.5), (4.5, 10.5, 0.5)), "Kit copy": ((-6.5, 29.5, -1.0), (0.5, 30.5, 1.0)),
                  "On faces": ((-0.5, 19.5, -0.5), (0.5, 20.5, 0.5))})
 assert np.allclose(entries["Kit copy"]["color"], GREEN), "copies take the color of what makes them, in Blender"
+
+# Copies: of one mesh, or each of its own, alike once their modifiers are done; and those that only look alike
+new_scene()
+for number, name in enumerate(("Two", "Two more", "Three", "Smooth", "Linked")):
+    cube(name, (5.0 * number, 0.0, 0.0), scale=(1.0 + number, 1.0, 1.0))
+    bpy.context.object.modifiers.new("Rounded", 'SUBSURF').levels = 3 if name == "Three" else 2
+    if name == "Smooth":
+        bpy.ops.object.shade_smooth()
+bpy.context.object.data = bpy.data.objects["Two"].data
+entries = check({"Two": 192, "Two more": 192, "Three": 768, "Smooth": 192, "Linked": 192}, (), {},
+                (("Two", "Two more", "Linked"),))
+assert entries["Two"]["flat"] and not entries["Smooth"]["flat"]
 
 # Nothing to draw at all: no map, which the game couldn't open, and what there is, named
 new_scene()
