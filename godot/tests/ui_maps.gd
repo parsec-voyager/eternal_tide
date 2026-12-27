@@ -5,10 +5,11 @@ extends Node
 ## are kept by map, the app's own among them; a tab's Map Defaults
 ## puts its settings back to the map's own and forgets them; the Scaling tab's options are greyed while their switches
 ## are off, all the way up (an axis under Split Axes under Auto Scale); a setting a map was exported without is there at
-## its default; Bounded is off however a map was exported, but on the two maps named for it; a map's card in Maps flies
-## it, and Back to Start flies it again; a renamed map keeps its settings and its picture; each tab says where its
-## settings are saved as the map flown has them (the View tab's for every map, its Mandelbrot section's for the map).
-## Prints each step and PASS or FAIL, then quits. Headless is fine.
+## its default; Bounded is off however a map was exported, but on the two maps named for it, and the HUD's horizon on
+## every map, clicked or not, till it's turned on there; a map's card in Maps flies it, and Back to Start flies it
+## again; a renamed map keeps its settings and its picture; each tab says where its settings are saved as the map flown
+## has them (the View tab's for every map, its Mandelbrot section's for the map). Prints each step and PASS or FAIL,
+## then quits. Headless is fine.
 
 var main
 var failures := 0
@@ -53,6 +54,20 @@ func setting(ui, group: String, id: String) -> Variant:
 ## A setting of a map's flight (control_settings) as the map was exported
 func exported(map, id: String) -> Variant:
 	return JSON.parse_string(map.defaults_json()).get("control_settings", {}).get(id)
+
+
+## The map clicked (on: a follower made to select it, as its pilot's click does), or let go of, then whether auto scale
+## and the horizon are on: a map's settings for being selected have both on, those for being let go of both off
+func clicked(map, on: bool) -> Array:
+	var state: Dictionary = JSON.parse_string(map.flight_state())
+	# (its whole numbers, floats once read)
+	state["v"] = int(state["v"])
+	state["drone"]["jumps"] = int(state["drone"]["jumps"])
+	state["selected"] = "Plane" if on else null
+	state["released"] = not on
+	check("the map follows a click", map.follow(JSON.stringify(state)) == "")
+	var now: Dictionary = JSON.parse_string(map.settings_json())["control_settings"]
+	return [now["auto_scale"], now["horizon"]]
 
 
 func page_named(ui, name: String) -> Control:
@@ -192,6 +207,25 @@ func run() -> void:
 	ui.map_defaults(page_named(ui, "Flight"))
 	check("Map Defaults: off again, and forgotten", setting(ui, "control_settings", "bounded") == false
 		and not ui.profile["maps"].has(ui.map_name))
+	# The horizon: off on every map, whatever it was exported with and whatever was kept for every map before the HUD's
+	# displays were by map; a click on the map, whose settings for being selected have it on, leaves it as it is
+	check("a map exported with the horizon on starts with it off", exported(main.map, "horizon") == true
+		and setting(ui, "control_settings", "horizon") == false)
+	check("let go, then clicked: still off", clicked(main.map, false) == [false, false] and clicked(main.map, true) == [true, false])
+	ui.profile["settings"]["control_settings"] = {"horizon": true}
+	main.load_map(other)
+	await get_tree().create_timer(0.3).timeout
+	check("on for every map in an old profile: off all the same", setting(ui, "control_settings", "horizon") == false)
+	ui.change("control_settings", "horizon", true)
+	check("turned on here: kept for this map", ui.profile["maps"].get(ui.map_name, {}).get("control_settings", {}).get("horizon") == true)
+	main.load_map(other)
+	await get_tree().create_timer(0.3).timeout
+	check("on when it's flown again", setting(ui, "control_settings", "horizon") == true)
+	check("let go, then clicked: still on", clicked(main.map, false) == [false, true] and clicked(main.map, true) == [true, true])
+	ui.map_defaults(page_named(ui, "HUD"))
+	check("Map Defaults: off again, and forgotten", setting(ui, "control_settings", "horizon") == false
+		and not ui.profile["maps"].has(ui.map_name))
+	ui.profile["settings"].erase("control_settings")
 	var zoom := "user://zoom.json"
 	DirAccess.copy_absolute(other, zoom)
 	main.load_map(zoom)

@@ -268,11 +268,14 @@ const CONFIG_DEGREES: [&str; 3] = ["wrap_rotation", "auto_scale_rotation", "tida
 
 /// A scaling config applied to the scene's settings as the add-on applies one on a click (set_scaling_config()): each
 /// key it has sets its control_settings property (degrees into radians); a null pivot turns the Pivot off, a pivot
-/// turns it on; a missing key leaves its setting alone
-pub fn apply_config(scene: &mut Value, config: &Value) {
+/// turns it on; a missing key leaves its setting alone, and so does one of kept (Live::keep())
+pub fn apply_config(scene: &mut Value, config: &Value, kept: &[String]) {
     let Some(settings) = scene.get_mut("control_settings").and_then(|s| s.as_object_mut()) else { return };
     for (prop, path) in CONFIG_PATHS {
         let Some(value) = at(config, path) else { continue };
+        if kept.iter().any(|k| k == prop) {
+            continue;
+        }
         if value.is_null() {
             if prop == "wrap_pivot" {
                 settings.insert("wrap_custom_pivot".into(), Value::Bool(false));
@@ -318,6 +321,8 @@ pub struct Live {
     frame: Configs,
     surface: bool,
     hold_limits: bool,
+    /// The control_settings properties no scaling config changes (keep())
+    kept: Vec<String>,
 }
 
 impl Live {
@@ -331,6 +336,7 @@ impl Live {
             frame,
             surface,
             hold_limits: false,
+            kept: Vec::new(),
         };
         live.derive();
         live
@@ -383,10 +389,18 @@ impl Live {
         Live::new(None, Value::Null, configs(None), false)
     }
 
-    /// A scaling config applied (the add-on's click: apply_config())
+    /// A scaling config applied (the add-on's click: apply_config()), but for what's kept from them (keep())
     pub fn apply_config(&mut self, config: &Value) {
-        apply_config(&mut self.settings, config);
+        apply_config(&mut self.settings, config, &self.kept);
         self.derive();
+    }
+
+    /// A control_settings property kept from the scaling configs from now on: only set() changes it. The game's HUD
+    /// has its horizon by the player's word alone, where a click on a map brought back the one the map was made with
+    pub fn keep(&mut self, prop: &str) {
+        if !self.kept.iter().any(|k| k == prop) {
+            self.kept.push(prop.to_string());
+        }
     }
 
     /// One setting changed (the settings panel's): group's property prop to value, by the add-on's names; a value the

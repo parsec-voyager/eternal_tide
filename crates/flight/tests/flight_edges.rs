@@ -130,6 +130,22 @@ fn a_configs_value_of_the_wrong_kind_is_left_out() {
 }
 
 #[test]
+fn a_kept_setting_is_the_players_alone() {
+    // The game's HUD has no horizon till the player turns it on, whatever a map was made with: a click, whose config
+    // has it on, brought it back (26 December 2026). The config's other keys are taken, and set() still sets it
+    let mut live = live();
+    live.set("control_settings", "horizon", json!(false)).unwrap();
+    live.keep("horizon");
+    live.apply_config(&json!({"horizon": true, "horizon_config": {"horizon_mesh": true}, "auto_scale": false}));
+    let features = &live.flight.as_ref().unwrap().features;
+    assert!(!features.horizon && features.horizon_mesh && !features.auto_scale);
+    live.set("control_settings", "horizon", json!(true)).unwrap();
+    live.apply_config(&json!({"horizon": false, "auto_scale": true}));
+    let features = &live.flight.as_ref().unwrap().features;
+    assert!(features.horizon && features.auto_scale);
+}
+
+#[test]
 fn a_spectator_lets_go_as_its_pilots_auto_deselect_did() {
     // The pilot's Auto Deselect lets go of the map at the click's release, the scene's default config applied (auto
     // scale off, here); a spectator whose own Auto Deselect is off applies it too, by the pilot's flight state, and

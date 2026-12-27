@@ -130,6 +130,8 @@ func run() -> void:
 	# Head Moves Drone, paused
 	xr.test_follow = Vector3.ZERO
 	ui.change("app", "head_moves_drone", true)
+	# (where the drone is, is told by the horizon's down)
+	ui.change("control_settings", "horizon", true)
 	await frames(6)
 	ui.set_open(true)
 	ui.pause()

@@ -420,7 +420,7 @@
     {
      "name": "Horizon and velocity",
      "items": [
-      {"group": "control_settings", "id": "horizon", "scope": "map"},
+      {"group": "control_settings", "id": "horizon", "scope": "map", "own_on": []},
       {"group": "app", "id": "horizon_line", "scope": "map", "under": "control_settings.horizon"},
       {"group": "app", "id": "horizon_dots", "scope": "map", "under": "control_settings.horizon"},
       {"group": "app", "id": "horizon_rings", "scope": "map", "under": "control_settings.horizon"},
