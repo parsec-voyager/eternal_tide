@@ -37,7 +37,9 @@ float cellOffset(vec3 w, float d) {
 	float k = floor(w.x + d + w.y + w.z);
 	float x0 = ((((w.x - k) * OPAQUE_ONE) + d) + w.y) + w.z;
 	if (x0 < 0.0) { k -= 1.0; }
-	else if (x0 >= 1.0) { k += 1.0; }
+	// (in the next cell: asked from that one's start, by which it's told exactly. A place a hair under it is 1 to
+	// rounding, seen from this cell's: deep down a whole side of an old edge took the wrong cell)
+	else if ((((w.x - (k + 1.0)) * OPAQUE_ONE + d) + w.y) + w.z >= 0.0) { k += 1.0; }
 	return k;
 }
 

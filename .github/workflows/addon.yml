@@ -9,7 +9,8 @@
 # tools/checks/map_life.py (a map renamed, appended, deleted, removed), tools/checks/which_map.py (a sphere map, a
 # copies map or a Mandelbrot floor made again, renamed, copied), tools/checks/under_floor.py (a sphere's floor and the
 # Mandelbrot floor from under them), tools/checks/small_copy.py (the Mandelbrot floor deep down by a small copy of the
-# set), tools/checks/drone_again.py (a map after a second Add Drone),
+# set), tools/checks/sphere_edge.py (a Sierpinski globe deep down by an old cut-out's edge),
+# tools/checks/drone_again.py (a map after a second Add Drone),
 # tools/checks/recorded_flight.py (recordings and undo),
 # tools/checks/flight_life.py (every way a flight ends, or can't start), tools/checks/moved_over.py (the selected
 # object moved over the drone), tools/checks/curve_surface.py (curves and texts measured as the meshes they make),
@@ -159,6 +160,12 @@ jobs:
         run: |
           export BLENDER_USER_RESOURCES="$RUNNER_TEMP/profile"
           "$BLENDER" -b --gpu-backend vulkan --python-exit-code 1 --python tools/checks/small_copy.py \
+            || { cat /tmp/blender.crash.txt; exit 1; }
+
+      - name: A Sierpinski globe from either side of an old cut-out's edge, deep down
+        run: |
+          export BLENDER_USER_RESOURCES="$RUNNER_TEMP/profile"
+          "$BLENDER" -b --gpu-backend vulkan --python-exit-code 1 --python tools/checks/sphere_edge.py \
             || { cat /tmp/blender.crash.txt; exit 1; }
 
       - name: A map after Add Drone again
