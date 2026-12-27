@@ -377,3 +377,6 @@ What the Blender harness missed, and the plug (one line each, from October to De
 - 12-27 a click in flight was only tried on the file's own objects, all in view: Blender refuses to change the mode with
   a linked or disabled one active, and the flight ended with its error (found by a code review) ->
   `tools/checks/flight_life.py`'s clicked().
+- 12-27 an unevenly scaled object was only measured alone and unchanging: with two in reach Select Nearest built both
+  their trees at each look, and one animated by a modifier was measured by the shape it had first (found by a code
+  review) -> `tools/checks/curve_surface.py`'s swelling ball and its twin.
