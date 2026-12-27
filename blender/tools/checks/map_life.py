@@ -19,6 +19,7 @@ import time
 
 import bpy
 import numpy as np
+from mathutils import Matrix
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hand_flown  # noqa: E402
@@ -426,10 +427,84 @@ def deleted():
     said("deleted by hand, undone and redone")
 
 
+def held(obj, *more):
+    """The Light parented to a map that's turned and scaled, itself parented to something moved, as are more; each is
+    moved, turned and scaled on it. Where each is, by name"""
+    rig = bpy.data.objects.new("Rig", None)
+    bpy.context.scene.collection.objects.link(rig)
+    rig.location, rig.rotation_euler = (5.0, 6.0, 7.0), (0.3, 0.0, 0.2)
+    obj.parent, obj.rotation_euler, obj.scale = rig, (0.0, 0.0, 1.0), (1.5, 1.5, 1.5)
+    things = bpy.data.objects["Light"], *more
+    for place, thing in enumerate(things):
+        thing.parent, thing.location = obj, (2.0, 3.0, place)
+        thing.rotation_euler, thing.scale = (0.3, 0.2, 0.1), (2.0, 2.0, 2.0)
+        thing.delta_location.x = 0.5
+        thing.matrix_parent_inverse = Matrix.Translation((0.0, 1.0, 0.0))
+    bpy.context.view_layer.update()
+    return {thing.name: thing.matrix_world.copy() for thing in things}
+
+
+def stay(places, case):
+    """What was parented to a map (held()) is on nothing now, and where it was"""
+    bpy.context.view_layer.update()
+    for name, place in places.items():
+        thing = bpy.data.objects[name]
+        off = max(abs(a - b) for now, was in zip(thing.matrix_world, place) for a, b in zip(now, was))
+        assert thing.parent is None and off < 1e-5, f"{case}: {name}, on {thing.parent}, is {off} off its place"
+
+
+def out_of_view():
+    """The user's own objects on a map, one in a collection left out of the view layer, one disabled in viewports, whose
+    places Blender hasn't worked out since the file was opened: the map removed, they're where they were. And where the
+    map has taken them since they were put out of view, a deleted map that a constraint holds elsewhere too"""
+    def on_a_map():
+        new_file()
+        obj = tile()
+        away = bpy.data.collections.new("Away")
+        bpy.context.scene.collection.children.link(away)
+        mine, off = (bpy.data.objects.new(name, None) for name in ("Mine", "Off"))
+        away.objects.link(mine)
+        bpy.context.scene.collection.objects.link(off)
+        return obj, mine, off
+
+    def out(hidden):
+        bpy.context.view_layer.layer_collection.children["Away"].exclude = hidden
+        bpy.data.objects["Off"].hide_viewport = hidden
+        bpy.context.view_layer.update()
+
+    places = held(*on_a_map())
+    out(True)
+    saved_and_opened("away.blend")
+    bpy.context.view_layer.update()
+    select(bpy.data.objects["Cube Map"])
+    assert bpy.ops.er.remove_map('EXEC_DEFAULT', True) == {'FINISHED'}
+    out(False)
+    stay(places, "out of view")
+
+    obj, *mine = on_a_map()
+    held(obj, *mine)
+    obj.constraints.new('COPY_LOCATION').target = bpy.data.objects["Camera"]
+    bpy.data.objects["Camera"].location = (-3.0, 4.0, 5.0)
+    bpy.context.view_layer.update()
+    places = {name: bpy.data.objects[name].matrix_world.copy() for name in ("Light", "Mine", "Off")}
+    bpy.data.objects["Camera"].location = (0.0, 0.0, 0.0)
+    out(True)
+    bpy.data.objects["Camera"].location = (-3.0, 4.0, 5.0)
+    bpy.context.view_layer.update()
+    select(obj)
+    assert bpy.ops.object.delete() == {'FINISHED'}
+    bpy.context.view_layer.update()
+    out(False)
+    stay(places, "out of view, on a map that's held elsewhere")
+    said("objects on a map, out of view")
+
+
 def deleted_before():
-    """A file saved after a map was deleted by hand, until 25 December 2026: its frames still stand"""
+    """A file saved after a map was deleted by hand, until 25 December 2026, or in a Blender without the add-on: its
+    frames still stand, and the user's own object on it is where it was"""
     new_file()
     obj = tile()
+    places = held(obj)
     map_objects.unregister()
     try:
         select(obj)
@@ -443,6 +518,7 @@ def deleted_before():
     bpy.context.view_layer.update()
     assert not drawn() and "Cube Map Source" not in bpy.data.objects
     assert bpy.data.objects["Cube"].hide_get(), "opening a file has shown an object"
+    stay(places, "deleted before")
     said("a file with a deleted map's frames in it")
 
 
@@ -685,7 +761,7 @@ def in_flight():
 
 
 CASES = (made_and_removed, fails_halfway, open_edges, collections, renamed, two_pictures, appended, duplicated, deleted,
-         deleted_before, made_before, saved, one_deleted, in_flight)
+         deleted_before, out_of_view, made_before, saved, one_deleted, in_flight)
 with FOLDER:
     for case in [case for case in CASES if case.__name__ == sys.argv[-1]] or CASES:
         case()
