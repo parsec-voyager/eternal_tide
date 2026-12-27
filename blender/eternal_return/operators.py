@@ -189,6 +189,7 @@ class ER_OT_BakeAnimation(bpy.types.Operator):
     """Bake the drone camera's flight into an ordinary camera with editable location and rotation keyframes"""
     bl_idname = "er.bake_animation"
     bl_label = "Bake Animation"
+    bl_options = {'REGISTER', 'UNDO'}
 
     start_frame: bpy.props.IntProperty(name="Start Frame", description="The first frame to bake", default=1, min=1)
     end_frame: bpy.props.IntProperty(name="End Frame", description="The last frame to bake", default=250, min=1)

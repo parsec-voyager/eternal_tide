@@ -756,6 +756,35 @@ def dive():
     assert (camera.data.clip_start, camera.data.clip_end) == (0.5, 500.0), "a recording without a lens clip sets one"
 
 
+def baked():
+    """Bake Animation is a step of its own to undo, and can be adjusted"""
+    def kept(case, there=True):
+        found = [obj.name for obj in bpy.data.objects if obj.name.startswith("Baked")]
+        assert found == ["Baked Drone Camera"][:there], f"{case}: {found}"
+        assert not there or sorted(keys(bpy.data.objects[found[0]])) == list(range(2, 31)), f"{case}: other keys"
+        assert physics.Recording.of(bpy.context.scene.drone_rig.drone) is not None, f"{case}: the recording is gone"
+
+    bpy.ops.wm.read_homefile(use_factory_startup=True)
+    bpy.ops.er.add_to_scene()
+    bpy.context.scene.flight_options.record = True
+    step("a drone")
+    fly(40)
+    land()
+    assert bpy.ops.er.bake_animation('EXEC_DEFAULT', True, start_frame=2, end_frame=30) == {'FINISHED'}
+    adjusted()
+    looked_after()
+    kept("adjusted")
+    bpy.data.objects["Baked Drone Camera"].data.lens = 99.0
+    step("a lens")
+    bpy.ops.ed.undo()
+    kept("the change after it undone")
+    bpy.ops.ed.undo()
+    kept("undone", there=False)
+    bpy.ops.ed.redo()
+    kept("redone")
+    print("RECORDED FLIGHT baked, adjusted, undone and redone")
+
+
 def undo_and_redo():
     """The last flight undone, Fly pressed where it gets the maps ready and stops, and redone"""
     bpy.ops.ed.undo()
@@ -826,4 +855,5 @@ bpy.ops.wm.read_homefile(use_factory_startup=True)
 bpy.ops.er.add_to_scene()
 bpy.context.scene.flight_options.record = True
 dive()
+baked()
 print("RECORDED FLIGHT PASS")
