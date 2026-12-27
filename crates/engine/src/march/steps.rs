@@ -763,6 +763,13 @@ pub const CAREFUL: f64 = 0.9;
 /// How much of a pixel off a ray then stops, over what it does by the ball: as near the fractal itself, by the middle one
 const NEARER: f64 = 1.2;
 
+/// A list of steps has at most MOST_STEPS, and powers of MOST_POWER in all; and one that scales, by SLOWEST or more a round:
+/// the camera's orbit is followed for as many rounds a bit of its place as it takes to stretch by two (patience), each
+/// kept, and at 1.000001 those of a place on the surface were more than there's memory for
+pub const MOST_STEPS: usize = 64;
+pub const MOST_POWER: f64 = 16.0;
+pub const SLOWEST: f64 = 1.05;
+
 /// A fractal as its steps, and how a point's distance is told from where its orbit ends
 #[derive(Clone, Debug, PartialEq)]
 pub struct Formula {
@@ -790,7 +797,30 @@ pub struct Formula {
     pub tone: Tone,
 }
 
+/// The power a list raises a point far out to, and how much it scales it
+fn raised_and_scaled(steps: &[Step]) -> (f64, f64) {
+    let power = steps.iter().map(|s| if let Step::Power(n) = s { *n as f64 } else { 1.0 }).product();
+    let scaled: f64 = steps.iter().map(|s| if let Step::Scale(by) = s { by.abs() } else { 1.0 }).product();
+    // (scales that undo each other, but for their last digit)
+    (power, if (scaled - 1.0).abs() < 1e-9 { 1.0 } else { scaled })
+}
+
 impl Formula {
+    /// A map file's: new() of steps that can be followed (MOST_STEPS, MOST_POWER, SLOWEST), or what's wrong with them
+    pub fn from_file(steps: &[Step], bailout: f64, within: f64) -> Result<Formula, String> {
+        let (power, scaled) = raised_and_scaled(steps);
+        if steps.len() > MOST_STEPS {
+            return Err(format!("{} steps, over {MOST_STEPS}", steps.len()));
+        }
+        if power > MOST_POWER {
+            return Err(format!("steps of power {power} in all, over {MOST_POWER}"));
+        }
+        if scaled > 1.0 && scaled < SLOWEST {
+            return Err(format!("steps that scale by {scaled} a round, over 1 but under {SLOWEST}"));
+        }
+        Ok(Formula::new(steps, bailout, within))
+    }
+
     pub fn new(steps: &[Step], bailout: f64, within: f64) -> Formula {
         let mut math = Math::default();
         let mut z = [0, 1, 2].map(|k| math.put(Op::Z(k)));
@@ -799,10 +829,9 @@ impl Formula {
         for step in steps {
             (z, stretch) = step.write(&mut math, z, c, stretch);
         }
-        let power = steps.iter().map(|s| if let Step::Power(n) = s { *n as f64 } else { 1.0 }).product();
         let adds = steps.contains(&Step::Add);
         // (a list that scales stretches by that each round at least, a ball fold only by more)
-        let scaled: f64 = steps.iter().map(|s| if let Step::Scale(by) = s { by.abs() } else { 1.0 }).product();
+        let (power, scaled) = raised_and_scaled(steps);
         let patience = if scaled > 1.0 { 1.0 + 1.0 / scaled.log2() } else { 2.0 };
         let held = math.ops.iter().position(|op| matches!(op, Op::Clamp(a, ..) if matches!(math.ops[*a], Op::Add(..))));
         let tone = match held.filter(|_| steps.iter().any(|s| matches!(s, Step::Ball(..)))) {

@@ -655,6 +655,31 @@ fn a_list_is_the_fractal_it_is_a_list_of() {
     });
 }
 
+/// A map file's list that stretches by a hair a round has its camera's orbit followed for ever, near enough, each round
+/// kept (from the middle, which never leaves), and the memory there isn't ends the game: it's refused, as are more steps
+/// or powers than can be worked out. The slowest there may be is followed from 100 decades down in no time
+#[test]
+fn a_list_too_slow_to_follow_is_refused() {
+    let of = |steps: &[Step]| Formula::from_file(steps, 6.0, 3f64.sqrt());
+    for by in [1.000001, -1.000001, 1.001, 1.04] {
+        assert!(of(&[Step::Box(1.0), Step::Scale(by)]).is_err_and(|e| e.contains("scale")), "{by}");
+    }
+    assert!(of(&[Step::Scale(1.2), Step::Add, Step::Scale(1.0 / 1.199)]).is_err());
+    assert!(of(&[Step::Power(8), Step::Power(4), Step::Add]).is_err_and(|e| e.contains("power 32")));
+    assert!(
+        of(&vec![Step::Mirror([1.0, 0.0, 0.0], 0.0); steps::MOST_STEPS + 1]).is_err_and(|e| e.contains("65 steps"))
+    );
+    // Scales that undo each other are none, whatever their last digit; one that shrinks may
+    for scales in [[1.1, 1.0 / 1.1], [49.0, 1.0 / 49.0], [0.5, 1.0]] {
+        assert_eq!(of(&[Step::Scale(scales[0]), Step::Power(2), Step::Scale(scales[1])]).unwrap().patience, 2.0);
+    }
+    assert_eq!(of(&sponge_steps().steps).unwrap(), sponge_steps());
+    let slowest = Arc::new(of(&[Step::Box(1.0), Step::Scale(steps::SLOWEST)]).unwrap());
+    let place = Place::new(["0", "0", "0"], 1e-100).unwrap();
+    let rounds = steps::View::new(&slowest, &place, [0.0; 3], 1.0, REACH).orbit.len();
+    assert!(rounds < 10_000, "{rounds} rounds");
+}
+
 #[test]
 fn a_list_writes_its_own_shader() {
     // Only the operations it has, the shared parts by their files; each name told before it's used
