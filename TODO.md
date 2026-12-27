@@ -1899,11 +1899,6 @@ Built: the Windows and Linux game flown in a PC's headset, by "Fly in VR" in its
 headset, by its "What to try in a real one", on SteamVR and on Meta's own program (the user's Quest 3 by Link on a
 friend's PC is one way); then frame rates, and Steam's second launch option once the game has a page there.
 
-### [ ] The README's demo video
-
-Under the pitch the README opens with (22 December): a live flight of the user's, recorded from the spectator view.
-The user will come back to it (22 December); it'll look best once section 1's jumps are fixed.
-
 ### [~] The game as a download, for Windows, the Mac, Linux and the Quest
 
 Origin: planned with the user (22 December 2026), asked for by them on the 24th. Last checked: 24 December, on 7642b6c.

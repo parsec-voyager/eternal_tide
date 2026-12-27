@@ -4,6 +4,11 @@
 
 **Fly an FPV drone into worlds that never run out.**
 
+<img src="docs/media/sponge-dive.webp" width="100%" alt="From the drone's camera: a blue cube full of square holes hangs in the sky. The drone flies up to it and into one of the holes, whose walls are full of smaller holes, and on into one of those.">
+
+*Into the Menger sponge: a cube with holes cut through it, and smaller holes through all that's left, without end. The
+author's own flight in a Quest 3, filmed again from its log.*
+
 In Eternal Tide, size is one more direction to fly in. Dive at a surface and you shrink as you near it, so you never
 reach the ground: the pattern below opens into a smaller one, and that into a smaller one again, for as long as you
 keep diving. Climb and you grow, until the gates you were just weaving through are specks far below. The drone has
@@ -11,8 +16,21 @@ real momentum and handles the same at every size, whether you're as big as a mou
 
 The worlds are made to be fallen into. There are spheres, rings, knots and planes covered in endless tilings, with
 open frames of posts and beams standing on them, and some of the patterns, like Penrose's, never repeat. There
-are fractals: a Sierpinski tetrahedron, Cantor cubes made of ever smaller gem-colored ones, and the Mandelbrot set as
-a floor to skim over. And there's the Earth, from orbit down to the rooftops, in Google's photorealistic 3D tiles.
+are fractals: a Menger sponge, a Sierpinski tetrahedron, Cantor cubes made of ever smaller gem-colored ones, and the
+Mandelbrot set as a floor to skim over. And there's the Earth, from orbit down to the rooftops, in Google's
+photorealistic 3D tiles.
+
+There's no bottom to reach. One flight into the sponge went on for 28 minutes, and by its end the drone was 1,683 powers
+of ten smaller than when it set off. For 14 seconds of it the drone fell down a shaft that looks the same at every
+size (four of them here, looped):
+
+<img src="docs/media/sponge-fall.webp" width="100%" alt="Falling down a square blue shaft without end: its walls, full of green, yellow and pink holes, rush past, and at its far end there is always more of it.">
+
+These are from further down the same flight:
+
+| <img src="docs/media/sponge-312.webp" alt="Four green walls full of square holes meet round a dark shaft"> | <img src="docs/media/sponge-1485.webp" alt="A yellow hall full of square holes, with blue sky at its far end"> | <img src="docs/media/sponge-1530.webp" alt="A yellow wall with a deep red hole in it, and the sky through the hole"> |
+| :---: | :---: | :---: |
+| 312 powers of ten smaller | 1,485 | 1,530 |
 
 Fly it on a computer, or standalone in a Meta Quest 3, with an RC radio, a gamepad or the Quest's own controllers. A
 second screen can follow the headset's flight live, from the drone's own camera or chasing behind it, because Eternal
