@@ -17,6 +17,7 @@ import traceback
 import bpy
 
 from . import background
+from . import camera_take
 from . import controls
 from . import core_flight
 from . import flight
@@ -107,6 +108,7 @@ class Flight:
         hud.gimbal_axes = gamepad.gimbal_axes(self.gamepad)
 
         ends.callback(self._stop_drone)
+        ends.callback(camera_take.land)
         if not operator.prepare_flight(context):
             return False
         self.recorded = physics.recording is not None
