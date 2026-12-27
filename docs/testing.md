@@ -914,6 +914,9 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   what nobody can see left out, and whole, from 70 places, and holds the two pictures against each other: behind a wall,
   in an object, through a hole, and where two objects' faces lie in one place. The engine's side of it is
   `crates/engine/tests/behind.rs` and `closest.rs`.
+- 12-27 no test looked at a scene's object that's mirrored by its scale (S X -1, Ctrl+M): smooth it was lit from the wrong
+  side, and flat-shaded too from afar, or by a MatCap from near by (found by a code review) -> regress
+  `scene_mirrored` (and `scene_mirrored_mobile`), each such ball's picture beside that of one with its scale applied.
 - 12-25 nothing ever changed Camera Tilt in the game, nor flew the same sticks in both programs: the setting turned
   nothing, or the drone instead of the camera, for as long as the game has had it (found by a code review) ->
   `crates/flight/tests/tilt.rs`, and `same_start.gd` with the add-on's `tools/checks/same_start.py`.
