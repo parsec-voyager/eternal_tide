@@ -365,3 +365,6 @@ What the Blender harness missed, and the plug (one line each, from October to De
 - 12-27 a copy of a map was only deleted after a flight had drawn it: Blender frees one that nothing names at once, so
   nothing was left to tell what to show again, and the object it was made of stayed hidden (found by a code review's
   random edits) -> `tools/checks/map_life.py`'s freed().
+- 12-27 a map's levels were only looked at as it's made, not turned or scaled by the user after: they stood beside its
+  frames, or under its bare floor (found by a code review) -> `tools/checks/drone_again.py`'s turned map, and one with
+  the drivers of an older file.

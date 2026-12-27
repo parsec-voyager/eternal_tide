@@ -160,7 +160,7 @@ def tiled(case):
     aimed = [variable.targets[0].id for driver in drivers for variable in driver.variables if variable.name in "xyz"]
     print(f"RECORDED FLIGHT a map after {case}: {len(pushed)} levels, {len(drivers)} drivers")
     assert ball.hide_get() and len(pushed) > 1 and len(drivers) == 6 * len(pushed), f"after {case}: half a map"
-    assert len(aimed) == 3 * len(pushed) and set(aimed) == {camera}, f"after {case}: its levels follow another camera"
+    assert len(aimed) == 9 * len(pushed) and set(aimed) == {camera}, f"after {case}: its levels follow another camera"
     assert all(driver.is_valid for driver in drivers), f"after {case}: a level's driver is off"
 
 
