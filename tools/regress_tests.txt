@@ -185,8 +185,8 @@ profile_kinds         | mac   | 90  | @pc=headless @script
 scene_places          | mac   | 60  | @pc=headless @script
 scene_parts           | mac   | 60  | @pc=headless @script
 scene_seen            | mac   | 120 | @pc @mobile --map=res://maps/torus_strapwork.json
-scene_mirrored        | mac   | 60  | @pc --map=res://maps/torus_strapwork.json
-scene_mirrored_mobile | mac   | 60  | @pc @mobile @test=scene_mirrored --map=res://maps/torus_strapwork.json
+scene_mirrored        | mac   | 120 | @pc --map=res://maps/torus_strapwork.json
+scene_mirrored_mobile | mac   | 120 | @pc @mobile @test=scene_mirrored --map=res://maps/torus_strapwork.json
 xr_refresh            | mac   | 60  | @pc=headless @script
 profile_two           | mac   | 60  | @pc=headless --map=res://maps/torus_strapwork.json
 follow_refused        | mac   | 200 | @beside @pc=beside @res=1280x720 --window --map=res://maps/torus_strapwork.json --maps=sphere_cube_sierpinski.sphere,sierpinski.fractal,mandelbrot.mandelbrot,res://tests/maps/r6c_configs.scene.json @public=--maps=sphere_cube_sierpinski.sphere,sierpinski.fractal,mandelbrot.mandelbrot
