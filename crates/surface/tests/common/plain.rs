@@ -18,6 +18,12 @@ pub const FINE: usize = 40;
 /// triangles, anywhere on a smooth map only so many (they stop short of a corner there, sooner than the exact points)
 pub const FLOATS: [usize; 2] = [24, 16];
 
+/// The grid of a face's points the plain search of every face begins from, so many steps a side; how many of them at
+/// most, and how many steps apart
+const GRID: usize = 16;
+const STARTS: usize = 8;
+const STARTS_APART: usize = 3;
+
 pub fn add(a: V3, b: V3) -> V3 {
     [0, 1, 2].map(|k| a[k] + b[k])
 }
@@ -255,12 +261,15 @@ impl<'a> Plain<'a> {
         length(area) / length(a).max(length(b)).max(length(less(a, b)))
     }
 
-    /// The point itself, and the nearest to it in every other face: down along its tangents again and again, till the
-    /// lattice has no nearer one there
+    /// The point itself, and the nearest to `from` in every face: down along its tangents again and again, till the
+    /// lattice has no nearer one there, from the nearest of a grid of its points. From others of them too, no nearer each
+    /// other than STARTS_APART, where they're about as near as the nearest of all the faces': a bent face comes near a
+    /// point more than once. (From its middle alone this search ended in the farther dip, and a right answer was told as
+    /// wrong: a random place's, 27 December 2026)
     pub fn all(&self, at: &Spot, from: V3) -> Vec<Spot> {
         let chart = self.map.chart();
-        let on = |f: usize| {
-            let mut spot = self.clipped((f, &self.m / IBig::from(3), &self.m / IBig::from(3)));
+        let on = |start: Spot| {
+            let (f, mut spot) = (start.0, start);
             let mut off = f64::INFINITY;
             for _ in 0..60 {
                 let r = less(from, self.place(&spot));
@@ -296,8 +305,57 @@ impl<'a> Plain<'a> {
             spot
         };
         let mut found = vec![at.clone()];
-        found.extend((0..self.map.mesh.len()).filter(|f| *f != at.0).map(on));
+        for start in self.starts(from) {
+            let end = on(start);
+            if !found.contains(&end) {
+                found.push(end);
+            }
+        }
         found
+    }
+
+    /// Where [`Plain::all`] goes down from: of a grid of every face's points the nearest, and those about as near as the
+    /// nearest of all that are some way from it
+    fn starts(&self, from: V3) -> Vec<Spot> {
+        let (chart, w) = (self.map.chart(), self.world);
+        // (in floats, in the mesh's own units: they only say where to begin)
+        let points = |f: usize, uv: &[[f64; 2]]| {
+            let [u, v] = [0, 1].map(|k| uv.iter().map(|uv| uv[k]).collect::<Vec<f64>>());
+            self.map.asked(|| chart.points(&vec![f as i64; uv.len()], &u, &v)).unwrap()
+        };
+        let anchor = points(w.face, &[[&w.u, &w.v].map(|x| quotient(x, &w.n))])[0];
+        let p = add(anchor, times(from, quotient(&IBig::ONE, &w.n)));
+        // Each face's grid, row by row (a triangle's rows end on its long side, again and again): how far off its points
+        // are, and how far apart two of them beside each other at most
+        let on = |f: usize, i: usize, j: usize| [i, if self.map.mesh.sides(f) == 3 { j.min(GRID - i) } else { j }];
+        let all = || (0..=GRID).flat_map(|i| (0..=GRID).map(move |j| (i, j)));
+        let grids: Vec<(Vec<f64>, f64)> = (0..self.map.mesh.len())
+            .map(|f| {
+                let uv: Vec<[f64; 2]> = all().map(|(i, j)| on(f, i, j).map(|x| x as f64 / GRID as f64)).collect();
+                let places = points(f, &uv);
+                let at = |i: usize, j: usize| places[i.min(GRID) * (GRID + 1) + j.min(GRID)];
+                let steps = all().flat_map(|(i, j)| [(i + 1, j), (i, j + 1)].map(|to| less(at(to.0, to.1), at(i, j))));
+                let widest = steps.map(length).fold(0.0, f64::max);
+                (places.iter().map(|&x| length(less(x, p))).collect(), widest)
+            })
+            .collect();
+        let nearest = grids.iter().flat_map(|grid| &grid.0).copied().fold(f64::INFINITY, f64::min);
+        let mut starts = Vec::new();
+        for (f, (off, widest)) in grids.iter().enumerate() {
+            let mut by_off: Vec<(f64, [usize; 2])> = off.iter().copied().zip(all().map(|(i, j)| on(f, i, j))).collect();
+            by_off.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let mut taken: Vec<[usize; 2]> = Vec::new();
+            for (off, at) in by_off {
+                let apart = |b: &[usize; 2]| at[0].abs_diff(b[0]).max(at[1].abs_diff(b[1])) >= STARTS_APART;
+                let near = off <= nearest + 2.0 * widest && taken.len() < STARTS;
+                if taken.is_empty() || near && taken.iter().all(apart) {
+                    taken.push(at);
+                    let [i, j] = at.map(|x| &self.m * IBig::from(x) / IBig::from(GRID));
+                    starts.push((f, i, j));
+                }
+            }
+        }
+        starts
     }
 
     /// The nearest point to one, from the point below it was said to have: from the nearest two of rings of points round

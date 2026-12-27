@@ -4,6 +4,7 @@
 //! Bare till 25 December 2026: the parts from 24 halvings down, the drone's own part at any depth.
 
 use super::*;
+use crate::closest::nearest_on_triangle;
 
 /// The floats' first look at a smooth face goes by its search polynomial: it's this share of the face's ball's radius
 /// off at most (fitted to the face, where no polynomial is its own)
@@ -192,8 +193,27 @@ impl Clone for FarOff {
     }
 }
 
-/// A bent face's points at each FOLDS-th of its sides (a triangle's past its long side infinitely far)
-type Folds = [[V3; FOLDS + 1]; FOLDS + 1];
+/// A bent face's points at each FOLDS-th of its sides (a triangle's past its long side infinitely far), and how far
+/// apart two of a cell between them are at most
+#[derive(Debug)]
+struct Folds {
+    points: [[V3; FOLDS + 1]; FOLDS + 1],
+    widest: f64,
+}
+
+impl Folds {
+    /// A cell's corners as two triangles: those that are on the face
+    fn cell(&self, i: usize, j: usize) -> impl Iterator<Item = [V3; 3]> {
+        let at = |a: usize, b: usize| self.points[i + a][j + b];
+        let halves = [[at(0, 0), at(1, 0), at(0, 1)], [at(1, 1), at(0, 1), at(1, 0)]];
+        halves.into_iter().filter(|half| half.iter().all(|x| x[0].is_finite()))
+    }
+}
+
+/// The cells of a bent face's points
+fn fold_cells() -> impl Iterator<Item = (usize, usize)> {
+    (0..FOLDS).flat_map(|i| (0..FOLDS).map(move |j| (i, j)))
+}
 
 /// Which faces bend so far that another of their folds may come near one ([`bends`]), and points all over those, told
 /// once a face
@@ -208,13 +228,16 @@ impl Bent {
             return Ok(folds.as_deref());
         }
         let folds = if bends(mesh, chart, search, f)? {
-            let mut folds = Box::new([[[f64::INFINITY; 3]; FOLDS + 1]; FOLDS + 1]);
+            let mut folds = Box::new(Folds { points: [[[f64::INFINITY; 3]; FOLDS + 1]; FOLDS + 1], widest: 0.0 });
             for (i, j) in (0..=FOLDS).flat_map(|i| (0..=FOLDS).map(move |j| (i, j))) {
                 if mesh.sides(f) != 3 || i + j <= FOLDS {
                     let [u, v] = [i, j].map(|x| x as f64 / FOLDS as f64);
-                    folds[i][j] = search_frame(chart, search, f, u, v)?.0;
+                    folds.points[i][j] = search_frame(chart, search, f, u, v)?.0;
                 }
             }
+            let sides = fold_cells().flat_map(|(i, j)| folds.cell(i, j).collect::<Vec<_>>());
+            let sides = sides.flat_map(|[a, b, c]| [[a, b], [b, c], [c, a]]);
+            folds.widest = sides.map(|[a, b]| norm([0, 1, 2].map(|k| a[k] - b[k]))).fold(0.0, f64::max);
             Some(folds)
         } else {
             None
@@ -248,7 +271,15 @@ fn bends(mesh: &Mesh, chart: &Chart, search: &Search, f: usize) -> Result<bool, 
         }
     }
     let of = |a: V3, b: V3| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-    Ok(ways.iter().any(|way| way.iter().enumerate().any(|(n, &a)| way[..n].iter().any(|&b| of(a, b) < TURNS))))
+    // (all of them within half that turn of one way: most faces, spared the thousands of pairs)
+    let half = (0.5 * (1.0 + TURNS)).sqrt();
+    let turns = |way: &Vec<V3>| {
+        let sum = way.iter().fold([0.0; 3], |sum, x| [0, 1, 2].map(|k| sum[k] + x[k]));
+        let least = half * norm(sum) * (1.0 + FLAT_TELLS);
+        !(least > 0.0 && way.iter().all(|&x| of(x, sum) >= least))
+            && way.iter().enumerate().any(|(n, &a)| way[..n].iter().any(|&b| of(a, b) < TURNS))
+    };
+    Ok(ways.iter().any(turns))
 }
 
 /// A face's point nearest p by the floats: how far it is and by how much that may be off (the mesh's units), and where
@@ -449,6 +480,9 @@ impl<'a> Others<'a> {
     /// A face's point nearest p, by Gauss-Newton steps kept on the face: from its middle, or where p may be over
     /// another dip of it (a smooth face bends as far as a drone near a map's top is high) from the nearest of a grid's
     fn told(&self, f: usize) -> Result<Told, Stop> {
+        if let Some(folds) = self.search.bent.folds(self.mesh, self.chart, self.search, f)? {
+            return self.told_bent(f, folds);
+        }
         let triangle = self.mesh.sides(f) == 3;
         let radius = self.search.radius[f];
         let away = |x: V3| [0, 1, 2].map(|k| self.s[k] - x[k]);
@@ -478,10 +512,96 @@ impl<'a> Others<'a> {
                 first = self.steps_from(f, &fitted, &mut uv)?;
             }
         }
+        self.surely(f, first, uv)
+    }
+
+    /// ... of one that bends far, which may come near p in more than one place: from each of its cells that's nearer p
+    /// than those round it ([`Others::lows`]), but for those surely further off than what another led to. (From the
+    /// nearest of the coarse grid alone the steps ended in the wrong dip about once in 250 flights at a wall of a thin,
+    /// bent body, and did all the way there: the drone was up to 380 times too high. 27 December 2026)
+    fn told_bent(&self, f: usize, folds: &Folds) -> Result<Told, Stop> {
+        let radius = self.search.radius[f];
+        let fitted = |u: f64, v: f64| search_frame(self.chart, self.search, f, u, v);
+        let nearest = folds.points.iter().flatten().map(|&x| norm([0, 1, 2].map(|k| self.s[k] - x[k])));
+        let nearest = nearest.fold(f64::INFINITY, f64::min);
+        let mut best: Option<Told> = None;
+        for (off, mut uv) in self.lows(folds, nearest + ROOM * radius, false) {
+            if best.is_some_and(|best| off > best.off + ROOM * radius) {
+                break;
+            }
+            let first = self.steps_from(f, &fitted, &mut uv)?;
+            let told = self.surely(f, first, uv)?;
+            if best.is_none_or(|best| told.off < best.off) {
+                best = Some(told);
+            }
+        }
+        // (none for a point no float has a distance from)
+        Ok(best.unwrap_or(Told { off: f64::INFINITY, room: ROOM * radius, uv: [1.0 / 3.0; 2] }))
+    }
+
+    /// Where a bent face may come nearer p than round there, no further off than `most`: how far off about there at least,
+    /// the nearest first, and where. The cells between its points at the FOLDS-ths of its sides, as flat triangles, that
+    /// come nearer than those round them (of the points alone none may, over the near one of two folds not much further
+    /// apart than they are). For `every` one, not only the nearest, the points too that are nearer than those round them,
+    /// but for such a cell's own: the triangles cut through a fold thinner than they are, and only go away from p up to
+    /// its far wall
+    fn lows(&self, folds: &Folds, most: f64, every: bool) -> Vec<(f64, [f64; 2])> {
+        const ROUND: usize = FOLDS + 3;
+        let away = |x: V3| norm([0, 1, 2].map(|k| self.s[k] - x[k]));
+        // (each with a row round it that's nowhere near)
+        let mut points = [[f64::INFINITY; ROUND]; ROUND];
+        for (i, j) in (0..=FOLDS).flat_map(|i| (0..=FOLDS).map(move |j| (i, j))) {
+            points[i + 1][j + 1] = away(folds.points[i][j]);
+        }
+        let mut cells = [[f64::INFINITY; ROUND]; ROUND];
+        for (i, j) in fold_cells() {
+            let corners = [points[i + 1][j + 1], points[i + 2][j + 1], points[i + 1][j + 2], points[i + 2][j + 2]];
+            if corners.into_iter().fold(f64::INFINITY, f64::min) - folds.widest <= most {
+                let halves = folds.cell(i, j).map(|[a, b, c]| away(nearest_on_triangle(self.s, a, b, c)));
+                cells[i + 1][j + 1] = halves.fold(f64::INFINITY, f64::min);
+            }
+        }
+        // Whether one's nearer than those round it (one of two as near alone)
+        let round = |(i, j): (usize, usize)| {
+            let all = (i - 1..=i + 1).flat_map(move |x| (j - 1..=j + 1).map(move |y| (x, y)));
+            all.filter(move |&at| at != (i, j))
+        };
+        let lowest = |off: &[[f64; ROUND]; ROUND], (i, j): (usize, usize)| {
+            let here = off[i][j];
+            here.is_finite() && round((i, j)).all(|at| here < off[at.0][at.1] || here == off[at.0][at.1] && (i, j) < at)
+        };
+        let mut found = Vec::new();
+        let mut taken = [[false; ROUND]; ROUND];
+        for (i, j) in fold_cells().map(|(i, j)| (i + 1, j + 1)) {
+            if cells[i][j] <= most && lowest(&cells, (i, j)) {
+                // (a half's middle, where the other is past a triangle's long side)
+                let middle = if points[i + 1][j + 1].is_finite() { 0.5 } else { 1.0 / 3.0 };
+                found.push((cells[i][j], [i, j].map(|x| ((x - 1) as f64 + middle) / FOLDS as f64)));
+                [(i, j), (i + 1, j), (i, j + 1), (i + 1, j + 1)].into_iter().for_each(|at| taken[at.0][at.1] = true);
+            }
+        }
+        let every = if every { FOLDS + 1 } else { 0 };
+        for (i, j) in (1..=every).flat_map(|i| (1..=every).map(move |j| (i, j))) {
+            if !taken[i][j] && lowest(&points, (i, j)) {
+                let there = round((i, j)).map(|at| points[at.0][at.1]).filter(|off| off.is_finite());
+                let least = 2.0 * points[i][j] - there.fold(points[i][j], f64::max);
+                if least <= most {
+                    found.push((least, [i, j].map(|x| (x - 1) as f64 / FOLDS as f64)));
+                }
+            }
+        }
+        found.sort_by(|a, b| a.0.total_cmp(&b.0));
+        found
+    }
+
+    /// What's told of a face from where the first look at it ended, so far off p: by the surface's own floats, if it's
+    /// near enough to matter
+    fn surely(&self, f: usize, first: f64, mut uv: [f64; 2]) -> Result<Told, Stop> {
+        let radius = self.search.radius[f];
         let Chart::Smooth(smooth) = self.chart else {
             return Ok(Told { off: first, room: FLAT_TELLS * (1.0 + norm(self.s)), uv });
         };
-        if !(first <= reach + ROOM * radius) {
+        if !(first <= self.reach * self.to_mesh + ROOM * radius) {
             return Ok(Told { off: first, room: ROOM * radius, uv });
         }
         let own = |u: f64, v: f64| {
@@ -535,38 +655,15 @@ impl<'a> Others<'a> {
         }
         let Some(folds) = self.search.bent.folds(self.mesh, self.chart, self.search, f)? else { return Ok(found) };
         let frame = |u: f64, v: f64| search_frame(self.chart, self.search, f, u, v);
-        let off = folds.map(|row| row.map(|x| norm([0, 1, 2].map(|k| self.s[k] - x[k]))));
-        for (i, j) in (0..=FOLDS).flat_map(|i| (0..=FOLDS).map(move |j| (i, j))) {
-            let here = off[i][j];
-            let round = || {
-                let all = (i.saturating_sub(1)..=(i + 1).min(FOLDS))
-                    .flat_map(|x| (j.saturating_sub(1)..=(j + 1).min(FOLDS)).map(move |y| (x, y)));
-                all.filter(|&at| at != (i, j)).map(|(x, y)| (off[x][y], (x, y))).filter(|there| there.0.is_finite())
-            };
-            // (one of two as near alone)
-            if !here.is_finite() || !round().all(|(there, at)| here < there || here == there && (i, j) < at) {
-                continue;
-            }
-            let most = round().fold(here, |most, (there, _)| most.max(there));
-            if !(2.0 * here - most <= reach) {
-                continue;
-            }
-            let mut uv = [i, j].map(|x| x as f64 / FOLDS as f64);
+        for (_, mut uv) in self.lows(folds, reach + ROOM * radius, true) {
             if known.is_some_and(|at| (0..2).all(|k| (at[k] - uv[k]).abs() * FOLDS as f64 <= 1.0)) {
                 continue;
             }
-            let mut far = self.steps_from(f, &frame, &mut uv)?;
-            let mut room = FLAT_TELLS * (1.0 + norm(self.s));
-            if let Chart::Smooth(smooth) = self.chart
-                && far <= reach + ROOM * radius
-            {
-                let own = |u: f64, v: f64| {
-                    let found = smooth.evaluate(&[f as i64], &[u], &[v], &[(0, 0), (1, 0), (0, 1)], None)?;
-                    Ok([0, 1, 2].map(|k| [found[k][0], found[k][1], found[k][2]]).into())
-                };
-                (far, room) = (self.steps_from(f, &own, &mut uv)?, FLOATS_TELL * radius);
-            }
-            if far <= reach + room {
+            let first = self.steps_from(f, &frame, &mut uv)?;
+            let Told { off: far, room, uv } = self.surely(f, first, uv)?;
+            // (two may lead to the same)
+            let there = |at: &[f64; 2]| (0..2).all(|k| (at[k] - uv[k]).abs() <= SMALL);
+            if far <= reach + room && !found.iter().any(there) {
                 found.push(uv);
             }
         }

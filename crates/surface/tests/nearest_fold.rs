@@ -74,6 +74,115 @@ fn nothing_is_nearer_high_over_a_bent_map() {
     assert!(wrong.is_empty(), "{} of 1600:\n{}", wrong.len(), wrong.join("\n"));
 }
 
+/// Straight at a wall of a thin, bent body, the last foot told each time as in flight: once nothing is between the two the
+/// height is never more than the way that's left (but for the 5% a drone may stay over another dip). A bent face comes
+/// near a point more than once; the search took the wrong one, and as long as the drone flew at the wall it was as high
+/// as over that one (115 of these 1,600 flights, the worst 380 times too high, till 27 December 2026: a random place's,
+/// from the first night GitHub looked at some)
+#[test]
+fn a_drone_flown_at_a_wall_is_no_higher_than_its_way_there() {
+    let mut dice = Dice::new(21);
+    let shaken = |(points, faces): Mesh, by: V3, room: f64, dice: &mut Dice| -> Mesh {
+        (points.into_iter().map(|p| [0, 1, 2].map(|k| by[k] * p[k] + room * (dice.roll() - 0.5))).collect(), faces)
+    };
+    let mut wrong = Vec::new();
+    let mut looked = 0;
+    for (name, mesh, chart) in [
+        ("a plank", shaken(cube(), [4.0, 0.25, 4.0], 0.25, &mut dice), "catmull_clark"),
+        ("another", shaken(cube(), [2.0, 0.15, 3.0], 0.2, &mut dice), "catmull_clark"),
+        ("a flat ball", shaken(icosahedron(), [1.0, 1.0, 0.1], 0.1, &mut dice), "loop"),
+        ("a house on its side", shaken(house(), [2.0, 0.2, 1.0], 0.2, &mut dice), "stam_loop"),
+    ] {
+        let map = made(cells(&mesh, chart, "0 0 0 0 0", 2));
+        let across = 1i64 << 14;
+        for flight in 0..400 {
+            let f = dice.below(map.mesh.len());
+            let (mut i, mut j) = (dice.below(across as usize) as i64, dice.below(across as usize) as i64);
+            if map.mesh.sides(f) == 3 && i + j > across {
+                (i, j) = (across - i, across - j);
+            }
+            let world = World::new(IBig::from(across), map.rho, f, IBig::from(i), IBig::from(j));
+            let [u, v] = [i, j].map(|x| x as f64 / across as f64);
+            let up = map.asked(|| map.chart().normals(&[f as i64], &[u], &[v])).unwrap()[0];
+            let side = if flight % 2 == 0 { 1.0 } else { -1.0 };
+            // How high it is each step of the way, as a share of what's left, and over which side of the surface
+            let mut last: Start = None;
+            let mut told = Vec::new();
+            for step in 0..60 {
+                let way = 4.0 * 0.86f64.powi(step) * across as f64;
+                let below = found(&map, &world, up.map(|x| side * way * map.rho * x), last);
+                told.push(below.height / way);
+                last = Some((below.face, below.base.0, below.base.1));
+            }
+            // (through every wall before this one its side changes, or it's much nearer that one)
+            let through = |step: usize| step == 0 || told[step] * told[step - 1] < 0.0 || told[step].abs() < 0.15;
+            let begun = (0..told.len()).rev().find(|&step| through(step)).unwrap();
+            looked += 1;
+            let most = told[begun + 1..].iter().fold(0.0f64, |most, x| most.max(x.abs()));
+            if most > 1.06 {
+                wrong.push(format!("{name}, face {f} at [{u}, {v}], side {side}: {most:.2} times too high"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{} of {looked}:\n{}", wrong.len(), wrong.join("\n"));
+}
+
+/// By one wall of a plank bent out of a few faces, its other walls within reach are told too, those of the same face with
+/// them (the 3D frames stand on every such wall): where a fine grid of the face's points comes nearer than all round.
+/// By the fold's own turn some still aren't, the two walls a hair apart: 30 of these 16,703 (71 till 27 December 2026,
+/// and 54 by the points' cells alone)
+#[test]
+fn every_wall_of_a_thin_bent_face_is_told() {
+    const FINE: usize = 160;
+    let mut dice = Dice::new(101);
+    let (points, faces) = cube();
+    let by = [4.0, 0.15, 4.0];
+    let points = points.into_iter().map(|p| [0, 1, 2].map(|k| by[k] * p[k] + 0.2 * (dice.roll() - 0.5))).collect();
+    let map = made(cells(&(points, faces), "catmull_clark", "0 0 0 0 0", 2));
+    let chart = map.chart();
+    let spots = || (0..=FINE).flat_map(|i| (0..=FINE).map(move |j| (i, j)));
+    let (u, v): (Vec<f64>, Vec<f64>) = spots().map(|(i, j)| (i as f64 / FINE as f64, j as f64 / FINE as f64)).unzip();
+    let (mut looked, mut missed) = (0, Vec::new());
+    for f in 0..map.mesh.len() {
+        let surface = map.points(&vec![f as i64; u.len()], &u, &v).unwrap();
+        let world = World::new(IBig::ONE, map.rho, f, IBig::ZERO, IBig::ZERO);
+        for _ in 0..2000 {
+            let from = surface[dice.below(surface.len())];
+            let p = [0, 1, 2].map(|k| from[k] + 0.03 * (2.0 * dice.roll() - 1.0));
+            let off: Vec<f64> = surface.iter().map(|&x| length(less(x, p))).collect();
+            let reach = 0.2;
+            let at = less(p, surface[0]).map(|x| x * map.rho);
+            let dips = || Others::new(&map.mesh, &chart, &map.search, &world, at, reach * map.rho)?.dips(f, None);
+            let told = map.asked(dips).unwrap();
+            let told = told.iter().map(|uv| map.points(&[f as i64], &[uv[0]], &[uv[1]]).unwrap()[0]);
+            let told: Vec<V3> = told.collect();
+            let place = |(i, j): (usize, usize)| i * (FINE + 1) + j;
+            let inside = |&(i, j): &(usize, usize)| i > 0 && j > 0 && i < FINE && j < FINE;
+            let nearest = |&(i, j): &(usize, usize)| {
+                let mut round = (i - 1..=i + 1).flat_map(|x| (j - 1..=j + 1).map(move |y| (x, y)));
+                off[place((i, j))] <= 0.9 * reach && round.all(|to| to == (i, j) || off[place((i, j))] < off[place(to)])
+            };
+            let walls: Vec<(usize, usize)> = spots().filter(inside).filter(nearest).collect();
+            for &(i, j) in &walls {
+                // (two walls nearer each other along the face than that are its fold's own turn)
+                let apart = |&(x, y): &(usize, usize)| x.abs_diff(i).max(y.abs_diff(j)) >= FINE / 5;
+                if !walls.iter().all(|to| *to == (i, j) || apart(to)) {
+                    continue;
+                }
+                looked += 1;
+                // (on the same side of the point, and no further than two of the grid's points along it)
+                let wall = surface[place((i, j))];
+                let there = |x: V3| (0..3).map(|k| (x[k] - p[k]) * (wall[k] - p[k])).sum::<f64>() > 0.0;
+                if !told.iter().any(|&x| there(x) && length(less(x, wall)) <= 0.1) {
+                    missed.push(format!("face {f}, {p:?}: none at [{i}, {j}] of {FINE}"));
+                }
+            }
+        }
+    }
+    assert!(looked > 10_000, "{looked}");
+    assert!(missed.len() <= 40, "{} of {looked}:\n{}", missed.len(), missed.join("\n"));
+}
+
 /// About as high over a smooth map by an uneven corner as it curves there, inside it or out, the search comes all the way
 /// to the nearest point: from where it ends no step along the surface, down to a thousandth of a cell, comes nearer by
 /// more than 2 in 100,000. (Whole steps are too long there, or too short: 20 of these 1,501 ended further off, the
