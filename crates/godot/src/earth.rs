@@ -680,10 +680,11 @@ impl ErEarth {
     /// How far the tiles are drawn (meters): as far as any ground can be seen from here, however small the drone. The clip
     /// end goes with the drone's size, the Earth's air doesn't: a meter over the ground it was 3.5 km off, and what's
     /// past it cut off sharp in clear view (the user's, 25 December 2026: "i see the lens end length emerge out of the
-    /// fog"). A lens clip pulled in brings it in by the same share; pushed out past that, the clip end it is.
+    /// fog"). The lens clip pulled in, for things close by, leaves it there: until 27 December it brought it in by the
+    /// same share, and the mountains round a valley were cut off a few kilometers away. Pushed out past that, the clip
+    /// end it is.
     fn view_end(&self) -> f64 {
-        let sight = self.globe.sight(add(self.drone.shown().position, self.eyes));
-        self.drone.shown_clip().1.max(sight * self.drone.lens_clip().min(1.0))
+        self.drone.shown_clip().1.max(self.globe.sight(add(self.drone.shown().position, self.eyes)))
     }
 
     /// The far tiles' depth for this frame (far.gdshaderinc), the camera's far plane being `plane` drawn units off and

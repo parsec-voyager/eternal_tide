@@ -502,7 +502,7 @@ func list_page() -> void:
 	if home and not headset:
 		add_haze()
 		add_title("Eternal Tide", Vector2(64.0, 30.0), 92)
-		add_title("Fly into worlds that never run out.", Vector2(68.0, 146.0), 27, false)
+		add_title("Fly an FPV drone through space at infinite depth", Vector2(68.0, 146.0), 27, false)
 	var column := glass_column(Rect2(64.0, 212.0, 440.0, 0.0))
 	if headset or not home:
 		column.add_child(words("Eternal Tide" if home else "Paused", 34 if headset else 24, PAPER if headset else DIM))

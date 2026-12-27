@@ -1118,6 +1118,10 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-26 `march_check.gd` had trees looked at from beside a branch's side and from in it, never from right by its round
   end or a disk's edge: the wall was drawn askew there from some 10 decades down, and then not at all, the sky in its
   place (found by the test above, which holds what's drawn to whole numbers too) -> `copies_fork_end`.
+- 12-27 a map's card was looked at with short names alone, two to a row as wide as the panel: a name of three lines was
+  drawn over its picture's foot (Godot's Button wraps a name only as it's drawn, and has laid the picture out before) ->
+  `draw_twice()` in `ui.gd`. No test sees it: look at the panel's and the menu's cards with the longest names there are,
+  in the headset's 861x1500 too.
 - 12-26 the freeze of a drone grown in a dive was looked for on the maps whose way of holding it off was new, not on
   those with the older one (the steps taken back at what they'd go through): in the Cantor Cubes, the Sierpinski and the
   Gem Galaxy it stood still the same, 1.1 to 1.7 s of a 4 s dive at each of 7 frame rates (found by random flights in a
@@ -1125,7 +1129,7 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   `a_drone_grown_too_big_flies_on_at_what_it_would_fly_through` (crates/core/tests/features.rs). A freeze mended on one
   kind of map is tried on every kind: `grown_dive.gd` flies any. On the smooth maps it stands while their floor isn't
   ready in the first seconds, grown or not: let them load first.
-- 12-27 a map's card was looked at with short names alone, two to a row as wide as the panel: a name of three lines was
-  drawn over its picture's foot (Godot's Button wraps a name only as it's drawn, and has laid the picture out before) ->
-  `draw_twice()` in `ui.gd`. No test sees it: look at the panel's and the menu's cards with the longest names there are,
-  in the headset's 861x1500 too.
+- 12-27 `earth_synthetic` had the mountain past the clip end show with the lens clip untouched only: pulled in, it
+  brought the Earth's far end in by the same share, as it was meant to, and the mountains round a valley were cut off
+  sharp a few kilometers away (the user's, in the README's video of their own flight, the lens clip at 1/86) ->
+  `earth_synthetic` pulls it in to a hundredth and looks again.

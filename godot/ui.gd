@@ -270,6 +270,12 @@ func _ready() -> void:
 		if headset and entry.has("screen_items"):
 			entry["items"] = entry["items"].filter(func(pair: Array) -> bool: return not entry["screen_items"].has(pair[0]))
 		schema.get_or_add("app", {})[entry["id"]] = entry
+	# A setting whose default in the game isn't the add-on's
+	for tab in layout.get("tabs", []):
+		for section in tab.get("sections", []):
+			for item in section.get("items", []):
+				if item.has("default"):
+					schema[item["group"]][item["id"]]["default"] = item["default"]
 	# A map's own settings (ErEarth's "earth" group, ErMandelbrot's "mandelbrot"), described in the layout too
 	for group in OWN_GROUPS:
 		for entry in layout.get(group, []):
@@ -456,7 +462,8 @@ func put_on(node, saved: Dictionary) -> void:
 ## The settings that are at their default on the map flown whatever it was exported with (the layout's own_on: every map
 ## but those it names), till they're changed there. Bounded and the horizon are on in nearly all of the user's scenes,
 ## and so in every map made from them (theirs, 26 December 2026: Bounded "off by default for all maps except vr drone
-## simple and zoom", "the horizon hud off by default on all maps")
+## simple and zoom", "the horizon hud off by default on all maps"; the 27th: "the crosshairs and velocity on by default
+## on all maps", which the maps have off and on)
 func at_defaults() -> Array:
 	return items.values().filter(func(item: Dictionary) -> bool: return item.has("own_on") and not map_name in item["own_on"])
 
