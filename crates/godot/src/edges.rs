@@ -12,6 +12,7 @@ use eternal_return_engine::hash::{Map, map_with};
 use godot::classes::ArrayMesh;
 use godot::classes::mesh::{ArrayFormat, ArrayType};
 use godot::prelude::*;
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// How many sides of its face a corner knows
@@ -97,6 +98,150 @@ struct Side {
     wide: f32,
 }
 
+/// How many of a face's triangles are few enough to go over all of them each time
+const FEW: usize = 32;
+/// And of its lines (more than so few triangles, side by side, can have)
+const FEW_LINES: usize = 2 * FEW;
+
+/// The places of a big face's corners in boxes in boxes, to find how far they reach some way without going over all of
+/// them: a plate with 10,000 studs on it is asked for each of their 40,000 sides.
+struct Reach {
+    places: Vec<Vector3>,
+    /// The first is around all of them. One's first half follows it; `second`: where its other half is, 0 if it has none
+    boxes: Vec<PlacesBox>,
+}
+
+struct PlacesBox {
+    low: Vector3,
+    high: Vector3,
+    places: std::ops::Range<usize>,
+    second: usize,
+}
+
+impl Reach {
+    fn of(places: Vec<Vector3>) -> Self {
+        let mut all = Self { boxes: Vec::new(), places };
+        all.split(0..all.places.len());
+        all
+    }
+
+    /// The box around these places and those in it, and where in the list it is
+    fn split(&mut self, places: std::ops::Range<usize>) -> usize {
+        let own = &mut self.places[places.clone()];
+        let low = own.iter().fold(Vector3::splat(f32::INFINITY), |low, &p| low.coord_min(p));
+        let high = own.iter().fold(Vector3::splat(f32::NEG_INFINITY), |high, &p| high.coord_max(p));
+        let at = self.boxes.len();
+        self.boxes.push(PlacesBox { low, high, places: places.clone(), second: 0 });
+        if own.len() > 8 {
+            let half = own.len() / 2;
+            let longest = (high - low).max_axis().unwrap_or(Vector3Axis::X);
+            own.select_nth_unstable_by(half, |a, b| a[longest].total_cmp(&b[longest]));
+            self.split(places.start..places.start + half);
+            self.boxes[at].second = self.split(places.start + half..places.end);
+        }
+        at
+    }
+
+    /// How far a box's places can be from this one, that way. Worked out as a place's own is, from the box's corner that's
+    /// farthest that way, so it's never less than any of theirs, to the last bit.
+    fn bound(&self, number: usize, at: Vector3, way: Vector3) -> f32 {
+        let PlacesBox { low, high, .. } = self.boxes[number];
+        let far = |way: f32, low: f32, high: f32| if way > 0.0 { high } else { low };
+        let corner = Vector3::new(far(way.x, low.x, high.x), far(way.y, low.y, high.y), far(way.z, low.z, high.z));
+        (corner - at).dot(way)
+    }
+
+    /// `most`, or how far a box's farthest place is from this one that way, if that's more
+    fn farthest(&self, number: usize, at: Vector3, way: Vector3, most: f32) -> f32 {
+        if self.bound(number, at, way) <= most {
+            return most;
+        }
+        let PlacesBox { places, second, .. } = &self.boxes[number];
+        if *second == 0 {
+            return self.places[places.clone()].iter().map(|&p| (p - at).dot(way)).fold(most, f32::max);
+        }
+        let mut halves = [number + 1, *second];
+        if self.bound(halves[1], at, way) > self.bound(halves[0], at, way) {
+            halves.reverse();
+        }
+        halves.into_iter().fold(most, |most, half| self.farthest(half, at, way, most))
+    }
+}
+
+/// The lines a face's sides lie on, each once however many of its sides do, and which faces are past them: found again
+/// among thousands by the way they look and how far along it they are.
+#[derive(Default)]
+struct Lines {
+    all: Vec<Side>,
+    /// Once they're many: by the way into the face from each, in steps of WAY, those that look about that way, by how far
+    /// along it they are (in billionths of the face's own length)
+    by_way: Map<[i32; 3], BTreeMap<i64, Vec<usize>>>,
+}
+
+/// The step of Lines::by_way, a bit more than two ways that count as one (FLAT) are apart
+const WAY: f64 = 0.005;
+
+impl Lines {
+    /// Whether a side lies on another's line, with a face past it that looks the same way
+    fn one(l: &Side, line: &Side) -> bool {
+        l.inward.dot(line.inward) >= FLAT
+            && l.past.dot(line.past) >= FLAT
+            && (l.at - line.at).dot(line.inward).abs() <= 1e-4 * line.wide.max(1e-30)
+    }
+
+    /// How far along a way a line is, in lengths of the face
+    fn along(line: &Side, way: [f64; 3], long: f64) -> f64 {
+        let at = line.at.to_array().map(f64::from);
+        (at[0] * way[0] + at[1] * way[1] + at[2] * way[2]) / long
+    }
+
+    /// The first line this side lies on, if there's one. `long`: as far as any two of the face's corners are apart, or more
+    fn find(&self, line: &Side, long: f64) -> Option<usize> {
+        if self.all.len() <= FEW_LINES {
+            return self.all.iter().position(|l| Self::one(l, line));
+        }
+        let own = line.inward.to_array().map(f64::from);
+        let steps = own.map(|x| ((x - WAY) / WAY).round() as i32..=((x + WAY) / WAY).round() as i32);
+        let mut first = None;
+        for x in steps[0].clone() {
+            for y in steps[1].clone() {
+                for z in steps[2].clone() {
+                    let Some(lines) = self.by_way.get(&[x, y, z]) else { continue };
+                    let way = [x, y, z].map(|x| x as f64 * WAY);
+                    // (a line the side lies on is as far along its own way as it is; along this one, which is a little
+                    // off its own, as much nearer or farther as that makes over the face's length)
+                    let off = (0..3).map(|i| (way[i] - own[i]).powi(2)).sum::<f64>().sqrt();
+                    let off = off + 1e-4 * line.wide as f64 / long + 1e-6;
+                    let along = Self::along(line, way, long);
+                    let near = lines.range(((along - off) * 1e9) as i64..=((along + off) * 1e9) as i64);
+                    let of = near.flat_map(|(_, of)| of).copied();
+                    first =
+                        of.filter(|&l| first.is_none_or(|f| l < f) && Self::one(&self.all[l], line)).min().or(first);
+                }
+            }
+        }
+        first
+    }
+
+    /// The line this side lies on, a new one if there's none yet
+    fn take(&mut self, line: Side, long: f64) -> usize {
+        if let Some(one) = self.find(&line, long) {
+            return one;
+        }
+        self.all.push(line);
+        let new = if self.all.len() == FEW_LINES + 1 { 0 } else { self.all.len() - 1 };
+        for number in new..self.all.len() {
+            if self.all.len() > FEW_LINES {
+                let line = &self.all[number];
+                let steps = line.inward.to_array().map(|x| (x as f64 / WAY).round() as i32);
+                let along = Self::along(line, steps.map(|x| x as f64 * WAY), long);
+                self.by_way.entry(steps).or_default().entry((along * 1e9) as i64).or_default().push(number);
+            }
+        }
+        self.all.len() - 1
+    }
+}
+
 /// The mesh's corners as they have to be for each to know its face's sides: each new corner's old one with its sides,
 /// and the triangles over them. A side is where a triangle meets one whose normal there is another; an open border
 /// isn't one. Meant for flat faces: over a rounded one its triangles are each a face of their own, their sides those
@@ -157,10 +302,22 @@ pub(crate) fn sides(places: &[Vector3], normals: &[Vector3], indices: &[i32]) ->
         }
         faces.push(all);
     }
+    let big: Map<usize, Reach> = (faces.iter().enumerate())
+        .filter(|(_, all)| all.len() > FEW)
+        .map(|(f, all)| {
+            let mut corners: Vec<usize> = all.iter().flat_map(|&t| triangles[t]).collect();
+            corners.sort_unstable();
+            corners.dedup();
+            (f, Reach::of(corners.into_iter().map(|c| places[c]).collect()))
+        })
+        .collect();
     // How far a face reaches from a line in its plane
-    let width = |f: usize, at: Vector3, inward: Vector3| {
-        let corners = faces[f].iter().flat_map(|&t| triangles[t]);
-        corners.map(|c| (places[c] - at).dot(inward)).fold(0.0f32, f32::max)
+    let width = |f: usize, at: Vector3, inward: Vector3| match big.get(&f) {
+        Some(reach) => reach.farthest(0, at, inward, 0.0),
+        None => {
+            let corners = faces[f].iter().flat_map(|&t| triangles[t]);
+            corners.map(|c| (places[c] - at).dot(inward)).fold(0.0f32, f32::max)
+        }
     };
     let inward = |t: usize, k: usize| {
         let (a, b, c) = (places[triangles[t][k]], places[triangles[t][(k + 1) % 3]], places[triangles[t][(k + 2) % 3]]);
@@ -181,38 +338,23 @@ pub(crate) fn sides(places: &[Vector3], normals: &[Vector3], indices: &[i32]) ->
     let (mut corners, mut out) = (Vec::new(), Vec::new());
     // (the corners of faces with no sides, shared by all of them as they were: a rounded surface's)
     let mut plain: Map<usize, i32> = Map::default();
-    for all in &faces {
+    for (f, all) in faces.iter().enumerate() {
         // The sides of its triangles, one that goes on in a line once
-        let mut lines: Vec<Side> = Vec::new();
-        let mut of: Vec<Vec<usize>> = Vec::new();
-        for &t in all {
-            let mut own = Vec::new();
-            for line in (0..3).filter_map(|k| side(t, k)) {
-                let size = line.wide.max(1e-30);
-                let one = lines.iter().position(|l| {
-                    l.inward.dot(line.inward) >= FLAT
-                        && l.past.dot(line.past) >= FLAT
-                        && (l.at - line.at).dot(line.inward).abs() <= 1e-4 * size
-                });
-                own.push(one.unwrap_or_else(|| {
-                    lines.push(line);
-                    lines.len() - 1
-                }));
-            }
-            of.push(own);
-        }
+        let long =
+            big.get(&f).map_or(1.0, |reach| (reach.boxes[0].high - reach.boxes[0].low).length().max(1e-30) as f64);
+        let mut lines = Lines::default();
+        let of: Vec<Vec<usize>> = all
+            .iter()
+            .map(|&t| (0..3).filter_map(|k| side(t, k)).map(|line| lines.take(line, long)).collect())
+            .collect();
+        let lines = lines.all;
         // (past a hollow's side the face goes on, and the side's line runs on through it)
-        let hollow = lines.iter().any(|l| {
-            let least = all.iter().flat_map(|&t| triangles[t]).map(|c| (places[c] - l.at).dot(l.inward));
-            least.fold(0.0f32, f32::min) < -1e-3 * width(face[all[0]], l.at, l.inward)
-        });
+        let hollow = lines.iter().any(|l| width(f, l.at, -l.inward) > 1e-3 * width(f, l.at, l.inward));
         // Its parts: triangles together as long as they've four sides between them at most
         let mut parts: Vec<(Vec<usize>, Vec<usize>)> = Vec::new();
         for (&t, own) in all.iter().zip(&of) {
-            let fits = |known: &Vec<usize>| {
-                known.len() + own.iter().filter(|l| !known.contains(l)).count() <= SIDES && !hollow
-            };
-            match parts.iter_mut().find(|(_, known)| fits(known)) {
+            let fits = |known: &Vec<usize>| known.len() + own.iter().filter(|l| !known.contains(l)).count() <= SIDES;
+            match parts.iter_mut().find(|(_, known)| !hollow && fits(known)) {
                 Some((triangles, known)) => {
                     triangles.push(t);
                     for l in own {
@@ -226,8 +368,7 @@ pub(crate) fn sides(places: &[Vector3], normals: &[Vector3], indices: &[i32]) ->
         }
         for (part, known) in parts {
             // (how wide the whole face is, across the way it's narrowest)
-            let wide =
-                known.iter().map(|&l| width(face[all[0]], lines[l].at, lines[l].inward)).fold(f32::MAX, f32::min);
+            let wide = known.iter().map(|&l| width(f, lines[l].at, lines[l].inward)).fold(f32::MAX, f32::min);
             let mut own: Map<usize, i32> = Map::default();
             let seen = if known.is_empty() { &mut plain } else { &mut own };
             for corner in part.iter().flat_map(|&t| triangles[t]) {
@@ -647,6 +788,98 @@ mod tests {
         lid.sort();
         lid.dedup();
         assert_eq!(lid.len(), 8);
+    }
+
+    /// A plate in one plane, n x n cells of it, each with a stud of `round` sides standing on it, turned its own way if
+    /// `turned`: one flat face with n x n holes, and all the studs' small ones
+    fn studs(n: usize, round: usize, turned: bool) -> Vec<Vec<Vector3>> {
+        let mut faces = Vec::new();
+        for i in 0..n * n {
+            let middle = Vector3::new((i % n) as f32 + 0.5, (i / n) as f32 + 0.5, 0.0);
+            let turn = |k: f32| {
+                let own = if turned { (i % 9) as f32 * 0.7 } else { 0.0 } + std::f32::consts::FRAC_PI_4;
+                own + std::f32::consts::TAU * k / round as f32
+            };
+            let on = |k: usize, far: f32, z: f32| {
+                let turn = turn((k % round) as f32);
+                middle + Vector3::new(far * turn.cos(), far * turn.sin(), z)
+            };
+            // (the corner of the cell that the stud's side after this corner of it is joined to: the one it looks at)
+            let cell = |k: usize| {
+                let turn = turn((k % round) as f32 + 0.5) + 0.1;
+                middle + Vector3::new(0.5f32.copysign(turn.cos()), 0.5f32.copysign(turn.sin()), 0.0)
+            };
+            for k in 0..round {
+                faces.push(vec![cell(k), on(k + 1, 0.3, 0.0), on(k, 0.3, 0.0)]);
+                if cell(k) != cell(k + 1) {
+                    faces.push(vec![cell(k), cell(k + 1), on(k + 1, 0.3, 0.0)]);
+                }
+                faces.push(vec![on(k, 0.3, 0.0), on(k + 1, 0.3, 0.0), on(k + 1, 0.3, 0.4), on(k, 0.3, 0.4)]);
+            }
+            faces.push((0..round).map(|k| on(k, 0.3, 0.4)).collect());
+        }
+        faces
+    }
+
+    #[test]
+    fn a_plate_of_many_studs_takes_no_longer_than_as_many_plates_of_one() {
+        for (n, round, turned) in [(40, 4, false), (40, 4, true), (20, 16, true)] {
+            let joined = studs(n, round, turned);
+            let cell = joined.len() / (n * n);
+            let apart = |(i, face): (usize, &Vec<Vector3>)| {
+                let off = Vector3::new((i / cell % n) as f32, (i / cell / n) as f32, 0.0);
+                face.iter().map(|&p| p + off).collect()
+            };
+            let apart = joined.iter().enumerate().map(apart).collect::<Vec<_>>();
+            let [joined, apart] = [joined, apart].map(|faces| {
+                let (places, normals, indices) = mesh(&faces);
+                let began = std::time::Instant::now();
+                let (corners, over) = sides(&places, &normals, &indices);
+                let took = began.elapsed().as_secs_f64();
+                assert_eq!(over.len(), indices.len());
+                // (the plate's own: each stud's side is known once where it's joined to it)
+                let plate = over.as_chunks::<3>().0.iter().map(|t| corners[t[0] as usize]);
+                let plate: Vec<_> = plate.filter(|(c, _)| places[*c].z == 0.0 && normals[*c].z != 0.0).collect();
+                assert!(plate.iter().all(|(c, _)| normals[*c].z == normals[plate[0].0].z));
+                assert_eq!(plate.iter().filter(|(_, s)| known(s) == 1).count(), n * n * round);
+                took
+            });
+            println!("{n} x {n} studs of {round} sides: {joined:.3} s on one plate, {apart:.3} s on one each");
+            // Going over all of the plate for each stud's side it took 40 to 70 times as long
+            assert!(joined < 10.0 * apart, "{joined} s, and {apart} s");
+        }
+    }
+
+    #[test]
+    fn a_big_faces_reach_and_lines_are_found_as_by_going_over_all() {
+        for (n, round, turned) in [(12, 4, false), (12, 4, true), (6, 16, true)] {
+            let (mut places, mut lines) = (Vec::new(), Vec::new());
+            for face in studs(n, round, turned) {
+                // (the plate slightly bent: a smooth surface's faces are)
+                places.extend(face.iter().map(|p| Vector3::new(p.x, p.y, 0.01 * p.x * p.x)));
+                if face.len() == 4 && face[2].z > 0.0 {
+                    let along = (face[1] - face[0]).normalized();
+                    let past = along.cross(Vector3::new(0.0, 0.0, 1.0));
+                    lines.push(Side { at: face[0], inward: past, past, wide: 0.4 });
+                }
+            }
+            let reach = Reach::of(places.clone());
+            for line in &lines {
+                for way in [line.inward, -line.inward, Vector3::new(0.0, 0.0, 1.0)] {
+                    let plain = places.iter().map(|&p| (p - line.at).dot(way)).fold(0.0, f32::max);
+                    assert_eq!(reach.farthest(0, line.at, way, 0.0), plain);
+                }
+            }
+            let (mut found, mut plain) = (Lines::default(), Vec::<Side>::new());
+            for &line in &lines {
+                let one = plain.iter().position(|l| Lines::one(l, &line)).unwrap_or(plain.len());
+                if one == plain.len() {
+                    plain.push(line);
+                }
+                assert_eq!(found.take(line, 2.0 * n as f64), one);
+            }
+            assert!(plain.len() > FEW_LINES || !turned, "{}", plain.len());
+        }
     }
 
     #[test]
