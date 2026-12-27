@@ -318,6 +318,7 @@ def test_what_applies():
     assert applies("godot/fog.gdshaderinc") == ["game", "wheels"]
     assert applies("python/tests/test_tools.py") == ["wheels"]
     assert applies("blender/eternal_return/hud.py", "blender/README.md") == ["addon"]
+    assert applies("vectors/maps/sierpinski.fractal.json") == applies("tools/copies_map.py") == ["game", "wheels", "addon"]
     assert applies("crates/engine/src/tick.rs", "blender/tools/ci_register.py") == ["game", "wheels", "addon"]
 
 
