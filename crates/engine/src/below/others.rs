@@ -108,6 +108,20 @@ pub fn elsewhere(
     Ok(found)
 }
 
+/// How far from p (map units from the anchor's point) no more than `most` of the mesh's faces come, in floats: endless for
+/// a mesh of no more
+pub fn reach_of(search: &Search, world: &World, chart: &Chart, p: V3, most: usize) -> Result<f64, Stop> {
+    if search.middle.len() <= most {
+        return Ok(f64::INFINITY);
+    }
+    let a = world.anchor_float(chart)?;
+    let unit = world.rho * int_float(&world.n);
+    let s = [0, 1, 2].map(|k| a[k] + p[k] / unit);
+    let mut off: Vec<f64> = (0..search.middle.len()).map(|f| ball_from(search, f, s)).collect();
+    let (_, &mut next, _) = off.select_nth_unstable_by(most, f64::total_cmp);
+    Ok(next.max(0.0) * unit)
+}
+
 /// The points where the mesh comes nearest p (map units from the anchor's point), each nearer than any beside it, but for
 /// the one it's over (`from`: its face, and where it is as p is told): on its other parts, on the far side of a narrow
 /// gap, on another fold of a bent face. Those within a reach of each face's own, however deep the world

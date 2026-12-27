@@ -21,8 +21,6 @@ use std::collections::HashMap;
 pub const SIGHT: f64 = 12.0;
 pub const HEIGHT: f64 = 1.5;
 pub const FLAT: f64 = 0.25 * 0.002;
-/// How far off a level is looked at for bare ground (map units): 70,000 times as far as the drone is high
-const FAR: f64 = 1e5;
 /// How far off the surface a tile may be, a share of its distance, whatever it may be off along it
 const OFF: f64 = 0.02;
 
@@ -122,8 +120,6 @@ pub fn look(map: &Surface, depth: usize, p: V3, share: f64, mut dice: Option<&mu
         if let Some(dice) = dice.as_mut() {
             let plain = Plain::of(map, &world);
             for _ in 0..4 {
-                // (as far as FAR: TODO.md's "Faces round a corner far off missing from a flat folded map's coarse levels")
-                let window = window.min(FAR);
                 let far = if dice.roll() < 0.5 { SIGHT } else { window };
                 let spot = plain.anywhere(&(under.face, under.base.0.clone(), under.base.1.clone()), far, dice);
                 let away = length(less(plain.place(&spot), under.foot));

@@ -21,7 +21,7 @@
 //! On a smooth chart any call may stop at what the chart needs given ([`Stop::Need`]): nothing is half done then,
 //! and the call is made again.
 
-use crate::below::{self, Below, Others};
+use crate::below::{self, Below, Others, reach_of};
 use crate::centers::{Centers, centers, own, unfolded};
 use crate::chart::{Chart, V3};
 use crate::faces::{Faces, balls_near};
@@ -236,6 +236,10 @@ const ACROSS_SLACK: f64 = 1.5;
 /// How much further than a level's window its faces are looked for ([`centers`] looks along one of a face's two ways
 /// for its side, which may be nearer another way)
 const FACES_SLACK: f64 = 4.0;
+/// ... no further than so many map units
+const FARTHEST: f64 = 1e300;
+/// ... nor, where more than what's asked is looked for, than so many faces come
+const MOST_FACES: usize = 200;
 /// Nearer a corner than this, of the face's parameters, the drone is at it (so many times as far off is past a float's
 /// range)
 const AT_CORNER: f64 = 1e-290;
@@ -269,8 +273,7 @@ pub fn centers_for(
     center: V3,
     window: f64,
 ) -> Result<Centers, Stop> {
-    let slack = if keep::fixes_corners(map.chart) { FACES_SLACK } else { 1.0 };
-    seen_within(map, here, world, below, center, slack * window)
+    seen_within(map, here, world, below, center, FACES_SLACK * window)
 }
 
 /// The point below as the faces within a window of it see it, those too that no side within it leads to
@@ -506,15 +509,26 @@ pub fn cut_levels(
     let rule = map.rule;
     let world = keep::World::of(here.world, map.chart, here.levels)?;
     let vertex_fix = keep::fixes_corners(map.chart);
-    // (as far as any level says it covers: a level 0 had only the faces within less, and a drone that came to another
-    // over its side flew over a hole)
-    let widest = cuts.iter().fold(centers_window, |widest, cut| widest.max(FACES_SLACK * cut.1));
-    let centers_window = if vertex_fix { widest } else { centers_window };
-    let seen_from = if here.levels >= FLOAT_N {
-        Some(seen_within(map, here, &world, below, center, centers_window)?)
-    } else {
-        None
-    };
+    // As far as any level is to cover: a level 0 had only the faces within less, and a drone that came to another over its
+    // side flew over a hole
+    let asked = cuts.iter().fold(centers_window, |widest, cut| widest.max(FACES_SLACK * cut.1));
+    let (mut seen_from, mut looked) = (None, f64::INFINITY);
+    if here.levels >= FLOAT_N {
+        looked = asked;
+        if map.chart.flat() {
+            // There a level covers a quarter of its own tile at least, whatever window is asked ([`keep::kept_near`]): one
+            // opened deep near a corner had no floor on the faces round it once the drone had climbed to where it saw
+            // them (27 December 2026). As far as that, then, but for where it's past a float's range or a map's
+            // thousands of loose parts are that near: a level covers no further than its faces were looked for.
+            let own_tile =
+                |d: i64| here.world.rho * rule.shrink_float(d, here.levels) * map.faces.frames.sigma[below.face];
+            let widest = cuts.iter().map(|&(d, _)| keep::MIN_KEEP * own_tile(d)).fold(0.0, f64::max);
+            let most = reach_of(map.search, here.world, map.chart, center, MOST_FACES)?;
+            looked = asked.max(py_min(py_min(FACES_SLACK * widest, FARTHEST), most));
+        }
+        seen_from = Some(seen_within(map, here, &world, below, center, looked)?);
+    }
+    let looked = if map.chart.flat() { looked } else { f64::INFINITY };
     let nothing = BTreeMap::new();
     let seen = seen_from.as_ref().map_or(&nothing, |found| &found.seen);
     let within = here.within();
@@ -531,6 +545,7 @@ pub fn cut_levels(
             let mut level =
                 Kept::zero(rule, &within, center, &map.faces.tiles, &near, !map.chart.flat()).map_err(bad)?;
             level.keep_near(rule, map.chart, Some(map.mesh), map.faces, &world, seen, window, center)?;
+            level.window = py_min(level.window, looked);
             level
         } else {
             let source = out
@@ -576,6 +591,7 @@ pub fn cut_levels(
                 discs.keep(map, here, &mut level, |disc| disc.radius)?;
             }
             level.keep_near(rule, map.chart, Some(map.mesh), map.faces, &world, seen, window, center)?;
+            level.window = py_min(level.window, looked);
             let held = source.window - apart(source.center, center);
             level.full = window < asked || source.full && held < level.window;
             if held.is_finite() {

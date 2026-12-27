@@ -1077,7 +1077,7 @@ fn kept_near(
             if !margin.is_finite() {
                 margin = f64::INFINITY;
             }
-            let mut any = false;
+            let (mut any, mut nearest) = (false, f64::INFINITY);
             for &t in &by_face[&f] {
                 let c = cent(t);
                 let gap = ((c[0] - here[0]).powi(2) + (c[1] - here[1]).powi(2)).sqrt() - radius(t);
@@ -1086,11 +1086,13 @@ fn kept_near(
                 if gap <= margin + extra {
                     keep[t] = true;
                     any = true;
+                } else {
+                    nearest = nearest.min(gap - extra);
                 }
             }
-            if any {
-                covered = covered.min(margin * per);
-            }
+            // (one that keeps none is covered as far as its nearest tile: a narrow face beside a wide one, its tiles
+            // smaller, was left out of a level that said it covered a quarter of the wide one's tile)
+            covered = covered.min(if any { margin } else { nearest } * per);
         }
         // A face's ideal units are at least `per` map units, and up to its greatest stretch: on a stretched face
         // that kept many times the tiles the window reaches. Of those kept, the ones whose map places are out of
