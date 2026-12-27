@@ -260,8 +260,9 @@ impl Screen {
         }
     }
 
-    /// What the eye sees of what's in a box, given as one of its corners and the ways from there to the three next to it
-    pub fn sees(&self, [corner, ways @ ..]: &[V3; 4]) -> Sight {
+    /// What the eye sees of what's in a box, given as one of its corners and the ways from there to the three next to it;
+    /// `off`: how much nearer to the eye than that it may be, which what hides it has to be nearer than
+    pub fn sees(&self, [corner, ways @ ..]: &[V3; 4], off: f64) -> Sight {
         let (mut low, mut high, mut nearest) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2], f64::INFINITY);
         let mut behind = 0;
         let (first, ways) = (self.turned(sub(*corner, self.eye.at)), ways.map(|way| self.turned(way)));
@@ -278,10 +279,13 @@ impl Screen {
             let (x, y) = self.pixels(at);
             (low[0], low[1]) = (low[0].min(x), low[1].min(y));
             (high[0], high[1]) = (high[0].max(x), high[1].max(y));
-            nearest = nearest.min(ahead);
+            nearest = nearest.min(ahead - off);
         }
         if behind > 0 {
             return if behind == 8 { Sight::Outside } else { Sight::Seen };
+        }
+        if nearest <= 0.0 {
+            return Sight::Seen;
         }
         // (a pixel more about it: the outlines drawn round things, a coarser level of one)
         let (from, to) = (low.map(|x| x - 1.0), high.map(|x| x + 1.0));

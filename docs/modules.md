@@ -169,7 +169,7 @@ of detail, and which it takes; `copies/mesh.rs`: their meshes; `copies/cells.rs`
 `google_key.rs` (`ErGoogleKey`: the player's key for it, found, tried and kept), `scene.rs` (`ErScene`: a Blender scene
 of objects; `scene/shapes.rs`: its meshes made ready to draw, `scene/flat.rs`: a flat-shaded one's corners and faces,
 `scene/parts.rs`: a big one cut in parts drawn by themselves, `scene/closed.rs`: whether it has an outside only,
-`scene/seen.rs`: what nobody can see of a big scene left out).
+`scene/seen.rs`: what nobody can see of a big scene left out, `scene/doubles.rs`: copies lying on what they're of).
 
 The rest: `drone.rs` (the drone's Godot side; the flight functions every map class has), `syphon.rs` (Syphon out on
 the Mac), `window.rs` (test windows kept behind), `process.rs` (the process's memory for the flight log),

@@ -43,8 +43,9 @@ static func to_godot(v: Vector3) -> Vector3:
 
 
 ## A scene of these objects written, `map`.scene.json in this folder, with nothing to fly by: a name to its mesh, whether
-## it's flat-shaded, its place (Blender's axes) and its color. `look`: how they're lit (tools/export_scene.py's
-## scene_look()), all in their plain colors without one. Whether it could be
+## it's flat-shaded, its place (Blender's axes) and its color; and, for one in another node as a map exported until 25
+## December 2026 has it, that node's place. `look`: how they're lit (tools/export_scene.py's scene_look()), all in their
+## plain colors without one. Whether it could be
 static func of_objects(folder: String, map: String, wanted: Dictionary, look: Variant = null) -> bool:
 	DirAccess.make_dir_recursive_absolute(folder)
 	var all := Node3D.new()
@@ -56,7 +57,12 @@ static func of_objects(folder: String, map: String, wanted: Dictionary, look: Va
 		node.mesh = wanted[name][0]
 		var at: Vector3 = wanted[name][2]
 		node.position = to_godot(at)
-		all.add_child(node)
+		var over := Node3D.new() if wanted[name].size() > 4 else all
+		if over != all:
+			over.transform = wanted[name][4]
+			node.transform = over.transform.affine_inverse() * node.transform
+			all.add_child(over)
+		over.add_child(node)
 		var arrays: Array = node.mesh.surface_get_arrays(0)
 		var places: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]

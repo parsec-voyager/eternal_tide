@@ -324,7 +324,8 @@ the lens clip's reach, which isn't read any more.
 `scene.rs` (`ErScene`'s load); written by `tools/export_scene.py` beside `<name>.glb` (the meshes, no materials: what's
 in view that has a surface, an object's copies of others joined in one with it, each a node right under the scene; until
 25 December 2026 a parented object's in its parent's, which the load takes out of it) and
-`<name>.triangles` (every triangle, 9 little-endian f64 each, world units, objects in `order`).
+`<name>.triangles` (every triangle, 9 little-endian f64 each, world units, objects in `order`; counterclockwise from its
+front, but in maps exported until 27 December 2026 a mirrored object's or copy's, which go the other way round).
 
 | Field | Type | Meaning | Required |
 |---|---|---|---|
