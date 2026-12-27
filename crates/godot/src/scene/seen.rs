@@ -49,6 +49,14 @@ const APART: f64 = 2e-5;
 /// over the two shaders that draw an object may be made, for more objects than that (ordered())
 const RANKS: usize = 255;
 const PAIRS_MOST: usize = 8;
+/// In a scene whose biggest object is this many times its smallest, they're drawn by size, the smallest first
+/// (ordered()): there it's copies one within the other that the drone is in the middle of, and the small ones are the
+/// near ones. Under that it isn't so: 1,000 apart, one scene painted a fifth more that way
+const NESTED: f64 = 1e4;
+/// Objects are of one size this near each other, and drawn in turn as they'd be otherwise: those are what have faces in
+/// one plane. And the outlines of objects up to so many times the smallest of them are drawn together
+const ONE_SIZE: f64 = 1.001;
+const ONE_RING: f64 = 1.5;
 /// Where nothing was behind anything, how many looks go by till it's looked for again, twice as many each time up to the
 /// most: it costs the frame most of what a look does, and among thin struts nothing ever is
 const REST: u32 = 4;
@@ -259,14 +267,63 @@ fn number(of: Rid) -> u32 {
     of.to_u64() as u32
 }
 
+/// Which objects' outlines are drawn together, by the objects' sizes: each object's place among so many materials for
+/// them (one, where they aren't drawn by size), the smallest objects' first
+pub(super) fn rings(sizes: &[f64]) -> (Vec<usize>, usize) {
+    let mut ring = vec![0; sizes.len()];
+    if !nested(sizes) {
+        return (ring, 1);
+    }
+    let mut order: Vec<usize> = (0..sizes.len()).collect();
+    order.sort_by(|&i, &j| sizes[i].total_cmp(&sizes[j]));
+    let (mut last, mut from) = (0, sizes[order[0]]);
+    for &i in &order {
+        if sizes[i] > ONE_RING * from {
+            (last, from) = (last + 1, sizes[i]);
+        }
+        ring[i] = last;
+    }
+    (ring, last + 1)
+}
+
+/// So many materials for the outlines, in the order that Godot draws what has them in
+pub(super) fn outlines(shader: &Gd<Shader>, count: usize) -> Vec<Gd<ShaderMaterial>> {
+    let mut all: Vec<Gd<ShaderMaterial>> = (0..count).map(|_| ShaderMaterial::new_gd()).collect();
+    all.sort_by_key(|material| number(material.get_rid()));
+    all.iter_mut().for_each(|material| material.set_shader(shader));
+    all
+}
+
+/// Whether the objects are drawn by size (NESTED)
+fn nested(sizes: &[f64]) -> bool {
+    let some = sizes.iter().copied().filter(|&size| size > 0.0);
+    let (least, most) = some.fold((f64::INFINITY, 0.0), |(least, most), size| (size.min(least), size.max(most)));
+    most > NESTED * least
+}
+
+/// The order that objects are drawn in, of these numbers and sizes: by number, or by size and then by number (NESTED)
+fn order_of(numbers: &[u32], sizes: &[f64]) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..numbers.len()).collect();
+    order.sort_by_key(|&i| numbers[i]);
+    if nested(sizes) {
+        order.sort_by(|&i, &j| sizes[i].total_cmp(&sizes[j]));
+        let same = |&i: &usize, &j: &usize| sizes[j] <= ONE_SIZE * sizes[i];
+        order.chunk_by_mut(same).for_each(|alike| alike.sort_by_key(|&i| numbers[i]));
+    }
+    order
+}
+
 /// The objects drawn in one order, whichever sides each is drawn from. Where the faces of several lie in one plane, the
 /// last drawn is what's seen; and Godot draws by the shader first, then by the material's number, so an object's color
-/// came and went as the drone flew into it and out. In the order they'd have by that number; the outlines
-/// first of all, as they were
-fn ordered(coats: &mut [Coats], outlines: &mut Gd<ShaderMaterial>, shaders: &[[Gd<Shader>; 2]]) {
-    outlines.set_render_priority(-128);
-    let mut order: Vec<usize> = (0..coats.len()).collect();
-    order.sort_by_key(|&i| number(coats[i].closed[0].get_rid()));
+/// came and went as the drone flew into it and out. In the order they'd have by that number; but where there are copies
+/// of many sizes, one within the other, the smallest first, and their outlines before all of them in that order too:
+/// each hides the bigger ones behind it, and what's hidden already isn't painted. One scene of a shape at 36 sizes was
+/// painted 19 times over, once and a half this way
+fn ordered(coats: &mut [Coats], outlines: &mut [Gd<ShaderMaterial>], shaders: &[[Gd<Shader>; 2]], sizes: &[f64]) {
+    outlines.iter_mut().for_each(|material| material.set_render_priority(-128));
+    let numbers: Vec<u32> = coats.iter().map(|coat| number(coat.closed[0].get_rid())).collect();
+    let sizes: Vec<f64> = coats.iter().map(|coat| sizes[coat.object]).collect();
+    let order = order_of(&numbers, &sizes);
     for (k, &i) in order.iter().enumerate() {
         let (priority, pair) = rank(k, order.len(), shaders.len());
         coats[i].pair = pair;
@@ -290,22 +347,22 @@ impl Seen {
     pub fn new(
         drawn: Vec<Drawn>,
         mut coats: Vec<Coats>,
-        outlines: &mut Gd<ShaderMaterial>,
+        outlines: &mut [Gd<ShaderMaterial>],
         shaders: Vec<[Gd<Shader>; 2]>,
         triangles: &Triangles,
-        (owners, objects): (&[usize], usize),
+        (owners, sizes): (&[usize], &[f64]),
     ) -> Seen {
-        ordered(&mut coats, outlines, &shaders);
+        ordered(&mut coats, outlines, &shaders, sizes);
         Seen {
             drawn,
             coats,
             shaders,
             biggest: triangles.biggest(),
-            owners: triangles.owners(owners, objects),
+            owners: triangles.owners(owners, sizes.len()),
             walls: Vec::new(),
             search: None,
             found: Vec::new(),
-            out: vec![HELD; objects],
+            out: vec![HELD; sizes.len()],
             looks: 0,
             rests: 0,
             rest: 0,
@@ -477,6 +534,20 @@ impl Seen {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn copies_of_many_sizes_are_drawn_the_smallest_first() {
+        let numbers = [7, 3, 9, 1, 4, 2];
+        // (0.1 + 0.2 and 0.3: one size but for the last digit)
+        let sizes = [1e6, 0.1 + 0.2, 0.3, 0.0, 1e6, 40.0];
+        assert_eq!(order_of(&numbers, &sizes), [3, 1, 2, 5, 4, 0]);
+        assert_eq!(rings(&sizes), (vec![3, 1, 1, 0, 3, 2], 4));
+        // (sizes that aren't so far apart: as ever)
+        let sizes = [1e3, 1.0, 3.0, 0.0, 1e3, 40.0];
+        assert_eq!(order_of(&numbers, &sizes), [3, 5, 1, 4, 0, 2]);
+        assert_eq!(rings(&sizes), (vec![0; 6], 1));
+        assert_eq!((order_of(&[], &[]), rings(&[])), (vec![], (vec![], 1)));
+    }
 
     #[test]
     fn each_object_is_drawn_after_the_one_before_it() {

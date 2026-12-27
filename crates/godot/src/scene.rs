@@ -187,11 +187,13 @@ pub struct ErScene {
     seen: Option<Seen>,
     /// What draws its objects drawn once with the first picture, so no later frame waits for it (first_draws.rs)
     first_draws: FirstDraws,
-    /// Each object's material, and the outlines' (its next pass while they're drawn: set_own_outlines())
-    materials: Vec<Gd<ShaderMaterial>>,
-    outlines: Option<Gd<ShaderMaterial>>,
-    /// The meshes whose outlines are a surface of their own (shapes.rs), and what that has when they aren't drawn
-    outlined: Vec<Gd<MeshInstance3D>>,
+    /// The outlines' materials (seen.rs's rings()), and each object's, with the place of its outlines' among those (its
+    /// next pass while they're drawn: set_own_outlines())
+    outlines: Vec<Gd<ShaderMaterial>>,
+    materials: Vec<(Gd<ShaderMaterial>, usize)>,
+    /// The meshes whose outlines are a surface of their own (shapes.rs), with the same, and what that has when they
+    /// aren't drawn
+    outlined: Vec<(Gd<MeshInstance3D>, usize)>,
     unseen: Option<Gd<ShaderMaterial>>,
     origin: Option<V3>,
     triangles: Option<Triangles>,
@@ -250,7 +252,7 @@ impl INode3D for ErScene {
             seen: None,
             first_draws: FirstDraws::default(),
             materials: Vec::new(),
-            outlines: None,
+            outlines: Vec::new(),
             outlined: Vec::new(),
             unseen: None,
             origin: None,
@@ -726,15 +728,16 @@ impl ErScene {
         stage.add_child(&root);
         self.base_mut().add_child(&stage);
         self.stage = Some(stage.clone());
-        let mut outline_material = ShaderMaterial::new_gd();
         let mut shader = Shader::new_gd();
         shader.set_code(OUTLINE);
-        outline_material.set_shader(&shader);
-        outline_material.set_shader_parameter(
-            "color",
-            &Color::from_rgba(outline[0], outline[1], outline[2], outline[3]).to_variant(),
-        );
-        self.outlines = Some(outline_material.clone());
+        let (rings, count) = if many { seen::rings(&self.sizes) } else { (vec![0; self.sizes.len()], 1) };
+        self.outlines = seen::outlines(&shader, count);
+        for material in &mut self.outlines {
+            material.set_shader_parameter(
+                "color",
+                &Color::from_rgba(outline[0], outline[1], outline[2], outline[3]).to_variant(),
+            );
+        }
         self.materials.clear();
         self.outlined.clear();
         // The objects' look: the scene's own, as its file's view shows it in Blender (the map's "look": the MatCap of
@@ -801,8 +804,9 @@ impl ErScene {
                     &(if shine.is_some() { 1.0f32 } else { 0.0 }).to_variant(),
                 );
             }
-            material.set_next_pass(&outline_material);
-            self.materials.push(material.clone());
+            let ring = rings[place];
+            material.set_next_pass(&self.outlines[ring]);
+            self.materials.push((material.clone(), ring));
             let parts = parts_of(&mesh);
             if !many {
                 mesh.set_material_override(&material);
@@ -820,7 +824,7 @@ impl ErScene {
             let closed = |node: &Gd<MeshInstance3D>| node.has_meta(CLOSED);
             let open = (all.iter().any(closed) && !all.iter().all(closed)).then(|| {
                 let open: Gd<ShaderMaterial> = material.duplicate_resource();
-                self.materials.push(open.clone());
+                self.materials.push((open.clone(), ring));
                 pair(open)
             });
             let mut coat = Coats::new(place, pair(material), open);
@@ -831,8 +835,8 @@ impl ErScene {
                 let mut one = Drawn::new(node.clone(), coats.len(), closed(&node), outlined);
                 coat.count(&mut one);
                 if outlined {
-                    node.set_surface_override_material(1, &outline_material);
-                    self.outlined.push(node.clone());
+                    node.set_surface_override_material(1, &self.outlines[ring]);
+                    self.outlined.push((node.clone(), ring));
                 }
                 drawn.push((one, placed.clone(), at));
             }
@@ -857,8 +861,8 @@ impl ErScene {
                 }
                 one
             });
-            let (drawn, owners) = (placed.collect(), (&self.owners[..], self.sizes.len()));
-            let mut seen = Seen::new(drawn, coats, &mut outline_material, shaders, triangles, owners);
+            let (drawn, owners) = (placed.collect(), (&self.owners[..], &self.sizes[..]));
+            let mut seen = Seen::new(drawn, coats, &mut self.outlines, shaders, triangles, owners);
             for cut in &mut self.cut {
                 cut.show(false, &mut seen);
             }
@@ -891,7 +895,7 @@ impl ErScene {
     }
 
     fn own_outlines(&self) -> bool {
-        self.materials.first().is_some_and(|material| material.get_next_pass().is_some())
+        self.materials.first().is_some_and(|(material, _)| material.get_next_pass().is_some())
     }
 
     fn height_now(&self) -> f64 {
@@ -1156,10 +1160,12 @@ impl ErScene {
     /// The scene's own outlines (each object's back faces drawn wider) drawn or not: not while the host draws Blender's
     #[func]
     fn set_own_outlines(&mut self, on: bool) {
-        let Some(outlines) = self.outlines.clone().filter(|_| on != self.own_outlines()) else { return };
-        for material in &mut self.materials {
+        if self.outlines.is_empty() || on == self.own_outlines() {
+            return;
+        }
+        for (material, ring) in &mut self.materials {
             if on {
-                material.set_next_pass(&outlines);
+                material.set_next_pass(&self.outlines[*ring]);
             } else {
                 material.set_next_pass(Gd::null_arg());
             }
@@ -1173,9 +1179,8 @@ impl ErScene {
             material.set_shader(&shader);
             material
         });
-        let drawn = if on { &outlines } else { &*unseen };
-        for mesh in &mut self.outlined {
-            mesh.set_surface_override_material(1, drawn);
+        for (mesh, ring) in &mut self.outlined {
+            mesh.set_surface_override_material(1, if on { &self.outlines[*ring] } else { &*unseen });
         }
     }
 
