@@ -83,7 +83,9 @@ verdict=PASS
 # December 2026)
 [[ $yoyo == "YOYO FAIL"* ]] && verdict=FAIL
 # (its own verdict says it did all its rounds, however fast; without it, it's to have flown its minutes)
-flown=$(grep -oE '^\{"s": ?[0-9.]+' $flight[1] | tail -n 1 | grep -oE '[0-9.]+$')
+# (its name wherever it is in the line: Godot writes them in the order of the alphabet. Looked for at the line's start,
+# every headset soak, which its minutes stop before its verdict, had flown 0 s and failed: 26 December 2026)
+flown=$(grep -oE '[{,]"s": ?[0-9.]+' $flight[1] | tail -n 1 | grep -oE '[0-9.]+$')
 flown=${${flown:-0}%.*}
 if [[ -n $ended ]] || { ! grep -qE 'YOYO (PASS|FAIL)' $log && (( flown < minutes * 60 )) }; then
   verdict=FAIL
