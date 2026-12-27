@@ -187,7 +187,7 @@ scene_parts           | mac   | 60  | @pc=headless @script
 scene_seen            | mac   | 120 | @pc @mobile --map=res://maps/torus_strapwork.json
 xr_refresh            | mac   | 60  | @pc=headless @script
 profile_two           | mac   | 60  | @pc=headless --map=res://maps/torus_strapwork.json
-follow_refused        | mac   | 200 | @beside @pc=beside @res=1280x720 --window --map=res://maps/torus_strapwork.json --maps=sphere_cube_sierpinski.sphere,sierpinski.fractal,mandelbrot.mandelbrot,res://tests/maps/r6c_configs.scene.json @public=--maps=sphere_cube_sierpinski.sphere,sierpinski.fractal,mandelbrot.mandelbrot
+follow_refused        | mac   | 200 | @beside @pc=beside @res=1280x720 --window --map=res://maps/torus_strapwork.json --maps=sphere_cube_sierpinski.sphere,sierpinski.fractal,mandelbrot.mandelbrot,rooms.rooms,res://tests/maps/r6c_configs.scene.json @public=--maps=sphere_cube_sierpinski.sphere,sierpinski.fractal,mandelbrot.mandelbrot,rooms.rooms
 syphon_out            | syphon | 120 | --map=res://maps/torus_strapwork.json --seconds=12 --shot=6
 flights_kept          | mac   | 120 | @pc=headless --map=res://maps/torus_strapwork.json
 loop_shown            | mac   | 180 | @pc=headless --map=res://maps/torus_strapwork.json --tiles=synthetic

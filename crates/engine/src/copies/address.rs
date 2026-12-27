@@ -11,8 +11,10 @@ use crate::place::{Place, Wide};
 use dashu::integer::IBig;
 use serde_json::{Value, json};
 
-/// The most steps a saved address may have: past any flight's
-const MOST_STEPS: u64 = 1 << 20;
+/// The most steps up or down a saved address may have: past any flight's (half an hour's dive at full speed). Another
+/// place is found from it step by step, in numbers as long as there are steps: from a million of them a spectator, who
+/// takes its pilot's place from the network, never came back
+const MOST_STEPS: u64 = 1 << 15;
 
 /// What a piece is, as far as its copies go: they're picked by its hash, but for the one the home piece is in, which is
 /// what the way up from there made it

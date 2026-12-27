@@ -1159,6 +1159,12 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   download, a release build, its seventh channel was read from 0 to 1 and Lens Clip went one way ("the axis are
   unidirectional": the user's), as in every build till 4 December (docs/pitfalls.md, "A Java object's methods") ->
   `who_flies.gd` flies a made-up radio with made-up Android devices, whose list answers as a release build's.
+- 12-27 what a follower takes from a pilot had been held to limits by one number on each kind of map (the entry of 25
+  December), and the tests tried numbers past all sense: a place within them, 4,000 halvings down in the Sierpinski,
+  still crashed a follower, one off the space hung it in the endless rooms, and the solid fractals had no case (found by
+  a code review that changed one number of a real state at a time, on every kind) -> `follow_refused` has the rooms and
+  places far off their piece, `a_strangers_place_neither_crashes_nor_hangs` (crates/engine/tests/copies.rs) a builder
+  thread's small stack, `a_place_that_isnt_one_is_told` (rooms.rs) flights held to the same rule.
 - 12-26 every test of a map's big tiles by an uneven corner held where they are, none what the tick works out exactly to
   place them: a tile that starts right at such a corner was taken to be a rounding error off it, and its shape there
   worked out some 50 halvings down the face, 46 to 53 ms of a frame the first times the smooth Darb torus was dived at

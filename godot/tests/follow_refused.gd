@@ -81,12 +81,32 @@ func absurd(state: String, kind: String) -> Dictionary:
 	var numbers := {"ErSurfaceMap": ['("world":")\\d+', ["17000", "4000000000", "9223372036854775807"]],
 		"ErSphere": ['("world":"\\D*)\\d+', ["4000000000", "9223372036854775807"]],
 		"ErCopies": ['("exponent":)-?\\d+', ["-40000000000", "2000000", "40000000000", "-9223372036854775808"]],
+		"ErMarch": ['("exponent":)-?\\d+', ["-16384", "-40000000000", "40000000000"]],
 		"ErMandelbrot": ['("exponent":)-?\\d+', ["-40000000000", "40000000000"]]}
 	var out := {}
 	if numbers.has(kind):
 		for number in numbers[kind][1]:
 			var bad := RegEx.create_from_string(numbers[kind][0]).sub(state, "${1}" + number)
 			out["its world's depth %s" % number] = bad
+	if kind == "ErRooms":
+		# (the pose's last four numbers are the drone's place in its room)
+		var pose := RegEx.create_from_string('("pose":\\[(?:[^,\\]]+,){12})[^\\]]+')
+		for place in ['0.0,0.1,0.05,-1.0', '1e12,0.0,0.0,1.0', '1e12,0.0,0.0,1e12']:
+			out["its place %s" % place] = pose.sub(state, "${1}" + ",".join(Array(place.split(",")).map(func(x: String) -> String: return x if not '"pose":["' in state else '"%s"' % x)))
+		out["200,000 walls crossed"] = RegEx.create_from_string('("walls":\\[)[^\\]]*').sub(state, "${1}" + ",".join(PackedStringArray(range(200000).map(func(k: int) -> String: return str(k % 3)))))
+	return out
+
+
+## The state's text with its drone in a piece thousands of times its size, or thousands of times within the one it's said
+## to be in, on a map of copies: what's wrong with each, and the text. One may be a place on the map like another, with
+## nothing about it, and is taken then; where each piece is within the last, one ended a follower's game and another hung it
+func far_off(state: String, kind: String) -> Dictionary:
+	var out := {}
+	if kind == "ErCopies":
+		for halvings in [1000, 4000, 100000]:
+			out["%d halvings under its piece" % halvings] = RegEx.create_from_string('("exponent":)-?\\d+').sub(state, "${1}-%d" % halvings)
+		for up in [4000, 30000, 1000000]:
+			out["its piece %d up" % up] = RegEx.create_from_string('("up":)\\d+').sub(state, "${1}%d" % up)
 	return out
 
 
@@ -105,7 +125,7 @@ func map_check() -> void:
 		return
 	# The pilot's state at the start, and once its world is another
 	var first: String = map.flight_state()
-	var world := str(JSON.parse_string(first).get("world"))
+	var world := world_of(first)
 	var second := first
 	var waited := 0.0
 	var scene: bool = map.get_class() == "ErScene"
@@ -113,7 +133,7 @@ func map_check() -> void:
 		map.fly(-map.up() * SHARE * map.height(), get_process_delta_time())
 		await get_tree().process_frame
 		second = map.flight_state()
-	while not scene and waited < WORLD_LIMIT and str(JSON.parse_string(second).get("world")) == world:
+	while not scene and waited < WORLD_LIMIT and world_of(second) == world:
 		var distance: float = map.ground_distance() if map.has_method("ground_distance") else map.height()
 		map.fly(-map.up() * SHARE * distance, get_process_delta_time())
 		await get_tree().process_frame
@@ -149,6 +169,14 @@ func map_check() -> void:
 		check("the next state %s: refused, the follower as it was" % what, taken != "" and after == before,
 				"%s%s" % ["taken" if taken == "" else taken, "" if after == before else "; its state changed"])
 		check("and that within a second", bad[what] != second and took < 1000, "%d ms" % took)
+	var far := far_off(second, map.get_class())
+	for what in far:
+		var began := Time.get_ticks_msec()
+		taken = follower.follow(far[what])
+		for k in range(5):
+			await get_tree().process_frame
+		var took := Time.get_ticks_msec() - began
+		check("the next state %s: %s, and that within a second" % [what, "taken" if taken == "" else "refused"], far[what] != second and took < 1000, "%d ms" % took)
 	taken = follower.follow(second)
 	await get_tree().process_frame
 	check("the next state as it is: taken", taken == "" and held(follower) == held_of(second), taken)
@@ -160,10 +188,16 @@ func check_world(found: bool, waited: float) -> bool:
 	return found
 
 
+## A state's world, in the endless rooms with the room it's in and where in it
+func world_of(state: String) -> String:
+	var read = JSON.parse_string(state)
+	return "%s %s" % [read.get("world"), read.get("place")]
+
+
 ## What a state holds a follower to: its world and its drone's pose (the clip is the follower's own host's in part)
 func held_of(state: String) -> String:
 	var read = JSON.parse_string(state)
 	if not (read is Dictionary and read.get("drone") is Dictionary):
 		return ""
 	var drone: Dictionary = read["drone"]
-	return "%s %s %s %s %s" % [read.get("world"), drone.get("position"), drone.get("orientation"), drone.get("frame"), drone.get("scale")]
+	return "%s %s %s %s %s %s" % [read.get("world"), read.get("place"), drone.get("position"), drone.get("orientation"), drone.get("frame"), drone.get("scale")]

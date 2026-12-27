@@ -324,6 +324,9 @@ impl Address {
     }
 }
 
+/// How far a followed place's numbers may be off the space's: a flight's are by some 1e-16
+const TRUE: f64 = 1e-6;
+
 /// Where the drone is, and the three ways it calls x, y and z, carried along with it: never turned on the way, and
 /// still not the way they were after going round a beam in curved space. In a mirrored room the pose is a mirrored one,
 /// so that what's drawn from it isn't.
@@ -364,6 +367,20 @@ impl Place {
             self.pose = room.space.squared(times(&self.pose, &part));
             self.settle(room);
         }
+    }
+
+    /// Whether it's a place as step() leaves one: a point of the space inside its room, its three ways at right angles
+    /// and 1 long. (One that isn't, a stranger's, had settle() cross walls without end)
+    pub fn is_settled(&self, room: &Room) -> bool {
+        let last = self.pose.map(|column| column[3]);
+        let alike = match room.space {
+            Space::Flat => last == SAME.map(|column| column[3]),
+            Space::Curved => last[3] > 0.0 && room.space.product(&self.pose[3], &self.pose[3]) < 0.0,
+        };
+        let squared = room.space.squared(self.pose);
+        let mut pairs = self.pose.iter().flatten().zip(squared.iter().flatten());
+        let inside = room.walls.iter().all(|wall| dot(wall, &self.pose[3]) <= TRUE);
+        alike && inside && pairs.all(|(a, b)| (a - b).abs() <= TRUE)
     }
 
     /// Into the room the place is in, wall by wall: each crossing brings it nearer the middle, and in whatever order
