@@ -434,7 +434,10 @@ class FlightFeatures:
     """What the Fly operator does while flying, as methods of the operator (operators.ER_OT_Fly)"""
     _click_bool = True
     _max_scale = scaling_settings.DEFAULT_MAX_SCALE
-    _world_bvh = None
+    # get_world_bvh()'s trees, by the object's session_uid, the last used last, and how many triangles they may have in
+    # all (some 150 bytes each)
+    _world_bvhs = None
+    BVH_MOST = 2_000_000
     # The scene's Earths, which know their own meters (sphere.meters_log2())
     _earths = ()
     # The readouts the add-on last measured, and when (host_readings())
@@ -929,16 +932,32 @@ class FlightFeatures:
 
     def get_world_bvh(self, selected_obj, mesh, linear):
         """BVH tree of the mesh's faces in world rotation and scale, but not translation, so keep_drone_at_origin moving
-        the object doesn't force a rebuild. Rebuilt when the object, its rotation/scale or its vertex/face count changes."""
-        key = (selected_obj.name, tuple(tuple(row) for row in linear), len(mesh.vertices), len(mesh.polygons))
-        if not self._world_bvh or self._world_bvh[0] != key:
+        the object doesn't force a rebuild. Kept for each object (up to BVH_MOST triangles of them, those used last),
+        and rebuilt when its rotation or scale, its vertices or its count of faces change. (Until 27 December 2026 only
+        the last object's was kept, so with two in reach Select Nearest built both at each look, 90 ms for 33,000 faces;
+        and one animated by a modifier or a shape key was measured by the shape it had first.)"""
+        kept = self._world_bvhs
+        if kept is None:
+            kept = self._world_bvhs = {}
+        # (the positions as an attribute: a tenth of a millisecond for 130,000, where the vertices' own take 4)
+        points, positions = np.empty(len(mesh.vertices) * 3, dtype=np.float32), mesh.attributes.get("position")
+        if positions is not None:
+            positions.data.foreach_get("vector", points)
+        else:
+            # (a mesh in Edit Mode has none)
+            mesh.vertices.foreach_get("co", points)
+        key = (tuple(tuple(row) for row in linear), len(mesh.polygons))
+        found = kept.pop(selected_obj.session_uid, None)
+        if found is None or found[0] != key or not np.array_equal(found[1], points):
             triangles = np.empty(len(mesh.loop_triangles) * 3, dtype=np.int32)
             mesh.loop_triangles.foreach_get("vertices", triangles)
             coords = self.get_mesh_coords(mesh, linear)
-            bvh = BVHTree.FromPolygons(coords.tolist(), triangles.reshape(-1, 3).tolist(), all_triangles=True)
-            self._world_bvh = (key, bvh)
-
-        return self._world_bvh[1]
+            found = (key, points, len(mesh.loop_triangles),
+                     BVHTree.FromPolygons(coords.tolist(), triangles.reshape(-1, 3).tolist(), all_triangles=True))
+        kept[selected_obj.session_uid] = found
+        while len(kept) > 1 and sum(count for _key, _points, count, _bvh in kept.values()) > self.BVH_MOST:
+            kept.pop(next(iter(kept)))
+        return found[-1]
 
     def get_mesh_coords(self, mesh, linear):
         """Vertex positions as an (n, 3) array, transformed by the 3x3 matrix linear."""

@@ -208,6 +208,40 @@ bpy.context.view_layer.update()
 assert features.get_closest_point_on_mesh(ring, Vector((20.0, 0.0, 0.0))) == Vector(), "a disabled tube"
 land()
 
+# An object scaled unevenly, which has a tree of the add-on's own: animated by a modifier, and beside another
+ball = alone(bpy.ops.mesh.primitive_uv_sphere_add)
+flight_at(ball, True)
+features, trees = core_flight.current.features, []
+swell = ball.modifiers.new("Swell", 'DISPLACE')
+swell.mid_level, ball.scale = 0.0, (2.0, 1.0, 1.0)
+for strength in (0.0, 1.0, 0.0):
+    swell.strength = strength
+    bpy.context.view_layer.update()
+    near = features.get_closest_point_on_mesh(ball, Vector((20.0, 0.0, 0.0)))
+    assert abs(near.x - 2.0 - 2.0 * strength) < 1e-3, f"a ball swollen by {strength} is told to end at {near.x}"
+twin = ball.copy()
+bpy.context.scene.collection.objects.link(twin)
+twin.location.x = -10.0
+bpy.context.view_layer.update()
+for obj, end in 2 * ((ball, 2.0), (twin, -8.0)):
+    near = features.get_closest_point_on_mesh(obj, Vector((20.0, 0.0, 0.0)))
+    trees.append(features._world_bvhs[obj.session_uid][-1])
+    assert abs(near.x - end) < 1e-3, f"{obj.name} is told to end at {near.x}"
+assert trees[:2] == trees[2:], "the trees of two objects in turn are built again at each look"
+features.BVH_MOST = 1
+features.get_closest_point_on_mesh(ball, Vector((20.0, 0.0, 0.0)))
+assert list(features._world_bvhs) == [ball.session_uid], "every tree there was is kept"
+del features.BVH_MOST
+ball.modifiers.new("Smooth", 'SUBSURF')
+ends = []
+for mode in ('OBJECT', 'EDIT', 'OBJECT'):
+    bpy.ops.object.mode_set(mode=mode)
+    bpy.context.view_layer.update()
+    ends.append(features.get_closest_point_on_mesh(ball, Vector((20.0, 0.0, 0.0))).x)
+assert abs(ends[0] - 2.0) < 0.05 and max(ends) - min(ends) < 1e-5, f"in and out of Edit Mode a ball ends at {ends}"
+bpy.data.objects.remove(twin)
+land()
+
 # ----- Select Nearest -----
 
 path = alone(line)
