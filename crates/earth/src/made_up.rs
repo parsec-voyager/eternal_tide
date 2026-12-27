@@ -1053,16 +1053,26 @@ mod tests {
         assert!(url.ends_with(".glb"));
     }
 
-    /// A drone under a shape's ground (a finer tile come in over it) is put out of it wherever it is, and at once: by a
-    /// tile's edge the nearest way out goes through its skirt into the ground beside it, and it sat there half a second
+    /// A drone under the ground of a globe or a shape (a finer tile come in over it) is put out of it wherever it is, and
+    /// at once: by a tile's edge the nearest way out goes through its skirt into the ground beside it, and it sat there
+    /// half a second, on a globe till it was flown on
     #[test]
     fn lifted_out_of_the_ground() {
+        use crate::geo::Globe;
+        READ.lock().unwrap().get_or_insert_with(HashMap::new).insert("island".into(), Box::leak(Box::new(island())));
+        let shape: &'static _ = Box::leak(Box::new(crate::shape::tests::sphere(40, 1.0)));
+        std::thread::scope(|threads| {
+            for globe in [Globe::Shape(shape), Globe::Ellipsoid, Globe::Sphere] {
+                threads.spawn(move || lifted_out_of(globe));
+            }
+        });
+    }
+
+    fn lifted_out_of(globe: crate::geo::Globe) {
         use crate::flight::{Ground, LEAST, Settings};
-        use crate::geo::{Globe, across, sub, times};
+        use crate::geo::{across, sub, times};
         use crate::tileset::{Limits, Tileset, View};
         use std::time::{Duration, Instant};
-        READ.lock().unwrap().get_or_insert_with(HashMap::new).insert("island".into(), Box::leak(Box::new(island())));
-        let globe = Globe::Shape(Box::leak(Box::new(crate::shape::tests::sphere(40, 1.0))));
         let limits = Limits { workers: 2, decoders: 2, in_flight: 16, memory: 400_000_000 };
         let form = Form { globe, mipmaps: false, made_up: None };
         let mut tiles = Tileset::new("made-up:island", None, limits, form);
@@ -1093,7 +1103,7 @@ mod tests {
             still += ground.ground_height(&mut tiles, add(point, moved)).is_some_and(|h| h < 0.0) as usize;
             nearer += tiles.nearest_ground(add(point, moved), 10.0).is_some_and(|near| near.0 < 0.95 * LEAST) as usize;
         }
-        assert_eq!(still, 0, "of 2000 places under the ground, still under it");
+        assert_eq!(still, 0, "of 2000 places under the ground, still under it: {globe:?}");
         // (between two walls, or by a skirt's edge)
         assert!(nearer < 40, "of 2000 places, {nearer} left nearer the ground than the floor");
     }

@@ -1225,6 +1225,9 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   an old edge: past some 22 levels the far side of a cut-out's edge had its bright and dim colors swapped, in the game
   and in Blender (found by a code review) -> `sphere_edge` and `blender/tools/checks/sphere_edge.py`: one view, the
   place it's worked out from on either side of an edge.
+- 12-27 `lifted_out_of_the_ground` was run on a shape alone, where it was mended: on the globe itself 7 of its 2,000
+  drones were left under the ground by a tile's wall or skirt, and stayed there (found by a code review that ran it
+  there) -> it's run on both globes too.
 - 12-26 every test of a map's big tiles by an uneven corner held where they are, none what the tick works out exactly to
   place them: a tile that starts right at such a corner was taken to be a rounding error off it, and its shape there
   worked out some 50 halvings down the face, 46 to 53 ms of a frame the first times the smooth Darb torus was dived at
