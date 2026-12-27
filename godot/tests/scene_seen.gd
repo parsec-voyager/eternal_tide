@@ -6,6 +6,8 @@ extends Node
 ## and three objects of two boxes, one box of each in one place, whose faces are as near as each other to the last bit:
 ## with the eye in one's other box, so that it's drawn from both sides and the others aren't, the same one of them has to
 ## win. And a thousand small ones, more than Godot has priorities to draw them in turn by.
+## And what draws it all is ready with its first picture: a pipeline made later, as an object is first turned to be drawn
+## from the front only or from both sides, holds that frame (first_draws.rs).
 ## The places: ones that show each of these, and then some right at a surface, in it or before it (--places=), any way
 ## round. Prints a SCENE SEEN line a check, and SCENE SEEN PASS or FAIL, then quits. --shots=<folder>: both pictures of
 ## each place where they differ. Any map to start with.
@@ -185,6 +187,14 @@ func from(what: String, at: Vector3, way: Vector3) -> Dictionary:
 	return found
 
 
+## The renderer's pipelines so far, by what each was made for: a mesh or its surface as it was added, a draw, and the
+## special versions
+func made_ready() -> Array:
+	return [RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_MESH, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE,
+		RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SPECIALIZATION
+		].map(func(of: int) -> int: return RenderingServer.get_rendering_info(of))
+
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	for argument in Args.user():
@@ -218,10 +228,16 @@ func run() -> void:
 	view.add_child(scene)
 	add_child(view)
 	eye.make_current()
-	for k in 3:
-		await get_tree().process_frame
+	# (its first picture's frames, drawn from both sides)
+	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	for k in 4:
+		await RenderingServer.frame_post_draw
+	view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	var first := made_ready()
 	await seen_from_places()
 	await seen_from_anywhere()
+	check(made_ready() == first, "what draws it was all ready with the first picture: %s pipelines then, %s at the end"
+		% [first, made_ready()])
 	view.free()
 	MadeScene.swept(FOLDER, MAP)
 	print("SCENE SEEN %s" % ("PASS" if failed == 0 else "FAIL (%d)" % failed))

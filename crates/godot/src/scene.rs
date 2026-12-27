@@ -30,6 +30,7 @@ mod shapes;
 use crate::drone::GodotDrone;
 use crate::drone::{self, Drone, godot_axes, map_axes, overrides};
 use crate::edges;
+use crate::first_draws::FirstDraws;
 use crate::map::{Configs, Live, Sky, color, configs, field, floats, sky};
 use doubles::{Object, doubles};
 use eternal_return_core::Quat;
@@ -184,6 +185,8 @@ pub struct ErScene {
     cut: Vec<Cut>,
     /// What of it is left out, as nobody can see it: of a scene of more than LINED_MOST triangles
     seen: Option<Seen>,
+    /// What draws its objects drawn once with the first picture, so no later frame waits for it (first_draws.rs)
+    first_draws: FirstDraws,
     /// Each object's material, and the outlines' (its next pass while they're drawn: set_own_outlines())
     materials: Vec<Gd<ShaderMaterial>>,
     outlines: Option<Gd<ShaderMaterial>>,
@@ -245,6 +248,7 @@ impl INode3D for ErScene {
             objects: Vec::new(),
             cut: Vec::new(),
             seen: None,
+            first_draws: FirstDraws::default(),
             materials: Vec::new(),
             outlines: None,
             outlined: Vec::new(),
@@ -313,6 +317,8 @@ impl INode3D for ErScene {
                 cut.shown_from(shown.position, seen);
             }
         }
+        let shown = self.base().is_visible_in_tree();
+        self.first_draws.tick(shown);
         self.spent += began.elapsed().as_secs_f64();
         self.ticks += 1;
     }
@@ -857,7 +863,11 @@ impl ErScene {
             for cut in &mut self.cut {
                 cut.show(false, &mut seen);
             }
-            self.seen = Some(seen);
+            let mut first_draws = FirstDraws::default();
+            for (node, mirrored) in seen.kinds() {
+                first_draws.add_own(&mut self.base_mut(), node, mirrored);
+            }
+            (self.seen, self.first_draws) = (Some(seen), first_draws);
         }
         godot_print!(
             "ErScene: {} ({found} objects of {}, {} triangles; the meshes {} in {:.1} s)",
