@@ -18,8 +18,8 @@ made from, again whenever they change (core_flight.CoreDrone.flight()), so the p
 
 Recording inputs keys everything a step of the physics is given each frame onto the Drone object (DroneRecording,
 obj.drone_recording: the commands and the physics settings), along with the Drone object's own transform, which
-scaling, orbit, recenters and Keep Drone at Origin move, and how far that one had moved the world (world_origin.py), in
-an action of its own (RECORDING_KEY holds where it started), made as the flight lands (Recorder, takes.py).
+scaling, orbit, recenters and Keep Drone at Origin move, how far that one had moved the world (world_origin.py), and the
+camera's lens clip, which scales with the drone, in an action of its own (RECORDING_KEY holds where it started), made as the flight lands (Recorder, takes.py).
 Playing the timeline replays it (replay()): the same steps from the same start, so a replay is the flight, exactly: the
 recorded flight itself is drawn from the float32 values the keyframes hold (core_flight.CoreDrone.record()). The keyed
 sticks can be edited in the Graph Editor, and the replay flies them. Bake Animation bakes the replay into an editable
@@ -128,6 +128,11 @@ class DroneRecording(bpy.types.PropertyGroup):
     world_offset: bpy.props.FloatVectorProperty(
         name="World Offset", size=3, description="How far Keep Drone at Origin had moved the scene's objects. A replay "
                                                  "moves them there (keyed on a recorded camera too)")
+    # The drone's camera, whose lens clip a flight scales with the drone
+    lens_clip: bpy.props.FloatVectorProperty(
+        name="Lens Clip", size=2, description="The drone camera's Clip Start and End. A replay gives it them")
+    camera_scale: bpy.props.FloatProperty(
+        name="Camera Scale", description="The drone camera's own scale. A replay gives it that")
     # What the HUD showed (hud.py: recorded()), so a replay shows it too
     hud_axes: bpy.props.FloatVectorProperty(name="HUD Sticks", size=4, description="The sticks' positions (-1 to 1)")
     hud_altitude: bpy.props.FloatVectorProperty(name="HUD Altitude", size=2, description="log10 meters, sign")
@@ -142,6 +147,9 @@ CHANNELS = (("thrust", 1), ("pitch_rate", 1), ("roll_rate", 1), ("yaw_rate", 1),
             ("angle_limit", 1), ("approach", 1))
 # What a channel was on a frame of a recording made before the channel was: every other one 0
 UNKEYED = {"approach": 1.0}
+# The camera's, as keyed: its lens clip's start and end
+CLIP_PATHS = ("drone_recording.lens_clip", 0), ("drone_recording.lens_clip", 1)
+CAMERA_SCALE_PATH = "drone_recording.camera_scale", 0
 # What the HUD showed on a recorded frame, as keyed: held from frame to frame
 HUD_CHANNELS = (("hud_axes", 4), ("hud_altitude", 2), ("hud_speed", 1), ("hud_scale", 1), ("hud_scale_speed", 1))
 
@@ -377,6 +385,11 @@ def transform_path(obj):
                                                                                           "rotation_euler")
 
 
+def flown_camera(drone_obj):
+    """The camera that a flight of the Drone flies: the first that's parented to it, None without one"""
+    return next((child for child in drone_obj.children if child.type == 'CAMERA'), None)
+
+
 def is_recording(action):
     return action is not None and RECORDING_KEY in action
 
@@ -404,7 +417,7 @@ class Recorder(takes.Take):
 
     def __init__(self, drone_obj, scene, start_state):
         """From start_state, at the scene's current frame"""
-        self.drone_obj = drone_obj
+        self.drone_obj, self.camera = drone_obj, flown_camera(drone_obj)
         # (what they're found by after an undo)
         self.drone_uid, self.scene_uid, self.action_uid = drone_obj.session_uid, scene.session_uid, None
         self.dt = scene.render.fps_base / scene.render.fps
@@ -461,7 +474,8 @@ class Recorder(takes.Take):
                 self.track.key(f"drone_recording.{name}", index, at, value, "HUD", 'CONSTANT')
 
     def key_transform(self, at):
-        """Key the Drone object's transform at frame at, and how far the world it's in is moved"""
+        """Key the Drone object's transform at frame at, how far the world it's in is moved, and its camera's lens clip
+        and own scale"""
         obj = self.drone_obj
         rotation_path = transform_path(obj)
         rotation = getattr(obj, rotation_path)
@@ -475,6 +489,11 @@ class Recorder(takes.Take):
                 self.track.key(data_path, index, at, value, "Object Transforms")
         for index, value in enumerate(bpy.context.scene.drone_rig.world_offset):
             self.track.key(world_origin.OFFSET_PATH, index, at, value, "World Offset")
+        camera = self.camera
+        if camera is not None:
+            for path, value in zip((*CLIP_PATHS, CAMERA_SCALE_PATH),
+                                   (camera.data.clip_start, camera.data.clip_end, camera.scale.z)):
+                self.track.key(*path, at, value, "Drone Camera")
 
     def in_file(self):
         return takes.by_uid(bpy.data.actions, self.action_uid) is not None
@@ -547,6 +566,22 @@ class Recording:
             values[name] = tuple(fcurve.evaluate(at) if fcurve is not None else 0.0 for fcurve in fcurves)
         return values
 
+    def clip_curves(self):
+        """The F-curves of the camera's Clip Start and End, None for a recording without them (made until 27 December
+        2026)"""
+        curves = [self.fcurves.get(path) for path in CLIP_PATHS]
+        return None if None in curves else curves
+
+    def show_camera(self, camera, at):
+        """The lens clip and the scale that the drone's camera had at frame at, given to it. (Until 27 December 2026 it
+        kept the ones the flight landed with: a dive's replay started with nearly everything cut off, and so did the next
+        flight.) A recording without them leaves it as it is."""
+        curves, scale = self.clip_curves(), self.fcurves.get(CAMERA_SCALE_PATH)
+        if curves is not None:
+            camera.data.clip_start, camera.data.clip_end = (curve.evaluate(at) for curve in curves)
+        if scale is not None:
+            camera.scale = (scale.evaluate(at),) * 3
+
     def end_frame(self):
         """The last frame with recorded inputs"""
         fcurve = self.fcurves.get(("drone_recording.thrust", 0))
@@ -571,7 +606,7 @@ def replay(scene):
     start, every recorded frame stepped as the flight stepped it (advance()), held before its start and after its end.
     Playing forward, one step a frame; any jump replays from the start (a minute's recording in about 50 ms), so the
     Drone shows edits to the keyframes from the next jump on. The Drone object's transform plays from its keyframes, in
-    the world moved as it was then (world_origin.replay())."""
+    the world moved as it was then (world_origin.replay()), and its camera has the lens clip of then."""
     global _replayed
     drone_rig = getattr(scene, "drone_rig", None)
     if state is not None or drone_rig is None:
@@ -581,6 +616,9 @@ def replay(scene):
     take = Recording.of(drone_obj) if drone_obj else None
     if take is None:
         return
+    camera = flown_camera(drone_obj)
+    if camera is not None:
+        take.show_camera(camera, scene.frame_current_final)
     at = min(max(scene.frame_current, take.start_frame), take.end_frame())
     key = (take.action.as_pointer(), take.start_frame)
     if _replayed is not None and _replayed[0] == key and _replayed[1] == at:

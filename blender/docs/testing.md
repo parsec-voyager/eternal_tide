@@ -352,3 +352,6 @@ What the Blender harness missed, and the plug (one line each, from October to De
 - 12-27 Add Drone was only ever pressed with nothing recorded and in a file of one scene: the replaced drone's recording
   was gone at the next opening, and every scene was given the new drone (found by a code review) ->
   `tools/checks/recorded_flight.py`, `tools/checks/drone_again.py`.
+- 12-27 a replay was only ever compared by where the camera was: its lens clip was the landing's on every frame, so a
+  dive's replay started with nearly everything cut off, and so did the next flight (found by a code review) ->
+  `tools/checks/recorded_flight.py`'s dive.

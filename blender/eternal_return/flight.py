@@ -1308,15 +1308,12 @@ class FlightFeatures:
 
         drone_obj = context.scene.drone_rig.drone
         if drone_obj:
-            for child in drone_obj.children:
-                if child.type == 'CAMERA':
-                    drone_camera = child
-
-                    for child in drone_camera.children:
-                        if child.name == 'clip_end':
-                            clip_end_obj = child
-                            clip_end_ratio = clip_end_obj.matrix_world.to_scale().z / drone_camera.data.clip_end
-                    break
+            drone_camera = physics.flown_camera(drone_obj)
+        if drone_camera:
+            for child in drone_camera.children:
+                if child.name == 'clip_end':
+                    clip_end_obj = child
+                    clip_end_ratio = clip_end_obj.matrix_world.to_scale().z / drone_camera.data.clip_end
 
     def reset_objects(self):
         self._earths = ()
