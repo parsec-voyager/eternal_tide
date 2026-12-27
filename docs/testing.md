@@ -1163,3 +1163,6 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   its minutes stop before its own verdict, "ended by itself, after 0 s" and failed (found by the soak of that evening) ->
   the made-up line is one the game writes, and a soak that ends unsaid is tried, its minute flown and not
   (`tools/regress_verdicts.sh`).
+- 12-27 the tools' own tests (`python/tests/test_tools.py`) ran with the wheels' alone, which a change to the shell
+  scripts doesn't start: a pull request could have taken out the guard on what a game for others is built round, its
+  checks green (found by a code review, which did) -> `checks.yml` runs them first, for every pull request.

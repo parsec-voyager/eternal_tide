@@ -22,11 +22,13 @@
 # machine; they're not here.
 name: add-on
 
-# (a change to its Markdown alone checks nothing)
+# (a change to its Markdown alone checks nothing. The game's maps are read by its checks, same_start.py and
+# others, and copies_drawn.py makes one more by the tools named)
 on:
   push:
     branches: [main]
-    paths: ["blender/**", "vectors/starts/**", ".github/workflows/addon.yml", "!**.md"]
+    paths: ["blender/**", "vectors/starts/**", "vectors/maps/**", "tools/copies_map.py", "tools/march_map.py",
+            ".github/workflows/addon.yml", "!**.md"]
   # (by checks.yml, for a pull request that changes one of these)
   workflow_call:
   workflow_dispatch:
