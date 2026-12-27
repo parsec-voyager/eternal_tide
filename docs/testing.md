@@ -158,9 +158,10 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   too (`gh workflow run wheels.yml --ref <branch>`): a race once showed only on that slow machine, which runs for main
   and a release, not for a pull request.
 - **What reads a keyboard, gamepad, radio or Quest controller (`helm.gd` says who flies), and the panel's own devices:**
-  `tests/who_flies.gd` (devices plugged, pulled out and swapped, the panel opened and shut in between), and
-  `tests/xr_handover.gd` in a made-up headset. `tests/joypads.gd` makes up a radio or a gamepad for a test, down to the
-  events Godot sends for a real one: none has to be plugged in, and one that is doesn't count.
+  `tests/who_flies.gd` (devices plugged, pulled out and swapped, the panel opened and shut in between, a radio's
+  channels as Android gives them), and `tests/xr_handover.gd` in a made-up headset. `tests/joypads.gd` makes up a radio
+  or a gamepad for a test, down to the events Godot sends for a real one: none has to be plugged in, and one that is
+  doesn't count.
 - **The panel's numbers and what it shows:** `tests/ui_typed.gd` types them; `tests/loop_shown.gd` holds the Loop and
   Scale Limits shown on each kind of map against what they do there. A setting that does nothing on a kind of map isn't
   shown there (`"on"` in `ui_layout.json`).
@@ -1127,3 +1128,7 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   brought the Earth's far end in by the same share, as it was meant to, and the mountains round a valley were cut off
   sharp a few kilometers away (the user's, in the README's video of their own flight, the lens clip at 1/86) ->
   `earth_synthetic` pulls it in to a hundredth and looks again.
+- 12-27 a radio had been flown in the headset in debug builds alone, and no test had Android's side of one: in the
+  download, a release build, its seventh channel was read from 0 to 1 and Lens Clip went one way ("the axis are
+  unidirectional": the user's), as in every build till 4 December (docs/pitfalls.md, "A Java object's methods") ->
+  `who_flies.gd` flies a made-up radio with made-up Android devices, whose list answers as a release build's.
