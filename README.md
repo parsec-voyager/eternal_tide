@@ -2,7 +2,7 @@
 
 *Eternal Tide Drone Sim*, by Parsec Voyager
 
-**Fly an FPV drone into worlds that never run out.**
+**Fly an FPV drone through space at infinite depth**
 
 <img src="docs/media/sponge-dive.webp" width="100%" alt="From the drone's camera, crosshairs in its middle and a ring where the drone is heading: a blue cube full of square holes hangs in the sky. The drone flies up to it and into one of the holes, whose walls are full of smaller holes, and on into one of those.">
 
