@@ -13,7 +13,8 @@ extends CanvasLayer
 ## the one connected); and Godot's own (the app group: app_changed tells main.gd). The Controller tab's instruments:
 ## the axes live, Assign (move the stick to give a control its axis), each rate's curve with the stick on it. The tabs
 ## are a list down the panel's left side, the open one beside it (the user's, 7 December 2026). The Maps
-## tab: every map with its picture (taken of its view: user://<profile>_thumbnails/), to fly; back to the start.
+## tab: every map with its picture (taken of its view: user://<profile>_thumbnails/), to fly; back to the start. Many
+## maps are in folders, a list of their own between the tabs' and the maps (the user's, 27 December 2026).
 
 const Args := preload("res://args.gd")
 const Pads := preload("res://pads.gd")
@@ -62,6 +63,8 @@ const MARGIN := 14.0
 ## The list of the panels down its left side (HUD, Flight, Maps, ...): how wide, the gap to the open panel included.
 ## The whole panel is WIDTH and this across (FULL): the open panel is as wide as it was with its tabs in a row on top
 const LIST := 126.0
+## The Maps tab's list of folders beside it, as wide with its gap: the maps have that much less room
+const FOLDERS := 104.0
 ## A number's slider is no narrower than this (number_row())
 const SLIDER_LEAST := 48.0
 const FULL := WIDTH + LIST
@@ -105,6 +108,11 @@ const PAD_ACTIONS := {
 ## galaxy until 23 December 2026; the Earth isn't called by Google's own app's name since 25 December)
 const RENAMED := {"gem_galaxy": "cantor_cubes", "google_earth": "earth"}
 
+## The kinds of map there are, as their files' names say them (kind_of())
+const KINDS := ["scene", "earth", "mandelbrot", "sphere", "fractal", "march", "rooms", "copies"]
+## This many maps are in no folders: the start menu's page shows them all, or nearly
+const AT_ONCE := 12
+
 ## What the drone's flown with (main.gd's helm.gd)
 var helm: RefCounted
 var map
@@ -118,6 +126,13 @@ var map_cards := {}
 var earth_key
 var maps_grid: GridContainer
 var maps_accent := Color.WHITE
+## The folders there can be (worlds.json's: [{name, kinds}]), the one shown here and on the start menu's page of worlds
+## (the flown map's, till another's picked), and the Maps tab's list of those there are (name -> button)
+const WORLDS := "res://worlds.json"
+var folder_kinds: Array = []
+var folder := ""
+var folder_list: VBoxContainer
+var folder_buttons := {}
 ## The schema (group -> id -> entry), the layout, your saved settings (settings: group -> id -> value, for every map;
 ## maps: map -> group -> id -> value; devices: controller -> group -> id -> value; app: id -> value)
 var schema := {}
@@ -234,6 +249,7 @@ func _ready() -> void:
 	headset = openxr != null and openxr.is_initialized()
 	pc = headset and Args.pc()
 	layout = read_json(LAYOUT)
+	folder_kinds = read_json(WORLDS).get("folders", [])
 	if pc:
 		# (its controllers may be anyone's)
 		layout = JSON.parse_string(JSON.stringify(layout).replace("Quest", "VR"))
@@ -395,6 +411,7 @@ func attach(new_map, name := "", path := "", dressed := false) -> void:
 	map_name = name
 	if path != "":
 		map_path = path
+		show_folder(folder_of(path))
 	waiting = map != null and map.has_method("settings_json") and map.settings_json() == ""
 	if map == null or not map.has_method("settings_json") or waiting:
 		return
@@ -905,7 +922,8 @@ var page_scroll: ScrollContainer
 ## two sticks and its click; on the screen and in the headset, where the panel's viewport gets no controller events of
 ## its own). The sticks only move, and change nothing. The left column is Pause, Quit and the X over the panels'
 ## list, the open panel beside it: "left" from the open panel goes to the list (onto the panel it is), "right" from
-## the list back into the panel, to the setting it left; within the panel left and right go to the thing beside it
+## the list back into the panel, to the setting it left (the Maps tab's folders are a column of their own between the
+## two, worked as the list is: a folder shown as it's come to); within the panel left and right go to the thing beside it
 ## in its row where there is one (a map's card, a vector's next number), and along the top row from Pause to the X.
 ## "up" and "down" go to the nearest thing that way: in the left column the panel above or below, shown as it's come
 ## to, or the top row; in the open panel a setting, a map's card. Each of the two columns is a round of its own:
@@ -967,13 +985,24 @@ func nav(action: String, repeat := false) -> void:
 				if tab_buttons.has(to):
 					(to as Button).button_pressed = true
 		elif (action == "right" or (action == "press" and not repeat)) and on_list:
-			var page := pages[current_tab()]
-			var back: Control = tab_left.get(page)
-			nav_to(back if is_instance_valid(back) and back.is_visible_in_tree() else first_setting(page))
+			nav_to(folder_buttons[folder] if folder_list.visible else came_from(pages[current_tab()]))
 		elif action in ["left", "right"]:
 			nav_to(nav_neighbor(at, action, left_column))
 		elif action == "press" and not repeat:
 			nav_press(at)
+		return
+	if within == panel and folder_list.is_ancestor_of(at):
+		if action in ["up", "down"]:
+			var to := nav_neighbor(at, action, folder_list)
+			if to == null and not repeat:
+				to = nav_wrap(at, action, folder_list)
+			if to != null:
+				nav_to(to)
+				show_folder(folder_buttons.find_key(to))
+		elif action == "left":
+			nav_to(tab_buttons[current_tab()])
+		elif action == "right" or not repeat:
+			nav_to(came_from(pages[current_tab()]))
 		return
 	if action == "press":
 		if not repeat:
@@ -991,7 +1020,7 @@ func nav(action: String, repeat := false) -> void:
 			nav_to(beside)
 		elif within == page_scroll and action == "left":
 			tab_left[pages[current_tab()]] = at
-			nav_to(tab_buttons[current_tab()])
+			nav_to(folder_buttons[folder] if folder_list.visible else tab_buttons[current_tab()])
 		return
 	var to := nav_neighbor(at, action, within)
 	if to == null and within == page_scroll and not repeat:
@@ -1116,6 +1145,12 @@ func nav_to(to: Control) -> void:
 	to.grab_focus()
 	if page_scroll != null and page_scroll.is_ancestor_of(to):
 		page_scroll.ensure_control_visible(to)
+
+
+## What a controller was on when it left a page for the list beside it, if it still shows; else the first to start on
+func came_from(page: Control) -> Control:
+	var back: Control = tab_left.get(page)
+	return back if is_instance_valid(back) and back.is_visible_in_tree() else first_setting(page)
 
 
 ## The tab so many along shown (none past the ends unless it goes round), the focus on its first setting or its tab
@@ -1246,6 +1281,11 @@ func build() -> void:
 	bar.add_theme_constant_override("separation", 6)
 	body.add_child(bar)
 	tab_list = bar
+	folder_list = VBoxContainer.new()
+	folder_list.custom_minimum_size.x = FOLDERS - 12.0
+	folder_list.add_theme_constant_override("separation", 6)
+	folder_list.visible = false
+	body.add_child(folder_list)
 	var group := ButtonGroup.new()
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1267,7 +1307,9 @@ func build() -> void:
 		var page := build_page(tab, accent)
 		stack.add_child(page)
 		pages.append(page)
-		button.toggled.connect(func(on: bool) -> void: page.visible = on)
+		button.toggled.connect(func(on: bool) -> void:
+			page.visible = on
+			list_folders())
 		page.visible = false
 	if not tab_buttons.is_empty():
 		tab_buttons[0].button_pressed = true
@@ -1873,7 +1915,8 @@ func build_custom(item: Dictionary, accent: Color) -> Control:
 			build_maps()
 			return maps_grid
 		"flight":
-			var line := HBoxContainer.new()
+			# (two lines of them beside the maps' folders)
+			var line := HFlowContainer.new()
 			var start := pill("Back to Start", accent)
 			start.tooltip_text = "Fly this map again from its start, as it was loaded (your settings for it stay)"
 			start.pressed.connect(func() -> void: map_chosen.emit(map_path))
@@ -2040,13 +2083,52 @@ func thumbnail_path(name: String) -> String:
 	return "%s/%s.png" % [thumbnails_dir(), name]
 
 
+## A map's kind, which its file's name ends in (<name>.<kind>.json): "" for a surface map's, which says none
+static func kind_of(path: String) -> String:
+	for kind in KINDS:
+		if path.ends_with(".%s.json" % kind):
+			return kind
+	return ""
+
+
 ## A map's name, from its file's: what its card shows, and what its settings and its picture are kept under (without
-## the kind its file's name ends in; one renamed since goes by its name now)
+## its kind; one renamed since goes by its name now)
 func name_of(path: String) -> String:
-	var name := path.get_file().trim_suffix(".json")
-	for kind in [".scene", ".earth", ".mandelbrot", ".sphere", ".fractal", ".march", ".rooms", ".copies"]:
-		name = name.trim_suffix(kind)
+	var name := path.get_file().trim_suffix(".json").trim_suffix("." + kind_of(path))
 	return RENAMED.get(name, name)
+
+
+## The folder a map's in, by its kind, so a new one lands in its own by itself (one of a kind in none: in the first)
+func folder_of(path: String) -> String:
+	for one in folder_kinds:
+		if kind_of(path) in one["kinds"]:
+			return one["name"]
+	return "" if folder_kinds.is_empty() else folder_kinds[0]["name"]
+
+
+## The folders there are, those with a map in them; none where the maps are few enough to be seen at once
+func folders() -> Array:
+	var there := folder_kinds.map(func(one: Dictionary) -> String: return one["name"]).filter(func(name: String) -> bool:
+		return map_paths.any(func(path: String) -> bool: return folder_of(path) == name))
+	return there if map_paths.size() > AT_ONCE and there.size() > 1 else []
+
+
+## A folder's maps shown, its button down
+func show_folder(name: String) -> void:
+	var there := folders()
+	var before := folder
+	folder = name if there.is_empty() or name in there else there[0]
+	for path in map_cards:
+		(map_cards[path] as Button).visible = there.is_empty() or folder_of(path) == folder
+	if folder_buttons.has(folder):
+		(folder_buttons[folder] as Button).button_pressed = true
+	if folder != before and folder_list.visible:
+		page_scroll.scroll_vertical = 0
+
+
+## The list of the folders, shown beside the maps' page alone
+func list_folders() -> void:
+	folder_list.visible = not folder_buttons.is_empty() and pages.any(func(page: Control) -> bool: return page.visible and page.is_ancestor_of(maps_grid))
 
 
 ## A sphere's and a fractal's settings and pictures were kept with the kind in their names ("sierpinski.fractal", as
@@ -2071,17 +2153,34 @@ func adopt_old_names() -> void:
 			folder.rename(file, name + ".png")
 
 
-## A card for every map: its picture (once one's taken) and its name; the one flown lit
+## The folders' buttons, and a card for every map: its picture (once one's taken) and its name; the one flown lit
 func build_maps() -> void:
 	if maps_grid == null:
 		return
-	for child in maps_grid.get_children():
+	for child in maps_grid.get_children() + folder_list.get_children():
 		child.queue_free()
 	map_cards.clear()
+	folder_buttons.clear()
+	var group := ButtonGroup.new()
+	for name in folders():
+		var button := pill(name, maps_accent)
+		button.toggle_mode = true
+		button.button_group = group
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.pressed.connect(show_folder.bind(name))
+		folder_list.add_child(button)
+		folder_buttons[name] = button
+	list_folders()
 	for path in map_paths:
 		var card := pill(name_of(path).replace("_", " "), maps_accent)
 		card.toggle_mode = true
-		card.custom_minimum_size = Vector2(160, 118)
+		card.custom_minimum_size = Vector2(100, 132)
+		# (a long name in no more lines than its picture leaves room for, beside the folders too)
+		for state in ["normal", "hover", "pressed"]:
+			var box: StyleBox = card.get_theme_stylebox(state)
+			box.content_margin_left = 6
+			box.content_margin_right = 6
+		draw_twice(card)
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		card.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		card.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
@@ -2114,6 +2213,15 @@ func build_maps() -> void:
 			map_chosen.emit(path))
 		maps_grid.add_child(card)
 		map_cards[path] = card
+	show_folder(folder)
+
+
+## A card's picture leaves its name room only once the name has been drawn as the card's width wraps it (Godot's Button):
+## a long one was over the picture's foot. So at each new size it's drawn a second time
+func draw_twice(card: Button) -> void:
+	card.resized.connect(func() -> void:
+		if not card.draw.is_connected(card.queue_redraw):
+			card.draw.connect(card.queue_redraw, CONNECT_ONE_SHOT | CONNECT_DEFERRED))
 
 
 ## Whether a picture is black all over (2 of 255 at the most): no map's view is, only its load's hold

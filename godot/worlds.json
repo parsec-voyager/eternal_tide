@@ -1,5 +1,11 @@
 {
- "about": "The worlds as the start menu shows them (menu.gd), in this order: a map's file in maps/ and the name it goes by. One that isn't there is left out, one that isn't named here comes after these by its file's name. Each has its picture in worlds/ (<the map's name>.jpg).",
+ "about": "The worlds as the start menu shows them (menu.gd), in this order: a map's file in maps/ and the name it goes by. One that isn't there is left out, one that isn't named here comes after these by its file's name. Each has its picture in worlds/ (<the map's name>.jpg). The folders are the menu's and the settings' (ui.gd): each by the kinds of map in it, as their files' names say them (<name>.<kind>.json, none for a surface map); a map of a kind named in none is in the first. A dozen maps or fewer are shown without them.",
+ "folders": [
+  {"name": "Tilings", "kinds": ["", "sphere", "rooms"]},
+  {"name": "Fractals", "kinds": ["copies", "fractal", "march", "mandelbrot"]},
+  {"name": "Blender", "kinds": ["scene"]},
+  {"name": "Earth", "kinds": ["earth"]}
+ ],
  "worlds": [
   {"map": "darb_torus_smooth_frames.json", "name": "The Ring"},
   {"map": "monkey_penrose_smooth.json", "name": "The Monkey"},

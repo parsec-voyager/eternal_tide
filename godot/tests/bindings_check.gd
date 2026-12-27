@@ -160,6 +160,10 @@ func run() -> void:
 	check("a stick inside its deadzone: nothing", main.ui.nav_held == Vector2i.ZERO, main.ui.nav_held)
 	# The panels' list, down the panel's left side: a stick left from a setting goes to it, on the panel shown; down
 	# it, the panel below, shown as it's come to; right (or the click) back into the open panel
+	# (not on the Maps tab, whose folders are a list between the two: ui_folders.gd)
+	if main.ui.folder_list.visible:
+		main.ui.go_to_tab(0, false, false)
+		await frames(3)
 	var radio_tab: int = main.ui.current_tab()
 	var left_from: Control = radio_view.gui_get_focus_owner()
 	main.gamepad.test_sticks = [0.0, 0.0, 0.0, -0.3]
