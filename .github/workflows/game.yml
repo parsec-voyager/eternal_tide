@@ -4,11 +4,12 @@
 # as Meta's store takes it, held against the store's rules.
 #
 # A pull request's push does what finds most faults: the Linux extension, the game's tests on it, the game's Rust code
-# tested, and the compiler's check of it for Windows, the Quest and the Mac. What's made as it ships (Windows' extension
-# and the Quest's, the exported games, the app) is made for a group of finished pull requests (group.yml), after a merge
-# that no group has tested, by hand (`gh workflow run game.yml --ref <branch>`), and for a pull request that changes how
-# it's made (tools/what_to_run.py says which files do): of this workflow's first 309 runs two found a fault there, both
-# of such a change (24 December 2026).
+# tested, the compiler's check of it for Windows, the Quest and the Mac, and a count of what the maps give the headset's
+# graphics chip to draw (draws, below). What's made as it ships (Windows' extension and the Quest's, the exported games,
+# the app) is made for a group of finished pull requests (group.yml), after a merge that no group has tested, by hand
+# (`gh workflow run game.yml --ref <branch>`), and for a pull request that changes how it's made (tools/what_to_run.py
+# says which files do): of this workflow's first 309 runs two found a fault there, both of such a change (24 December
+# 2026).
 #
 # The Mac's isn't built here: mac_builds.yml builds it, on Linux too, for GitHub's macOS runners are too few (wheels.yml's
 # head; on 23 December 2026 a job here waited 15 minutes for one and got none). The game's tests that need a graphics chip
@@ -30,7 +31,7 @@ on:
             "tools/quest_store_check.py", "tools/regress*", "tools/godot_test.sh", "tools/*_map.py", "vectors/maps/**",
             "vectors/starts/**", "docs/playing.txt", "THIRD_PARTY.txt", "tools/what_to_run.py", "tools/tests_for.py",
             "tools/check_systems.sh", "tools/progress.sh", "tools/stand_in_headset.sh", "tools/start_check.sh",
-            ".github/workflows/game.yml"]
+            "tools/draw_*", ".github/workflows/game.yml"]
   workflow_dispatch:
     inputs:
       tests: &tests
@@ -72,6 +73,7 @@ jobs:
       rust: ${{ steps.what.outputs.rust }}
       tests: ${{ steps.what.outputs.tests }}
       machines: ${{ steps.what.outputs.machines }}
+      draws: ${{ steps.what.outputs.draws }}
       code: ${{ steps.what.outputs.code }}
     steps:
       - uses: actions/checkout@v7
@@ -308,7 +310,8 @@ jobs:
           reg add 'HKLM\SOFTWARE\Khronos\Vulkan\Drivers' //v "$(cygpath -w "$RUNNER_TEMP/mesa/x64/lvp_icd.x86_64.json")" //t REG_DWORD //d 0 //f
 
       # (the pictures imported without the extension there: with it Godot 4.7.2 aborts as it ends the first import)
-      - name: Godot, and the project's first import
+      - &godot-imported
+        name: Godot, and the project's first import
         id: godot
         shell: bash
         env:
@@ -340,6 +343,47 @@ jobs:
         with:
           name: tests (${{ matrix.name }})
           path: ${{ runner.temp }}/regress
+          retention-days: 7
+
+  draws:
+    # What each map gives the graphics chip to draw in a set dive, held against what it gave before (tools/draw_limits.py,
+    # whose head says how and what it doesn't see): a change that makes a map slow in the headset by drawing much more
+    # shows here, with no headset. A count, not a time, so it's the same on any machine. A pull request that means to
+    # draw more, or less, writes the list anew
+    name: what the maps draw
+    needs: [what, extension]
+    if: needs.what.outputs.draws
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: extension-linux-x64
+          path: ${{ runner.temp }}/bin
+
+      - name: What it needs
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy zsh xvfb mesa-vulkan-drivers libvulkan-dev
+
+      - *godot-imported
+
+      - name: Count it
+        shell: bash
+        run: |
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          trap 'echo "\`\`\`" >> "$GITHUB_STEP_SUMMARY"' EXIT
+          tools/draw_limits.py --out="$RUNNER_TEMP/draws" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: what the maps draw
+          path: ${{ runner.temp }}/draws
           retention-days: 7
 
   export:

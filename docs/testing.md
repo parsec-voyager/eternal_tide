@@ -70,6 +70,8 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   --quit-after --only=floor`) and the loops test on the triangles monkey, 3 or more runs each, alternating with the
   build before (pops are intermittent: one run proves nothing). A floor change is verified on all the substitution
   maps, not only the plane.
+- **How much is drawn** (levels, pieces, what's left out of the view): `tools/draw_limits.py` counts the triangles, on
+  Linux, and GitHub does for every change ("What the maps draw", below). It shows a slowdown before the headset does.
 - **Refactors of Godot host code:** held pictures before and after (`tools/floor_truth.sh`: held moments of a
   recorded flight, compared by `tools/png_diff.py`; a cells map and a smooth one; the run-to-run noise is about
   0.02%) plus the loops test on a map: `tools/godot_test.sh <dir> --resolution 1280x720 --
@@ -333,6 +335,39 @@ PC, or one anywhere, shows before the merge and without a Mac.
   fails. A new test starts without the mark, and the run's summary names those left out.
 - The same on a Linux machine of one's own, or a cloud session's: `apt-get install zsh xvfb mesa-vulkan-drivers`, the
   extension in `godot/bin/`, then `GODOT=<Godot's program> tools/regress.sh /tmp/out public [names]`.
+
+## What the maps draw: the speed alarm
+
+A map that draws much more after a change is slow in the headset, and that used to show only when someone timed it there.
+GitHub counts it for every change to the game or the engine (`.github/workflows/game.yml`, "what the maps draw", some 3
+minutes): each public map is flown down the same dive, stopped at nine moments, and the triangles that are in the view
+and face the eye are counted at each, and the draw calls. A map that draws a tenth more than `tools/draw_limits.txt` says,
+or a tenth less, is a FAIL, and its line says what grew, from what to what. The list stays as it is till someone writes it
+anew, so a map can't grow past it by small steps either.
+
+- **It failed and that's meant** (more detail, or a gain): `tools/draw_limits.py --write <map>` writes its counts anew, and
+  the pull request says why. A gain is written down too, or a later change could take it back unseen.
+- **It failed and that's not meant:** `tools/draw_limits.py <map>` flies it where you are, a minute or less, and `--out=`
+  keeps the log: `DRAWN` lines, one a moment, with the height. The words at the end of a map's line are its flight's own:
+  with `--frames-whole` or `--floor-whole` there, in a copy of the list (`--list=`), what's left out of the view is drawn.
+- **What a count is worth:** it tells how a map's own drawing changed: it's the same on every machine and from run to run
+  but for 1 to 3% (what's built in the background lands in another order). One map against another it tells only roughly.
+  Of 15 scenes timed in the headset (December 2026) the seven with under 0.55 million on average held 72 frames a second,
+  six of the eight with more didn't: the chip draws in bins, so a big triangle that lies in many costs it more than a
+  small one, and each is counted once here.
+- **What it doesn't see:** a pixel's own cost (the solid fractals, the spheres and the endless rooms are few triangles and
+  much shader), the builds' and the frame thread's time, and what's drawn because a build came late, as each moment waits
+  till all are in. The headset's timing stays what counts.
+- **How it counts:** Godot's own number has every triangle sent, those behind the eye and facing away too, which cost next
+  to nothing. A layer between Godot and Vulkan (`tools/draw_count.c`) asks Mesa's driver how many are left. That driver
+  counts before it leaves out the faces turned away, but for triangles drawn as outlines, so everything is drawn as
+  outlines meanwhile: the pictures are of no use, and only this driver's counts are.
+- **A new public map** gets a line of its name with nothing between the bars, then `--write`. A map whose dive ends in the
+  bare surface gets a slower one (`--dive=<heights a second>` at the line's end).
+- **Maps that aren't public** are held to a list of their own, kept off GitHub: `--maps=<their folder> --list=<the list>`
+  ([quest.md](quest.md), "Building and installing").
+- On a Linux machine of one's own, or a cloud session's: `apt-get install zsh xvfb mesa-vulkan-drivers libvulkan-dev gcc`,
+  the extension in `godot/bin/`, the project imported once, then `GODOT=<Godot's program> tools/draw_limits.py`.
 
 ## Finished changes in groups
 
