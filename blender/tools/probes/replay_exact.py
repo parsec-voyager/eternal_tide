@@ -40,7 +40,10 @@ def report(out):
     if not LAST:
         print("REPLAY: no flight")
         return
-    physics = LAST["physics"]
+    # (the flight's recording is put on the Drone as it lands)
+    m, physics = LAST["m"], LAST["physics"]
+    m.core_flight.stop()
+    physics.stop()
     take = physics.Recording.of(LAST["drone"])
     if take is None:
         print("REPLAY: no recording (the plan's other_settings need \"record\": true)")
@@ -58,9 +61,7 @@ def report(out):
           f"stepped again, {held} of them held short of what auto scale measures to")
 
     # The timeline played back
-    m, scene = LAST["m"], LAST["scene"]
-    m.core_flight.stop()
-    physics.stop()
+    scene = LAST["scene"]
     worst_place = worst_turn = 0.0
     for at in sorted(CAMERAS):
         scene.frame_set(at)

@@ -19,7 +19,7 @@ made from, again whenever they change (core_flight.CoreDrone.flight()), so the p
 Recording inputs keys everything a step of the physics is given each frame onto the Drone object (DroneRecording,
 obj.drone_recording: the commands and the physics settings), along with the Drone object's own transform, which
 scaling, orbit, recenters and Keep Drone at Origin move, and how far that one had moved the world (world_origin.py), in
-an action of its own (RECORDING_KEY holds where it started).
+an action of its own (RECORDING_KEY holds where it started), made as the flight lands (Recorder, takes.py).
 Playing the timeline replays it (replay()): the same steps from the same start, so a replay is the flight, exactly: the
 recorded flight itself is drawn from the float32 values the keyframes hold (core_flight.CoreDrone.record()). The keyed
 sticks can be edited in the Graph Editor, and the replay flies them. Bake Animation bakes the replay into an editable
@@ -38,6 +38,7 @@ except ImportError:
     # Not shipped for this platform (the wheel is macOS arm64 only so far): no flights
     core = None
 
+from . import takes
 from . import velocity
 from . import world_origin
 
@@ -64,7 +65,7 @@ state = None
 frame = None
 # The frame the last recenter happened on, and by how much in the Drone object's space (for the flight harness)
 recentered = None
-# The recording being keyed while flying with Record on (a Recording), else None
+# The flight being recorded, while flying with Record on (a Recorder), else None
 recording = None
 # What replay() last showed: (the recording's action pointer, start frame), the frame, and the state there
 _replayed = None
@@ -105,7 +106,7 @@ class DronePhysics(bpy.types.PropertyGroup):
 
 
 class DroneRecording(bpy.types.PropertyGroup):
-    """What the core was given on a recorded frame, keyed on the Drone object (see Recording): the four commands, and
+    """What the core was given on a recorded frame, keyed on the Drone object (see Recorder): the four commands, and
     the physics as they were then. Editable like any keyframes."""
     thrust: bpy.props.FloatProperty(name="Thrust", description="Thrust, in newtons")
     pitch_rate: bpy.props.FloatProperty(name="Pitch Rate", description="Pitch rate, in radians a second")
@@ -206,8 +207,8 @@ def read_state(drone_obj, depsgraph):
 
 def take_over(drone_obj, scene, depsgraph, record):
     """Start flying from where the drone is: its position, orientation and velocity as shown now. With record, the
-    flight is recorded from here (Recording); without, a recording the Drone was replaying is put aside, kept in the
-    file (its keyed transform would hold the Drone in place)."""
+    flight is recorded from here (Recorder). A recording the Drone was replaying is put aside, kept in the file (its
+    keyed transform would hold the Drone in place)."""
     global state, frame, recentered, recording, _replayed
     state = read_state(drone_obj, depsgraph)
     keep_rest(drone_obj.data)
@@ -215,7 +216,11 @@ def take_over(drone_obj, scene, depsgraph, record):
     recentered = None
     _replayed = None
     put_aside_recording(drone_obj)
-    recording = Recording.start(drone_obj, scene, state) if record else None
+    if record:
+        recording = Recorder(drone_obj, scene, state)
+        recording.start()
+    else:
+        recording = None
     write(drone_obj, state)
 
 
@@ -225,16 +230,16 @@ def reset(drone_obj):
     global state
     state = at_rest()
     if recording is not None:
-        recording.restart(state)
+        recording.restart(state, recording.start_frame)
     write(drone_obj, state)
 
 
 def stop():
-    """End a flight. The mesh stays as the flight left it, for the next one."""
+    """End a flight. The mesh stays as the flight left it, for the next one, or goes back to a recorded one's start."""
     global state, frame, recording
     ended, state, frame, recording = recording, None, None, None
     if ended is not None:
-        ended.finish()
+        ended.land()
 
 
 def stick_settings(scene):
@@ -392,88 +397,60 @@ def put_aside_recording(drone_obj):
         drone_obj.animation_data.action = None
 
 
-class Recording:
-    """A flight being recorded: every frame's inputs keyed onto the Drone object's drone_recording (DroneRecording),
-    with its transform, in a new action of its own. Keyframes hold float32, so the flight flies on the float32 values
-    (key_inputs()), and its replay is the same flight."""
+class Recorder(takes.Take):
+    """A flight being recorded: every frame's inputs for the Drone object's drone_recording (DroneRecording), with its
+    transform, put as it lands into a new action of its own on the Drone. Keyframes hold float32, so the flight flies on
+    the float32 values (key_inputs()), and its replay (Recording) is the same flight."""
 
-    def __init__(self, drone_obj, action, start_frame, dt, recenter_distance):
+    def __init__(self, drone_obj, scene, start_state):
+        """From start_state, at the scene's current frame"""
         self.drone_obj = drone_obj
-        self.action = action
-        self.start_frame = start_frame
-        self.dt = dt
-        self.recenter_distance = recenter_distance
-        self.channelbag = anim_utils.action_ensure_channelbag_for_slot(action, drone_obj.animation_data.action_slot)
-        self.fcurves = {}
+        # (what they're found by after an undo)
+        self.drone_uid, self.scene_uid, self.action_uid = drone_obj.session_uid, scene.session_uid, None
+        self.dt = scene.render.fps_base / scene.render.fps
+        self.recenter_distance = RECENTER_DISTANCE
+        # (it starts at the flight's first tick (restart()), maybe a frame later)
+        self.takeoff_frame = scene.frame_current
+        animation = drone_obj.animation_data
+        if animation is not None and animation.action is not None:
+            # (An action of the pilot's own would hold the Drone in place too, and the recording takes its place)
+            animation.action.use_fake_user = True
+            animation.action = None
+        # Its strips would as well, with no action over them
+        self.use_nla = animation is None or animation.use_nla
+        self.hold_nla()
+        self.restart(start_state, scene.frame_current)
+
+    def hold_nla(self):
+        """The Drone's NLA strips, if it has any, left out while it's flown (put() has them back)"""
+        drone_obj = takes.by_uid(bpy.data.objects, self.drone_uid)
+        animation = drone_obj.animation_data if drone_obj is not None else None
+        if animation is not None and animation.nla_tracks:
+            animation.use_nla = False
+
+    def restart(self, start_state, start_frame):
+        """Record from start_state at start_frame, nothing recorded yet"""
+        self.start_frame = self.last_frame = start_frame
+        self.start_state = start_state
+        self.track = takes.Track()
         # The rotation last keyed, which the next keeps continuous with: an orbit past half a turn would otherwise key
         # an Euler angle jumping by a full turn, which plays back as a spin between the frames
         self.euler = None
-
-    @classmethod
-    def start(cls, drone_obj, scene, start_state, start_frame=None):
-        """A new recording from start_state at start_frame (default: the scene's current frame), assigned to the Drone
-        (any action it had before is kept if it holds anything)"""
-        animation = drone_obj.animation_data or drone_obj.animation_data_create()
-        old = animation.action
-        if old is not None and (is_recording(old) or old.layers):
-            old.use_fake_user = True
-        action = bpy.data.actions.new(RECORDING_NAME)
-        animation.action = action
-        if animation.action_slot is None:
-            animation.action_slot = action.slots.new('OBJECT', drone_obj.name)
-        take = cls(drone_obj, action, scene.frame_current if start_frame is None else start_frame,
-                   scene.render.fps_base / scene.render.fps, RECENTER_DISTANCE)
-        take.restart(start_state)
-        return take
-
-    @classmethod
-    def of(cls, drone_obj):
-        """The Drone's assigned recording as a Recording, else None"""
-        action = assigned_recording(drone_obj)
-        if action is None or drone_obj.animation_data.action_slot is None:
-            return None
-        start = action[RECORDING_KEY]
-        take = cls(drone_obj, action, int(start["start_frame"]), float(start["dt"]), float(start["recenter_distance"]))
-        take.fcurves = {(fcurve.data_path, fcurve.array_index): fcurve for fcurve in take.channelbag.fcurves}
-        return take
-
-    def restart(self, start_state, start_frame=None):
-        """Record from start_state at the start frame (moved to start_frame, if given)"""
-        if start_frame is not None:
-            self.start_frame = start_frame
-        self.action[RECORDING_KEY] = {
-            "start_frame": self.start_frame, "position": list(start_state.position),
-            "velocity": list(start_state.velocity), "orientation": list(start_state.orientation), "dt": self.dt,
-            "recenter_distance": self.recenter_distance}
-        self.key_transform(self.start_frame)
+        self.key_transform(start_frame)
 
     def flown(self):
         """Whether any frame of it has been flown (its inputs keyed)"""
-        return ("drone_recording.thrust", 0) in self.fcurves
-
-    def start_state(self):
-        start = self.action[RECORDING_KEY]
-        return core.DroneState(tuple(start["position"]), tuple(start["velocity"]), tuple(start["orientation"]))
-
-    def fcurve(self, data_path, index, group):
-        fcurve = self.fcurves.get((data_path, index))
-        if fcurve is None:
-            fcurve = self.channelbag.fcurves.new(data_path, index=index, group_name=group)
-            self.fcurves[data_path, index] = fcurve
-        return fcurve
-
-    def key(self, data_path, index, at, value, group, interpolation='LINEAR'):
-        point = self.fcurve(data_path, index, group).keyframe_points.insert(at, value, options={'FAST'})
-        point.interpolation = interpolation
+        return ("drone_recording.thrust", 0) in self.track.curves
 
     def key_inputs(self, at, inputs):
         """Key inputs (CHANNELS) at frame at, and return them as keyed, in float32"""
+        self.last_frame = max(self.last_frame, at)
         keyed = {}
         for name, size in CHANNELS:
             values = inputs[name] if size > 1 else (inputs[name],)
             values = tuple(float32(value) for value in values)
             for index, value in enumerate(values):
-                self.key(f"drone_recording.{name}", index, at, value, "Inputs")
+                self.track.key(f"drone_recording.{name}", index, at, value, "Inputs")
             keyed[name] = values if size > 1 else values[0]
         return keyed
 
@@ -481,17 +458,7 @@ class Recording:
         """Key what the HUD shows (HUD_CHANNELS names to tuples) at frame at"""
         for name, size in HUD_CHANNELS:
             for index, value in enumerate(values[name][:size]):
-                self.key(f"drone_recording.{name}", index, at, value, "HUD", 'CONSTANT')
-
-    def hud_at(self, at):
-        """What the HUD showed at frame at (HUD_CHANNELS names to tuples), or None for a recording without it"""
-        if ("drone_recording.hud_axes", 0) not in self.fcurves:
-            return None
-        values = {}
-        for name, size in HUD_CHANNELS:
-            fcurves = [self.fcurves.get((f"drone_recording.{name}", index)) for index in range(size)]
-            values[name] = tuple(fcurve.evaluate(at) if fcurve is not None else 0.0 for fcurve in fcurves)
-        return values
+                self.track.key(f"drone_recording.{name}", index, at, value, "HUD", 'CONSTANT')
 
     def key_transform(self, at):
         """Key the Drone object's transform at frame at, and how far the world it's in is moved"""
@@ -505,14 +472,80 @@ class Recording:
             self.euler = rotation
         for data_path, values in (("location", obj.location), (rotation_path, rotation), ("scale", obj.scale)):
             for index, value in enumerate(values):
-                self.key(data_path, index, at, value, "Object Transforms", 'LINEAR')
+                self.track.key(data_path, index, at, value, "Object Transforms")
         for index, value in enumerate(bpy.context.scene.drone_rig.world_offset):
-            self.key(world_origin.OFFSET_PATH, index, at, value, "World Offset", 'LINEAR')
+            self.track.key(world_origin.OFFSET_PATH, index, at, value, "World Offset")
 
-    def finish(self):
-        """Recalculate the keyframes' handles, which inserting FAST skipped"""
-        for fcurve in self.fcurves.values():
-            fcurve.update()
+    def in_file(self):
+        return takes.by_uid(bpy.data.actions, self.action_uid) is not None
+
+    def put(self):
+        """A new action of what's recorded so far, kept in the file whatever becomes of the Drone (a fake user), and the
+        Drone's, if that's still there: any it had is kept too"""
+        action = bpy.data.actions.new(RECORDING_NAME)
+        action.use_fake_user = True
+        self.action_uid = action.session_uid
+        start = self.start_state
+        action[RECORDING_KEY] = {
+            "start_frame": self.start_frame, "position": list(start.position), "velocity": list(start.velocity),
+            "orientation": list(start.orientation), "dt": self.dt, "recenter_distance": self.recenter_distance}
+        drone_obj = takes.by_uid(bpy.data.objects, self.drone_uid)
+        # (under the Drone's name, Blender picks the slot by itself when the action is assigned to it again)
+        slot = action.slots.new('OBJECT', drone_obj.name if drone_obj is not None else "Drone")
+        self.track.write(anim_utils.action_ensure_channelbag_for_slot(action, slot).fcurves)
+        if drone_obj is not None:
+            animation = drone_obj.animation_data or drone_obj.animation_data_create()
+            if animation.action is not None:
+                animation.action.use_fake_user = True
+            animation.action, animation.action_slot = action, slot
+            animation.use_nla = self.use_nla
+
+    def take_out(self):
+        bpy.data.actions.remove(takes.by_uid(bpy.data.actions, self.action_uid))
+        self.hold_nla()
+
+    def show(self):
+        """The timeline long enough for it, and back where the flight took off, ready to replay"""
+        scene = takes.by_uid(bpy.data.scenes, self.scene_uid)
+        if scene is not None:
+            takes.make_room(scene, self.last_frame)
+            scene.frame_current = self.takeoff_frame
+            replay(scene)
+
+
+class Recording:
+    """A recorded flight as the file has it, to replay: the Drone's action (Recorder.put())"""
+
+    def __init__(self, action, slot):
+        start = action[RECORDING_KEY]
+        self.action = action
+        self.start_frame = int(start["start_frame"])
+        self.dt = float(start["dt"])
+        self.recenter_distance = float(start["recenter_distance"])
+        channelbag = anim_utils.action_get_channelbag_for_slot(action, slot)
+        self.fcurves = {(fcurve.data_path, fcurve.array_index): fcurve
+                        for fcurve in (channelbag.fcurves if channelbag is not None else ())}
+
+    @classmethod
+    def of(cls, drone_obj):
+        """The Drone's assigned recording, else None"""
+        action = assigned_recording(drone_obj)
+        slot = drone_obj.animation_data.action_slot if action is not None else None
+        return cls(action, slot) if slot is not None else None
+
+    def start_state(self):
+        start = self.action[RECORDING_KEY]
+        return core.DroneState(tuple(start["position"]), tuple(start["velocity"]), tuple(start["orientation"]))
+
+    def hud_at(self, at):
+        """What the HUD showed at frame at (HUD_CHANNELS names to tuples), or None for a recording without it"""
+        if ("drone_recording.hud_axes", 0) not in self.fcurves:
+            return None
+        values = {}
+        for name, size in HUD_CHANNELS:
+            fcurves = [self.fcurves.get((f"drone_recording.{name}", index)) for index in range(size)]
+            values[name] = tuple(fcurve.evaluate(at) if fcurve is not None else 0.0 for fcurve in fcurves)
+        return values
 
     def end_frame(self):
         """The last frame with recorded inputs"""

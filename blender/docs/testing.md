@@ -345,3 +345,7 @@ What the Blender harness missed, and the plug (one line each, from October to De
 - 12-26 every map was flown at and drawn from over its floor: from under a sphere's or the Mandelbrot floor there was
   none, nor could a click there select it (found while the game's was mended, by the user's flight) ->
   `tools/checks/under_floor.py`.
+- 12-27 undo was only ever tried a step back and forth: a number changed in Adjust Last Operation, of an object added
+  before a recorded flight, has Blender drop the flight's step, and the recording was gone for good; and no recording was
+  ever long, whose keys cost its flight 2 ms a frame after 3 minutes, 8 after 6 (found by a code review) ->
+  `tools/checks/recorded_flight.py`.
