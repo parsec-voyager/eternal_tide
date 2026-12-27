@@ -78,11 +78,18 @@ def forget():
 
 
 def add_push_drivers(obj):
-    """Scale obj about the drone camera by 1 + its "sub_push" (finer levels on top): its location (1 + p) b - p
-    (camera - map), b its unpushed place ("sub_bx", "sub_by", "sub_bz", in the map's axes: its empty is neither turned
-    nor scaled), and its scale (1 + p) times its unpushed one ("sub_bs"). Made once, by the add-on."""
+    """Scale obj about the drone camera by 1 + its "sub_push" (finer levels on top): its location (1 + p) b - p c, b its
+    unpushed place ("sub_bx", "sub_by", "sub_bz") and c the camera's, both in the map's own axes, and its scale (1 + p)
+    times its unpushed one ("sub_bs"). Made once, by the add-on, and again for a map from before 27 December 2026
+    (map_objects.repair()): c was in the world's axes and units, so on a map the user had turned or scaled the levels
+    stood beside its frames, or under its bare floor."""
     if obj.animation_data is not None and obj.animation_data.drivers:
-        return
+        curve = obj.animation_data.drivers.find("location")
+        # (one of a linked file's can't read this file's camera)
+        if curve is None or curve.driver.variables.get("mx") is not None or obj.library is not None:
+            return
+        obj.driver_remove("location")
+        obj.driver_remove("scale")
     camera, empty = rig.drone_camera(), obj.parent
     # Where it stands now: a new map's floor is placed before it's first pushed, and isn't placed again until the map's
     # origin moves
@@ -90,30 +97,34 @@ def add_push_drivers(obj):
         if key not in obj:
             obj[key] = float(value)
 
-    def prop(driver, name, key):
+    def prop(driver, name, path, target=obj):
         variable = driver.variables.new()
         variable.name = name
         variable.type = 'SINGLE_PROP'
-        variable.targets[0].id = obj
-        variable.targets[0].data_path = f'["{key}"]'
+        variable.targets[0].id = target
+        variable.targets[0].data_path = path
 
     for index, axis in enumerate("xyz"):
         driver = obj.driver_add("location", index).driver
         driver.type = 'SCRIPTED'
-        prop(driver, "p", "sub_push")
-        prop(driver, "b", f"sub_b{axis}")
-        for name, target in ((axis, camera), ("o" + axis, empty)):
-            variable = driver.variables.new()
-            variable.name = name
-            variable.type = 'TRANSFORMS'
-            variable.targets[0].id = target
-            variable.targets[0].transform_type = 'LOC_' + axis.upper()
-            variable.targets[0].transform_space = 'WORLD_SPACE'
-        driver.expression = f"(1 + p) * b - p * min(1e9, max(-1e9, {axis} - o{axis}))"
+        prop(driver, "p", '["sub_push"]')
+        prop(driver, "b", f'["sub_b{axis}"]')
+        for row, way in enumerate("xyz"):
+            for name, target in ((way, camera), ("o" + way, empty)):
+                variable = driver.variables.new()
+                variable.name = name
+                variable.type = 'TRANSFORMS'
+                variable.targets[0].id = target
+                variable.targets[0].transform_type = 'LOC_' + way.upper()
+                variable.targets[0].transform_space = 'WORLD_SPACE'
+            # (the map's axis in the world, as long as its scale: a data path has a matrix's columns first)
+            prop(driver, "m" + way, f"matrix_world[{index}][{row}]", empty)
+        driver.expression = ("(1 + p) * b - p * min(1e9, max(-1e9, ((x - ox) * mx + (y - oy) * my + (z - oz) * mz)"
+                             " / max(1e-30, mx * mx + my * my + mz * mz)))")
         scale = obj.driver_add("scale", index).driver
         scale.type = 'SCRIPTED'
-        prop(scale, "p", "sub_push")
-        prop(scale, "s", "sub_bs")
+        prop(scale, "p", '["sub_push"]')
+        prop(scale, "s", '["sub_bs"]')
         scale.expression = "(1 + p) * s"
 
 

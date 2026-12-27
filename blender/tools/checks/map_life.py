@@ -439,6 +439,11 @@ def deleted_and_undone():
         return (camera.constraints["Track To"].target, camera["the map"],
                 camera.animation_data.drivers[0].driver.variables[0].targets[0].id)
 
+    def worked_out():
+        """The lamp's animation too. (Let go of by the map, it's where it stood until the next frame change, or until
+        Blender happens to work its animation out: which of the two an undo ends with differs from run to run)"""
+        bpy.context.scene.frame_set(bpy.context.scene.frame_current)
+
     for home in ("in a collection", "in the scene's own"):
         cube, scene, lamp = new_file(), bpy.context.scene, bpy.data.objects["Light"]
         if home == "in the scene's own":
@@ -474,6 +479,7 @@ def deleted_and_undone():
         before, seen = file(), {obj.name for obj in drawn()}
         assert bpy.ops.object.delete('EXEC_DEFAULT', True) == {'FINISHED'}
         bpy.context.view_layer.update()
+        worked_out()
         deleted = file()
         assert tied() == (None, None, None)
         for _ in range(2):
@@ -495,6 +501,7 @@ def deleted_and_undone():
             whole(obj, collections=2)
             assert bpy.ops.ed.redo() == {'FINISHED'}
             bpy.context.view_layer.update()
+            worked_out()
             same(deleted)
         # From the Delete's step to any before it at once (Edit > Undo History), and on by one at a time
         # (Blender 5.2 may crash going on by more)
@@ -506,6 +513,7 @@ def deleted_and_undone():
             while bpy.ops.ed.redo.poll():
                 assert bpy.ops.ed.redo() == {'FINISHED'}
                 bpy.context.view_layer.update()
+            worked_out()
             same(deleted)
             assert bpy.ops.ed.undo_history(item=item) == {'FINISHED'}
             bpy.context.view_layer.update()

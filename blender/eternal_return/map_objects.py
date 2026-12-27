@@ -137,7 +137,9 @@ def repair(obj):
       made, and they take its name. It has one floor.
     - Its floor and levels are scaled about the drone camera there is (surface_substitution.add_push_drivers()): the one
       they were made with may be deleted since, and Blender doesn't run a driver that reads an object that's gone. So a
-      file saved after that (Add Drone deleted it, until 25 December 2026) is put right by its next flight."""
+      file saved after that (Add Drone deleted it, until 25 December 2026) is put right by its next flight. So are the
+      drivers of one from before 27 December 2026."""
+    from . import surface_substitution
     if obj.library is not None:
         return
     stale = []
@@ -163,6 +165,7 @@ def repair(obj):
     for child in obj.children if camera is not None else ():
         if "sub_push" not in child or child.animation_data is None:
             continue
+        surface_substitution.add_push_drivers(child)
         for fcurve in child.animation_data.drivers:
             for axis in "xyz":
                 variable = fcurve.driver.variables.get(axis)
