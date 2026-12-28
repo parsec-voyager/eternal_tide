@@ -179,7 +179,9 @@ var record_flushed := 0.0
 ## (tools/flights.sh pulls a headset's and reports each second; fly.gd's --replay-state follows one). A test's
 ## --flight-log writes one too. Lines: {"h":...} once (the map, the app's settings as flown, the device);
 ## {"t":<s>,"state":<the map's flight_state()>} every FLIGHT_STATE s, as --record-state's (the replay reads these);
-## {"o":<s>,"own":<own_line(): the view, the head's turn>} beside each; and every second
+## {"o":<s>,"own":<own_line(): the view, the head's turn>} beside each; {"k":<s>,"with":<what the panel's Fly With
+## says>,"sticks":[<ms since k>,<right x>,<right y>,<left y>,<left x>, ...]} with them, where a controller with sticks
+## flies: its two sticks at each frame since the last such line (log_sticks()); and every second
 ## {"s":<s>,"wall":<unix time>,"fps":<frames drawn that second>,"worst_ms":<its longest frame>,"worst":<where that
 ## frame's time went: log_flight()>,"most":<the second's longest of each of a frame's stretches>,"pipelines":<those the
 ## renderer has compiled>,"stats":<the map's stats()>}. Until 10 December 2026 nothing of a flight was kept: the
@@ -187,9 +189,12 @@ var record_flushed := 0.0
 ## tests' own dives flew clean.
 const FLIGHTS_KEPT := 12
 const FLIGHT_STATE := 0.1
-## A log this big (bytes: over an hour of most maps, whose states are a kilobyte or two) has its states half as often
-## from there on, at twice that a quarter as often, and so on: one left running for a day stays a few times that. (It
-## grew by up to 55 MB an hour for as long as the game ran.) A test's smaller
+## The sticks' least time apart (s): every frame's at 60 to 90 a second, so a gimbal drawn from the log moves as the
+## pilot's did (at the states' nine a second a flick of the stick falls between two)
+const FLIGHT_STICKS := 0.01
+## A log this big (bytes: about an hour of most maps, whose states are a kilobyte or two) has its states and sticks half
+## as often from there on, at twice that a quarter as often, and so on: one left running for a day stays a few times
+## that. (It grew by up to 55 MB an hour for as long as the game ran.) A test's smaller
 var flight_full := 1 << 26
 ## A map whose states grow as it's flown logs only what's new of one (ErRooms.logged_state()), but one of so many whole,
 ## which the ones after it are read back by
@@ -200,6 +205,12 @@ var flight_log: FileAccess
 var flight_flown := 0.0
 var flight_state_at := -1.0
 var flight_states := 0
+## The sticks not written yet (log_sticks()): when the first of them was (s), five numbers for each (the ms since then,
+## the sticks in thousandths), what they flew by and when the last was taken
+var flight_sticks := PackedInt32Array()
+var flight_sticks_from := 0.0
+var flight_sticks_with := ""
+var flight_sticks_at := -1.0
 var flight_second := 0.0
 var flight_frames := 0
 var flight_worst := 0.0
@@ -948,6 +959,7 @@ func fit_map(node: Node3D) -> void:
 func start_flight_log() -> void:
 	# (the last flight's held second written as it is, its late readings or not)
 	write_held(true)
+	write_sticks()
 	gpu_late = []
 	flight_log = null
 	if camera != null:
@@ -956,6 +968,7 @@ func start_flight_log() -> void:
 	flight_wanted = flight_wanted and map != null and map.has_method("flight_state")
 	flight_flown = 0.0
 	flight_state_at = -1.0
+	flight_sticks_at = -1.0
 	flight_states = 0
 	flight_second = 0.0
 	flight_frames = 0
@@ -994,8 +1007,8 @@ func begin_flight_log() -> void:
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 
 
-## The frame written to the flight's log: its state every FLIGHT_STATE s (less often in a big one: flight_full), its
-## numbers every second
+## The frame written to the flight's log: its state every FLIGHT_STATE s and its sticks every frame (less often in a big
+## one: flight_full), its numbers every second
 func log_flight(delta: float) -> void:
 	# (the header with the first frame: the headset's side is up by then, and says its display's rate)
 	if flight_header != "":
@@ -1060,12 +1073,15 @@ func log_flight(delta: float) -> void:
 		var next := []
 		flight_worst_cost["gpu_next"] = next
 		gpu_late.append([next, GPU_LATE])
-	if flight_flown - flight_state_at >= FLIGHT_STATE * pow(2.0, flight_log.get_position() / flight_full):
+	var thinned := pow(2.0, flight_log.get_position() / flight_full)
+	log_sticks(FLIGHT_STICKS * thinned)
+	if flight_flown - flight_state_at >= FLIGHT_STATE * thinned:
 		flight_state_at = flight_flown
 		var state: String = map.logged_state(flight_states % FLIGHT_WHOLE == 0) if map.has_method("logged_state") else map.flight_state()
 		flight_states += 1
 		flight_log.store_string("{\"t\":%s,\"state\":%s}\n" % [flight_flown, state])
 		flight_log.store_string("{\"o\":%s,\"own\":%s}\n" % [flight_flown, own_line()])
+		write_sticks()
 	if flight_flown - flight_second >= 1.0:
 		var process_mb := ErProcess.memory_mb()
 		# (a second whose longest frame's late readings aren't in yet is held for them, write_held())
@@ -1108,6 +1124,34 @@ func log_flight(delta: float) -> void:
 		flight_draws = 0
 		flight_sums = [0.0, 0.0, 0.0]
 		flight_most = [0.0, 0.0, 0.0, 0.0]
+
+
+## This frame's sticks kept for the flight's log, if the last were taken so long ago (apart, s): those the state of this
+## frame was flown by (the controllers and the flight have had their turn by now: process_priority). None of a flight
+## followed: nobody here flies it
+func log_sticks(apart: float) -> void:
+	if camera.spectator or flight_flown - flight_sticks_at < apart:
+		return
+	var sticks: Array = helm.sticks()
+	if sticks.size() != 4:
+		return
+	var with := String(ui.app("fly_with"))
+	if with != flight_sticks_with:
+		write_sticks()
+		flight_sticks_with = with
+	if flight_sticks.is_empty():
+		flight_sticks_from = flight_flown
+	flight_sticks_at = flight_flown
+	flight_sticks.append(roundi(1000.0 * (flight_flown - flight_sticks_from)))
+	for at: float in sticks:
+		flight_sticks.append(roundi(1000.0 * at))
+
+
+## The sticks kept (log_sticks()) written to the flight's log
+func write_sticks() -> void:
+	if flight_log != null and not flight_sticks.is_empty():
+		flight_log.store_string("{\"k\":%s,\"with\":\"%s\",\"sticks\":%s}\n" % [flight_sticks_from, flight_sticks_with, JSON.stringify(flight_sticks)])
+	flight_sticks.clear()
 
 
 ## The second held (flight_held) written to the flight's log once its longest frame's late GPU readings are in, or

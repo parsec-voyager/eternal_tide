@@ -203,6 +203,7 @@ follow_refused        | mac   | 200 | @beside @pc=beside @res=1280x720 --window 
 syphon_out            | syphon | 120 | --map=res://maps/torus_strapwork.json --seconds=12 --shot=6
 flights_kept          | mac!  | 120 | @pc=headless --map=res://maps/torus_strapwork.json
 loop_shown            | mac   | 180 | @pc=headless --map=res://maps/torus_strapwork.json --tiles=synthetic
+flight_sticks         | mac   | 120 | @pc=headless @fps=72 --map=res://maps/torus_strapwork.json
 ui_controller         | mac   | 90  | @beside @pc=beside --map=res://maps/torus_strapwork.json
 ui_fits               | mac   | 120 | @beside @pc --map=res://maps/torus_strapwork.json
 ui_keys               | mac   | 90  | @pc @beside

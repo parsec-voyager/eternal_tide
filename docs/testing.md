@@ -437,8 +437,11 @@ The game logs every flight to `user://flights/<when>_<map>.jsonl`, from the pilo
 map only looked at has none); the last 12 are kept. It records the drone's state 10 times a second (what
 `--replay-state` follows) and, each second, fps, the longest frame and where its time went (tick parts, the flight's
 step, process, render and GPU ms), the process's memory (`process_mb`), triangles and draw calls, and the map's stats
-line. That's 35 to 55 MB an hour. Past 64 MB the states come half as often, past 128 a quarter, so a game left running
-doesn't fill the disk. In the endless rooms a state says only what's new of the walls crossed since the line before
+line. Since 28 December 2026 also the two sticks as the HUD's gimbals show them, at each frame (up to 100 a second),
+whichever controller flies (Quest, gamepad or radio; the keyboard alone has none), the panel open or not: the `"k"` lines,
+main.gd's `flight_log` says how they read. That's 42 to 62 MB an hour, some 7 of them the sticks'. Past 64 MB the states
+and sticks come half as often, past 128 a quarter, so a game left running doesn't fill the disk. A log from before has no
+sticks, and replays the same. In the endless rooms a state says only what's new of the walls crossed since the line before
 (`crates/godot/src/rooms/told.rs`); fly.gd's replay reads it back whole.
 
 - `tools/flights.sh pull` copies the headset's flights (it must be awake) to `flights/quest/` and the Mac's to
