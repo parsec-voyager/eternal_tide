@@ -117,6 +117,10 @@ class CameraTake(takes.Take):
                     # (those of the takes that an undo could still ask of)
                     marks = {take.mark for take in takes.landed if isinstance(take, CameraTake)}
                     action[MARKS] = [*marks.intersection(action.get(MARKS, ())), self.mark]
+        if self not in takes.flown:
+            # (landed, it's never taken out again: what was keyed there before was kept with each take, all of the ones
+            # before it on that camera too, till another file was opened. 28 December 2026)
+            self._written = None
 
     def take_out(self):
         for track, made, fcurves, before, datablock, action, slot in self._written or ():
