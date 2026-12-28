@@ -440,6 +440,7 @@ fn over_a_side_between_thin_faces_the_point_below_is_no_further() {
     let mut far = Vec::new();
     for (name, mesh, chart, bits) in [
         ("octahedron", thin(octahedron(), 0.05), "loop", 40),
+        ("octahedron's corners", thin(octahedron(), 0.05), "loop", 40),
         ("icosahedron", thin(icosahedron(), 0.05), "loop", 40),
         ("icosahedron", thin(icosahedron(), 0.1), "loop", 1060),
         ("kites", thin(kites(5), 0.02), "catmull_clark", 40),
@@ -455,10 +456,16 @@ fn over_a_side_between_thin_faces_the_point_below_is_no_further() {
             _ => 0,
         };
         for (face, side) in sides.flat_map(|side| vec![side; tries(&side)]) {
-            // Some cells from a side, half the times by its first corner (a search there takes long past 1,024 halvings),
-            // the drone HEIGHT over the surface's plane there and off to any way
-            let by_corner = bits < 1024 && dice.below(2) == 0;
-            let share = if by_corner { 10f64.powf(-2.0 - 3.0 * dice.roll()) } else { 0.1 + 0.8 * dice.roll() };
+            // Some cells from a side, half the times by its first corner (a search there takes long past 1,024 halvings) or
+            // always right by it, the drone HEIGHT over the surface's plane there and off to any way
+            let corners = name.ends_with("corners");
+            let share = if corners {
+                10f64.powf(-6.5 - 2.5 * dice.roll())
+            } else if bits < 1024 && dice.below(2) == 0 {
+                10f64.powf(-2.0 - 3.0 * dice.roll())
+            } else {
+                0.1 + 0.8 * dice.roll()
+            };
             let along = IBig::from((share * 40f64.exp2()) as i64) << (bits - 40);
             let into = IBig::from(dice.below(60));
             let [i, j] = match (map.mesh.sides(face), side) {
@@ -474,9 +481,9 @@ fn over_a_side_between_thin_faces_the_point_below_is_no_further() {
             let up = up.map(|x| x / length(up));
             let any: V3 = [0, 1, 2].map(|_| 2.0 * dice.roll() - 1.0);
             let off: f64 = (0..3).map(|k| any[k] * up[k]).sum();
-            let aside = [5.0, 50.0][dice.below(2)];
+            let aside = if corners { 5.0 } else { [5.0, 50.0][dice.below(2)] };
             let camera = [0, 1, 2].map(|k| HEIGHT * (up[k] + aside * (any[k] - off * up[k])));
-            let from = (dice.below(2) == 0).then(|| (face, i.clone(), j.clone()));
+            let from = (corners || dice.below(2) == 0).then(|| (face, i.clone(), j.clone()));
             let found = map.asked(|| below(&map.mesh, &chart, &map.search, &world, camera, from)).unwrap();
             let told = length(less(found.foot, camera));
             over += usize::from(found.face != face);

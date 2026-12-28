@@ -57,6 +57,18 @@ fn clip_steps(kind: Kind, d: [f64; 2], limits: [f64; 4], along: bool) -> [f64; 2
     d
 }
 
+/// How much of a step from offsets d (on the face) there is to the first side it goes out past, 1 where it stays
+fn share_to_side(kind: Kind, d: [f64; 2], step: [f64; 2], limits: [f64; 4]) -> f64 {
+    let [lo_u, hi_u, lo_v, hi_v] = limits;
+    let low = [(d[0] - lo_u, -step[0]), (d[1] - lo_v, -step[1])];
+    let high = match kind {
+        Kind::Quad => [(hi_u - d[0], step[0]), (hi_v - d[1], step[1])],
+        Kind::Triangle => [(hi_u - (d[0] + d[1]), step[0] + step[1]); 2],
+    };
+    let out = low.into_iter().chain(high).filter(|&(room, by)| by > room.max(0.0));
+    out.fold(1.0, |share, (room, by)| share.min(room.max(0.0) / by))
+}
+
 /// Which sides offsets d (steps) is past, the furthest first. With a gradient (the step's derivatives of half the
 /// distance squared to the target: the target nearer across a side if they point out), the sides d sits on with the
 /// surface still nearer across them; without, by d alone (ju, jv: units a step). `slack`: how near a side is on it, in
@@ -1215,6 +1227,7 @@ impl Smooth {
                                 for one_way in [false, true] {
                                     let step = patch_here.step_nearer(kind, order, d, limits, r, one_way)?;
                                     let Some(step) = step.filter(|_| !one_way || self.border) else { continue };
+                                    let nearest = there;
                                     let mut share = 1.0;
                                     while share
                                         > if one_way || !self.border { SMALL_SHARE * SMALL_SHARE } else { 1e-12 }
@@ -1246,6 +1259,19 @@ impl Smooth {
                                             break;
                                         }
                                         share *= if one_way || !self.border { 0.5 } else { 0.25 };
+                                    }
+                                    // (From close by a side it goes out past, up to the side: brought back onto the
+                                    // face the longer ones go along the side too, which may be the wrong way. The walk
+                                    // stayed on the face, 40 cells or a millionth of one from its side, and the height
+                                    // was told up to 50 times too far, till 28 December 2026)
+                                    let share = share_to_side(kind, d, step, limits) * (1.0 + 1e-9);
+                                    if there == nearest && share < 1.0 {
+                                        let to = [d[0] + share * step[0], d[1] + share * step[1]];
+                                        let to = clip_steps(kind, to, limits, true);
+                                        let square = far(to, &mut known)?;
+                                        if square < there {
+                                            (moved, there) = (to, square);
+                                        }
                                     }
                                 }
                             }
