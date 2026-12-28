@@ -75,6 +75,7 @@ fn a_cubes_floor_near_the_camera() {
             window,
             cap: 64,
             start: (start.0, IBig::from(start.1), IBig::from(start.2)),
+            others: None,
             height: 64.0,
             most_cells: 20000,
             flatness: 1e-3,

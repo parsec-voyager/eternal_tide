@@ -1297,3 +1297,6 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-28 nothing counted the points a walk over a level goes through for those it wants: over a finely cut patch in a big
   face it was 6.6 million for 613, and new 3D frames came seconds late there (found by the same review) ->
   `crates/surface/tests/unlike_faces.rs` `a_walk_over_small_faces_goes_through_few_points_more_than_it_wants`.
+- 12-28 the plain surface Blender draws under a floor's bars was only looked at on the part of the mesh the drone is
+  over: from some 21 halvings down a wall standing in a ground had its bars alone, with nothing behind them (found by the
+  same review) -> `crates/surface/tests/narrow_gaps.rs` `the_plain_surface_is_on_other_parts_too`.
