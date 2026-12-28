@@ -201,6 +201,10 @@ def test_battery_gone():
     said = compared(before, ["regress one: NO VERDICT (a crash), 4 s", "regress two: PASS, 5 s", "torus loops: NO RESULT ()",
                              "torus yoyo: NO RESULT (ERROR: it fell)"])
     assert "4 lines flagged of 4" in said, said
+    # (a pilot's flight that wasn't followed to its end: its first line is the flight as it was flown)
+    pilot = ["torus pilot a_flight: flown least 60.0", "torus pilot a_flight: again (its busiest 120 s) least 60.0"]
+    assert "[1] GONE: a FAIL now: again (its busiest 120 s) REPLAY FAIL" in compared(
+        pilot, [pilot[0], "torus pilot a_flight: again (its busiest 120 s) REPLAY FAIL (mac): it ended with 124"])
     for words in (r"one +\[0\] PASS to no verdict: NO VERDICT \(a crash\)", r"loops +\[0\] GONE: pops, most: NO RESULT",
                   r"yoyo +\[0\] PASS to no verdict", r"three +NOT IN THE LATER ONE: PASS"):
         assert re.search(words, said), words + " isn't in:\n" + said

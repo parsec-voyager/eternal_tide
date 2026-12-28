@@ -54,6 +54,9 @@ def flags(test, a, b):
     out = []
     if a['pass'] and (b['fail'] or not b['pass']):
         out.append('PASS to ' + ('FAIL' if b['fail'] else 'no verdict'))
+    # (one with numbers and no verdict: a pilot's flight that couldn't be followed again, flights.sh's REPLAY FAIL)
+    elif b['fail'] and not a['fail']:
+        out.append('GONE: a FAIL now')
     # (a crash or a time limit before its figures: the line has none, and there was nothing to hold side by side)
     gone = [] if b['fail'] else [name for name in a if name not in b]
     if gone:
