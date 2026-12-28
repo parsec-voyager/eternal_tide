@@ -123,6 +123,8 @@ func run() -> void:
 
 ## The same map's flight begun again within the second, as a restart does
 func again_at_once() -> void:
+	# (the last flight's log closed first: Windows takes away no file that's open, and it was one of these)
+	main.start_flight_log()
 	clear()
 	for k in 3:
 		main.start_flight_log()
