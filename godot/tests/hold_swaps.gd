@@ -114,15 +114,6 @@ func _process(delta: float) -> void:
 	if camera.replayed < camera.replay_hold:
 		return
 	busy = true
-	if last == null and camera.replayed > camera.replay_hold:
-		# (a frame's step carried the replay past the moment, by more the slower the frames: back at the moment's own
-		# state, so the place held is the same whatever the frame rate, and one run's pictures can be held against
-		# another's)
-		camera.replayed = camera.replay_hold
-		while camera.replay_at > 0 and camera.replay_times[camera.replay_at] > camera.replay_hold:
-			camera.replay_at -= 1
-		await get_tree().process_frame
-		await get_tree().process_frame
 	if only != "":
 		only_layers(main.map)
 	await RenderingServer.frame_post_draw

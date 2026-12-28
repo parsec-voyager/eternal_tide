@@ -108,6 +108,8 @@ var replay_loop := false
 ## --replay-smooth: the states followed drawn on a smooth curve (the map's flight_between()), a flight log's nine a
 ## second too, not each held till the next's time: how a movie of a flight is made (tests/replay_movie.gd)
 var replay_smooth := false
+## The replay's clock (s into the flight). It comes to rest on --replay-hold and to --replay-fly to the moment, whatever the
+## frames' times, and goes on past the flight's end, whose last state is shown from there on (replay_time())
 var replayed := 0.0
 ## --replay-from=<s>: the replay begins that far into the flight (its state there followed from a standing start);
 ## --replay-hold=<s>: and stops there, the state then held (a test's: one moment of a flight looked at for a while)
@@ -178,13 +180,35 @@ func replay_end() -> float:
 	return minf(end, replay_to) if replay_to > 0.0 else end
 
 
+## The moment of the flight shown now (s): the clock's, no later than the replay's end. (A frame's step went past the end
+## and past --replay-hold, and followed the state it came to: up to half a second of the flight more on a slow machine, and
+## another place held at every frame rate, till 28 December 2026)
+func replay_time() -> float:
+	return minf(replayed, replay_end())
+
+
+## The clock a frame on
+func replay_step(delta: float) -> void:
+	if replay_hold > 0.0 and replayed >= replay_hold:
+		return
+	var next := replayed + delta * replay_speed
+	for stop: float in [replay_hold, replay_fly]:
+		if stop > replayed:
+			next = minf(next, stop)
+	# (--replay-loop: from the start again, for a long run of a short flight)
+	if replay_loop and next > replay_end():
+		next = 0.0
+		replay_at = 0
+	replayed = next
+
+
 ## The replay's state for now: the last whose time has come, or with --replay-smooth the one on the curve through it and
 ## its neighbors (the two before and the two after: flight_between())
 func replay_state() -> String:
 	if not (replay_smooth and map.has_method("flight_between")):
 		return whole_state(replay_at)
 	var near := range(maxi(replay_at - 1, 0), mini(replay_at + 3, replay_states.size()))
-	return map.flight_between(replay_times.slice(near[0], replay_at + 3), PackedStringArray(near.map(whole_state)), replayed)
+	return map.flight_between(replay_times.slice(near[0], replay_at + 3), PackedStringArray(near.map(whole_state)), replay_time())
 
 
 ## A state of the replay's, whole: a log may have only what's new of it since the one before (ErRooms.logged_state())
@@ -196,14 +220,9 @@ func whole_state(at: int) -> String:
 ## the camera turned as the drone it gives
 func follow_frame(delta: float) -> void:
 	if not replay_states.is_empty():
-		if replay_hold <= 0.0 or replayed < replay_hold:
-			replayed += delta * replay_speed
-		while replay_at + 1 < replay_states.size() and replay_times[replay_at + 1] <= replayed:
+		replay_step(delta)
+		while replay_at + 1 < replay_states.size() and replay_times[replay_at + 1] <= replay_time():
 			replay_at += 1
-		# (--replay-loop: from the start again, for a long run of a short flight)
-		if replay_loop and replayed > replay_end():
-			replayed = 0.0
-			replay_at = 0
 		following = replay_state()
 	if link != null and link.state != "":
 		# (the pilot on another map: nothing to follow till main.gd has loaded it)
