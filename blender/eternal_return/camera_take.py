@@ -131,6 +131,12 @@ class CameraTake(takes.Take):
             else:
                 track.unwrite(fcurves, before)
         self._written = None
+        # Nor does an action say it has the take. (One that was the camera's before did, from a file saved in flight on:
+        # an undo to a step of the flight's then found the take in the file, which had none of its keys, and it was gone
+        # for good, till 28 December 2026)
+        for action in bpy.data.actions:
+            if self.mark in action.get(MARKS, ()):
+                action[MARKS] = [mark for mark in action[MARKS] if mark != self.mark]
 
     def in_file(self):
         return any(self.mark in action.get(MARKS, ()) for action in bpy.data.actions)
