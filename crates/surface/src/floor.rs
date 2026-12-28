@@ -569,6 +569,7 @@ impl Levels {
                 foot: m.foot,
                 camera: m.camera_soon,
                 outline_within: m.outline_within(d),
+                seen: m.seen(),
                 held: None,
             };
             self.build_here(map, kept, view, owner, ask, &at, shown, drawn)?;

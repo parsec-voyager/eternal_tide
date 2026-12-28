@@ -28,6 +28,8 @@ pub struct Built {
     pub faces: i64,
     /// A build made to hold (cell_floor's BuildAsk::held())
     pub held: Option<crate::settle::Held>,
+    /// Where cells were left out for being too small where they are, till when that holds
+    pub clear: Option<crate::own_reach::Clear>,
 }
 
 /// A level drawn as summary() lists it: (d, with an object or not, its world's text, how much of its colors it shows)
@@ -174,6 +176,7 @@ impl Records {
                     camera: at(held.camera),
                     ..held
                 }),
+                clear: built.clear.map(|clear| clear.placed(at)),
             })
         };
         let mut drawn = Vec::with_capacity(self.drawn.len());

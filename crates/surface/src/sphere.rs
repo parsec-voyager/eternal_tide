@@ -10,6 +10,7 @@ use eternal_return_engine::chart::V3;
 use eternal_return_engine::mesh_giants::{self, GiantShape};
 use eternal_return_engine::mesh_pieces::Pieces;
 use eternal_return_engine::motion::Motion;
+use eternal_return_engine::own_reach::Seen;
 use eternal_return_engine::smooth::Stop;
 use eternal_return_engine::{
     sphere_giants, sphere_ico, sphere_ico_giants, sphere_ico_pieces, sphere_pieces, sphere_plan, sphere_world,
@@ -308,7 +309,8 @@ impl Ground for OnSphere {
         false
     }
 
-    fn level(&self, shape: &Arc<GiantShape>, level: i64, ahead: V3, radius: f64) -> Work<Pieces> {
+    /// (a sphere's cells are much alike: all of them are built)
+    fn level(&self, shape: &Arc<GiantShape>, level: i64, ahead: V3, radius: f64, _seen: Seen) -> Work<Pieces> {
         let (sphere, shape) = (self.sphere.clone(), shape.clone());
         let q = [0, 1, 2].map(|k| self.lifted[k] + ahead[k]);
         Box::new(move || locked(&sphere).frames(&shape, q, level, radius).map_err(told))

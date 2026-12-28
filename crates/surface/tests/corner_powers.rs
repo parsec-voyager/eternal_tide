@@ -235,6 +235,7 @@ fn the_cells_by_an_open_edges_corner_of_many_faces_are_those_that_come_near() {
                 cap: 1024,
                 start: (f, IBig::ZERO, IBig::ZERO),
                 others: None,
+                seen: None,
             };
             let find = || {
                 let began = Instant::now();

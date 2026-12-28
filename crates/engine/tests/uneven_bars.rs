@@ -106,6 +106,7 @@ fn worst(name: &str, recorded: &str, kinds: &[usize], halvings: usize, pushed: b
                 foot: under.foot,
                 camera,
                 outline_within: f64::MAX,
+                seen: None,
                 held: None,
             };
             let (floor, _) = map.asked_ahead(|| build(&at, &store, &here, &under, &ask, 0.0)).unwrap();

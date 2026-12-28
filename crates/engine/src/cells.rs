@@ -13,6 +13,7 @@ use crate::below::{Others, Search, World};
 use crate::chart::{Chart, V3};
 use crate::mesh::Mesh;
 use crate::numbers::{divided, quotient, rest_inside};
+use crate::own_reach::{Clear, OwnReach, Seen};
 use crate::smooth::Stop;
 use crate::tiling::split_near_flat;
 
@@ -40,6 +41,8 @@ pub struct Cells {
     pub kind: Vec<i8>,
     pub coef: Vec<[i64; 2]>,
     pub roots: Vec<Root>,
+    /// Where cells were left out for being too small where they are, till when that holds
+    pub clear: Option<Clear>,
 }
 
 fn norm(x: V3) -> f64 {
@@ -53,7 +56,9 @@ fn whole(x: i64) -> IBig {
 /// What the walk is asked: the level (m cells across a face of the mesh; scale map units its own unit), the point it's
 /// round (center, map units from the anchor's point) and how far (window, map units), the most steps a face's grid may
 /// reach (cap), and where it starts: the face below the center and the point of the level nearest it there. `others`:
-/// what else of the mesh is within reach is walked on from the point of it nearest the center ([`Others`]), or not
+/// what else of the mesh is within reach is walked on from the point of it nearest the center ([`Others`]), or not.
+/// `seen`: where it's seen from, so a face whose cells are much smaller has only those near enough to see
+/// ([`OwnReach`]; only with `others`), or None: each face has all of its cells within the window
 pub struct Ask<'a> {
     pub m: &'a IBig,
     pub scale: f64,
@@ -62,6 +67,7 @@ pub struct Ask<'a> {
     pub cap: i64,
     pub start: (usize, IBig, IBig),
     pub others: Option<&'a Search>,
+    pub seen: Option<Seen>,
 }
 
 /// A cell far longer than the window is wide ([`bars::LONG`]) may be out of reach though its middle is no further than
@@ -140,17 +146,36 @@ pub fn cells(mesh: &Mesh, chart: &Chart, world: &World, ask: &Ask) -> Result<Cel
     let mut out = Cells::default();
     let mut done = vec![false; mesh.len()];
     let mut queue: VecDeque<(usize, IBig, IBig)> = VecDeque::from([ask.start.clone()]);
+    let own = match (&ask.seen, ask.others) {
+        (Some(seen), Some(search)) => {
+            OwnReach::of(mesh, chart, search, world, (m, ask.scale), (ask.center, [ask.window; 2]), (seen, true))?
+        }
+        _ => None,
+    };
+    let eye = ask.seen.map_or(ask.center, |seen| seen.eye);
+    out.clear = own.as_ref().map(|own| own.clear);
+    let left_out = |f: usize| own.as_ref().is_some_and(|own| own.out[f]);
+    let mut parts = own.iter().flat_map(|own| &own.parts);
     let others = ask.others.map(|search| Others::new(mesh, chart, search, world, ask.center, ask.window));
-    let mut others = others.transpose()?;
+    let mut others = others.transpose()?.map(|others| match &own {
+        Some(own) => others.but(&own.out),
+        None => others,
+    });
     loop {
-        let next = match (queue.pop_front(), &mut others) {
-            (None, Some(others)) => {
-                let there = others.next(&|f| done[f])?;
-                there.map(|there| there.on_level(mesh, world, m)).transpose()?
-            }
-            (next, _) => next,
-        };
-        let Some((f, ir, jr)) = next else { break };
+        // The next face to go through, from where, and how far off cells are kept: within the window of the center, or
+        // of one taken in part within its own reach of the eye
+        let mut next = queue.pop_front().filter(|&(f, ..)| !left_out(f));
+        if next.is_none() && queue.is_empty() {
+            let there = others.as_mut().map(|others| others.next(&|f| done[f])).transpose()?.flatten();
+            next = there.map(|there| there.on_level(mesh, world, m)).transpose()?;
+        }
+        let (mut center, mut window) = (ask.center, ask.window);
+        if next.is_none() && queue.is_empty() {
+            let Some((reach, there)) = parts.next() else { break };
+            next = Some(there.on_level(mesh, world, m)?);
+            (center, window) = (eye, *reach);
+        }
+        let Some((f, ir, jr)) = next else { continue };
         if f >= mesh.len() {
             return Err(Stop::Bad(format!("face {f} of {}", mesh.len())));
         }
@@ -162,11 +187,11 @@ pub fn cells(mesh: &Mesh, chart: &Chart, world: &World, ask: &Ask) -> Result<Cel
         let units = world.offset_at(chart, f, &ir, &jr, m)?;
         let place = [world.rho * units[0], world.rho * units[1], world.rho * units[2]];
         out.roots.push(Root { face: f, i: ir.clone(), j: jr.clone(), place });
-        let reference = [place[0] - ask.center[0], place[1] - ask.center[1], place[2] - ask.center[2]];
+        let reference = [place[0] - center[0], place[1] - center[1], place[2] - center[2]];
         if !reference.iter().all(|x| x.is_finite()) {
             continue;
         }
-        let grid = mesh.face_grid(chart, f, &ir, &jr, m, reference, ask.window, ask.cap, ask.scale)?;
+        let grid = mesh.face_grid(chart, f, &ir, &jr, m, reference, window, ask.cap, ask.scale)?;
         let (rows, width) = (grid.rows(), grid.width());
         if rows < 2 || width < 2 {
             continue;
@@ -222,13 +247,30 @@ pub fn cells(mesh: &Mesh, chart: &Chart, world: &World, ask: &Ask) -> Result<Cel
                 .fold(f64::NEG_INFINITY, |a, b| if a.is_nan() || b.is_nan() { f64::NAN } else { a.max(b) });
             // (Not "> window": a NaN distance keeps nothing, as numpy's comparison does)
             #[allow(clippy::neg_cmp_op_on_partial_ord)]
-            if !(norm(middle) - radius <= ask.window) {
+            if !(norm(middle) - radius <= window) {
                 continue;
+            }
+            // (on a face taken in part, that's round the eye: within the window too, and by the cell's own size)
+            if let (true, Some(seen), Some(clear)) = (left_out(f), &ask.seen, &mut out.clear) {
+                let side = |c: usize| {
+                    let (p, q) = (points[c], points[(c + 1) % count]);
+                    norm([p[0] - q[0], p[1] - q[1], p[2] - q[2]])
+                };
+                let cell = (0..count).map(side).fold(0.0, f64::max);
+                let off = |from: V3| norm([0, 1, 2].map(|c| middle[c] + center[c] - from[c])) - radius;
+                let (round, off) = (off(ask.center), [off(eye), off(seen.foot)]);
+                if round > ask.window {
+                    continue;
+                }
+                if seen.past(cell, off) {
+                    clear.told(seen, cell, off);
+                    continue;
+                }
             }
             // The cell's own place: its square cell's corner (a back-pointing one's corner 0 is (I + 1, J))
             let first = offset_at(corners[0] / width, corners[0] % width);
             let cell = if kind == DOWN { [first[0] - 1, first[1]] } else { first };
-            if radius > bars::LONG * ask.window {
+            if radius > bars::LONG * window {
                 let part = (0..count).map(|c| (points[c], offset_at(corners[c] / width, corners[c] % width)));
                 long.push((out.face.len(), part.map(|(p, o)| [p[0], p[1], p[2], o[0] as f64, o[1] as f64]).collect()));
             }
@@ -249,7 +291,7 @@ pub fn cells(mesh: &Mesh, chart: &Chart, world: &World, ask: &Ask) -> Result<Cel
                 let offsets = Mesh::grid_offsets(chart, f, &ir, &jr, m, &gi, &gj)?;
                 Ok(offsets.iter().map(|o| [0, 1, 2].map(|c| reference[c] + ask.scale * o[c])).collect())
             };
-            let gone = out_of_reach(long, ask.window, place)?;
+            let gone = out_of_reach(long, window, place)?;
             let still: Vec<usize> = (first_kept..out.face.len()).filter(|row| !gone.contains(row)).collect();
             for (to, &from) in (first_kept..).zip(&still) {
                 (out.kind[to], out.coef[to]) = (out.kind[from], out.coef[from]);
@@ -258,6 +300,9 @@ pub fn cells(mesh: &Mesh, chart: &Chart, world: &World, ask: &Ask) -> Result<Cel
             out.face.truncate(left);
             out.kind.truncate(left);
             out.coef.truncate(left);
+        }
+        if left_out(f) {
+            continue;
         }
         // The faces across the sides its kept cells reach (their corners on that side): a side as which offset (None:
         // I + J, a triangle's long side) and where it is along that
@@ -276,7 +321,7 @@ pub fn cells(mesh: &Mesh, chart: &Chart, world: &World, ask: &Ask) -> Result<Cel
                 continue;
             }
             let Some(g) = mesh.across(f, s) else { continue };
-            if done[g] {
+            if done[g] || left_out(g) {
                 continue;
             }
             let at = i64::try_from(&at).map_err(|_| Stop::Bad("a side past int64 within reach".into()))?;
@@ -319,8 +364,8 @@ pub struct FloorAsk<'a> {
 
 /// A cells floor build: its bars' corners from the view's center (map units, float32), how many each has and their
 /// codes; the lift, whether any bar was cut into pieces and the code of a bar holding the view ([`bars::Plain`]'s);
-/// whether any of its cells is on a face that bends; and the cells [`bars::level_bars`] left (for the host to build
-/// the level its own way: none, as it is).
+/// whether any of its cells is on a face that bends; the cells [`bars::level_bars`] left (for the host to build the
+/// level its own way: none, as it is); and where cells were left out, till when that holds ([`Cells::clear`]).
 pub struct Floor {
     pub corners: Vec<f32>,
     pub sizes: Vec<i64>,
@@ -330,6 +375,7 @@ pub struct Floor {
     pub cover: Option<i8>,
     pub bends: bool,
     pub left: Vec<usize>,
+    pub clear: Option<Clear>,
 }
 
 /// A cells floor level built, all in one: its cells walked ([`cells`]), a coarse build's faces whose cells are
@@ -447,7 +493,7 @@ pub fn floor(mesh: &Mesh, chart: &Chart, world: &World, ask: &Ask, floor: &Floor
         split_tile: floor.split_tile,
         split_ratio: floor.split_ratio,
     };
-    bars_floor(chart, &tiles, &ask)
+    Ok(Floor { clear: found.clear, ..bars_floor(chart, &tiles, &ask)? })
 }
 
 /// How far a level's tiles reach at most, by how the surface stretches where each is ([`Mesh::growth`]), put in their
@@ -534,5 +580,6 @@ pub fn bars_floor(chart: &Chart, tiles: &bars::Tiles, ask: &BarsAsk) -> Result<F
         cover: plain.cover,
         bends,
         left: plain.left,
+        clear: None,
     })
 }

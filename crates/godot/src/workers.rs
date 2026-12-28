@@ -339,6 +339,7 @@ mod tests {
             foot: [0.0; 3],
             camera: [0.0; 3],
             outline_within: 0.0,
+            seen: None,
             held: None,
         };
         let world = Arc::new(World::new(1.into(), 1.0, 0, 0.into(), 0.into()));

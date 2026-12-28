@@ -9,6 +9,7 @@ use common::{cells, cube, length, less, made};
 use eternal_return_engine::below::{World, below};
 use eternal_return_engine::levels::Levels;
 use eternal_return_engine::mesh_giants::GiantShape;
+use eternal_return_engine::own_reach::Seen;
 use eternal_return_surface::frames::Ground;
 use eternal_return_surface::frames_ground::{OnSurface, Wholes};
 use eternal_return_surface::{Today, shape};
@@ -48,7 +49,7 @@ fn beams(u: i64, v: i64, height: f64) -> Vec<f64> {
         if !(2.0..100.0).contains(&(cell / ground.height())) {
             continue;
         }
-        let pieces = ground.level(&shape, level, [0.0; 3], RADIUS)().unwrap();
+        let pieces = ground.level(&shape, level, [0.0; 3], RADIUS, Seen::ALL)().unwrap();
         let near: Vec<f64> = (0..pieces.sizes.len())
             .filter(|&r| length(less(pieces.places[r], pieces.center.0)) * pieces.scale < 2.0 * cell)
             .map(|r| pieces.sizes[r] * pieces.scale)

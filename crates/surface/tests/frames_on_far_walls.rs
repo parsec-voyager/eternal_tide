@@ -14,6 +14,7 @@ use eternal_return_engine::levels::Levels;
 use eternal_return_engine::mesh::Key;
 use eternal_return_engine::mesh_giants::GiantShape;
 use eternal_return_engine::mesh_pieces::{Beyond, Pieces};
+use eternal_return_engine::own_reach::Seen;
 use eternal_return_surface::frames::Ground;
 use eternal_return_surface::frames_ground::{OnSurface, Wholes};
 use eternal_return_surface::{Surface, Today, shape, world_text};
@@ -131,7 +132,7 @@ fn both_have_all(what: &str, map: &Surface, sides: &Sides, shape: &Arc<GiantShap
     let mut compared = 0;
     for level in [levels, levels - 2, levels - 5].into_iter().filter(|&level| level > 0) {
         let size = sides[0].sizes(&[level])[0];
-        let built = sides.each_ref().map(|side| side.level(shape, level, [0.0; 3], 12.0)().unwrap());
+        let built = sides.each_ref().map(|side| side.level(shape, level, [0.0; 3], 12.0, Seen::ALL)().unwrap());
         // (as far as both reach on both sides, each round its own lattice point: out to the smaller cells')
         let cells = built.each_ref().map(|p| p.center.2 * p.scale);
         let off = built.each_ref().map(|p| {
@@ -303,10 +304,10 @@ fn a_box_has_nothing_beyond_its_walk() {
     let (face, i, j) = map.mesh.params(&Key::Vertex(0), &m).remove(0);
     let center = (face, i, j, m);
     let beyond = || {
-        let mut beyond = Beyond::new(&map.mesh, &chart, &map.search, &world, levels, 2, levels, &center, 20.0)?;
+        let mut beyond = Beyond::new(&map.mesh, &chart, &map.search, &world, levels, 2, levels, &center, 20.0, None)?;
         let mut found = 0;
         let key = map.mesh.key(face, &center.1, &center.2, &center.3);
-        map.mesh.near_from(&chart, &center.3, &key, 20.0, false, &mut |walked| {
+        map.mesh.near_from(&chart, &center.3, &key, 20.0, false, None, &mut |walked| {
             let next = beyond.next(walked)?;
             found += usize::from(next.is_some());
             Ok(next)

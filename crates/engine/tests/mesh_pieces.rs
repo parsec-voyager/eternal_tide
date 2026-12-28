@@ -116,6 +116,7 @@ fn mesh_pieces_match_the_add_on() {
                 posts,
                 beams,
                 whole.as_ref(),
+                None,
             )
             .unwrap_or_else(|e| panic!("{at}: {e:?}"));
             let count = |kind: u8| p.kinds.iter().filter(|&&x| x == kind).count() as u64;

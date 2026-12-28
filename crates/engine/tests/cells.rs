@@ -87,6 +87,7 @@ fn a_cubes_cells_near_a_point() {
         cap: 1024,
         start: (start.0, IBig::from(start.1), IBig::from(start.2)),
         others: None,
+        seen: None,
     };
 
     // At the face's middle: 32 cells round it on face 0 alone, its root there
@@ -162,6 +163,7 @@ fn a_mesh_of_two_parts_has_its_cells_on_both() {
         cap: 1024,
         start: (0, IBig::from(4), IBig::from(8)),
         others: Some(&search),
+        seen: None,
     };
     let found = cells(&mesh, &flat, &world, &ask).unwrap();
     let mut got: Vec<(i64, i64, i64)> = (0..found.face.len())
@@ -206,7 +208,8 @@ fn a_third_face_on_a_side_has_its_cells() {
         let world = World::new(IBig::from(1024), 1.0, f, IBig::from(512), IBig::from(512));
         let center = [0, 1, 2].map(|k| 1024.0 * ([0.0, 0.5, 0.0][k] - anchors[f][k]));
         let start = (f, IBig::from(start[0]), IBig::from(start[1]));
-        let ask = Ask { m: &m, scale: 128.0, center, window: 300.0, cap: 1024, start, others: Some(&search) };
+        let ask =
+            Ask { m: &m, scale: 128.0, center, window: 300.0, cap: 1024, start, others: Some(&search), seen: None };
         let found = cells(&mesh, &flat, &world, &ask).unwrap();
         let mut got: Vec<(i64, i64, i64)> = (0..found.face.len())
             .map(|c| {

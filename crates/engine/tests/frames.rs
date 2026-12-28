@@ -5,6 +5,7 @@
 mod common;
 
 use eternal_return_engine::frames::{Built, EASE, Level, Rolled, Tick, Tunables, due, eased};
+use eternal_return_engine::own_reach::Clear;
 
 fn tunables() -> Tunables {
     Tunables { ink: 1.0, refresh: 0.001, view_reach: 8.0, urgency_time: 1.0, lead_most: 1.0, loops_stale: 9 }
@@ -17,6 +18,7 @@ fn tick() -> Tick {
         h: 1.0,
         q: [0.0; 3],
         soon: [0.0; 3],
+        camera_soon: [0.0; 3],
         velocity: [2.0, 0.0, 0.0],
         speed: 2.0,
         facing: 0.0,
@@ -45,6 +47,7 @@ fn built(level: i64, x: f64) -> Built {
         cell: 0.5f64.powi(level as i32),
         offset: [0.0; 3],
         scale: 1.0,
+        clear: None,
     }
 }
 
@@ -129,6 +132,23 @@ fn a_level_rolled_along_is_built_again_by_its_step() {
     assert_eq!(ask(0.0, along, false, spare(-5.1 * cell)), Some((4.0, 1.0)));
 }
 
+/// A level with pieces left out for being too small to see is built again once the camera has come as far as one could
+/// be seen from, in its own units, wherever its foot is; no sooner
+#[test]
+fn a_level_with_pieces_left_out_is_built_again_before_one_could_be_seen() {
+    let asked = |height: f64, clear: Option<Clear>| {
+        let tick = Tick { camera_soon: [0.0, 0.0, height], ..tick() };
+        let built = Built { offset: [0.0, 0.0, 2.0], scale: 4.0, clear, ..built(2, 0.0) };
+        !due(&tick, &tunables(), &[level(2, Some(built), None)]).is_empty()
+    };
+    // (today's 10 is the build's own 2, 14 its 3)
+    let eye = [0.0, 0.0, 2.0];
+    let clear = Some(Clear { eye: (eye, 1.0), foot: (eye, f64::INFINITY) });
+    assert!(!asked(10.0, clear) && !asked(13.9, clear) && !asked(6.1, clear));
+    assert!(asked(14.1, clear) && asked(5.9, clear));
+    assert!(!asked(14.1, None));
+}
+
 fn point(value: &serde_json::Value) -> [f64; 3] {
     [float(&value[0]), float(&value[1]), float(&value[2])]
 }
@@ -148,6 +168,7 @@ fn asks_recorded_in_flight_come_out_as_the_add_on_rated_them() {
             h: float(&t[0]),
             q: point(&t[1]),
             soon: point(&t[2]),
+            camera_soon: point(&t[2]),
             velocity: point(&t[3]),
             speed: float(&t[4]),
             facing: float(&t[5]),
@@ -195,6 +216,7 @@ fn asks_recorded_in_flight_come_out_as_the_add_on_rated_them() {
                         cell: float(&b[5]),
                         offset: point(&b[6]),
                         scale: float(&b[7]),
+                        clear: None,
                     })
                 },
             })

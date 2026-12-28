@@ -240,6 +240,7 @@ fn builds(coarse: bool, apex: bool, worlds: &[(i64, std::ops::RangeInclusive<i64
                 foot: [0.0; 3],
                 camera: normal.map(|x| height * x),
                 outline_within: 0.1 * cell,
+                seen: None,
                 held: None,
             };
             // How far off the surface a build's bar under the foot is (along the normal, the furthest of the parts a
@@ -351,6 +352,7 @@ fn a_build_is_held_as_far_down_the_drones_course_as_still_serves_the_drone_where
         foot: [0.0; 3],
         camera: [0.0, 0.0, 1.0],
         outline_within: 0.1,
+        seen: None,
         held: None,
     };
     let near = |a: f64, b: f64| (a - b).abs() <= 1e-12;
