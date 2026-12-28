@@ -485,6 +485,13 @@ def deleted_and_undone():
     step since has touched too, which Blender's undo leaves as the add-on made it"""
     preferences = bpy.context.preferences
     asked = preferences.view.show_developer_ui, preferences.experimental.use_undo_legacy, preferences.is_dirty
+    read_whole = []
+
+    @bpy.app.handlers.persistent
+    def reading(*_):
+        read_whole.append(preferences.view.show_developer_ui and preferences.experimental.use_undo_legacy)
+
+    bpy.app.handlers.undo_pre.append(reading)
 
     def tied():
         """What the user has tied to the map: a constraint, a driver, a property"""
@@ -585,6 +592,16 @@ def deleted_and_undone():
     assert bpy.data.objects["Cube Map"].get(map_objects.ORIGINAL) is None
     undone()
     assert bpy.data.objects["Cube Map"][map_objects.ORIGINAL] == bpy.data.objects["Cube"], "it's a map of nothing"
+    # Once an undo has read all of the file, so do those after it (one that reads a part may crash Blender), until another
+    # file is opened
+    while bpy.ops.ed.undo.poll():
+        undone()
+    assert len(read_whole) > 20 and all(read_whole), f"undos that read all of the file: {read_whole}"
+    new_file()
+    bpy.ops.ed.undo_push(message="a step")
+    undone()
+    bpy.app.handlers.undo_pre.remove(reading)
+    assert not read_whole[-1], "an undo in a new file reads all of it"
     now = preferences.view.show_developer_ui, preferences.experimental.use_undo_legacy, preferences.is_dirty
     assert now == asked, f"the preferences are {now}, not {asked}"
     said("deleted by hand and undone, with what's the user's")

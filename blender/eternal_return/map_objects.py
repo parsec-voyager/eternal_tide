@@ -323,7 +323,7 @@ def sweep(loading=False):
 
 # ----- undone -----
 
-# Whether sweep() has changed the file since the last undo, and the preferences set aside while an undo is made
+# Whether sweep() has changed the file since it was opened, and the preferences set aside while an undo is made
 _swept, _preferences = False, None
 
 
@@ -332,7 +332,11 @@ def before_undo(_scene=None, _depsgraph=None):
     """An undo or a redo after sweep() reads all of the file again. Else Blender reads what differs between its two
     steps, and leaves the rest as it finds it: as sweep() made it, which is in neither. (Until 27 December 2026, after a
     map's Delete and Ctrl+Z, an object parented to the map had no parent, a constraint to it no target, the object it
-    was made of was rendered inside it, and a map in another collection than its parts wasn't seen.)"""
+    was made of was rendered inside it, and a map in another collection than its parts wasn't seen.)
+    So does every one after it until another file is opened: an undo that reads a part may name another object than the
+    step had, or crash. It's Blender's own fault, seen without the add-on too, but far oftener past one that read all of
+    the file. (On 27 December 2026, once in some 700 times: the Cube twice in the scene and the Camera in none, or a
+    crash.) What it costs: a simulation that isn't baked starts anew at each, and slow modifiers are worked out again."""
     global _preferences
     preferences = bpy.context.preferences
     view, experimental = preferences.view, preferences.experimental
@@ -348,14 +352,11 @@ def after_undo(_scene=None, _depsgraph=None):
     2026, after an undo that went back past a flight, no flight started till another file was loaded.) Back at a
     Delete's step, what it left of a map is swept again, and once more a moment later, as Adjust Last Operation deletes
     it anew after the undo: Blender doesn't say what has changed after one that read the whole file (after_update())."""
-    global _swept, _preferences
+    global _preferences
     preferences = bpy.context.preferences
     if _preferences is not None:
         preferences.view.show_developer_ui, preferences.experimental.use_undo_legacy, dirty = _preferences
         preferences.is_dirty, _preferences = dirty, None
-    # (the steps of Edit Mode, sculpting and the like are of one object's data, and read nothing else)
-    if bpy.context.mode == 'OBJECT':
-        _swept = False
     forget()
     if deleted_maps() or left_sources():
         bpy.context.view_layer.update()
