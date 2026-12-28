@@ -5,7 +5,8 @@ its transform, how far Keep Drone at Origin has moved the world (world_origin.py
 data. They're put into the object's own action as the flight lands. What was keyed there before stays, but for the frames
 flown. Until 27 December 2026 each frame's keys were put into the file at once, which got slower the longer the flight
 was; an undo that Adjust Last Operation makes lost them for good; and a camera in Quaternion or Axis Angle rotation kept
-its old angle, while a parented one was keyed as if it had no parent.
+its old angle, while a parented one was keyed as if it had no parent. Until 28 December 2026 a camera animated by an action
+of a linked file's lost that animation: it had a new action in its place, and after a save in flight none.
 """
 import array
 import math
@@ -108,17 +109,21 @@ class CameraTake(takes.Take):
             self.delta = obj.delta_location.copy()
         for datablock, kind, track in ((obj, 'OBJECT', self.object_track), (data, 'CAMERA', self.data_track)):
             if track.curves:
+                animation = datablock.animation_data if datablock else None
+                had = (animation.action, animation.action_slot) if animation else (None, None)
                 action, made, fcurves, before = put_track(datablock, kind, self.name, track)
-                self._written.append((track, action if made else None, fcurves, before))
+                self._written.append((track, action if made else None, fcurves, before, datablock, *had))
                 if track is self.object_track:
                     # (those of the takes that an undo could still ask of)
                     marks = {take.mark for take in takes.landed if isinstance(take, CameraTake)}
                     action[MARKS] = [*marks.intersection(action.get(MARKS, ())), self.mark]
 
     def take_out(self):
-        for track, made, fcurves, before in self._written or ():
+        for track, made, fcurves, before, datablock, action, slot in self._written or ():
             if made is not None:
                 bpy.data.actions.remove(made)
+                if action is not None:
+                    datablock.animation_data.action, datablock.animation_data.action_slot = action, slot
             else:
                 track.unwrite(fcurves, before)
         self._written = None
@@ -134,16 +139,18 @@ class CameraTake(takes.Take):
 
 
 def put_track(datablock, kind, name, track):
-    """The track put into the action that datablock has, or into a new one: (the action, whether it's new, its F-curves,
-    what they held: Track.write()). kind: what the datablock is, name: what a new action is named by with no datablock
-    (None)"""
+    """The track put into the action that datablock has, or into a new one, a copy of what it has if that's a linked
+    file's, which can't be keyed: (the action, whether it's new, its F-curves, what they held: Track.write()). kind: what
+    the datablock is, name: what a new action is named by with no datablock (None)"""
     animation = datablock and (datablock.animation_data or datablock.animation_data_create())
     action = animation and animation.action
+    slot = animation and animation.action_slot
     made = action is None or not action.is_editable
-    if made:
-        # (a linked file's can't be keyed)
+    if action is None:
         action = bpy.data.actions.new(f"{datablock.name if datablock else name}Action")
-    slot = None if made else animation.action_slot
+    elif made:
+        action = action.copy()
+        slot = slot and action.slots[slot.identifier]
     if slot is None:
         slot = action.slots.new(kind, datablock.name if datablock else name)
     if datablock is None:

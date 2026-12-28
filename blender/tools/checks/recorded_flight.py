@@ -16,6 +16,8 @@ the real Fly operator (hand_flown.py):
 - a file saved in flight has the recording so far, and the flight goes on;
 - a recording deleted stays deleted when that's undone and redone; an NLA strip on the Drone doesn't hold it in flight;
   Add Drone keeps the recording of the drone it replaces (until 27 December 2026 it was gone at the next opening);
+- Record Camera onto a camera animated by a linked file's action, saved in flight too: it keeps what it was keyed outside
+  the flight (until 28 December 2026 it lost it);
 - a recorded dive's replay, the camera baked from it and the next flight have the lens clip the flight had on each frame
   (until 27 December 2026 the landing's: the replay started with nearly everything cut off);
 - Tile Selected Object after a flight that's undone, and after a flight and another file: a whole map, its levels scaled
@@ -590,6 +592,80 @@ def by_record_camera():
     controls.read_axes = steer
 
 
+def onto_a_linked_action():
+    """Record Camera onto a camera of the file's own whose animation, its lens's too, is another file's: what was keyed
+    outside the flight stays, as with one of its own, and the other file's action is as it was. Until 28 December 2026 the
+    camera had the flight's keys alone, and none of its own again after a file saved in flight"""
+    with tempfile.TemporaryDirectory() as folder:
+        library = os.path.join(folder, "library.blend")
+        bpy.ops.wm.read_homefile(use_factory_startup=True)
+        camera = bpy.data.objects["Camera"]
+        for frame, x, lens in ((1, 1.0, 30.0), (30, 2.0, 40.0), (300, 3.0, 60.0)):
+            camera.location.x, camera.data.lens = x, lens
+            camera.keyframe_insert("location", index=0, frame=frame)
+            camera.data.keyframe_insert("lens", frame=frame)
+        names = [owner.animation_data.action.name for owner in (camera, camera.data)]
+        bpy.data.libraries.write(library, {owner.animation_data.action for owner in (camera, camera.data)})
+        for case, saving in (("a linked action", False), ("a linked action, saved in flight", True)):
+            bpy.ops.wm.read_homefile(use_factory_startup=True)
+            bpy.ops.er.add_to_scene()
+            scene, camera, flown = bpy.context.scene, bpy.data.objects["Camera"], {}
+            with bpy.data.libraries.load(library, link=True) as (_there, here):
+                here.actions = list(names)
+            for owner, action in zip((camera, camera.data), here.actions):
+                assert not action.is_editable
+                animation = owner.animation_data_create()
+                animation.action = action
+                animation.action_slot = next(slot for slot in action.slots if slot.target_id_type == owner.id_type)
+            before = keys(camera), keys(camera.data, "lens")
+            assert len(before[0]) == len(before[1]) == 3
+            record_onto("Camera")
+            step("a camera")
+            bpy.ops.mesh.primitive_cube_add('EXEC_DEFAULT', True, location=(3.0, 0.0, 0.0))
+            scene.frame_set(10)
+            fly(0)
+            fly_seen(20, flown)
+            if saving:
+                path = os.path.join(folder, "flying.blend")
+                bpy.ops.wm.save_as_mainfile(filepath=path, copy=True)
+                with bpy.data.libraries.load(path) as (_there, there):
+                    there.objects = ["Camera"]
+                saved = there.objects[0]
+                for owner, path in ((saved, "location"), (saved.data, "lens")):
+                    assert {1, *range(11, 31), 300} <= set(keys(owner, path)), \
+                        f"{case}: the file saved has {path} on frames {sorted(keys(owner, path))}"
+                    bpy.data.actions.remove(owner.animation_data.action)
+                bpy.data.cameras.remove(saved.data)
+                now = [owner.animation_data.action for owner in (camera, camera.data)]
+                assert now == here.actions and all(owner.animation_data.action_slot for owner in (camera, camera.data)), \
+                    f"{case}: the camera has {now} after it"
+                assert [action.name for action in bpy.data.actions if action.is_editable] == [], \
+                    f"{case}: {bpy.data.actions[:]} left in flight"
+            fly_seen(20, flown)
+            land()
+
+            def told(case):
+                camera = bpy.data.objects["Camera"]
+                flown_as(camera, flown, case)
+                for owner, path, had in ((camera, "location", before[0]), (camera.data, "lens", before[1])):
+                    now = keys(owner, path)
+                    assert owner.animation_data.action.is_editable and set(range(11, 51)) <= set(now), f"{case}: {path}"
+                    assert all(now.get(frame, had[frame])[:2] == had[frame][:2] and frame in now for frame in (1, 300)), \
+                        f"{case}: {path} was keyed on {sorted(had)}, and is on {sorted(now)}"
+
+            told(case)
+            for action in here.actions:
+                assert len(action.layers[0].strips[0].channelbags[0].fcurves[0].keyframe_points) == 3
+            if not saving:
+                adjusted()
+                looked_after()
+                told(f"{case}, an object before it adjusted")
+            bpy.ops.ed.undo()
+            looked_after()
+            camera = bpy.data.objects["Camera"]
+            assert not camera.animation_data.action.is_editable and keys(camera) == before[0], f"{case}: undone"
+
+
 def by_record_camera_again():
     """Record Camera onto two cameras in one flight, and onto one in two flights: each has what was flown with it, also
     once an operation from before them has run again"""
@@ -849,6 +925,7 @@ step("a drone")
 adjusting()
 on_the_drone()
 by_record_camera()
+onto_a_linked_action()
 by_record_camera_again()
 
 bpy.ops.wm.read_homefile(use_factory_startup=True)
