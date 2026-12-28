@@ -3,7 +3,8 @@ extends Node
 ## --test=res://tests/flights_kept.gd --profile=<a test's own>, headless is fine; in a folder of its own, not the
 ## pilot's): one flown lets go of the oldest; N held down opens one map, not one for each of the key's repeats; the maps
 ## then gone through and only looked at, a radio's throttle left on or not, let go of none; the next one flown is kept
-## again; and a log that has grown big goes on with fewer states. Prints a line a check, and FLIGHTS KEPT PASS or FAIL.
+## again; one begun in the same second as the last has a file of its own; where none can be made, none is let go; Follow
+## a Pilot ends the flight's log; and a log that has grown big goes on with fewer states. Prints a line a check, and FLIGHTS KEPT PASS or FAIL.
 ## (Till 25 December 2026 a second of N opened 30 maps, and each map opened after the first control touched had a log.)
 
 const Joypads := preload("res://tests/joypads.gd")
@@ -109,12 +110,63 @@ func run() -> void:
 	Joypads.none()
 	await flown()
 	check(old() == 9, "the next flight flown is kept (%d of 10)" % old())
+	await again_at_once()
+	nowhere()
+	await following()
 	thinned()
 	clear()
 	DirAccess.remove_absolute(FOLDER)
 	Joypads.real()
 	print("FLIGHTS KEPT %s" % ("PASS" if failed == 0 else "FAIL (%d)" % failed))
 	get_tree().quit()
+
+
+## The same map's flight begun again within the second, as a restart does
+func again_at_once() -> void:
+	# (the last flight's log closed first: Windows takes away no file that's open, and it was one of these)
+	main.start_flight_log()
+	clear()
+	for k in 3:
+		main.start_flight_log()
+		main.begin_flight_log()
+		for frame in 20:
+			main.log_flight(0.01 * (k + 1))
+	main.start_flight_log()
+	var lengths := logs().map(func(f: String) -> float: return float(FileAccess.get_file_as_string(FOLDER.path_join(f)).split("\n", false)[-2].substr(5)))
+	check(lengths.size() == 3 and lengths[0] < lengths[1] and lengths[1] < lengths[2], "three flights begun within a second: a log each, in order (they end at %s s)" % [lengths])
+
+
+## A flight whose log can't be made: no file can have so long a name
+func nowhere() -> void:
+	clear()
+	for k in main.FLIGHTS_KEPT:
+		FileAccess.open(FOLDER.path_join("20250101-0000%02d_old.jsonl" % k), FileAccess.WRITE).store_string("{}\n")
+	var file: String = main.map_path
+	main.map_path = "a_map_whose_name_is_too_long_for_a_file".repeat(10) + ".json"
+	main.start_flight_log()
+	main.begin_flight_log()
+	main.map_path = file
+	check(old() == 12 and main.flight_log == null and not main.flight_wanted, "a log that can't be made: none let go (%d of 12), and not tried again" % old())
+
+
+## Follow a Pilot turned on in a flight, and off again
+func following() -> void:
+	clear()
+	main.start_flight_log()
+	await flown()
+	var size := func() -> int: return FileAccess.get_file_as_bytes(FOLDER.path_join(logs()[0])).size() if logs().size() == 1 else -1
+	check(size.call() >= 0, "a flight flown: its log")
+	main.ui.change("app", "spectator", true)
+	await frames(2)
+	var was: int = size.call()
+	key(KEY_W, true)
+	await frames(60)
+	key(KEY_W, false)
+	check(was > 0 and size.call() == was and main.flight_log == null, "a pilot followed: nothing more in it (%d bytes, then %d)" % [was, size.call()])
+	main.ui.change("app", "spectator", false)
+	await flying()
+	await flown()
+	check(logs().size() == 2, "flown here again: a log of its own (%d logs)" % logs().size())
 
 
 ## The throttle's key pressed for a moment
