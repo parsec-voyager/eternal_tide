@@ -173,7 +173,10 @@ pub fn centers(
             );
             let left = [0, 1, 2].map(|k| ju[k] * step[0] + jv[k] * step[1] - gap[k]);
             found.uv.insert(g as i64, at);
-            extra.insert(g as i64, (left[0] * left[0] + left[1] * left[1] + left[2] * left[2]).sqrt());
+            // (squared, it's past a float's range from 500 halvings of a face on: from past 1,024 down a level 0 kept
+            // nothing of such a face, and no level cut from it had tiles there)
+            let off = (left[0] * left[0] + left[1] * left[1] + left[2] * left[2]).sqrt();
+            extra.insert(g as i64, if off.is_finite() { off } else { left[0].hypot(left[1]).hypot(left[2]) });
             found.order.push(g as i64);
             queue.push_back(g);
         }
