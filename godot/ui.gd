@@ -338,12 +338,20 @@ func read_json(path: String) -> Variant:
 ## file, only a save under way is (Windows takes the old file away first): one you've removed doesn't come back.
 func read_profile(path: String) -> Variant:
 	found_whole = false
+	# (not in the middle of another copy's save, with the old file away and the new one not there yet)
+	var _held := hold(path)
 	for end in ["", ".part", ".last"] if FileAccess.file_exists(path) else [".part"]:
 		var saved = read_whole(path + end)
 		if saved != null:
 			found_whole = end == ""
 			return saved
 	return null
+
+
+## The settings at path kept from any other copy of the game while what's returned is there. (null: another has had them
+## for a second, stopped in the middle of a save: then it's done without)
+func hold(path: String) -> ErHeld:
+	return ErHeld.by(ProjectSettings.globalize_path(path.get_base_dir().path_join("profile.lock")), 1.0)
 
 
 ## The settings in one file, null if it isn't there or isn't whole
@@ -687,12 +695,16 @@ func _notification(what: int) -> void:
 ## Whole or not at all: written beside the file, read back, and only then put in its place. (Opened to be written over
 ## it was empty meanwhile, till 25 December 2026: a full disk, or the game stopped just then, took every setting.)
 ## Only what this run has changed is new in it: two copies of the game (a pilot's and a watcher's) each wrote all their
-## settings as they had found them, and so undid what had been changed in the other
+## settings as they had found them, and so undid what had been changed in the other. And one at a time, from the reading
+## to the file put in its place: two at the same moment each read it without the other's change, and the last one in place
+## had only its own (3 of 40 such pairs, 28 December 2026)
 func write_profile() -> void:
 	dirty = false
 	if borrowed:
 		return
-	var part := profile_path + ".part"
+	var held := hold(profile_path)
+	# (one not waited for has its own file to write, not the other's)
+	var part := profile_path + (".part" if held != null else ".%d.part" % OS.get_process_id())
 	if FileAccess.file_exists(part) and not FileAccess.file_exists(profile_path):
 		# (a save that got no further is all there is: not to be written over)
 		DirAccess.rename_absolute(part, profile_path)
