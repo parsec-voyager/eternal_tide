@@ -133,7 +133,7 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
 - **The point below, a level's cells or tiles, its 3D frames, or what of the floor is built:** two random tests over odd
   shapes, corners, seams, folds, open edges and faces turned inside out on purpose, each held to plain searches of its
   own. `crates/surface/tests/random_dives.rs`: short dives to 130 levels down, with a check after every frame (every
-  tenth over Penrose or Darb tiles). `random_places.rs` beside it: single places, a third each the point below, a Penrose
+  tenth over Penrose or Darb tiles, every tenth over faces up to 100 times as long as others). `random_places.rs` beside it: single places, a third each the point below, a Penrose
   or Darb map's levels as the game draws them from its faces' models, and a level's 3D frames. Every run of the Rust
   tests makes the same 200 dives and 240 places, half a minute and ten seconds; after such a change make some thousands
   of others (3 to 5 minutes a thousand dives on 4 cores, one a thousand places):
@@ -1300,3 +1300,7 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-28 the plain surface Blender draws under a floor's bars was only looked at on the part of the mesh the drone is
   over: from some 21 halvings down a wall standing in a ground had its bars alone, with nothing behind them (found by the
   same review) -> `crates/surface/tests/narrow_gaps.rs` `the_plain_surface_is_on_other_parts_too`.
+- 12-28 the random tests' shapes had faces of about one size: what goes wrong by small faces beside big ones (Blender
+  out of memory, frames seconds late, 2 frames a second) was all found by hand (the same review's change T) -> every
+  tenth dive of `random_dives.rs` is over such a shape (`unlike_shape()`), and
+  `a_level_has_no_more_cells_or_points_than_so_many` in `unlike_faces.rs` holds a level's size, however it's asked for.

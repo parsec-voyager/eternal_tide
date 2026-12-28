@@ -70,6 +70,11 @@ pub struct Ask<'a> {
     pub seen: Option<Seen>,
 }
 
+/// A level is of so many cells at most, or half as many again as the mesh has faces: past that the walk ends where it is,
+/// the drone's own face and those round it gone through. A level by the drone is some hundreds to thousands. 100,000 are
+/// some 300 MB of bars, and more is what a mesh of faces of unlike sizes came to before each had its own reach
+/// ([`OwnReach`]): 13 GB for a floor in Blender. (The game has had a ceiling on its pieces all along.)
+pub const MOST_CELLS: usize = 100_000;
 /// A cell far longer than the window is wide ([`bars::LONG`]) may be out of reach though its middle is no further than
 /// its radius past it. Where a face has more of them than this, they're looked at closer ([`out_of_reach`])
 const FEW_LONG: usize = 32;
@@ -161,7 +166,8 @@ pub fn cells(mesh: &Mesh, chart: &Chart, world: &World, ask: &Ask) -> Result<Cel
         Some(own) => others.but(&own.out),
         None => others,
     });
-    loop {
+    let most = MOST_CELLS.max(mesh.len() + mesh.len() / 2);
+    while out.face.len() < most {
         // The next face to go through, from where, and how far off cells are kept: within the window of the center, or
         // of one taken in part within its own reach of the eye
         let mut next = queue.pop_front().filter(|&(f, ..)| !left_out(f));

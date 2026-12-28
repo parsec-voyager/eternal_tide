@@ -81,6 +81,10 @@ const FLOATS_FROM: f64 = 1e-7;
 /// a bend or a thin thing's rim, and the way there be further off than the points come to, by this share of the radius
 const COARSE_BITS: usize = 12;
 const BEND_ROOM: f64 = 0.5;
+/// ... and it goes through so many points at most, or five for each of the mesh's faces (loose ones have four each on
+/// their coarsest level), those round its center first: 3D frames of far more would fill the memory, whatever asked for
+/// them
+pub const MOST_POINTS: usize = 200_000;
 
 /// [`Mesh::corner_powers`] by a vertex of these faces and edges, where they're faces of one kind
 fn powers_by(corners: &[Vec<usize>], faces: &[(usize, usize)], edges: &[usize]) -> Option<[f64; 2]> {
@@ -1684,7 +1688,8 @@ impl Mesh {
         // Whether each point is one of the level's, not only a neighbor of one
         let mut wanted: Vec<bool> = Vec::new();
         let mut done = vec![false; self.len()];
-        loop {
+        let most_points = MOST_POINTS.max(5 * self.len());
+        while points.len() < most_points {
             let Some(f) = queue.pop_front() else {
                 let walked = Walked { done: &done, grids: &grids, grid_of: &grid_of, reach: r_in };
                 let Some(Start { face, point, place }) = more(&walked)? else {

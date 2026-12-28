@@ -1,7 +1,8 @@
 //! Random short dives over odd shapes (the whole code's review of 25 December 2026, change A): each seed makes a shape
 //! (known ones, sheets, fans, prisms and lumps of boxes with faces missing, some of them stretched and shaken), a flat
-//! or a smooth map on it (of cells; every tenth of a rule's tiles, Penrose's or Darb-i Imam's), and a start over one of its corners, its sides or its faces' insides, up to 130 levels down;
-//! then a drone goes 20 frames up, down and sideways over it as a host flies it, and after every frame:
+//! or a smooth map on it (of cells; every tenth of a rule's tiles, Penrose's or Darb-i Imam's; every tenth of faces up to
+//! 100 times as long as others), and a start over one of its corners, its sides or its faces' insides, up to 130 levels
+//! down; then a drone goes 20 frames up, down and sideways over it as a host flies it, and after every frame:
 //!
 //! - the world's loops and recenters have kept the drone over the same point of the surface;
 //! - the point below is on the surface where it's said to be, and no other point round there is nearer to the drone,
@@ -14,12 +15,13 @@
 
 mod common;
 
-use common::odd::{map, ruled, uneven};
+use common::odd::{map, ruled, uneven, unlike_shape};
 use common::plain::{FINE, Plain, Spot, add, dot, edged, exact, times, whole};
-use common::{Dice, Gap, Joined, V3, each_seed, length, less, made};
+use common::{Dice, Gap, Joined, V3, cells, each_seed, length, less, made};
 use dashu::integer::IBig;
 use eternal_return_engine::below::below;
 use eternal_return_engine::chart::Chart;
+use eternal_return_engine::tick::OWN_TILES;
 use eternal_return_surface::floor::Look;
 use eternal_return_surface::flown::{Ask, Flown};
 use eternal_return_surface::laid::Laid;
@@ -58,6 +60,14 @@ fn tiled(dice: &mut Dice) -> (String, Surface) {
         _ => "catmull_clark",
     };
     (format!("{name}, {chart} {rule}"), made(ruled(&mesh, chart, "0 0 0 0 0", rule)))
+}
+
+/// A map of faces 3 to 100 times as long as others, in one mesh
+fn unlike(dice: &mut Dice) -> (String, Surface) {
+    let ratio = 100f64.powf(0.24 + 0.76 * dice.roll());
+    let (_, name, mesh) = unlike_shape(dice, ratio);
+    let chart = if dice.roll() < 0.6 { "bilinear" } else { "catmull_clark" };
+    (format!("{name}, {ratio:.0} to 1, {chart}"), made(cells(&mesh, chart, "0 0 0 0 0", 2)))
 }
 
 /// Where a dive begins ([`start`])
@@ -272,6 +282,13 @@ impl Host {
                 }
                 let near = self.levels.get(&d).map_or(f64::INFINITY, |laid| nearest_polygon(laid, middle, scale, q));
                 let away = length(less(q, self.at));
+                // (where the cells are far smaller than under the drone, only as far off as theirs are seen)
+                let long = plain.long(&spot, cells);
+                let round = OWN_TILES * self.look.radius * long;
+                let wide = self.look.focal * 2.0 * self.look.half_width / self.look.min_bar_px * long;
+                if length(less(q, foot)) > 0.95 * round || away > 0.95 * wide.max(round) {
+                    continue;
+                }
                 if !(near <= 0.04 * away + 0.01 * tile) {
                     return Err(format!(
                         "BAR level {d} (tiles {tile:.3}, height {height:.3}, reach {reach:.3}): a bar on face {} {:.3} from the foot on {}, {bar:?} isn't there: {near} off",
@@ -406,14 +423,19 @@ fn start(map: &Surface, dice: &mut Dice) -> Begin {
     (world_text(depth as i64, &map.mesh.key(f, &i, &j, &n)), f, uv, format!("{what}, {depth} down"))
 }
 
-/// One dive, all a seed's own: why it failed, if it did. Every tenth is in a gap, every tenth over a rule's tiles
+/// One dive, all a seed's own: why it failed, if it did. Every tenth is in a gap, every tenth over a rule's tiles, every
+/// tenth over faces of very unlike sizes
 fn dive(seed: u64, ticks: usize) -> Result<(), String> {
     let mut dice = Dice::new(seed + 1);
     let dice = &mut dice;
     let (name, map, (text, f, uv, what)) = if seed % 10 == 9 {
         gap(dice)
     } else {
-        let (name, map) = if seed % 10 == 8 { tiled(dice) } else { map(dice, seed) };
+        let (name, map) = match seed % 10 {
+            8 => tiled(dice),
+            3 => unlike(dice),
+            _ => map(dice, seed),
+        };
         let begin = start(&map, dice);
         (name, map, begin)
     };
