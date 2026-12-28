@@ -1145,6 +1145,20 @@ only a dive onto that very corner comes there. The random dives begin no deeper 
 Origin: there since smooth maps with borders are; found by the random dives, 25 December 2026.
 Last checked: 2026-12-26, main 1661b71 and that change on it, in the cloud, in the engine only.
 
+### [ ] Faces of very unlike sizes in one mesh: what's left
+
+Each face's tiles are seen as far off as their own size says, in Blender's floors and 3D frames (`OwnReach`) and in the
+game's (the third review's bugs 97, 101, 116 and 117), and a level has no more pieces than so many in either
+(`MOST_CELLS` and `MOST_POINTS` in the engine, `budget_cut()` in the game). Left, both small:
+- The game's floor over a face over 5 times narrower than its tiles are told by: a near cut's box is at most 4 times the
+  sight wide (`STRETCH_MOST`, sub_patches.rs), so its bars end a little before the view does. A wider box by a wide face
+  is a mesh too big to make in a frame. A way: a box as wide on each of the face's two ways as that way asks.
+- Over a bumpy smooth patch of faces of nearly one size the point below was 0.3 to 0.9% further off than a dip beside
+  it in 2 dives of 400, and a coarse level's bar 0.06 of a tile off in 1 (`unlike()` in `random_dives.rs` with ratios
+  from 1 on, `100^roll`: seeds 703, 1293 and 1443; with those from 3 on none in 300).
+Origin: there since maps are made from any mesh; found by the third whole review and its mends, 28 December 2026.
+Last checked: 2026-12-28, main e3b4147 with 117's and 131's mends on it, in the cloud.
+
 ### [ ] The code reviews of 17 and 18 December: their findings (read-only reviewers; each to check before fixing)
 
 Reviewed through d8b1ae8 (24 December). The next review comes due after 100 code commits since then, once these

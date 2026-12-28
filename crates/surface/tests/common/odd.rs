@@ -246,3 +246,105 @@ pub fn ruled(mesh: &Mesh, chart: &str, text: &str, rule: &str) -> Value {
     };
     data
 }
+
+/// A ground `wide` across in one face, and over its middle a ball of quads half a unit in radius, `sides` round and half
+/// as many from top to bottom less the two at its poles, left open: its surface wavy, a share `waves` of that in and out
+pub fn ball_on_ground(wide: f64, sides: usize, waves: f64) -> Mesh {
+    let (w, rows, radius) = (wide / 2.0, sides / 2 - 1, 0.5);
+    let mut points = vec![[-w, -w, 0.0], [w, -w, 0.0], [w, w, 0.0], [-w, w, 0.0]];
+    for (row, side) in (0..rows).flat_map(|row| (0..sides).map(move |side| (row, side))) {
+        let down = std::f64::consts::PI * (row + 1) as f64 / (rows + 1) as f64;
+        let round = std::f64::consts::TAU * side as f64 / sides as f64;
+        let radius = radius * (1.0 + waves * (5.0 * round).sin() * (6.0 * down).sin());
+        points.push([radius * down.sin() * round.cos(), radius * down.sin() * round.sin(), 0.75 - radius * down.cos()]);
+    }
+    let at = |row: usize, side: usize| 4 + row * sides + side % sides;
+    let ball = (0..rows - 1).flat_map(|row| (0..sides).map(move |side| (row, side)));
+    let ball = ball.map(|(row, side)| vec![at(row, side), at(row, side + 1), at(row + 1, side + 1), at(row + 1, side)]);
+    (points, std::iter::once(vec![0, 1, 2, 3]).chain(ball).collect())
+}
+
+/// A ground `wide` across, and in its middle a patch a unit across of n x n quads, up and down by `bump` at most: one
+/// mesh all through, the ground round it thin triangles from its corners to the patch's rim
+pub fn patch_in_ground(wide: f64, n: usize, bump: f64, dice: &mut Dice) -> Mesh {
+    let inside = |i: usize| 0 < i && i < n;
+    let mut points = Vec::new();
+    for (j, i) in (0..=n).flat_map(|j| (0..=n).map(move |i| (j, i))) {
+        let high = if inside(i) && inside(j) { bump * (2.0 * dice.roll() - 1.0) } else { 0.0 };
+        points.push([i as f64 / n as f64 - 0.5, j as f64 / n as f64 - 0.5, high]);
+    }
+    let at = |i: usize, j: usize| j * (n + 1) + i;
+    let mut faces: Vec<Vec<usize>> = (0..n)
+        .flat_map(|j| (0..n).map(move |i| (i, j)))
+        .map(|(i, j)| vec![at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)])
+        .collect();
+    let (w, first) = (wide / 2.0, points.len());
+    points.extend([[-w, -w, 0.0], [w, -w, 0.0], [w, w, 0.0], [-w, w, 0.0]]);
+    let rim = |side: usize, k: usize| [at(k, 0), at(n, k), at(n - k, n), at(0, n - k)][side];
+    for side in 0..4 {
+        let (from, to) = (first + side, first + (side + 1) % 4);
+        for k in 0..n {
+            faces.push(vec![rim(side, k + 1), rim(side, k), if 2 * k < n { from } else { to }]);
+        }
+        faces.push(vec![from, to, rim(side, n.div_ceil(2))]);
+    }
+    (points, faces)
+}
+
+/// A ground `wide` across, and on it up to three closed things of sizes of their own, up to 0.7 of a unit in radius: cubes,
+/// or balls of so many sides at most, which come together at their poles
+pub fn things_on_ground(wide: f64, sides: usize, dice: &mut Dice) -> Mesh {
+    let w = wide / 2.0;
+    let mut points = vec![[-w, -w, 0.0], [w, -w, 0.0], [w, w, 0.0], [-w, w, 0.0]];
+    let mut faces = vec![vec![0, 1, 2, 3]];
+    let cubes = dice.roll() < 0.4;
+    for _ in 0..1 + dice.below(3) {
+        let (of, on) = if cubes { cube() } else { ball(3 + dice.below(sides - 2)) };
+        let (size, turn) = (0.7 * 4f64.powf(-dice.roll()), std::f64::consts::TAU * dice.roll());
+        let at = [1.5 * dice.roll(), 1.5 * dice.roll(), size * (1.2 * dice.roll() - 0.1)];
+        let first = points.len();
+        points.extend(of.iter().map(|p| {
+            let p = [turn.cos() * p[0] - turn.sin() * p[2], p[1], turn.sin() * p[0] + turn.cos() * p[2]];
+            [0, 1, 2].map(|k| at[k] + size * p[k])
+        }));
+        faces.extend(on.iter().map(|face| face.iter().map(|v| v + first).collect::<Vec<_>>()));
+    }
+    (points, faces)
+}
+
+/// A ball a unit in radius of so many sides round, closed at its poles by as many triangles, as Blender's UV sphere is
+pub fn ball(sides: usize) -> Mesh {
+    let rows = (sides / 2).max(2) - 1;
+    let mut points = vec![[0.0, 0.0, 1.0], [0.0, 0.0, -1.0]];
+    for (row, side) in (0..rows).flat_map(|row| (0..sides).map(move |side| (row, side))) {
+        let down = std::f64::consts::PI * (row + 1) as f64 / (rows + 1) as f64;
+        let round = std::f64::consts::TAU * side as f64 / sides as f64;
+        points.push([down.sin() * round.cos(), down.sin() * round.sin(), down.cos()]);
+    }
+    let at = |row: usize, side: usize| 2 + row * sides + side % sides;
+    let mut faces: Vec<Vec<usize>> = Vec::new();
+    for side in 0..sides {
+        faces.push(vec![0, at(0, side), at(0, side + 1)]);
+        faces.push(vec![1, at(rows - 1, side + 1), at(rows - 1, side)]);
+        faces.extend(
+            (1..rows).map(|row| vec![at(row - 1, side), at(row, side), at(row, side + 1), at(row - 1, side + 1)]),
+        );
+    }
+    (points, faces)
+}
+
+/// Faces up to `ratio` times as long as others, in one mesh: things of all sizes on a wide ground (0), a ball over it (1),
+/// or a finely cut patch in its middle (2): which, its name and the mesh
+pub fn unlike_shape(dice: &mut Dice, ratio: f64) -> (usize, &'static str, Mesh) {
+    let kind = dice.below(3);
+    let (name, mesh) = if kind == 0 {
+        ("things on a ground", things_on_ground(ratio, 10, dice))
+    } else if kind == 1 {
+        let sides = 6 + 2 * dice.below(5);
+        ("ball on a ground", ball_on_ground(ratio * 3.0 / sides as f64, sides, 0.2 * dice.roll()))
+    } else {
+        let n = 3 + dice.below(8);
+        ("patch in a ground", patch_in_ground(1.0 + ratio / n as f64, n, 0.3 / n as f64 * dice.roll(), dice))
+    };
+    (kind, name, mesh)
+}

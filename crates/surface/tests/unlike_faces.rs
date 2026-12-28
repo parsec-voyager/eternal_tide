@@ -4,13 +4,15 @@
 
 mod common;
 
+use common::odd::{ball, ball_on_ground, patch_in_ground, unlike_shape};
 use common::{Dice, Mesh, V3, cells, cube, each_seed, length, less, made};
 use dashu::integer::IBig;
 use dashu::rational::RBig;
 use eternal_return_engine::below::{Below, Elsewhere, Others, World, below, nearest_point_exact, on_faces};
-use eternal_return_engine::cells::{Ask, Cells, DOWN, SQUARE, UP, cells as cells_of};
+use eternal_return_engine::cells::{Ask, Cells, DOWN, MOST_CELLS, SQUARE, UP, cells as cells_of};
 use eternal_return_engine::ground::grounds;
 use eternal_return_engine::levels::Levels;
+use eternal_return_engine::mesh::MOST_POINTS;
 use eternal_return_engine::mesh_giants::GiantShape;
 use eternal_return_engine::mesh_pieces::Pieces;
 use eternal_return_engine::numbers::{float_rational, int_float};
@@ -24,107 +26,12 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
-/// A ground `wide` across in one face, and over its middle a ball of quads half a unit in radius, `sides` round and half
-/// as many from top to bottom less the two at its poles, left open: its surface wavy, a share `waves` of that in and out
-fn ball_on_ground(wide: f64, sides: usize, waves: f64) -> Mesh {
-    let (w, rows, radius) = (wide / 2.0, sides / 2 - 1, 0.5);
-    let mut points = vec![[-w, -w, 0.0], [w, -w, 0.0], [w, w, 0.0], [-w, w, 0.0]];
-    for (row, side) in (0..rows).flat_map(|row| (0..sides).map(move |side| (row, side))) {
-        let down = std::f64::consts::PI * (row + 1) as f64 / (rows + 1) as f64;
-        let round = std::f64::consts::TAU * side as f64 / sides as f64;
-        let radius = radius * (1.0 + waves * (5.0 * round).sin() * (6.0 * down).sin());
-        points.push([radius * down.sin() * round.cos(), radius * down.sin() * round.sin(), 0.75 - radius * down.cos()]);
-    }
-    let at = |row: usize, side: usize| 4 + row * sides + side % sides;
-    let ball = (0..rows - 1).flat_map(|row| (0..sides).map(move |side| (row, side)));
-    let ball = ball.map(|(row, side)| vec![at(row, side), at(row, side + 1), at(row + 1, side + 1), at(row + 1, side)]);
-    (points, std::iter::once(vec![0, 1, 2, 3]).chain(ball).collect())
-}
-
-/// A ground `wide` across, and in its middle a patch a unit across of n x n quads, up and down by `bump` at most: one
-/// mesh all through, the ground round it thin triangles from its corners to the patch's rim
-fn patch_in_ground(wide: f64, n: usize, bump: f64, dice: &mut Dice) -> Mesh {
-    let inside = |i: usize| 0 < i && i < n;
-    let mut points = Vec::new();
-    for (j, i) in (0..=n).flat_map(|j| (0..=n).map(move |i| (j, i))) {
-        let high = if inside(i) && inside(j) { bump * (2.0 * dice.roll() - 1.0) } else { 0.0 };
-        points.push([i as f64 / n as f64 - 0.5, j as f64 / n as f64 - 0.5, high]);
-    }
-    let at = |i: usize, j: usize| j * (n + 1) + i;
-    let mut faces: Vec<Vec<usize>> = (0..n)
-        .flat_map(|j| (0..n).map(move |i| (i, j)))
-        .map(|(i, j)| vec![at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)])
-        .collect();
-    let (w, first) = (wide / 2.0, points.len());
-    points.extend([[-w, -w, 0.0], [w, -w, 0.0], [w, w, 0.0], [-w, w, 0.0]]);
-    let rim = |side: usize, k: usize| [at(k, 0), at(n, k), at(n - k, n), at(0, n - k)][side];
-    for side in 0..4 {
-        let (from, to) = (first + side, first + (side + 1) % 4);
-        for k in 0..n {
-            faces.push(vec![rim(side, k + 1), rim(side, k), if 2 * k < n { from } else { to }]);
-        }
-        faces.push(vec![from, to, rim(side, n.div_ceil(2))]);
-    }
-    (points, faces)
-}
-
-/// A ground `wide` across, and on it up to three closed things of sizes of their own, up to 0.7 of a unit in radius: cubes,
-/// or balls of so many sides at most, which come together at their poles
-fn things_on_ground(wide: f64, sides: usize, dice: &mut Dice) -> Mesh {
-    let w = wide / 2.0;
-    let mut points = vec![[-w, -w, 0.0], [w, -w, 0.0], [w, w, 0.0], [-w, w, 0.0]];
-    let mut faces = vec![vec![0, 1, 2, 3]];
-    let cubes = dice.roll() < 0.4;
-    for _ in 0..1 + dice.below(3) {
-        let (of, on) = if cubes { cube() } else { ball(3 + dice.below(sides - 2)) };
-        let (size, turn) = (0.7 * 4f64.powf(-dice.roll()), std::f64::consts::TAU * dice.roll());
-        let at = [1.5 * dice.roll(), 1.5 * dice.roll(), size * (1.2 * dice.roll() - 0.1)];
-        let first = points.len();
-        points.extend(of.iter().map(|p| {
-            let p = [turn.cos() * p[0] - turn.sin() * p[2], p[1], turn.sin() * p[0] + turn.cos() * p[2]];
-            [0, 1, 2].map(|k| at[k] + size * p[k])
-        }));
-        faces.extend(on.iter().map(|face| face.iter().map(|v| v + first).collect::<Vec<_>>()));
-    }
-    (points, faces)
-}
-
-/// A ball a unit in radius of so many sides round, closed at its poles by as many triangles, as Blender's UV sphere is
-fn ball(sides: usize) -> Mesh {
-    let rows = (sides / 2).max(2) - 1;
-    let mut points = vec![[0.0, 0.0, 1.0], [0.0, 0.0, -1.0]];
-    for (row, side) in (0..rows).flat_map(|row| (0..sides).map(move |side| (row, side))) {
-        let down = std::f64::consts::PI * (row + 1) as f64 / (rows + 1) as f64;
-        let round = std::f64::consts::TAU * side as f64 / sides as f64;
-        points.push([down.sin() * round.cos(), down.sin() * round.sin(), down.cos()]);
-    }
-    let at = |row: usize, side: usize| 2 + row * sides + side % sides;
-    let mut faces: Vec<Vec<usize>> = Vec::new();
-    for side in 0..sides {
-        faces.push(vec![0, at(0, side), at(0, side + 1)]);
-        faces.push(vec![1, at(rows - 1, side + 1), at(rows - 1, side)]);
-        faces.extend(
-            (1..rows).map(|row| vec![at(row - 1, side), at(row, side), at(row, side + 1), at(row - 1, side + 1)]),
-        );
-    }
-    (points, faces)
-}
-
 /// A map of faces up to `most` times as long as others, and a drone over it somewhere, near where they meet as likely as
 /// not, however deep: the map, the drone, and what they are
 fn unlike(dice: &mut Dice, most: f64) -> (Surface, V3, String) {
     let depth = [3, 5, 8, 12, 20, 33, 60][dice.below(7)];
     let ratio = most.powf(0.3 + 0.7 * dice.roll());
-    let kind = dice.below(3);
-    let (name, mesh) = if kind == 0 {
-        ("things on a ground", things_on_ground(ratio, 10, dice))
-    } else if kind == 1 {
-        let sides = 6 + 2 * dice.below(5);
-        ("ball on a ground", ball_on_ground(ratio * 3.0 / sides as f64, sides, 0.2 * dice.roll()))
-    } else {
-        let n = 3 + dice.below(8);
-        ("patch in a ground", patch_in_ground(1.0 + ratio / n as f64, n, 0.3 / n as f64 * dice.roll(), dice))
-    };
+    let (kind, name, mesh) = unlike_shape(dice, ratio);
     let chart = if dice.roll() < if kind == 0 { 0.4 } else { 0.8 } { "bilinear" } else { "catmull_clark" };
     // (a place on one of its faces, half the time by a corner or a side of it)
     let made_at = |text: &str| made(cells(&mesh, chart, text, 2));
@@ -287,6 +194,30 @@ fn a_level_over_the_ground_leaves_out_the_balls_cells() {
     let ground = std::f64::consts::PI * 18f64.powi(2);
     assert!((found.face.len() as f64) < 1.1 * ground && found.face.len() as f64 > 0.9 * ground, "{}", found.face.len());
     assert!(found.clear.is_some_and(|clear| clear.holds(1.0, [6.8, 5.0, 0.2], [6.8, 5.0, 0.0])));
+}
+
+/// Asked for all of a level by the ball, its cells however small, 8 million of them, or for the points of as many, no
+/// more than so many come, those nearest among them
+#[test]
+fn a_level_has_no_more_cells_or_points_than_so_many() {
+    let map = made(cells(&ball_on_ground(10.0, 64, 0.0), "bilinear", "0 0 0 0 0", 2));
+    let (chart, m) = (map.chart(), IBig::from(64));
+    let (_, world) = World::from_text(&map.text, map.rho, map.k, &map.mesh).unwrap();
+    let camera = [7.0, 5.0, 0.2];
+    let under = map.asked(|| below(&map.mesh, &chart, &map.search, &world, camera, None)).unwrap();
+    let center = under.foot.map(|x| world.rho * x);
+    let start = map.asked(|| Elsewhere { at: under, off: 0.0 }.on_level(&map.mesh, &world, &m)).unwrap();
+    let key = map.mesh.key(start.0, &start.1, &start.2, &m);
+    let others = Some(&map.search);
+    let ask = Ask { m: &m, scale: 1.0 / 64.0, center, window: 6.0, cap: 1024, start, others, seen: None };
+    let found = map.asked(|| cells_of(&map.mesh, &chart, &world, &ask)).unwrap();
+    assert!((MOST_CELLS..=MOST_CELLS + 64 * 64).contains(&found.face.len()), "{} cells", found.face.len());
+    assert!(found.face.iter().filter(|&&f| f == 0).count() > 3000, "the ground's own cells aren't all there");
+    let mut patch = Dice::new(1);
+    let map = made(cells(&patch_in_ground(2.0, 40, 0.0, &mut patch), "bilinear", "0 0 0 0 0", 2));
+    let near = map.asked(|| map.mesh.near(&map.chart(), &m, &key, 1e4)).unwrap();
+    assert!((MOST_POINTS..=MOST_POINTS + 65 * 65).contains(&near.inner.len()), "{} points", near.inner.len());
+    assert!(near.inner[near.center_row]);
 }
 
 /// A post and a beam
