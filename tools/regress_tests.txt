@@ -164,6 +164,7 @@ cells_reload          | mac   | 200 | @pc=beside @test=reload_map --map=@made:ca
 
 # A logged flight's movie (tools/flights.sh movie): on the course flown, across each kind of map's loops
 replay_smooth         | mac   | 90  | @pc=headless @fps=72 --map=res://maps/torus_strapwork.json
+replay_exact          | mac   | 60  | @pc=headless --map=res://maps/torus_strapwork.json --autopilot=60 --dive=3
 replay_smooth_sphere  | mac   | 90  | @pc=headless @test=replay_smooth @fps=72 --map=res://maps/sphere_cube_sierpinski.sphere.json
 replay_smooth_fractal | mac   | 90  | @pc=headless @test=replay_smooth @fps=72 --map=res://maps/sierpinski.fractal.json --autopilot=60 --dive=3
 replay_smooth_mandelbrot | mac | 90 | @pc=headless @test=replay_smooth @fps=72 --map=res://maps/mandelbrot.mandelbrot.json --autopilot=60 --dive=3
