@@ -57,6 +57,7 @@ own_lines_rooms       | mac   | 240 | @pc @mobile @test=blender_lines --map=res:
 ground_near_edge      | mac   | 120 | @beside @pc --map=res://maps/plane_penrose_frames.json
 grown_view            | mac   | 180 | @beside @pc=beside --map=res://maps/torus_strapwork.json
 floor_in_dives        | mac   | 180 | @pc=beside --map=res://maps/knot_smooth.json --maps=torus_penrose,monkey_penrose_smooth --small=torus_penrose @public=--maps=torus_penrose
+floor_by_a_tip        | mac   | 120 | @pc=beside @test=floor_in_dives --map=res://tests/tip_strapwork.json --maps=tests/tip_penrose --parts=2:4,6:5,-6:4
 level_off             | mac   | 300 | @pc=slow @res=1280x720 --window --map=res://maps/monkey_triangles_smooth.json
 late_pipelines        | mac   | 240 | @pc=slow @res=640x360 --window --map=res://maps/knot_smooth.json
 level_off_knot        | mac   | 300 | @pc=slow @test=level_off @res=1280x720 --window --map=res://maps/knot_smooth.json

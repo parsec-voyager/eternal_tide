@@ -1286,3 +1286,6 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   taken as on faces 1 across: on something 20 cm big, its faces a hundredth of that, a tick took 0.5 to 1.5 s (found by
   a code review, with maps made in Blender from its own shapes at other sizes) -> `floor_in_dives.gd --small`, the
   Penrose torus at a thousandth of its size.
+- 12-28 no map a test flies had a sharp smooth tip, by which a floor level bends too much for what draws it from one
+  tick to the next: on a smooth cone 5 levels went for up to 0.3 s each in a dive (found by the same review) ->
+  `floor_by_a_tip` (`floor_in_dives.gd` on two cones).
