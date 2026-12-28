@@ -43,7 +43,8 @@ Google's Photorealistic 3D Tiles, flown on the Mac, in the Quest 3 and in Blende
 From `blender/`: `Blender -b ~/blender_tests/sphere/earth/google_earth.blend --python tools/export_earth.py --
 <this repo>/godot/maps google_earth`. `godot/maps` is git-ignored: maps are exported locally and go into the next APK.
 Another provider's address goes into the file without what can be a key (what follows its `?`, a name and password): if
-its tiles don't load without that, start the game with `--tiles=<the whole address>`.
+its tiles don't load without that, start the game with `--tiles=<the whole address>` (its log has it without
+that too).
 
 ## On other shapes
 
@@ -136,8 +137,12 @@ or a picture.
   nothing of still pictures, so there are none. It was filmed with no HUD in one session; the crosshairs and the velocity
   marker, drawn from the same flight log, were laid over it.
 - Every run that flies Google's tiles, a test's too, starts a billed Google session (a "root request"): count them, and
-  prefer the free tests. All the run's maps of them share it (`KEPT_ROOTS`, `crates/earth/src/loader.rs`), until it runs
-  out: one that needs the root while another's request for it is under way waits for that.
+  prefer the free tests. All that decides when one is started is in `crates/earth/src/session.rs`: the run's maps of them
+  share it until it runs out, and one that needs the root while another's request for it is under way waits for that.
+- Those started are counted there (in `user://google_starts`, a time each), and no more than the player allows are started
+  in 24 hours, 30 at first (`earth_starts` among the profile's app settings, `earth_key.gd`): past it Google isn't asked,
+  the map is left and the key's page says why. A root Google refused, or that never got to it, isn't counted; one whose
+  answer was cut short is. The page and the Engine Stats show how many.
 - A session lasts about three hours. Refused after that, the tiles are asked for in a new one (a billed root request, at
   most one in half an hour), and those loaded stay meanwhile (`InSession`, `crates/earth/src/tileset.rs`). Whether
   Google serves a link in another session than the one it came in isn't known: if not, the planet is loaded again from

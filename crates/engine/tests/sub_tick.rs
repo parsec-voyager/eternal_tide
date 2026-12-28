@@ -11,7 +11,8 @@
 //! holds the view), what each build asked would need of its level's tiles, and what finish() hands the host (each level
 //! placed, the tint, the levels with objects). Between ticks the test does what the host does with the decisions: asks
 //! its workers (a build still waiting is rated again if its middle hasn't moved FRESH of its reach, else asked again in
-//! its place).
+//! its place). (Since 27 December 2026 the hash of the kept levels is the engine's own on the sphere and the torus: the
+//! Python's level 0 lacked tiles of faces it said it covered. Nothing else of theirs is.)
 //!
 //! sub_tick_smooth.json: the same script on the smooth monkey (a Penrose map on a subdivision surface: its chart made from
 //! the mesh by the supplier, each call of the tick made again whole at a `Stop::Need`), four runs (a shallow world, and deep

@@ -93,8 +93,19 @@ impl<T: Into<String>> From<T> for Trouble {
     }
 }
 
-/// The most elements an accessor may claim (Google's tiles have a few thousand vertices)
-const MOST_ELEMENTS: usize = 1 << 24;
+/// The most a whole tile may have: points, texture coordinates and triangles' corners in all (Google's have some ten
+/// thousand), and pixels in all its pictures (one of 8192 x 8192; Google's have a few hundred on a side). A few hundred
+/// bytes can claim any number of either, and memory there isn't ends the game: no Rust code gets to catch that
+const MOST_ELEMENTS: usize = 1 << 23;
+const MOST_PIXELS: usize = 1 << 26;
+
+/// What a tile may still have of them, taken from as it's read
+struct Left {
+    elements: usize,
+    pixels: usize,
+}
+
+const WHOLE: Left = Left { elements: MOST_ELEMENTS, pixels: MOST_PIXELS };
 
 fn u32_at(data: &[u8], at: usize) -> Result<u32, String> {
     data.get(at..at + 4)
@@ -151,8 +162,8 @@ fn uint(value: &Value, name: &str) -> Option<usize> {
     value.get(name).and_then(|v| v.as_u64()).map(|v| v as usize)
 }
 
-/// An accessor's values as f64s, `width` to an element (normalized integers as floats)
-fn accessor(gltf: &Value, binary: &[u8], index: usize) -> Result<(Vec<f64>, usize), String> {
+/// An accessor's values as f64s, `width` to an element (normalized integers as floats). wide: what its width has to be
+fn accessor(gltf: &Value, binary: &[u8], index: usize, wide: usize, left: &mut Left) -> Result<Vec<f64>, String> {
     let a = gltf.pointer(&format!("/accessors/{index}")).ok_or("a missing accessor")?;
     let width = match a.get("type").and_then(|t| t.as_str()) {
         Some("SCALAR") => 1,
@@ -162,6 +173,9 @@ fn accessor(gltf: &Value, binary: &[u8], index: usize) -> Result<(Vec<f64>, usiz
         Some("MAT4") => 16,
         _ => return Err("an accessor of an unknown type".into()),
     };
+    if width != wide {
+        return Err(format!("{width} numbers to an element, not {wide}"));
+    }
     let component = uint(a, "componentType").ok_or("an accessor without a component type")?;
     let size = match component {
         5120 | 5121 => 1,
@@ -171,10 +185,11 @@ fn accessor(gltf: &Value, binary: &[u8], index: usize) -> Result<(Vec<f64>, usiz
     };
     let count = uint(a, "count").ok_or("an accessor without a count")?;
     // (a count no tile has: a broken file's mustn't be allocated for, nor wrap the sums below)
-    if count > MOST_ELEMENTS {
-        return Err("an accessor of more elements than any tile has".into());
-    }
-    let Some(view) = uint(a, "bufferView") else { return Ok((vec![0.0; count * width], width)) };
+    left.elements = left.elements.checked_sub(count).ok_or("more points and triangles than any tile has")?;
+    // (all zeros then, which points aren't: a file of a few hundred bytes would have millions)
+    let Some(view) = uint(a, "bufferView") else {
+        return if width == 3 { Err("points that aren't in the file".into()) } else { Ok(vec![0.0; count * width]) };
+    };
     let view = gltf.pointer(&format!("/bufferViews/{view}")).ok_or("a missing buffer view")?;
     if uint(view, "buffer").unwrap_or(0) != 0 {
         return Err("a glTF with external buffers".into());
@@ -216,7 +231,7 @@ fn accessor(gltf: &Value, binary: &[u8], index: usize) -> Result<(Vec<f64>, usiz
             });
         }
     }
-    Ok((out, width))
+    Ok(out)
 }
 
 /// A glTF node's local matrix (its matrix, or translation, rotation and scale)
@@ -345,11 +360,19 @@ fn with_mipmaps(mut rgba: Vec<u8>, width: u32, height: u32) -> Vec<u8> {
 /// A JPEG's pixels alone (RGBA8, rows top down): a tile's texture, and a tile of a sphere map's planet (the Godot host's
 /// planet.rs)
 pub fn decode_jpeg(data: &[u8]) -> Result<Pixels, String> {
+    jpeg(data, &mut { WHOLE })
+}
+
+/// decode_jpeg(), its pixels taken from what a tile may still have before there's any memory for them
+fn jpeg(data: &[u8], left: &mut Left) -> Result<Pixels, String> {
     use zune_jpeg::zune_core::bytestream::ZCursor;
     use zune_jpeg::zune_core::colorspace::ColorSpace;
     use zune_jpeg::zune_core::options::DecoderOptions;
     let options = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::RGBA);
     let mut decoder = zune_jpeg::JpegDecoder::new_with_options(ZCursor::new(data), options);
+    decoder.decode_headers().map_err(|e| format!("a tile's texture: {e}"))?;
+    let (across, down) = decoder.dimensions().ok_or("a tile's texture without a size")?;
+    left.pixels = left.pixels.checked_sub(across * down).ok_or("a texture bigger than any tile's")?;
     let rgba = decoder.decode().map_err(|e| format!("a tile's texture: {e}"))?;
     let info = decoder.info().ok_or("a tile's texture without a size")?;
     let (width, height) = (info.width as u32, info.height as u32);
@@ -373,6 +396,7 @@ pub fn decode_content(data: &[u8], transform: Option<&M4>, form: Form) -> Result
     let outer = multiply(&outer, &Y_UP);
     let copyright = gltf.pointer("/asset/copyright").and_then(|c| c.as_str()).unwrap_or("").to_string();
     let mut pieces: Vec<Piece> = Vec::new();
+    let mut left = WHOLE;
     for (matrix, mesh) in mesh_instances(&gltf) {
         let m = multiply(&outer, &matrix);
         for primitive in mesh.get("primitives").and_then(|p| p.as_array()).into_iter().flatten() {
@@ -387,18 +411,12 @@ pub fn decode_content(data: &[u8], transform: Option<&M4>, form: Form) -> Result
             if let Some(format) = image.and_then(|i| unread_image(i.0)) {
                 return Err(Trouble::Format(format.into()));
             }
-            let (values, width) = accessor(&gltf, binary, position as usize)?;
-            if width != 3 {
-                return Err("positions that aren't three numbers each".into());
-            }
+            let values = accessor(&gltf, binary, position as usize, 3, &mut left)?;
             let points: Vec<V3> = values.as_chunks::<3>().0.iter().map(|p| transform_point(&m, *p)).collect();
             let uv_name = format!("/attributes/TEXCOORD_{}", image.map_or(0, |i| i.1));
             let mut uv: Vec<[f32; 2]> = match primitive.pointer(&uv_name).and_then(|u| u.as_u64()) {
                 Some(index) => {
-                    let (values, width) = accessor(&gltf, binary, index as usize)?;
-                    if width != 2 {
-                        return Err("texture coordinates that aren't two numbers each".into());
-                    }
+                    let values = accessor(&gltf, binary, index as usize, 2, &mut left)?;
                     values.as_chunks::<2>().0.iter().map(|t| [t[0] as f32, t[1] as f32]).collect()
                 }
                 None => vec![[0.0, 0.0]; points.len()],
@@ -418,7 +436,7 @@ pub fn decode_content(data: &[u8], transform: Option<&M4>, form: Form) -> Result
                 }
             }
             let indices: Vec<u32> = match uint(primitive, "indices") {
-                Some(index) => accessor(&gltf, binary, index)?.0.into_iter().map(|x| x as u32).collect(),
+                Some(index) => accessor(&gltf, binary, index, 1, &mut left)?.into_iter().map(|x| x as u32).collect(),
                 None => (0..points.len() as u32).collect(),
             };
             if indices.iter().any(|i| *i as usize >= points.len()) {
@@ -596,6 +614,7 @@ pub(crate) fn finished(pieces: Vec<Piece>, copyright: String, form: Form) -> Res
     let radius =
         pieces.iter().flat_map(|piece| piece.points.iter()).map(|p| length(sub(*p, center))).fold(0.0, f64::max);
     let mut parts = Vec::with_capacity(pieces.len());
+    let mut left = WHOLE;
     for Piece { points, uv, triangles, picture, ground } in pieces {
         if triangles.is_empty() {
             continue;
@@ -605,7 +624,7 @@ pub(crate) fn finished(pieces: Vec<Piece>, copyright: String, form: Form) -> Res
             .map(|p| [(p[0] - center[0]) as f32, (p[1] - center[1]) as f32, (p[2] - center[2]) as f32])
             .collect();
         let mut pixels = match picture {
-            Some(Picture::Jpeg(data)) => Some(decode_jpeg(data)?),
+            Some(Picture::Jpeg(data)) => Some(jpeg(data, &mut left)?),
             Some(Picture::Pixels(pixels)) => Some(pixels),
             None => None,
         };
@@ -718,7 +737,54 @@ mod tests {
         assert!(part.pixels.is_none());
     }
 
-    /// A tile in a format that isn't read says which, its image an extension's or its own
+    /// A tile of a few hundred bytes that claims millions of points, corners or pixels is refused before there's memory
+    /// for them, each by itself or all together: asking for more than there is ends the game
+    #[test]
+    fn a_tile_that_claims_too_much() {
+        let whole = |count: usize, corners: usize, primitives: usize, view: bool, image: &[u8]| {
+            let mut binary = vec![0u8; 36];
+            binary.extend_from_slice(image);
+            let position = if view {
+                serde_json::json!({"bufferView": 0, "componentType": 5126, "count": count, "type": "VEC3"})
+            } else {
+                serde_json::json!({"componentType": 5126, "count": count, "type": "VEC3"})
+            };
+            let primitive = serde_json::json!({"attributes": {"POSITION": 0}, "indices": 1, "material": 0});
+            let gltf = serde_json::json!({
+                "asset": {"version": "2.0"},
+                "accessors": [position, {"componentType": 5125, "count": corners, "type": "SCALAR"}],
+                "bufferViews": [{"buffer": 0, "byteLength": 36},
+                    {"buffer": 0, "byteOffset": 36, "byteLength": image.len()}],
+                "images": [{"bufferView": 1}],
+                "textures": [{"source": 0}],
+                "materials": [{"pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}}],
+                "meshes": [{"primitives": vec![primitive; primitives]}],
+            });
+            decode_content(&glb(&gltf, &binary), None, Form::default())
+        };
+        let broken = |what: &str| Err(Trouble::Broken(what.into()));
+        let picture = include_bytes!("../tests/chroma.jpg");
+        assert_eq!(whole(3, 3, 4, true, picture).map(|content| content.parts.len()), Ok(4));
+        let many = "more points and triangles than any tile has";
+        assert_eq!(whole(1 << 24, 3, 1, false, picture).map(|_| ()), broken(many));
+        assert_eq!(whole(3, 1 << 24, 1, true, picture).map(|_| ()), broken(many));
+        assert_eq!(whole(3, 3 << 20, 3, true, picture).map(|_| ()), broken(many));
+        assert_eq!(whole(1 << 22, 3, 1, false, picture).map(|_| ()), broken("points that aren't in the file"));
+        // The picture says it's 16384 x 16384 (its frame header's height and width)
+        let sized = |height: u16, width: u16| {
+            let mut picture = picture.to_vec();
+            let frame = picture.windows(2).position(|m| m == [0xFF, 0xC0] || m == [0xFF, 0xC2]).unwrap();
+            picture[frame + 5..frame + 7].copy_from_slice(&height.to_be_bytes());
+            picture[frame + 7..frame + 9].copy_from_slice(&width.to_be_bytes());
+            picture
+        };
+        assert_eq!(whole(3, 3, 1, true, &sized(16384, 16384)).map(|_| ()), broken("a texture bigger than any tile's"));
+        assert_eq!(decode_jpeg(&sized(16384, 8192)).map(|_| ()), Err("a texture bigger than any tile's".into()));
+        let mut left = Left { pixels: 1000, ..WHOLE };
+        let each: Vec<bool> = (0..5).map(|_| jpeg(picture, &mut left).is_ok()).collect();
+        assert_eq!(each, [true, true, true, false, false]);
+    }
+
     /// A coarse tile as rough as Google's, its corners far under the sea and over the highest mountain, has its ground
     /// where the shape's can be, cut to follow it, and its fine edges as they are
     #[test]
@@ -752,19 +818,21 @@ mod tests {
         assert_eq!((content.parts[0].positions.len(), content.parts[0].triangles.len()), (900, triangles.len()));
     }
 
+    /// A tile in a format that isn't read says which, its image an extension's or its own
     #[test]
     fn unread_formats() {
         let tile = |extensions: Value, texture: Value, image: &[u8]| {
             let gltf = serde_json::json!({
                 "asset": {"version": "2.0"},
-                "accessors": [{"componentType": 5126, "count": 3, "type": "VEC3"}],
-                "bufferViews": [{"buffer": 0, "byteLength": image.len()}],
+                "accessors": [{"bufferView": 1, "componentType": 5126, "count": 3, "type": "VEC3"}],
+                "bufferViews": [{"buffer": 0, "byteOffset": 36, "byteLength": image.len()},
+                    {"buffer": 0, "byteLength": 36}],
                 "images": [{"bufferView": 0}],
                 "textures": [texture],
                 "materials": [{"pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}}],
                 "meshes": [{"primitives": [{"attributes": {"POSITION": 0}, "material": 0, "extensions": extensions}]}],
             });
-            decode_content(&glb(&gltf, image), None, Form::default()).map(|_| ())
+            decode_content(&glb(&gltf, &[&[0; 36], image].concat()), None, Form::default()).map(|_| ())
         };
         let (none, plain) = (serde_json::json!({}), serde_json::json!({"source": 0}));
         let of = |what: &str| Err(Trouble::Format(what.into()));

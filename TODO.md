@@ -1360,9 +1360,11 @@ On a smooth map, a level drawn from its faces' models may lie up to 10% of its d
 corner, along the surface: the pattern slides there, and doesn't quite meet the next face's at the side between them. 3
 of 2,800 random places on odd shapes did by more than 5% (`PLACES` seeds 700570, 1000178 and 1000535 on 26 December
 2026), and all of them lay on the surface. Far worse were 2 of 9,000, by a corner 36 degrees wide of a Darb triangle on
-a spindle, 6 halvings down (one off by half its distance, and off the surface by an eighth). A face's model is fitted to
-24 points round the foot and judged by the same ones (`fit_face()`, `strays()`), and in so thin a corner only three lie
-further out than a tile: the fit goes through all three, whatever the surface does between them.
+a spindle, 6 halvings down (one off by half its distance, and off the surface by an eighth). On 27 December 2 of 26,000
+more: by a Darb triangle's corner on a spindle 20 down, by more than its distance (seed 330003901), and on folded
+triangles 16 down, by a fifth of it (seed 5659). A face's model is fitted to 24 points round the foot and judged by the
+same ones (`fit_face()`, `strays()`), and in so thin a corner only three lie further out than a tile: the fit goes
+through all three, whatever the surface does between them.
 A way: judge it by a few points between the ones it's fitted to.
 `crates/surface/tests/random_places.rs` lets 15% pass along the surface (2% off it), and leaves out Darb triangles'
 corners under 45 degrees (`by_a_thin_corner()` in tests/common/levels.rs).
@@ -1372,27 +1374,15 @@ Last checked: 2026-12-26, on 50ff3f7, in the cloud, in the engine only.
 
 ### [ ] A Penrose or Darb map's 3D frames end early beside much smaller faces
 
-Few halvings down, where the faces round the drone differ much in size, a level's frames may reach only a third to
-three quarters as far as they should: their reach is told in the mean length of all the sides found round the drone, and
-many small tiles of the faces beside pull it down. 4 of 250 random places on odd shapes had 0.8 of it or less, another
-a third (`PLACES` seed 194: 37 posts for some 250, over a corner of nine faces, 6 halvings down). Deeper there's one
-face's tiles all round, and the reach is right. The mean is there on purpose: told by one corner's sides, a girih
-level's reach came out 27% more or less by which corner was nearest (17 December). A way: the mean of the sides within
-a few tiles of the drone (`lay()` in crates/engine/src/sub_pieces.rs).
+Few halvings down, where the faces round the drone differ much in size, a level's frames may reach only a third to three
+quarters as far as they should: their reach is told in the mean length of all the sides found round the drone, and many
+small tiles of the faces beside pull it down. 4 of 250 random places on odd shapes had 0.8 of it or less, another a
+third (`PLACES` seed 194: 37 posts for some 250, over a corner of nine faces, 6 halvings down; seed 340002515 lacks 34
+of 500 posts, as deep). Deeper there's one face's tiles all round, and the reach is right. The mean is there on purpose:
+told by one corner's sides, a girih level's reach came out 27% more or less by which corner was nearest (17 December). A
+way: the mean of the sides within a few tiles of the drone (`lay()` in crates/engine/src/sub_pieces.rs).
 Origin: found by the random places, 26 December 2026; there since the reach goes by the mean, 17 December.
 Last checked: 2026-12-26, on 50ff3f7, in the cloud, in the engine only. The random places hold a level to its mean.
-
-### [ ] Faces round a corner far off missing from a flat folded map's coarse levels
-
-Past 24 halvings a level's faces are found by going from face to face across their sides, each by the point of the side
-over against the drone. Past a fold that point may be out of the level's window with the side's end well within it, and
-the faces round that corner aren't come to: they have no tiles. Seen at 2 of 9,000 random places on odd shapes, both
-flat folded triangles 27 halvings down, 2 and 5 million map units off (a 67th and a 27th of a face) from a drone one and
-a half high (26 December 2026); how it looks in flight, if it's seen at all so far off, hasn't been looked at. The
-random places look for bare ground no further out than 100,000 units (`FAR` in tests/common/levels.rs). A way: go
-across a side if any of it is within the window (`centers()` in crates/engine/src/centers.rs).
-Origin: found by the random places, 26 December 2026, and not bisected.
-Last checked: 2026-12-26, on 50ff3f7, in the cloud, in the engine only.
 
 ### [~] What the cavity costs in the headset, and outlines on the floor's bars
 
@@ -1927,14 +1917,12 @@ friend's PC is one way); then frame rates, and Steam's second launch option once
 
 ### [~] The game as a download, for Windows, the Mac, Linux and the Quest
 
-Origin: planned with the user (22 December 2026), asked for by them on the 24th. Last checked: 24 December, on 7642b6c.
+Origin: planned with the user (22 December 2026), asked for by them on the 24th. Last checked: 28 December, on 8e6be74b.
 
 How a version is made, from its number to its draft on GitHub, is in `docs/game-release.md`; what goes with it is in
-`docs/game-release-notes.md` and `docs/playing.txt`. The first, 0.1.0, is an early test version, a pre-release. Left:
-- The maps, the user's to choose: most aren't public, and a release makes the ones in it so (never the Google key: the
-  Earth asks for one's own).
-- The files made on their Mac, tried there and in their headset, and their yes to it going out.
-- The README's pitch, which says there's no download yet: changed once there is.
+`docs/game-release-notes.md` and `docs/playing.txt`. 0.1.0, an early test version (a pre-release), is out since 27 December
+2026, and 0.1.1, the same nine worlds with the bugs mended that were found since, since the 28th. Left:
+- The next version's README link: it names the version (a pre-release has no "latest" page of its own).
 - What no build has met yet: a PC's graphics card, a PC's headset, another Mac than the user's, a Quest 3S. The Mac's is
   signed but not notarized (which takes a paid Apple account: decided against, 23 December), so macOS blocks it till it's
   allowed once in System Settings.

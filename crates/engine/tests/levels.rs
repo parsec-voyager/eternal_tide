@@ -1,7 +1,9 @@
 //! levels.json: a substitution map's kept levels (levels::Levels) against the add-on's Python store, ask by ask on
 //! whole maps (a Penrose plane a thousand levels down, a Penrose sphere, a Darb-i Imam torus), in two worlds each:
 //! what each ask returns and which of the store's levels it changes, to the last tile and bit. And what the vectors
-//! can't show: two builds that want a level not kept yet cut it once.
+//! can't show: two builds that want a level not kept yet cut it once. (Seven asks of the Penrose sphere and the Darb-i
+//! Imam torus are the engine's own answers since 27 December 2026: the Python's level 0 lacked tiles of faces it said it
+//! covered.)
 //!
 //! levels_smooth.json: the same asks on the smooth monkey (a Penrose map on a subdivision surface: its chart made from
 //! the mesh, each ask made again at a `Stop::Need` with the supplier's answer given), checked the same way, to the

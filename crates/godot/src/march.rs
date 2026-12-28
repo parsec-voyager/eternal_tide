@@ -64,7 +64,7 @@ fn kind_of(name: &str, data: &Value) -> Result<Kind, String> {
     let number = |key: &str| data.get(key).and_then(Value::as_f64);
     if name == "mandelbox" {
         let (scale, inner) = (number("scale").unwrap_or(2.0), number("inner").unwrap_or(0.5));
-        if !(scale.abs() > 1.0 && scale.abs() < 100.0 && inner > 0.0 && inner < 1.0) {
+        if !((steps::SLOWEST..100.0).contains(&scale.abs()) && inner > 0.0 && inner < 1.0) {
             return Err(format!("a Mandelbox of scale {scale}, inner radius {inner}"));
         }
         return Ok(Kind::Steps(Arc::new(Formula::mandelbox(scale, inner))));
@@ -74,7 +74,7 @@ fn kind_of(name: &str, data: &Value) -> Result<Kind, String> {
     let steps = list.iter().map(step_of).collect::<Result<Vec<Step>, String>>()?;
     let within = number("within").filter(|w| *w > 0.0).ok_or("steps without how far the fractal goes (\"within\")")?;
     let bailout = number("bailout").unwrap_or(3.0 * within);
-    Ok(Kind::Steps(Arc::new(Formula::new(&steps, bailout, within))))
+    Ok(Kind::Steps(Arc::new(Formula::from_file(&steps, bailout, within)?)))
 }
 
 /// A step as a map file has it: ["box", 1], ["ball", 0.5, 1], ["mirror", x, y, z, offset], ["turn", its nine numbers, a
@@ -708,5 +708,25 @@ impl ErMarch {
             )
             .as_str(),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What a map file says its fractal is, held to what can be drawn: a Mandelbox of a scale a hair over 1 asked for more
+    /// memory than there is as it loaded, which ends the game
+    #[test]
+    fn a_map_file_held_to_what_can_be_drawn() {
+        let of = |data: Value| kind_of(data["fractal"].as_str().unwrap_or(""), &data).is_ok();
+        let mandelbox = |scale: f64| of(serde_json::json!({"fractal": "mandelbox", "scale": scale}));
+        assert!([2.0, 1.5, 3.0, -1.5, -2.0, steps::SLOWEST].map(mandelbox).iter().all(|taken| *taken));
+        assert!(![1.0, 1.000001, 1.01, -1.000001, 0.5, 0.0, 100.0].map(mandelbox).iter().any(|taken| *taken));
+        let list = |steps: Value| of(serde_json::json!({"fractal": "mine", "steps": steps, "within": 2.0}));
+        assert!(list(serde_json::json!([["box", 1], ["scale", 2], ["add"]])));
+        assert!(!list(serde_json::json!([["box", 1], ["scale", 1.000001], ["add"]])));
+        assert!(!list(serde_json::json!([["power", 16], ["power", 16], ["add"]])));
+        assert!(!list(serde_json::json!(vec![serde_json::json!(["box", 1]); steps::MOST_STEPS + 1])));
     }
 }

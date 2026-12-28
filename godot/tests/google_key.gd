@@ -7,14 +7,18 @@ extends Node
 ## the Earth is then flown in one session however often it's left and come back to; refused, the map is left and the page
 ## says why, once for one who follows a pilot there too; the settings' button opens the same page, as new; the app never opens on it; the key's in nothing that's
 ## printed, nor among the settings; the headset's page for a phone, there only while a key's asked for and only at the
-## address with its number, takes one that was locked for it and nothing else; and it's removed. "KEY PASS", or what's NOT so and FAIL.
+## address with its number, takes one that was locked for it and nothing else; and it's removed; another provider's key,
+## in its tiles' address, is in nothing printed either. The sessions are counted, and no more started than the player lets
+## it. "KEY PASS", or what's NOT so and FAIL.
 
 const EARTH := "res://maps/google_earth.earth.json"
 ## Google's reasons (google.rs's refusal()) and the page's words for them
 const REASONS := {"API_KEY_INVALID": "key", "API_KEY_SERVICE_BLOCKED": "api", "API_KEY_HTTP_REFERRER_BLOCKED": "place",
 	"SERVICE_DISABLED": "off", "BILLING_DISABLED": "billing", "CONSUMER_SUSPENDED": "project", "ACCESS_DENIED": "region"}
+const STARTS := "user://google_starts_test"
 const GOOD := "made-up-key-one-made-up-key-one-good"
 const OTHER := "made-up-key-two-made-up-key-two-well"
+const THIRD := "made-up-key-three-made-up-key-three-well"
 
 var main
 var menu
@@ -47,6 +51,8 @@ class Google extends Node:
 	var with := []
 	## What a good key is told from now on ("": it's good)
 	var refuses := ""
+	## The sessions started: roots given
+	var started := 0
 
 	func roots() -> int:
 		return asked.count("root.json")
@@ -83,6 +89,7 @@ class Google extends Node:
 		elif asked[-1] != "root.json":
 			status = 404
 			body = {"error": {"message": "no such tile"}}
+		started += int(status == 200 and asked[-1] == "root.json")
 		var text := JSON.stringify(body)
 		peer.put_data(("HTTP/1.1 %d X\r\nContent-Length: %d\r\n\r\n%s" % [status, text.length(), text]).to_utf8_buffer())
 
@@ -94,6 +101,7 @@ class Followed extends Node:
 	var loaded := ""
 
 
+const Args := preload("res://args.gd")
 const Xr := preload("res://xr.gd")
 
 
@@ -196,7 +204,7 @@ func too_long() -> Array:
 			menu.show_page("key")
 			await frames(2)
 			if not fits():
-				over.append([changing, word])
+				over.append([changing, word, menu.root.get_children().map(func(part: Control) -> float: return part.position.y + part.size.y - menu.root.size.y).max()])
 	keys.said = ""
 	keys.changing = false
 	return over
@@ -221,6 +229,8 @@ func run() -> void:
 	OS.add_logger(words)
 	menu = main.menu
 	keys = main.earth_key
+	# (what another run of this test has counted)
+	DirAccess.remove_absolute(STARTS)
 	check("a stand-in takes Google's place, on this machine alone", not ClassDB.class_call_static("ErGoogleKey", "stand_in", "http://example.com:80/root.json")
 		and ClassDB.class_call_static("ErGoogleKey", "stand_in", "http://127.0.0.1:%d/v1/3dtiles/root.json" % google.server.get_local_port()))
 	ClassDB.class_call_static("ErGoogleKey", "forget")
@@ -304,6 +314,7 @@ func run() -> void:
 	check("flown again with another key, it's that one Google's asked with", await within(10.0, func() -> bool: return GOOD in google.with), google.asked)
 	await tried(OTHER)
 	main.load_map(began)
+	await as_many_as_allowed(began)
 	await headset()
 	# The settings' own button, in an app that hasn't been asked for the Earth yet, and with an old no still said
 	keys.wanted = ""
@@ -322,12 +333,67 @@ func run() -> void:
 	await frames(2)
 	await press("Remove")
 	check("removed: locked again, the file gone", keys.locked(EARTH) and not FileAccess.file_exists(file), keys.place())
+	await another_provider()
 	# Said and saved nowhere
 	main.ui.write_profile()
 	var all: String = "".join(words.said) + FileAccess.get_file_as_string(main.ui.profile_path)
-	check("the keys are in nothing printed, nor among the settings", all.length() > 100 and not GOOD in all and not OTHER in all)
+	check("the keys are in nothing printed, nor among the settings", all.length() > 100 and not GOOD in all and not OTHER in all and not THIRD in all)
 	print("KEY PASS" if failures == 0 else "KEY FAIL (%d)" % failures)
 	get_tree().quit(0 if failures == 0 else 1)
+
+
+## The sessions Google bills, counted, and no more of them than the player lets the game start: past it Google isn't asked,
+## the map's left and the page says why, with the way to let it more often
+func as_many_as_allowed(began: String) -> void:
+	var starts := func() -> Array: return Array(ClassDB.class_call_static("ErGoogleKey", "starts"))
+	var made: int = google.started
+	check("the starts are counted as Google has them, refused ones left out", made >= 2 and starts.call() == [made, made, 0] and google.roots() > made, [starts.call(), made, google.roots()])
+	check("in a file, for the next time the game's opened", FileAccess.get_file_as_string(STARTS).split("\n", false).size() == made)
+	check("up to thirty a day at first", keys.most_starts() == 30, keys.most_starts())
+	main.ui.profile["app"]["earth_starts"] = made
+	keys.hold_starts()
+	keys.open("worlds")
+	await tried(THIRD)
+	check("the page says how many", keys.counted.text.begins_with("%d of %d starts used in 24 hours. The next in 2" % [made, made]), keys.counted.text)
+	var roots := google.roots()
+	menu.fly_world(EARTH)
+	var left: bool = await within(20.0, func() -> bool: return menu.is_open and menu.page == "key")
+	await frames(2)
+	check("as many as allowed: Google isn't asked, the map's left and the page says why", left and main.map_path == began and keys.said == "limit" and google.roots() == roots and fits(), [main.map_path, keys.said, google.roots() - roots, fits()])
+	await press("More")
+	check("let more often there", keys.most_starts() > made and keys.counted.text == "%d of %d starts used in 24 hours" % [made, keys.most_starts()], keys.counted.text)
+	await press("Try again")
+	check("and flown", main.map_path == EARTH and await within(20.0, func() -> bool: return google.roots() == roots + 1), [main.map_path, google.roots() - roots])
+	check("the Engine Stats say it too", main.engine_stats().contains("starts of Earth: %d since the game was opened, %d of %d in 24 hours" % [made + 1, made + 1, keys.most_starts()]), main.engine_stats())
+	main.ui.profile["app"].erase("earth_starts")
+	keys.hold_starts()
+	main.load_map(began)
+	await tried(OTHER)
+
+
+## Another provider's tiles, whose address has its key in it (--tiles= in a run's arguments, here a map's own): it's asked
+## with it, and what's printed, which the log files keep, has the address without it; the headset's arguments too
+func another_provider() -> void:
+	var secret := "their-own-secret"
+	var address := "http://127.0.0.1:%d/theirs/root.json" % google.server.get_local_port()
+	var map: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(EARTH))
+	map["tiles"] = address + "?key=" + secret
+	var path := "user://another_provider.earth.json"
+	FileAccess.open(path, FileAccess.WRITE).store_string(JSON.stringify(map))
+	var before := words.said.size()
+	google.with.clear()
+	main.load_map(path)
+	check("another provider's tiles are asked for with their key", await within(10.0, func() -> bool: return secret in google.with), google.with)
+	var args: PackedStringArray = Args.words.duplicate()
+	var launch := FileAccess.open(Args.LAUNCH_ARGS, FileAccess.WRITE)
+	launch.store_string("--maps=a,b\n--tiles=http://me:%s@127.0.0.1:81/root.json?key=%s\n" % [secret, secret])
+	launch.close()
+	Args.read = false
+	check("the headset's arguments are whole for the game", Args.user().has("--tiles=http://me:%s@127.0.0.1:81/root.json?key=%s" % [secret, secret]))
+	Args.words = args
+	var said := "".join(words.said.slice(before))
+	check("what's printed has the address without the key", said.contains(address) and said.contains("--maps=a,b --tiles=http://127.0.0.1:81/root.json") and not said.contains(secret), said)
+	DirAccess.remove_absolute(path)
 
 
 ## What a phone is answered by the headset's page: [the status, the words]

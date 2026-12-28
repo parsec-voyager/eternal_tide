@@ -221,9 +221,9 @@ const SAVE_AFTER := 0.5
 ## Where they couldn't be saved it's tried again this many s on, and the panel says so
 const SAVE_AGAIN := 10.0
 const NOT_SAVED := "Your settings couldn't be saved. Is the disk full?"
-## What's kept among the app's settings that no page of the panel has: the map to open on, and whether the lesson has been
-## flown
-const UNLISTED := {"last_map": "", "lesson_done": false}
+## What's kept among the app's settings that no page of the panel has: the map to open on, whether the lesson has been
+## flown, and how often the Earth may be started a day (earth_key.gd)
+const UNLISTED := {"last_map": "", "lesson_done": false, "earth_starts": 30}
 ## A radio's settings changed with none connected are kept under no name ("") till one is, then under its (take_up())
 const NO_DEVICE := "No radio connected: kept for the one you plug in"
 var panel: PanelContainer
@@ -382,7 +382,7 @@ func fitting_groups(saved: Variant) -> Dictionary:
 func fitting_values(group: String, saved: Dictionary) -> Dictionary:
 	var out := {}
 	for id in saved:
-		# (one the schema doesn't know, an older or a later version's, is asked by nobody but the two of UNLISTED)
+		# (one the schema doesn't know, an older or a later version's, is asked by nobody but UNLISTED's)
 		var like = UNLISTED.get(id) if group == "app" and UNLISTED.has(id) else schema.get(group, NONE).get(id, NONE).get("default")
 		if like == null or alike(saved[id], like):
 			out[id] = saved[id]

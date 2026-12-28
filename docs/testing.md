@@ -869,7 +869,8 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   test: the headset keeps the pipelines from one run to the next, and a flight's first round isn't judged. The mend
   passed the headset on 23 December and was then forgotten, and two new shaders (#201) put a frame of 60 ms into the
   knot's dives on the Mac, 25 to 31 before -> `late_pipelines.gd` counts every pipeline made after a surface map's first
-  picture, however short its frame.
+  picture, however short its frame. It looked at surface maps only: on 27 December a scene map's second shader (#338)
+  held a frame for 0.2 s as the first dive after an install began, in the headset -> `scene_seen` counts them too.
 - 12-25 the app was only closed with a map loaded: closed while The Forest loaded, it stayed for good with no window, 5 of
   30 times on Linux. Godot 4.7.2 never ends if work of low priority (its shaders') is still queued as it begins to close
   -> `tools/quit_check.sh`'s `busy`, which hung every time.
@@ -1228,6 +1229,16 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-27 `lifted_out_of_the_ground` was run on a shape alone, where it was mended: on the globe itself 7 of its 2,000
   drones were left under the ground by a tile's wall or skirt, and stayed there (found by a code review that ran it
   there) -> it's run on both globes too.
+- 12-27 `google_key` looked for Google's key in all that's printed, but no test looked for another provider's, which is in
+  the tiles' address the docs say to give the game: it was written whole to the log files (found by a code review) -> a
+  key is looked for wherever the docs tell a player to put one.
+- 12-27 no test had given the game a file made to hurt it, only broken ones: a Mandelbox of scale 1.000001 and an Earth
+  tile of 752 bytes that claims 300 million points both asked for more memory than there is, which ends the game with
+  nothing to catch it (found by a code review) -> `a_list_too_slow_to_follow_is_refused`,
+  `a_map_file_held_to_what_can_be_drawn` and `a_tile_that_claims_too_much`.
+- 12-27 three bugs of one review were of when Google's billed request is made, whose rules lay in three places -> they're in
+  session.rs, `as_many_as_there_may_be` tries its count over days and two games at once, and `google_key` holds the game's
+  count against what its server was asked for.
 - 12-26 every test of a map's big tiles by an uneven corner held where they are, none what the tick works out exactly to
   place them: a tile that starts right at such a corner was taken to be a rounding error off it, and its shape there
   worked out some 50 halvings down the face, 46 to 53 ms of a frame the first times the smooth Darb torus was dived at
@@ -1243,6 +1254,9 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   late, or were judged by a capture of the Quest's -> seven of them hold up there now (`@standin`), `xr_stereo` and
   `xr_sky` reading the eyes themselves; two were seen to fail with their old faults put back (`xr_air` with
   `--air-in-tick`, `xr_sky` with `--sky-from-screen`: a rim of 0 and 57 px, 0 and 56 in the headset on the 19th).
+- 12-27 `xr_stereo` failed on GitHub, beside others and alone, on a commit whose game was fine: it hid the map 6 s after
+  its start, and on a slow machine the map's own hold ended after that and showed it again, its lines' colors among the
+  test's quads -> it waits for the hold's end (`load_hold` under 0) first, as a test that hides the map has to.
 - 12-27 that each world opens in the headset and holds its frame rate was looked at by hand, with a list of maps typed
   in anew each time -> `xr_worlds.gd` (the start menu's worlds, a dive each, a verdict).
 - 12-27 the tools' own tests (`python/tests/test_tools.py`) ran with the wheels' alone, which a change to the shell

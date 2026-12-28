@@ -8,6 +8,7 @@
 //! - records: a tileset's JSON flattened, its links resolved.
 //! - content: a tile's model (glb) and texture (JPEG) decoded.
 //! - loader: the threads that fetch and decode.
+//! - session: when a tileset's root is asked for, the request Google bills: kept for the run, counted, and held to a limit.
 //! - google: where Google's tiles are asked for, the player's key, and why Google says no.
 //! - pace: how many requests go at once, by what the line carries.
 //! - ground: a tile's triangles, searched straight down and for their nearest point.
@@ -26,6 +27,7 @@ pub mod loader;
 pub mod made_up;
 pub mod pace;
 pub mod records;
+pub mod session;
 pub mod shape;
 pub mod synthetic;
 pub mod threads;

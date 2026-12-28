@@ -16,8 +16,10 @@ use crate::drone::map_axes;
 use eternal_return_engine::behind::{Eye, Screen, Sight, Walls};
 use eternal_return_engine::chart::V3;
 use eternal_return_engine::closest::{Biggest, Block, Owners, Search, Triangles};
-use godot::classes::{MeshInstance3D, Shader, ShaderMaterial};
+use godot::classes::{ArrayMesh, MeshInstance3D, Shader, ShaderMaterial};
+use godot::obj::EngineBitfield;
 use godot::prelude::*;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// How big a triangle has to look for things to be looked for behind it (a solid angle: some 6 degrees across), and how
 /// many of them at the most, the biggest in view (400 hid no more in five scenes, and took twice as long)
@@ -35,12 +37,10 @@ const ASIDE: f64 = 4.0 * std::f64::consts::PI / 180.0;
 /// second apart. The whole of it would leave a wall an arm's length off nothing to hide
 const OFF: f64 = 0.2;
 /// How many looks an eye has to be out of an object before it's drawn from one side, and how many meshes are changed to
-/// that a look (an object's all at once): each costs the frame a little, and an eye among struts goes in and out of them
+/// that a look (an object's all at once; as many as there are at the first, while the map's still opening): each costs
+/// the frame a little, and an eye among struts goes in and out of them
 const HELD: u32 = 36;
 const CHANGES: usize = 64;
-/// How many looks a map is drawn from both sides at first, so what draws them is all ready before the drone is in
-/// something; what draws the front only is as soon as they're over, as the map has just been opened
-const BOTH_FIRST: u32 = 6;
 /// How far a mesh may be drawn from where the scene's triangles are, in what it reaches from its object's place: a glTF
 /// has a turn and a scale for the object's matrix (export_scene.py's as_it_is()), and numbers of half the length. A
 /// wall a hair nearer than its own box hid itself
@@ -144,6 +144,7 @@ pub(super) struct Drawn {
     about: [V3; 4],
     /// How far from there it may be drawn (APART)
     off: f64,
+    mirrored: bool,
     /// Whether it's what the object is drawn by from as far off as the camera is (scene.rs's Cut)
     pub near: bool,
     /// Whether it's left out, as behind something
@@ -174,7 +175,8 @@ pub(super) struct Seen {
 
 impl Drawn {
     pub fn new(node: Gd<MeshInstance3D>, coat: usize, closed: bool, outlined: bool) -> Drawn {
-        Drawn { node, coat, closed, outlined, open: false, about: [[0.0; 3]; 4], off: 0.0, near: true, behind: false }
+        let (about, off) = ([[0.0; 3]; 4], 0.0);
+        Drawn { node, coat, closed, outlined, open: false, about, off, mirrored: false, near: true, behind: false }
     }
 
     /// The ball about its box: its middle, and how far it reaches
@@ -186,6 +188,7 @@ impl Drawn {
 
     /// Where its box is: `at` the object's place, and its mesh's axes there
     pub fn place(&mut self, at: V3, axes: Transform3D) {
+        self.mirrored = axes.basis.determinant() < 0.0;
         let Some(mesh) = self.node.get_mesh() else { return };
         let own = mesh.get_aabb();
         let [across, up, over] = [Vector3::RIGHT, Vector3::UP, Vector3::BACK].map(|way| axes.basis * (own.size * way));
@@ -314,6 +317,46 @@ impl Seen {
         &mut self.drawn[i]
     }
 
+    /// One of each kind of mesh there is, the smallest, as it's drawn from both sides and from the front only, and
+    /// whether it's mirrored: for all that draws them to be ready with the first picture (first_draws.rs). A kind is what
+    /// the renderer makes a pipeline for: the shader, how the mesh's corners are laid out, and which side is its front.
+    /// The front only's were made in flight, as the first of a kind was turned to it: a frame of 0.2 s in the headset,
+    /// the first times after an install (27 December 2026)
+    pub fn kinds(&self) -> Vec<(Gd<MeshInstance3D>, bool)> {
+        let mut kinds: BTreeMap<_, (i32, &Drawn, Gd<ArrayMesh>)> = BTreeMap::new();
+        let mut from_front = BTreeSet::new();
+        for d in &self.drawn {
+            let Some(mesh) = d.node.get_mesh().and_then(|m| m.try_cast::<ArrayMesh>().ok()) else { continue };
+            let layouts: Vec<u64> = (0..mesh.get_surface_count()).map(|i| mesh.surface_get_format(i).ord()).collect();
+            let corners = mesh.surface_get_array_len(0);
+            let kind = (self.coats[d.coat].pair, layouts, d.outlined, d.mirrored);
+            if d.closed {
+                from_front.insert(kind.clone());
+            }
+            if kinds.get(&kind).is_none_or(|(least, ..)| corners < *least) {
+                kinds.insert(kind, (corners, d, mesh));
+            }
+        }
+        let mut all = Vec::new();
+        for (kind, (_, d, mesh)) in &kinds {
+            let coats = &self.coats[d.coat];
+            for shader in &self.shaders[coats.pair][..1 + usize::from(from_front.contains(kind))] {
+                let mut coat: Gd<ShaderMaterial> = coats.closed[usize::from(d.outlined)].duplicate_resource();
+                coat.set_shader(shader);
+                let mut node = MeshInstance3D::new_alloc();
+                node.set_mesh(mesh);
+                if d.outlined {
+                    node.set_surface_override_material(0, &coat);
+                    node.set_surface_override_material(1, d.node.get_surface_override_material(1).as_ref());
+                } else {
+                    node.set_material_override(&coat);
+                }
+                all.push((node, d.mirrored));
+            }
+        }
+        all
+    }
+
     /// Everything drawn, from both sides
     fn whole(&mut self) {
         self.told = [0; 3];
@@ -336,9 +379,9 @@ impl Seen {
         self.looks = self.looks.saturating_add(1);
         // Objects drawn from the side that's seen
         self.find_inside(eyes, slack, triangles, owners);
-        let mut changes = CHANGES;
+        let mut changes = if self.looks == 1 { usize::MAX } else { CHANGES };
         for coats in self.coats.iter_mut().filter(|coats| coats.meshes > 0) {
-            let front = self.looks > BOTH_FIRST && self.out[coats.object] > HELD;
+            let front = self.out[coats.object] > HELD;
             if front != coats.front && (!front || changes > 0) {
                 changes = changes.saturating_sub(if front { coats.meshes } else { 0 });
                 coats.turn(front, &self.shaders);
