@@ -3,8 +3,11 @@ extends Node
 ## what was changed in the other. This one has a few settings changed and saved; a second is started on the same file,
 ## has another changed, and is closed; then this one changes, resets and saves again. The file has each copy's own
 ## changes. (Till 25 December 2026 each wrote all its settings as it had found them at its start: the last one saved
-## undid the other's.)
+## undid the other's.) Then both save at the same moments, hundreds of times each: every change of both is there. (Till 28
+## December 2026 one of two such saves was lost now and then, and both said they had saved.)
 ## Prints a PROFILE TWO line a check, and PROFILE TWO PASS or FAIL.
+
+const SAVES := 300
 
 var main: Node
 var failed := 0
@@ -26,11 +29,41 @@ func kept() -> Dictionary:
 	return saved if saved is Dictionary else {}
 
 
-## Another copy of the game on the same file, with these changes made in it, till it has closed
+## What another copy of the game on the same file is started with, to fly a test and stop after so many frames
+func beside(test: String, frames: int) -> Array:
+	return ["--headless", "--audio-driver", "Dummy", "--fixed-fps", "60", "--quit-after", str(frames), "--path",
+		ProjectSettings.globalize_path("res://"), "--", "--no-link", "--map=" + main.map_path, "--test=res://tests/%s.gd" % test,
+		"--profile=" + main.ui.profile_path]
+
+
+## This copy and another saving at once, each a setting more every time, SAVES of them here: whether all are there
+func at_once() -> void:
+	var ui = main.ui
+	var second := OS.create_process(OS.get_executable_path(), beside("profile_saver", 100000))
+	var began := Time.get_ticks_msec()
+	while not kept().get("app", {}).has("theirs_0") and Time.get_ticks_msec() - began < 30000:
+		await get_tree().process_frame
+	check(kept().get("app", {}).has("theirs_0"), "a second copy saves again and again")
+	for i in SAVES:
+		ui.profile["app"]["ours_%d" % i] = i
+		ui.write_profile()
+		while ui.dirty:
+			ui.write_profile()
+	ui.profile["app"]["ours"] = SAVES
+	ui.write_profile()
+	while OS.is_process_running(second) and Time.get_ticks_msec() - began < 45000:
+		await get_tree().process_frame
+	var app: Dictionary = kept().get("app", {})
+	var theirs := int(app.get("theirs", 0))
+	var lost := range(SAVES).filter(func(i: int) -> bool: return not app.has("ours_%d" % i)).size()
+	var lost_there := range(theirs).filter(func(i: int) -> bool: return not app.has("theirs_%d" % i)).size()
+	check(theirs > 20 and app.has("ours"), "both saved at once, %d times here and %d there" % [SAVES, theirs])
+	check(lost == 0 and lost_there == 0, "and nothing was lost (%d of these, %d of the other's)" % [lost, lost_there])
+
+
+## Another copy of the game with these changes made in it, till it has closed
 func other(changes: Array) -> bool:
-	var all := ["--headless", "--audio-driver", "Dummy", "--fixed-fps", "60", "--quit-after", "30", "--path",
-		ProjectSettings.globalize_path("res://"), "--", "--no-link", "--map=" + main.map_path, "--test=res://tests/quit.gd",
-		"--after=100", "--profile=" + main.ui.profile_path]
+	var all := beside("quit", 30) + ["--after=100"]
 	return OS.execute(OS.get_executable_path(), all + changes.map(func(c: String) -> String: return "--set=" + c)) == 0
 
 
@@ -76,5 +109,6 @@ func run() -> void:
 	ui.write_profile()
 	now = kept()
 	check(now.get("app", {}).get("wind") == true and now["app"].get("drone_volume") == 0.5, "over a cut file, all of this copy's")
+	await at_once()
 	print("PROFILE TWO %s" % ("PASS" if failed == 0 else "FAIL (%d)" % failed))
 	get_tree().quit()
