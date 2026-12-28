@@ -666,6 +666,34 @@ def onto_a_linked_action():
             assert not camera.animation_data.action.is_editable and keys(camera) == before[0], f"{case}: undone"
 
 
+def saved_and_adjusted():
+    """Record Camera onto a camera with keys of its own, the file saved in flight, two cubes added in flight after that, and
+    the second adjusted once it has landed: the flight's keys are there again, as with no save"""
+    for saving in (False, True):
+        bpy.ops.wm.read_homefile(use_factory_startup=True)
+        bpy.ops.er.add_to_scene()
+        scene, camera, flown = bpy.context.scene, bpy.data.objects["Camera"], {}
+        camera.keyframe_insert("location", frame=300)
+        record_onto("Camera")
+        step("a key")
+        fly(0)
+        fly_seen(10, flown)
+        if saving:
+            with tempfile.TemporaryDirectory() as folder:
+                bpy.ops.wm.save_as_mainfile(filepath=os.path.join(folder, "flying.blend"), copy=True)
+        for x in (3.0, 6.0):
+            bpy.ops.mesh.primitive_cube_add('EXEC_DEFAULT', True, location=(x, 0.0, 0.0))
+            fly_seen(5, flown)
+        land()
+        case = f"two cubes added in flight{' after a save' if saving else ''}, the second adjusted"
+        before = set(keys(bpy.data.objects["Camera"]))
+        adjusted()
+        looked_after()
+        now = set(keys(bpy.data.objects["Camera"]))
+        print(f"RECORDED FLIGHT {case}: keys on {len(now)} frames, {len(before)} before")
+        assert now == before and len(now) > 15, f"{case}: the camera is keyed on {sorted(now)}, and was on {sorted(before)}"
+
+
 def by_record_camera_again():
     """Record Camera onto two cameras in one flight, and onto one in two flights: each has what was flown with it, also
     once an operation from before them has run again"""
@@ -964,6 +992,7 @@ adjusting()
 on_the_drone()
 by_record_camera()
 onto_a_linked_action()
+saved_and_adjusted()
 by_record_camera_again()
 flight_after_flight()
 
