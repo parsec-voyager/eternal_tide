@@ -1322,6 +1322,8 @@ impl ErSurfaceMap {
         let asked = |d: i64| decided.actions.iter().any(|a| matches!(a, Action::Ask { d: of, .. } if *of == d));
         let records = &self.floor.floor.records;
         let serves = |d: i64| records.is_drawn(d) && !asked(d);
+        // (or one that can be drawn, due to be made again or not: in a fast dive each is by the time it's there)
+        let has_build = |d: i64| records.is_drawn(d) && !decided.absent.contains(&d);
         if map.rule_floor.is_none() && !map.outlined.is_empty() && patches_on() {
             let sight = s.window * self.drone.features.clip_end;
             let full = (s.radius * self.detail).ceil().max(2.0);
@@ -1346,6 +1348,7 @@ impl ErSurfaceMap {
                 &decided.wanted,
                 &ahead,
                 &built,
+                &has_build,
             );
             (patch_levels, near_levels, left_why, unbuilt, faces_near) = (
                 decided_here.patch_levels,
@@ -1398,6 +1401,7 @@ impl ErSurfaceMap {
                     &outlines,
                     &built,
                     &serves,
+                    &has_build,
                 )
             }) {
                 Ok(None) => {
@@ -1472,6 +1476,8 @@ impl ErSurfaceMap {
                     else {
                         continue;
                     };
+                    // (cells far smaller than under the drone too, up to CELL_REACH, as the game has drawn them)
+                    let ask = BuildAsk { seen: None, ..ask };
                     // (a build whose mesh is being uploaded is still under way to the floor)
                     let uploading = self.uploads.iter().any(|p| p.d == *d && p.result.is_ok());
                     // A substitution map's build still waiting is only rated again, not handed in again, while its

@@ -122,6 +122,8 @@ and settings are taken), and kept there; copied into `godot/maps/` like any othe
 haven't the user's own maps, which aren't public: a torus in flat faces with the strapwork, a smooth one with the
 Penrose pattern, and a smooth body with three arms, in four-sided faces and in triangles, whose corners join three to
 nine faces. `tools/curved_maps.py` makes them with the Blender add-on's own "Tile Selected Object"; its head says how.
+It makes `godot/tests/tip_strapwork.json` and `tip_penrose.json` too, a smooth cone with its sharp tip, which one test
+alone flies (`floor_by_a_tip`).
 
 ## The digit fractals
 

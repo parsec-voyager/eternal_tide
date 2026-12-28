@@ -46,7 +46,7 @@ func turned(v: Vector3) -> Vector3:
 
 
 ## A map's file's data as it was: JSON has no whole numbers here, and the map wants its corners and counts so
-func whole(data: Variant) -> Variant:
+static func whole(data: Variant) -> Variant:
 	if data is Array:
 		return data.map(whole)
 	if data is Dictionary:

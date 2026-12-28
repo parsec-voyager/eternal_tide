@@ -12,7 +12,7 @@
 use crate::chart::{Chart, V3};
 use crate::hash::Map;
 use crate::near::NORMALS_CANCEL;
-use crate::numbers::{log_sum, quotient};
+use crate::numbers::{log_int, log_sum, quotient};
 use crate::patch;
 use crate::smooth::{BORDER_DEPTH, COARSE_DEPTH, Stop, shifted};
 use crate::subdivide::shrinks_round;
@@ -20,6 +20,7 @@ use dashu::base::BitTest;
 use dashu::integer::IBig;
 use dashu::rational::RBig;
 use std::collections::VecDeque;
+use std::f64::consts::SQRT_2;
 
 /// A face's grid is sized by its Jacobian where the walk comes in only if by its least stretch anywhere it would be
 /// more points than this; and only if the Jacobian changes by no more than LOCAL_BEND of its least stretch across the
@@ -230,6 +231,19 @@ pub struct Start {
     pub face: usize,
     pub point: (IBig, IBig),
     pub place: V3,
+}
+
+/// The faces a walk takes only in part, or not at all, for their cells are too small to see from far off
+/// ([`crate::own_reach::OwnReach`], in the level's own units from the walk's center): those the walk itself passes
+/// over, by the mesh's faces; the part of the mesh the walk begins on; the eye, and how many of the cells there off it
+/// they're taken; and of each with cells near enough to see, how far from the eye, and where on it to begin (more than
+/// once on one with more than one fold there)
+pub struct InPart {
+    pub of: usize,
+    pub out: Vec<bool>,
+    pub eye: V3,
+    pub cells: f64,
+    pub parts: Vec<(f64, Start)>,
 }
 
 /// What a walk ([`Mesh::near_from`]) has come to so far, for whoever says where it's to go on
@@ -495,6 +509,11 @@ impl Mesh {
     /// ([`Mesh::corner_powers`]).
     pub fn corner_power(&self, f: usize, k: usize) -> Option<f64> {
         self.corner_powers(f, k).filter(|[least, most]| least == most).map(|[power, _]| power)
+    }
+
+    /// Whether one of face f's corners has so many faces that a walk by it stops short ([`Mesh::past_corner`])
+    pub fn by_many_faces(&self, f: usize) -> bool {
+        self.subdivided && (0..self.sides[f]).any(|k| self.corner_power(f, k).is_some_and(|power| power < MANY_FACES))
     }
 
     /// The least and the greatest of those powers, over the ways a step may go: the same by a corner with faces of one
@@ -1438,7 +1457,14 @@ impl Mesh {
     /// The radius in the level's own units (radius times `step`, the mean one from center to its neighbors, or as far as
     /// [`Mesh::past_corner`] has it if that's less) and the reach a point has to be within to be a neighbor of one
     /// inside it
-    fn reach(&self, chart: &Chart, m: &IBig, center: &Key, radius: f64, step: f64) -> Result<(f64, f64), Stop> {
+    pub(crate) fn reach(
+        &self,
+        chart: &Chart,
+        m: &IBig,
+        center: &Key,
+        radius: f64,
+        step: f64,
+    ) -> Result<(f64, f64), Stop> {
         let r_in = (radius * step).min(self.past_corner(chart, m, center, radius, step)?);
         Ok((r_in, r_in + 2.0 * self.sigma_most))
     }
@@ -1447,7 +1473,14 @@ impl Mesh {
     /// point is over `radius` of its own cells off; anywhere else no end. On a subdivision's surface steps grow toward
     /// such a corner ([`Mesh::corner_power`]), so cells as big as center's are far more than what's wanted: right on a
     /// corner of 32 quads 14 of them were 75 cells each way, 72 times the usual points, on six levels at once.
-    fn past_corner(&self, chart: &Chart, m: &IBig, center: &Key, radius: f64, step: f64) -> Result<f64, Stop> {
+    pub(crate) fn past_corner(
+        &self,
+        chart: &Chart,
+        m: &IBig,
+        center: &Key,
+        radius: f64,
+        step: f64,
+    ) -> Result<f64, Stop> {
         let mut least = f64::INFINITY;
         if !self.subdivided {
             return Ok(least);
@@ -1508,11 +1541,12 @@ impl Mesh {
     /// their ranks: in each face reached, the grid of its points within reach, from a point of it already placed, then
     /// the faces across the sides its points within reach are on, from those points.
     pub fn near(&self, chart: &Chart, m: &IBig, center: &Key, radius: f64) -> Result<Near, Stop> {
-        self.near_from(chart, m, center, radius, false, &mut |_| Ok(None))
+        self.near_from(chart, m, center, radius, false, None, &mut |_| Ok(None))
     }
 
     /// How far a walk's points go from its center where it goes on from a point `at` (the level's own units): out to
-    /// radius of the smaller cells of the two. And the cells there, the mean step to at's neighbors and the least
+    /// radius of the smaller cells of the two; or as far as the walk where only faces passed over ([`InPart`]) keep it
+    /// from there. And the cells there, the mean step to at's neighbors and the least
     pub(crate) fn goes(
         &self,
         chart: &Chart,
@@ -1520,8 +1554,12 @@ impl Mesh {
         at: &Key,
         radius: f64,
         walked: &Walked,
+        in_part: Option<&InPart>,
     ) -> Result<([f64; 2], f64), Stop> {
         let (mean, least) = self.steps_at(chart, m, at)?;
+        if in_part.is_some_and(|faces| self.params(at, m).iter().any(|&(f, ..)| self.part_of(f) == faces.of)) {
+            return Ok(([mean, least], walked.reach));
+        }
         Ok(([mean, least], walked.reach.min(self.reach(chart, m, at, radius, mean)?.0)))
     }
 
@@ -1539,12 +1577,30 @@ impl Mesh {
         if self.subdivided && (0..self.sides[f]).any(grows) { self.sigma_most } else { self.sigma_hi[f] }
     }
 
+    /// How long a cell's longest side is at most on face f of a level of m cells across it (the level's own units): off
+    /// its corners, and anywhere, by a corner of many faces as much longer as steps have grown a cell off it
+    /// ([`Mesh::growth`])
+    pub(crate) fn longest_cell(&self, f: usize, m: &IBig) -> [f64; 2] {
+        let most = |k: usize| match self.corner_powers(f, k) {
+            Some([power, _]) if self.subdivided && power < -1e-9 => {
+                (-power * (log_int(m) + TOLD_FROM.ln())).max(0.0).exp() / (1.0 + power)
+            }
+            _ => 1.0,
+        };
+        let grown = (0..self.sides[f]).map(most).fold(1.0, f64::max);
+        // (a triangle's long side goes across its parameters)
+        let across = if self.sides[f] == 3 { SQRT_2 } else { 1.0 };
+        [1.0, grown].map(|grown| across * self.sigma_hi[f] * grown)
+    }
+
     /// [`Mesh::near`], its walk gone on with where it doesn't come to from face to face: each time it's done, `more` says
     /// the next point to go on from, or that there's none. There it goes out to radius of the smaller cells of the two.
     /// (A monkey's eye's are a third as big as its head's: out to the head's radius it had up to 20 times the pieces.)
     /// A walk there or on another part than the drone's (other: center's too), or on a curved mesh, takes in no more
     /// round its points than its faces' own steps ask for ([`Mesh::ring`]): by the mesh's longest, 8 units where the
     /// eye's cells are 0.6, it was 2,400 points for the 160 wanted.
+    /// Some faces only in part ([`InPart`]), or each as far as the walk goes.
+    #[allow(clippy::too_many_arguments)]
     pub fn near_from(
         &self,
         chart: &Chart,
@@ -1552,6 +1608,7 @@ impl Mesh {
         center: &Key,
         radius: f64,
         other: bool,
+        in_part: Option<&InPart>,
         more: &mut dyn FnMut(&Walked) -> Result<Option<Start>, Stop>,
     ) -> Result<Near, Stop> {
         if chart.len() != self.len() {
@@ -1583,18 +1640,30 @@ impl Mesh {
         // steps ran out on the way back.)
         let mut queue: VecDeque<usize> = VecDeque::new();
         let mut entered: Vec<Option<Entry>> = vec![None; self.len()];
-        for (f, i, j) in self.params(center, m) {
+        let passed_over = |f: usize| in_part.is_some_and(|faces| faces.out[f]);
+        for (f, i, j) in self.params(center, m).into_iter().filter(|&(f, ..)| !passed_over(f)) {
             queue.push_back(f);
             entered[f] = Some(Entry { point: (i, j), place: [0.0; 3], part: (r_in, cap, other) });
         }
-        let mut goes: Vec<f64> = Vec::new();
+        let mut parts = in_part.iter().flat_map(|faces| &faces.parts);
+        // Whether each point is one of the level's, not only a neighbor of one
+        let mut wanted: Vec<bool> = Vec::new();
         let mut done = vec![false; self.len()];
         loop {
             let Some(f) = queue.pop_front() else {
                 let walked = Walked { done: &done, grids: &grids, grid_of: &grid_of, reach: r_in };
-                let Some(Start { face, point, place }) = more(&walked)? else { break };
+                let Some(Start { face, point, place }) = more(&walked)? else {
+                    let Some((reach, Start { face, point, place })) = parts.next() else { break };
+                    let (mean, least) = self.steps_at(chart, m, &self.key(*face, &point.0, &point.1, m))?;
+                    let far = (reach / mean).min(FINER * in_part.map_or(radius, |faces| faces.cells));
+                    let cap = (far * (mean / least).clamp(LEAST_STEPS, MOST_STEPS)).ceil() as i64 + 16;
+                    queue.push_back(*face);
+                    entered[*face] = Some(Entry { point: point.clone(), place: *place, part: (*reach, cap, true) });
+                    done[*face] = false;
+                    continue;
+                };
                 let at = self.key(face, &point.0, &point.1, m);
-                let ([mean, least], goes) = self.goes(chart, m, &at, radius, &walked)?;
+                let ([mean, least], goes) = self.goes(chart, m, &at, radius, &walked, in_part)?;
                 queue.push_back(face);
                 entered[face] = Some(Entry { point, place, part: (goes, most_steps(mean, least), true) });
                 // (it may be another fold of a face walked)
@@ -1607,7 +1676,17 @@ impl Mesh {
             done[f] = true;
             let Some(Entry { point: (ir, jr), place: reference, part }) = entered[f].take() else { continue };
             let (r_in, cap, other) = part;
-            let r_out = r_in + if other || !chart.flat() { ring.min(self.ring(f, m)) } else { ring };
+            // (a face taken in part: round the eye, not round the walk's center, and with no ring but the neighbors of
+            // what's there: by a corner of many faces its longest step may be a million of those by the eye)
+            let from_eye = in_part.filter(|faces| faces.out[f]);
+            let ring = match from_eye {
+                Some(_) => 0.0,
+                None if other || !chart.flat() => ring.min(self.ring(f, m)),
+                None => ring,
+            };
+            let (radius, round) = from_eye.map_or((radius, [0.0; 3]), |faces| (faces.cells, faces.eye));
+            let r_out = r_in + ring;
+            let reference = [0, 1, 2].map(|x| reference[x] - round[x]);
             let k = self.sides[f];
             let mut grid = self.face_grid(chart, f, &ir, &jr, m, reference, r_out, cap, 1.0)?;
             if grid.steps.iter().any(|&steps| steps >= cap) {
@@ -1648,6 +1727,20 @@ impl Mesh {
                     }
                 }
             }
+            let within: Vec<bool> = grid.places.iter().map(|&p| norm(p) <= r_in).collect();
+            if passed_over(f) {
+                for q in (0..rows_n * width).filter(|&q| keep[q] && within[q]).collect::<Vec<_>>() {
+                    for &(sx, sy) in steps(k) {
+                        let (x, y) = ((q / width) as i64 + sx, (q % width) as i64 + sy);
+                        let there = (0..rows_n as i64).contains(&x) && (0..width as i64).contains(&y);
+                        let sum = (di0 + x + dj0 + y) as f64;
+                        if there && (k == 4 || sum <= grid.rem) {
+                            keep[x as usize * width + y as usize] = true;
+                        }
+                    }
+                }
+                grid.places.iter_mut().for_each(|p| *p = [0, 1, 2].map(|x| p[x] + round[x]));
+            }
             let mut rows = vec![-1i64; rows_n * width];
             // (a face's points are told from its first grid's first)
             let before = grid_of[f];
@@ -1681,6 +1774,7 @@ impl Mesh {
                 rows[q] = points.len() as i64;
                 points.push(Point::Inside(f, shift.0 + (q / width) as i64, shift.1 + (q % width) as i64));
                 places.push(grid.places[q]);
+                wanted.push(within[q]);
                 normals.push([n[0] / length, n[1] / length, n[2] / length]);
             }
             // On its sides: the points shared with the faces round it, and on to those faces
@@ -1697,17 +1791,23 @@ impl Mesh {
                         index.insert(key.clone(), row);
                         points.push(Point::Shared(key.clone()));
                         places.push(grid.places[q]);
+                        wanted.push(within[q]);
                         normals.push([0.0; 3]);
                         fresh.push((row, key.clone()));
                         row
                     }
                 };
                 rows[q] = row as i64;
+                if passed_over(f) {
+                    wanted[row] |= within[q];
+                    continue;
+                }
                 for s in self.sides_on(f, &i, &j, m) {
                     let place = grid.places[q];
                     let nearer = |then: &Entry| norm(place) < norm(then.place);
                     if let Some(g) = self.across(f, s)
                         && !done[g]
+                        && !passed_over(g)
                         && entered[g].as_ref().is_none_or(nearer)
                         && let Some(point) = self.param_in(&key, m, g)
                         && entered[g].replace(Entry { point, place, part }).is_none()
@@ -1722,25 +1822,47 @@ impl Mesh {
                     normals[*row] = n;
                 }
             }
-            goes.resize(points.len(), r_in);
             grid_of[f] = Some(grids.len());
             grids.push(FaceRows { face: f, origin, shift, before, rows, count: rows_n, width, inner, sides: k });
         }
         // A key's row: a shared one's by key, one inside a face by its face's grid
-        let row_of = |key: &Key| -> Option<usize> {
-            match key {
-                Key::Face(f, i, j) => {
-                    let at = grid_of[*f]?;
-                    let first = &grids[at].origin;
-                    let (x, y) = (small(&(i - &first.0))?, small(&(j - &first.1))?);
-                    FaceRows::row(&grids, at, x, y).filter(|&(_, inside)| inside).map(|(row, _)| row)
-                }
-                _ => index.get(key).copied(),
+        let row_of = |index: &Map<Key, usize>, key: &Key| -> Option<usize> {
+            if let Key::Face(f, i, j) = key
+                && let Some(at) = grid_of[*f]
+                && let first = &grids[at].origin
+                && let (Some(x), Some(y)) = (small(&(i - &first.0)), small(&(j - &first.1)))
+                && let Some((row, true)) = FaceRows::row(&grids, at, x, y)
+            {
+                return Some(row);
             }
+            index.get(key).copied()
         };
+        // On a side of a face passed over, or taken as far as from the eye: what the points there have for neighbors on
+        // it too, for a post's size and lean are told by all of them
+        if in_part.is_some() {
+            let first = points.len();
+            let mut new: Vec<Key> = Vec::new();
+            for row in (0..first).filter(|&row| wanted[row]) {
+                let Point::Shared(key) = &points[row] else { continue };
+                for (nb, f, (i0, j0), (i1, j1)) in self.neighbors(key, m) {
+                    if row_of(&index, &nb).is_some() {
+                        continue;
+                    }
+                    let (Some(si), Some(sj)) = (small(&(i1 - &i0)), small(&(j1 - &j0))) else { continue };
+                    let step = Self::grid_offsets(chart, f, &i0, &j0, m, &[si as f64], &[sj as f64])?[0];
+                    index.insert(nb.clone(), first + new.len());
+                    places.push([0, 1, 2].map(|x| places[row][x] + step[x]));
+                    new.push(nb);
+                }
+            }
+            wanted.resize(first + new.len(), false);
+            normals.extend(self.key_normals(chart, &new.iter().collect::<Vec<_>>(), m)?);
+            points.extend(new.into_iter().map(Point::Shared));
+        }
         let count = points.len();
-        let center_row = row_of(center).ok_or_else(|| Stop::Bad("the center isn't among the points found".into()))?;
-        let inner: Vec<bool> = places.iter().zip(&goes).map(|(&p, &r_in)| norm(p) <= r_in).collect();
+        let center_row =
+            row_of(&index, center).ok_or_else(|| Stop::Bad("the center isn't among the points found".into()))?;
+        let inner = wanted;
         let slopes = self.slopes(chart, &points, m)?;
         // Neighbors: inside a face from its grid, along its steps; a shared point's by key
         let shared: Vec<(usize, Vec<Key>)> = points
@@ -1785,7 +1907,7 @@ impl Mesh {
         }
         for (row, nbs) in &shared {
             for (slot, nb) in nbs.iter().enumerate() {
-                neighbors[row * width + slot] = row_of(nb).map_or(-1, |r| r as i64);
+                neighbors[row * width + slot] = row_of(&index, nb).map_or(-1, |r| r as i64);
             }
         }
         // Each point's rank among the keys in order, and the edges between inner points, each once, the smaller key

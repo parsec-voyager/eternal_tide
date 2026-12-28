@@ -9,6 +9,16 @@ bug counts as fixed, the test gaps) are in [the game's](../../docs/testing.md); 
 
 - **Every push that changes `blender/`:** the add-on's CI (compile, `tools/checks/defined_twice.py`, the manifest,
   build, register, the selection check, the live bridge's check, the solid fractals' pictures).
+- **How maps are made, kept, removed or undone, how a flight starts, goes and ends, or an exporter:** the random tests
+  of it (`tools/random_tests`), some hundreds of seeds no one made before: `edits.py` (tiled maps renamed, moved,
+  deleted, copied, saved, with undo and redo; 25 a second on 4 cores), `flights.py` (any stick and setting, on any
+  map; 3 a second), `shapes.py` (any object of Blender's tiled any way; 1 a second) and `exports.py` (scenes and maps
+  for the game; 1 to 2 a second). `Blender -b --python tools/random_tests/edits.py -- 100000 200` makes 200 from seed
+  100000 on; `BLENDER=<Blender> python3 tools/random_tests/night.py edits 100000 2000` shares them out to a Blender a
+  core. One that fails says its seed and what was done; `-- <seed> 1` makes it again, until the tests or the add-on's
+  settings change. Give the fault a check of its own (`tools/checks`) with its mend. Each night GitHub makes new ones
+  of all four on main (the repo's `.github/workflows/random_blender.yml`; its page lists what failed), and no pull
+  request waits for them. New ones of a branch by hand: `gh workflow run random_blender.yml --ref <branch>`.
 - **The live bridge or the Design panel:** `tools/install_test.sh <profile>`, then `python3 tools/bridge_check.py
   <profile> [<out>]`: the real command against a Blender with its window open, a minute, never the user's own Blender or
   bridge folder. It opens a window on the Mac's screen without taking the focus. The label `mac-addon` on a pull request

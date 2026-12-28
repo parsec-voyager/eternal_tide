@@ -33,6 +33,7 @@
 //! - [`motif`]: the floors' motifs: a rule's tiles (or a lattice's cells) painted with bars, strapwork cut at its
 //!   crossings, laid out as the floor builds take them.
 //! - [`numbers`]: exact numbers (the tilings' rings, exact points) and their way back to floats.
+//! - [`own_reach`]: how far a level is taken on each face of a map of very unlike faces: by the cells it has on it.
 //! - [`patch`]: polynomial patches, the pieces of a smooth chart's faces: their values, steps and nearest points.
 //! - [`pieces`]: the 3D parts' giant pieces, each worked out for the camera (in floats or exactly) and cut to a window
 //!   round it.
@@ -137,6 +138,7 @@ pub mod motif;
 pub mod motion;
 pub mod near;
 pub mod numbers;
+pub mod own_reach;
 pub mod patch;
 pub mod pieces;
 pub mod place;

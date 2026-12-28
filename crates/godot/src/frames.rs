@@ -1562,6 +1562,7 @@ impl Frames {
             h,
             q: here.camera,
             soon: [0, 1, 2].map(|i| ground[i] + gone[i]),
+            camera_soon: [0, 1, 2].map(|i| here.camera[i] + gone[i]),
             velocity,
             speed,
             facing,
@@ -1663,6 +1664,7 @@ impl Frames {
                         cell: p.scale * p.center.2,
                         offset: *offset,
                         scale: *scale,
+                        clear: p.clear,
                     })
                 });
                 // (the first level's reach, the budget's share of it: none of whole)

@@ -590,8 +590,8 @@ pub struct SubPatches {
     /// Each level's unit (map units) in the world of so many levels (a rule's shrink to a level's power is worked out
     /// exactly each time it's asked: a tick asks it of every level several times)
     units: (i64, BTreeMap<i64, f64>),
-    /// How long a tile is where the drone is, beside what its face's sides say (tick::pinch(); None before a tick)
-    pinch: Option<f64>,
+    /// How big the faces are where the drone is (the mesh's units: tick::surface_unit(); None before a tick)
+    across: Option<f64>,
 }
 
 /// A batch's instances as each row last had them written
@@ -755,8 +755,8 @@ impl SubPatches {
         [false, true].map(|clipped| self.shader(clipped))
     }
 
-    /// Level d's unit where the drone is (map units a level unit: `pinch`) in a world of `levels` levels and that rho:
-    /// kept a level
+    /// Level d's unit where the drone is (map units a level unit: the level's share of the faces' size there, `across`)
+    /// in a world of `levels` levels and that rho: kept a level
     pub fn unit(&mut self, rule: &Rule, rho: f64, levels: i64, d: i64) -> f64 {
         // (kept in the world of the levels it was first asked in: a world a loop finer has every unit twice that, to
         // the bit, so a loop keeps them all; past a thousand loops they're worked out again)
@@ -766,7 +766,7 @@ impl SubPatches {
         }
         let at = *kept;
         let unit = *units.entry(d).or_insert_with(|| rho * rule.shrink_float(d, at));
-        self.pinch.unwrap_or(1.0) * unit * 2f64.powi((levels - at) as i32)
+        self.across.unwrap_or(1.0) * unit * 2f64.powi((levels - at) as i32)
     }
 
     /// The rungs the levels need (level, window: map units round the foot, today's), each kept if it covers its
@@ -1160,7 +1160,8 @@ impl SubPatches {
     /// cut near the foot, and the coarser levels under a bar that holds the view neither drawn nor built. `foot`: the
     /// foot's place (map units, today's); `sight`: map units; `full`: how many tiles out each level is drawn at most;
     /// `outlines`: how far from the drone a level's tiles are outlined (map units; None: nowhere); `built`: whether a
-    /// level's build was drawn last tick; `serves`: whether it has one that needn't be made again.
+    /// level's build was drawn last tick; `serves`: whether it has one that needn't be made again; `has_build`: whether
+    /// it has one that can be drawn, due to be made again or not.
     #[allow(clippy::too_many_arguments)]
     pub fn tick(
         &mut self,
@@ -1179,6 +1180,7 @@ impl SubPatches {
         outlines: &dyn Fn(i64) -> Option<f64>,
         built: &dyn Fn(i64) -> bool,
         serves: &dyn Fn(i64) -> bool,
+        has_build: &dyn Fn(i64) -> bool,
     ) -> Result<Drawn, Stop> {
         // (what a bar may stray from the surface, of its distance: the map's)
         let flatness = map.constants.measures[0];
@@ -1191,7 +1193,7 @@ impl SubPatches {
         let Some(floor) = map.rule_floor.as_ref() else { return Ok(out) };
         let rule = of.rule;
         let (under, shrink) = (levels::under(below), tick::Shrink::Rule(rule));
-        self.pinch = Some(tick::pinch(of.mesh, of.corner_edges, &here.world.n, here.levels, &under, &shrink, 0.0));
+        self.across = Some(tick::surface_unit(of.mesh, of.corner_edges, &here.world.n, here.levels, &under, &shrink));
         let j = levels_down(rule) as i64;
         let grown = rule.loop_factor.powi(j as i32);
         let tile = rule.radii.iter().copied().fold(0.0, f64::max);
@@ -1362,7 +1364,11 @@ impl SubPatches {
                 let out_to = (radius + tile) / grown;
                 // (a face whose model is the surface's own, a flat chart's, is drawn bent as it is: none strays)
                 let allowed = crate::PATCH_FLAT * flatness * ((radius + tile) * u).max(near);
-                let held = if self.is_whole(d) { HOLD } else { 1.0 };
+                // (one drawn with no build last tick, so or cut near as a climb has it, stays, however bent, till its
+                // build is there: patches.rs's decide())
+                let whole = self.is_whole(d);
+                let stays = (whole || self.is_near(d)) && !built(d) && !has_build(d);
+                let held = if whole { HOLD } else { 1.0 };
                 let kept_rung = self.rungs.get_mut(&from).expect("kept");
                 let stray =
                     stray_of(kept_rung, self.fits_owed.entry(from).or_default(), there, out_to, scale, held * allowed)?;
@@ -1376,10 +1382,14 @@ impl SubPatches {
                 let sag_allowed = PIECE_SAG * crate::PLAIN_BEHIND * near;
                 if stray > held * allowed || sag > held * sag_allowed {
                     if out.why.is_empty() {
-                        out.why =
-                            format!(" ({d}: bent {stray:.2e} of {allowed:.2e}, sags {sag:.2e} of {sag_allowed:.2e})");
+                        let kept = if stays { " kept" } else { "" };
+                        out.why = format!(
+                            " ({d}: bent {stray:.2e} of {allowed:.2e}, sags {sag:.2e} of {sag_allowed:.2e}){kept}"
+                        );
                     }
-                    continue;
+                    if !stays {
+                        continue;
+                    }
                 }
                 self.plan.insert(d, radius);
                 out.supers.push(d);
@@ -1395,7 +1405,12 @@ impl SubPatches {
             let allowed = crate::PATCH_FLAT * flatness * (corner * u).max(near);
             // (its cuts drawn last frame: those not used were let go in place())
             let was_near = self.is_near(d);
-            let limit = if was_near { HOLD * allowed } else { allowed };
+            // (and one that has no build yet stays as it was cut, however bent, as the supertiles do. So do those, cut
+            // near where they'd be too few to be drawn on as they were: `stay`)
+            let was_whole = self.is_whole(d) && !stay.contains_key(&d);
+            let stays = (was_near || was_whole) && !built(d) && !has_build(d);
+            let bent = if was_near { HOLD * allowed } else { allowed };
+            let limit = if stays { f64::INFINITY } else { bent };
             let mut stray = 0.0f64;
             let mut fresh: Vec<(i64, RungFace, [f64; 2], f64, f64)> = Vec::new();
             let mut faces: Vec<i64> = self.rungs[&from].rung.faces.iter().map(|face| face.face).collect();
@@ -1431,7 +1446,7 @@ impl SubPatches {
                         let (reach, fine, strays) = (
                             (apart + sight) / cover > 1.0,
                             (s * cut.fine).max(apart) / (NEAR_COARSE * near) > 1.0,
-                            s * cut.stray > HOLD * allowed,
+                            !stays && s * cut.stray > HOLD * allowed,
                         );
                         why = if reach {
                             1
@@ -1568,6 +1583,9 @@ impl SubPatches {
                     ways.push_front((d, radius, true, u));
                 }
                 continue;
+            }
+            if stray > bent && out.why.is_empty() {
+                out.why = format!(" ({d}: bent {stray:.2e} of {allowed:.2e} cut near) kept");
             }
             // (a level whose build is drawn (`built`) has its first cuts made within NEAR_RECUT_BUDGET a tick, the
             // build drawn till every face's is there: where the sight holds hundreds of the map's faces, each its own

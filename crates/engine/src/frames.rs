@@ -9,6 +9,7 @@
 //! and max, x ** 2 the platform's pow ([`crate::settle`]'s), math.expm1.
 
 use crate::chart::V3;
+use crate::own_reach::Clear;
 use crate::settle::{priority, py_max, py_min, view_share};
 
 /// The tunables the host passes in (the add-on's parts and schedule constants)
@@ -39,15 +40,16 @@ pub fn eased(last: Option<f64>, wanted: f64, own: f64) -> f64 {
     }
 }
 
-/// The tick: the drone h high over q (map units), where it will be when a build asked for now is written (soon), its
-/// velocity and speed, how much it looks the way it flies (facing), the map's descent rate, the world's level n; the
-/// settings' "margin", "build" and "ahead" (cells), the first level, whether the view's reach is on; a build's wait
-/// (s), and what a build costs a cell squared (cost_cells) and whole (cost_whole).
+/// The tick: the drone h high over q (map units), where it will be when a build asked for now is written (soon, its
+/// camera there camera_soon), its velocity and speed, how much it looks the way it flies (facing), the map's descent
+/// rate, the world's level n; the settings' "margin", "build" and "ahead" (cells), the first level, whether the view's
+/// reach is on; a build's wait (s), and what a build costs a cell squared (cost_cells) and whole (cost_whole).
 #[derive(Debug, Clone)]
 pub struct Tick {
     pub h: f64,
     pub q: V3,
     pub soon: V3,
+    pub camera_soon: V3,
     pub velocity: V3,
     pub speed: f64,
     pub facing: f64,
@@ -66,7 +68,8 @@ pub struct Tick {
 /// A level's last build: its level, the world level n it was built at, the cells it reaches (infinite: the whole
 /// level), and how many more than that (one built out ahead, when it needn't be any more: no reason to build it again),
 /// the lattice point it was built round, that point's up and cells (its own units), and how its map sits in today's (a
-/// point here is offset + scale times one there)
+/// point here is offset + scale times one there); and where pieces were left out for being too small to see, till
+/// when that holds (its own units)
 #[derive(Debug, Clone)]
 pub struct Built {
     pub level: i64,
@@ -78,13 +81,25 @@ pub struct Built {
     pub cell: f64,
     pub offset: V3,
     pub scale: f64,
+    pub clear: Option<Clear>,
 }
 
 impl Built {
+    /// A point of today's map in the build's own units
+    fn own(&self, point: V3) -> V3 {
+        [0, 1, 2].map(|k| (point[k] - self.offset[k]) / self.scale)
+    }
+
+    /// Whether the drone has come nearer to what was left out for being too small to see
+    fn nearer(&self, camera: V3) -> bool {
+        let own = self.own(camera);
+        self.clear.is_some_and(|clear| !clear.holds(1.0, own, own))
+    }
+
     /// How far a point of today's map is from the build's center along the surface, in its cells (Built.away() of the
     /// point in the build's own units)
     fn away(&self, point: V3) -> f64 {
-        let own = [0, 1, 2].map(|k| (point[k] - self.offset[k]) / self.scale);
+        let own = self.own(point);
         let v = [0, 1, 2].map(|k| own[k] - self.center[k]);
         let along = v[0] * self.up[0] + v[1] * self.up[1] + v[2] * self.up[2];
         let w = [0, 1, 2].map(|k| v[k] - along * self.up[k]);
@@ -239,7 +254,7 @@ pub fn due(tick: &Tick, tunables: &Tunables, levels: &[Level]) -> Vec<Due> {
         };
         step = rolled.map_or(step, |rolled| rolled.step) + built.spare;
         let moved = built.away([0, 1, 2].map(|k| t.soon[k] + ahead[k]));
-        if moved > step {
+        if moved > step || built.nearer(t.camera_soon) {
             // Worth the share of the view it adds to what's still in reach of the last build round the drone, wanted
             // once the drone will be near its edge when it lands
             let stake = py_max(

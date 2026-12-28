@@ -8,6 +8,7 @@
 use crate::chart::V3;
 use crate::mesh::Mesh;
 use crate::numbers::{int_float, log_int, log_sum, quotient};
+use crate::own_reach::Seen;
 use crate::rule::Rule;
 use crate::settle::{AHEAD_LEVELS, fade, py_max, py_min};
 use dashu::integer::IBig;
@@ -18,6 +19,11 @@ pub const BIG_TILE: f64 = 1e150;
 pub const LOG_ROOM: f64 = 300.0;
 /// A level whose tiles are GIANT sights is a giant level (not drawn: tinted)
 pub const GIANT: f64 = 1e6;
+/// On a face whose tiles are far smaller than those under the drone a level is drawn out to so many times `radius` of its
+/// own: no map whose faces are much alike has any left out, and a monkey on a wide ground has what it has by itself, and
+/// a level more. (Out to where the finest bars could be seen, six times `radius`, a smooth one was 14 million faces and
+/// 6.8 GB, half a minute in the making, and so many thin bars that its pattern was lost in them.)
+pub const OWN_TILES: f64 = 2.0;
 /// A level's outlines are drawn where they're at least this wide on screen (px)
 pub const OUTLINE_PX: f64 = 2.0;
 /// Climbing, a coarse level is built out to the sight this many seconds on
@@ -146,6 +152,16 @@ impl Measured<'_> {
         if told.is_finite() && told > 0.0 { py_min(self.across(d) / told, 1.0) } else { 1.0 }
     }
 
+    /// How far off a level is wanted where its cells are far smaller than under the drone: out to so many of them
+    /// ([`OWN_TILES`]), and as far as a bar of it is min_bar_px wide, or as many off if they're more. None: all of them,
+    /// however far
+    pub fn seen(&self) -> Option<Seen> {
+        let round = OWN_TILES * self.settings.radius;
+        let cells = py_max(self.settings.focal * self.settings.bar / self.settings.min_bar_px, round);
+        let seen = Seen { eye: self.camera_soon, foot: self.foot_soon, cells, round };
+        (cells.is_finite() && cells > 0.0).then_some(seen)
+    }
+
     /// Level d's tile size in level r's
     pub fn shrink(&self, d: i64) -> f64 {
         self.shrink.shrink_float(d - self.r, 0)
@@ -176,8 +192,13 @@ pub fn surface_tile(
     shrink: &Shrink,
     level: i64,
 ) -> f64 {
-    let pinch = pinch(mesh, corner_edges, n, levels, under, shrink, 0.0);
-    rho * edge(mesh, corner_edges, n, under) * pinch * shrink.shrink_float(level, levels)
+    rho * surface_unit(mesh, corner_edges, n, levels, under, shrink) * shrink.shrink_float(level, levels)
+}
+
+/// The edge of a tile as long as a face where the drone is (the mesh's units): what a level's share of one
+/// ([`Shrink::shrink_float`]) is a share of ([`surface_tile`])
+pub fn surface_unit(mesh: &Mesh, corner_edges: &[f64], n: &IBig, levels: i64, under: &Under, shrink: &Shrink) -> f64 {
+    edge(mesh, corner_edges, n, under) * pinch(mesh, corner_edges, n, levels, under, shrink, 0.0)
 }
 
 /// The faces' edges blended across the face below from its corners' (the mesh's units)

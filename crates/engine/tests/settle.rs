@@ -4,6 +4,7 @@
 
 mod common;
 
+use eternal_return_engine::own_reach::Clear;
 use eternal_return_engine::settle::{Action, Held, Record, Tick, Tunables, decide, py_dist, renewals_held_back};
 use serde_json::Value;
 
@@ -74,6 +75,7 @@ fn record(window: f64, shown: f64, coarse: bool, cover: bool) -> Record {
         urgent: None,
         faces: 10,
         held: None,
+        clear: None,
     }
 }
 
@@ -201,6 +203,7 @@ fn recorded(v: &Value) -> Record {
         urgent: maybe(&v[10], float),
         faces: int(&v[11]),
         held: None,
+        clear: None,
     }
 }
 
@@ -383,6 +386,25 @@ fn a_level_built_to_hold_is_asked_again_only_once_the_dive_has_outrun_it_or_left
         assert!(!asked_aside(5.5, times, 0.2), "{times} times held, flown a little aside of where it was built");
         assert!(!asked_aside(80.0, times, 0.0), "{times} times held, no aside_follow");
     }
+}
+
+/// A level with cells left out for being too small is built again once the eye or the point below has come as far as one
+/// could be wanted from, in the build's own units; no sooner
+#[test]
+fn a_level_with_cells_left_out_is_built_again_before_one_is_wanted() {
+    let asked = |height: f64, aside: f64, clear: Option<[f64; 2]>| {
+        let (foot, camera) = ([aside, 0.0, 0.0], [aside, 0.0, height]);
+        let tick = Tick { foot, foot_soon: foot, camera_soon: camera, ..tick(0, 1, 1) };
+        let clear = clear.map(|[eye, foot]| Clear { eye: ([0.0, 0.0, 1.0], eye), foot: ([0.0; 3], foot) });
+        let built = Record { camera: Some([0.0, 0.0, 1.0]), scale: 2.0, clear, ..record(4.0, 1.0, true, false) };
+        let decided = decide(&tick, &tunables(), vec![(0, true, built)], vec![], &[]);
+        decided.actions.iter().any(|action| matches!(action, Action::Ask { d: 0, .. }))
+    };
+    let clear = Some([0.25, 0.1]);
+    assert!(!asked(1.0, 0.0, clear) && !asked(1.4, 0.0, clear) && !asked(0.6, 0.0, clear));
+    assert!(asked(1.6, 0.0, clear) && asked(0.4, 0.0, clear));
+    assert!(!asked(1.0, 0.19, clear) && asked(1.0, 0.21, clear));
+    assert!(!asked(1.6, 0.21, None) && !asked(0.4, 0.0, None));
 }
 
 /// A dive of 4.3 heights a second to levels 6 and on, a build half a second in landing: level 4's bars 2.5 px wide,

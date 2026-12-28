@@ -77,6 +77,7 @@ fn built<'a>(
         cap: 1024,
         start: (0, IBig::from(32), IBig::from(32)),
         others: None,
+        seen: None,
     };
     let view = View {
         center,

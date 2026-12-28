@@ -143,6 +143,7 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   the run's page lists what failed; a night that fails mails whoever last changed its hour, and no pull request waits
   for it. New ones by hand, before a release or for a branch: `gh workflow run dives.yml --ref <branch>`, with
   `-f dives="20000 on from 100000" -f places=0` for ones of your own.
+  The Blender add-on has random tests of its own, made each night too (`random_blender.yml`; `blender/docs/testing.md`).
   The first twenty thousand dives found six faults no test or review had seen, among them heights up to half off and a
   floor squashed onto one line. A fault found gets a small test of its own beside its mend: a seed is another dive as
   soon as a shape or a check is added. What they let pass, places by what can be seen in flight, says so where it's let
@@ -1281,3 +1282,10 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   run: a new test began without a mark, to get one once it had passed several times, and nobody came back to do it (found
   by a code review; what they guard was mended that week) -> no test is without a mark now (`test_flown_on_github`), a new
   one is flown three times by its own pull request, and the older ones have theirs, six of them `@pc=no`.
+- 12-27 every map with a Penrose or Darb floor that a test flies has faces 1 to 30 across, and its levels' sizes were
+  taken as on faces 1 across: on something 20 cm big, its faces a hundredth of that, a tick took 0.5 to 1.5 s (found by
+  a code review, with maps made in Blender from its own shapes at other sizes) -> `floor_in_dives.gd --small`, the
+  Penrose torus at a thousandth of its size.
+- 12-28 no map a test flies had a sharp smooth tip, by which a floor level bends too much for what draws it from one
+  tick to the next: on a smooth cone 5 levels went for up to 0.3 s each in a dive (found by the same review) ->
+  `floor_by_a_tip` (`floor_in_dives.gd` on two cones).

@@ -7,7 +7,12 @@ where three, five or more faces meet, hollows, and seams (tools/regress.sh's `pu
     knobs             a smooth body with three arms, of four-sided faces, corners of 3 and 5 (of the knot, the monkey)
     knobs_triangles   the same in triangles, corners of 4 to 9 (of the monkey in triangles)
 
-    python3.13 tools/curved_maps.py [out folder, vectors/maps]
+And two for one test alone (godot/tests/, floor_by_a_tip), without their frames:
+
+    tip_strapwork     a smooth cone of 13 sides, 26 faces meeting at its tip, the strapwork floor
+    tip_penrose       the same in Penrose rhombs
+
+    python3.13 tools/curved_maps.py [out folder, vectors/maps; the last two's too then]
 
 No Blender but its Python package: pip install bpy==5.2.0 PySDL2, and the core's wheel (blender/tools/fetch_wheels.sh
 puts it in blender/eternal_return/wheels/). The sky, the fog and the clip are flat Penrose's.
@@ -74,6 +79,10 @@ def knobs(triangles):
     obj.select_set(True)
 
 
+def cone():
+    bpy.ops.mesh.primitive_cone_add(vertices=13, radius1=40.0, depth=80.0)
+
+
 # Each map: its shape, the button's choices, and where the drone starts, looking at what
 MAPS = {
     "torus_cells": (lambda: torus(24, 12), {"smooth": False, "floor": "strapwork"}, (0, -160, 60), (0, -60, 8.8)),
@@ -81,16 +90,22 @@ MAPS = {
     "knobs": (lambda: knobs(False), {"smooth": True, "floor": "strapwork"}, (70, -150, 60), (0, 0, 0)),
     "knobs_triangles": (lambda: knobs(True), {"smooth": True, "floor": "strapwork"}, (70, -150, 60), (0, 0, 0)),
 }
+TESTS = {
+    "tip_strapwork": (cone, {"smooth": True, "floor": "strapwork"}, (0, -160, 80), (0, 0, 20)),
+    "tip_penrose": (cone, {"smooth": True, "floor": "penrose"}, (0, -160, 80), (0, 0, 20)),
+}
 
 
 def main():
     addon = os.path.join(REPO, "blender")
-    out = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(REPO, "vectors", "maps"))
+    own = [os.path.join(REPO, "vectors", "maps"), os.path.join(REPO, "godot", "tests")]
+    folders = [sys.argv[1]] * 2 if len(sys.argv) > 1 else own
+    out, tests = map(os.path.abspath, folders)
     sys.path.insert(0, addon)
     with open(os.path.join(REPO, "vectors", "maps", "plane_penrose_frames.json")) as f:
         plane = json.load(f)
     with tempfile.TemporaryDirectory() as folder:
-        for name, (shape, choices, place, at) in MAPS.items():
+        for name, (shape, choices, place, at) in (MAPS | TESTS).items():
             fresh_scene()
             aim(place, at)
             shape()
@@ -99,12 +114,14 @@ def main():
             blend = os.path.join(folder, name + ".blend")
             bpy.ops.wm.save_as_mainfile(filepath=blend)
             bpy.ops.wm.open_mainfile(filepath=blend)
-            file = os.path.join(out, name + ".json")
+            file = os.path.join(tests if name in TESTS else out, name + ".json")
             sys.argv = ["export_map.py", "--", file]
             runpy.run_path(os.path.join(addon, "tools", "export_map.py"), run_name="__main__")
             with open(file) as f:
                 made = json.load(f)
             made["sky"], made["rig"]["clip"] = plane["sky"], plane["rig"]["clip"]
+            if name in TESTS:
+                del made["frames"]
             with open(file, "w") as f:
                 json.dump(made, f)
 

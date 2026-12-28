@@ -31,6 +31,7 @@ use eternal_return_engine::frames::{self, Built, Level};
 use eternal_return_engine::mesh_giants::{self, GiantShape};
 use eternal_return_engine::mesh_pieces::Pieces;
 use eternal_return_engine::motion::Motion;
+use eternal_return_engine::own_reach::{Clear, Seen};
 use eternal_return_engine::view;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -180,8 +181,9 @@ pub trait Ground {
     /// Whether the levels' and the giant levels' builds can be made on the workers
     fn levels_apart(&self) -> bool;
     fn giants_apart(&self) -> bool;
-    /// A level's pieces round the lattice point nearest the point below `over() + ahead`, out to radius cells
-    fn level(&self, shape: &Arc<GiantShape>, level: i64, ahead: V3, radius: f64) -> Work<Pieces>;
+    /// A level's pieces round the lattice point nearest the point below `over() + ahead`, out to radius cells; none
+    /// that's further from the eye than so many of the cells it stands on ([`Seen`])
+    fn level(&self, shape: &Arc<GiantShape>, level: i64, ahead: V3, radius: f64, seen: Seen) -> Work<Pieces>;
     /// Giant levels' pieces in their windows round the camera ((level, window, cells' size): map units), their faces
     /// split from the view's window up
     fn giants(
@@ -222,6 +224,8 @@ struct Standing {
     stand: Stand,
     radius: f64,
     center: (V3, V3, f64),
+    /// Where pieces were left out for being too small to see ([`Pieces::clear`])
+    clear: Option<Clear>,
     points: Vec<V3>,
     ups: Vec<V3>,
     sizes: Vec<f64>,
@@ -400,6 +404,7 @@ fn points_of(pieces: Pieces, stand: Stand, phase: i64, bends: bool) -> (Points, 
         stand,
         radius: pieces.radius,
         center: (at(&place), up, scale * cell),
+        clear: pieces.clear,
         from: pieces.distance_points.iter().map(at).collect(),
         points,
         ups: pieces.ups,
@@ -680,10 +685,12 @@ impl Levels {
             }
             levels.push(self.level_now(ground, look, level, sizes.at(level), &early, window, &places));
         }
+        let camera_soon = [0, 1, 2].map(|k| ground.camera()[k] + gone[k]);
         let tick = frames::Tick {
             h,
             q: ground.over(),
             soon,
+            camera_soon,
             velocity,
             speed,
             facing,
@@ -706,6 +713,9 @@ impl Levels {
             lead_most: LEAD_MOST,
             loops_stale: LOOPS_STALE,
         };
+        // How many of the cells it stands on off a piece is last seen: with a fade it's gone by then, and with none a
+        // level of cells so small isn't wanted under the drone
+        let cells = look.fade.map_or(look.fine, |fade| fade[1]);
         for due in frames::due(&tick, &tunables, &levels) {
             if began.elapsed().as_secs_f64() > ask.budget {
                 break;
@@ -723,6 +733,10 @@ impl Levels {
                 None => [0.0; 3],
             };
             let round = [0, 1, 2].map(|k| tick.q[k] + ahead[k]);
+            // (what's too small to see is told from where the camera will be once it's built, not from the leads on that
+            // it's built round: told from there, it was due again as soon as it stood)
+            let eye = due.at.map_or(camera_soon, |_| [0, 1, 2].map(|k| ground.camera()[k] + ahead[k]));
+            let seen = Seen::from(eye, cells);
             let key: Key = (owner, LEVELS, level);
             // A build still waiting is handed in again round the new point once that's "margin" of the level's cells
             // from where it was asked for, not built round where the drone was when it was asked, which in a fast glide
@@ -736,7 +750,7 @@ impl Levels {
                 continue;
             }
             let (work, today, turn) =
-                (ground.level(&self.shape, level, ahead, due.radius), stand.clone(), self.turn(level));
+                (ground.level(&self.shape, level, ahead, due.radius, seen), stand.clone(), self.turn(level));
             let bends = self.shape.shape.bend.is_some();
             let build = move || work().map(|pieces| points_of(pieces, today, turn, bends));
             if apart && ground.levels_apart() && !self.failed.contains(&level) {
@@ -957,6 +971,7 @@ impl Levels {
                     cell,
                     offset,
                     scale,
+                    clear: standing.clear,
                 }
             },
         );

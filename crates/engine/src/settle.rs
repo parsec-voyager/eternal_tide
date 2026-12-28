@@ -68,6 +68,9 @@ pub struct Record {
     pub faces: i64,
     /// A build made to hold (cell_floor's BuildAsk::held()), placed in today's map
     pub held: Option<Held>,
+    /// Where cells were left out for being too small where they are, till when that holds: its points placed in today's
+    /// map, how far they may go in its own units
+    pub clear: Option<crate::own_reach::Clear>,
 }
 
 /// A build made to hold as the drone dives on (cell_floor's BuildAsk::held()): the drone's way down it was made for,
@@ -385,6 +388,10 @@ impl Levels<'_> {
         let t = self.tick;
         let window = self.window(d);
         if !Self::covers(record, py_dist(record.center, t.foot_soon), window) {
+            return true;
+        }
+        // (the drone come nearer to what was left out for being too small)
+        if record.clear.is_some_and(|clear| !clear.holds(record.scale, t.camera_soon, t.foot_soon)) {
             return true;
         }
         if record.empty {
