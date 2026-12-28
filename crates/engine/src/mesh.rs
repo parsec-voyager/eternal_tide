@@ -85,6 +85,11 @@ const BEND_ROOM: f64 = 0.5;
 /// their coarsest level), those round its center first: 3D frames of far more would fill the memory, whatever asked for
 /// them
 pub const MOST_POINTS: usize = 200_000;
+/// ... and a face's grid ([`Mesh::face_grid`]) is of so many points at most, told before there's room made for any: what
+/// a floor's may be, a thousand steps every way (cell_floor.rs's cell_reach), some 300 MB while it's looked through. By
+/// long thin faces it's many more than the level keeps of them. (One face of a fine level had as many as its reach asked
+/// for, whatever a level may have in all.)
+const MOST_GRID: i64 = 2049 * 2049;
 
 /// [`Mesh::corner_powers`] by a vertex of these faces and edges, where they're faces of one kind
 fn powers_by(corners: &[Vec<usize>], faces: &[(usize, usize)], edges: &[usize]) -> Option<[f64; 2]> {
@@ -218,7 +223,9 @@ pub enum Point {
 /// from a point on a face's side: 0 inside one), whether each is within the reach (inner), neighbors (rows, -1 for
 /// none, width a row: inside a face along its steps, a shared point's as [`Mesh::neighbors`] lists them), the edges
 /// between inner points (rows, the smaller key first) and the row of the point they're round; and each face's grid's
-/// first point (I, J), of the faces walked (origins).
+/// first point (I, J), of the faces walked (origins). `short`: whether there were more within its reach than it may have
+/// ([`MOST_POINTS`]), so it ends before that. (A level of frames is built again every few cells the drone goes, short or
+/// not: [`crate::frames::due`].)
 #[derive(Debug, Clone)]
 pub struct Near {
     pub points: Vec<Point>,
@@ -231,6 +238,7 @@ pub struct Near {
     pub width: usize,
     pub edges: Vec<[i64; 2]>,
     pub center_row: usize,
+    pub short: bool,
 }
 
 /// Where a walk goes on that it doesn't come to from face to face: a face, a point (I, J) of the level there, and its
@@ -295,13 +303,16 @@ struct Entry {
 
 /// A face's grid of points near a walk (face_grid()): its offsets from the point it's found from (whole steps either
 /// way), each point's place (row-major, I first; NaN where a curved triangle has no point), for a triangle how far
-/// its long side is in steps of I + J, and the most steps it was let reach along I and along J (face_grid()'s D)
+/// its long side is in steps of I + J, and the most steps it was let reach along I and along J (face_grid()'s D). `held`:
+/// whether those are fewer than asked for, of [`MOST_GRID`]; `short`: and it ends within reach for that, so far off
 pub(crate) struct Grid {
     pub(crate) di: (i64, i64),
     pub(crate) dj: (i64, i64),
     pub(crate) places: Vec<V3>,
     pub(crate) rem: f64,
     pub(crate) steps: [i64; 2],
+    held: bool,
+    pub(crate) short: Option<f64>,
 }
 
 /// A face's grid as the walk numbered its points: its face and first point (I, J), each point's row (-1: none,
@@ -1028,7 +1039,7 @@ impl Mesh {
 
     /// The grid of face f's points di and dj steps either way of its point (I, J) placed at reference (the walk's
     /// units: scale times the level's own), cut at the face's sides; a curved triangle's points past its long side
-    /// NaN (a subdivision surface has no piece there)
+    /// NaN (a subdivision surface has no piece there). Of more than [`MOST_GRID`] points, those of fewer steps
     #[allow(clippy::too_many_arguments)]
     fn grid(
         &self,
@@ -1049,7 +1060,22 @@ impl Mesh {
             let high = if room < d_big { small(&room).unwrap_or(d) } else { d };
             (-low, high)
         };
-        let (ri, rj) = (span(i, di), span(j, dj));
+        let long = |(low, high): (i64, i64)| i128::from(high) - i128::from(low) + 1;
+        let (mut ri, mut rj, mut steps) = (span(i, di), span(j, dj), [di, dj]);
+        let held = long(ri) * long(rj) > i128::from(MOST_GRID);
+        if held {
+            // (the way that has few of them keeps them all)
+            let side = MOST_GRID.isqrt();
+            let few = long(ri).min(long(rj)).min(i128::from(side)) as i64;
+            for (range, steps) in [&mut ri, &mut rj].into_iter().zip(&mut steps) {
+                let most = if long(*range) <= i128::from(few) { few } else { MOST_GRID / few };
+                if long(*range) > i128::from(most) {
+                    let near = range.1.min(-range.0);
+                    *steps = ((most - 1) / 2).max(most - 1 - near);
+                    *range = (range.0.max(-*steps), range.1.min(*steps));
+                }
+            }
+        }
         let rem_big = m - i - j;
         let cap = IBig::ONE << 60;
         let rem = quotient(&if rem_big < cap { rem_big } else { cap }, &IBig::ONE);
@@ -1071,14 +1097,23 @@ impl Mesh {
         for (&k, o) in at.iter().zip(&offsets) {
             places[k] = [reference[0] + scale * o[0], reference[1] + scale * o[1], reference[2] + scale * o[2]];
         }
-        Ok(Grid { di: ri, dj: rj, places, rem, steps: [di, dj] })
+        Ok(Grid { di: ri, dj: rj, places, rem, steps, held, short: None })
+    }
+
+    /// A grid held to [`MOST_GRID`] points, with how far off it ends if that's within reach
+    #[allow(clippy::too_many_arguments)]
+    fn ends_short(&self, f: usize, i: &IBig, j: &IBig, m: &IBig, reference: V3, reach: f64, grid: Grid) -> Grid {
+        let [a, b] = self.stops_off(f, i, j, m, grid.steps, &grid, [0.0; 3]);
+        let off = a.min(b);
+        let short = off < reach || self.left_to_come(f, i, j, m, grid.steps, &grid, reference, reach) != [false; 2];
+        Grid { short: short.then(|| off.min(reach)), ..grid }
     }
 
     /// The grid of face f's points within reach of the walk's origin, found from its point (I, J) placed at reference
     /// (in scale times the level's own units): as many steps either way as the face's Jacobian there takes to reach
     /// that far (local_steps()), unless a point where the grid stops short of the face's sides is within reach; else as
     /// many as its least stretch anywhere takes, and twice as many while the window still goes on past them; no more
-    /// than cap.
+    /// than cap, nor than [`MOST_GRID`] points have.
     ///
     /// The least stretch is told off the face's corners ([`Mesh::growth`]), and toward one of few faces steps shrink
     /// without end: by a corner of three quads the grid stopped after two steps of the three there are to the window's
@@ -1121,6 +1156,9 @@ impl Mesh {
                 let mut steps = [FEW_STEPS.min(cap); 2];
                 loop {
                     let grid = self.grid(chart, f, i, j, m, reference, steps[0], steps[1], scale)?;
+                    if grid.held {
+                        return Ok(self.ends_short(f, i, j, m, reference, reach, grid));
+                    }
                     let short = self.short_of(f, i, j, m, steps, &grid, reach + Self::last_step(i, j, m, steps, &grid));
                     let crossed = self.crossed_ways(f, i, j, m, steps, &grid, [0.0; 3], reach);
                     let left = self.left_to_come(f, i, j, m, steps, &grid, reference, reach);
@@ -1140,6 +1178,9 @@ impl Mesh {
             {
                 let steps = [di.min(d), dj.min(d)];
                 let grid = self.grid(chart, f, i, j, m, reference, steps[0], steps[1], scale)?;
+                if grid.held {
+                    return Ok(self.ends_short(f, i, j, m, reference, reach, grid));
+                }
                 if self.short_of(f, i, j, m, steps, &grid, reach + step * scale) == [false; 2]
                     && self.left_to_come(f, i, j, m, steps, &grid, reference, reach) == [false; 2]
                 {
@@ -1150,6 +1191,9 @@ impl Mesh {
         let mut d = d;
         loop {
             let grid = self.grid(chart, f, i, j, m, reference, d, d, scale)?;
+            if grid.held {
+                return Ok(self.ends_short(f, i, j, m, reference, reach, grid));
+            }
             let goes_on = || {
                 self.crossed(f, i, j, m, [d; 2], &grid, [0.0; 3], reach)
                     || self.left_to_come(f, i, j, m, [d; 2], &grid, reference, reach) != [false; 2]
@@ -1221,27 +1265,34 @@ impl Mesh {
         of: V3,
         within: f64,
     ) -> [bool; 2] {
+        self.stops_off(f, i, j, m, [di, dj], grid, of).map(|off| off < within)
+    }
+
+    /// How far off a point the lines are where a grid stops short of its face's sides, those where I does and those
+    /// where J does: infinite where it doesn't
+    #[allow(clippy::too_many_arguments)]
+    fn stops_off(&self, f: usize, i: &IBig, j: &IBig, m: &IBig, [di, dj]: [i64; 2], grid: &Grid, of: V3) -> [f64; 2] {
         let (rows, width) = (grid.rows(), grid.width());
         let point = |x: usize, y: usize| {
             let out = self.sides[f] == 3 && (grid.di.0 + x as i64 + grid.dj.0 + y as i64) as f64 > grid.rem;
             (!out).then(|| [0, 1, 2].map(|k| grid.places[x * width + y][k] - of[k]))
         };
-        let near = |line: Vec<Option<V3>>| {
-            line.windows(2).any(|ends| match (ends[0], ends[1]) {
-                (Some(a), Some(b)) => {
-                    let way = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-                    let along = (-dot(a, way) / dot(way, way)).clamp(0.0, 1.0);
-                    norm([0, 1, 2].map(|k| a[k] + along * way[k])) < within
-                }
-                _ => false,
+        let off = |line: Vec<Option<V3>>| {
+            let ends = line.windows(2).filter_map(|ends| ends[0].zip(ends[1]));
+            ends.map(|(a, b)| {
+                let way = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+                let along = (-dot(a, way) / dot(way, way)).clamp(0.0, 1.0);
+                norm([0, 1, 2].map(|k| a[k] + along * way[k]))
             })
+            .fold(f64::INFINITY, f64::min)
         };
         let row = |x: usize| (0..width).map(|y| point(x, y)).collect();
         let column = |y: usize| (0..rows).map(|x| point(x, y)).collect();
         let (di, dj) = (whole(di), whole(dj));
+        let told = |stops: bool, line: &dyn Fn() -> Vec<Option<V3>>| if stops { off(line()) } else { f64::INFINITY };
         [
-            (i > &di && near(row(0))) || (&(i + &di) < m && near(row(rows - 1))),
-            (j > &dj && near(column(0))) || (&(j + &dj) < m && near(column(width - 1))),
+            told(i > &di, &|| row(0)).min(told(&(i + &di) < m, &|| row(rows - 1))),
+            told(j > &dj, &|| column(0)).min(told(&(j + &dj) < m, &|| column(width - 1))),
         ]
     }
 
@@ -1285,6 +1336,9 @@ impl Mesh {
             }
             steps = next;
             grid = self.grid(chart, f, i, j, m, reference, steps[0], steps[1], 1.0)?;
+            if grid.held {
+                return Ok(self.ends_short(f, i, j, m, reference, r_out, grid));
+            }
         }
     }
 
@@ -1689,6 +1743,7 @@ impl Mesh {
         let mut wanted: Vec<bool> = Vec::new();
         let mut done = vec![false; self.len()];
         let most_points = MOST_POINTS.max(5 * self.len());
+        let mut short = false;
         while points.len() < most_points {
             let Some(f) = queue.pop_front() else {
                 let walked = Walked { done: &done, grids: &grids, grid_of: &grid_of, reach: r_in };
@@ -1733,7 +1788,7 @@ impl Mesh {
             let reference = [0, 1, 2].map(|x| reference[x] - round[x]);
             let k = self.sides[f];
             let mut grid = self.face_grid(chart, f, &ir, &jr, m, reference, r_out, cap, 1.0)?;
-            if grid.steps.iter().any(|&steps| steps >= cap) {
+            if !grid.held && grid.steps.iter().any(|&steps| steps >= cap) {
                 let most = |mean: f64, thin: f64, wanted: bool| {
                     let long = (mean / thin).clamp(LEAST_STEPS, MOST_STEPS);
                     // (where the surface bends the way to a point within reach is longer than it's far. Not on cells
@@ -1805,6 +1860,16 @@ impl Mesh {
                     (first.clone(), (x, y))
                 }
             };
+            // No more of them than there's room for, the nearest
+            let off = |q: usize| norm(grid.places[q]);
+            let mut new: Vec<usize> = (0..rows_n * width).filter(|&q| keep[q]).collect();
+            let room = most_points - points.len();
+            let full = new.len() > room;
+            if full {
+                let (_, &mut first, further) = new.select_nth_unstable_by(room, |&a, &b| off(a).total_cmp(&off(b)));
+                keep[first] = false;
+                further.iter().for_each(|&q| keep[q] = false);
+            }
             // Inside the face: its own points, all at once
             let inside: Vec<usize> = (0..rows_n * width).filter(|&q| keep[q] && inner[q]).collect();
             let (u0, v0) = (quotient(&ir, m), quotient(&jr, m));
@@ -1868,7 +1933,13 @@ impl Mesh {
             }
             grid_of[f] = Some(grids.len());
             grids.push(FaceRows { face: f, origin, shift, before, rows, count: rows_n, width, inner, sides: k });
+            short |= full || grid.short.is_some();
+            // (some hundred fewer than there's room for, where some were on the sides of faces before)
+            if full {
+                break;
+            }
         }
+        short |= points.len() >= most_points;
         // A key's row: a shared one's by key, one inside a face by its face's grid
         let row_of = |index: &Map<Key, usize>, key: &Key| -> Option<usize> {
             if let Key::Face(f, i, j) = key
@@ -1889,7 +1960,7 @@ impl Mesh {
             for row in (0..first).filter(|&row| wanted[row]) {
                 let Point::Shared(key) = &points[row] else { continue };
                 for (nb, f, (i0, j0), (i1, j1)) in self.neighbors(key, m) {
-                    if row_of(&index, &nb).is_some() {
+                    if row_of(&index, &nb).is_some() || first + new.len() >= most_points {
                         continue;
                     }
                     let (Some(si), Some(sj)) = (small(&(i1 - &i0)), small(&(j1 - &j0))) else { continue };
@@ -1906,7 +1977,7 @@ impl Mesh {
         let count = points.len();
         let center_row =
             row_of(&index, center).ok_or_else(|| Stop::Bad("the center isn't among the points found".into()))?;
-        let inner = wanted;
+        let mut inner = wanted;
         let slopes = self.slopes(chart, &points, m)?;
         // Neighbors: inside a face from its grid, along its steps; a shared point's by key
         let shared: Vec<(usize, Vec<Key>)> = points
@@ -1954,6 +2025,18 @@ impl Mesh {
                 neighbors[row * width + slot] = row_of(&index, nb).map_or(-1, |r| r as i64);
             }
         }
+        // Where points were left out, one next to them is no more than a neighbor: its post would be laid out by those
+        // on its other side alone
+        if short {
+            let sides = shared.iter().map(|(row, nbs)| (*row, nbs.len()));
+            let own = points.iter().enumerate().filter_map(|(row, point)| match point {
+                Point::Inside(f, ..) => Some((row, steps(self.sides[*f]).len())),
+                Point::Shared(_) => None,
+            });
+            for (row, count) in sides.chain(own).filter(|&(row, _)| row != center_row) {
+                inner[row] &= neighbors[row * width..row * width + count].iter().all(|&nb| nb >= 0);
+            }
+        }
         // Each point's rank among the keys in order, and the edges between inner points, each once, the smaller key
         // first, slot by slot
         let mut order: Vec<usize> = (0..count).collect();
@@ -1977,7 +2060,7 @@ impl Mesh {
         for grid in grids {
             origins[grid.face] = Some(grid.origin);
         }
-        Ok(Near { points, origins, places, normals, slopes, inner, neighbors, width, edges, center_row })
+        Ok(Near { points, origins, places, normals, slopes, inner, neighbors, width, edges, center_row, short })
     }
 }
 
@@ -2168,6 +2251,7 @@ impl Whole {
             width,
             edges,
             center_row: new[c].max(0) as usize,
+            short: false,
         })
     }
 }

@@ -143,7 +143,7 @@ fn a_level_with_pieces_left_out_is_built_again_before_one_could_be_seen() {
     };
     // (today's 10 is the build's own 2, 14 its 3)
     let eye = [0.0, 0.0, 2.0];
-    let clear = Some(Clear { eye: (eye, 1.0), foot: (eye, f64::INFINITY) });
+    let clear = Some(Clear { eye: (eye, 1.0), foot: (eye, f64::INFINITY), short: None });
     assert!(!asked(10.0, clear) && !asked(13.9, clear) && !asked(6.1, clear));
     assert!(asked(14.1, clear) && asked(5.9, clear));
     assert!(!asked(14.1, None));

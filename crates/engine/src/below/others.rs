@@ -215,6 +215,32 @@ pub fn on_faces(
     Ok(found)
 }
 
+/// How far off p (map units from the anchor's point) the nearest of some of the mesh's faces is at least, if that's
+/// within reach (else the reach)
+pub(crate) fn how_far(
+    mesh: &Mesh,
+    chart: &Chart,
+    search: &Search,
+    world: &World,
+    p: V3,
+    reach: f64,
+    which: &dyn Fn(usize) -> bool,
+) -> Result<f64, Stop> {
+    let others = Others::round(mesh, chart, search, world, p, reach)?;
+    let mut near = others.reach * others.to_mesh;
+    let balls = (0..mesh.len()).filter(|&f| which(f)).map(|f| (ball_from(search, f, others.s), f));
+    let mut balls: Vec<(f64, usize)> = balls.collect();
+    balls.sort_by(|a, b| a.0.total_cmp(&b.0));
+    for (ball, f) in balls {
+        if ball >= near {
+            break;
+        }
+        let told = others.told(f)?;
+        near = near.min((told.off * (1.0 - ROOM) - told.room).max(0.0));
+    }
+    Ok(near / others.to_mesh)
+}
+
 /// How far off each face was at least from a point when it was last looked at, by the floats (the mesh's units), by the
 /// map's faces: what spares the next look round a point near that one all of those further off, and a frame's looks most
 /// of theirs. Another thread at it, a look does without.
