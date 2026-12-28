@@ -826,6 +826,17 @@ fn patch_mesh(
     mesh.finish()
 }
 
+/// How far a level drawn with no build may be off the surface (Patches::way())
+#[derive(Clone, Copy, PartialEq)]
+enum Bent {
+    /// As far as is allowed, HOLD times that for one drawn so last tick
+    Measured,
+    /// ... and sunk as deep as that too: a patch last tick, till its cuts are there
+    Held,
+    /// However far, on its face: it has nothing else to be drawn by
+    Any,
+}
+
 /// What a cells map's floor draws with no builds this tick (Patches::decide()): its levels drawn as patches and those
 /// cut near the drone (level and face), the levels it needs no builds for, why the first left to the builds is, and
 /// how many faces are near
@@ -845,7 +856,8 @@ impl Patches {
     /// aren't drawn at all. A level with little room to spare (to a side of its face, or of its bend) is built as
     /// well, so the build is there by the time it can't be drawn this way. Out of lib.rs's tick (A1 step 0).
     /// `ahead`: the levels asked for that don't show yet; those that will be patches with room to spare are among the
-    /// `unbuilt` too. `built`: whether a level's build was drawn last tick.
+    /// `unbuilt` too. `built`: whether a level's build was drawn last tick; `has_build`: whether it has one
+    /// that can be.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn decide(
         &mut self,
@@ -861,6 +873,7 @@ impl Patches {
         wanted: &[(i64, f64, bool)],
         ahead: &[i64],
         built: &dyn Fn(i64) -> bool,
+        has_build: &dyn Fn(i64) -> bool,
     ) -> Decided {
         // (this tick's cuts counted from none: reset in place() till 18 December 2026, which a tick that returned
         // early never reached, so the next began with the last one's count and budget spent, its early re-cuts off.
@@ -900,11 +913,30 @@ impl Patches {
                     let mut left = None;
                     for (which, foot) in feet.iter().enumerate().filter(|&(which, _)| !covered[which]) {
                         let known = if which == 0 { known.remove(&d) } else { None };
-                        match known
-                            .unwrap_or_else(|| self.way(map, chart, foot, d, sight, full, height, nearest, false))
-                        {
+                        match known.unwrap_or_else(|| {
+                            self.way(map, chart, foot, d, sight, full, height, nearest, Bent::Measured)
+                        }) {
                             Ok(way) => ways.push(way),
                             Err(why) => {
+                                // (one drawn with no build last tick stays drawn so, however bent, till its build is
+                                // there: by a sharp smooth corner a level goes from room to spare to far too bent
+                                // within a tick or two, and was drawn by nothing for as long as its build took, 7 to
+                                // 23 frames of a dive to a smooth cone's tip. Never past its face's sides)
+                                let part = map.mesh.part_of(foot.grounds[0].face);
+                                let unbuilt = self.patched.contains_key(&(part, d)) || self.was_near(map, d, part);
+                                if !early
+                                    && unbuilt
+                                    && !built(d)
+                                    && !has_build(d)
+                                    && let Ok(way) =
+                                        self.way(map, chart, foot, d, sight, full, height, nearest, Bent::Any)
+                                {
+                                    if left_why.is_empty() {
+                                        left_why = format!("{why} kept");
+                                    }
+                                    ways.push(Way { spare: false, ..way });
+                                    continue;
+                                }
                                 left = Some(why);
                                 break;
                             }
@@ -944,7 +976,7 @@ impl Patches {
                         let patch = if built(d) {
                             None
                         } else if self.patched.contains_key(&(part, d)) {
-                            match self.way(map, chart, foot, d, sight, full, height, nearest, true) {
+                            match self.way(map, chart, foot, d, sight, full, height, nearest, Bent::Held) {
                                 Ok(way) if matches!(way.draw, Draw::Patch { .. }) => Some(way),
                                 _ => continue,
                             }
@@ -1069,7 +1101,7 @@ impl Patches {
         let mut feet = vec![Foot { grounds: near(found, GROUND_REACH * sight)?, off: 0.0 }];
         let known: BTreeMap<i64, Result<Way, String>> = wanted
             .iter()
-            .map(|&(d, ..)| (d, self.way(map, chart, &feet[0], d, sight, full, height, nearest, false)))
+            .map(|&(d, ..)| (d, self.way(map, chart, &feet[0], d, sight, full, height, nearest, Bent::Measured)))
             .collect();
         let reach = known
             .values()
@@ -1102,9 +1134,13 @@ impl Patches {
         Ok((feet, known))
     }
 
+    /// Whether level d was cut near on that part of the mesh last tick
+    fn was_near(&self, map: &Map, d: i64, part: usize) -> bool {
+        self.near.keys().any(|&(level, face)| level == d && map.mesh.part_of(face) == part)
+    }
+
     /// How level d is drawn on one of the mesh's parts with no build, or why it can't be (empty where its lattice has no
-    /// place): a patch, or its bars near the foot there. `waits`: a patch last tick, and so till its cuts are there, sunk
-    /// up to HOLD times as deep as one is left at
+    /// place): a patch, or its bars near the foot there, by how bent it may be (`may`)
     #[allow(clippy::too_many_arguments)]
     fn way(
         &self,
@@ -1116,7 +1152,7 @@ impl Patches {
         full: f64,
         height: f64,
         nearest: f64,
-        waits: bool,
+        may: Bent,
     ) -> Result<Way, String> {
         let grounds = &foot.grounds;
         let part = map.mesh.part_of(grounds[0].face);
@@ -1124,7 +1160,11 @@ impl Patches {
         let allowed = |reach: f64| PATCH_FLAT * map.constants.measures[0] * reach.max(height);
         // The level on each face near the foot (its own first)
         let lattices: Vec<Lattice> = grounds.iter().map(|ground| ground.level(d)).collect();
-        if !lattices.iter().all(|l| [l.origin, l.eu, l.ev].iter().flatten().all(|x| x.is_finite())) {
+        let drawable = |l: &Lattice| {
+            let curve = if may == Bent::Any { &l.curve[..] } else { &[] };
+            [l.origin, l.eu, l.ev].iter().chain(curve).flatten().all(|x| x.is_finite())
+        };
+        if !lattices.iter().all(drawable) {
             return Err(String::new());
         }
         let cell = norm3(lattices[0].eu).max(norm3(lattices[0].ev)).max(1e-300);
@@ -1132,7 +1172,8 @@ impl Patches {
         let cells = sight / cell + 0.75;
         // (a level cut near last frame drawn as a patch again only past PATCH_BACK times the cells: a
         // drone hovering where a level is handed from one to the other otherwise flips it back and forth)
-        let was_near = self.near.keys().any(|&(level, face)| level == d && map.mesh.part_of(face) == part);
+        let was_near = self.was_near(map, d, part);
+        let was_patch = self.patched.contains_key(&(part, d));
         let least = if was_near { PATCH_BACK * PATCH_LEAST } else { PATCH_LEAST };
         let whole = cells >= least || cells >= full;
         // (a part off the drone's foot is in the level's reach round that foot only so far round its own point)
@@ -1152,8 +1193,9 @@ impl Patches {
             .map(|g| lattices[g].bend)
             .fold(0.0, f64::max);
         let sag = bend / 4.0 * 0.25f64.powf(PATCH_SPLIT_MOST);
-        let deep = match (waits, was_near) {
-            (true, _) => crate::sub_patches::HOLD,
+        let deep = match (may, was_near) {
+            (Bent::Held, _) => crate::sub_patches::HOLD,
+            (Bent::Any, _) if was_patch => f64::INFINITY,
             (_, true) => 1.0 / PATCH_BACK,
             _ => 1.0,
         };
@@ -1184,7 +1226,12 @@ impl Patches {
                         || !grounds[g].strays(chart, d, lattice, corner, lattice.foot, most))
             })
         };
-        let held_near = if was_near { crate::sub_patches::HOLD } else { 1.0 };
+        let held = |was: bool| match may {
+            Bent::Any => f64::INFINITY,
+            _ if was => crate::sub_patches::HOLD,
+            _ => 1.0,
+        };
+        let held_near = held(was_near);
         if whole && !(sunk && cells < full && cut_fits(1.0, held_near)) {
             let reach = if off > 0.0 { (reach * reach - off * off).sqrt() } else { reach };
             let radius = reach.ceil().min(full);
@@ -1194,7 +1241,7 @@ impl Patches {
                 .collect();
             // (a level drawn as a patch last tick kept so while its bend is up to the substitution floor's
             // HOLD times what's allowed, as a near cut is: the one rule, sub_patches.rs)
-            let held = if self.patched.contains_key(&(part, d)) { crate::sub_patches::HOLD } else { 1.0 };
+            let held = held(was_patch);
             let fits = |spare: f64, held: f64| {
                 // (the patch bent by all of the surface's polynomial: off it only where it reaches past the
                 // piece of the surface that's of)

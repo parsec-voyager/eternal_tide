@@ -1,11 +1,13 @@
 extends Node
 ## The floor in dives and a climb, tick by tick (main.gd --map=<a surface map> --test=res://tests/floor_in_dives.gd
-## [--maps=<name>,...: more maps of godot/maps, in turn] [--small=<name>: that one again, SMALL its size]
-## --profile=<a test's own>): each map flown by FLIGHT.
+## [--maps=<name>,...: more maps of godot/maps, in turn, or tests/<name>] [--small=<name>: that one again, SMALL its size]
+## [--parts=<speed>:<s>,...] --profile=<a test's own>): each map flown by FLIGHT, or by those parts.
 ## No level goes for a frame: one that's wanted and was drawn, or lay under a bar that holds the view, the tick before is
 ## so in this one, or has nothing in sight any more (the stats' "gone for a frame"). On a substitution map a level whose
 ## tiles were to give way to its cut near the drone, but was too bent for one, was drawn by nothing till its build was
-## there: one of the smooth Penrose monkey's, 1.5 s into the dive, two flights in three (25 December 2026).
+## there: one of the smooth Penrose monkey's, 1.5 s into the dive, two flights in three (25 December 2026). By a sharp
+## smooth tip (floor_by_a_tip, a cone's) a level is flat enough one tick and far too bent the next, and went the same
+## way, on a cells map too: 5 of them, and 19 of the Penrose one's (28 December 2026).
 ## And no tick cuts more than MOST polygons of a cells map's levels near the drone (the stats' "cuts so far"): in a dive
 ## the coarsest come to be cut together, each on every face about the foot, and all in one tick they were 8,000 polygons
 ## on the smooth knot, a frame of 58 ms on the user's Mac (25 December 2026; the maps in git cut no more than half that).
@@ -29,6 +31,7 @@ const DEEP := 20
 const SMALL := 0.001
 
 var main: Node
+var parts := FLIGHT
 var failed := 0
 var watching := false
 ## The polygons cut so far, the most in a tick, and the deepest the drone was (levels)
@@ -75,7 +78,7 @@ func fly(path: String) -> void:
 	camera.look = 90.0
 	camera.autopilot = INF
 	watching = true
-	for part in FLIGHT:
+	for part in parts:
 		camera.dive = part[0]
 		await get_tree().create_timer(part[1]).timeout
 	watching = false
@@ -114,7 +117,11 @@ func run() -> void:
 	for argument in Args.user():
 		if argument.begins_with("--maps="):
 			for name in argument.trim_prefix("--maps=").split(",", false):
-				paths.append("res://maps/%s.json" % name)
+				paths.append("res://%s.json" % (name if "/" in name else "maps/" + name))
+		if argument.begins_with("--parts="):
+			parts = []
+			for part in argument.trim_prefix("--parts=").split(","):
+				parts.append([part.get_slice(":", 0).to_float(), part.get_slice(":", 1).to_float()])
 		if argument.begins_with("--small="):
 			paths.append(small(argument.trim_prefix("--small=")))
 	for path in paths:
