@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::odd::kites;
+use common::odd::{kites, thirty};
 use common::{Dice, Mesh, V3, cells, cube, fan, house, icosahedron, length, less, made, octahedron, sheet};
 use dashu::base::BitTest;
 use dashu::integer::IBig;
@@ -495,4 +495,20 @@ fn over_a_side_between_thin_faces_the_point_below_is_no_further() {
         assert!(over > 100, "{name}, {bits} halvings: only {over} points below were over a side");
     }
     assert!(far.is_empty(), "{HEIGHT} over the surface, told {} times to be further off: {far:#?}", far.len());
+}
+
+/// By a corner of very thin faces (333 to 1) a search whose step on along a side went too far, from just inside it: the
+/// point below was told 111 off, its face's search ended in the wrong place (a review, 28 December 2026)
+#[test]
+fn by_a_corner_of_very_thin_faces_a_step_along_the_side_that_goes_too_far_is_none() {
+    let (points, faces) = thirty();
+    let mesh = (points.into_iter().map(|[x, y, z]| [0.003 * x, 0.003 * y, z]).collect(), faces);
+    let map = made(cells(&mesh, "catmull_clark", "0 0 0 0 0", 2));
+    let (n, i, j) = (IBig::ONE << 41, IBig::from(2199023255552i64), IBig::from(2199023246847i64));
+    let world = World::new(n, map.rho, 6, i.clone(), j.clone());
+    let camera = [-598.2715025479428, 370.600552153888, -3.4416249399599756];
+    let start = Some((6, i, j));
+    let found = map.asked(|| below(&map.mesh, &map.chart(), &map.search, &world, camera, start.clone())).unwrap();
+    let told = length(less(found.foot, camera));
+    assert!((told - 0.722).abs() < 0.01, "{told} on face {}", found.face);
 }

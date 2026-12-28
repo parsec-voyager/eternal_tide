@@ -1203,6 +1203,16 @@ impl Smooth {
                             };
                             let mut share = 1.0;
                             let mut there = far(moved, &mut known)?;
+                            // (A step on along the side may go too far: the point the first was brought back to, if
+                            // that's nearer. Without, by a corner of very thin faces 1 search in 6,000 crept toward
+                            // the first by halved steps, and ended inside the face)
+                            let side = clip_steps(kind, free, limits, true);
+                            if !(there <= now * (1.0 + 1e-12)) && side != moved {
+                                let square = far(side, &mut known)?;
+                                if square < now {
+                                    (moved, there) = (side, square);
+                                }
+                            }
                             while !(there <= now * (1.0 + 1e-12)) {
                                 share *= 0.5;
                                 if share < 1e-9 {
