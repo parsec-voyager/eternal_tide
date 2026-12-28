@@ -320,8 +320,8 @@ struct Around {
 pub struct Tileset {
     pub google: bool,
     /// Why Google doesn't give its tiles to who asks, while it doesn't: google::refusal()'s words, "offline", "limit" (as
-    /// many of its sessions as the host allows: session.rs), or "none" for no key to ask with (and in those two it isn't
-    /// asked)
+    /// many of its sessions as the host allows) or "uncounted" (one that couldn't be written down: session.rs), or "none"
+    /// for no key to ask with (and in those three it isn't asked)
     pub refused: Option<&'static str>,
     pub globe: Globe,
     root_url: String,
