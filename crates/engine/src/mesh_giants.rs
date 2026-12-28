@@ -32,6 +32,13 @@ const COARSE_BITS: f64 = 60.0;
 const WINDOW_ROOM: f64 = 1.1;
 const PIECE_ROOM: f64 = 1.25;
 const BOW: f64 = 8.0;
+/// A giant level's pieces are laid out so many cells round a vertex at most
+const LAID_MOST: f64 = 64.0;
+/// ... and further out so many times at most, where pieces in its window stand past them
+const WIDENED_MOST: usize = 3;
+/// A fold's half angle's tangent is taken to be this at least (28 degrees between its faces): how many times further from
+/// a sharper one the drone may be and have what stands on its other face over it
+const SHARPEST: f64 = 0.25;
 /// How much a face's Jacobian is taken to bend from where the drone is across the cells laid out (surface.py's)
 pub const LOCAL_BEND: f64 = 0.1;
 
@@ -67,6 +74,13 @@ impl GiantShape {
             posts: pieces.iter().any(|p| p.kind == 0),
             beams: pieces.iter().any(|p| p.kind == 1),
         }
+    }
+
+    /// How far a piece reaches from the line between the points it stands on (its own point, a post), whichever way its
+    /// floor is turned: over its size there
+    fn tall(&self) -> f64 {
+        let (top, low) = (self.solids.vertex_top.max(self.solids.edge_top), self.floor[0].min(self.floor[1]));
+        PIECE_ROOM * top.max(-low).max(self.plan[0]).max(self.plan[1]).max(self.past)
     }
 }
 
@@ -183,7 +197,7 @@ fn stretches(a: V3, b: V3) -> Option<(f64, f64)> {
 
 /// How many cells round a vertex a giant level's pieces are laid out for a window and pieces reaching reach cells
 fn laid_out(reach: f64) -> f64 {
-    (1.5 + 1.25 * reach + 1.0).min(64.0).ceil()
+    (1.5 + 1.25 * reach + 1.0).min(LAID_MOST).ceil()
 }
 
 /// The cell of a face of k sides' lattice of M cells across that (u, v) (cells, exactly) is in, with how far (u, v) is
@@ -239,6 +253,31 @@ fn cell_at(
     Some((corners, sides))
 }
 
+/// How far a point (u, v) of a face of k sides' lattice of M cells across is from each of its sides, in cells of its
+/// parameters (0 past one), with the two points of that side it's between
+fn off_sides(k: usize, u: &RBig, v: &RBig, m: &IBig) -> Vec<(f64, [(IBig, IBig); 2])> {
+    let (zero, last) = (IBig::ZERO, m - IBig::ONE);
+    let float = |x: RBig| quotient(x.numerator(), &IBig::from(x.denominator().clone())).max(0.0);
+    let two = |x: &RBig| {
+        let from = x.floor().max(zero.clone()).min(last.clone());
+        [from.clone(), from + IBig::ONE]
+    };
+    let whole = RBig::from(m.clone());
+    let (along, up) = (two(u), two(v));
+    let mut sides = vec![
+        (float(v.clone()), along.clone().map(|i| (i, zero.clone()))),
+        (float(u.clone()), up.clone().map(|j| (zero.clone(), j))),
+    ];
+    if k == 4 {
+        sides.push((float(&whole - v), along.map(|i| (i, m.clone()))));
+        sides.push((float(&whole - u), up.map(|j| (m.clone(), j))));
+    } else {
+        let middle = (&whole + u - v) / RBig::from(2);
+        sides.push((float(&whole - u - v) / 2f64.sqrt(), two(&middle).map(|i| (i.clone(), m - i))));
+    }
+    sides
+}
+
 /// The camera's offset from a lattice point (face f's (I, J) of M across) in the level's own units, exactly worked out
 /// and rounded once: the camera in map units over rho, from the anchor's point
 fn camera_from(here: &Here, f: usize, i: &IBig, j: &IBig, m: &IBig) -> Result<V3, Stop> {
@@ -260,11 +299,13 @@ pub(crate) fn window_tolerance(place: V3, size: f64, local: V3) -> f64 {
     FLOAT_ERROR * (norm(place) + size + norm(local))
 }
 
-/// How far the camera (local: the level's own units from the point laid out round) is outside a laid-out piece (kind,
-/// frame, size and place in the same units), negative inside: in the piece's own units, through its frame's inverse (a
-/// beam's needn't be a rotation), against its kind's solids, times its size; infinite for a frame that is singular
+/// How far the camera (local: the level's own units from the point laid out round) is outside laid-out piece n, negative
+/// inside, in those units and never more than it is: in the piece's own units, through its frame's inverse (a beam's
+/// needn't be a rotation), against its kind's solids, less how far those are bent, times its size and as much less as
+/// it may stand smaller than its own units ([`Shape::least_stretch`]); infinite for a frame that is singular
 #[allow(clippy::neg_cmp_op_on_partial_ord)]
-pub(crate) fn piece_distance(shape: &Shape, kind: u8, f: [f64; 9], size: f64, place: V3, local: V3) -> f64 {
+pub(crate) fn piece_distance(shape: &Shape, pieces: &Pieces, n: usize, local: V3) -> f64 {
+    let (f, size, place) = (pieces.frames[n], pieces.sizes[n], pieces.places[n]);
     let d = [local[0] - place[0], local[1] - place[1], local[2] - place[2]];
     let det =
         f[0] * (f[4] * f[8] - f[5] * f[7]) - f[1] * (f[3] * f[8] - f[5] * f[6]) + f[2] * (f[3] * f[7] - f[4] * f[6]);
@@ -281,17 +322,20 @@ pub(crate) fn piece_distance(shape: &Shape, kind: u8, f: [f64; 9], size: f64, pl
             / size
     };
     let x = [solve(0), solve(1), solve(2)];
-    shape.kinds[kind as usize].prisms.iter().map(|p: &Prism| p.distance(x)).fold(f64::INFINITY, f64::min) * size
+    let prisms = &shape.kinds[pieces.kinds[n] as usize].prisms;
+    let straight = prisms.iter().map(|p: &Prism| p.distance(x)).fold(f64::INFINITY, f64::min);
+    let bend = shape.bend.map_or(0.0, |_| pieces.bends[n].abs());
+    let own = straight.signum() * (straight.abs() - bend).max(0.0);
+    own * size * shape.least_stretch(&[0, 1, 2].map(|c| [f[c], f[3 + c], f[6 + c]]))
 }
 
 /// Which of a level's laid-out pieces are within window (map units) of the camera: the camera local (the level's own
 /// units from the point laid out round) against each piece's solids, in its own units
 pub(crate) fn window_rows(shape: &Shape, pieces: &Pieces, local: V3, window: f64) -> Vec<usize> {
     let mut rows = Vec::new();
-    for (n, &kind) in pieces.kinds.iter().enumerate() {
-        let (f, size, place) = (pieces.frames[n], pieces.sizes[n], pieces.places[n]);
-        let distance = piece_distance(shape, kind, f, size, place, local);
-        let tolerance = window_tolerance(place, size, local);
+    for n in 0..pieces.kinds.len() {
+        let distance = piece_distance(shape, pieces, n, local);
+        let tolerance = window_tolerance(pieces.places[n], pieces.sizes[n], local);
         if distance.abs() <= window / pieces.scale + tolerance {
             rows.push(n);
         }
@@ -351,7 +395,42 @@ fn keys_round(
         }
     };
     let sorted = |a: Key, b: Key| if b < a { vec![b, a] } else { vec![a, b] };
+    let unit = world.rho * (here.k as f64).powf((here.levels - level) as f64);
+    let out = (window + if other { foot.h } else { 0.0 }) / unit;
     let cell = if reach <= QUICK_LIMIT { cell_at(mesh.sides(f), &u, &v, &m) } else { None };
+    // (the drone's own cell's pieces alone, but where the window comes over the face's side among cells much narrower, or
+    // the pieces of wider ones, by the steps there; or where the surface folds at that side and what stands on it or past
+    // it, leaning over the drone's face, comes in the window)
+    let alone = || -> Result<bool, Stop> {
+        if giant.shape.as_recorded {
+            return Ok(true);
+        }
+        let widest = mesh.face_corners(f).iter().flat_map(|&corner| mesh.faces_at(corner)).map(|g| mesh.sigma_hi(g));
+        let widest = widest.fold(hi, f64::max);
+        let (over, leaning) = (w + aside + furthest * widest / lo, w + aside + giant.tall() * widest / lo);
+        for (d, ends) in off_sides(mesh.sides(f), &u, &v, &m) {
+            if d > over.max(leaning / SHARPEST) {
+                continue;
+            }
+            for (i, j) in ends {
+                let key = mesh.key(f, &i, &j, &m);
+                if mesh.fold_at(here.chart, &m, &key, f)?.is_some_and(|fold| d * fold.clamp(SHARPEST, 1.0) <= leaning) {
+                    return Ok(false);
+                }
+                if d <= over {
+                    let (mean, narrow) = mesh.widths_at(here.chart, &m, &key)?;
+                    if !(mean <= hi && out + furthest * mean <= QUICK_LIMIT * narrow) {
+                        return Ok(false);
+                    }
+                }
+            }
+        }
+        Ok(true)
+    };
+    let cell = match cell {
+        Some(cell) if alone()? => Some(cell),
+        _ => None,
+    };
     if let Some((corners, sides)) = cell {
         // Edge pieces start above the floor (an arch's springing): a drone lower than that by the window, none (not
         // "<=": a NaN height keeps them, as the add-on's "not >")
@@ -393,8 +472,7 @@ fn keys_round(
     let nearer = match foot.stretch {
         Some((least, most)) => {
             let (lo, hi) = (least * (1.0 - LOCAL_BEND), most * (1.0 + LOCAL_BEND));
-            let out = window + if other { foot.h } else { 0.0 };
-            laid_out(out * (here.k as f64).powf((level - here.levels) as f64) / (world.rho * lo) + furthest * hi / lo)
+            laid_out((out + furthest * hi) / lo).min(radius)
         }
         None => radius,
     };
@@ -418,21 +496,24 @@ fn keys_round(
             &mut |_| Ok(None),
         )
     };
-    let mut chosen = None;
-    if nearer < radius {
-        let (pieces, laid) = lay(nearer)?;
+    let (mut cells, mut widened) = (nearer, 0);
+    let (pieces, laid, rows) = loop {
+        let (pieces, laid) = lay(cells)?;
         let rows = window_rows(&giant.shape, &pieces, local, window);
-        if !reaches_edge(&pieces, &laid, &rows, nearer) {
-            chosen = Some((pieces, laid, rows));
+        if cells < radius && reaches_edge(&pieces, &laid, &rows, cells) {
+            cells = radius;
+            continue;
         }
-    }
-    let (pieces, laid, rows) = match chosen {
-        Some(found) => found,
-        None => {
-            let (pieces, laid) = lay(radius)?;
-            let rows = window_rows(&giant.shape, &pieces, local, window);
-            (pieces, laid, rows)
+        // (and as far as the pieces in the window that stand on a point past those laid out: beside narrow cells, the
+        // long beams of a wider face)
+        let past = stands_past(&laid, giant, local, out);
+        if past > 0.0 && cells < LAID_MOST && widened < WIDENED_MOST {
+            let own = mesh.cell_at(here.chart, &center.3, &mesh.key(f, &center.1, &center.2, &center.3))?;
+            cells = (past / own + 1.0).max(cells + 1.0).min(LAID_MOST).floor();
+            widened += 1;
+            continue;
         }
+        break (pieces, laid, rows);
     };
     for row in rows {
         let mut keys: Vec<Key> = laid.piece_rows(row).into_iter().map(|r| laid.near.key(r)).collect();
@@ -443,6 +524,33 @@ fn keys_round(
         add(kind, keys);
     }
     Ok(())
+}
+
+/// How far from the vertex they're laid out round the points are that a piece in the window (`out`, round the camera
+/// local: the level's own units) stands on though they're past those laid out ([`mesh_pieces::Laid::inner`]): a beam with
+/// one end past them, a post on it. 0 where there's none.
+fn stands_past(laid: &mesh_pieces::Laid, giant: &GiantShape, local: V3, out: f64) -> f64 {
+    let near = &laid.near;
+    let norm = |v: V3| (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+    let less = |a: V3, b: V3| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    let tall = giant.tall();
+    let mut past = 0.0f64;
+    for &r in &laid.inner {
+        for &n in near.neighbors[r * near.width..(r + 1) * near.width].iter().filter(|&&n| n >= 0) {
+            if near.inner[n as usize] {
+                continue;
+            }
+            let (from, to) = (near.places[r], near.places[n as usize]);
+            let (along, gap) = (less(to, from), less(local, from));
+            let square = along[0] * along[0] + along[1] * along[1] + along[2] * along[2];
+            let t = (along[0] * gap[0] + along[1] * gap[1] + along[2] * gap[2]) / square;
+            let off = norm(less(gap, along.map(|x| x * t.clamp(0.0, 1.0))));
+            if off <= out + tall * square.sqrt() {
+                past = past.max(norm(to));
+            }
+        }
+    }
+    past
 }
 
 /// Whether any of rows, pieces laid out round a vertex out to radius cells, is within a cell and a half of the edge of

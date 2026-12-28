@@ -1925,6 +1925,7 @@ mod giant_pieces {
             top: float(&value["top"]),
             kinds: [Kind::default(), Kind::default()],
             bend: None,
+            as_recorded: true,
         };
         for face in value["faces"].as_array().unwrap() {
             let kind = &mut shape.kinds[face[0].as_u64().unwrap() as usize];

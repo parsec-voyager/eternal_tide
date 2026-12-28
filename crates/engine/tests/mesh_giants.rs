@@ -99,7 +99,8 @@ fn giant_levels_match_the_add_on() {
         let w = &map["world"];
         let k = w["k"].as_i64().unwrap();
         let (levels, world) = World::from_text(w["text"].as_str().unwrap(), float(&w["rho"]), k, &mesh).unwrap();
-        let giant = GiantShape::of(&pieces(&map["pieces"]));
+        let mut giant = GiantShape::of(&pieces(&map["pieces"]));
+        giant.shape.as_recorded = true;
         // The pieces' measures, as parts.Shape has them
         let s = &map["shape"];
         let close = |a: f64, b: f64| (a - b).abs() <= 1e-12 * (1.0 + b.abs());
