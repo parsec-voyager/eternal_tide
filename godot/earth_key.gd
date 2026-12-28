@@ -29,12 +29,13 @@ const WORDS := {
 	"quota": "The limit for today is used up: yours at Google, or Google's own. Tomorrow it goes on.",
 	"region": "Google says no to this key, and not why. It does so for some minutes after the Map Tiles API is turned on, and to accounts billed in the European Economic Area.",
 	"limit": "All the starts of Earth the game allows in 24 hours are used. Allow it more here, or come back later.",
+	"uncounted": "The game couldn't write down this start of Earth, so it didn't make it. Is the disk full?",
 	"later": "Google has trouble of its own just now. Try again in a while.",
 	"offline": "No answer from Google. Is this device on the internet?",
 	"unkept": "The key works, but couldn't be saved on this device.",
 }
 ## Those that say it's no use to go on asking for a map's tiles: it's left, and the page says why
-const NO_USE := ["key", "api", "place", "off", "billing", "project", "quota", "region", "limit"]
+const NO_USE := ["key", "api", "place", "off", "billing", "project", "quota", "region", "limit", "uncounted"]
 ## The most starts in 24 hours a player may let the game make, a step at a time, and at first: as many as are free
 const MOST_STARTS := [1, 2, 3, 5, 10, 20, 30, 50, 100, 200, 500]
 const MOST_AT_FIRST := 30

@@ -46,8 +46,8 @@ pub struct Job {
 }
 
 /// What couldn't be fetched or read: why (the key never in it), the server's status if it gave one, and whether it's
-/// who asks that a web server said no to (google::refusal(); "offline": no server answered; or "limit": it wasn't asked,
-/// session.rs)
+/// who asks that a web server said no to (google::refusal(); "offline": no server answered; or "limit" and "uncounted":
+/// it wasn't asked, session.rs)
 #[derive(Debug, Clone)]
 pub struct Failed {
     pub message: String,
