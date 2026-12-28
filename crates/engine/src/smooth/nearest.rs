@@ -187,7 +187,9 @@ fn step_nearer(
         let high = match kind {
             Kind::Quad => (d[0] < hi_u || w[0] <= 0.0) && (d[1] < hi_v || w[1] <= 0.0),
             Kind::Triangle => {
-                d[0] + d[1] < hi_u - ON_LONG_SIDE * hi_u.abs().max(d[0].abs()).max(d[1].abs()).max(1.0)
+                // (past 1,024 halvings a far long side is past a float's range)
+                hi_u == f64::INFINITY
+                    || d[0] + d[1] < hi_u - ON_LONG_SIDE * hi_u.abs().max(d[0].abs()).max(d[1].abs()).max(1.0)
                     || w[0] + w[1] <= 0.0
             }
         };
@@ -1155,9 +1157,11 @@ impl Smooth {
                         let mut moved = clip_steps(kind, aim, limits, self.vertex_fix);
                         // (Along a border the foot nearest the target isn't the free one pushed back onto the side, where
                         // the face's parameters aren't square to each other: with that alone each pass's step was halved
-                        // again and again, and all of them left it 1 part in 500 too far. There's no face beyond to go on in)
-                        let on_border = |d| self.off_border(face, (i, j, n), d, true) < 0.5 * stand_in(d);
-                        if moved != free && self.border && self.vertex_fix && on_border(moved) {
+                        // again and again, and all of them left it 1 part in 500 too far. There's no face beyond to go on
+                        // in. Over any other side there is, but the walk goes on in it from a point on the side alone: in
+                        // long thin faces the search ended a few halvings short of it, and the height was told up to 20
+                        // times too far, till 27 December 2026)
+                        if moved != free && self.vertex_fix {
                             // (And where the step from d leaves the face, on from the side where it's brought back to:
                             // that may be further off than d is, where the face's two ways are nearly one, and with three
                             // passes, each half of the way there, the search ended up to 6 times too far by the open

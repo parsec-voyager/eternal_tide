@@ -4,7 +4,8 @@
 
 mod common;
 
-use common::{Dice, Mesh, V3, cells, fan, house, length, less, made, sheet};
+use common::odd::kites;
+use common::{Dice, Mesh, V3, cells, cube, fan, house, icosahedron, length, less, made, octahedron, sheet};
 use dashu::base::BitTest;
 use dashu::integer::IBig;
 use eternal_return_engine::below::{Below, World, below};
@@ -14,6 +15,10 @@ use eternal_return_surface::flown::{Ask, Flown};
 use eternal_return_surface::laid::Laid;
 use eternal_return_surface::{Surface, world_text};
 use std::sync::Arc;
+
+fn cross(a: V3, b: V3) -> V3 {
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
 
 /// How high the cameras are (the point below is no further than that, however the surface bends)
 const HEIGHT: f64 = 3.0;
@@ -421,4 +426,66 @@ fn area(laid: &Laid) -> f64 {
             .sum::<f64>();
     }
     sum
+}
+
+/// By a side of long thin faces the point below may lie over the side, on the next face: a search that stopped just short
+/// of the side never went over it, and told the height up to 20 times too far. Found by a random dive, 27 December 2026
+/// (seed 330000353), then at 7 of 74,000 random places by sides, 30 to 69 halvings down. By corners too, where the drone
+/// comes from another point below; and past 1,024 halvings, where a triangle's far side is past a float's range
+#[test]
+fn over_a_side_between_thin_faces_the_point_below_is_no_further() {
+    let dice = &mut Dice::new(1);
+    let thin =
+        |(points, faces): Mesh, wide: f64| (points.into_iter().map(|[x, y, z]| [x, wide * y, z]).collect(), faces);
+    let mut far = Vec::new();
+    for (name, mesh, chart, bits) in [
+        ("octahedron", thin(octahedron(), 0.05), "loop", 40),
+        ("icosahedron", thin(icosahedron(), 0.05), "loop", 40),
+        ("icosahedron", thin(icosahedron(), 0.1), "loop", 1060),
+        ("kites", thin(kites(5), 0.02), "catmull_clark", 40),
+    ] {
+        let map = made(cells(&mesh, chart, "0 0 0 0 0", 2));
+        let (chart, n) = (map.chart(), IBig::ONE << bits);
+        let sides = (0..map.mesh.len()).flat_map(|face| (0..map.mesh.sides(face)).map(move |side| (face, side)));
+        let mut over = 0;
+        // (past 1,024 halvings two faces, where 8 of 800 places went wrong)
+        let tries = |&(face, _): &(usize, usize)| match face {
+            _ if bits < 1024 => 60,
+            8 | 9 => 200,
+            _ => 0,
+        };
+        for (face, side) in sides.flat_map(|side| vec![side; tries(&side)]) {
+            // Some cells from a side, half the times by its first corner (a search there takes long past 1,024 halvings),
+            // the drone HEIGHT over the surface's plane there and off to any way
+            let by_corner = bits < 1024 && dice.below(2) == 0;
+            let share = if by_corner { 10f64.powf(-2.0 - 3.0 * dice.roll()) } else { 0.1 + 0.8 * dice.roll() };
+            let along = IBig::from((share * 40f64.exp2()) as i64) << (bits - 40);
+            let into = IBig::from(dice.below(60));
+            let [i, j] = match (map.mesh.sides(face), side) {
+                (_, 0) => [along, into],
+                (3, 1) => [&n - &along - &into, along],
+                (4, 1) => [&n - &into, along],
+                (4, 2) => [along, &n - &into],
+                _ => [into, along],
+            };
+            let world = World::new(n.clone(), map.rho, face, i.clone(), j.clone());
+            let place = |u: i64, v: i64| map.asked(|| world.offset_at(&chart, face, &(&i + u), &(&j + v), &n)).unwrap();
+            let up = cross(place(64, 0), place(0, 64));
+            let up = up.map(|x| x / length(up));
+            let any: V3 = [0, 1, 2].map(|_| 2.0 * dice.roll() - 1.0);
+            let off: f64 = (0..3).map(|k| any[k] * up[k]).sum();
+            let aside = [5.0, 50.0][dice.below(2)];
+            let camera = [0, 1, 2].map(|k| HEIGHT * (up[k] + aside * (any[k] - off * up[k])));
+            let from = (dice.below(2) == 0).then(|| (face, i.clone(), j.clone()));
+            let found = map.asked(|| below(&map.mesh, &chart, &map.search, &world, camera, from)).unwrap();
+            let told = length(less(found.foot, camera));
+            over += usize::from(found.face != face);
+            // (by a corner the surface bends off the plane a little)
+            if told > 1.05 * HEIGHT {
+                far.push(format!("{name}, {bits} halvings, face {face}, side {side}, {share:.1e} along it: {told:.2}"));
+            }
+        }
+        assert!(over > 100, "{name}, {bits} halvings: only {over} points below were over a side");
+    }
+    assert!(far.is_empty(), "{HEIGHT} over the surface, told {} times to be further off: {far:#?}", far.len());
 }
