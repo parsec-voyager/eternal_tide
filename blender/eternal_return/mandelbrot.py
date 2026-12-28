@@ -78,7 +78,6 @@ SCALE = "mandelbrot_scale"
 SCENE_KEY = "mandelbrot_object"
 # In a scene where no floor has been found, one is looked for again this often (s): floor_in()
 LOOK_EVERY = 0.5
-CAMERA_NAME = "Drone_Camera"
 # The drone rig, which a click may select without having hit the map
 RIG_NAMES = {"Drone", "Drone_Camera", "clip_end"}
 
@@ -724,7 +723,8 @@ class Floor:
         if self.last_update is not None and now - self.last_update < 0.004:
             return
         self.last_update = now
-        camera = bpy.data.objects.get(CAMERA_NAME)
+        from . import rig
+        camera = rig.drone_camera(scene)
         if camera is None:
             return
         offset = world_offset(scene)
@@ -778,11 +778,10 @@ class Floor:
         offset = world_offset(scene)
         here = (camera_location.x + offset[0], camera_location.y + offset[1])
         from_reference = self.reference.orbit.offset(mapping.place, here, exponent)
-        camera = bpy.data.objects.get(CAMERA_NAME)
         fog_color = tuple(scene.get("fog_color", (0.114, 0.352, 0.913)))[:3]
         # (as far as the view ends: solid_sky.fog_distance(), every map's)
-        from . import solid_sky
-        fog_distance = solid_sky.fog_distance(scene, camera)
+        from . import rig, solid_sky
+        fog_distance = solid_sky.fog_distance(scene, rig.drone_camera(scene))
 
         resolution = self.current_resolution(obj)
         region = context.region

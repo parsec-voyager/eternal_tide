@@ -9,9 +9,11 @@ keeps each map's world as the engine has it. Here, in the open file:
   was made, and a loop goes on from there; a sphere's radius changed is the radius flown round; and an undo takes a loop
   back (a copies map, which came after, alike);
 - a floor is found with its object renamed, in a whole copy of its scene, where each scene's floor loops by itself, and
-  appended to another file. A scene without one isn't looked through again at every call.
+  appended to another file. A scene without one isn't looked through again at every call;
+- in a file of two scenes, each with its drone, a floor is worked out under its own scene's.
 Until 25 December 2026 a map was known by its object's name: one made again went on as the old one, and the next loop
 wrote that over it; a radius changed did nothing till the file was opened again; and a floor was gone once renamed.
+Until 28 December 2026 a second scene's floor was worked out for where the first one's drone was.
 Prints a WHICH MAP line a case, then WHICH MAP PASS; an assertion fails otherwise."""
 import os
 import sys
@@ -189,4 +191,22 @@ with tempfile.TemporaryDirectory() as folder:
 bpy.data.objects.remove(here.objects[0])
 assert mandelbrot.floor_object(scene) is None
 said("a floor appended, and deleted")
+
+scenes = [new_file()]
+bpy.ops.er.add_to_scene()
+bpy.ops.scene.new(type='NEW')
+scenes.append(bpy.context.scene)
+bpy.ops.er.add_to_scene()
+for place, scene in enumerate(scenes):
+    bpy.context.window.scene = scene
+    scene.drone_rig.drone.location = (3.0 + place, 0.0, 2.0)
+    obj = make_floor(name=f"Floor {place}")
+    # (a floor's own part of it, without its shaders: no window)
+    floor, under = object.__new__(mandelbrot.Floor), []
+    floor.last_update = None
+    floor.reference = type("Reference", (), {"update": staticmethod(lambda _place, here, *_: under.append(here))})
+    floor.update(scene, obj, mandelbrot.mapping_of(obj))
+    camera = scene.drone_rig.camera.matrix_world.translation
+    assert under == [(camera.x, camera.y)] and abs(camera.x - 3.0 - place) < 0.5, f"scene {place}: {under}, {camera}"
+said("a floor in each of two scenes, under its own drone")
 print("WHICH MAP PASS")
