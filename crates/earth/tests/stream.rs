@@ -727,7 +727,15 @@ fn a_key_of_ones_own() {
     // No server there: none is started, however often it's asked for
     google::stand_in("http://127.0.0.1:1/root.json");
     at_most(None);
-    assert_eq!(fly(Some("a-made-up-key"), 1.0).0, Some("offline"));
+    // (until it's told: Windows takes some 2 s to say that nobody's there)
+    let mut tiles = Tileset::new(GOOGLE, Some("a-made-up-key".into()), limits, Form::default());
+    let started = Instant::now();
+    while tiles.refused.is_none() && started.elapsed() < Duration::from_secs(20) {
+        tiles.take_results(&mut || true, &mut |_, _| {});
+        tiles.selection(&down, 0.0, false);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(tiles.refused, Some("offline"));
     assert_eq!(starts().run, 3, "one counted that got to nobody");
     std::fs::remove_dir_all(&folder).ok();
 }
