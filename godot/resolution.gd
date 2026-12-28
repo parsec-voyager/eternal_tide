@@ -22,10 +22,12 @@ var rule: ErViewShare = ErViewShare.make()
 ## The share of the view's pixels, across and down, its picture is drawn in
 var share := 1.0
 var least_lines := LEAST_LINES
-## The most a frame may take (s), and the views measured: the screen's own, and those the map draws first
+## The most a frame may take (s), and the pictures measured besides the screen's own: those the map draws first
 var may := 1.0 / RATE
-var views: Array[RID] = []
+var passes := []
+## When what changes seldom was last asked, and the map it was asked of (its instance's id)
 var asked := -INF
+var asked_of := 0
 ## A test's made-up graphics card (tests/auto_resolution.gd): how long a frame at a share took, the card was at work on it,
 ## and the processor (ms), in the real ones' place
 var made_up := Callable()
@@ -53,22 +55,31 @@ func _process(_delta: float) -> void:
 			draw_at(1.0)
 		return
 	var now := Time.get_ticks_msec() / 1000.0
-	if now - asked >= ASKED:
+	# (another map at once: one kept to the second's end had the pictures of the map before measured on, gone by then, an
+	# error a frame, and its own not. 28 December 2026)
+	if now - asked >= ASKED or asked_of != map_id():
 		asked = now
+		asked_of = map_id()
 		ask()
 	var told: Array = made_up.call(share) if made_up.is_valid() else took()
 	var lines := get_viewport().get_visible_rect().size.y
 	draw_at(rule.frame(told[0] / 1000.0, may, told[1] / 1000.0, told[2] / 1000.0, least_lines / maxf(lines, 1.0)))
 
 
+func map_id() -> int:
+	return main.map.get_instance_id() if main.map != null else 0
+
+
 ## How long the frame just over took (0: not one to go by), the card was at work on it (0: it doesn't tell), and the
 ## processor (ms; both as last told, some frames late)
 func took() -> Array:
-	var card := 0.0
-	for view in views:
-		card += RenderingServer.viewport_get_measured_render_time_gpu(view)
+	var own := get_viewport().get_viewport_rid()
+	var card := RenderingServer.viewport_get_measured_render_time_gpu(own)
+	for pass_view in passes:
+		if is_instance_valid(pass_view):
+			card += RenderingServer.viewport_get_measured_render_time_gpu(pass_view.get_viewport_rid())
 	var processor: float = main.frame_scripts + main.frame_between + RenderingServer.get_frame_setup_time_cpu() \
-		+ RenderingServer.viewport_get_measured_render_time_cpu(views[0])
+		+ RenderingServer.viewport_get_measured_render_time_cpu(own)
 	# (a map being made ready is hidden over black)
 	return [main.frame_took if main.load_hold < 0.0 else 0.0, card, processor]
 
@@ -79,13 +90,10 @@ func ask() -> void:
 	may = 1.0 / minf(rate if rate > 0.0 else RATE, RATE)
 	if Engine.max_fps > 0:
 		may = maxf(may, 1.0 / Engine.max_fps)
-	views = [get_viewport().get_viewport_rid()]
-	if main.map != null:
-		for pass_view: SubViewport in main.map.find_children("*", "SubViewport", true, false):
-			if pass_view.render_target_update_mode != SubViewport.UPDATE_DISABLED:
-				views.append(pass_view.get_viewport_rid())
-	for view in views:
-		RenderingServer.viewport_set_measure_render_time(view, true)
+	var all: Array = main.map.find_children("*", "SubViewport", true, false) if main.map != null else []
+	passes = all.filter(func(view: SubViewport) -> bool: return view.render_target_update_mode != SubViewport.UPDATE_DISABLED)
+	for view: Viewport in [get_viewport()] + passes:
+		RenderingServer.viewport_set_measure_render_time(view.get_viewport_rid(), true)
 
 
 func draw_at(new_share: float) -> void:
