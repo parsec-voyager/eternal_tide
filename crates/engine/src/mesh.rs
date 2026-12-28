@@ -77,8 +77,10 @@ const MANY_FACES: f64 = -0.25;
 /// Nearer an uneven corner than this, of its face's parameters, the surface's derivatives in floats are a stand-in's
 /// ([`Mesh::uneven`]; they're rounding from some three times nearer)
 const FLOATS_FROM: f64 = 1e-7;
-/// A level of fewer cells across a face than 2 to this is coarse to [`Mesh::ring`]
+/// A level of fewer cells across a face than 2 to this is coarse to a walk ([`Mesh::near_from`]): its radius may go round
+/// a bend or a thin thing's rim, and the way there be further off than the points come to, by this share of the radius
 const COARSE_BITS: usize = 12;
+const BEND_ROOM: f64 = 0.5;
 
 /// [`Mesh::corner_powers`] by a vertex of these faces and edges, where they're faces of one kind
 fn powers_by(corners: &[Vec<usize>], faces: &[(usize, usize)], edges: &[usize]) -> Option<[f64; 2]> {
@@ -279,13 +281,12 @@ impl Walked<'_> {
 }
 
 /// Where a walk enters a face ([`Mesh::near_from`]): a point (I, J) of it, its place, and what goes for the part of the
-/// mesh it's on (how far its points go, how many steps either way a face's grid may go by its center's cells, whether
-/// it's another part than the drone's)
+/// mesh it's on (how far its points go, how many steps either way a face's grid may go by its center's cells)
 #[derive(Clone)]
 struct Entry {
     point: (IBig, IBig),
     place: V3,
-    part: (f64, i64, bool),
+    part: (f64, i64),
 }
 
 /// A face's grid of points near a walk (face_grid()): its offsets from the point it's found from (whole steps either
@@ -1578,7 +1579,7 @@ impl Mesh {
     /// their ranks: in each face reached, the grid of its points within reach, from a point of it already placed, then
     /// the faces across the sides its points within reach are on, from those points.
     pub fn near(&self, chart: &Chart, m: &IBig, center: &Key, radius: f64) -> Result<Near, Stop> {
-        self.near_from(chart, m, center, radius, false, None, &mut |_| Ok(None))
+        self.near_from(chart, m, center, radius, None, &mut |_| Ok(None))
     }
 
     /// How far a walk's points go from its center where it goes on from a point `at` (the level's own units): out to
@@ -1600,11 +1601,9 @@ impl Mesh {
         Ok(([mean, least], walked.reach.min(self.reach(chart, m, at, radius, mean)?.0)))
     }
 
-    /// How much further than a point within a walk's reach a neighbor of it on face f is at most: two of the face's
-    /// longest steps; or the mesh's on a coarse level, where the walk may need as much to go round a bend, and by a
-    /// corner of many faces, where steps grow without end (sigma_hi is told off it)
-    fn ring(&self, f: usize, m: &IBig) -> f64 {
-        2.0 * if m.bit_len() <= COARSE_BITS { self.sigma_most } else { self.longest(f) }
+    /// The longest step ([`Mesh::longest`]) of the faces round face f's corners, its own too
+    fn longest_round(&self, f: usize) -> f64 {
+        self.corners[f].iter().flat_map(|&corner| self.faces_at(corner)).map(|g| self.longest(g)).fold(0.0, f64::max)
     }
 
     /// A level's longest step on face f (the level's own units), or the mesh's where f has no longest: by a corner of
@@ -1633,9 +1632,9 @@ impl Mesh {
     /// [`Mesh::near`], its walk gone on with where it doesn't come to from face to face: each time it's done, `more` says
     /// the next point to go on from, or that there's none. There it goes out to radius of the smaller cells of the two.
     /// (A monkey's eye's are a third as big as its head's: out to the head's radius it had up to 20 times the pieces.)
-    /// A walk there or on another part than the drone's (other: center's too), or on a curved mesh, takes in no more
-    /// round its points than its faces' own steps ask for ([`Mesh::ring`]): by the mesh's longest, 8 units where the
-    /// eye's cells are 0.6, it was 2,400 points for the 160 wanted.
+    /// It takes in no more round the points within the radius than their faces' steps ask for ([`Mesh::longest_round`]):
+    /// by the mesh's longest, 8 units where the eye's cells are 0.6, it was 2,400 points for the 160 wanted, and on a
+    /// finely cut patch in a big face 6.6 million for 613.
     /// Some faces only in part ([`InPart`]), or each as far as the walk goes.
     #[allow(clippy::too_many_arguments)]
     pub fn near_from(
@@ -1644,7 +1643,6 @@ impl Mesh {
         m: &IBig,
         center: &Key,
         radius: f64,
-        other: bool,
         in_part: Option<&InPart>,
         more: &mut dyn FnMut(&Walked) -> Result<Option<Start>, Stop>,
     ) -> Result<Near, Stop> {
@@ -1680,7 +1678,7 @@ impl Mesh {
         let passed_over = |f: usize| in_part.is_some_and(|faces| faces.out[f]);
         for (f, i, j) in self.params(center, m).into_iter().filter(|&(f, ..)| !passed_over(f)) {
             queue.push_back(f);
-            entered[f] = Some(Entry { point: (i, j), place: [0.0; 3], part: (r_in, cap, other) });
+            entered[f] = Some(Entry { point: (i, j), place: [0.0; 3], part: (r_in, cap) });
         }
         let mut parts = in_part.iter().flat_map(|faces| &faces.parts);
         // Whether each point is one of the level's, not only a neighbor of one
@@ -1695,14 +1693,14 @@ impl Mesh {
                     let far = (reach / mean).min(FINER * in_part.map_or(radius, |faces| faces.cells));
                     let cap = (far * (mean / least).clamp(LEAST_STEPS, MOST_STEPS)).ceil() as i64 + 16;
                     queue.push_back(*face);
-                    entered[*face] = Some(Entry { point: point.clone(), place: *place, part: (*reach, cap, true) });
+                    entered[*face] = Some(Entry { point: point.clone(), place: *place, part: (*reach, cap) });
                     done[*face] = false;
                     continue;
                 };
                 let at = self.key(face, &point.0, &point.1, m);
                 let ([mean, least], goes) = self.goes(chart, m, &at, radius, &walked, in_part)?;
                 queue.push_back(face);
-                entered[face] = Some(Entry { point, place, part: (goes, most_steps(mean, least), true) });
+                entered[face] = Some(Entry { point, place, part: (goes, most_steps(mean, least)) });
                 // (it may be another fold of a face walked)
                 done[face] = false;
                 continue;
@@ -1712,17 +1710,21 @@ impl Mesh {
             }
             done[f] = true;
             let Some(Entry { point: (ir, jr), place: reference, part }) = entered[f].take() else { continue };
-            let (r_in, cap, other) = part;
+            let (r_in, cap) = part;
             // (a face taken in part: round the eye, not round the walk's center, and with no ring but the neighbors of
             // what's there: by a corner of many faces its longest step may be a million of those by the eye)
             let from_eye = in_part.filter(|faces| faces.out[f]);
-            let ring = match from_eye {
-                Some(_) => 0.0,
-                None if other || !chart.flat() => ring.min(self.ring(f, m)),
-                None => ring,
+            // (each face to its own two longest steps past the radius, and its sides as far as the faces round it, or on
+            // a coarse level the way round a bend or a rim, may need to be come to)
+            let [ring, sides] = match from_eye {
+                Some(_) => [0.0; 2],
+                None => {
+                    let bend = if m.bit_len() <= COARSE_BITS { BEND_ROOM * r_in } else { 0.0 };
+                    [self.longest(f), self.longest_round(f).max(bend / 2.0)].map(|step| ring.min(2.0 * step))
+                }
             };
             let (radius, round) = from_eye.map_or((radius, [0.0; 3]), |faces| (faces.cells, faces.eye));
-            let r_out = r_in + ring;
+            let [r_own, r_out] = [r_in + ring, r_in + sides];
             let reference = [0, 1, 2].map(|x| reference[x] - round[x]);
             let k = self.sides[f];
             let mut grid = self.face_grid(chart, f, &ir, &jr, m, reference, r_out, cap, 1.0)?;
@@ -1744,12 +1746,11 @@ impl Mesh {
             let first_j = origin.1 == IBig::ZERO;
             let last_i = &(&ir + whole(grid.di.1)) == m;
             let last_j = &(&jr + whole(grid.dj.1)) == m;
-            let mut keep = vec![false; rows_n * width];
+            let mut keep = vec![true; rows_n * width];
             let mut inner = vec![true; rows_n * width];
             for x in 0..rows_n {
                 for y in 0..width {
                     let q = x * width + y;
-                    keep[q] = norm(grid.places[q]) <= r_out;
                     if x == 0 && first_i || y == 0 && first_j {
                         inner[q] = false;
                     }
@@ -1762,6 +1763,7 @@ impl Mesh {
                         keep[q] &= sum <= grid.rem;
                         inner[q] &= sum < grid.rem;
                     }
+                    keep[q] &= norm(grid.places[q]) <= if inner[q] { r_own } else { r_out };
                 }
             }
             let within: Vec<bool> = grid.places.iter().map(|&p| norm(p) <= r_in).collect();

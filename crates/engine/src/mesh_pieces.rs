@@ -235,7 +235,7 @@ pub fn build(
     let beyond = |search| Beyond::new(mesh, chart, search, world, levels, k, level, center, radius, in_part);
     let mut beyond = walked.map(beyond).transpose()?;
     let more = &mut |walked: &Walked| beyond.as_mut().map_or(Ok(None), |beyond| beyond.next(walked));
-    laid(mesh, chart, world, levels, k, level, center, radius, solids, posts, beams, whole, false, in_part, more)
+    laid(mesh, chart, world, levels, k, level, center, radius, solids, posts, beams, whole, in_part, more)
         .map(|(pieces, _)| Pieces { clear, ..pieces })
 }
 
@@ -323,7 +323,6 @@ pub fn laid(
     posts: bool,
     beams: bool,
     whole: Option<&Whole>,
-    other: bool,
     in_part: Option<&InPart>,
     more: &mut dyn FnMut(&Walked) -> Result<Option<Start>, Stop>,
 ) -> Result<(Pieces, Laid), Stop> {
@@ -332,7 +331,7 @@ pub fn laid(
     let reach = if radius.is_finite() { radius } else { WHOLE_RADIUS };
     let near = match whole {
         Some(whole) => whole.near(mesh, chart, m, &key, reach)?,
-        None => mesh.near_from(chart, m, &key, reach, other, in_part, more)?,
+        None => mesh.near_from(chart, m, &key, reach, in_part, more)?,
     };
     let inner: Vec<usize> = near.inner.iter().enumerate().filter(|(_, inside)| **inside).map(|(r, _)| r).collect();
     let edges: Vec<[usize; 2]> = near.edges.iter().map(|e| [e[0].max(0) as usize, e[1].max(0) as usize]).collect();

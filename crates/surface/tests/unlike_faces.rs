@@ -581,6 +581,37 @@ fn frames_under_a_small_balls_pole_last_a_while() {
     assert!(builds <= 30, "built {builds} times in 96 ticks");
 }
 
+/// A level's points within 14 cells over a patch of 1,600 small faces in a big one, some 600: out to twice the big face's
+/// cells it went through 6.6 million of the small ones' for them, 2.7 s a build of 3D frames that came late by as much
+/// (the review of 27 December 2026). It's to find the same as a search of all the level's points.
+#[test]
+fn a_walk_over_small_faces_goes_through_few_points_more_than_it_wants() {
+    let mut dice = Dice::new(1);
+    for (bump, chart) in [(0.0, "bilinear"), (0.01, "bilinear"), (0.01, "stam_loop")] {
+        let map = made(cells(&patch_in_ground(50.0, 40, bump, &mut dice), chart, "0 0 0 0 0", 2));
+        let walked = |level: usize, face: usize, whole: bool| {
+            let m = IBig::ONE << level;
+            let half: IBig = &m / IBig::from(2);
+            let center = map.mesh.key(face, &half, &half, &m);
+            let near = map.asked(|| match whole {
+                true => map.mesh.whole(&map.chart(), &m)?.near(&map.mesh, &map.chart(), &m, &center, 14.0),
+                false => map.mesh.near(&map.chart(), &m, &center, 14.0),
+            });
+            let near = near.unwrap();
+            let mut points: Vec<_> = (0..near.inner.len()).filter(|&r| near.inner[r]).map(|r| near.key(r)).collect();
+            points.sort();
+            (points, near.edges.len(), near.inner.len())
+        };
+        // (over the patch's middle, and at its rim beside the big face's strips)
+        for (face, most) in [(20 * 40 + 20, 5), (20, 60)] {
+            let (points, _, all) = walked(6, face, false);
+            assert!(all <= most * points.len(), "{chart}, face {face}: {all} points gone through for {}", points.len());
+        }
+        let [walk, search] = [false, true].map(|whole| walked(2, 20 * 40 + 20, whole));
+        assert_eq!((walk.0, walk.1), (search.0, search.1), "{chart}, the points and edges found");
+    }
+}
+
 /// A ground `wide` across, and a unit in size a thing with its middle so high over the ground's
 fn on_ground(wide: f64, (thing, on): Mesh, high: f64) -> Mesh {
     let w = wide / 2.0;

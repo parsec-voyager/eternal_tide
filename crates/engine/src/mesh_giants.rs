@@ -491,7 +491,6 @@ fn keys_round(
             giant.posts,
             giant.beams,
             whole,
-            other,
             None,
             &mut |_| Ok(None),
         )

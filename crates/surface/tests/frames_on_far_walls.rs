@@ -307,7 +307,7 @@ fn a_box_has_nothing_beyond_its_walk() {
         let mut beyond = Beyond::new(&map.mesh, &chart, &map.search, &world, levels, 2, levels, &center, 20.0, None)?;
         let mut found = 0;
         let key = map.mesh.key(face, &center.1, &center.2, &center.3);
-        map.mesh.near_from(&chart, &center.3, &key, 20.0, false, None, &mut |walked| {
+        map.mesh.near_from(&chart, &center.3, &key, 20.0, None, &mut |walked| {
             let next = beyond.next(walked)?;
             found += usize::from(next.is_some());
             Ok(next)
