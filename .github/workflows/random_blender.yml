@@ -1,0 +1,94 @@
+# Each night the add-on's random tests (blender/tools/random_tests) with seeds that no run made before, in Blender with
+# main's add-on installed: edits about tiled maps with undo and redo, flights by any stick and setting, shapes of every
+# kind tiled, and scenes and maps written for the game. As dives.yml does for the engine: no pull request waits for them,
+# but one that changes this file or those tests tries itself, on the same few seeds each time.
+#
+# One that fails says its seed on the run's own page, and what was done: `Blender -b --python
+# tools/random_tests/edits.py -- <seed> 1`, in blender/, makes it again anywhere, for as long as those files and the
+# add-on's settings aren't changed. GitHub mails a failed night to whoever last changed the hour below.
+# By hand, new ones again (before a release, say): gh workflow run random_blender.yml [--ref <branch>]
+# With seeds of one's own, as many of each: -f first=100000 -f count=500
+
+name: random blender
+
+on:
+  schedule:
+    - cron: "53 2 * * *"
+  pull_request:
+    paths: [".github/workflows/random_blender.yml", "blender/tools/random_tests/**", "!**.md"]
+  workflow_dispatch:
+    inputs:
+      first:
+        description: The first seed; without it new ones
+        type: string
+        default: ""
+      count:
+        description: How many of each test; without it as many as at night
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+    working-directory: blender
+
+jobs:
+  random:
+    name: ${{ matrix.test }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        # (some 20 minutes each. each: how many one Blender makes)
+        include:
+          - {test: edits, count: 12000, each: 200}
+          - {test: flights, count: 3000, each: 25}
+          - {test: shapes, count: 1200, each: 20}
+          - {test: exports, count: 1500, each: 25}
+    env:
+      BLENDER_VERSION: 5.2.2
+    steps:
+      - uses: actions/checkout@v7
+
+      # (addon.yml's, kept between runs of either)
+      - name: Blender
+        id: blender
+        uses: actions/cache@v6
+        with:
+          path: ~/blender
+          key: blender-${{ env.BLENDER_VERSION }}-linux-x64
+
+      - name: Download Blender
+        if: steps.blender.outputs.cache-hit != 'true'
+        run: |
+          for mirror in https://mirrors.ocf.berkeley.edu/blender https://ftp.nluug.nl/pub/graphics/blender https://download.blender.org; do
+            curl -fsSL "$mirror/release/Blender5.2/blender-$BLENDER_VERSION-linux-x64.tar.xz" -o "$RUNNER_TEMP/blender.tar.xz" && break
+          done
+          mkdir -p ~/blender
+          tar -xJf "$RUNNER_TEMP/blender.tar.xz" -C ~/blender --strip-components=1
+
+      - name: The add-on in it
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q zsh libxxf86vm1 libxfixes3 libxi6 libxkbcommon0 libsm6 libgl1 libegl1 libxrender1
+          zsh tools/fetch_wheels.sh
+          echo "BLENDER=$HOME/blender/blender" >> "$GITHUB_ENV"
+          echo "BLENDER_USER_RESOURCES=$RUNNER_TEMP/profile" >> "$GITHUB_ENV"
+          export BLENDER="$HOME/blender/blender" BLENDER_USER_RESOURCES="$RUNNER_TEMP/profile"
+          "$BLENDER" -b --factory-startup --command extension build --source-dir eternal_return --output-filepath "$RUNNER_TEMP/er.zip"
+          "$BLENDER" -b --command extension install-file -r user_default --enable "$RUNNER_TEMP/er.zip"
+
+      # (a run's own seeds, by its number: the same ones if it's run again. From so far on none by hand has been there)
+      - name: Random ${{ matrix.test }}
+        env:
+          FIRST: ${{ inputs.first }}
+          COUNT: ${{ inputs.count }}
+        run: |
+          count=${COUNT:-${{ matrix.count }}}
+          first=${FIRST:-$(( 100000000 + GITHUB_RUN_NUMBER * ${{ matrix.count }} ))}
+          if [[ $GITHUB_EVENT_NAME == pull_request ]]; then first=0; count=$(( ${{ matrix.count }} / 10 )); fi
+          python3 tools/random_tests/night.py ${{ matrix.test }} "$first" "$count" ${{ matrix.each }}
