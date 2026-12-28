@@ -85,6 +85,8 @@ for map in $maps; do
   for flight in ${here:h}/flights/*/*_$map.jsonl(Nom[1,2]); do steps+=(pilot pilot2); done
 done
 progress_begin "Mac battery" $steps
+# A flight followed again, by what flights.sh said of it: its frames a second, or why it's none
+again() { { grep '^REPLAY FAIL' $1 || grep 'frames a second' $1 | sed -n 2p } | sed 's/^ *//' | cut -c1-230 }
 for map in $maps; do
   mkdir -p $out/$map
   for t in $tests; do
@@ -158,10 +160,10 @@ PY
     progress_step pilot
     $here/flights.sh replay $flight mac $out/$map/pilot_$n 120 > $out/$map/pilot_$n.txt 2>&1
     say "$map pilot ${flight:t:r}: flown $(grep -m1 'frames a second' $out/$map/pilot_$n.txt | sed 's/^ *//' | cut -c1-230)"
-    say "$map pilot ${flight:t:r}: again (its busiest 120 s) $(grep 'frames a second' $out/$map/pilot_$n.txt | sed -n 2p | sed 's/^ *//' | cut -c1-230)"
+    say "$map pilot ${flight:t:r}: again (its busiest 120 s) $(again $out/$map/pilot_$n.txt)"
     progress_step pilot2
     $here/flights.sh replay $flight mac $out/$map/pilot2_$n 120 2 > $out/$map/pilot2_$n.txt 2>&1
-    say "$map pilot ${flight:t:r}: again at twice the speed $(grep 'frames a second' $out/$map/pilot2_$n.txt | sed -n 2p | sed 's/^ *//' | cut -c1-230)"
+    say "$map pilot ${flight:t:r}: again at twice the speed $(again $out/$map/pilot2_$n.txt)"
     errors $out/$map/pilot_$n/log.txt "$map pilot ${flight:t:r} again"
     errors $out/$map/pilot2_$n/log.txt "$map pilot ${flight:t:r} at twice the speed"
   done

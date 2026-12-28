@@ -196,8 +196,8 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
 - **Anything at all:** `tools/regress.sh <out> mac` (the verdict tests the batteries don't fly; `quest` in the
   headset, `standin` in the made-up one). A test passes only if it says PASS and the game then closes by itself: a crash
   or a hang after it is a FAIL, and so is a name that isn't in the list.
-- **The runners themselves** (`regress.sh`, `regress_ci.sh`, `godot_test.sh`, `soak.sh`): `tools/regress_verdicts.sh`, 10
-  seconds on Linux or a Mac: a made-up Godot that passes, fails, crashes, hangs or says nothing, and what each has to
+- **The runners themselves** (`regress.sh`, `regress_ci.sh`, `godot_test.sh`, `soak.sh`, `flights.sh replay`):
+  `tools/regress_verdicts.sh`, 15 seconds on Linux or a Mac: a made-up Godot that passes, fails, crashes, hangs or says nothing, and what each has to
   come out as. GitHub runs it before the game's tests.
 - **What keeps the game from flying** (a map that can't be opened, a radio or gamepad that isn't there) and Esc:
   `tests/cant_fly.gd`, with no controller connected; `--shots=<folder>` for a picture of each line it says.
@@ -443,7 +443,8 @@ doesn't fill the disk. In the endless rooms a state says only what's new of the 
 
 - `tools/flights.sh pull` copies the headset's flights (it must be awake) to `flights/quest/` and the Mac's to
   `flights/mac/` (git-ignored); `list`; `report [<flight>]` (`tools/flight_report.py`: `--all`, or `--around
-  HH:MM:SS`, a screenshot's clock time, for the ten seconds either side); `replay <flight> mac|quest [out]`.
+  HH:MM:SS`, a screenshot's clock time, for the ten seconds either side); `replay <flight> mac|quest [out]` (one that
+  isn't followed to its end says REPLAY FAIL, and why).
 - Pictures at moments of a replay: `--test=res://tests/replay_shots.gd --at=<s,...> --shots=<folder>`.
 - What the map swaps under a still view: `--window --spectator --no-link --replay-state=<a flight> --replay-from=0
   --replay-hold=<s> --test=res://tests/hold_swaps.gd --shots=<folder> --only=floor --build-slow=4` flies a recorded

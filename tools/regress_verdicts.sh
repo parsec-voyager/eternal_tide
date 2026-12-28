@@ -1,6 +1,6 @@
 #!/bin/zsh
 # regress_verdicts.sh [<folder>]: whether the runners of the game's tests tell a pass from what isn't one: regress.sh,
-# regress_ci.sh, godot_test.sh and soak.sh, tried in half a minute on a made-up Godot, on Linux or a Mac. It
+# regress_ci.sh, godot_test.sh, soak.sh and flights.sh's replay, tried in half a minute on a made-up Godot, on Linux or a Mac. It
 # passes, fails, crashes before its verdict and after it, says nothing, or hangs, by the test's name, and each has to
 # come out as what it is. (A flight that crashed right after its PASS was a pass, a name spelt wrong was dropped without
 # a word, and a soak that fell in its first minute passed too, on the log of the one before: 25 December 2026.)
@@ -41,7 +41,7 @@ closes() { print "ErTest: closed"; exit $1 }
 falls() { zmodload zsh/zselect; kill -SEGV $$; zselect -t 500 }
 round() { print "YOYO round $1: down to n 16 of 16 and back, the longest frame so far 20 ms, 0 over 50 ms" }
 # (a second of the flight's log as the game writes it: its names in the order of the alphabet, "s" among them)
-flies() { print '{"draws_most":86,"fps":72.0,"s":'$1'.25,"stats":"n 4","worst":{"tick":{}},"worst_ms":15.5}' >> "$ER_FLIGHTS/a_map.jsonl" }
+flies() { print '{"draws_most":86,"fps":72.0,"s":'$1'.25,"stats":"n 4","worst":{"tick":{}},"worst_ms":15.5}' >> "$ER_FLIGHTS/${ER_LOG:-a_map.jsonl}" }
 case $does in
   passes*) print "MADE UP PASS"; closes 0 ;;
   fails) print "MADE UP FAIL: a thing isn't so"; closes 1 ;;
@@ -62,6 +62,12 @@ case $does in
   soak_short) round 1; flies 20; round 2; closes 0 ;;
   soak_falls) round 1; flies 20; round 2; falls ;;
   soak_falls_at_once) falls ;;
+  replays) flies 9; print "XR REPLAY DONE"; closes 0 ;;
+  replays_beside) flies 9; print '{}' > "$ER_FLIGHTS/20260101-000005_a_map.jsonl"; print "XR REPLAY DONE"; closes 0 ;;
+  replay_refused) print "REPLAY FAIL: no states to follow"; print "XR REPLAY FAIL"; closes 70 ;;
+  replay_falls) flies 9; falls ;;
+  replay_cut) flies 9; closes 0 ;;
+  replay_unlogged) print '{}' > "$ER_FLIGHTS/20260102-000000_another.jsonl"; print "XR REPLAY DONE"; closes 0 ;;
   *) print "no such thing: $does"; closes 1 ;;
 esac
 GODOT
@@ -154,6 +160,36 @@ soak soak_falls
 so "one that crashes after 20 s fails, and says when" "$said" "SOAK FAIL (a crash, after 20 s of its 60)" "exit 1"
 soak soak_falls_at_once
 so "one that crashes at once fails, not judged by the log of the one before" "$said" "NO FLIGHT LOG FAIL (a crash)" "exit 1"
+
+# ----- flights.sh replay, the report a made-up one: a flight's file by name -----
+print 'import sys; print("a header"); print("  72.0 frames a second of", sys.argv[1].rsplit("/", 1)[-1])' > $tools/flight_report.py
+rm -f $flights/*
+flight=$out/runs/20260101-000000_a_map.jsonl
+print '{"h":{"map":"a_map.json"}}\n{"t":0.5,"state":{}}' > $flight
+cp $flight $flights/
+# (into a folder that has a file of someone's in it, and an earlier replay's log)
+theirs=$out/runs/theirs
+mkdir -p $theirs/photos
+replay() {
+  print kept > $theirs/photos/one; print kept > $theirs/notes.txt; print '{}' > $theirs/replay.jsonl
+  rm -f $flights/*_a_map.jsonl(N) $flights/a_map.jsonl $flights/*_another.jsonl(N); cp $flight $flights/
+  said="$(ER_DOES=$1 ER_LOG=20260101-000001_a_map.jsonl HOME=$out/home $tools/flights.sh replay $flight mac $theirs 2>&1), exit $?"
+}
+again="72.0 frames a second of replay.jsonl"
+replay replays
+so "a replay that got to its end is reported" "$said" "$again" "exit 0"
+so "and leaves what else is in its folder" "$(cat $theirs/photos/one $theirs/notes.txt | xargs)" "kept kept"
+so "and the pilot's flight where it was" "$(ls $flights)" "${flight:t}"
+replay replays_beside
+so "a flight the pilot began on that map meanwhile is left too" "$(ls $flights | xargs), $said" "${flight:t} 20260101-000005_a_map.jsonl" "$again" "exit 0"
+cp $flight $theirs/replay.jsonl
+said="$(ER_DOES=replays ER_LOG=20260101-000001_a_map.jsonl HOME=$out/home $tools/flights.sh replay $theirs/replay.jsonl mac $theirs 2>&1), exit $?"
+so "a replay's own log isn't replaced by its replay" "$said, $(wc -l < $theirs/replay.jsonl | xargs)" "name another folder" "exit 1, 2"
+for how in "refused:no states to follow" "falls:it ended with" "cut:it never got to the flight's end" "unlogged:it left no flight log of its own"; do
+  replay replay_${how%%:*}
+  so "one that ${how%%:*} fails, and says why" "$said" "REPLAY FAIL (mac)" "${how#*:}" "exit 1"
+  [[ $said == *$again* ]] && so "with no numbers of its own" "$said"
+done
 
 (( wrong )) && print "VERDICTS FAIL: their logs are in $out" || print "VERDICTS PASS"
 exit $wrong
