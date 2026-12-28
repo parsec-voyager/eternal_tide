@@ -970,16 +970,27 @@ func start_flight_log() -> void:
 
 ## The flight's file made, the oldest let go past FLIGHTS_KEPT. (Not for a test's own log, --flight-log's, which its
 ## runner takes away again: each one made with 12 kept let go of the pilot's oldest flight, pulled or not, the review
-## of 18 December 2026.)
+## of 18 December 2026.) None is let go before the new one's there, and where it can't be made (a folder that can't be
+## written in) this flight has none: it was tried again every frame, an old one let go each time
 func begin_flight_log() -> void:
 	DirAccess.make_dir_recursive_absolute(flights)
 	var kept: Array = Array(DirAccess.get_files_at(flights)).filter(func(f): return f.ends_with(".jsonl"))
+	# (named by the second it began in, or the next that's free: one begun again within a second took the name of the
+	# flight before it, and that was gone, till 28 December 2026)
+	var at := Time.get_unix_time_from_datetime_string(Time.get_datetime_string_from_system())
+	var path := ""
+	while path == "" or FileAccess.file_exists(path):
+		flight_header = Time.get_datetime_string_from_unix_time(at).replace("-", "").replace(":", "").replace("T", "-")
+		path = flights.path_join("%s_%s.jsonl" % [flight_header, map_path.get_file().get_basename()])
+		at += 1
+	flight_log = FileAccess.open(path, FileAccess.WRITE)
+	if flight_log == null:
+		flight_wanted = false
+		push_warning("this flight isn't logged: %s (%s)" % [path, error_string(FileAccess.get_open_error())])
+		return
 	kept.sort()
 	while kept.size() >= FLIGHTS_KEPT and not Args.user().has("--flight-log"):
 		DirAccess.remove_absolute(flights.path_join(kept.pop_front()))
-	var when := Time.get_datetime_string_from_system().replace("-", "").replace(":", "").replace("T", "-")
-	flight_log = FileAccess.open(flights.path_join("%s_%s.jsonl" % [when, map_path.get_file().get_basename()]), FileAccess.WRITE)
-	flight_header = when
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 
 
@@ -1331,6 +1342,8 @@ func apply_link(leaving := false) -> void:
 			spectating.set_script(load("res://spectator.gd"))
 			add_child(spectating)
 			spectating.start(self)
+			# (the flight flown here is over: the pilot's was logged on into its file till 28 December 2026)
+			start_flight_log()
 		if has == 2 and not "--spectator" in Args.user():
 			camera.spectator = false
 			camera.following = ""
