@@ -30,23 +30,34 @@ pub struct Seen {
 }
 
 /// Till when what was left out of a level needn't be there: the eye and the point below it that told so, each with how
-/// far it may go (map units)
+/// far it may go (map units). `short`: and where there was no room for all of it ([`crate::cells::MOST_CELLS`]), the
+/// point it's round and how far from that the drone may go
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Clear {
     pub eye: (V3, f64),
     pub foot: (V3, f64),
+    pub short: Option<(V3, f64)>,
 }
 
 impl Clear {
     /// Whether it holds for an eye and the point below it, the build's map units each `scale` of theirs
     pub fn holds(&self, scale: f64, eye: V3, foot: V3) -> bool {
         let within = |(from, may): (V3, f64), to: V3| py_dist(from, to) <= scale * may;
-        within(self.eye, eye) && within(self.foot, foot)
+        within(self.eye, eye) && within(self.foot, foot) && self.short.is_none_or(|short| within(short, foot))
+    }
+
+    /// The same for a level that ends short, for there was no room for more of it: the nearest left out so far off its
+    /// middle, a cell so long there. It's built again round the drone once that has gone half the way, or a few cells
+    /// where that's hardly any, not to be built anew every moment
+    pub(crate) fn ends_short(clear: Option<Clear>, middle: V3, off: f64, cell: f64) -> Clear {
+        let all = Clear { eye: (middle, f64::INFINITY), foot: (middle, f64::INFINITY), short: None };
+        Clear { short: Some((middle, (0.5 * off).max(FEW_CELLS * cell))), ..clear.unwrap_or(all) }
     }
 
     /// The same with its points placed in another map
     pub fn placed(self, at: impl Fn(V3) -> V3) -> Clear {
-        Clear { eye: (at(self.eye.0), self.eye.1), foot: (at(self.foot.0), self.foot.1) }
+        let placed = |(from, may): (V3, f64)| (at(from), may);
+        Clear { eye: placed(self.eye), foot: placed(self.foot), short: self.short.map(placed) }
     }
 
     /// Something left out, so far off the eye and the point below at least (`off`): it's past where cells so long are
@@ -72,7 +83,7 @@ impl Seen {
 
     /// Nothing left out yet
     pub(crate) fn clear(&self) -> Clear {
-        Clear { eye: (self.eye, f64::INFINITY), foot: (self.foot, f64::INFINITY) }
+        Clear { eye: (self.eye, f64::INFINITY), foot: (self.foot, f64::INFINITY), short: None }
     }
 
     /// Whether a cell so long is left out, so far off the eye and the point below it
@@ -83,6 +94,8 @@ impl Seen {
 
 /// Built so many times as far out as there's anything to see, so that the eye can go a way before it's built again
 pub(crate) const ROOM: f64 = 1.5;
+/// A level that ends short holds for a drone that goes this many of its cells at least ([`Clear::ends_short`])
+const FEW_CELLS: f64 = 8.0;
 /// Told by the mesh's coordinates as floats, how far off a face is may be out by this share of them
 const FLOATS_TELL: f64 = 1e-12;
 

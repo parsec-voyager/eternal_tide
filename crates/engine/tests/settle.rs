@@ -395,7 +395,7 @@ fn a_level_with_cells_left_out_is_built_again_before_one_is_wanted() {
     let asked = |height: f64, aside: f64, clear: Option<[f64; 2]>| {
         let (foot, camera) = ([aside, 0.0, 0.0], [aside, 0.0, height]);
         let tick = Tick { foot, foot_soon: foot, camera_soon: camera, ..tick(0, 1, 1) };
-        let clear = clear.map(|[eye, foot]| Clear { eye: ([0.0, 0.0, 1.0], eye), foot: ([0.0; 3], foot) });
+        let clear = clear.map(|[eye, foot]| Clear { eye: ([0.0, 0.0, 1.0], eye), foot: ([0.0; 3], foot), short: None });
         let built = Record { camera: Some([0.0, 0.0, 1.0]), scale: 2.0, clear, ..record(4.0, 1.0, true, false) };
         let decided = decide(&tick, &tunables(), vec![(0, true, built)], vec![], &[]);
         decided.actions.iter().any(|action| matches!(action, Action::Ask { d: 0, .. }))

@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use dashu::integer::IBig;
 
 use crate::bars;
-use crate::below::{Others, Search, World};
+use crate::below::{Others, Search, World, how_far};
 use crate::chart::{Chart, V3};
 use crate::mesh::Mesh;
 use crate::numbers::{divided, quotient, rest_inside};
@@ -41,8 +41,12 @@ pub struct Cells {
     pub kind: Vec<i8>,
     pub coef: Vec<[i64; 2]>,
     pub roots: Vec<Root>,
-    /// Where cells were left out for being too small where they are, till when that holds
+    /// Where cells were left out for being too small where they are, or there was no room for them ([`Cells::short`]),
+    /// till when that holds
     pub clear: Option<Clear>,
+    /// Where there were more cells within the window than a level may have ([`MOST_CELLS`]), how far off its middle the
+    /// nearest left out is about (map units)
+    pub short: Option<f64>,
 }
 
 fn norm(x: V3) -> f64 {
@@ -51,6 +55,22 @@ fn norm(x: V3) -> f64 {
 
 fn whole(x: i64) -> IBig {
     IBig::from(x)
+}
+
+impl Cells {
+    /// Of the cells from this one on only those that `stay` (all of one face)
+    fn only(&mut self, first: usize, stay: impl Fn(usize) -> bool) {
+        let mut to = first;
+        for from in first..self.face.len() {
+            if stay(from) {
+                (self.kind[to], self.coef[to]) = (self.kind[from], self.coef[from]);
+                to += 1;
+            }
+        }
+        self.face.truncate(to);
+        self.kind.truncate(to);
+        self.coef.truncate(to);
+    }
 }
 
 /// What the walk is asked: the level (m cells across a face of the mesh; scale map units its own unit), the point it's
@@ -71,9 +91,10 @@ pub struct Ask<'a> {
 }
 
 /// A level is of so many cells at most, or half as many again as the mesh has faces: past that the walk ends where it is,
-/// the drone's own face and those round it gone through. A level by the drone is some hundreds to thousands. 100,000 are
-/// some 300 MB of bars, and more is what a mesh of faces of unlike sizes came to before each had its own reach
-/// ([`OwnReach`]): 13 GB for a floor in Blender. (The game has had a ceiling on its pieces all along.)
+/// the drone's own face and those round it gone through, the last of them only in part, its nearest cells. A level by the
+/// drone is some hundreds to thousands. 100,000 are some 300 MB of bars, and more is what a mesh of faces of unlike sizes
+/// came to before each had its own reach ([`OwnReach`]): 13 GB for a floor in Blender. (The game has had a ceiling on its
+/// pieces all along.)
 pub const MOST_CELLS: usize = 100_000;
 /// A cell far longer than the window is wide ([`bars::LONG`]) may be out of reach though its middle is no further than
 /// its radius past it. Where a face has more of them than this, they're looked at closer ([`out_of_reach`])
@@ -167,6 +188,8 @@ pub fn cells(mesh: &Mesh, chart: &Chart, world: &World, ask: &Ask) -> Result<Cel
         None => others,
     });
     let most = MOST_CELLS.max(mesh.len() + mesh.len() / 2);
+    let mut short = f64::INFINITY;
+    let from_middle = |p: V3, center: V3| norm([0, 1, 2].map(|c| p[c] + center[c] - ask.center[c]));
     while out.face.len() < most {
         // The next face to go through, from where, and how far off cells are kept: within the window of the center, or
         // of one taken in part within its own reach of the eye
@@ -198,6 +221,9 @@ pub fn cells(mesh: &Mesh, chart: &Chart, world: &World, ask: &Ask) -> Result<Cel
             continue;
         }
         let grid = mesh.face_grid(chart, f, &ir, &jr, m, reference, window, ask.cap, ask.scale)?;
+        if let Some(off) = grid.short {
+            short = short.min((off - from_middle([0.0; 3], center)).max(0.0));
+        }
         let (rows, width) = (grid.rows(), grid.width());
         if rows < 2 || width < 2 {
             continue;
@@ -238,6 +264,8 @@ pub fn cells(mesh: &Mesh, chart: &Chart, world: &World, ask: &Ask) -> Result<Cel
         // Kept: those whose middle is no further than their radius past the window (a NaN place keeps nothing)
         let mut kept: Vec<[i64; 2]> = Vec::new();
         let (first_kept, mut long) = (out.face.len(), Vec::new());
+        // (how far off each kept is)
+        let mut offs: Vec<f64> = Vec::new();
         for &(kind, corners, count) in &found {
             let points = &corners.map(|q| place_at(q / width, q % width))[..count];
             let mut middle = [0.0; 3];
@@ -283,6 +311,7 @@ pub fn cells(mesh: &Mesh, chart: &Chart, world: &World, ask: &Ask) -> Result<Cel
             out.face.push(f as i64);
             out.kind.push(kind);
             out.coef.push(cell);
+            offs.push((from_middle(middle, center) - radius).max(0.0));
             for &q in &corners[..count] {
                 kept.push(offset_at(q / width, q % width));
             }
@@ -298,14 +327,20 @@ pub fn cells(mesh: &Mesh, chart: &Chart, world: &World, ask: &Ask) -> Result<Cel
                 Ok(offsets.iter().map(|o| [0, 1, 2].map(|c| reference[c] + ask.scale * o[c])).collect())
             };
             let gone = out_of_reach(long, window, place)?;
-            let still: Vec<usize> = (first_kept..out.face.len()).filter(|row| !gone.contains(row)).collect();
-            for (to, &from) in (first_kept..).zip(&still) {
-                (out.kind[to], out.coef[to]) = (out.kind[from], out.coef[from]);
-            }
-            let left = first_kept + still.len();
-            out.face.truncate(left);
-            out.kind.truncate(left);
-            out.coef.truncate(left);
+            out.only(first_kept, |row| !gone.contains(&row));
+            let mut row = first_kept..;
+            offs.retain(|_| row.next().is_some_and(|row| !gone.contains(&row)));
+        }
+        // No more of them than there's room for, the nearest
+        let room = most - first_kept;
+        if offs.len() > room {
+            let mut by_off: Vec<usize> = (0..offs.len()).collect();
+            let (_, &mut first, _) = by_off.select_nth_unstable_by(room, |&a, &b| offs[a].total_cmp(&offs[b]));
+            short = short.min(offs[first]);
+            let mut has = vec![false; offs.len()];
+            by_off[..room].iter().for_each(|&row| has[row] = true);
+            out.only(first_kept, |row| has[row - first_kept]);
+            break;
         }
         if left_out(f) {
             continue;
@@ -341,6 +376,26 @@ pub fn cells(mesh: &Mesh, chart: &Chart, world: &World, ask: &Ask) -> Result<Cel
                 queue.push_back((g, ig, jg));
             }
         }
+    }
+    if out.face.len() >= most {
+        // (and the faces it didn't come to)
+        let parts: Vec<usize> = parts.map(|(_, there)| there.at.face).collect();
+        let bare = |f: usize| !done[f] && (!left_out(f) || parts.contains(&f));
+        let near = |search| how_far(mesh, chart, search, world, ask.center, ask.window, &bare);
+        let off = match ask.others {
+            Some(search) => near(search)?,
+            None if (0..mesh.len()).any(bare) => 0.0,
+            None => ask.window,
+        };
+        if off < ask.window {
+            short = short.min(off);
+        }
+    }
+    if short < f64::INFINITY {
+        let (f, i, j) = &ask.start;
+        let cell = ask.scale * mesh.cell_at(chart, m, &mesh.key(*f, i, j, m))?;
+        out.short = Some(short);
+        out.clear = Some(Clear::ends_short(out.clear, ask.center, short, cell));
     }
     Ok(out)
 }
