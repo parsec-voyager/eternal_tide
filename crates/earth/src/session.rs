@@ -6,9 +6,12 @@
 //! - Google's are counted, this run's and the last 24 hours' (starts()). Those are kept in a file of the host's
 //!   (keep_in()), so the game opened again goes on counting.
 //! - No more than the host's limit (at_most()) are started in 24 hours: past it a root is refused here ("limit"), and
-//!   Google isn't asked.
+//!   Google isn't asked. Nor is it where one can't be counted, the file unreadable or the disk full ("uncounted"), and two
+//!   games on one machine count one after the other (Count::hold()).
 
 use crate::loader::Failed;
+use std::fs::{File, TryLockError};
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Condvar, Mutex, MutexGuard};
@@ -20,6 +23,8 @@ pub const SESSION_MIN: f64 = 1800.0;
 const LOOK: f64 = 0.1;
 /// What the limit is counted over (s)
 const DAY: u64 = 24 * 3600;
+/// How long another game on this machine is waited for while it counts one (s): it takes it a few milliseconds
+const COUNTS: f64 = 1.0;
 
 /// A web tileset's root as first fetched this run, by its URL and the key it went with, and when. Its links carry the
 /// session its request started, so a loader made again for the same tiles (a map of them flown again after another: the
@@ -165,20 +170,45 @@ impl Count {
         self.times.sort_unstable();
     }
 
-    /// The file's in place of those here: another game on this machine may have started one since
-    fn read(&mut self) {
-        if let Some(text) = self.file.as_ref().and_then(|file| std::fs::read_to_string(file).ok()) {
-            self.times = text.lines().filter_map(|line| line.trim().parse().ok()).collect();
+    /// The file kept from any other game on this machine till what's returned is dropped, so that none counts between this
+    /// one's reading and its writing. (A file beside it is locked, as it's a new one each time it's written; the lock goes
+    /// with the game that has it, however that ends. A system with no such locks, or no file: not kept from anyone)
+    fn hold(&self) -> std::io::Result<Option<File>> {
+        let Some(file) = &self.file else { return Ok(None) };
+        let lock = File::options().create(true).truncate(false).write(true).open(file.with_extension("lock"))?;
+        let began = Instant::now();
+        loop {
+            match lock.try_lock() {
+                Ok(()) => return Ok(Some(lock)),
+                Err(TryLockError::Error(e)) if e.kind() == ErrorKind::Unsupported => return Ok(None),
+                Err(TryLockError::Error(e)) => return Err(e),
+                Err(TryLockError::WouldBlock) if began.elapsed().as_secs_f64() > COUNTS => {
+                    return Err(ErrorKind::TimedOut.into());
+                }
+                Err(TryLockError::WouldBlock) => std::thread::sleep(Duration::from_millis(2)),
+            }
         }
     }
 
-    /// (one that can't be written counts for this run)
-    fn write(&self) {
-        if let Some(file) = &self.file {
-            let text: String = self.times.iter().map(|time| format!("{time}\n")).collect();
-            let part = file.with_extension("part");
-            let _ = std::fs::write(&part, text).and_then(|()| std::fs::rename(&part, file));
+    /// The file's in place of those here: another game on this machine may have started one since. (No file yet: these)
+    fn read(&mut self) -> std::io::Result<()> {
+        let Some(file) = &self.file else { return Ok(()) };
+        match std::fs::read(file) {
+            Ok(bytes) => {
+                let text = String::from_utf8_lossy(&bytes);
+                self.times = text.lines().filter_map(|line| line.trim().parse().ok()).collect();
+                Ok(())
+            }
+            Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(e),
         }
+    }
+
+    fn write(&self) -> std::io::Result<()> {
+        let Some(file) = &self.file else { return Ok(()) };
+        let text: String = self.times.iter().map(|time| format!("{time}\n")).collect();
+        let part = file.with_extension("part");
+        std::fs::write(&part, text).and_then(|()| std::fs::rename(&part, file))
     }
 
     fn starts(&mut self, now: u64) -> Starts {
@@ -192,27 +222,41 @@ impl Count {
         Starts { run: self.run, day: self.times.len(), most: self.most, wait }
     }
 
-    /// Another one started now, if there may be one
-    fn start(&mut self, now: u64) -> bool {
-        self.read();
+    /// Another one started now, if there may be one: "limit" where there may not, "uncounted" where it couldn't be written
+    /// down, which the next one would know nothing of. (Any number allowed: written down if it can be)
+    fn start(&mut self, now: u64) -> Result<(), &'static str> {
+        let uncounted = |_| if self.most.is_some() { Err("uncounted") } else { Ok(None) };
+        let _held = self.hold().or_else(uncounted)?;
+        let read = self.read();
         let room = self.starts(now).wait == 0;
         if room {
             self.times.push(now);
-            self.run += 1;
         }
         // (without room too: those later than now, put to now, are a day old some day)
-        self.write();
-        room
+        let written = read.and_then(|()| self.write());
+        if !room {
+            return Err("limit");
+        }
+        if written.is_err() && self.most.is_some() {
+            self.times.pop();
+            return Err("uncounted");
+        }
+        self.run += 1;
+        Ok(())
     }
 
-    /// The one started then was none: Google said no, or wasn't reached
+    /// The one started then was none: Google said no, or wasn't reached. (Where the file can't be had it stays in that:
+    /// one too many counted, never one too few)
     fn take_back(&mut self, then: u64) {
-        self.read();
+        let held = self.hold();
+        let read = held.is_ok() && self.read().is_ok();
         if let Some(at) = self.times.iter().rposition(|time| *time == then) {
             self.times.remove(at);
         }
         self.run = self.run.saturating_sub(1);
-        self.write();
+        if read {
+            let _ = self.write();
+        }
     }
 }
 
@@ -227,9 +271,12 @@ fn now() -> u64 {
 /// A root of Google's asked for, within the limit and counted from before it's asked for
 fn counted(ask: impl FnOnce() -> Result<Vec<u8>, Failed>) -> Result<Vec<u8>, Failed> {
     let then = now();
-    if !count().start(then) {
-        let message = "as many sessions with Google in 24 hours as the game may start".into();
-        return Err(Failed { refusal: Some("limit"), ..Failed::here(message) });
+    if let Err(why) = count().start(then) {
+        let message = match why {
+            "limit" => "as many sessions with Google in 24 hours as the game may start",
+            _ => "a session with Google that couldn't be counted, so it wasn't started",
+        };
+        return Err(Failed { refusal: Some(why), ..Failed::here(message.into()) });
     }
     let answer = ask();
     if answer.as_ref().is_err_and(|failed| failed.unasked) {
@@ -246,7 +293,8 @@ pub fn keep_in(file: &Path) {
     }
     count.file = Some(file.to_path_buf());
     count.times.clear();
-    count.read();
+    // (one that can't be read is said at the next start)
+    let _ = count.read();
 }
 
 /// The most of Google's sessions to be started in 24 hours from now on (None: any number)
@@ -262,37 +310,104 @@ pub fn starts() -> Starts {
 mod tests {
     use super::*;
 
+    fn made_up(name: &str) -> PathBuf {
+        std::env::temp_dir().join(format!("eternal_return_{name}_{}", std::process::id()))
+    }
+
+    fn clear(file: &Path) {
+        for each in [file.to_path_buf(), file.with_extension("lock")] {
+            std::fs::remove_file(each).unwrap();
+        }
+    }
+
     /// The sessions of a day, across two runs of the game: no more than its limit, the next as the oldest is a day old
     #[test]
     fn as_many_as_there_may_be() {
-        let file = std::env::temp_dir().join(format!("eternal_return_starts_{}", std::process::id()));
+        let file = made_up("starts");
         std::fs::write(&file, "1000\nnot a time\n80000\n").unwrap();
         let run = |most| Count { most, file: Some(file.clone()), ..Count::default() };
         let hour = 3600;
         let t = 1000 + DAY + 5;
         // (the first of the file's is over a day old by now)
         let mut first = run(Some(3));
-        assert!(first.start(t) && first.start(t + hour) && !first.start(t + 2 * hour));
+        assert!(first.start(t).is_ok() && first.start(t + hour).is_ok());
+        assert_eq!(first.start(t + 2 * hour), Err("limit"));
         let full = first.starts(t + 2 * hour);
         assert_eq!(full, Starts { run: 2, day: 3, most: Some(3), wait: 80000 + DAY - t - 2 * hour });
         // Opened again, and another beside it: they count together
         let mut second = run(Some(4));
-        assert!(second.start(t + 2 * hour) && !second.start(t + 2 * hour));
+        assert_eq!([second.start(t + 2 * hour), second.start(t + 2 * hour)], [Ok(()), Err("limit")]);
         assert_eq!((second.run, second.times.len()), (1, 4));
         first.most = Some(4);
-        assert!(!first.start(t + 3 * hour));
+        assert_eq!(first.start(t + 3 * hour), Err("limit"));
         // One that was none, and a lower limit: the wait is for as many as are over it
         second.take_back(t + 2 * hour);
         assert_eq!(second.starts(t + 2 * hour), Starts { run: 0, day: 3, most: Some(4), wait: 0 });
         second.most = Some(1);
         assert_eq!(second.starts(t + 2 * hour).wait, DAY - hour);
         second.most = Some(0);
-        assert!(!second.start(t + 9 * DAY));
+        assert_eq!(second.start(t + 9 * DAY), Err("limit"));
         // Any number, and the clock put back a year: a day later there's nothing left of those
         let mut free = run(None);
-        assert!((0..50).all(|k| free.start(t + k)) && free.starts(t + 50).day >= 50);
+        assert!((0..50).all(|k| free.start(t + k).is_ok()) && free.starts(t + 50).day >= 50);
         free.most = Some(3);
-        assert!(!free.start(5) && free.start(5 + DAY));
-        std::fs::remove_file(&file).unwrap();
+        assert_eq!([free.start(5), free.start(5 + DAY)], [Err("limit"), Ok(())]);
+        clear(&file);
+    }
+
+    /// One that can't be written down isn't started, and a file that can't be read is no empty one (till 28 December 2026
+    /// each start read the old count again, and any number were made)
+    #[test]
+    fn none_that_cant_be_counted() {
+        let file = made_up("uncounted");
+        let hour = 3600;
+        std::fs::write(&file, "1000\n").unwrap();
+        let mut count = Count { most: Some(2), file: Some(file.clone()), ..Count::default() };
+        // (nothing can be written over a folder)
+        let part = file.with_extension("part");
+        std::fs::create_dir(&part).unwrap();
+        for k in 0..5 {
+            assert_eq!(count.start(1000 + k), Err("uncounted"), "start {k}");
+        }
+        assert_eq!((count.run, count.times.len()), (0, 1));
+        // With any number allowed there's nothing to hold them to
+        count.most = None;
+        assert_eq!(count.start(1000 + hour), Ok(()));
+        count.most = Some(2);
+        std::fs::remove_dir(&part).unwrap();
+        assert_eq!([count.start(1000 + hour), count.start(1000 + hour)], [Ok(()), Err("limit")]);
+        // One in the file that Google wasn't reached for, taken back when it can't be: it still counts
+        std::fs::create_dir(&part).unwrap();
+        count.take_back(1000 + hour);
+        assert_eq!(count.start(1000 + hour), Err("limit"));
+        std::fs::remove_dir(&part).unwrap();
+        clear(&file);
+        std::fs::create_dir(&file).unwrap();
+        count.most = Some(9);
+        assert_eq!(count.start(1000 + hour), Err("uncounted"));
+        std::fs::remove_dir(&file).unwrap();
+        std::fs::remove_file(file.with_extension("lock")).unwrap();
+    }
+
+    /// Games side by side, each with its own count of the one file, start no more between them than one may (till 28
+    /// December 2026 two could both read it before either wrote)
+    #[test]
+    fn games_side_by_side() {
+        let file = made_up("side_by_side");
+        for round in 0..20 {
+            let _ = std::fs::remove_file(&file);
+            let gate = std::sync::Barrier::new(4);
+            let started: usize = std::thread::scope(|games| {
+                let game = || {
+                    let mut count = Count { most: Some(5), file: Some(file.clone()), ..Count::default() };
+                    gate.wait();
+                    (0..5).filter(|k| count.start(1000 + k).is_ok()).count()
+                };
+                let games: Vec<_> = (0..4).map(|_| games.spawn(game)).collect();
+                games.into_iter().map(|game| game.join().unwrap()).sum()
+            });
+            assert_eq!(started, 5, "round {round}");
+        }
+        clear(&file);
     }
 }

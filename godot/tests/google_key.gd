@@ -350,10 +350,21 @@ func as_many_as_allowed(began: String) -> void:
 	check("the starts are counted as Google has them, refused ones left out", made >= 2 and starts.call() == [made, made, 0] and google.roots() > made, [starts.call(), made, google.roots()])
 	check("in a file, for the next time the game's opened", FileAccess.get_file_as_string(STARTS).split("\n", false).size() == made)
 	check("up to thirty a day at first", keys.most_starts() == 30, keys.most_starts())
-	main.ui.profile["app"]["earth_starts"] = made
+	main.ui.profile["app"]["earth_starts"] = made + 1
 	keys.hold_starts()
 	keys.open("worlds")
 	await tried(THIRD)
+	# (a disk that nothing can be written on, made up by a folder where the file is written anew)
+	DirAccess.make_dir_absolute(STARTS + ".part")
+	var before := google.roots()
+	menu.fly_world(EARTH)
+	var said: bool = await within(20.0, func() -> bool: return menu.is_open and menu.page == "key" and keys.said != "good")
+	await frames(2)
+	check("a start that can't be written down isn't made, and the page says why", said and keys.said == "uncounted" and google.roots() == before and fits(), [keys.said, google.roots() - before, fits()])
+	DirAccess.remove_absolute(STARTS + ".part")
+	main.ui.profile["app"]["earth_starts"] = made
+	keys.hold_starts()
+	keys.open("worlds")
 	check("the page says how many", keys.counted.text.begins_with("%d of %d starts used in 24 hours. The next in 2" % [made, made]), keys.counted.text)
 	var roots := google.roots()
 	menu.fly_world(EARTH)
