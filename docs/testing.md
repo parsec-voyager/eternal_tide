@@ -1294,3 +1294,6 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   flight's start above a smooth map's own faces at up to half the places, nor those of a wall that lean over the floor
   before it (found by the same review) ->
   `crates/surface/tests/giants_in_view.rs`: random points on every piece in the window, each looked for on a face.
+- 12-28 nothing counted the points a walk over a level goes through for those it wants: over a finely cut patch in a big
+  face it was 6.6 million for 613, and new 3D frames came seconds late there (found by the same review) ->
+  `crates/surface/tests/unlike_faces.rs` `a_walk_over_small_faces_goes_through_few_points_more_than_it_wants`.
