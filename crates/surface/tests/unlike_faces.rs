@@ -211,13 +211,108 @@ fn a_level_has_no_more_cells_or_points_than_so_many() {
     let others = Some(&map.search);
     let ask = Ask { m: &m, scale: 1.0 / 64.0, center, window: 6.0, cap: 1024, start, others, seen: None };
     let found = map.asked(|| cells_of(&map.mesh, &chart, &world, &ask)).unwrap();
-    assert!((MOST_CELLS..=MOST_CELLS + 64 * 64).contains(&found.face.len()), "{} cells", found.face.len());
+    assert_eq!(found.face.len(), MOST_CELLS);
+    assert!(found.short.is_some_and(|short| short < 6.0));
     assert!(found.face.iter().filter(|&&f| f == 0).count() > 3000, "the ground's own cells aren't all there");
     let mut patch = Dice::new(1);
     let map = made(cells(&patch_in_ground(2.0, 40, 0.0, &mut patch), "bilinear", "0 0 0 0 0", 2));
     let near = map.asked(|| map.mesh.near(&map.chart(), &m, &key, 1e4)).unwrap();
-    assert!((MOST_POINTS..=MOST_POINTS + 65 * 65).contains(&near.inner.len()), "{} points", near.inner.len());
-    assert!(near.inner[near.center_row]);
+    assert!((MOST_POINTS - 1000..=MOST_POINTS).contains(&near.inner.len()), "{} points", near.inner.len());
+    assert!(near.short && near.inner[near.center_row]);
+}
+
+/// So many square faces side by side both ways, each 2 wide
+fn squares(wide: usize) -> Mesh {
+    let at = |x: usize, y: usize| y * (wide + 1) + x;
+    let each = |count: usize| (0..count).flat_map(move |y| (0..count).map(move |x| (x, y)));
+    let points = each(wide + 1).map(|(x, y)| [2.0 * x as f64, 2.0 * y as f64, 0.0]).collect();
+    (points, each(wide).map(|(x, y)| vec![at(x, y), at(x + 1, y), at(x + 1, y + 1), at(x, y + 1)]).collect())
+}
+
+/// One face alone may hold more of a level than there's room for: it has the nearest, none of them missing out to where
+/// it ends, says how far off that is, and holds till the drone has gone half the way there, not as far as it was asked
+/// for. (A face had all of its own, whatever there was room for: 197,000 cells here, 508,000 points. And of a reach of
+/// thousands of cells its grid alone was gigabytes.) By the side of a face it ends at the next one, where there was no
+/// room for any of that.
+#[test]
+fn a_level_on_one_face_ends_short_and_says_so() {
+    let cell = 2.0;
+    // A level on the middle one of those faces, m cells across each, from the point of it (i, j)
+    let on = |wide: usize, deep: usize, [i, j]: [i64; 2]| {
+        let f = wide / 2 * (wide + 1);
+        let (m, i, j) = (IBig::from(1) << deep, IBig::from(i), IBig::from(j));
+        let made_at = |text: &str| made(cells(&squares(wide), "bilinear", text, 2));
+        let key = made_at("0 0 0 0 0").mesh.key(f, &i, &j, &m);
+        (made_at(&world_text(deep as i64, &key)), m, (f, i, j), key)
+    };
+    let level = |map: &Surface, m: &IBig, start: &(usize, IBig, IBig), window: f64, cap: i64| {
+        let (_, world) = World::from_text(&map.text, map.rho, map.k, &map.mesh).unwrap();
+        let (start, others) = (start.clone(), Some(&map.search));
+        let ask = Ask { m, scale: 1.0, center: [0.0; 3], window: window * cell, cap, start, others, seen: None };
+        map.asked(|| cells_of(&map.mesh, &map.chart(), &world, &ask)).unwrap()
+    };
+    let holds = |found: &Cells, gone: f64| {
+        let foot = [gone * cell, 0.0, 0.0];
+        found.clear.unwrap().holds(1.0, [foot[0], 0.0, 9.0], foot)
+    };
+    let (map, m, start, key) = on(1, 16, [1 << 15; 2]);
+    let all = level(&map, &m, &start, 100.0, 1024);
+    assert!(all.face.len() > 31_000 && all.short.is_none() && all.clear.is_none());
+    // (a circle of as many cells as there's room for)
+    let out_to = (MOST_CELLS as f64 / std::f64::consts::PI).sqrt();
+    for found in [level(&map, &m, &start, 250.0, 1024), level(&map, &m, &start, 4000.0, 1 << 20)] {
+        assert_eq!(found.face.len(), MOST_CELLS);
+        let short = found.short.unwrap() / cell;
+        assert!((short - out_to).abs() < 1.5, "ends {short} cells off, not {out_to}");
+        // (as many as there's room for, and none further than where it ends: the nearest, then)
+        let off = |&[i, j]: &[i64; 2]| (i as f64 + 0.5).hypot(j as f64 + 0.5);
+        assert!(found.coef.iter().all(|at| off(at) < short + 1.5));
+        assert!(holds(&found, 0.0) && holds(&found, 0.49 * short) && !holds(&found, 0.51 * short));
+    }
+    for radius in [400.0, 1e5] {
+        let near = map.asked(|| map.mesh.near(&map.chart(), &m, &key, radius)).unwrap();
+        assert!(near.inner.len() == MOST_POINTS && near.short);
+        // (each point that's one of the level's has all of its neighbors, or its post would lean)
+        let whole = |row: usize| near.neighbors[row * near.width..][..4].iter().all(|&nb| nb >= 0);
+        assert!((0..near.inner.len()).all(|row| !near.inner[row] || whole(row)));
+        let inner = near.inner.iter().filter(|&&inner| inner).count();
+        assert!(inner > MOST_POINTS - 2_100, "{inner} points");
+    }
+    assert!(!map.asked(|| map.mesh.near(&map.chart(), &m, &key, 100.0)).unwrap().short);
+    // By a side: 20 cells off the next face, or 10 off one of 256 cells across, where the first few take all the room
+    let mut nearest = f64::INFINITY;
+    for (wide, deep, [i, j]) in [(3, 16, [20, 1 << 15]), (3, 8, [128, 10]), (3, 8, [10, 128]), (5, 8, [246, 128])] {
+        let (map, m, start, _) = on(wide, deep, [i, j]);
+        let found = level(&map, &m, &start, 250.0, 1024);
+        assert_eq!(found.face.len(), MOST_CELLS);
+        let short = found.short.unwrap() / cell;
+        let across = 1i64 << deep;
+        for (s, off) in [j, across - i, across - j, i].into_iter().enumerate() {
+            if map.mesh.across(start.0, s).is_some_and(|f| !found.face.contains(&(f as i64))) {
+                nearest = nearest.min(off as f64);
+                assert!(short < off as f64 + 1.0, "{wide}, {i}, {j}: ends {short} cells off, not {off}");
+            }
+        }
+        assert!(holds(&found, 7.9) && !holds(&found, (0.5 * short).max(8.0) + 0.1), "{wide}, {i}, {j}: {short}");
+    }
+    assert!(nearest < 11.0, "none had a bare face beside it: {nearest}");
+    // Right on the side of two faces, one of them narrowing to a hundredth of its width: the other has none, no way off,
+    // and it's still not due again at once
+    let points = vec![
+        [-1.0, 0.0, 0.0],
+        [1.0, 0.0, 0.0],
+        [0.01, 2.0, 0.0],
+        [-0.01, 2.0, 0.0],
+        [-1.0, -2.0, 0.0],
+        [1.0, -2.0, 0.0],
+    ];
+    let made_at =
+        |text: &str| made(cells(&(points.clone(), vec![vec![0, 1, 2, 3], vec![4, 5, 1, 0]]), "bilinear", text, 2));
+    let (m, half, side) = (IBig::from(1) << 12, IBig::from(1 << 11), IBig::ZERO);
+    let map = made_at(&world_text(12, &made_at("0 0 0 0 0").mesh.key(0, &half, &side, &m)));
+    let found = level(&map, &m, &(0, half, side), 700.0, 1024);
+    assert_eq!(found.face.len(), MOST_CELLS);
+    assert!(found.short.unwrap() < cell && holds(&found, 7.0), "{:?}", found.clear);
 }
 
 /// A post and a beam
