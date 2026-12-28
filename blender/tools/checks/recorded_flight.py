@@ -741,6 +741,44 @@ def by_record_camera_again():
     and_adjusted("Camera", flown, "in a world moved before")
 
 
+def flight_after_flight():
+    """Record Camera onto one camera again and again, each flight after the last on the timeline: a landed take has its own
+    keys in memory, and none of those that were on the camera before it. Until 28 December 2026 it had them all, so twice
+    as many flights had four times as much"""
+    bpy.ops.wm.read_homefile(use_factory_startup=True)
+    bpy.ops.er.add_to_scene()
+    scene, flown = bpy.context.scene, {}
+    step("a drone")
+    bpy.ops.mesh.primitive_cube_add('EXEC_DEFAULT', True, location=(3.0, 0.0, 0.0))
+    record_onto("Camera")
+
+    def arrays(value):
+        """The bytes of numpy's arrays in a value, however deep"""
+        if hasattr(value, "nbytes"):
+            return value.nbytes
+        inside = value.values() if isinstance(value, dict) else value if isinstance(value, (tuple, list)) else ()
+        return sum(arrays(one) for one in inside)
+
+    for flight in range(4):
+        scene.frame_set(1 + 100 * flight)
+        fly(0)
+        fly_seen(50, flown)
+        # (one saved in flight has them till it's taken out again)
+        if flight == 2:
+            with tempfile.TemporaryDirectory() as folder:
+                bpy.ops.wm.save_as_mainfile(filepath=os.path.join(folder, "flying.blend"), copy=True)
+        land()
+    takes = module("takes")
+    held = [arrays(vars(take)) for take in takes.landed]
+    print(f"RECORDED FLIGHT four flights onto one camera: {held} bytes of what was there before")
+    assert len(held) >= 4 and not any(held), "landed takes keep the keys of those before them"
+    flown_as(bpy.data.objects["Camera"], flown, "four flights onto one camera")
+    adjusted()
+    looked_after()
+    bpy.context.scene.camera = bpy.data.objects["Camera"]
+    flown_as(bpy.context.scene.camera, flown, "four flights onto one camera, adjusted")
+
+
 def on_the_drone():
     """What else the Drone may have: a recording among its NLA strips, and another name"""
     scene = bpy.context.scene
@@ -927,6 +965,7 @@ on_the_drone()
 by_record_camera()
 onto_a_linked_action()
 by_record_camera_again()
+flight_after_flight()
 
 bpy.ops.wm.read_homefile(use_factory_startup=True)
 bpy.ops.er.add_to_scene()
