@@ -90,6 +90,7 @@ var followed := ""
 var latest_count := 0
 var state := ""
 var map_file := ""
+## The pilot's own line for the moment shown (shown()): its head's turn and the view it asks for
 var extras := {}
 ## The newest packets, oldest first ([the pilot's time, the state, its own line]: HISTORY of them), the two clocks'
 ## difference by each of the last OFFSETS packets (this clock less the pilot's: the least is the nearest to the true
@@ -369,11 +370,10 @@ func take(packet: PackedByteArray, way: Array, from := "") -> void:
 	delay = Time.get_unix_time_from_system() - sent_at
 	map_file = file
 	var own = JSON.parse_string(text.substr(end + 1, second - end - 1))
-	extras = own if own is Dictionary else {}
 	state = text.substr(second + 1)
 	if not history.is_empty() and sent_at > history[history.size() - 1][0]:
 		update = lerpf(update, minf(sent_at - history[history.size() - 1][0], 0.1), 0.05)
-	history.append([sent_at, state, extras])
+	history.append([sent_at, state, own if own is Dictionary else {}])
 	if history.size() > HISTORY:
 		history.pop_front()
 	# (by this end's frames' own time too: its pictures are of its frames' moments, not of the clock on the wall)
@@ -390,7 +390,9 @@ func coming() -> bool:
 
 ## The flight to show now: one update behind the pilot's newest by its own clock, between the two states either side
 ## of that moment; the newest itself once the pilot has stopped sending, the oldest kept if all are newer. "" before
-## the first.
+## the first. The pilot's own line (extras) is of the same moment: its head's turn between the two, the view it asks for
+## the one it had asked for by then. (Till 28 December 2026 it was of the state after, and with all newer the newest's: a
+## chosen view, or a turn of the head, was seen before the drone was where it was made)
 func shown() -> String:
 	if history.is_empty():
 		return ""
@@ -402,13 +404,26 @@ func shown() -> String:
 	var least := sorted[0]
 	var uneven := sorted[sorted.size() * 9 / 10] - least
 	var at := started + clock - least - update - uneven
-	extras = history[history.size() - 1][2]
 	for k in range(history.size() - 1, 0, -1):
 		var before: Array = history[k - 1]
 		var after: Array = history[k]
 		if before[0] <= at:
 			if at >= after[0]:
+				extras = after[2]
 				return after[1]
-			extras = after[2]
-			return ClassDB.class_call_static("ErFlight", "blend", before[1], after[1], (at - before[0]) / (after[0] - before[0]))
+			var share: float = (at - before[0]) / (after[0] - before[0])
+			extras = between(before[2], after[2], share)
+			return ClassDB.class_call_static("ErFlight", "blend", before[1], after[1], share)
+	extras = history[0][2]
 	return history[0][1]
+
+
+## A pilot's own line, that share of the way from one packet's to the next one's: the head turned so far, the rest as it was
+static func between(before: Dictionary, after: Dictionary, share: float) -> Dictionary:
+	var own := before.duplicate()
+	var turns := [before.get("head"), after.get("head")]
+	if turns.all(func(turn) -> bool: return turn is Array and turn.size() == 4):
+		var ends := turns.map(func(turn: Array) -> Quaternion: return Quaternion(turn[0], turn[1], turn[2], turn[3]).normalized())
+		var turn: Quaternion = ends[0].slerp(ends[1], share)
+		own["head"] = [turn.x, turn.y, turn.z, turn.w]
+	return own
