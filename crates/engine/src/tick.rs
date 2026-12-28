@@ -192,8 +192,13 @@ pub fn surface_tile(
     shrink: &Shrink,
     level: i64,
 ) -> f64 {
-    let pinch = pinch(mesh, corner_edges, n, levels, under, shrink, 0.0);
-    rho * edge(mesh, corner_edges, n, under) * pinch * shrink.shrink_float(level, levels)
+    rho * surface_unit(mesh, corner_edges, n, levels, under, shrink) * shrink.shrink_float(level, levels)
+}
+
+/// The edge of a tile as long as a face where the drone is (the mesh's units): what a level's share of one
+/// ([`Shrink::shrink_float`]) is a share of ([`surface_tile`])
+pub fn surface_unit(mesh: &Mesh, corner_edges: &[f64], n: &IBig, levels: i64, under: &Under, shrink: &Shrink) -> f64 {
+    edge(mesh, corner_edges, n, under) * pinch(mesh, corner_edges, n, levels, under, shrink, 0.0)
 }
 
 /// The faces' edges blended across the face below from its corners' (the mesh's units)

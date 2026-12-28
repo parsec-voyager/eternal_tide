@@ -590,8 +590,8 @@ pub struct SubPatches {
     /// Each level's unit (map units) in the world of so many levels (a rule's shrink to a level's power is worked out
     /// exactly each time it's asked: a tick asks it of every level several times)
     units: (i64, BTreeMap<i64, f64>),
-    /// How long a tile is where the drone is, beside what its face's sides say (tick::pinch(); None before a tick)
-    pinch: Option<f64>,
+    /// How big the faces are where the drone is (the mesh's units: tick::surface_unit(); None before a tick)
+    across: Option<f64>,
 }
 
 /// A batch's instances as each row last had them written
@@ -755,8 +755,8 @@ impl SubPatches {
         [false, true].map(|clipped| self.shader(clipped))
     }
 
-    /// Level d's unit where the drone is (map units a level unit: `pinch`) in a world of `levels` levels and that rho:
-    /// kept a level
+    /// Level d's unit where the drone is (map units a level unit: the level's share of the faces' size there, `across`)
+    /// in a world of `levels` levels and that rho: kept a level
     pub fn unit(&mut self, rule: &Rule, rho: f64, levels: i64, d: i64) -> f64 {
         // (kept in the world of the levels it was first asked in: a world a loop finer has every unit twice that, to
         // the bit, so a loop keeps them all; past a thousand loops they're worked out again)
@@ -766,7 +766,7 @@ impl SubPatches {
         }
         let at = *kept;
         let unit = *units.entry(d).or_insert_with(|| rho * rule.shrink_float(d, at));
-        self.pinch.unwrap_or(1.0) * unit * 2f64.powi((levels - at) as i32)
+        self.across.unwrap_or(1.0) * unit * 2f64.powi((levels - at) as i32)
     }
 
     /// The rungs the levels need (level, window: map units round the foot, today's), each kept if it covers its
@@ -1191,7 +1191,7 @@ impl SubPatches {
         let Some(floor) = map.rule_floor.as_ref() else { return Ok(out) };
         let rule = of.rule;
         let (under, shrink) = (levels::under(below), tick::Shrink::Rule(rule));
-        self.pinch = Some(tick::pinch(of.mesh, of.corner_edges, &here.world.n, here.levels, &under, &shrink, 0.0));
+        self.across = Some(tick::surface_unit(of.mesh, of.corner_edges, &here.world.n, here.levels, &under, &shrink));
         let j = levels_down(rule) as i64;
         let grown = rule.loop_factor.powi(j as i32);
         let tile = rule.radii.iter().copied().fold(0.0, f64::max);
