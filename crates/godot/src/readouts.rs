@@ -210,6 +210,8 @@ impl ErSurfaceMap {
         let c = &self.cost;
         let mut out = VarDictionary::new();
         out.set("total", 1000.0 * c.total);
+        out.set("worked", 1000.0 * c.worked);
+        out.set("mesh_made", 1000.0 * c.made);
         for (name, value) in crate::PARTS.iter().zip(c.parts) {
             out.set(*name, 1000.0 * value);
         }

@@ -567,9 +567,13 @@ impl INode3D for ErSurfaceMap {
     fn process(&mut self, _delta: f64) {
         let began = Instant::now();
         self.cost = TickCost { lap: Some(began), ..TickCost::default() };
+        let worked = mesh_data::worked();
+        mesh_data::MADE.set(0.0);
         self.tick();
         self.warm_whole();
         let ended = Instant::now();
+        self.cost.worked = mesh_data::worked() - worked;
+        self.cost.made = mesh_data::MADE.get();
         self.cost.lap_to(PARTS.len(), ended, ended);
         let took = (ended - began).as_secs_f64();
         self.cost.total = took;
@@ -991,6 +995,8 @@ struct TickCost {
     /// Of the ground part, a substitution floor's rungs cut and near cuts made this tick (s); its placing is
     /// SubPatches' own; and the tiles of those rungs
     sub_cuts: [f64; 2],
+    worked: f64,
+    made: f64,
     sub_tiles: usize,
     /// Levels written and their triangles, and the time they took (their nodes set); the corners uploaded and the
     /// time that took

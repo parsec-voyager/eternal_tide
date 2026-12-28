@@ -453,6 +453,13 @@ impl MeshData {
     /// mesh as a saved mesh's surfaces are (its _surfaces), so the mesh knows its surfaces and bounds as if it had
     /// made them
     pub fn mesh(&self) -> Gd<ArrayMesh> {
+        let began = std::time::Instant::now();
+        let mesh = self.made();
+        MADE.set(MADE.get() + began.elapsed().as_secs_f64());
+        mesh
+    }
+
+    fn made(&self) -> Gd<ArrayMesh> {
         let mut mesh = ArrayMesh::new_gd();
         if !self.is_empty() {
             let surfaces: VarArray = self.surfaces.iter().map(|s| s.dictionary().to_variant()).collect();
@@ -547,6 +554,18 @@ impl Upload {
     pub fn bytes(&self) -> usize {
         self.data.bytes()
     }
+}
+
+thread_local! {
+    /// The time (s) this tick's meshes made at once took ([`MeshData::mesh`])
+    pub static MADE: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) };
+}
+
+/// This thread's own time on a processor (s)
+pub fn worked() -> f64 {
+    let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut t) };
+    t.tv_sec as f64 + 1e-9 * t.tv_nsec as f64
 }
 
 /// The renderer's staging memory for uploads, as frame_end() grows it, and the most bytes a frame's uploads hand it
