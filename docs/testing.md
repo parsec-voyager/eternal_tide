@@ -143,6 +143,7 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   the run's page lists what failed; a night that fails mails whoever last changed its hour, and no pull request waits
   for it. New ones by hand, before a release or for a branch: `gh workflow run dives.yml --ref <branch>`, with
   `-f dives="20000 on from 100000" -f places=0` for ones of your own.
+  The Blender add-on has random tests of its own, made each night too (`random_blender.yml`; `blender/docs/testing.md`).
   The first twenty thousand dives found six faults no test or review had seen, among them heights up to half off and a
   floor squashed onto one line. A fault found gets a small test of its own beside its mend: a seed is another dive as
   soon as a shape or a check is added. What they let pass, places by what can be seen in flight, says so where it's let
