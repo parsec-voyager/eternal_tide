@@ -19,6 +19,8 @@ import sys
 
 SHORT = 0.9     # of the display's refresh rate: under it a second fell short
 BEHIND = 2      # levels the floor's finest may be short of the finest it wants
+CONTROLLERS = {"quest": "the Quest controllers", "gamepad": "a gamepad", "joypad": "a radio",
+               "keyboard": "a gamepad beside the keyboard"}
 
 
 def number(pattern, text, cast=float):
@@ -27,7 +29,7 @@ def number(pattern, text, cast=float):
 
 
 def read(path):
-    header, seconds, states = {}, [], 0
+    header, seconds, states, sticks = {}, [], 0, {}
     with open(path) as lines:
         for line in lines:
             if line.startswith('{"t":'):
@@ -43,7 +45,10 @@ def read(path):
                 header = entry["h"]
             elif "s" in entry:
                 seconds.append(entry)
-    return header, seconds, states
+            elif "k" in entry:
+                # (five numbers for each: when, and the four axes)
+                sticks[entry["with"]] = sticks.get(entry["with"], 0) + len(entry["sticks"]) // 5
+    return header, seconds, states, sticks
 
 
 def row(second):
@@ -123,7 +128,7 @@ def main():
     everything = "--all" in arguments
     around = arguments[arguments.index("--around") + 1] if "--around" in arguments else None
     path = next(a for a in arguments if not a.startswith("--") and a != around)
-    header, seconds, states = read(path)
+    header, seconds, states, sticks = read(path)
     rows = [row(s) for s in seconds]
     # (the pipelines the renderer compiled in each second, logged since 19 December 2026 as counts so far: at a draw,
     # which holds its frame, and the special versions made behind the frames)
@@ -158,6 +163,9 @@ def main():
           f"{max((r['pieces'] for r in flown if r['pieces'] is not None), default='-')}, least reach "
           f"x{min((r['reach'] for r in flown if r['reach'] is not None), default='-')}; most builds waiting "
           f"{max((r['waiting'] for r in flown if r['waiting'] is not None), default='-')}")
+    # (logged since 28 December 2026)
+    if sticks:
+        print("  the sticks: " + ", ".join(f"{count} positions of {CONTROLLERS.get(name, name)}" for name, count in sticks.items()))
     # What the app held through the flight (logged since 14 December 2026): its first quarter's median against its
     # last's, GROWING where one rose by a fifth and by more than a little (a long flight's leak or pile-up: the slab's
     # stale instances were found by their pictures, not their count)
