@@ -33,6 +33,22 @@ func joypad() -> int:
 	return Pads.radio() if main.ui.app("fly_with") == "joypad" else Pads.gamepad()
 
 
+## The two sticks of the controller that flies, as they are now and as the HUD's gimbals show them ([right x, right y,
+## left y, left x], each -1 to 1, right and up positive), the panel open or not: the Quest controllers', a gamepad's or a
+## radio's. Empty with none of them flying
+func sticks() -> Array:
+	var device := String(main.ui.app("fly_with"))
+	if device == "quest":
+		return main.xr.sticks if main.xr != null else []
+	if device == "joypad":
+		return main.gamepad.radio_sticks()
+	if main.camera.easy:
+		# (they show no gimbals, and a gamepad connected flies beside the keyboard, whichever of the two is Fly With's)
+		var pad := Pads.gamepad()
+		return Pads.gimbals(pad) if pad >= 0 and Pads.is_gamepad(pad) else []
+	return main.camera.shown_sticks
+
+
 ## Whether it's the flight it was, flown with what it was: if not, a new turn begins, and nothing's kept from the one
 ## before. Returns the turn
 func look() -> int:
