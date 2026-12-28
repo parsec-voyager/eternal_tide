@@ -83,6 +83,7 @@ pub fn build(map: &Surface, ask: &Ask) -> Result<(Laid, Built), String> {
             window: ask.window,
             cap: REACH,
             start: start()?,
+            others: Some(&map.search),
             height,
             most_cells: MOST_CELLS,
             flatness: FLATNESS,

@@ -1,7 +1,8 @@
 //! A surface map's plain floor near the camera: the floor level's cells within a window of the camera, face by face
 //! from the one below it, each face's root placed exactly from the camera (the anchor's point plus the camera's offset,
 //! both exact, the difference rounded once), the grid of its cells within reach, the cells kept whose middle is within
-//! their radius of the window, then on to the faces across the sides its kept cells reach. Cells near the camera that
+//! their radius of the window, then on to the faces across the sides its kept cells reach, and where that ends to what else
+//! of the mesh is within the window ([`Others`]: another part, a gap's far wall). Cells near the camera that
 //! bulge off the triangles they're drawn as are split (a curved chart's into four with their new corners on the
 //! surface, refine_smooth(); a flat chart's bent quads into their bilinear blend, refine()). Its arithmetic is numpy's,
 //! term for term: the floor comes out to the bit.
@@ -13,7 +14,7 @@ use std::collections::VecDeque;
 use dashu::integer::IBig;
 use dashu::rational::RBig;
 
-use crate::below::{GLOBAL_BITS, World};
+use crate::below::{GLOBAL_BITS, Others, Search, World};
 use crate::chart::{Chart, V3};
 use crate::mesh::{Grid, Mesh};
 use crate::numbers::quotient;
@@ -22,7 +23,8 @@ use crate::smooth::{Stop, of_float};
 /// What's asked of the floor: its level (m cells across a face; scale map units its own unit), the camera (units from
 /// the anchor's point: the add-on's camera over rho), how far round it (window, map units), the most steps a face's
 /// grid may reach (cap, FLOOR_REACH), where the walk starts (the face below the camera and the level's point nearest it
-/// there), the drone's height (map units: the least distance a split is measured against), and the floor's limits:
+/// there), what else of the mesh is within the window found by (others; None: only what the walk comes to), the drone's
+/// height (map units: the least distance a split is measured against), and the floor's limits:
 /// the most cells it keeps (FLOOR_MAX_CELLS), how far a cell may bulge off its triangles against its distance
 /// (FLOOR_FLATNESS) and how many times a cell splits at most (FLOOR_SPLITS)
 pub struct FloorAsk<'a> {
@@ -32,6 +34,7 @@ pub struct FloorAsk<'a> {
     pub window: f64,
     pub cap: i64,
     pub start: (usize, IBig, IBig),
+    pub others: Option<&'a Search>,
     pub height: f64,
     pub most_cells: usize,
     pub flatness: f64,
@@ -354,8 +357,16 @@ pub fn floor(mesh: &Mesh, chart: &Chart, world: &World, ask: &FloorAsk) -> Resul
     let mut out = Floor::default();
     let mut done = vec![false; mesh.len()];
     let mut queue: VecDeque<(usize, IBig, IBig)> = VecDeque::from([ask.start.clone()]);
+    let around = ask.camera.map(|x| world.rho * x);
+    let others = ask.others.map(|search| Others::new(mesh, chart, search, world, around, ask.window));
+    let mut others = others.transpose()?;
     while out.sizes.len() < ask.most_cells {
-        let Some((f, ir, jr)) = queue.pop_front() else { break };
+        let mut next = queue.pop_front();
+        if next.is_none() {
+            let there = others.as_mut().map(|others| others.next(&|f| done[f])).transpose()?.flatten();
+            next = there.map(|there| there.on_level(mesh, world, m)).transpose()?;
+        }
+        let Some((f, ir, jr)) = next else { break };
         if f >= mesh.len() {
             return Err(Stop::Bad(format!("face {f} of {}", mesh.len())));
         }
