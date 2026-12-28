@@ -62,6 +62,10 @@ pub struct Shape {
     /// instanced beam's mesh is. A host's, on a map whose floor bends (not a flat chart's); None: straight (the
     /// parity vectors' pieces, the add-on's before it bent its own).
     pub bend: Option<Bend>,
+    /// A piece taken to stand in the map as big as in its own units, whichever way, and the drone's own cell's pieces
+    /// alone looked at by a wall's foot too: only for the parity vectors', whose add-on did, and so left out some that are
+    /// nearer than that ([`stands`])
+    pub as_recorded: bool,
 }
 
 /// How a bent edge piece's lift goes along it (x from post to post, 0 to 1; 1 at its middle): what the host's
@@ -119,6 +123,9 @@ pub struct Built {
 
 /// An edge piece's ends' normals are folded back when their mean is shorter than this (174 degrees apart).
 const FOLDED_BACK: f64 = 0.05;
+/// No piece is taken to stand smaller than its own units by more than this (stands()): one leaning over that far
+/// is a sliver
+const LEAST_STRETCH: f64 = 1.0 / 64.0;
 /// A face is cut in floats if its corners are no further from the camera than this many times the window's half side
 /// (else exactly).
 const FLOAT_CUT_REACH: f64 = 1048576.0;
@@ -316,11 +323,11 @@ pub(crate) fn inverse<N: Number>(m: &[[N; 3]; 3]) -> [[N; 3]; 3] {
     ]
 }
 
-/// A convex polygon cut to the cube from -half to half on every axis (Sutherland and Hodgman's), in its corners' own
+/// A convex polygon cut to the box from -half to half on every axis (Sutherland and Hodgman's), in its corners' own
 /// numbers.
-fn cut_to_window<N: Number>(mut polygon: Vec<[N; 3]>, half: &N) -> Result<Vec<[N; 3]>, BadPiece> {
+fn cut_to_window<N: Number>(mut polygon: Vec<[N; 3]>, half: &[N; 3]) -> Result<Vec<[N; 3]>, BadPiece> {
     let minus = N::of(-1.0)?;
-    for axis in 0..3 {
+    for (axis, half) in half.iter().enumerate() {
         for positive in [true, false] {
             if polygon.is_empty() {
                 return Ok(polygon);
@@ -348,7 +355,7 @@ fn cut_to_window<N: Number>(mut polygon: Vec<[N; 3]>, half: &N) -> Result<Vec<[N
     Ok(polygon)
 }
 
-/// A kind's faces cut to the window, a cube 2 `half` of the piece's own units across round the camera (`u`, in its
+/// A kind's faces cut to the window, a box 2 `half` of the piece's own units across round the camera (`u`, in its
 /// units): each one's corners from the camera in map units (`size` map units a piece unit), with the piece it's of.
 /// Every face against the window in floats first: those wholly outside it left out, and with floats, those wholly
 /// inside it taken as they are; a face within FLOAT_CUT_REACH of the window's size cut in floats from the camera
@@ -358,11 +365,12 @@ fn cut_to_window<N: Number>(mut polygon: Vec<[N; 3]>, half: &N) -> Result<Vec<[N
 pub(crate) fn window_faces<N: Number>(
     kind: &Kind,
     u: &[N; 3],
-    half: &N,
+    half: &[N; 3],
     size: &N,
 ) -> Result<Vec<(Vec<V3>, i64)>, BadPiece> {
     let u_float = [u[0].float(), u[1].float(), u[2].float()];
-    let half_float = half.float();
+    let half_float = [half[0].float(), half[1].float(), half[2].float()];
+    let least = half_float.iter().copied().fold(f64::INFINITY, f64::min);
     let size_float = size.float();
     let slack = 4e-16 * (1.0 + u_float.iter().fold(0.0f64, |most, x| most.max(x.abs())));
     let u_rest: Option<V3> = if N::FLOATS {
@@ -384,21 +392,21 @@ pub(crate) fn window_faces<N: Number>(
                 hi[k] = hi[k].max(p[k]);
             }
         }
-        if (0..3).any(|k| lo[k] > half_float + slack || hi[k] < -half_float - slack) {
+        if (0..3).any(|k| lo[k] > half_float[k] + slack || hi[k] < -half_float[k] - slack) {
             continue;
         }
-        let inside = (0..3).map(|k| hi[k].max(-lo[k])).fold(f64::NEG_INFINITY, f64::max) < half_float - slack;
+        let inside = (0..3).all(|k| hi[k].max(-lo[k]) < half_float[k] - slack);
         if N::FLOATS && inside {
             out.push((near.iter().map(|p| scale(*p, size_float)).collect(), index));
             continue;
         }
         if let Some(rest) = u_rest
-            && 0.0 < half_float
+            && 0.0 < least
             && size_float < f64::INFINITY
         {
             let near_float: Vec<V3> = near.iter().map(|p| sub(*p, rest)).collect();
             let reach = near_float.iter().flatten().fold(0.0f64, |most, x| most.max(x.abs()));
-            if reach <= FLOAT_CUT_REACH * half_float {
+            if reach <= FLOAT_CUT_REACH * least {
                 let cut = cut_to_window::<f64>(near_float, &half_float)?;
                 if cut.len() >= 3 {
                     out.push((cut.iter().map(|p| scale(*p, size_float)).collect(), index));
@@ -571,8 +579,37 @@ pub fn unbent(p: V3, bend: f64, how: Bend) -> V3 {
     [p[0], p[1], p[2] - bend * how.lift(p[0])]
 }
 
-/// A giant level's piece worked out for the window (a cube of `window` map units' half side round the camera, in the
-/// piece's axes): None if none of its faces reaches it.
+/// How a piece's own units stand in the map (axes: its own x, y and z there, y square to both others): how much smaller
+/// they may be there, whichever way that's most, 1 at most; and how far a ball 1 across in the map reaches along each of
+/// them, 1 at least. LEAST_STRETCH and one over it at the utmost. A beam longer than its posts are big is narrower across
+/// than along, and one in a sharp hollow leans over, its length and its up a small angle apart: what's so near it is
+/// several times as far off in its own units.
+fn stands(axes: &[V3; 3]) -> (f64, V3) {
+    let [x, y, z] = axes;
+    let (xx, xz, zz) = (dot(*x, *x), dot(*x, *z), dot(*z, *z));
+    let area = (xx * zz - xz * xz).max(0.0).sqrt();
+    let most = (xx + zz) / 2.0 + ((xx - zz) / 2.0).hypot(xz);
+    let least = (area / most.sqrt()).min(length(*y));
+    let reach = [zz.sqrt() / area, 1.0 / length(*y), xx.sqrt() / area];
+    // (rounding's own: a post's axes are 1 long)
+    let reach = reach.map(|r| if r > 1.0 + 1e-9 { r.min(1.0 / LEAST_STRETCH) } else { 1.0 });
+    (least.clamp(LEAST_STRETCH, 1.0), reach)
+}
+
+impl Shape {
+    /// How much smaller than its own units a piece may stand in the map ([`stands`])
+    pub(crate) fn least_stretch(&self, axes: &[V3; 3]) -> f64 {
+        if self.as_recorded { 1.0 } else { stands(axes).0 }
+    }
+
+    /// How far a window reaches along each of a piece's own axes, over its half side ([`stands`])
+    pub(crate) fn window_along(&self, axes: &[V3; 3]) -> V3 {
+        if self.as_recorded { [1.0; 3] } else { stands(axes).1 }
+    }
+}
+
+/// A giant level's piece worked out for the window (a box round the camera in the piece's axes, of `window` map units'
+/// half side and as much wider as those lean: [`Shape::window_along`]): None if none of its faces reaches it.
 pub fn giant_piece(shape: &Shape, stands: &Stands, camera: &Camera, window: f64) -> Result<Option<Built>, BadPiece> {
     if stands.kind > 1 {
         return bad("a piece of a kind there isn't");
@@ -580,6 +617,7 @@ pub fn giant_piece(shape: &Shape, stands: &Stands, camera: &Camera, window: f64)
     let (place, size, axes) = piece_axes(stands, shape.meet, shape.top)?;
     let frame = [0, 1, 2].map(|i| [axes[0][i], axes[1][i], axes[2][i]]);
     let bend = piece_bend(shape, stands, &frame, size);
+    let windows = shape.window_along(&axes).map(|wide| wide * window);
     let bent_kind;
     let kind = if let (Some(how), true) = (shape.bend, bend != 0.0) {
         bent_kind = bent(&shape.kinds[stands.kind], bend, how);
@@ -594,7 +632,7 @@ pub fn giant_piece(shape: &Shape, stands: &Stands, camera: &Camera, window: f64)
             let back = inverse::<f64>(&frame);
             let u = [0, 1, 2]
                 .map(|c| (0.0 + back[c][0] * relative[0] + back[c][1] * relative[1] + back[c][2] * relative[2]) / size);
-            (u, window_faces::<f64>(kind, &u, &(window / size_map), &size_map)?, size_map)
+            (u, window_faces::<f64>(kind, &u, &windows.map(|window| window / size_map), &size_map)?, size_map)
         }
         Camera::Exact { relative, unit, rho, n } => {
             // The camera in the piece's own units, exactly: frame^-1 (camera - place) / size. Its exact inverse, not
@@ -621,7 +659,8 @@ pub fn giant_piece(shape: &Shape, stands: &Stands, camera: &Camera, window: f64)
                     .plus(&back[c][2].times(&from[2]))
                     .over(&exact_size)
             });
-            let half = Relaxed::of(window)?.over(&size_map);
+            let [a, b, c] = windows;
+            let half = [Relaxed::of(a)?, Relaxed::of(b)?, Relaxed::of(c)?].map(|window| window.over(&size_map));
             let faces = window_faces::<Relaxed>(kind, &u, &half, &size_map)?;
             ([u[0].float(), u[1].float(), u[2].float()], faces, size_map.float())
         }
@@ -795,6 +834,7 @@ mod tests {
             meet: 0.0,
             top: 1.0,
             bend: None,
+            as_recorded: false,
         }
     }
 
@@ -814,7 +854,7 @@ mod tests {
             quad([[0.0, -y, 0.0], [0.0, y, 0.0], [0.0, y, z], [0.0, -y, z]]),
         ];
         let beam = Kind { index: vec![3; faces.len()], faces, prisms: Vec::new() };
-        let mut shape = Shape { kinds: [Kind::default(), beam], meet: 0.0, top: 1.0, bend: Some(Bend::Curve) };
+        let mut shape = Shape { kinds: [Kind::default(), beam], top: 1.0, bend: Some(Bend::Curve), ..Shape::default() };
         let lean = 0.3f64;
         let (points, normals) =
             ([[0.0; 3], [8.0, 0.0, 0.0]], [[lean.sin(), 0.0, lean.cos()], [-lean.sin(), 0.0, lean.cos()]]);

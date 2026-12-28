@@ -290,7 +290,8 @@ pub(crate) fn exact_faces(
         let row = &back[c];
         row[0].times(&relative[0]).plus(&row[1].times(&relative[1])).plus(&row[2].times(&relative[2])).over(&size)
     });
-    let half = Dec(Decimal::of_float(window)).over(&size);
+    let floats = [0, 1, 2].map(|a| [0, 1, 2].map(|c| axes[a][c].float()));
+    let half = shape.window_along(&floats).map(|wide| Dec(Decimal::of_float(wide * window)).over(&size));
     // Each face from the piece's axes (as floats) to the map's (or the placer's frame, then turned back)
     let frame = [0, 1, 2].map(|i| [axes[0][i].float(), axes[1][i].float(), axes[2][i].float()]);
     // An edge piece bent as the instanced ones are (pieces::Shape::bend): its bend from its ends' gap and normals in
@@ -378,8 +379,8 @@ pub(crate) fn window_rows(
 ) -> (Vec<usize>, Vec<f64>, Vec<f64>) {
     let (mut rows, mut distances, mut tolerances) =
         (Vec::new(), Vec::with_capacity(b.kinds.len()), Vec::with_capacity(b.kinds.len()));
-    for (n, &kind) in b.kinds.iter().enumerate() {
-        let distance = piece_distance(&giant.shape, kind, b.frames[n], b.sizes[n], b.places[n], local);
+    for n in 0..b.kinds.len() {
+        let distance = piece_distance(&giant.shape, b, n, local);
         let tolerance = window_tolerance(b.places[n], b.sizes[n], local) + rounding;
         if distance.abs() <= window / scale + tolerance {
             rows.push(n);

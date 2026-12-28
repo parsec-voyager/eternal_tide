@@ -1289,3 +1289,8 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-28 no map a test flies had a sharp smooth tip, by which a floor level bends too much for what draws it from one
   tick to the next: on a smooth cone 5 levels went for up to 0.3 s each in a dive (found by the same review) ->
   `floor_by_a_tip` (`floor_in_dives.gd` on two cones).
+- 12-28 the giant 3D frames were only held to an older way of working them out, which took a beam that's longer than its
+  posts are big, or leans over in a sharp hollow, to be further off than it is: beams a cell off weren't drawn, at a
+  flight's start above a smooth map's own faces at up to half the places, nor those of a wall that lean over the floor
+  before it (found by the same review) ->
+  `crates/surface/tests/giants_in_view.rs`: random points on every piece in the window, each looked for on a face.

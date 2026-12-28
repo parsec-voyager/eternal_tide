@@ -99,7 +99,8 @@ fn vectors() -> Value {
 }
 
 fn giant_shape(all: &Value) -> GiantShape {
-    let giant = GiantShape::of(&pieces(&all["pieces"]));
+    let mut giant = GiantShape::of(&pieces(&all["pieces"]));
+    giant.shape.as_recorded = true;
     // The pieces' measures, as parts.Shape has them
     let s = &all["shape"];
     let close = |a: f64, b: f64| (a - b).abs() <= 1e-12 * (1.0 + b.abs());

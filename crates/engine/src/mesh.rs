@@ -22,6 +22,9 @@ use dashu::rational::RBig;
 use std::collections::VecDeque;
 use std::f64::consts::SQRT_2;
 
+/// Two faces' normals at a point with a cosine this much under 1 or less are the surface going on (rounding, 0.1 degree)
+const FOLD_LEAST: f64 = 1e-6;
+
 /// A face's grid is sized by its Jacobian where the walk comes in only if by its least stretch anywhere it would be
 /// more points than this; and only if the Jacobian changes by no more than LOCAL_BEND of its least stretch across the
 /// grid; its reach is LOCAL_MARGIN wider, and a step more.
@@ -1526,14 +1529,48 @@ impl Mesh {
 
     /// The mean distance from a level's point center to its neighbors, in the level's own units, and the least
     fn steps_at(&self, chart: &Chart, m: &IBig, center: &Key) -> Result<(f64, f64), Stop> {
-        let neighbors = self.neighbors(center, m);
-        let (mut total, mut least) = (0.0, f64::INFINITY);
-        for (_key, f, (i0, j0), (i1, j1)) in &neighbors {
+        let lengths: Vec<f64> = self.steps_from(chart, m, center)?.into_iter().map(norm).collect();
+        let total: f64 = lengths.iter().sum();
+        Ok((total / lengths.len().max(1) as f64, lengths.into_iter().fold(f64::INFINITY, f64::min)))
+    }
+
+    /// The steps from a level's point center to its neighbors, in the level's own units
+    fn steps_from(&self, chart: &Chart, m: &IBig, center: &Key) -> Result<Vec<V3>, Stop> {
+        let step = |f: usize, (i0, j0): &(IBig, IBig), (i1, j1): &(IBig, IBig)| {
             let (si, sj) = (small(&(i1 - i0)).unwrap_or(0) as f64, small(&(j1 - j0)).unwrap_or(0) as f64);
-            let step = norm(Self::grid_offsets(chart, *f, i0, j0, m, &[si], &[sj])?[0]);
-            (total, least) = (total + step, least.min(step));
+            Ok(Self::grid_offsets(chart, f, i0, j0, m, &[si], &[sj])?[0])
+        };
+        self.neighbors(center, m).iter().map(|(_key, f, from, to)| step(*f, from, to)).collect()
+    }
+
+    /// The mean distance from a level's point to its neighbors, in the level's own units, and how narrow the cells round
+    /// it are: the shortest step, or less where two lean together (a slanted face's next row is nearer than a step)
+    pub(crate) fn widths_at(&self, chart: &Chart, m: &IBig, at: &Key) -> Result<(f64, f64), Stop> {
+        let steps = self.steps_from(chart, m, at)?;
+        let lengths: Vec<f64> = steps.iter().copied().map(norm).collect();
+        let mut narrow = lengths.iter().copied().fold(f64::INFINITY, f64::min);
+        for (n, (a, la)) in steps.iter().zip(&lengths).enumerate() {
+            for (b, lb) in steps.iter().zip(&lengths).skip(n + 1).filter(|(b, _)| dot(*a, **b) > 0.0) {
+                narrow = narrow.min(norm(cross(*a, *b)) / la.max(*lb));
+            }
         }
-        Ok((total / neighbors.len().max(1) as f64, least))
+        Ok((lengths.iter().sum::<f64>() / lengths.len().max(1) as f64, narrow))
+    }
+
+    /// How sharply the surface folds at a level's point of face f, up or down: half the angle between the face and the
+    /// one there that's turned the most from it, as its tangent (1 at a right angle, less at a sharper one); None where
+    /// it goes on without a fold
+    pub(crate) fn fold_at(&self, chart: &Chart, m: &IBig, at: &Key, f: usize) -> Result<Option<f64>, Stop> {
+        let (mut faces, mut us, mut vs) = (Vec::new(), Vec::new(), Vec::new());
+        for (g, i, j) in self.params(at, m) {
+            faces.push(g as i64);
+            us.push(quotient(&i, m));
+            vs.push(quotient(&j, m));
+        }
+        let normals = chart.normals(&faces, &us, &vs)?;
+        let Some(own) = faces.iter().position(|&g| g == f as i64) else { return Ok(None) };
+        let least = normals.iter().map(|n| dot(normals[own], *n)).fold(1.0, f64::min).max(-1.0);
+        Ok((least < 1.0 - FOLD_LEAST).then(|| ((1.0 + least) / (1.0 - least)).sqrt()))
     }
 
     /// A level's points (M cells across a face) near its point center out to radius cells (the mean distance from

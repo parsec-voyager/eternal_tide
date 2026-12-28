@@ -268,8 +268,12 @@ fn a_level_kept_for_little_more_than_its_window_builds_what_a_wide_one_does() {
                 let sum = |corners: &[f64]| corners.iter().map(|x| x.abs()).sum::<f64>();
                 made.iter()
                     .map(|g| {
-                        let (faces, sum) = g.level.faces.as_ref().map_or((0, 0.0), |(c, s, _)| (s.len(), sum(c)));
-                        (g.reaching, faces, sum)
+                        // (the pieces with a face in it: one leaning over is worked out from further off, and may be off
+                        // the narrower level's edge)
+                        g.level.faces.as_ref().map_or((0, 0, 0.0), |(corners, sizes, of)| {
+                            let pieces: std::collections::BTreeSet<_> = of.iter().collect();
+                            (pieces.len(), sizes.len(), sum(corners))
+                        })
                     })
                     .collect()
             };
@@ -279,7 +283,11 @@ fn a_level_kept_for_little_more_than_its_window_builds_what_a_wide_one_does() {
                     builds += 1;
                     let what =
                         format!("{name}, {levels} levels down, level {}, kept for {part} of its window", window.0);
-                    assert_eq!((got.0, got.1), (wide.0, wide.1), "{what}: how many pieces reach it, its faces");
+                    assert_eq!(
+                        (got.0, got.1),
+                        (wide.0, wide.1),
+                        "{what}: how many pieces have a face in it, its faces"
+                    );
                     assert!((got.2 - wide.2).abs() <= 1e-9 * wide.2, "{what}: {} for {}", got.2, wide.2);
                 }
             }
@@ -468,7 +476,8 @@ fn replay(file: &str) -> Counted {
         let what = format!("case {number} ({name}, {})", case["from"].as_str().unwrap());
         let map = maps.entry(name.to_owned()).or_insert_with(|| sub_map(name));
         let spec = &data["maps"][name];
-        let giant = GiantShape::of(&pieces(&spec["pieces"]));
+        let mut giant = GiantShape::of(&pieces(&spec["pieces"]));
+        giant.shape.as_recorded = true;
         let chart = map.chart();
         let text = texts[case["world"].as_u64().unwrap() as usize];
         let (levels_n, world) = World::from_text(text, map.rho, 2, &map.mesh).unwrap();
