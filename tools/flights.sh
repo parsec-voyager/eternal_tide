@@ -11,7 +11,9 @@
 #                     the Mac in a window kept out of the way (tools/godot_test.sh) or in the headset (unlocked and
 #                     held: tools/quest_test.sh), the builds the host's own as it follows: the replay's own flight log
 #                     (--flight-log) is then reported beside the flight's, its frames a second and its floor and
-#                     frames against the pilot's. Into <out>, default /tmp/er_replay.
+#                     frames against the pilot's. Into <out>, default /tmp/er_replay, where only an earlier replay's own
+#                     files are replaced. Exits with 0 only if it was followed to its end, closed by itself and left its
+#                     log; else a "REPLAY FAIL" line says why.
 #   movie <flight> [<out.mp4>] [--from=<s>] [--to=<s>] [--size=1920x1080] [--fps=60] [--hud]   the flight as a movie,
 #                     from the drone's camera (tests/replay_movie.gd: as evenly as it was flown, each picture with all
 #                     its builds in, however long it takes; --hud: the crosshairs and the velocity marker in it), made
@@ -29,6 +31,14 @@ what=${1:-list}
 newest() { ls -t $root/flights/*/*.jsonl 2>/dev/null | head -1 }
 # Where a flight's map is in the project: godot/maps/, or godot/tests/maps/ for one that only tests fly now
 map_path() { [[ -f $root/godot/maps/$1 || ! -f $root/godot/tests/maps/$1 ]] && print maps/$1 || print tests/maps/$1 }
+# A replay's own log: the first of the flights there are now ($2) that's of its map ($1) and wasn't there before ($3). (It
+# logs from its start: a later one is the pilot's, who may be flying meanwhile)
+own_log() {
+  local name before=(${(f)3})
+  for name in ${(of)2}; do
+    [[ $name == *_${1:r}.jsonl ]] && (( ! ${before[(Ie)$name]} )) && { print -r -- $name; return }
+  done
+}
 case $what in
   pull)
     mkdir -p $root/flights/quest $root/flights/mac
@@ -54,7 +64,7 @@ case $what in
     where=${2:-mac}
     out=${3:-/tmp/er_replay}
     most=${4:-0}
-    map=$(python3 -c "import json,sys; print(json.loads(open(sys.argv[1]).readline())['h']['map'])" $flight)
+    map=$(python3 -c "import json,sys; print(json.loads(open(sys.argv[1]).readline())['h']['map'])" $flight) || exit 1
     seconds=$(python3 -c "import sys; print(int(float([l[5:l.index(',')] for l in open(sys.argv[1]) if l.startswith('{\"t\":')][-1])) + 5)" $flight)
     # (only its first <most> seconds, if given: a battery's share of a flight of many minutes; and <speed> times as
     # fast as it was flown, a test of what the pilot's flight would ask at that speed)
@@ -88,34 +98,50 @@ print(int(max(0.0, -best[1] - 2.0)))" $flight $most); fi
     if [[ $speed != 1 ]]; then extra+=(--replay-speed=$speed); seconds=$(( seconds / speed + 5 )); fi
     # (EXTRA_ARGS: more switches for the replay, a test's)
     [[ -n ${EXTRA_ARGS:-} ]] && extra+=(${=EXTRA_ARGS})
-    rm -rf $out; mkdir -p $out
+    # (what a replay leaves there, not the folder: any folder may be named)
+    mkdir -p $out || exit 1
+    [[ $flight -ef $out/replay.jsonl ]] && { print -u2 "flights.sh: $flight would be replaced by its own replay: name another folder"; exit 1 }
+    rm -f $out/{log,errors,stuck,all,vrapi}.txt $out/replay.jsonl
     if [[ $where == quest ]]; then
       $A shell "run-as $P mkdir -p files/tests"
       $A push $flight /data/local/tmp/er_replay.jsonl > /dev/null
       $A shell "run-as $P cp /data/local/tmp/er_replay.jsonl files/tests/replay.jsonl; rm /data/local/tmp/er_replay.jsonl"
-      before=$($A shell "run-as $P ls files/flights" | tr -d '\r' | sort | tail -1)
+      before=$($A shell "run-as $P ls files/flights" | tr -d '\r')
       $here/quest_test.sh $out $(( seconds + 40 )) --map=res://maps/$map --spectator --no-link --replay-state=user://tests/replay.jsonl --flight-log --test=res://tests/replay_end.gd $extra > $out.run 2>&1
-      after=$($A shell "run-as $P ls files/flights" | tr -d '\r' | sort | tail -1)
-      # (the replay's own log taken and removed; never the flight before it, which is the pilot's)
-      if [[ -n $after && $after != $before ]]; then
-        $A exec-out run-as $P cat files/flights/$after > $out/replay.jsonl
-        $A shell "run-as $P rm -f files/flights/$after"
+      code=$?
+      # (the replay's own log taken and removed; never the pilot's)
+      own=$(own_log $map "$($A shell "run-as $P ls files/flights" | tr -d '\r')" "$before")
+      if [[ -n $own ]]; then
+        $A exec-out run-as $P cat files/flights/$own > $out/replay.jsonl
+        $A shell "run-as $P rm -f files/flights/$own"
       fi
       $A shell "am force-stop $P; run-as $P rm -f files/tests/replay.jsonl"
     else
-      before=$(ls "$mac" 2>/dev/null | sort | tail -1)
+      before=$(ls "$mac" 2>/dev/null)
       timeout $(( seconds + 120 )) $here/godot_test.sh $out --resolution 1280x720 -- --window --map=res://$(map_path $map) --spectator --no-link --replay-state=$flight --flight-log --test=res://tests/replay_end.gd $extra > /dev/null 2>&1
-      after=$(ls "$mac" 2>/dev/null | sort | tail -1)
-      [[ -n $after && $after != $before ]] && mv "$mac/$after" $out/replay.jsonl
+      code=$?
+      own=$(own_log $map "$(ls "$mac" 2>/dev/null)" "$before")
+      [[ -n $own ]] && mv "$mac/$own" $out/replay.jsonl
     fi
     # (its header, then its lines down to its numbers: a flight whose display's rate changed says so between them,
     # and the batteries' summaries take the first "frames a second" line for the pilot's, the second the replay's)
     print "the flight:"; python3 $here/flight_report.py $flight | sed -n '2,/frames a second/p'
-    if [[ -f $out/replay.jsonl ]]; then
-      print "followed again ($where):"; python3 $here/flight_report.py $out/replay.jsonl | tail -n +2
-    else
-      print "no replay log ($out/log.txt)"
+    # (its numbers only where it was the whole flight: one that crashed on the way had some too, and read as a good one.
+    # The runner's own end counts, the replay's word that it got to the flight's, and its log: 28 December 2026)
+    why=
+    if (( code )); then
+      why="it ended with $code"
+    elif ! grep -aq "^XR REPLAY DONE" $out/log.txt 2>/dev/null; then
+      why="it never got to the flight's end"
+    elif [[ ! -s $out/replay.jsonl ]]; then
+      why="it left no flight log of its own"
     fi
+    # (and the log's own word for it: the test's, the runner's, or Godot's first error)
+    for told in "REPLAY FAIL" "^GODOT_TEST" "^(SCRIPT )?ERROR"; do
+      told=$(grep -aE -m1 $told $out/log.txt 2>/dev/null) && break
+    done
+    [[ -n $why ]] && { print -r -- "REPLAY FAIL ($where): $why${told:+, \"$told\"} ($out/log.txt)"; exit 1 }
+    print "followed again ($where):"; python3 $here/flight_report.py $out/replay.jsonl | tail -n +2
     ;;
   movie)
     flight=${1:?the flight to make a movie of}
