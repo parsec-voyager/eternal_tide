@@ -1085,7 +1085,7 @@ impl ErSphere {
         let state = crate::drone::read_state(text, "sphere", &self.name)?;
         let world = state.get("world").and_then(|w| w.as_str()).ok_or("no world's text")?;
         // Where the last state had the drone, in the world of this one
-        let mut was = self.following.then(|| self.drone.shown().position);
+        let mut was = self.following.then(|| (self.drone.shown().position, self.drone.shown().scale));
         // (a state is taken whole or not at all, as a surface map's: ErSurfaceMap's follow_state())
         let mut entering = None;
         if *world != *self.text {
@@ -1098,19 +1098,18 @@ impl ErSphere {
         self.drone.follow(state.get("drone").ok_or("no drone")?)?;
         if let Some(new) = entering {
             let placing = self.enter_world(new, world.into());
-            was = was.zip(placing).map(|(p, (offset, scale))| [0, 1, 2].map(|a| offset[a] + scale * p[a]));
+            was = was
+                .zip(placing)
+                .map(|((p, size), (offset, scale))| ([0, 1, 2].map(|a| offset[a] + scale * p[a]), scale * size));
         }
-        // A jump (the first state followed, one from a standing start, or states lost or late: the drone more than
-        // DRONE_HEIGHT of its meters from where the last state had it): the drone's motion over the sphere forgotten,
-        // which the frames build ahead by, as a surface map's follower forgets it (ErSurfaceMap's follow_state():
-        // measured across a jump, the motion was a flight of thousands of heights a second, every level was built round
-        // a point that far ahead, and those builds stood)
-        if let Some(frames) = self.frames.as_mut() {
-            let shown = self.drone.shown();
-            let apart = |p: V3| (0..3).map(|a| (shown.position[a] - p[a]).powi(2)).sum::<f64>().sqrt();
-            if !was.is_some_and(|p| apart(p) <= DRONE_HEIGHT * shown.scale) {
-                (frames.motion.last, frames.motion.descent) = (None, 0.0);
-            }
+        // A jump (the first state followed, one from a standing start, or states lost or late): the drone's motion over
+        // the sphere forgotten, which the frames build ahead by, as a surface map's follower forgets it (ErSurfaceMap's
+        // follow_state(): measured across a jump, the motion was a flight of thousands of heights a second, every level
+        // was built round a point that far ahead, and those builds stood)
+        if let Some(frames) = self.frames.as_mut()
+            && drone::jumped(was, &self.drone.shown())
+        {
+            (frames.motion.last, frames.motion.descent) = (None, 0.0);
         }
         self.following = true;
         self.inside = None;
