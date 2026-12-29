@@ -7,7 +7,7 @@
 mod common;
 
 use common::levels::{HEIGHT, SIGHT, look};
-use common::odd::{ruled, thirty};
+use common::odd::{ruled, spindle, thirty};
 use common::{Gap, Joined, Mesh, V3, cube, icosahedron, length, less, made, octahedron};
 use dashu::integer::IBig;
 use dashu::rational::RBig;
@@ -65,6 +65,53 @@ fn a_smooth_maps_big_tiles_are_on_it_by_its_corners() {
     }
     println!("{looked} places looked at, {drawn} levels drawn");
     assert!(looked > 5000 && drawn > 200, "{looked} places looked at, {drawn} levels drawn");
+}
+
+/// By a corner of a triangle that Darb's tiling has 36 degrees wide, tiles were off along the surface by up to half their
+/// distance: a point of a face's model nearer than it was measured to was taken for less off, as if it were nearer still;
+/// it went through the few points of so thin a corner, whatever it did between them; and moved on with the drone, it was
+/// no longer the one that was measured (27 December 2026)
+#[test]
+fn a_thin_triangles_big_tiles_are_on_it_by_its_corners() {
+    // (a spindle of five triangles round a tip and one of eight, their points pushed about a little)
+    let five = [
+        [1.05, 0.038, -0.096],
+        [0.335, 0.841, -0.002],
+        [-0.765, 0.482, -0.055],
+        [-0.867, -0.635, 0.02],
+        [0.315, -0.838, -0.051],
+        [-0.114, -0.068, 1.072],
+        [0.081, -0.032, -0.916],
+    ];
+    let eight = [
+        [1.053, -0.03, 0.026],
+        [0.691, 0.701, 0.071],
+        [0.014, 1.027, -0.062],
+        [-0.653, 0.774, -0.062],
+        [-0.981, 0.076, -0.045],
+        [-0.738, -0.771, -0.075],
+        [0.032, -0.969, -0.066],
+        [0.677, -0.723, -0.043],
+        [0.064, 0.002, 1.039],
+        [0.035, 0.034, -0.928],
+    ];
+    // (a shape, the world's text and the drone's place: three for the first of these, then one for each of the others)
+    let places = [
+        (spindle(7), "20 0 8 0 0", [0.6573207850629097, 0.3853478233551767, -1.2920667322393637]),
+        (spindle(5), "9 1 6 1ff 0", [0.9804922704241386, 0.4593291189595655, 1.0381000279907266]),
+        (spindle(4), "12 1 6 1 0", [-1.497, 0.03, -0.089]),
+        ((five.to_vec(), spindle(5).1), "16 2 6 2 fffb", [0.6124309748355989, 0.3539511028817854, 1.322742196284176]),
+        ((eight.to_vec(), spindle(8).1), "16 2 c 3 1", [0.08110103515401074, -1.494287987141275, -0.10259645989129121]),
+    ];
+    let mut drawn = 0;
+    for (mesh, text, p) in places {
+        let depth = text.split(' ').next().unwrap().parse().unwrap();
+        let map = made(ruled(&mesh, "loop", text, "darb_imam"));
+        let what = format!("{} triangles round a tip, {text}", mesh.1.len() / 2);
+        let found = look(&map, depth, p, 0.04, None).unwrap_or_else(|why| panic!("{what}: {why}"));
+        drawn += found.iter().filter(|level| level.whole).count();
+    }
+    assert!(drawn >= 3, "{drawn} levels drawn as supertiles");
 }
 
 /// By a side of a face a coarse level's tile reaches over from the next face: its bars are drawn from under the drone,
