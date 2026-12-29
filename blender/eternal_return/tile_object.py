@@ -78,10 +78,12 @@ def wind_alike(bm):
                     face.normal_flip()
 
 
-def own_faces(obj, depsgraph, rhombs=False):
+def own_faces(obj, depsgraph, rhombs=False, smooth=False):
     """obj's own faces (modifiers applied, in world coordinates) as a map's mesh, vertices and edges on no face left out
     (the map's lattice is its faces'), its faces wound alike. rhombs: for corner_rhombs(), which cuts one at each
-    corner: a face of more than 4 sides with a corner too wide for one is cut into triangles."""
+    corner: a face of more than 4 sides with a corner too wide for one is cut into triangles. smooth: for a smooth
+    surface, which takes each corner's faces one after another round it, joined by their edges: not two parts that meet
+    in a corner alone."""
     import bmesh
     mesh = layout.world_mesh(obj, depsgraph)
     bm = bmesh.new()
@@ -92,6 +94,7 @@ def own_faces(obj, depsgraph, rhombs=False):
         fits = lambda f: all(corner.is_convex and corner.calc_angle() < WIDEST_CORNER for corner in f.loops)
         bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4 and not fits(f)])
     wind_alike(bm)
+    round_corners = all(v.is_manifold for v in bm.verts)
     bm.to_mesh(mesh)
     bm.free()
     mesh.update()
@@ -101,6 +104,10 @@ def own_faces(obj, depsgraph, rhombs=False):
     if not layout.manifold(mesh):
         bpy.data.meshes.remove(mesh)
         raise ValueError(f"{obj.name}'s faces meet three or more at an edge: lay it out as quads instead")
+    if smooth and not round_corners:
+        bpy.data.meshes.remove(mesh)
+        raise ValueError(f"{obj.name} has parts that meet in a corner alone: lay it out as quads instead, or turn "
+                         "Smooth off")
     return mesh
 
 
@@ -200,7 +207,7 @@ def laid_mesh(context, obj, tiles_as, tiles, smooth, rule, merge):
         if done.get("ring"):
             notes.append("one hole: laid out conformally, every corner regular")
     else:
-        mesh, done = own_faces(obj, context.evaluated_depsgraph_get(), rhombs=bool(rule)), {}
+        mesh, done = own_faces(obj, context.evaluated_depsgraph_get(), rhombs=bool(rule), smooth=smooth), {}
     flat = None
     if rule:
         # Laid out as smooth quads, the rhombs take Catmull-Clark's first split's points: their surface is the

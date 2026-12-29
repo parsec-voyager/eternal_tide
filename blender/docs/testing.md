@@ -322,6 +322,8 @@ What the Blender harness missed, and the plug (one line each, from October to De
   and a Mandelbrot floor was gone once its object was renamed (found by a code review) -> `tools/checks/which_map.py`.
 - 12-25 only shapes with no scale, or a plain one, were ever tiled: a mirrored object's map was inside out, its frames
   standing into the shape (found by a code review) -> `tools/checks/tile_shapes.py`.
+- 12-29 no object with parts that meet in a corner alone was tiled by its own faces: smooth, it was refused in the engine's
+  own words, with nothing on what to do (found by a code review) -> `tools/checks/tile_shapes.py`'s pinched().
 - 12-25 Merge Parts was only ever tried on straight cubes and text: nearly any curved or turned shape was refused, and
   so was any object a few millimeters across (found by a code review) -> `tools/checks/tile_shapes.py`.
 - 12-25 few tiles were only ever asked of the monkey: a cone in 50 or a torus in 100 triangles was refused, and a thin
