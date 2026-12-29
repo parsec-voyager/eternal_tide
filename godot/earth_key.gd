@@ -52,6 +52,8 @@ var asking: RefCounted
 var said := ""
 var tell := Callable()
 var wifi: Node
+## Its lock, if it was left before anybody was given that (perhaps still in the making): the next one's
+var lock: ByWifi.Lock
 var addresses := []
 var status: Label
 var address: Label
@@ -231,6 +233,11 @@ func _process(_delta: float) -> void:
 	elif not receives and wifi != null:
 		wifi.queue_free()
 		wifi = null
+
+
+func _exit_tree() -> void:
+	if lock != null:
+		lock.wait()
 
 
 # ----- the page (the menu's "key") -----

@@ -7,7 +7,7 @@ extends Node
 ## the Earth is then flown in one session however often it's left and come back to; refused, the map is left and the page
 ## says why, once for one who follows a pilot there too; the settings' button opens the same page, as new; the app never opens on it; the key's in nothing that's
 ## printed, nor among the settings; the headset's page for a phone, there only while a key's asked for and only at the
-## address with its number, takes one that was locked for it and nothing else; and it's removed; another provider's key,
+## address with its number, takes one that was locked for it and nothing else, and is left at once; and it's removed; another provider's key,
 ## in its tiles' address, is in nothing printed either. The sessions are counted, and no more started than the player lets
 ## it. "KEY PASS", or what's NOT so and FAIL.
 
@@ -434,8 +434,24 @@ func headset() -> void:
 	keys.addresses = ["127.0.0.1"]
 	keys.open("worlds")
 	keys.changing = true
+	# (each lock takes its own time to make, some none to speak of)
+	var tries := 0
+	while tries < 6 and (keys.lock == null or keys.lock.made()):
+		tries += 1
+		if keys.lock != null:
+			keys.lock.wait()
+			keys.lock = null
+		menu.show_page("key")
+		while keys.wifi == null:
+			await frames(1)
+		menu.show_page("list")
+		while keys.get_child_count() > 0:
+			await frames(1)
+	var left = keys.lock
+	check("left before its lock is made, the page is gone without waiting for that", not left.made(), tries)
 	menu.show_page("key")
 	await frames(3)
+	check("and the next one has it", keys.wifi.lock == left)
 	var said := [keys.address.text, keys.wifi.address]
 	check("the headset's page says where a phone's is", said[0] == said[1] and said[0].begins_with("http://127.0.0.1:"), said)
 	for path in ["/", "/%04d" % ((int(keys.wifi.code) + 1) % 10000), "/favicon.ico"]:
@@ -444,7 +460,7 @@ func headset() -> void:
 	var page: Array = await phone("GET /" + keys.wifi.code)
 	check("there it is, with its lock", page[0] == "200" and page[1].contains(keys.wifi.token) and not page[1].contains("{{"), page[0])
 	check("not under another name", (await phone("GET /" + keys.wifi.code, "", "example.com"))[0] == "403")
-	var locked := func(text: String) -> String: return Marshalls.raw_to_base64(Crypto.new().encrypt(keys.wifi.lock, text.to_utf8_buffer()))
+	var locked := func(text: String) -> String: return Marshalls.raw_to_base64(Crypto.new().encrypt(keys.wifi.lock.key, text.to_utf8_buffer()))
 	check("a key without the page's word isn't taken", (await phone("POST /key", JSON.stringify({"token": "", "key": locked.call(GOOD)})))[0] == "403" and ClassDB.class_call_static("ErGoogleKey", "ending") == OTHER.right(4))
 	var bad: Array = await phone("POST /key", JSON.stringify({"token": keys.wifi.token, "key": locked.call("made-up-key-made-up-key-SERVICE_DISABLED")}))
 	check("a refused one: the phone's told why", bad[1].contains(keys.WORDS["off"]) and bad[1].contains("false"), bad)
@@ -452,6 +468,7 @@ func headset() -> void:
 	check("a good one is kept", good[1].contains("true") and ClassDB.class_call_static("ErGoogleKey", "ending") == GOOD.right(4), good)
 	await frames(3)
 	check("with one there, the headset shows it and nobody can send another", menu.page == "key" and keys.wifi == null, menu.page)
+	check("a lock that was given with a page is no other page's", keys.lock == null)
 	# Every answer in the room the headset's panel has, by itself and as a PC's: with a key, and for another in its place
 	var window := get_window()
 	var size := window.size
