@@ -964,6 +964,10 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-27 no test looked at a scene's object that's mirrored by its scale (S X -1, Ctrl+M): smooth it was lit from the wrong
   side, and flat-shaded too from afar, or by a MatCap from near by (found by a code review) -> regress
   `scene_mirrored` (and `scene_mirrored_mobile`), each such ball's picture beside that of one with its scale applied.
+- 12-29 no scene a test draws had a mesh modeled tiny and scaled up by its object: its faces' areas were under the least
+  a float32 holds, and with the headset's own lines it wasn't drawn at all (found by a code review) -> `scene_tiny`, a
+  box and three balls a trillionth of a unit big beside big ones, and unit tests of the same sides at any size
+  (`edges.rs`, `scene/flat.rs`).
 - 12-27 no test had the headset's lines on a flat face with thousands of sides: a plate with 10,000 studs held the game
   still for two minutes as it loaded (found by a code review) -> `cargo test -p eternal_return_godot --lib edges`: such
   a plate takes no longer than its studs do each on a plate of its own, and the quicker search finds what going over
