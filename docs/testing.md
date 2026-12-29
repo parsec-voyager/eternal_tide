@@ -100,7 +100,8 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   `tests/fractal_lens_clip.gd`. The drone grown 200 times too big for where it is, on the same maps: still while it
   grows, through a hole it's aimed along, flown on all the way at the wall it's pushed at with Auto Scale on and
   stopped there with it off, the near plane short of the surface all along: `tests/point_drone.gd`. Grown at full throttle all
-  through a dive: `tests/grown_dive.gd`. That a click at the wall ahead selects it, and at the sky lets go: `tests/march_click.gd`.
+  through a dive: `tests/grown_dive.gd`. That a click at the wall ahead selects it, and at the sky lets go: `tests/march_click.gd`. At the
+  ground of a sphere, the Mandelbrot floor or the Earth, a hair under the horizon: `tests/click_horizon.gd`.
   A test that dives at random has to pass with other random numbers too: another system's last digits make it another
   dive.
 - **The maps made of copies (`copies.rs`), and what's shared by every fractal (`place.rs`, `surface.rs`):** the
