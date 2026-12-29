@@ -19,6 +19,8 @@ PYTHONPATH and --python-use-system-env do too).
   December 2026 a layout with no numbers for corners, which it makes by chance, ended in an error.
 - pinched(): an object of two parts that meet in a corner alone, its own faces: no smooth surface goes through there, and
   what to do is said. Until 29 December 2026 the engine's own words were ("the fit: Bad(...)").
+- pinched(): two parts that meet in a corner alone, by their own faces: no smooth surface goes round such a corner, and
+  what to do instead is said. Until 29 December 2026 it was the engine's own words, `the fit: Bad("face 0: ...")`.
 Prints TILE SHAPES lines as it starts and ends each, then TILE SHAPES PASS or FAIL. A layout that isn't back in a minute
 ends Blender with a traceback and no such last line: a FAIL too.
 """
@@ -227,24 +229,54 @@ def few():
     check("a thin strip, its first layout nowhere", lambda: layout.laid_out(obj, 50)[0], surface(50))
     layout.points_of = points_of
 
-    # A shape it takes in no number of faces: said in the user's words, with nothing left behind
+    # A shape it takes in no number of faces
     def refused(*_args):
         raise RuntimeError("Error: QuadriFlow: Remeshing failed")
 
-    held, before = layout._laid, (len(bpy.data.objects), len(bpy.data.meshes))
-    layout._laid = refused
+    held, layout._laid = layout._laid, refused
+    refuses("a shape that can't be laid out", obj, lambda: layout.laid_out(obj, 50), "Tile Count")
+    layout._laid = held
+
+
+def refuses(name, obj, lay, words):
+    """A shape that can't be done: said in the user's words, these among them, with nothing left behind"""
+    before = (len(bpy.data.objects), len(bpy.data.meshes))
     try:
-        layout.laid_out(obj, 50)
+        lay()
         said = "nothing"
     except ValueError as error:
         said = str(error)
-    layout._laid = held
     left = (len(bpy.data.objects), len(bpy.data.meshes)) != before
-    wrong = "Tile Count" not in said or obj.name not in said or left
+    wrong = words not in said or obj.name not in said or left
     global failed
     failed += wrong
-    print(f"TILE SHAPES a shape that can't be laid out: {'FAILED: ' if wrong else 'ok, '}{said}"
-          f"{', and it left something' if left else ''}", flush=True)
+    print(f"TILE SHAPES {name}: {'FAILED: ' if wrong else 'ok, '}{said}{', and it left something' if left else ''}",
+          flush=True)
+
+
+def pinched():
+    corners = [(x, y, z) for x in (0, 1) for y in (0, 1) for z in (0, 1)]
+    cube = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
+    sheet = [(0, 4, 6, 2)]
+    for name, part, up in (("cubes", cube, 1), ("sheets", sheet, 0)):
+        # (its second part's first corner is the first one's last)
+        for joined in (False, True):
+            parts = bpy.data.meshes.new(name)
+            parts.from_pydata(corners + [(x + 1, y + 1, z + up) for x, y, z in corners], [],
+                              part + [tuple(8 + c for c in face) for face in part])
+            obj = bpy.data.objects.new(name, parts)
+            bpy.context.collection.objects.link(obj)
+            if joined:
+                obj.modifiers.new("Weld", 'WELD')
+            bpy.context.view_layer.update()
+            own = lambda smooth: tile_object.own_faces(obj, bpy.context.evaluated_depsgraph_get(), smooth=smooth)
+            whole = lambda mesh: [] if len(mesh.polygons) == 2 * len(part) else ["faces are missing"]
+            what = f"two {name} that {'meet in' if joined else 'only touch by'} a corner, their own faces"
+            check(f"{what}, flat", lambda: own(False), whole)
+            if joined:
+                refuses(f"{what}, smooth", obj, lambda: own(True), "lay it out as quads instead, or turn Smooth off")
+            else:
+                check(f"{what}, smooth", lambda: own(True), whole)
 
 
 monkeys()
@@ -252,5 +284,6 @@ mirrored()
 turned()
 merged()
 few()
+pinched()
 print(f"TILE SHAPES FAIL ({failed})" if failed else "TILE SHAPES PASS", flush=True)
 sys.exit(1 if failed else 0)
