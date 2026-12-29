@@ -95,7 +95,7 @@ use crate::drone::GodotDrone;
 use crate::drone::{self, DRONE_HEIGHT, Drone, godot_axes, map_axes, overrides};
 use crate::frames::{self, Frames, FramesMap, Lattice, SphereKept};
 use crate::low_pass::{self, AutoResolution};
-use crate::map::{Live, Selection, Sky, configs, field, floats, ray_meets};
+use crate::map::{Live, Selection, Sky, configs, field, floats};
 use crate::planet::{self, Planet};
 use crate::util::Uniforms;
 use eternal_return_core::features::{Surroundings, Target};
@@ -1401,9 +1401,9 @@ impl ErSphere {
         self.keep_world();
     }
 
-    /// The click pressed (the add-on's click()): the sphere selected if the view points at it (a ray from the camera,
-    /// sphere traced by the height over it, meets it within the clip end), its scaling config applied again; at the
-    /// sky, nothing selected. A follower's selection is its pilot's (follow()): nothing.
+    /// The click pressed (the add-on's click()): the sphere selected if the view points at it (a ray from the camera
+    /// meets it within the clip end), its scaling config applied again; at the sky, nothing selected. A follower's
+    /// selection is its pilot's (follow()): nothing.
     #[func]
     fn select_center(&mut self) {
         let (Ok(_), Some(world)) = (self.live.flight.as_ref(), self.world.as_ref()) else { return };
@@ -1411,8 +1411,9 @@ impl ErSphere {
             return;
         }
         let (from, way) = (self.drone.shown().position, self.drone.view());
-        // (from inside as from over it: at the far side past the clip end, nothing)
-        let hit = ray_meets(from, way, self.drone.features.clip_end, |p| Some(world.height(p).abs()));
+        // (from inside as from over it: at the far side past the clip end, nothing. Told outright, not traced in steps,
+        // which end short of a giant one that the view comes down to by a degree or two)
+        let hit = world.ray_hit(from, way) <= self.drone.features.clip_end;
         self.selected.click(&mut self.live, hit);
     }
 

@@ -100,7 +100,8 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   `tests/fractal_lens_clip.gd`. The drone grown 200 times too big for where it is, on the same maps: still while it
   grows, through a hole it's aimed along, flown on all the way at the wall it's pushed at with Auto Scale on and
   stopped there with it off, the near plane short of the surface all along: `tests/point_drone.gd`. Grown at full throttle all
-  through a dive: `tests/grown_dive.gd`. That a click at the wall ahead selects it, and at the sky lets go: `tests/march_click.gd`.
+  through a dive: `tests/grown_dive.gd`. That a click at the wall ahead selects it, and at the sky lets go: `tests/march_click.gd`. At the
+  ground of a sphere, the Mandelbrot floor or the Earth, a hair under the horizon: `tests/click_horizon.gd`.
   A test that dives at random has to pass with other random numbers too: another system's last digits make it another
   dive.
 - **The maps made of copies (`copies.rs`), and what's shared by every fractal (`place.rs`, `surface.rs`):** the
@@ -1224,6 +1225,9 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   held by a wall went by the machine, and over 5,000 of them, on three fractals, 16 were held or flown no more (a code
   review's) -> it flies the same every time now, on the Mandelbulb and by a seed that found both in the Mandelbox
   (`select_inside_box`), and `a_drone_shut_in_a_room_too_small_for_it_gets_out` (crates/core/tests/features.rs).
+- 12-29 clicks were tried at the middle of a map and at the sky, never by the horizon: under some 2.3 degrees one at the
+  Mandelbrot floor, a globe or the Earth let go of the map (found by a code review) -> `click_horizon`, from 0.02
+  degrees on either side of it.
 - 12-27 whom a spectator follows was tried with two honest pilots alone: a packet from any machine that said the
   followed pilot's run, with a count past all others, stopped the following for good, every state of the pilot's late
   from then on (found by a code review) -> `link_strangers` has one from another address, and a pilot that's quiet.
