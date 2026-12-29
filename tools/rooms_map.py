@@ -16,29 +16,7 @@ import argparse
 import json
 import math
 
-
-def look(ahead, up):
-    """A camera's rotation (w, x, y, z), looking along ahead (its own -Z) with up over it (its own Y): turned to point
-    that way first, then rolled about it"""
-    x, y, z = ahead
-    pitch, turn = math.atan2(z, math.hypot(x, y)) + math.pi / 2, math.atan2(-x, y)
-
-    def times(a, b):
-        return [
-            a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3],
-            a[0] * b[1] + a[1] * b[0] + a[2] * b[3] - a[3] * b[2],
-            a[0] * b[2] - a[1] * b[3] + a[2] * b[0] + a[3] * b[1],
-            a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + a[3] * b[0],
-        ]
-
-    level = times(
-        [math.cos(turn / 2), 0.0, 0.0, math.sin(turn / 2)], [math.cos(pitch / 2), math.sin(pitch / 2), 0.0, 0.0]
-    )
-    # up in the level camera's axes says how far to roll
-    back = [level[0], -level[1], -level[2], -level[3]]
-    _, right, over, _ = times(times(back, [0.0, *up]), level)
-    roll = math.atan2(-right, over)
-    return times(level, [math.cos(roll / 2), 0.0, 0.0, math.sin(roll / 2)])
+from march_map import look
 
 
 def main():
