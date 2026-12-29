@@ -569,6 +569,15 @@ impl Surface {
         pinched.size(&self.mesh, sub_pieces::cell_size(rule, rho, edge, levels, d))
     }
 
+    /// How long a substitution map's level d's tiles' sides are where the point below is `below` (map units), as
+    /// pinched as the surface is there ([`sub_pieces::tile_side`]); none on another map
+    pub fn tile_side(&self, world: &World, levels: i64, below: &Below, d: i64) -> Result<Option<f64>, Stop> {
+        let Some(floor) = &self.rule_floor else { return Ok(None) };
+        let edge = self.asked(|| self.chart().edge_size(below.face))?;
+        let cell = self.rule_cell(floor.rule, &self.pinched(world, levels, below), world.rho, edge, levels, d);
+        Ok(Some(sub_pieces::tile_side(&floor.faces.frames, below.face, cell)))
+    }
+
     /// Where another world's map is in today's, and how many times bigger its units are there (the engine's
     /// World::place_of()): worked out once a world, and kept through today's loops as the engine's Places keeps
     /// its own (a place doubled is the place a level down, exactly). The floor's levels cut near the drone, the

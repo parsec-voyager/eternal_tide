@@ -292,6 +292,7 @@ pub fn build(
             &mut tiles,
             foot,
             radius,
+            sub_pieces::tile_side(&map.faces.frames, below.face, cell),
             &giant.solids,
             giant.posts,
             giant.beams,

@@ -280,6 +280,7 @@ fn pieces(file: &str) -> (usize, usize, usize) {
                     center,
                     radius,
                     cell,
+                    sub_pieces::tile_side(&of.faces.frames, world.face, cell),
                     0.0,
                 )
             })

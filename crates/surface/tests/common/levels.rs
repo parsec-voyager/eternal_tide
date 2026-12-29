@@ -138,18 +138,22 @@ pub fn look(map: &Surface, depth: usize, p: V3, share: f64, mut dice: Option<&mu
 }
 
 /// Where the corners of a level's tiles are (map units from the world's anchor), each with its face and its (u, v)
-/// there, and how long its tiles' sides from it are in the mean
+/// there, and how long its tiles' sides from it are in the mean, for each unit of the tiling's plane (a rhomb's half
+/// has its long or short middle for a side, and frames stand on the rhombs')
 pub fn corners(map: &Surface, world: &World, of: &Map, level: &Kept, depth: usize) -> Vec<(Corner, f64)> {
     let (rule, tiles) = (of.rule, &level.tiles);
     let mut known = HashMap::new();
     let mut found: Vec<(Corner, f64, f64)> = Vec::new();
     for r in 0..tiles.len() {
         let turn = rule.orient[tiles.rot[r] as usize][tiles.mirror[r] as usize];
-        let rows: Vec<Option<usize>> = rule.prototile[tiles.kind[r] as usize]
-            .iter()
+        let around: Vec<[f64; 2]> = (rule.prototile[tiles.kind[r] as usize].iter())
             .map(|corner| {
                 let (x, y) = rule.ring.xy_float(corner);
-                let q = [0, 1].map(|a| level.rel[r][a] + turn[a][0] * x + turn[a][1] * y);
+                [0, 1].map(|a| level.rel[r][a] + turn[a][0] * x + turn[a][1] * y)
+            })
+            .collect();
+        let rows: Vec<Option<usize>> = (around.iter())
+            .map(|&q| {
                 let near = q.map(|x| (x * 1e3).round() as i64);
                 *known.entry((tiles.face[r], near)).or_insert_with(|| {
                     found.push((place_of(map, world, of, level, depth, tiles.face[r], q)?, 0.0, 0.0));
@@ -157,10 +161,12 @@ pub fn corners(map: &Surface, world: &World, of: &Map, level: &Kept, depth: usiz
                 })
             })
             .collect();
-        for (a, b) in (0..rows.len()).filter_map(|k| rows[k].zip(rows[(k + 1) % rows.len()])) {
+        for (k, l) in (0..rows.len()).map(|k| (k, (k + 1) % rows.len())) {
+            let Some((a, b)) = rows[k].zip(rows[l]) else { continue };
             let long = length(less(found[a].0.0, found[b].0.0));
+            let ideal = (around[k][0] - around[l][0]).hypot(around[k][1] - around[l][1]);
             for row in [a, b] {
-                (found[row].1, found[row].2) = (found[row].1 + long, found[row].2 + 1.0);
+                (found[row].1, found[row].2) = (found[row].1 + long, found[row].2 + ideal);
             }
         }
     }
