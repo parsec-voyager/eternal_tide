@@ -17,6 +17,8 @@ PYTHONPATH and --python-use-system-env do too).
 - few(): plain shapes in few tiles, and a strip one tile wide. Until 25 December 2026 QuadriFlow gave up on some, laid
   three faces at an edge of others, and the strip, with no corner off its edges, failed with numpy's words. Until 27
   December 2026 a layout with no numbers for corners, which it makes by chance, ended in an error.
+- pinched(): an object of two parts that meet in a corner alone, its own faces: no smooth surface goes through there, and
+  what to do is said. Until 29 December 2026 the engine's own words were ("the fit: Bad(...)").
 Prints TILE SHAPES lines as it starts and ends each, then TILE SHAPES PASS or FAIL. A layout that isn't back in a minute
 ends Blender with a traceback and no such last line: a FAIL too.
 """
@@ -198,6 +200,20 @@ def few():
             for chart, triangles in (("catmull_clark", False), ("bilinear", False), ("loop", True), ("bilinear", True)):
                 check(f"{name} in {count} {'triangles' if triangles else 'quads'}, {chart}",
                       lambda: layout.laid_out(obj, count, chart=chart, triangles=triangles)[0], surface(count))
+
+    # A ring with room for two triangles round it: QuadriFlow's own layout; with a few more, one all regular as ever
+    bpy.ops.mesh.primitive_torus_add(major_radius=1.0, minor_radius=0.05, major_segments=96, minor_segments=12)
+    ring, done = bpy.context.object, {}
+
+    def laid(count):
+        mesh, told = layout.laid_out(ring, count, chart="loop", triangles=True)
+        done.update(told)
+        return mesh
+
+    for count, regular in ((200, False), (400, True)):
+        check(f"a thin ring in {count} triangles", lambda: laid(count),
+              lambda mesh: surface(count)(mesh) + ([] if done["ring"] == regular else ["a lattice" if done["ring"] else
+                                                                                       "no lattice"]))
 
     # Now and then it says it's done with every corner not a number (seen of a monkey, by chance): the next try is taken
     points_of, asked = layout.points_of, []
