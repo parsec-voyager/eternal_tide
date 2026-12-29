@@ -767,8 +767,9 @@ impl ErScene {
         let mut coats: Vec<Coats> = Vec::new();
         let looks = wanted.values().map(|&(_, c, flat, place)| (place, (c, flat))).collect();
         let doubled = self.doubled(&looks);
-        // (the meshes with their lines, by the mesh and whether its faces are flat: objects can share one)
-        let mut lined: BTreeMap<(InstanceId, bool), Gd<ArrayMesh>> = BTreeMap::new();
+        // (the meshes with their lines, by the mesh, whether its faces are flat and how it's stretched: objects can
+        // share one)
+        let mut lined: BTreeMap<(InstanceId, bool, Option<[i64; 6]>), Gd<ArrayMesh>> = BTreeMap::new();
         let mut stack: Vec<Gd<Node>> = vec![root.clone()];
         while let Some(node) = stack.pop() {
             stack.extend(node.get_children().iter_shared().filter(|n| !n.has_meta(PART)));
@@ -781,16 +782,17 @@ impl ErScene {
                 found += 1;
                 continue;
             }
+            let axes = axes_of(&mesh, &stage);
             if lines && let Some(shape) = mesh.get_mesh().and_then(|m| m.try_cast::<ArrayMesh>().ok()) {
-                mesh.set_mesh(
-                    &*lined.entry((shape.instance_id(), flat)).or_insert_with(|| edges::object(&shape, flat)),
-                );
+                let stretch = edges::Stretch::of(axes.basis);
+                let one = (shape.instance_id(), flat, stretch.map(|stretch| stretch.key()));
+                mesh.set_mesh(&*lined.entry(one).or_insert_with(|| edges::object(&shape, flat, stretch)));
             }
             let mut material = ShaderMaterial::new_gd();
             material.set_shader(&shaders[0][0]);
             material.set_shader_parameter("object_color", &Color::from_rgba(c[0], c[1], c[2], c[3]).to_variant());
             material.set_shader_parameter("flat_faces", &flat.to_variant());
-            let mirrored = axes_of(&mesh, &stage).basis.determinant() < 0.0;
+            let mirrored = axes.basis.determinant() < 0.0;
             material.set_shader_parameter("mirrored", &mirrored.to_variant());
             material.set_shader_parameter("object_number", &(0.618034 * found as f64).fract().to_variant());
             if let Some((diffuse, shine)) = &look {

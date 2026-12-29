@@ -20,7 +20,8 @@ pub(crate) const SIDES: usize = 4;
 
 /// How deep a corner lies under the planes of the faces past its face's sides (over them, in a hollow: either way over 0
 /// here, and 0 on the side itself), and the way each of those faces looks (none: no side there), whether it's a hollow
-/// the two make; and how wide the narrowest of the faces past them is, and the face itself. All in the mesh's own units.
+/// the two make; and how wide the narrowest of the faces past them is, and the face itself. All in the mesh's own units,
+/// the widths as they're drawn (Stretch).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Sides {
     pub deep: [f32; SIDES],
@@ -100,14 +101,59 @@ pub(crate) fn even(way: Vector3) -> Vector3 {
     if power > 0.0 && power.is_finite() { way / power } else { way }
 }
 
+/// How a mesh is drawn stretched, by an object that isn't as big one way as another: its lines are as wide on it as on
+/// the same shape with that in its corners. How long its ways are there, squared, and what they've in common (xx, yy, zz,
+/// xy, yz, zx), for a y axis that's 1 long there: the material has that one's length (scene.rs's edged()).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Stretch([f64; 6]);
+
+/// An object is as big every way whose axes are as long as this much of one another, and as square to one another
+const EVEN: f64 = 1e-4;
+
+impl Stretch {
+    /// The one of an object's own axes as they're drawn: None if it's the same every way (or has no size some way)
+    pub fn of(axes: Basis) -> Option<Self> {
+        let [x, y, z] = [axes.col_a(), axes.col_b(), axes.col_c()].map(|axis| axis.to_array().map(f64::from));
+        let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        let own = [dot(x, x), dot(y, y), dot(z, z), dot(x, y), dot(y, z), dot(z, x)].map(|part| part / dot(y, y));
+        let even = own[..3].iter().all(|part| (part - 1.0).abs() < EVEN) && own[3..].iter().all(|x| x.abs() < EVEN);
+        (!even && own[..3].iter().all(|&part| part > 0.0 && part.is_finite())).then_some(Self(own))
+    }
+
+    /// The same number for two whose lines can't be told apart
+    pub fn key(&self) -> [i64; 6] {
+        let [x, y, z, xy, yz, zx] = self.0;
+        let step = |part: f64| (part / EVEN).round() as i64;
+        [x.ln(), y.ln(), z.ln(), xy / (x * y).sqrt(), yz / (y * z).sqrt(), zx / (z * x).sqrt()].map(step)
+    }
+
+    /// What two ways of the mesh's have in common as they're drawn
+    fn dot(&self, a: Vector3, b: Vector3) -> f64 {
+        let [x, y, z, xy, yz, zx] = self.0;
+        let ([a0, a1, a2], [b0, b1, b2]) = (a.to_array().map(f64::from), b.to_array().map(f64::from));
+        let across = xy * (a0 * b1 + a1 * b0) + yz * (a1 * b2 + a2 * b1) + zx * (a2 * b0 + a0 * b2);
+        x * a0 * b0 + y * a1 * b1 + z * a2 * b2 + across
+    }
+
+    /// How many times as wide a face is drawn across a side of it: `along` goes along the side and `inward` into the
+    /// face, both a unit long and square to each other in the mesh, but not as it's drawn
+    fn across(&self, along: Vector3, inward: Vector3) -> f32 {
+        let slid = self.dot(inward, along).powi(2) / self.dot(along, along);
+        (self.dot(inward, inward) - slid).max(0.0).sqrt() as f32
+    }
+}
+
 /// A side of a face: a point on it, the way into the face from it (in the face's plane, a unit long), how the face
-/// past it looks and how wide that one is from there
+/// past it looks and how wide that one is from there; how wide that one's drawn, and how many times as wide as it is the
+/// side's own face is drawn from it (Stretch)
 #[derive(Clone, Copy)]
 struct Side {
     at: Vector3,
     inward: Vector3,
     past: Vector3,
     wide: f32,
+    drawn: f32,
+    across: f32,
 }
 
 /// How many of a face's triangles are few enough to go over all of them each time
@@ -257,8 +303,13 @@ impl Lines {
 /// The mesh's corners as they have to be for each to know its face's sides: each new corner's old one with its sides,
 /// and the triangles over them. A side is where a triangle meets one whose normal there is another; an open border
 /// isn't one. Meant for flat faces: over a rounded one its triangles are each a face of their own, their sides those
-/// where the normal breaks.
-pub(crate) fn sides(places: &[Vector3], normals: &[Vector3], indices: &[i32]) -> (Vec<(usize, Sides)>, Vec<i32>) {
+/// where the normal breaks. `stretch`: how it's drawn stretched, if it is.
+pub(crate) fn sides(
+    places: &[Vector3],
+    normals: &[Vector3],
+    indices: &[i32],
+    stretch: Option<Stretch>,
+) -> (Vec<(usize, Sides)>, Vec<i32>) {
     let plane = |t: &[usize; 3]| even(places[t[1]] - places[t[0]]).cross(even(places[t[2]] - places[t[0]]));
     let triangles: Vec<[usize; 3]> = (indices.as_chunks::<3>().0.iter())
         .map(|t| t.map(|i| i as usize))
@@ -328,21 +379,25 @@ pub(crate) fn sides(places: &[Vector3], normals: &[Vector3], indices: &[i32]) ->
             corners.map(|c| (places[c] - at).dot(inward)).fold(0.0f32, f32::max)
         }
     };
-    let inward = |t: usize, k: usize| {
+    // The way along a triangle's side, and the way into it from there
+    let ways = |t: usize, k: usize| {
         let (a, b, c) = (places[triangles[t][k]], places[triangles[t][(k + 1) % 3]], places[triangles[t][(k + 2) % 3]]);
         let way = even(b - a) / even(b - a).length();
         let to = even((c - a) - way * (c - a).dot(way));
-        to / to.length()
+        (way, to / to.length())
     };
+    let across = |(along, inward): (Vector3, Vector3)| stretch.map_or(1.0, |stretch| stretch.across(along, inward));
     let side = |t: usize, k: usize| -> Option<Side> {
         let (o, own) = past[t][k]?;
         if same(normal_at(t, k), normal_at(o, own)) {
             return None;
         }
         let at = places[triangles[t][k]];
-        let wide = width(face[o], at, inward(o, own));
+        let (here, there) = (ways(t, k), ways(o, own));
+        let wide = width(face[o], at, there.1);
         let past = normal_at(o, own);
-        Some(Side { at, inward: inward(t, k), past: past / past.length(), wide })
+        let (drawn, across) = (wide * across(there), across(here));
+        Some(Side { at, inward: here.1, past: past / past.length(), wide, drawn, across })
     };
     let (mut corners, mut out) = (Vec::new(), Vec::new());
     // (the corners of faces with no sides, shared by all of them as they were: a rounded surface's)
@@ -377,7 +432,8 @@ pub(crate) fn sides(places: &[Vector3], normals: &[Vector3], indices: &[i32]) ->
         }
         for (part, known) in parts {
             // (how wide the whole face is, across the way it's narrowest)
-            let wide = known.iter().map(|&l| width(f, lines[l].at, lines[l].inward)).fold(f32::MAX, f32::min);
+            let wide = known.iter().map(|&l| width(f, lines[l].at, lines[l].inward) * lines[l].across);
+            let wide = wide.fold(f32::MAX, f32::min);
             let mut own: Map<usize, i32> = Map::default();
             let seen = if known.is_empty() { &mut plain } else { &mut own };
             for corner in part.iter().flat_map(|&t| triangles[t]) {
@@ -391,7 +447,7 @@ pub(crate) fn sides(places: &[Vector3], normals: &[Vector3], indices: &[i32]) ->
                         sides.deep[i] = (off * line.past.dot(line.inward)).abs();
                         sides.past[i] = Some(line.past);
                         sides.hollow[i] = line.past.dot(line.inward) > 0.0;
-                        sides.narrowest = if i == 0 { line.wide } else { sides.narrowest.min(line.wide) };
+                        sides.narrowest = if i == 0 { line.drawn } else { sides.narrowest.min(line.drawn) };
                         sides.wide = wide;
                     }
                     corners.push((corner, sides));
@@ -527,8 +583,9 @@ pub(crate) fn put(arrays: &mut VarArray, sides: &[Sides]) {
 /// A mesh of an object's as its material draws the lines on it, each of its levels of detail with corners of its own in
 /// the one list of them (a level's triangles run over others of the full mesh's sides). `flat`: its faces have each one
 /// way they look, whatever its corners' normals say; but those between black corners, of a level that's shaded from
-/// corner to corner (scene/shapes.rs). One with a surface that has no face, its triangles all a line or a point: as it is.
-pub(crate) fn object(mesh: &Gd<ArrayMesh>, flat: bool) -> Gd<ArrayMesh> {
+/// corner to corner (scene/shapes.rs). `stretch`: how the object draws it stretched, if it does. One with a surface that
+/// has no face, its triangles all a line or a point: as it is.
+pub(crate) fn object(mesh: &Gd<ArrayMesh>, flat: bool, stretch: Option<Stretch>) -> Gd<ArrayMesh> {
     use godot::classes::{RenderingServer, mesh::PrimitiveType};
     let mut made = ArrayMesh::new_gd();
     for surface in 0..mesh.get_surface_count() {
@@ -566,7 +623,7 @@ pub(crate) fn object(mesh: &Gd<ArrayMesh>, flat: bool) -> Gd<ArrayMesh> {
             } else {
                 (places.to_vec(), normals.to_vec(), indices)
             };
-            let (corners, over) = sides(&own_places, &own_normals, &indices);
+            let (corners, over) = sides(&own_places, &own_normals, &indices, stretch);
             for (corner, sides) in corners {
                 at.push(own_places[corner]);
                 ways.push(own_normals[corner]);
@@ -766,7 +823,7 @@ mod tests {
     fn a_box_keeps_its_corners_and_each_face_knows_its_four_sides() {
         let faces = prism(4, [2.0, 3.0, 5.0]);
         let (places, normals, indices) = mesh(&faces);
-        let (corners, over) = sides(&places, &normals, &indices);
+        let (corners, over) = sides(&places, &normals, &indices, None);
         assert_eq!((corners.len(), over.len()), (24, indices.len()));
         assert!(corners.iter().all(|(_, s)| known(s) == 4));
         held(&faces, &corners, &over, (&places, &normals));
@@ -774,7 +831,7 @@ mod tests {
         assert!(corners.iter().all(|(_, s)| s.hollow == [false; SIDES]));
         let inside: Vec<Vec<Vector3>> = faces.iter().map(|f| f.iter().rev().copied().collect()).collect();
         let (places, normals, indices) = mesh(&inside);
-        assert!(sides(&places, &normals, &indices).0.iter().all(|(_, s)| s.hollow == [true; SIDES]));
+        assert!(sides(&places, &normals, &indices, None).0.iter().all(|(_, s)| s.hollow == [true; SIDES]));
         let points = |f: usize| inside[f].iter().map(|p| [p.x as f64, p.y as f64, p.z as f64]).collect();
         assert!(polygon_sides(6, &points).iter().flatten().all(|s| s.hollow == [true; SIDES]));
     }
@@ -783,7 +840,7 @@ mod tests {
     fn a_face_of_more_sides_is_cut_into_parts_and_every_side_is_kept() {
         let faces = prism(8, [1.0, 1.0, 4.0]);
         let (places, normals, indices) = mesh(&faces);
-        let (corners, over) = sides(&places, &normals, &indices);
+        let (corners, over) = sides(&places, &normals, &indices, None);
         // (its triangles are the same ones, whatever their corners' numbers)
         let old = |i: &i32| corners[*i as usize].0 as i32;
         let mut triangles: Vec<[i32; 3]> = over.as_chunks::<3>().0.iter().map(|t| t.each_ref().map(old)).collect();
@@ -846,7 +903,7 @@ mod tests {
             let [joined, apart] = [joined, apart].map(|faces| {
                 let (places, normals, indices) = mesh(&faces);
                 let began = std::time::Instant::now();
-                let (corners, over) = sides(&places, &normals, &indices);
+                let (corners, over) = sides(&places, &normals, &indices, None);
                 let took = began.elapsed().as_secs_f64();
                 assert_eq!(over.len(), indices.len());
                 // (the plate's own: each stud's side is known once where it's joined to it)
@@ -872,7 +929,7 @@ mod tests {
                 if face.len() == 4 && face[2].z > 0.0 {
                     let along = (face[1] - face[0]).normalized();
                     let past = along.cross(Vector3::new(0.0, 0.0, 1.0));
-                    lines.push(Side { at: face[0], inward: past, past, wide: 0.4 });
+                    lines.push(Side { at: face[0], inward: past, past, wide: 0.4, drawn: 0.4, across: 1.0 });
                 }
             }
             let reach = Reach::of(places.clone());
@@ -897,7 +954,7 @@ mod tests {
     #[test]
     fn a_tiny_mesh_has_the_sides_it_has_big() {
         let (places, normals, indices) = mesh(&prism(6, [2.0, 1.0, 3.0]));
-        let (corners, over) = sides(&places, &normals, &indices);
+        let (corners, over) = sides(&places, &normals, &indices, None);
         let flat = flattened(&places, &indices);
         for size in [20, 37, 60, 90].map(|halvings| 2f32.powi(-halvings)) {
             let small: Vec<Vector3> = places.iter().map(|&p| p * size).collect();
@@ -905,7 +962,7 @@ mod tests {
                 let deep = s.deep.map(|x| x / size);
                 (corner, Sides { deep, narrowest: s.narrowest / size, wide: s.wide / size, ..s })
             };
-            let (own, triangles) = sides(&small, &normals, &indices);
+            let (own, triangles) = sides(&small, &normals, &indices, None);
             assert_eq!(triangles, over, "{size:e}: its triangles");
             assert_eq!(own.into_iter().map(as_big).collect::<Vec<_>>(), corners, "{size:e}: its sides");
             let (at, ways, triangles) = flattened(&small, &indices);
@@ -914,12 +971,49 @@ mod tests {
         }
         // (under a float32's smallest whole number too, its corners a few steps of it rough)
         let least: Vec<Vector3> = places.iter().map(|&p| p * 1e-41).collect();
-        assert_eq!(sides(&least, &normals, &indices).1.len(), indices.len());
+        assert_eq!(sides(&least, &normals, &indices, None).1.len(), indices.len());
         // A triangle that's a line or a point stays none, however long
         let line = [1.0f32, 2.0, 5.0].map(|x| Vector3::new(0.1, 0.3, -0.7) * x);
         for size in [1e-30f32, 1.0, 1e30] {
             let line = line.map(|p| p * size);
             assert!(flattened(&line, &[0, 0, 1, 1, 1, 1]).2.is_empty());
+        }
+    }
+
+    #[test]
+    fn a_stretched_objects_faces_are_as_wide_as_theyre_drawn() {
+        let turn = Basis::from_axis_angle(Vector3::new(0.6, 0.0, 0.8), 0.7);
+        let scale = |x: f32, y: f32, z: f32| Basis::from_scale(Vector3::new(x, y, z));
+        // (one 60 times as high as it's wide, a slab, one mirrored, one that's askew as in a stretched parent)
+        let all = [scale(0.5, 0.5, 30.0), scale(4.0, 0.1, 4.0), scale(-2.0, 7.0, 1.0), scale(1.0, 3.0, 0.2) * turn];
+        let faces = prism(6, [2.0, 1.0, 3.0]);
+        let (places, normals, indices) = mesh(&faces);
+        for axes in all {
+            let drawn = |p: &Vector3| axes * *p;
+            let (at, ways, _) = mesh(&faces.iter().map(|f| f.iter().map(drawn).collect()).collect::<Vec<_>>());
+            let (as_drawn, over) = sides(&at, &ways, &indices, None);
+            let stretch = Stretch::of(axes);
+            assert!(stretch.is_some());
+            let (own, triangles) = sides(&places, &normals, &indices, stretch);
+            assert_eq!((own.len(), &triangles), (as_drawn.len(), &over));
+            let long = axes.col_b().length();
+            for ((_, a), (_, b)) in own.iter().zip(&as_drawn) {
+                for (a, b) in a.widths().into_iter().zip(b.widths()) {
+                    assert!((a * long - b).abs() < 1e-3 * b, "{} wide, drawn {b}", a * long);
+                }
+            }
+            // (a turned one is stretched the same way: they share a mesh)
+            assert_eq!(stretch.map(|s| s.key()), Stretch::of(turn * axes * 3.0).map(|s| s.key()));
+        }
+        // As big every way, however it's turned: the mesh as it is
+        for axes in [
+            Basis::IDENTITY,
+            turn * 0.013,
+            scale(-5.0, 5.0, 5.0),
+            scale(1.0, 1.0, 0.0),
+            Basis::from_scale(Vector3::ZERO),
+        ] {
+            assert_eq!(Stretch::of(axes), None);
         }
     }
 
@@ -933,7 +1027,7 @@ mod tests {
             vec![at(2.0, 0.0, 0.0), at(2.0, 0.0, 3.0), at(2.0, 1.0, 3.0), at(2.0, 1.0, 0.0)],
         ];
         let (places, normals, indices) = mesh(&faces);
-        let (corners, over) = sides(&places, &normals, &indices);
+        let (corners, over) = sides(&places, &normals, &indices, None);
         assert!(corners.iter().all(|(_, s)| known(s) == 1));
         // The first square's far corners are two off the fold, as far as the floor goes, and the wall is three high
         let first = over.iter().map(|&i| corners[i as usize]).find(|(c, _)| places[*c] == at(0.0, 0.0, 0.0));
@@ -954,11 +1048,11 @@ mod tests {
         let fin = |x: f32, y: f32| vec![at(0.0, 0.0, 0.0), at(0.0, 0.0, 1.0), at(x, y, 1.0), at(x, y, 0.0)];
         let faces = [fin(1.0, 0.0), fin(-1.0, 1.0), fin(-1.0, -1.0)];
         let (places, normals, indices) = mesh(&faces);
-        let (corners, _) = sides(&places, &normals, &indices);
+        let (corners, _) = sides(&places, &normals, &indices, None);
         assert!(corners.iter().all(|(_, s)| known(s) == 0));
         let two = [faces[0].clone(), faces[1].iter().rev().copied().collect()];
         let (places, normals, indices) = mesh(&two);
-        assert!(sides(&places, &normals, &indices).0.iter().all(|(_, s)| known(s) == 1));
+        assert!(sides(&places, &normals, &indices, None).0.iter().all(|(_, s)| known(s) == 1));
     }
 
     #[test]
