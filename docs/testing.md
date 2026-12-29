@@ -1249,6 +1249,10 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   worked out some 50 halvings down the face, 46 to 53 ms of a frame the first times the smooth Darb torus was dived at
   (found by the headset's soak) -> `a_tile_that_starts_at_a_corner_asks_for_no_exact_pieces`
   (crates/surface/tests/tiles_by_corners.rs): a count, 0, on faces that start so.
+- 12-29 the height off a smooth map's open edge was held against plain searches to a depth where floats still hold the
+  whole face: past 1,023 halvings it was up to 30 times off (found by a code review) ->
+  `off_an_open_edge_the_height_is_the_same_past_a_floats_range` and `by_an_open_edges_corners_...`
+  (crates/surface/tests/deep_by_borders.rs).
 - 12-26 the runners' own test wrote a made-up flight's log by hand, its seconds first in each line; the game writes a
   line's names in the order of the alphabet. So `soak.sh` found no second in any real log, and every headset soak, which
   its minutes stop before its own verdict, "ended by itself, after 0 s" and failed (found by the soak of that evening) ->

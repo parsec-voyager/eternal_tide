@@ -129,12 +129,13 @@ pub(crate) fn shifted(coefficients: &[f64], n: usize, u0: f64, v0: f64) -> Vec<f
 }
 
 /// A piece 2^-SMALL_PIECE of its face across, or whose coefficients are all under that, is taken in floats 2^up times
-/// itself (ExactLeaf::floats())
-const SMALL_PIECE: usize = 900;
+/// itself (ExactLeaf::floats()). (Not the smallest a float has room for: by a corner of an open edge the surface goes
+/// 1e-90 times as far along the one parameter as the other, and those have to be inside a float's range too)
+const SMALL_PIECE: usize = 256;
 
 impl ExactLeaf {
     /// The patch's coefficients as floats (each a whole number over a whole number, rounded once) times 2^up, and up:
-    /// 0, or for a piece so small beside its face that they or a step over its size would be past a float's range
+    /// 0, or for a piece so small beside its face that some of them or a step over its size may be past a float's range
     /// (2^-1022) what makes the largest about 1 (the constant ones apart: 0 here, an expansion has its point exactly).
     fn floats(&self) -> (Vec<f64>, usize) {
         let (c, d) = (&self.patch.c, &self.patch.d);
@@ -173,11 +174,14 @@ impl ExactLeaf {
         let step = self.sign as f64 / size;
         let ratio = to_float(&(h * whole(self.sign) / &self.size));
         let stride = if strides { stride_of(&e, n, step, ratio) } else { 1.0 };
+        // (the stride last: a step times it can be past a float's range where the coefficient times both isn't, as in a
+        // piece 2^-893 of its face across, a step 2^-1024 of it, which then had no points)
         for a in 0..n {
             for b in 0..n {
-                let k = if a + b > 0 { step * stride * (ratio * stride).powf((a + b) as f64 - 1.0) } else { 0.0 };
+                let k = if a + b > 0 { step * (ratio * stride).powf((a + b) as f64 - 1.0) } else { 0.0 };
                 for x in 0..3 {
-                    e[(a * n + b) * 3 + x] *= k;
+                    let coefficient = &mut e[(a * n + b) * 3 + x];
+                    *coefficient = *coefficient * k * stride;
                 }
             }
         }
@@ -196,10 +200,12 @@ const STRIDE_LEAST: f64 = 18_446_744_073_709_551_616.0;
 /// deep down, where a step is far under a unit, about as many as a unit is or the piece has across, the less; a power
 /// of 2, so nothing's rounded for it. A foot was 3.4e38 steps off a vertex of three faces 250 halvings down the smooth
 /// Darb torus, that to the eighth past a float's range and the coefficient it's times 0: the piece had no point there,
-/// and the search ended short of it (1 random point in 3 wrong; 3 in 4 at 300 halvings; 23 December 2026).
+/// and the search ended short of it (1 random point in 3 wrong; 3 in 4 at 300 halvings; 23 December 2026). A unit by the
+/// parameter that goes the less far a step: by a corner of an open edge that may be 1e-90 of the other.
 fn stride_of(e: &[f64], n: usize, step: f64, ratio: f64) -> f64 {
     let length = |x: &[f64]| (x[0] * x[0] + x[1] * x[1] + x[2] * x[2]).sqrt() * step.abs();
-    let unit = 1.0 / length(&e[n * 3..n * 3 + 3]).max(length(&e[3..6]));
+    let [by_u, by_v] = [length(&e[n * 3..n * 3 + 3]), length(&e[3..6])];
+    let unit = 1.0 / by_u.min(by_v);
     let steps = unit.min(1.0 / ratio.abs());
     if steps.is_finite() && steps > STRIDE_LEAST { 2f64.powi(steps.log2().floor() as i32) } else { 1.0 }
 }

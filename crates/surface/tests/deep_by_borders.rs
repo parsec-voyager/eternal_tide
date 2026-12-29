@@ -512,3 +512,79 @@ fn by_a_corner_of_very_thin_faces_a_step_along_the_side_that_goes_too_far_is_non
     let told = length(less(found.foot, camera));
     assert!((told - 0.722).abs() < 0.01, "{told} on face {}", found.face);
 }
+
+/// Out past an open edge the nearest is on the edge, 1,100 halvings down as 60: the surface is as good as flat there, so
+/// the drone is as far from it at each. (Past 1,023 the face's other end is further than a float goes, and its sides
+/// were left out of the search: the surface went on past the edge, where there's none, and 33 off came out as 28.)
+#[test]
+fn off_an_open_edge_the_height_is_the_same_past_a_floats_range() {
+    let mut dice = Dice::new(3);
+    for (name, mesh, chart) in [
+        ("quads", sheet(4), "catmull_clark"),
+        ("triangles", fan(6, false), "loop"),
+        ("half of eight triangles", fan(8, true), "loop"),
+    ] {
+        let map = made(cells(&mesh, chart, "0 0 0 0 0", 2));
+        let sides = (0..map.mesh.len()).flat_map(|f| (0..map.mesh.sides(f)).map(move |s| (f, s)));
+        for (face, side) in sides.filter(|&(f, s)| map.mesh.across(f, s).is_none()) {
+            for _ in 0..12 {
+                // Some cells in from the edge, eighths of its length along it, and the drone up to 30 off any way
+                let (eighths, into) = (1 + dice.below(7), dice.below(4));
+                let step = [0; 3].map(|_| 60.0 * dice.roll() - 30.0);
+                let heights = [60usize, 1000, 1030, 1100, 2500].map(|bits| {
+                    let n = IBig::ONE << bits;
+                    let (along, into) = ((&n * IBig::from(eighths)) >> 3, IBig::from(into));
+                    let [u, v] = match (map.mesh.sides(face), side) {
+                        (_, 0) => [along, into],
+                        (3, 1) => [&n - &along - &into, along],
+                        (4, 1) => [&n - &into, along],
+                        (4, 2) => [along, &n - &into],
+                        _ => [into, along],
+                    };
+                    let world = World::new(n, map.rho, face, u, v);
+                    let found = map.asked(|| below(&map.mesh, &map.chart(), &map.search, &world, step, None)).unwrap();
+                    length(less(found.foot, step))
+                });
+                let known = heights[0];
+                assert!(
+                    heights.iter().all(|h| (h / known - 1.0).abs() < 1e-3),
+                    "{name}, face {face}, side {side}, {eighths} eighths along, {into} in, {step:?}: {heights:?}"
+                );
+            }
+        }
+    }
+}
+
+/// By the corners of a map of triangles with an open edge the height is the same 1,023 to 1,500 halvings down as 1,000:
+/// six triangles meet at each, or three at the edge, so the surface about one is the same however near. (By some of the
+/// edge's the surface goes 1e-90 times as far by a step the one way as the other: past 1,023 halvings the pieces of it
+/// had no points, or past 1,074 the lesser way was nothing, and what was told was up to 30 times too far)
+#[test]
+fn by_an_open_edges_corners_the_height_is_the_same_past_a_floats_range() {
+    let map = made(cells(&fan(6, false), "loop", "0 0 0 0 0", 2));
+    let mut dice = Dice::new(5);
+    // (face, corner, how many cells off it both ways, the drone from there; the first two were wrong)
+    let mut places = vec![
+        (39, 1, [0, 3], [25.752_663_876_216_97, 16.648_631_937_312, -13.992_554_481_494_745]),
+        (44, 1, [17, 6], [19.509_776_210_818_472, 20.698_215_505_390_152, -19.293_763_174_234_67]),
+    ];
+    for _ in 0..40 {
+        let (face, corner) = (dice.below(map.mesh.len()), dice.below(3));
+        places.push((face, corner, [0; 2].map(|_| dice.below(20)), [0; 3].map(|_| 60.0 * dice.roll() - 30.0)));
+    }
+    for (face, corner, off, step) in places {
+        let heights = [1000usize, 1023, 1024, 1100, 1500].map(|bits| {
+            let n = IBig::ONE << bits;
+            let [a, b] = off.map(IBig::from);
+            let far = &n - &a - &b;
+            let [u, v] = [[a.clone(), b.clone()], [far.clone(), b], [a, far]][corner].clone();
+            let world = World::new(n, map.rho, face, u, v);
+            let found = map.asked(|| below(&map.mesh, &map.chart(), &map.search, &world, step, None)).unwrap();
+            length(less(found.foot, step))
+        });
+        assert!(
+            heights.iter().all(|h| (h / heights[0] - 1.0).abs() < 1e-3),
+            "face {face}, corner {corner}, {off:?} cells off, {step:?}: {heights:?}"
+        );
+    }
+}
