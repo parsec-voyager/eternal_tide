@@ -28,27 +28,28 @@ STARTS = {
 
 
 def look(ahead, up):
-    """A camera's rotation (w, x, y, z), looking along ahead (its own -Z) with up over it (its own Y)"""
+    """A camera's rotation (w, x, y, z), looking along ahead (its own -Z) with up over it (its own Y): turned to point
+    that way first, then rolled about it (looking straight along up or against it, not rolled)"""
+    x, y, z = ahead
+    pitch, turn = math.atan2(z, math.hypot(x, y)) + math.pi / 2, math.atan2(-x, y)
 
-    def unit(v):
-        size = math.sqrt(sum(x * x for x in v))
-        return [x / size for x in v]
+    def times(a, b):
+        return [
+            a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3],
+            a[0] * b[1] + a[1] * b[0] + a[2] * b[3] - a[3] * b[2],
+            a[0] * b[2] - a[1] * b[3] + a[2] * b[0] + a[3] * b[1],
+            a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + a[3] * b[0],
+        ]
 
-    def cross(a, b):
-        return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
-
-    ahead = unit(ahead)
-    right = unit(cross(ahead, up))
-    over = cross(right, ahead)
-    m = [[right[k], over[k], -ahead[k]] for k in range(3)]
-    # (each part's size by the diagonal, its sign by what's off it; the biggest kept positive)
-    parts = [
-        [1 + m[0][0] + m[1][1] + m[2][2], m[2][1] - m[1][2], m[0][2] - m[2][0], m[1][0] - m[0][1]],
-        [m[2][1] - m[1][2], 1 + m[0][0] - m[1][1] - m[2][2], m[0][1] + m[1][0], m[0][2] + m[2][0]],
-        [m[0][2] - m[2][0], m[0][1] + m[1][0], 1 - m[0][0] + m[1][1] - m[2][2], m[1][2] + m[2][1]],
-        [m[1][0] - m[0][1], m[0][2] + m[2][0], m[1][2] + m[2][1], 1 - m[0][0] - m[1][1] + m[2][2]],
-    ]
-    return unit(max((parts[k] for k in range(4)), key=lambda q: max(q)))
+    level = times(
+        [math.cos(turn / 2), 0.0, 0.0, math.sin(turn / 2)], [math.cos(pitch / 2), math.sin(pitch / 2), 0.0, 0.0]
+    )
+    # up in the level camera's axes says how far to roll
+    back = [level[0], -level[1], -level[2], -level[3]]
+    _, right, over, _ = times(times(back, [0.0, *up]), level)
+    # (straight along up or against it, that's all rounding)
+    roll = math.atan2(-right, over) if math.hypot(right, over) > 1e-9 * math.hypot(*up) else 0.0
+    return times(level, [math.cos(roll / 2), 0.0, 0.0, math.sin(roll / 2)])
 
 
 def main():
