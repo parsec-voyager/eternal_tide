@@ -77,8 +77,8 @@ def ring_layout(points, triangles, count, shape="triangles"):
     """The shape (points (V, 3), triangles (F, 3), counterclockwise from outside: one closed piece with one hole,
     genus_one()) laid out as about count corners of a regular lattice (shape "triangles": equilateral, "quads":
     square), conformally (see the module's docstring). Returns (corners (N, 3), faces: (2N, 3) triangles or (N, 4)
-    quads, counterclockwise from outside), or None where it can't be done (not one hole, a degenerate mesh). TooThin where so
-    few leave fewer than LEAST_ROUND cells round the tube."""
+    quads, counterclockwise from outside), or None where it can't be done (not one hole, a degenerate mesh). TooThin
+    where so few leave fewer than LEAST_ROUND cells round the tube."""
     P = np.asarray(points, dtype=np.float64)
     T = np.asarray(triangles, dtype=np.int64)
     if not genus_one(P, T):
