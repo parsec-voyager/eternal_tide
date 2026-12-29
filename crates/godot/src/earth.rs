@@ -26,7 +26,7 @@
 //! streams its own tiles round it.
 
 use crate::drone::GodotDrone;
-use crate::drone::{self, DRONE_HEIGHT, Drone, godot_axes, map_axes, overrides};
+use crate::drone::{self, Drone, godot_axes, map_axes, overrides};
 use crate::map::{Live, Selection, configs, field, floats, ray_meets};
 use eternal_return_core::features::{Surroundings, Target};
 use eternal_return_earth::content::{Content, Form};
@@ -1049,14 +1049,11 @@ impl ErEarth {
         self.drone.follow(state.get("drone").ok_or("no drone")?)?;
         self.following = true;
         self.selected.follow(&mut self.live, &state);
-        // A jump (the first state followed, one from a standing start, or states lost or late: the drone more than
-        // DRONE_HEIGHT of its meters from where the last state had it): the view's motion forgotten, by which the
-        // tiles' selection leaves out the detail it smears. Measured across the jump, it was a flight of the jump's
-        // length in a frame, and the selections till it had died down loaded nothing finer than what was in already.
-        // (Its meters the bigger of the two states', as the surface maps' follower has them: a fast dive's states are
-        // each about as far apart as the drone was tall)
-        let shown = self.drone.shown();
-        if !was.is_some_and(|(p, size)| length(sub(shown.position, p)) <= DRONE_HEIGHT * shown.scale.max(size))
+        // A jump (the first state followed, one from a standing start, or states lost or late): the view's motion
+        // forgotten, by which the tiles' selection leaves out the detail it smears. Measured across the jump, it was a
+        // flight of the jump's length in a frame, and the selections till it had died down loaded nothing finer than
+        // what was in already
+        if drone::jumped(was, &self.drone.shown())
             && let Some(tiles) = self.tiles.as_mut()
         {
             tiles.forget_motion();

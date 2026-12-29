@@ -813,6 +813,10 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-25 a spectator was only ever sent what a pilot sends: a state with a world 100,000 levels down, or a packet said to
   be 4 GB, hung it or filled its memory, from anyone on the network (found by a code review) -> `follow_refused.gd`
   hands each kind of map worlds no flight comes to, `link_strangers.gd` the cable what isn't a pilot's.
+- 12-29 a follower's jump was tried from a sphere's bottom halfway back up, never straight down or up over one spot: with
+  the states between lost, 40 levels of such a dive or climb counted for flown, and for half a second the floor and the
+  frames were built for a place the drone wasn't at (found by a code review) -> `follow_jump.gd` both ways, and
+  crates/flight/tests/jumped.rs what's a jump and what's a fast dive.
 - 12-25 no test grew the drone bigger than the hole it was in: kept off every wall by its size, it was thrown from one to
   the other and out of the sponge (found by the user) -> regress `point_sponge` and those beside it, and `features.rs`'s
   `a_drone_grown_between_two_walls_stays_where_it_is`.

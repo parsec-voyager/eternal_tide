@@ -24,6 +24,26 @@ use eternal_return_core::{Commands, DroneParams, DroneState};
 /// A surface map's drone starts this high over the surface in its own meters (auto scale keeps it there)
 pub const DRONE_HEIGHT: f64 = 10.0;
 
+/// The most a followed drone's size changes from one state to the next (jumped()): the fastest dives' states, a tenth
+/// of a second apart, are some 2^8 apart
+const MOST_GROWN: f64 = 4096.0;
+
+/// Whether a followed drone has jumped rather than flown to where it is `now` from where the last state had it, and
+/// how big (`was`, in the world of this one; None: the first state followed, or one from a standing start): states
+/// lost or late. The host forgets the drone's motion then, which its map builds ahead by. A jump has it more than
+/// DRONE_HEIGHT of its meters away, the meters the bigger of the two states' (a dive that shrinks it: in the user's
+/// torus flight of 11 December, 75 loops a second, each state a tenth of a second on was some 8 levels down, the drone
+/// some 250 times smaller and many of its new heights from where it was: every state taken for a jump, the motion
+/// forgotten, and the frames followed so built no level ahead of the dive, 4.7 s of 120 behind). By those meters a
+/// jump straight up or down is never far, so one that changes its size by more than MOST_GROWN counts as well
+pub fn jumped(was: Option<(V3, f64)>, now: &Pose) -> bool {
+    !was.is_some_and(|(at, size)| {
+        let apart = (0..3).map(|a| (now.position[a] - at[a]).powi(2)).sum::<f64>().sqrt();
+        let grown = now.scale / size;
+        apart <= DRONE_HEIGHT * now.scale.max(size) && (1.0 / MOST_GROWN..=MOST_GROWN).contains(&grown)
+    })
+}
+
 /// How far the lens clip reaches over its clip start (its corners' distance, about)
 pub const CLIP_CORNER: f64 = 2.3;
 
