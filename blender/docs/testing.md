@@ -326,6 +326,8 @@ What the Blender harness missed, and the plug (one line each, from October to De
   so was any object a few millimeters across (found by a code review) -> `tools/checks/tile_shapes.py`.
 - 12-25 few tiles were only ever asked of the monkey: a cone in 50 or a torus in 100 triangles was refused, and a thin
   open strip always (found by a code review) -> `tools/checks/tile_shapes.py`.
+- 12-29 thin rings were only tried in enough triangles for three round the tube: in fewer they were refused, though
+  QuadriFlow lays them out (found by a code review) -> `tools/checks/tile_shapes.py`'s few().
 - 12-25 the harness and the checks flew flights that start well and are landed: an error in a frame froze the drone
   without a word, and a start that failed left half a flight behind, no recording replaying after it (found by a code
   review) -> `tools/checks/flight_life.py`.
