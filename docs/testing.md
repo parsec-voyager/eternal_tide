@@ -1308,3 +1308,9 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   out of memory, frames seconds late, 2 frames a second) was all found by hand (the same review's change T) -> every
   tenth dive of `random_dives.rs` is over such a shape (`unlike_shape()`), and
   `a_level_has_no_more_cells_or_points_than_so_many` in `unlike_faces.rs` holds a level's size, however it's asked for.
+- 12-29 the random places passed a floor's big tiles up to 15% off along the surface, and left out Darb triangles' corners
+  under 45 degrees, where the worst were (off by half their distance): a known fault excused in the test. And they
+  looked at levels with a reach the game never gives them, far too wide, so most by such a corner counted as too bent to
+  draw and weren't looked at (found by the mend's review) -> each level is looked at as far out and held to as much as
+  the game does, 8% everywhere, and `crates/surface/tests/tiles_by_corners.rs`
+  `a_thin_triangles_big_tiles_are_on_it_by_its_corners`.

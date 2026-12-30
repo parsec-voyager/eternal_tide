@@ -312,21 +312,27 @@ pub fn fit_face(source: &Source, face: &mut RungFace, at: [f64; 2], reach: f64, 
         }
         return Ok(f64::INFINITY);
     }
-    // (measured at the fit's own reach, a stray nearer in less: by the distance's square, short of a curve's third
-    // order, which strays with its cube; measured so much further out, every coarse level of the smooth monkey was over)
-    let within = |fit: &Fit| (apart(at, fit.about) + reach) / fit.reach;
+    // (measured at the fit's own reach, a stray nearer in less, Fit::within(): measured so much further out, every coarse
+    // level of the smooth monkey was over)
     if let Some(fit) = face.fit
-        && within(&fit) <= 1.0
+        && apart(at, fit.about) + reach <= fit.reach
     {
         // (off at the foot by its curve's drift from the surface's where it's anchored, over the distance squared, and
         // by the fit's stray by the same square, twice that to be sure: past what the foot may be, anchored again
         // there, its curve the fit's. A fit's stray alone said nothing of it: a curve best over a face's width was off
-        // by the drone's height a few hundred heights from where it was anchored)
+        // by the drone's height a few hundred heights from where it was anchored. By an extraordinary corner fitted
+        // again: there the tangents are others at every step, and with those of another place the curve isn't the one
+        // that was measured, a Darb triangle's tiles slid by a tenth of the drone's height. Not where the foot has
+        // moved by little of its way to the corner, as they're nearly those that were: half the fits)
         let off = apart(at, face.about);
-        if 0.5 * face.drift * off * off + 2.0 * fit.stray * (off / fit.reach).powi(2) > foot {
-            anchor(source, face, at, false)?;
+        let moved = 0.5 * face.drift * off * off + 2.0 * fit.stray * (off / fit.reach).powi(2) > foot;
+        let by_corner = || face.corners.iter().any(|c| apart(at, c.at) < BY_CORNER * apart(at, fit.about));
+        if !(moved && by_corner()) {
+            if moved {
+                anchor(source, face, at, false)?;
+            }
+            return Ok(fit.within(apart(at, fit.about) + reach));
         }
-        return Ok(fit.stray * within(&fit).powi(2));
     }
     let far = FIT_SLACK * reach;
     // Where it's taken, and two rings, at the fit's reach and half of it (each point as far out as the face goes that
@@ -347,9 +353,15 @@ pub fn fit_face(source: &Source, face: &mut RungFace, at: [f64; 2], reach: f64, 
     // whose parameters run another way, and the same parameters there slide along the surface from the model's; the
     // pattern slides with them, as a build's does)
     let stray = strays(face, &points[1..], &surface[1..]);
-    let fit = Fit { about: at, reach: far, stray };
+    let nearer = if face.corners.is_empty() {
+        NONE_NEARER
+    } else {
+        let own = |k: usize| [apart(points[k], at), strays(face, &points[k..=k], &surface[k..=k])];
+        Fit::nearer((1..points.len()).map(own).filter(|[there, _]| *there < far).collect())
+    };
+    let fit = Fit { about: at, reach: far, stray, nearer };
     face.fit = Some(fit);
-    Ok(stray * within(&fit).powi(2))
+    Ok(fit.within(reach))
 }
 
 /// A face's model anchored at `at` (level units from its root): the surface's point and tangents there, and its
@@ -558,7 +570,8 @@ impl FaceModels {
             (face.about, face.base, face.frame, face.curve) =
                 (kept.about, by(kept.base), kept.frame.map(by), kept.curve.map(by));
             (face.bend, face.drift) = (r * kept.bend, r * kept.drift);
-            face.fit = Some(Fit { stray: r * kept.fit.stray, ..kept.fit });
+            let nearer = kept.fit.nearer.map(|[far, off]| [far, r * off]);
+            face.fit = Some(Fit { stray: r * kept.fit.stray, nearer, ..kept.fit });
             carried += 1;
         }
         carried
