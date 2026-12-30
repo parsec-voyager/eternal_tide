@@ -2202,18 +2202,12 @@ impl ErSurfaceMap {
                 .zip(placing)
                 .map(|((p, size), (offset, scale))| ([0, 1, 2].map(|a| offset[a] + scale * p[a]), scale * size));
         }
-        // A jump (the first state followed, one from a standing start, or states lost or late: the drone more than
-        // DRONE_HEIGHT of its meters from where the last state had it): the drone's motion over the surface forgotten,
-        // which the floor and the frames build ahead by. Measured across the jump, it was a flight of thousands of
-        // heights a second, every level was built round a point that far ahead, and those builds, round where the
-        // drone would be, stood (a jump from a Penrose sphere's bottom halfway back up drew no frames). Its meters
-        // the bigger of the two states' (a dive that shrank it: in the user's torus flight of 11 December, 75 loops
-        // a second, each state a tenth of a second on was some 8 levels down, the drone some 250 times smaller and
-        // many of its new heights from where it was: every state taken for a jump, the motion forgotten, and the
-        // frames followed so built no level ahead of the dive, 4.7 s of 120 behind)
-        let shown = self.drone.shown();
-        let apart = |p: V3| (0..3).map(|a| (shown.position[a] - p[a]).powi(2)).sum::<f64>().sqrt();
-        if !was.is_some_and(|(p, size)| apart(p) <= DRONE_HEIGHT * shown.scale.max(size)) {
+        // A jump (the first state followed, one from a standing start, or states lost or late): the drone's motion over
+        // the surface forgotten, which the floor and the frames build ahead by. Measured across the jump, it was a
+        // flight of thousands of heights a second, every level was built round a point that far ahead, and those
+        // builds, round where the drone would be, stood (a jump from a Penrose sphere's bottom halfway back up drew no
+        // frames)
+        if drone::jumped(was, &self.drone.shown()) {
             (self.motion.last, self.motion.descent) = (None, 0.0);
         }
         // (the pilot's drone is sized already: the first point below doesn't size this one)
