@@ -40,6 +40,12 @@ ALIGNED_STRETCH = 0.03
 # A lattice point on a face's side or corner is found in each face it touches: taken in the first, with this slack (in
 # the face's barycentric coordinates)
 INSIDE_SLACK = 1e-9
+# A lattice with fewer cells round its tube has several of them along one edge, or one that meets itself
+LEAST_ROUND = 3
+
+
+class TooThin(ValueError):
+    """The ring's tube is too thin for a lattice of about so many corners"""
 
 
 def genus_one(points, triangles):
@@ -71,7 +77,8 @@ def ring_layout(points, triangles, count, shape="triangles"):
     """The shape (points (V, 3), triangles (F, 3), counterclockwise from outside: one closed piece with one hole,
     genus_one()) laid out as about count corners of a regular lattice (shape "triangles": equilateral, "quads":
     square), conformally (see the module's docstring). Returns (corners (N, 3), faces: (2N, 3) triangles or (N, 4)
-    quads, counterclockwise from outside), or None where it can't be done (not one hole, a degenerate mesh)."""
+    quads, counterclockwise from outside), or None where it can't be done (not one hole, a degenerate mesh). TooThin
+    where so few leave fewer than LEAST_ROUND cells round the tube, or there's no lattice of so few."""
     P = np.asarray(points, dtype=np.float64)
     T = np.asarray(triangles, dtype=np.int64)
     if not genus_one(P, T):
@@ -85,6 +92,8 @@ def ring_layout(points, triangles, count, shape="triangles"):
     if periods is None:
         return None
     lattice = _Lattice(periods, count, shape)
+    if lattice.cells_round() < LEAST_ROUND:
+        raise TooThin(f"ring_layout: {lattice.cells_round()} cells round the tube")
     return lattice.placed(P, T, faces_z)
 
 
@@ -300,7 +309,7 @@ class _Lattice:
         det = ax * by - ay * bx
         keep = (det >= COUNT_RANGE[0] * count) & (det <= COUNT_RANGE[1] * count) & (det > 0)
         if not keep.any():
-            raise ValueError("ring_layout: no lattice of about that many points")
+            raise TooThin("ring_layout: no lattice of about that many points")
         B = bx + by * w
         error = np.abs(B[keep] / A[keep] - tau) / abs(tau)
         k = int(np.argmin(error))
@@ -319,6 +328,15 @@ class _Lattice:
         self.L_inv = np.linalg.inv(self.L)
         self.stretch = float(error[k])
         self._hermite()
+
+    def cells_round(self):
+        """How many of its cells' sides the shortest way round the tube or the ring is"""
+        A, B = self.K
+        x, y = np.stack([A, B, A + B, A - B], axis=1)
+        # (a triangle's third side goes back along the one axis and on along the other)
+        steps = np.maximum(np.abs(x) + np.abs(y) if self.shape == "quads" else np.abs(x + y),
+                           np.maximum(np.abs(x), np.abs(y)))
+        return int(steps.min())
 
     def _hermite(self):
         """K (the periods in the ideal lattice's coordinates, rows) in Hermite's form: rows (a, b) and (0, d), a d =
