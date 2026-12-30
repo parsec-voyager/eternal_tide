@@ -384,7 +384,11 @@ bpy.ops.wm.open_mainfile(filepath=path)""")
                                ("the same file again", "bridge_check_2.blend",
                                 "bpy.ops.wm.open_mainfile(filepath=D.filepath)")):
         s.user(opened if name == "unsaved" else f"bpy.ops.wm.open_mainfile(filepath={os.path.join(s.out, name)!r})")
-        code, output = s.agent("begin", "--agent", "Claude", "--file", name)
+        # (which file is open is told outside a moment after it is)
+        code, until = 1, time.time() + 20
+        while code and time.time() < until:
+            code, output = s.agent("begin", "--agent", "Claude", "--file", name)
+        check(f"a turn begins in {name}", code == 0, output)
         turn = output.split()[1] if code == 0 else ""
         was = s.x()
         s.user(opened)
