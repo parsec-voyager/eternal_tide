@@ -973,6 +973,10 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   a float32 holds, and with the headset's own lines it wasn't drawn at all (found by a code review) -> `scene_tiny`, a
   box and three balls a trillionth of a unit big beside big ones, and unit tests of the same sides at any size
   (`edges.rs`, `scene/flat.rs`).
+- 12-29 the headset's own lines were held against Blender's on the maps' pieces, never on an object that's bigger one way
+  than another: there a face counted as wide as in its mesh, so a slab a pixel thin had a whole line (found by a code
+  review) -> `scene_lines`, six such boxes beside the same with their scales applied, and `edges.rs`'s
+  `a_stretched_objects_faces_are_as_wide_as_theyre_drawn`.
 - 12-27 no test had the headset's lines on a flat face with thousands of sides: a plate with 10,000 studs held the game
   still for two minutes as it loaded (found by a code review) -> `cargo test -p eternal_return_godot --lib edges`: such
   a plate takes no longer than its studs do each on a plate of its own, and the quicker search finds what going over
