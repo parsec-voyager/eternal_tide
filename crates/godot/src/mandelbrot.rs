@@ -62,7 +62,7 @@
 use crate::drone::GodotDrone;
 use crate::drone::{self, DRONE_HEIGHT, Drone, godot_axes, map_axes, overrides};
 use crate::low_pass::{self, AutoResolution, Lens};
-use crate::map::{Live, Selection, configs, field, floats, ray_meets};
+use crate::map::{Live, Selection, configs, field, floats};
 use crate::util::Uniforms;
 use dashu::integer::IBig;
 use eternal_return_core::features::{Surroundings, Target};
@@ -1617,16 +1617,17 @@ impl ErMandelbrot {
         self.references_held = on;
     }
 
-    /// The click pressed (the add-on's click()): the floor selected if the view points at it (a ray from the camera,
-    /// sphere traced by the height over it, meets it within the clip end), its scaling config applied again; at the
-    /// sky, nothing selected. A follower's selection is its pilot's (follow()): nothing.
+    /// The click pressed (the add-on's click()): the floor selected if the view points at it (a ray from the camera
+    /// meets it within the clip end), its scaling config applied again; at the sky, nothing selected. A follower's
+    /// selection is its pilot's (follow()): nothing.
     #[func]
     fn select_center(&mut self) {
         if self.following || self.live.flight.is_err() {
             return;
         }
         let (from, way) = (self.drone.shown().position, self.drone.view());
-        let hit = ray_meets(from, way, self.drone.features.clip_end, |p| Some(p[2].abs()));
+        // (told outright: traced in steps, a floor that the view comes down to by less than 2.3 degrees was sky)
+        let hit = (0.0..=self.drone.features.clip_end).contains(&(-from[2] / way[2]));
         self.selected.click(&mut self.live, hit);
     }
 

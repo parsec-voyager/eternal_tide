@@ -190,6 +190,21 @@ impl Globe {
         }
     }
 
+    /// How far off sea level is along a way (a unit vector) from a point over it, infinity where the way doesn't come to
+    /// it; None for a shape's, which is only told by its height ([`Globe::up_and_height`])
+    pub fn sea_ahead(self, from: V3, way: V3) -> Option<f64> {
+        // (the ellipsoid drawn out into a sphere along its axis, the way with it: as many of its lengths to the sea)
+        let (radius, drawn) = match self {
+            Globe::Ellipsoid => (WGS84_A, WGS84_A / WGS84_B),
+            Globe::Sphere => (RADIUS, 1.0),
+            Globe::Shape(_) => return None,
+        };
+        let [from, way] = [from, way].map(|[x, y, z]| [x, y, z * drawn]);
+        let (a, b, c) = (dot(way, way), -dot(from, way), dot(from, from) - radius * radius);
+        let under = b * b - a * c;
+        Some(if b > 0.0 && under >= 0.0 { c / (b + under.sqrt()) } else { f64::INFINITY })
+    }
+
     /// Where on Earth a point of it is over: the latitude and longitude (radians), and its height (up_and_height()'s)
     pub fn over(self, p: V3) -> (f64, f64, f64) {
         match self {
@@ -314,6 +329,34 @@ mod tests {
             let (up, height) = up_and_height(p);
             let foot = sub(p, times(up, height));
             assert!(geodetic(foot).2.abs() < 1e-6);
+        }
+    }
+
+    /// The sea ahead is where the height is 0 for the first time, from under a hair past the horizon to straight down;
+    /// and there's none a hair over it, or up
+    #[test]
+    fn the_sea_ahead_is_where_the_height_runs_out() {
+        for globe in [Globe::Sphere, Globe::Ellipsoid] {
+            for (lat, height) in [(0.0, 2.0), (0.4, 1000.0), (-1.2, 4.0e5), (1.5, 4.0e7)] {
+                let from = globe.at(lat, 1.1, height);
+                let (up, north) = globe.up_and_north(lat, 1.1);
+                let way = |down: f64| sub(times(north, down.cos()), times(up, down.sin()));
+                let far = |down: f64| globe.sea_ahead(from, way(down)).unwrap();
+                // (how far down the horizon is, by halves)
+                let (mut over, mut under) = (0.0, std::f64::consts::FRAC_PI_2);
+                while under - over > 1e-12 {
+                    let middle = 0.5 * (over + under);
+                    if far(middle).is_finite() { under = middle } else { over = middle }
+                }
+                let ball = (RADIUS / (RADIUS + height)).acos();
+                assert!((under / ball - 1.0).abs() < 0.02, "{height} m up: the horizon {under} down, not {ball}");
+                for down in [under + 1e-6, 1.001 * under, 0.5 * (under + 1.5), 1.5] {
+                    let (far, height) = (far(down), |far: f64| globe.up_and_height(add(from, times(way(down), far))).1);
+                    assert!(height(far).abs() < 1e-3, "{down} down: {} m high at the sea", height(far));
+                    assert!((0..100).all(|k| height(0.01 * k as f64 * far) > 0.0), "{down} down: under the sea before");
+                }
+                assert!([-1.0, 0.0, 0.999 * under].iter().all(|&down| far(down) == f64::INFINITY));
+            }
         }
     }
 
