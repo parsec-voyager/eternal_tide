@@ -88,6 +88,18 @@ fn key(p: Vector3) -> [u32; 3] {
     [p.x, p.y, p.z].map(|x| (x + 0.0).to_bits())
 }
 
+/// A way as many times as long as a power of two makes it one of 1 to 2 across: what's worked out from two of them is what
+/// it was to the last bit, but for its size. A float32 has no square of a square of what's under a trillionth: the
+/// faces of a mesh that small, scaled up by its object, had no area and looked no way. (None: as it is)
+pub(crate) fn even(way: Vector3) -> Vector3 {
+    let most = way.x.abs().max(way.y.abs()).max(way.z.abs());
+    if most > 0.0 && most < f32::MIN_POSITIVE {
+        return even(way * 2f32.powi(64));
+    }
+    let power = f32::from_bits(most.to_bits() & f32::INFINITY.to_bits());
+    if power > 0.0 && power.is_finite() { way / power } else { way }
+}
+
 /// A side of a face: a point on it, the way into the face from it (in the face's plane, a unit long), how the face
 /// past it looks and how wide that one is from there
 #[derive(Clone, Copy)]
@@ -247,15 +259,12 @@ impl Lines {
 /// isn't one. Meant for flat faces: over a rounded one its triangles are each a face of their own, their sides those
 /// where the normal breaks.
 pub(crate) fn sides(places: &[Vector3], normals: &[Vector3], indices: &[i32]) -> (Vec<(usize, Sides)>, Vec<i32>) {
+    let plane = |t: &[usize; 3]| even(places[t[1]] - places[t[0]]).cross(even(places[t[2]] - places[t[0]]));
     let triangles: Vec<[usize; 3]> = (indices.as_chunks::<3>().0.iter())
         .map(|t| t.map(|i| i as usize))
-        .filter(|t| (places[t[1]] - places[t[0]]).cross(places[t[2]] - places[t[0]]).length_squared() > 0.0)
+        .filter(|t| plane(t).length_squared() > 0.0)
         .collect();
-    let plane = |t: &[usize; 3]| {
-        let n = (places[t[1]] - places[t[0]]).cross(places[t[2]] - places[t[0]]);
-        n / n.length()
-    };
-    let flat: Vec<Vector3> = triangles.iter().map(plane).collect();
+    let flat: Vec<Vector3> = triangles.iter().map(plane).map(|n| n / n.length()).collect();
     // The triangle past each side of each, and which side of its own that is: where two meet, and no more than two
     let mut past: Vec<[Option<(usize, usize)>; 3]> = vec![[None; 3]; triangles.len()];
     // (the first along each stretch between two places, whichever way it goes along it, and how many are)
@@ -321,8 +330,8 @@ pub(crate) fn sides(places: &[Vector3], normals: &[Vector3], indices: &[i32]) ->
     };
     let inward = |t: usize, k: usize| {
         let (a, b, c) = (places[triangles[t][k]], places[triangles[t][(k + 1) % 3]], places[triangles[t][(k + 2) % 3]]);
-        let way = (b - a) / (b - a).length();
-        let to = (c - a) - way * (c - a).dot(way);
+        let way = even(b - a) / even(b - a).length();
+        let to = even((c - a) - way * (c - a).dot(way));
         to / to.length()
     };
     let side = |t: usize, k: usize| -> Option<Side> {
@@ -518,7 +527,7 @@ pub(crate) fn put(arrays: &mut VarArray, sides: &[Sides]) {
 /// A mesh of an object's as its material draws the lines on it, each of its levels of detail with corners of its own in
 /// the one list of them (a level's triangles run over others of the full mesh's sides). `flat`: its faces have each one
 /// way they look, whatever its corners' normals say; but those between black corners, of a level that's shaded from
-/// corner to corner (scene/shapes.rs).
+/// corner to corner (scene/shapes.rs). One with a surface that has no face, its triangles all a line or a point: as it is.
 pub(crate) fn object(mesh: &Gd<ArrayMesh>, flat: bool) -> Gd<ArrayMesh> {
     use godot::classes::{RenderingServer, mesh::PrimitiveType};
     let mut made = ArrayMesh::new_gd();
@@ -571,6 +580,9 @@ pub(crate) fn object(mesh: &Gd<ArrayMesh>, flat: bool) -> Gd<ArrayMesh> {
                 coarser.set(off, &PackedInt32Array::from(over.as_slice()));
             }
         }
+        if triangles.is_empty() {
+            return mesh.clone();
+        }
         let mut arrays = VarArray::new();
         arrays.resize(ArrayType::MAX.ord() as usize, &Variant::nil());
         arrays.set(ArrayType::VERTEX.ord() as usize, &PackedVector3Array::from(at.as_slice()).to_variant());
@@ -595,7 +607,7 @@ fn flattened(places: &[Vector3], indices: &[i32]) -> (Vec<Vector3>, Vec<Vector3>
     for t in indices.as_chunks::<3>().0 {
         let corners = t.map(|i| places[i as usize]);
         // (Godot's triangles are wound clockwise as they're seen)
-        let way = (corners[2] - corners[0]).cross(corners[1] - corners[0]);
+        let way = even(corners[2] - corners[0]).cross(even(corners[1] - corners[0]));
         if way.length_squared() == 0.0 {
             continue;
         }
@@ -879,6 +891,35 @@ mod tests {
                 assert_eq!(found.take(line, 2.0 * n as f64), one);
             }
             assert!(plain.len() > FEW_LINES || !turned, "{}", plain.len());
+        }
+    }
+
+    #[test]
+    fn a_tiny_mesh_has_the_sides_it_has_big() {
+        let (places, normals, indices) = mesh(&prism(6, [2.0, 1.0, 3.0]));
+        let (corners, over) = sides(&places, &normals, &indices);
+        let flat = flattened(&places, &indices);
+        for size in [20, 37, 60, 90].map(|halvings| 2f32.powi(-halvings)) {
+            let small: Vec<Vector3> = places.iter().map(|&p| p * size).collect();
+            let as_big = |(corner, s): (usize, Sides)| {
+                let deep = s.deep.map(|x| x / size);
+                (corner, Sides { deep, narrowest: s.narrowest / size, wide: s.wide / size, ..s })
+            };
+            let (own, triangles) = sides(&small, &normals, &indices);
+            assert_eq!(triangles, over, "{size:e}: its triangles");
+            assert_eq!(own.into_iter().map(as_big).collect::<Vec<_>>(), corners, "{size:e}: its sides");
+            let (at, ways, triangles) = flattened(&small, &indices);
+            let at: Vec<Vector3> = at.into_iter().map(|p| p / size).collect();
+            assert_eq!((at, ways, triangles), flat, "{size:e}: its flat faces");
+        }
+        // (under a float32's smallest whole number too, its corners a few steps of it rough)
+        let least: Vec<Vector3> = places.iter().map(|&p| p * 1e-41).collect();
+        assert_eq!(sides(&least, &normals, &indices).1.len(), indices.len());
+        // A triangle that's a line or a point stays none, however long
+        let line = [1.0f32, 2.0, 5.0].map(|x| Vector3::new(0.1, 0.3, -0.7) * x);
+        for size in [1e-30f32, 1.0, 1e30] {
+            let line = line.map(|p| p * size);
+            assert!(flattened(&line, &[0, 0, 1, 1, 1, 1]).2.is_empty());
         }
     }
 
