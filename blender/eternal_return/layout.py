@@ -335,8 +335,9 @@ def open_vertices(sides):
 def ringed(mesh, places, count, onto, triangles=False):
     """mesh (QuadriFlow's layout, its corners at places on the shape) laid out again as ring_layout()'s regular
     lattice of about count corners if the shape has one hole (squares, or equilateral triangles: triangles); True if
-    it was. The conformal map is worked out on QuadriFlow's mesh with each quad cut in four (the new corners put on
-    the shape: onto), finer than the lattice: at the lattice's own size, the faces' chords across the bends bent it."""
+    it was, None if the ring is too thin for one of so few. The conformal map is worked out on QuadriFlow's mesh with
+    each quad cut in four (the new corners put on the shape: onto), finer than the lattice: at the lattice's own size,
+    the faces' chords across the bends bent it."""
     import bmesh
     try:
         from . import ring_layout
@@ -352,7 +353,10 @@ def ringed(mesh, places, count, onto, triangles=False):
     points = onto(np.array([v.co for v in bm.verts], dtype=np.float64))
     triangles_in = np.array([[v.index for v in f.verts] for f in bm.faces], dtype=np.int64)
     bm.free()
-    found = ring_layout.ring_layout(points, triangles_in, count, "triangles" if triangles else "quads")
+    try:
+        found = ring_layout.ring_layout(points, triangles_in, count, "triangles" if triangles else "quads")
+    except ring_layout.TooThin:
+        return None
     if found is None:
         return False
     corners, faces = found
@@ -496,14 +500,15 @@ def laid_out(obj, faces=LAYOUT_FACES, chart="catmull_clark", merge=False, seed=0
                                    triangles, onto)
             except (ValueError, RuntimeError):
                 continue
-            off = abs(math.log(done["faces"] / max(faces, 1)))
+            # (QuadriFlow's own layout of a ring too thin for a regular one is taken only if no try has another)
+            off = done.pop("thin_ring"), abs(math.log(done["faces"] / max(faces, 1)))
             if found is None or off < found[0]:
                 if found is not None:
                     bpy.data.meshes.remove(found[1])
                 found = off, laid, done
             else:
                 bpy.data.meshes.remove(laid)
-            if (share, step) == TRIES[0] or off <= math.log(NEAR_ENOUGH):
+            if not off[0] and ((share, step) == TRIES[0] or off[1] <= math.log(NEAR_ENOUGH)):
                 break
         if found is None:
             raise ValueError(f"Blender's QuadriFlow can't lay {obj.name} out in this Tile Count or near it: "
@@ -562,4 +567,4 @@ def _laid(work, whole, scale, faces, chart, seed, triangles, onto):
     work.data = bpy.data.meshes.new("_er_layout_empty")
     return laid, {"faces": len(rows),
                   "corners": {k: int(c) for k, c in enumerate(valences(rows)) if c and k != regular},
-                  "fit_miss": miss, "fit_rounds": rounds, "ring": ring}
+                  "fit_miss": miss, "fit_rounds": rounds, "ring": bool(ring), "thin_ring": ring is None}
