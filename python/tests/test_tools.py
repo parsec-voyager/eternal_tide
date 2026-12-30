@@ -3,11 +3,13 @@ gpu_segments.py, battery_compare.py, record_reference_features.py, draw_limits.p
 made-up Blender and a made-up library, so neither ffmpeg, Blender nor a headset is needed. The game's tests as
 tests_for.py chooses them for a change, and the workflows as what_to_run.py does. And THIRD_PARTY.txt
 (tools/third_party.py) held to the crates linked in, as cargo has them, the game's shaders to what a Mac takes and to
-names of their own, and every crate with tests to being one whose tests are run. Run: python -I
+names of their own, and every crate with tests to being one whose tests are run. And which way a map made by hand starts
+out looking (march_map.py's look(), copies_map.py's and rooms_map.py's too). Run: python -I
 python/tests/test_tools.py"""
 import contextlib
 import io
 import json
+import math
 import os
 import re
 import subprocess
@@ -20,6 +22,7 @@ import battery_compare
 import draw_limits
 import earth_rim
 import gpu_segments
+import march_map
 import png_diff
 import record_reference_features as features
 import stereo_pairs
@@ -51,6 +54,27 @@ def test_rim():
         assert not rim_passes(bad, bad), what
         assert not rim_passes(good, bad) and not rim_passes(bad, good), what + ", in one eye"
     assert not rim_passes(good, good, rows=12), "half a globe"
+
+
+def test_look():
+    def turned(q, v):
+        w, x, y, z = q
+        t = [2 * (y * v[2] - z * v[1]), 2 * (z * v[0] - x * v[2]), 2 * (x * v[1] - y * v[0])]
+        return [v[0] + w * t[0] + y * t[2] - z * t[1], v[1] + w * t[1] + z * t[0] - x * t[2],
+                v[2] + w * t[2] + x * t[1] - y * t[0]]
+
+    ways = [(-1.63, 2.71, -1.42), (0, 0, -1), (0, 0, 1), (0, 0, -5.0), (1, 0, 0), (0, -1, 0), (1, 2, 3), (-1, -2, -3)]
+    for ahead in ways:
+        for up in [(0, 0, 1), (0, 1, 0), (1, 2, 3)]:
+            q = march_map.look(ahead, up)
+            assert abs(math.hypot(*q) - 1.0) < 1e-12, (ahead, up, q)
+            seen, right, over = turned(q, (0, 0, -1)), turned(q, (1, 0, 0)), turned(q, (0, 1, 0))
+            assert math.dist(seen, [x / math.hypot(*ahead) for x in ahead]) < 1e-12, (ahead, up, seen)
+            along = [ahead[1] * up[2] - ahead[2] * up[1], ahead[2] * up[0] - ahead[0] * up[2],
+                     ahead[0] * up[1] - ahead[1] * up[0]]
+            if math.hypot(*along) > 1e-9:
+                # Up is up in the picture: nothing of it to the side
+                assert abs(sum(a * b for a, b in zip(right, up))) < 1e-9 < sum(a * b for a, b in zip(over, up)), (ahead, up)
 
 
 def test_recording():

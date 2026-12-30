@@ -1286,6 +1286,8 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-27 the tools' own tests (`python/tests/test_tools.py`) ran with the wheels' alone, which a change to the shell
   scripts doesn't start: a pull request could have taken out the guard on what a game for others is built round, its
   checks green (found by a code review, which did) -> `checks.yml` runs them first, for every pull request.
+- 12-29 the map tools' --look was only tried level or aslant: straight down or up two of them ended in an error (found
+  by a code review) -> `test_look` (python/tests/test_tools.py).
 - 12-27 four guards could be taken out and every test still passed (a code review took them out one at a time): a refused
   key's root, a billed request, asked for again after 2 s in place of 2 minutes; a full quota taken for a session run out,
   another billed root; Blender's Select Nearest on a hidden map, which ends the flight with an error; and the radio's click
