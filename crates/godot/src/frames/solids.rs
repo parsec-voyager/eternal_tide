@@ -435,7 +435,7 @@ impl Solid {
 
     /// With each corner's face's sides (edges.rs)
     fn sided(&self) -> Solid {
-        let (corners, indices) = edges::sides(&self.corners, &self.normals, &self.indices);
+        let (corners, indices) = edges::sides(&self.corners, &self.normals, &self.indices, None);
         let of = |at: usize| (self.corners[at], self.normals[at], self.colors[at]);
         let mut made = Solid { indices, ..Solid::default() };
         for (at, sides) in corners {
