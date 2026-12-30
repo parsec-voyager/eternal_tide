@@ -379,6 +379,21 @@ bpy.ops.wm.open_mainfile(filepath=path)""")
     check("a turn is over once another file is open", code == 3 and "another file" in output and s.x() == 4.0, output)
     code, output = s.agent("status")
     check("the bridge stays on", code == 0 and "bridge_check_2.blend" in output, output)
+    # (one new file after another, neither saved, and the same file again: their paths are alike)
+    for what, name, opened in (("a new file after an unsaved one", "unsaved", "bpy.ops.wm.read_homefile()"),
+                               ("the same file again", "bridge_check_2.blend",
+                                "bpy.ops.wm.open_mainfile(filepath=D.filepath)")):
+        s.user(opened if name == "unsaved" else f"bpy.ops.wm.open_mainfile(filepath={os.path.join(s.out, name)!r})")
+        # (which file is open is told outside a moment after it is)
+        code, until = 1, time.time() + 20
+        while code and time.time() < until:
+            code, output = s.agent("begin", "--agent", "Claude", "--file", name)
+        check(f"a turn begins in {name}", code == 0, output)
+        turn = output.split()[1] if code == 0 else ""
+        was = s.x()
+        s.user(opened)
+        code, output = s.change(turn, "the file before", "D.objects['Cube'].location.x = 99")
+        check(f"a turn is over with {what}", turn and code == 3 and "another file" in output and s.x() == was, output)
 
     s.user("wm.er_bridge = False")
     code, output = s.agent("status")
