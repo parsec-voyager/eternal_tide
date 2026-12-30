@@ -1619,13 +1619,14 @@ class Floor:
         """The plan for a view (the core's SpherePlan: the levels to draw, each one's place at the anchor, and the
         chart's numbers for the shader) and its level buffer, kept while the camera stays within PLAN_MOVE of its height
         of where it was made (the shader gets the camera's place every frame; the plan only says which levels to draw
-        and how to scale them)"""
+        and how to scale them). camera and clip_end in map units."""
         height = world.height(camera)
         if height < 0.0 and not FROM_INSIDE:
             camera = np.asarray(camera) + 2.0 * height * np.array(world.down(camera))
         h = max(abs(height), 1e-300)
         step = h * PLAN_MOVE
-        key = (world.text(), motif, round(math.log2(h) / PLAN_MOVE),
+        # (a globe's radius isn't in its world's text)
+        key = (world.text(), world.rho, motif, round(math.log2(h) / PLAN_MOVE),
                tuple(np.round(np.asarray(camera) / step).astype(np.int64)),
                round(math.log2(max(pixel_angle, 1e-30)) * 8), round(math.log2(max(clip_end, 1e-30)) * 8),
                planet.pyramid.folder if planet is not None else None, handoff)
@@ -1724,7 +1725,9 @@ class Floor:
         motif = motif_of(obj)
         planet = planet_of(obj)
         handoff = float(setting(obj, "planet_handoff"))
-        plan, levels = self.plan_for(obj, world, motif, camera, pixel_angle, clip_end, planet, handoff)
+        # (in the map's units, along the way that's scaled least the furthest)
+        sees = clip_end / np.linalg.norm(linear, axis=0).min()
+        plan, levels = self.plan_for(obj, world, motif, camera, pixel_angle, sees, planet, handoff)
         planet_rows = None
         if planet is not None:
             # The tiles of the planet the view shows, loaded as far as this draw's budget goes (planet.Planet.update())
@@ -1812,7 +1815,7 @@ class Floor:
         camera has moved VIEW_MOVE of its height or turned about VIEW_TURN radians, or the world changed"""
         if not plan.on_planet:
             return []
-        key = (world.text(), planet.pyramid.folder, bias, tuple(pixel_size))
+        key = (world.text(), world.rho, planet.pyramid.folder, bias, tuple(pixel_size))
         last = self.planet_views.get(obj.session_uid)
         if (last is not None and last[0] == key
                 and np.max(np.abs(camera - last[1])) < VIEW_MOVE * max(plan.height, 1e-300)

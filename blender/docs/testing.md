@@ -323,6 +323,9 @@ What the Blender harness missed, and the plug (one line each, from October to De
   `tools/checks/hud_view.py`, `tools/checks/hidden_map.py`.
 - 12-25 each map was opened, flown and left: a sphere made again under its name in the open file went on as the old one,
   and a Mandelbrot floor was gone once its object was renamed (found by a code review) -> `tools/checks/which_map.py`.
+- 12-29 a sphere's radius changed by hand was held to be flown round, not drawn, and no sphere map was ever scaled: the
+  floor stayed as it was till the drone moved, and a map scaled small had levels missing far off (found by a code
+  review) -> `tools/checks/sphere_edge.py`.
 - 12-25 only shapes with no scale, or a plain one, were ever tiled: a mirrored object's map was inside out, its frames
   standing into the shape (found by a code review) -> `tools/checks/tile_shapes.py`.
 - 12-25 Merge Parts was only ever tried on straight cubes and text: nearly any curved or turned shape was refused, and
