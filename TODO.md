@@ -1435,6 +1435,22 @@ smaller, or gets smaller sooner, would mend it, less sharp as a map opens: the u
 Origin: unknown; found in the headset's rounds of 26 December.
 Last checked: 2026-12-26, 7d8c9c5e, in the headset: as above.
 
+### [ ] Right by an uneven corner, a coarse level's bars are off in the faces beside the drone's
+
+- **Deep down, for good.** Some 40 halvings down and within 40 cells of a smooth map's uneven corner, a level with tiles
+  350,000 map units long, cut near the foot, lay 2 to 12 map units from its place in the next faces, off the surface as
+  far, with the drone 1.5 over it: 2 of 500 random places on folded shapes with a Darb floor, none of 1,000 on spindles.
+  The face the drone is over is held to the point below (`pin()`, `below_at()`). The next ones have their place from a
+  model taken at their root, 200 million map units off there, by a chart's derivatives, eight digits short of its points.
+- **For a tick or two, as a face first counts.** A face beside the drone's finds where the drone is by the model it had
+  the tick before, and its new one says somewhere else: tiles up to a quarter of their distance off for one tick on
+  `kites(7)` at `9 2 4 1ff 1`, flying 5 map units a second.
+
+`random_places.rs` flies neither: its places are no nearer to a corner than a 65,000th of the face, and it looks once a
+level has settled. For the first, `place()` with `near` some 40 halvings under 1. Not looked at in the game.
+Origin: neither bisected; the code before #410 has both. Found by the random places and a review, 29 December 2026.
+Last checked: 2026-12-29, on 41c537c2, in the cloud, in the engine only.
+
 ### [ ] Should the frames count as ground for auto scale?
 
 ## 5. New combinations and engines

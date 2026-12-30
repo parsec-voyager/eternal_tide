@@ -37,8 +37,8 @@ const AIMED: f64 = 16.0;
 /// How much further than the nearest point the point below may be: the drone's size, its height, jumps by as much
 const FAR: f64 = 1.02;
 /// How far along the surface a tile may be from its place, a share of its distance (off the surface: common/levels.rs):
-/// by an uneven corner the pattern slides, TODO.md's "Big Penrose and Darb tiles slid along the surface"
-const STRAY: f64 = 0.15;
+/// by an uneven corner the pattern slides, by up to 6% (of some thousand places right by one)
+const STRAY: f64 = 0.08;
 /// How far out a level's 3D frames are built (its cells by the drone)
 const RADIUS: f64 = 8.0;
 

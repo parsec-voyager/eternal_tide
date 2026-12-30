@@ -106,13 +106,54 @@ const CORNER_SHARE: f64 = 0.1;
 /// (it may slide half a hundredth of the distance, then, where a bar may be off the surface by a two-thousandth)
 const CORNER_SLIDE: f64 = 0.1;
 
+/// How many of the points a fit was measured at are kept with their own distance ([`Fit::nearer`])
+const NEARER: usize = 4;
+
 /// A face model's fit (fitted()): where it was taken (level units from the root), how far round that it was measured
-/// (level units), and the most the surface strayed from it there (map units of the rung's world)
+/// (level units), and the most the surface strayed from it there (map units of the rung's world); and by an
+/// extraordinary corner, of the points measured nearer than that, at the face's sides and corners, those that count:
+/// how far each is, and by how much the surface strayed there (none: infinitely far, 0)
 #[derive(Debug, Clone, Copy)]
 pub struct Fit {
     pub about: [f64; 2],
     pub reach: f64,
     pub stray: f64,
+    pub nearer: [[f64; 2]; NEARER],
+}
+
+/// No point nearer than a fit's reach
+pub const NONE_NEARER: [[f64; 2]; NEARER] = [[f64::INFINITY, 0.0]; NEARER];
+
+impl Fit {
+    /// How far the surface strays from the model within so far of where it was taken (level units), no further than it
+    /// was measured: by the distance's square (short of a curve's third order, which strays with its cube), but as much
+    /// as at each point from there on. (One nearer than the fit reaches was taken to stray by less, as if it were as far
+    /// off as that: a Darb triangle's tiles by a corner slid along the surface by a sixteenth of the drone's height, 27
+    /// December 2026.)
+    fn within(&self, reach: f64) -> f64 {
+        let all = self.stray * (reach / self.reach).powi(2);
+        self.nearer.iter().fold(all, |most, [far, off]| most.max(off * (reach / far).min(1.0).powi(2)))
+    }
+
+    /// The points that count of these, each how far it is and how much it strays: none another says as much as wherever
+    /// it's asked, and the last ones together, as near as the nearest and as far off as the furthest
+    fn nearer(mut points: Vec<[f64; 2]>) -> [[f64; 2]; NEARER] {
+        points.sort_by(|a, b| b[1].total_cmp(&a[1]).then(a[0].total_cmp(&b[0])));
+        let (mut kept, mut count) = (NONE_NEARER, 0);
+        for [far, off] in points {
+            let told = kept[..count].iter().any(|[there, more]| more * (far / there).min(1.0).powi(2) >= off);
+            if told {
+                continue;
+            }
+            if count < NEARER {
+                kept[count] = [far, off];
+                count += 1;
+            } else {
+                kept[count - 1][0] = kept[count - 1][0].min(far);
+            }
+        }
+        kept
+    }
 }
 
 /// A face's level unit in its parameters (`small`) under which its model stays its root's (held to the point below
@@ -124,6 +165,13 @@ pub const FIT_LEAST: f64 = 1e-6;
 const FIT_SLACK: f64 = 1.5;
 /// How many points round the ring a fit measures the surface at
 const FIT_RING: usize = 12;
+/// ... and on a face cut at its sides, by an extraordinary corner: half its corner's width may be all there is of it
+/// round there. (With 12, three of them lay in a corner 36 degrees wide, any curve goes through three, and between them
+/// it was off the surface by up to all of a tile's distance, on Darb triangles, 27 December 2026)
+const FIT_RING_BY_CORNER: usize = 24;
+/// How many times as far as the foot has moved since a fit an extraordinary corner has to be for the fit's curve to be
+/// kept with the tangents where the foot is now (fit_face())
+const BY_CORNER: f64 = 4.0;
 
 impl RungFace {
     /// The surface at (x, y) from the root (level units) as the face's model has it, from its root's place (map units)
@@ -182,13 +230,15 @@ impl RungFace {
         at
     }
 
-    /// Two rings of points round `at` (level units from the face's root): FIT_RING at `reach`, then FIT_RING at half
-    /// of it turned half a step, each point as far out as the face goes that way (fit_face()'s and local_stray()'s)
+    /// Two rings of points round `at` (level units from the face's root): FIT_RING at `reach` (or FIT_RING_BY_CORNER),
+    /// then as many at half of it turned half a step, each point as far out as the face goes that way (fit_face()'s and
+    /// local_stray()'s)
     fn rings(&self, at: [f64; 2], reach: f64) -> Vec<[f64; 2]> {
-        let mut points = Vec::with_capacity(2 * FIT_RING);
+        let count = if self.sides.is_some() && !self.corners.is_empty() { FIT_RING_BY_CORNER } else { FIT_RING };
+        let mut points = Vec::with_capacity(2 * count);
         for ring in [reach, 0.5 * reach] {
-            for k in 0..FIT_RING {
-                let angle = std::f64::consts::TAU * (k as f64 + 0.5 * (ring < reach) as u8 as f64) / FIT_RING as f64;
+            for k in 0..count {
+                let angle = std::f64::consts::TAU * (k as f64 + 0.5 * (ring < reach) as u8 as f64) / count as f64;
                 let way = [angle.cos(), angle.sin()];
                 let out = self.on_face_along(at, way, ring);
                 points.push([at[0] + out * way[0], at[1] + out * way[1]]);
@@ -973,7 +1023,7 @@ mod tests {
         };
         // (no fit yet: not judged)
         assert_eq!(clear(&face, [1.0, 0.0, 100.0]), (true, false));
-        face.fit = Some(Fit { about: [0.0; 2], reach: 10.0, stray: 0.5 });
+        face.fit = Some(Fit { about: [0.0; 2], reach: 10.0, stray: 0.5, nearer: NONE_NEARER });
         assert_eq!(clear(&face, [1.0, 0.0, 100.0]), (true, true));
         // The foot on it, off it by no more than its model may be, and past its side with its box still over it
         for foot in [[1.0, 0.0, 0.0], [1.0, 0.0, 0.9], [6.5, 0.0, 0.0]] {
