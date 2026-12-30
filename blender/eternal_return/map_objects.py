@@ -323,27 +323,80 @@ def sweep(loading=False):
 
 # ----- undone -----
 
-# Whether sweep() has changed the file since it was opened, and the preferences set aside while an undo is made
-_swept, _preferences = False, None
+# The first Blender whose undo doesn't mix data-blocks up (before_undo())
+MENDED = (5, 4, 0)
+
+# Since the file was opened: whether sweep() has changed it, the data-blocks that Blender has read, by their session_uid
+# (None: not known, as the add-on was switched on since), and whether one of them is gone
+_swept, _read, _lost = False, None, False
+# While an undo is made: the data-blocks there were before it, and for one that reads the whole file the preferences set
+# aside and each scene's cursor and tool settings
+_before, _preferences, _tools = set(), None, {}
+
+
+def there():
+    """The session_uid of every data-block in the file"""
+    kinds = (getattr(bpy.data, kind.identifier) for kind in bpy.data.bl_rna.properties if kind.type == 'COLLECTION')
+    return {block.session_uid for blocks in kinds for block in blocks}
+
+
+def settings(owner):
+    """What can be set of owner (a scene's cursor or its tool settings) and of what it holds, by name, but for the
+    data-blocks it names (a brush, a palette)"""
+    found = {}
+    for kind in owner.bl_rna.properties:
+        # (the cursor's matrix is told by the rest)
+        if kind.identifier in {"rna_type", "matrix"}:
+            continue
+        value = getattr(owner, kind.identifier)
+        if kind.type == 'POINTER' and value is not None and not isinstance(value, bpy.types.ID):
+            found[kind.identifier] = settings(value)
+        elif kind.type not in {'POINTER', 'COLLECTION'} and not kind.is_readonly:
+            found[kind.identifier] = value[:] if getattr(kind, "is_array", False) else value
+    return found
+
+
+def set_again(owner, wanted):
+    """Whatever isn't as settings() found it, set so"""
+    now = settings(owner)
+    for name, value in wanted.items():
+        if name in now and now[name] != value:
+            if isinstance(value, dict):
+                set_again(getattr(owner, name), value)
+            else:
+                setattr(owner, name, value)
 
 
 @bpy.app.handlers.persistent
 def before_undo(_scene=None, _depsgraph=None):
-    """An undo or a redo after sweep() reads all of the file again. Else Blender reads what differs between its two
-    steps, and leaves the rest as it finds it: as sweep() made it, which is in neither. (Until 27 December 2026, after a
-    map's Delete and Ctrl+Z, an object parented to the map had no parent, a constraint to it no target, the object it
-    was made of was rendered inside it, and a map in another collection than its parts wasn't seen.)
-    So does every one after it until another file is opened: an undo that reads a part may name another object than the
-    step had, or crash. It's Blender's own fault, seen without the add-on too, but far oftener past one that read all of
-    the file. (On 27 December 2026, once in some 700 times: the Cube twice in the scene and the Camera in none, or a
-    crash.) What it costs: a simulation that isn't baked starts anew at each, and slow modifiers are worked out again."""
-    global _preferences
+    """An undo or a redo is Blender's own, which reads what differs between its two steps, or it reads all of the file:
+    - Once a data-block that was read, from a file or by an undo, is gone. Before 5.4 Blender's own then mixes some up
+      now and then, or crashes: it reads each at some place in memory, and has what names that place name the one it has
+      read. But that may be where the step still has the one that's gone, so whatever named it now names itself, or
+      nothing. (Blender's #167406, mended on 3 December 2026 for 5.4 alone. Until 30 December 2026, in a file opened from
+      disk: after Ctrl+Z a constraint to a deleted object was to its own, or a collection fell out of the scene. One made
+      since the file was opened lies where nothing is read to, so an undo past it is safe.)
+    - After sweep(). Blender's own leaves the rest as it finds it: as sweep() made it, which is in neither step. (Until
+      27 December 2026, after a map's Delete and Ctrl+Z, an object parented to the map had no parent, a constraint to it
+      no target, the object it was made of was rendered inside it, and a map in another collection than its parts wasn't
+      seen.)
+    So does every one after that until another file is opened, as one that read it all has put everything elsewhere. What
+    it costs: a simulation that isn't baked starts anew at each, slow modifiers are worked out again, and one in a heavy
+    file (10 million points) takes half a second in place of a sixth. Blender's own keeps the 3D cursor and the tool
+    settings as they are now, so here they're put back after it, but for the brushes and palettes picked since the step
+    and a palette's new colors."""
+    global _before, _preferences, _lost
     preferences = bpy.context.preferences
     view, experimental = preferences.view, preferences.experimental
-    if _swept and _preferences is None and hasattr(experimental, "use_undo_legacy"):
+    _before = there()
+    _lost = _lost or _read is None or not _read <= _before
+    whole = _swept or _lost and bpy.app.version < MENDED
+    if whole and _preferences is None and hasattr(experimental, "use_undo_legacy"):
         _preferences = view.show_developer_ui, experimental.use_undo_legacy, preferences.is_dirty
         # (an experimental one counts only with Developer Extras on)
         view.show_developer_ui = experimental.use_undo_legacy = True
+        _tools.update((scene.session_uid, (settings(scene.cursor), settings(scene.tool_settings)))
+                      for scene in bpy.data.scenes)
 
 
 @bpy.app.handlers.persistent
@@ -354,16 +407,29 @@ def after_undo(_scene=None, _depsgraph=None):
     it anew after the undo: Blender doesn't say what has changed after one that read the whole file (after_update())."""
     global _preferences
     preferences = bpy.context.preferences
-    if _preferences is not None:
+    whole = _preferences is not None
+    if whole:
         preferences.view.show_developer_ui, preferences.experimental.use_undo_legacy, dirty = _preferences
         preferences.is_dirty, _preferences = dirty, None
+    if _read is not None:
+        _read.update(there() - _before)
     forget()
-    if deleted_maps() or left_sources():
+    # (after one that read the whole file no object has its place in the world yet, and the operator of an Adjust Last
+    # Operation may ask for it)
+    if whole or deleted_maps() or left_sources():
         bpy.context.view_layer.update()
         sweep()
     if not bpy.app.timers.is_registered(sweep):
         bpy.app.timers.register(sweep)
     draw_soon()
+    for scene in bpy.data.scenes if whole else ():
+        if scene.session_uid in _tools and scene.library is None:
+            cursor, tools = _tools[scene.session_uid]
+            # (twice: setting which way the cursor's turn is told in changes the turn)
+            for _ in range(2):
+                set_again(scene.cursor, cursor)
+            set_again(scene.tool_settings, tools)
+    _tools.clear()
 
 
 # ----- saved without its weight -----
@@ -460,17 +526,19 @@ def forget():
 def after_load(_path=None):
     """Another file's maps don't apply. What an older version left of maps deleted or appended in this one goes; the
     objects they were made of stay as the file has them."""
-    global _swept
+    global _swept, _read, _lost
     forget()
     put_pieces_away()
     sweep(loading=True)
-    _swept = False
+    _swept, _read, _lost = False, there(), False
     draw_soon()
 
 
 @bpy.app.handlers.persistent
 def after_import(_context=None):
     """Maps appended from another file are drawn whole, and by their pieces' instances alone"""
+    if _read is not None:
+        _read.update(there())
     put_pieces_away()
     draw_soon()
 

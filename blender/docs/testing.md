@@ -76,6 +76,9 @@ bug counts as fixed, the test gaps) are in [the game's](../../docs/testing.md); 
 - **Auto scale or the zoom control:** `tools/checks/zoom_release.py` (about a minute).
 - **Tile Selected Object, or how a floor and its levels are placed:** `tools/checks/new_map_floor.py` (10 s; in the CI
   too).
+- **How undo reads the file (`map_objects.before_undo()`), or a new version of Blender:** `tools/checks/undo_names.py`
+  (5 s; in the CI too), and with `-- blender` the same by Blender's own undo: from 5.4 on that's to pass, and the add-on
+  leaves undo to it.
 - **What a map is made of (`map_objects.py`), or how the add-on finds, renames, removes or repairs it:**
   `tools/checks/map_life.py` (45 s; in the CI too).
 - **Which maps a flight flies, draws or clicks:** `tools/checks/hidden_map.py` (25 s; in the CI too).
@@ -404,3 +407,8 @@ What the Blender harness missed, and the plug (one line each, from October to De
   camera away too (found by a code review) -> `tools/checks/recorded_flight.py`'s baked().
 - 12-27 QuadriFlow now and then lays a shape out with no numbers for corners, by chance, and Tile Selected Object ended in
   an error (found by the random shapes, on their first evening) -> `tools/checks/tile_shapes.py`'s few().
+- 12-30 undo was hardly tried in a file opened from disk, nor with objects that name others than a map's: there Blender's
+  own mixes up what names a deleted object after some Ctrl+Z, or crashes. It showed as one crash in some 12,000 random
+  edits (found by two nights of them) -> `tools/checks/undo_names.py`, and a third of the random edits begin in a file
+  that's been opened. Its first mend took the 3D cursor and the tool settings back too, which make no step of their own
+  (found by its review) -> `undo_names.py` looks at them as well.

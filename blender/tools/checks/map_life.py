@@ -592,16 +592,24 @@ def deleted_and_undone():
     assert bpy.data.objects["Cube Map"].get(map_objects.ORIGINAL) is None
     undone()
     assert bpy.data.objects["Cube Map"][map_objects.ORIGINAL] == bpy.data.objects["Cube"], "it's a map of nothing"
-    # Once an undo has read all of the file, so do those after it (one that reads a part may crash Blender), until another
-    # file is opened
     while bpy.ops.ed.undo.poll():
         undone()
     assert len(read_whole) > 20 and all(read_whole), f"undos that read all of the file: {read_whole}"
+    # In another file an undo is Blender's own again, past what was made in it too, until something that came with the
+    # file is deleted (one of its own then may crash Blender, before 5.4)
     new_file()
-    bpy.ops.ed.undo_push(message="a step")
-    undone()
+    read_whole.clear()
+    bpy.data.objects.new("Made", None)
+    bpy.ops.ed.undo_push(message="made")
+    bpy.data.objects.remove(bpy.data.objects["Made"])
+    bpy.ops.ed.undo_push(message="deleted")
+    undone(steps=2)
+    bpy.data.objects.remove(bpy.data.objects["Cube"])
+    for step in ("the Cube deleted", "a step after it"):
+        bpy.ops.ed.undo_push(message=step)
+    undone(steps=2)
     bpy.app.handlers.undo_pre.remove(reading)
-    assert not read_whole[-1], "an undo in a new file reads all of it"
+    assert read_whole == [False, False, True, True], f"undos that read all of the file: {read_whole}"
     now = preferences.view.show_developer_ui, preferences.experimental.use_undo_legacy, preferences.is_dirty
     assert now == asked, f"the preferences are {now}, not {asked}"
     said("deleted by hand and undone, with what's the user's")
