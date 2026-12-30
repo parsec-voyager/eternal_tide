@@ -23,10 +23,12 @@ func check(passed: bool, text: String) -> void:
 	print("PROFILE TWO %s: %s" % ["ok" if passed else "NOT", text])
 
 
-## The file as it is now
+## The file as it is now, read between two saves of the other copy's, as the game reads it (in the middle of one, on
+## Windows, there's none now and then)
 func kept() -> Dictionary:
-	var saved = JSON.parse_string(FileAccess.get_file_as_string(main.ui.profile_path))
-	return saved if saved is Dictionary else {}
+	var _held: Variant = main.ui.hold(main.ui.profile_path)
+	var saved: Variant = main.ui.read_whole(main.ui.profile_path)
+	return saved if saved != null else {}
 
 
 ## What another copy of the game on the same file is started with, to fly a test and stop after so many frames
