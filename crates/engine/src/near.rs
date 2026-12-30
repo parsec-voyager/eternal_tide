@@ -115,6 +115,13 @@ pub struct Near {
     pub width: usize,
     /// The roots placed on the way (their faces)
     pub placed: Vec<i64>,
+    /// How long the level's edges are at each corner (map units), on the face of those meeting there where they're
+    /// longest: the mean of all the level's in the tiling's plane, as many times longer as that face's tiles' sides at
+    /// the corner are on the map (the mean of just those would go by which ones meet there: a girih's aren't all of one
+    /// length)
+    pub cells: Vec<f64>,
+    /// How far from the point it has every corner (map units; infinite: all the level has)
+    pub within: f64,
 }
 
 fn norm3(a: V3) -> f64 {
@@ -213,6 +220,35 @@ impl Copies {
         let normal = copy_of.iter().map(|&i| normals[i]).collect();
         Ok(Copies { face, rel, ideal, place, normal })
     }
+}
+
+/// Near::cells, from the tiles' sides: each one's corners, its two copies and its face
+fn cells_round(copies: &Copies, legs: &[[i64; 2]], ends: &[[usize; 2]], faces: &[i64], count: usize) -> Vec<f64> {
+    let (mut stretch, mut sums, mut touched) = (vec![0.0f64; count], vec![[0.0f64; 2]; count], Vec::new());
+    // (a face's together: they come so but for the rhombs' two halves)
+    let mut order: Vec<usize> = (0..legs.len()).collect();
+    order.sort_by_key(|&i| faces[i]);
+    let mut all = 0.0;
+    for run in order.chunk_by(|&i, &j| faces[i] == faces[j]) {
+        for &i in run {
+            let [a, b] = ends[i];
+            let (p, q, m, n) = (copies.place[a], copies.place[b], copies.ideal[a], copies.ideal[b]);
+            let long = [norm3([q[0] - p[0], q[1] - p[1], q[2] - p[2]]), (n[0] - m[0]).hypot(n[1] - m[1])];
+            for v in legs[i].map(|v| v as usize) {
+                if sums[v][1] == 0.0 {
+                    touched.push(v);
+                }
+                sums[v] = [sums[v][0] + long[0], sums[v][1] + long[1]];
+            }
+            all += long[1];
+        }
+        for v in touched.drain(..) {
+            let [on_map, ideal] = std::mem::take(&mut sums[v]);
+            stretch[v] = stretch[v].max(on_map / ideal);
+        }
+    }
+    let mean = all / legs.len().max(1) as f64;
+    stretch.into_iter().map(|stretch| mean * stretch).collect()
 }
 
 /// A Near's normals, slopes, edges and neighbors from its corners' copies (`vertex_of`: each copy's corner, -1 for
@@ -359,6 +395,7 @@ pub fn lattice_near(
         params.insert(f, ctx.place_root(level, f, &mut placed)?);
     }
     let mut rows: Vec<usize> = (0..tiles.len()).collect();
+    let mut within = f64::INFINITY;
     if !rows.is_empty() && reach.is_finite() {
         // Every tile's middle, all in one walk of the chart
         let cents: Vec<[f64; 2]> = rows
@@ -383,9 +420,10 @@ pub fn lattice_near(
             .find(|&t| away[t].is_nan())
             .unwrap_or_else(|| (0..away.len()).fold(0, |best, t| if away[t] < away[best] { t } else { best }));
         let stretch = level.scale * frames.sigma_hi[tiles.face[nearest] as usize];
+        within = 1.1 * reach * stretch;
         rows.retain(|&t| {
             let size = level.scale * frames.sigma_hi[tiles.face[t] as usize];
-            away[t] - rule.radii[tiles.kind[t] as usize] * size <= 1.1 * reach * stretch
+            away[t] - rule.radii[tiles.kind[t] as usize] * size <= within
         });
     }
     let level = &*level;
@@ -394,7 +432,7 @@ pub fn lattice_near(
         Mesh::Rhombs(mesh) => rhombs_near(rule, mesh, level, &source, &rows)?,
         Mesh::Girih(mesh) => pieces_near(rule, frames, mesh, level, &source, &rows)?,
     };
-    near.placed = placed;
+    (near.placed, near.within) = (placed, within);
     Ok(near)
 }
 

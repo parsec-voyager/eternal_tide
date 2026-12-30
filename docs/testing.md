@@ -1304,6 +1304,11 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-28 the plain surface Blender draws under a floor's bars was only looked at on the part of the mesh the drone is
   over: from some 21 halvings down a wall standing in a ground had its bars alone, with nothing behind them (found by the
   same review) -> `crates/surface/tests/narrow_gaps.rs` `the_plain_surface_is_on_other_parts_too`.
+- 12-29 the random places held a Penrose or Darb level's 3D frames to a cell as big as the game itself took it for, so
+  frames that ended at a third of their way beside much smaller faces passed; and nobody looked straight down on a smooth
+  corner of five faces or more deep down, where there were none at all -> held to the size of the cells by the drone, and
+  `crates/surface/tests/frames_by_small_faces.rs`: one big face, beside its like and beside small ones, and such corners.
+  Its first mend passed all that and drew up to 60 times the pieces (found by its review) -> it counts them too.
 - 12-28 the random tests' shapes had faces of about one size: what goes wrong by small faces beside big ones (Blender
   out of memory, frames seconds late, 2 frames a second) was all found by hand (the same review's change T) -> every
   tenth dive of `random_dives.rs` is over such a shape (`unlike_shape()`), and

@@ -230,23 +230,29 @@ pub(super) fn pieces_near(
         neighbors: Vec::new(),
         width: 1,
         placed: Vec::new(),
+        cells: Vec::new(),
+        within: f64::INFINITY,
     };
     // Edges: each tile's sides, corner i to i + 1, their directions in their group's frame
     let mut legs = Vec::new();
     let mut directions = Vec::new();
     let mut leg_faces = Vec::new();
+    let mut ends = Vec::new();
     for (i, &t) in rows.iter().enumerate() {
         let (sides, own) = (count_of(t), &mesh.directions[pose(t)]);
         for corner in 0..sides {
-            let leg = [vertex_of[i * width + corner], vertex_of[i * width + (corner + 1) % sides]];
+            let end = [i * width + corner, i * width + (corner + 1) % sides];
+            let leg = end.map(|c| vertex_of[c]);
             if leg[0] >= 0 && leg[1] >= 0 && own[corner] >= 0 {
                 legs.push(leg);
                 directions.push((own[corner] + mesh.turn[tiles.face[t] as usize]).rem_euclid(n));
                 leg_faces.push(tiles.face[t]);
+                ends.push(end);
             }
         }
     }
     let held: Vec<i64> = (0..total).map(|c| if holds[c] { vertex_of[c] } else { -1 }).collect();
+    out.cells = cells_round(&copies, &legs, &ends, &leg_faces, count);
     finish(&mut out, n, &held, &copies, &legs, &directions, &leg_faces, Some(&mesh.group));
     Ok(out)
 }

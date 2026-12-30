@@ -1777,7 +1777,7 @@ impl Frames {
                 _ => None,
             };
             // A substitution map's level is built round the drone's foot (its cells the tiles' edge at the anchor's
-            // face, which the tiles' window is measured by), a cells map's round its lattice point below, a sphere's
+            // face, which the tiles' window is measured by, or at the drone's own), a cells map's round its lattice point below, a sphere's
             // round the lattice point nearest the point below the camera (found on the builder's thread)
             let on = match (&here.on, rule) {
                 (Lattice::Surface(s), Some(rule)) => On::Surface {
@@ -1785,14 +1785,18 @@ impl Frames {
                     world: s.world.clone(),
                     round: Round::Foot {
                         foot: [0, 1, 2].map(|i| s.below.foot[i] * s.world.rho + ahead[i]),
-                        cell: s.map.rule_cell(
-                            rule,
-                            &s.map.pinched(s.world, here.levels, s.below),
-                            s.world.rho,
-                            face_size(s.map, s.world.face),
-                            here.levels,
-                            asked.level,
+                        cell: sub_pieces::window_cell(
+                            s.map.rule_cell(
+                                rule,
+                                &s.map.pinched(s.world, here.levels, s.below),
+                                s.world.rho,
+                                face_size(s.map, s.world.face),
+                                here.levels,
+                                asked.level,
+                            ),
+                            size(asked.level),
                         ),
+                        below: s.below.clone(),
                         kept: s.kept.clone(),
                         clock: s.clock,
                     },
@@ -1819,8 +1823,10 @@ impl Frames {
                 };
                 let builder = self.builder.get_or_insert_with(LevelBuilder::new);
                 if replace {
-                    if let (Lattice::Surface(s), On::Surface { round: Round::Foot { foot, cell, kept, clock }, .. }) =
-                        (&here.on, &on)
+                    if let (
+                        Lattice::Surface(s),
+                        On::Surface { round: Round::Foot { foot, cell, kept, clock, .. }, .. },
+                    ) = (&here.on, &on)
                     {
                         let now = clock.elapsed().as_secs_f64();
                         sub_pieces::want(kept, &here.levels_here(s), asked.level, *foot, asked.radius, *cell, now);
@@ -1844,8 +1850,10 @@ impl Frames {
                 if builder.asked.insert(asked.level, asked.radius).is_none() {
                     // (a substitution map's need of the level's tiles told the kept levels before the build is queued:
                     // a cut of the level is as wide as the builds lately asking want)
-                    if let (Lattice::Surface(s), On::Surface { round: Round::Foot { foot, cell, kept, clock }, .. }) =
-                        (&here.on, &on)
+                    if let (
+                        Lattice::Surface(s),
+                        On::Surface { round: Round::Foot { foot, cell, kept, clock, .. }, .. },
+                    ) = (&here.on, &on)
                     {
                         let now = clock.elapsed().as_secs_f64();
                         sub_pieces::want(kept, &here.levels_here(s), asked.level, *foot, asked.radius, *cell, now);

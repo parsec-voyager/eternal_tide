@@ -224,19 +224,25 @@ pub(super) fn rhombs_near(
         neighbors: Vec::new(),
         width: 1,
         placed: Vec::new(),
+        cells: Vec::new(),
+        within: f64::INFINITY,
     };
     // Edges: each half's legs AB and AC, with their directions in their tiles' faces
     let count = rows.len();
     let mut legs = Vec::with_capacity(2 * count);
     let mut directions = Vec::with_capacity(2 * count);
     let mut leg_faces = Vec::with_capacity(2 * count);
+    let mut ends = Vec::with_capacity(2 * count);
     for leg in 0..2 {
         for (i, &t) in rows.iter().enumerate() {
-            legs.push([vertex_of[3 * i], vertex_of[3 * i + 1 + leg]]);
+            let end = [3 * i, 3 * i + 1 + leg];
+            legs.push(end.map(|c| vertex_of[c]));
+            ends.push(end);
             directions.push(mesh.legs[pose(t)][leg]);
             leg_faces.push(tiles.face[t]);
         }
     }
+    out.cells = cells_round(&copies, &legs, &ends, &leg_faces, first_copy.len());
     finish(&mut out, n, &vertex_of, &copies, &legs, &directions, &leg_faces, None);
     Ok(out)
 }

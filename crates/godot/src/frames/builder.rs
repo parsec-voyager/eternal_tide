@@ -10,7 +10,7 @@ use super::*;
 /// told the time by
 pub(super) enum Round {
     Point((usize, dashu::integer::IBig, dashu::integer::IBig, dashu::integer::IBig)),
-    Foot { foot: V3, cell: f64, kept: Arc<Levels>, clock: Instant },
+    Foot { foot: V3, below: Below, cell: f64, kept: Arc<Levels>, clock: Instant },
 }
 
 /// Where a worker's build is to be round in place of the drone's own point below: the point below p (map units: where
@@ -83,7 +83,9 @@ impl LevelJob {
             map.asked(|| below_from(&map.mesh, &chart, &map.search, world, lead.p, lead.start.clone())).ok()
         });
         match round {
-            Round::Foot { foot, cell, kept, clock } => {
+            Round::Foot { foot, below, cell, kept, clock } => {
+                let side = map.tile_side(world, self.levels, led.as_ref().unwrap_or(below), self.level);
+                let side = side.map_err(|e| format!("{e:?}"))?.unwrap_or(*cell);
                 let foot = &led.as_ref().map_or(*foot, |b| b.foot.map(|x| x * world.rho));
                 let floor = map.rule_floor.as_ref().ok_or("not a substitution map")?;
                 let lattice = floor.lattice.as_ref().ok_or("a substitution map's frames with no lattice")?;
@@ -103,6 +105,7 @@ impl LevelJob {
                         *foot,
                         self.radius,
                         *cell,
+                        side,
                         now,
                     )
                 })
