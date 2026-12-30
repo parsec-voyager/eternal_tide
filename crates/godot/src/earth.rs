@@ -1100,9 +1100,9 @@ impl ErEarth {
 
     /// The click pressed (the add-on's click()): the Earth selected if the view points at it within the view's end, its
     /// scaling config applied again: a ray from the camera along the view meets the tiles' ground (the drawn tiles'
-    /// surfaces, as the ground straight down is found), or else the ellipsoid (sphere traced by the height over it,
-    /// the planet the sky draws where no tile is: ahead of a camera over it). At the sky, nothing selected. A
-    /// follower's selection is its pilot's (follow()): nothing.
+    /// surfaces, as the ground straight down is found), or else the ellipsoid (the planet the sky draws where no tile
+    /// is: ahead of a camera over it). At the sky, nothing selected. A follower's selection is its pilot's (follow()):
+    /// nothing.
     #[func]
     fn select_center(&mut self) {
         let reach = self.view_end();
@@ -1114,7 +1114,11 @@ impl ErEarth {
         let ground = tiles.ground(from, way, (length(from), f64::INFINITY)).is_some_and(|t| t > 0.0 && t <= reach);
         let hit = ground
             || self.globe.up_and_height(from).1 > 0.0
-                && ray_meets(from, way, reach, |p| Some(self.globe.up_and_height(p).1));
+                && match self.globe.sea_ahead(from, way) {
+                    Some(far) => far <= reach,
+                    // (a shape's is traced by the height over it, in steps)
+                    None => ray_meets(from, way, reach, |p| Some(self.globe.up_and_height(p).1)),
+                };
         self.selected.click(&mut self.live, hit);
     }
 
