@@ -207,7 +207,7 @@ impl Ground for OnSurface {
         let (map, kept, wholes) = (self.map.clone(), self.kept.clone(), self.wholes.clone());
         let (today, camera, clock, shape) = (self.today.clone(), self.camera, self.clock, shape.clone());
         let moved = ahead.iter().any(|&x| x != 0.0);
-        let cell = self.size(self.anchor, level);
+        let cell = sub_pieces::window_cell(self.size(self.anchor, level), self.size(self.unit, level));
         if map.rule_floor.is_some() {
             // (the kept levels told of the need before the build is queued: a cut of the level is as wide as the builds
             // lately asking for it want. Round the foot moved as far: the point below there is the build's to find)
@@ -234,9 +234,12 @@ impl Ground for OnSurface {
                 let here = Here { text: &today.text, world, levels: today.levels };
                 let foot = found.foot.map(|x| world.rho * x);
                 let (solids, posts, beams) = (&shape.solids, shape.posts, shape.beams);
+                let side = map.tile_side(world, today.levels, &found, level).map_err(told)?.unwrap_or(cell);
                 let build = || {
                     let now = clock.now();
-                    sub_pieces::build(&of, lattice, &kept, &here, solids, posts, beams, level, foot, radius, cell, now)
+                    sub_pieces::build(
+                        &of, lattice, &kept, &here, solids, posts, beams, level, foot, radius, cell, side, now,
+                    )
                 };
                 return map.asked(build).map(|built| built.pieces).map_err(told);
             }

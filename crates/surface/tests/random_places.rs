@@ -258,10 +258,9 @@ fn frames(dice: &mut Dice, gap: bool) -> Result<(), String> {
         Some(_) => {
             let cells = 1.3 * RADIUS * (size / sizes[level]).max(1.0);
             let mut corners = tile_corners(&map, &today, &sizes[..=level], cells).map_err(said)?;
-            // (a rule's level goes by the mean length of its sides all round, those of far smaller faces too: TODO.md's
-            // "A Penrose or Darb map's 3D frames end early beside much smaller faces")
-            let mean = corners.iter().map(|corner| corner.cell).sum::<f64>() / corners.len() as f64;
-            let most = mean.min(sizes[level]);
+            // (no further than its cells are big where the drone is: they may be smaller there than round the corner
+            // nearest it)
+            let most = sizes[level];
             corners.iter_mut().for_each(|corner| corner.cell = corner.cell.min(most));
             corners
         }
@@ -276,9 +275,10 @@ fn frames(dice: &mut Dice, gap: bool) -> Result<(), String> {
             return Err(said(format!("ASTRAY a post {:.2} away stands {off:.3} off any corner", away(p))));
         }
     }
-    // (a level goes as far as the smaller of its cells by the drone and there; a post turned away from the drone isn't
-    // seen)
-    let near: Vec<&Corner> = corners.iter().filter(|c| away(c.at) < 0.8 * RADIUS * c.cell.min(middle.cell)).collect();
+    // (a level goes as far as the smaller of its cells by the drone and there, a rule's a fifth less where they're of
+    // many sizes; a post turned away from the drone isn't seen)
+    let share = if of.is_some() { 0.75 } else { 0.8 };
+    let near: Vec<&Corner> = corners.iter().filter(|c| away(c.at) < share * RADIUS * c.cell.min(middle.cell)).collect();
     let seen = |c: &Corner| {
         let [u, v] = c.uv.map(|x| x.clamp(1e-9, 1.0 - 1e-9));
         let up = map.asked(|| chart.normals(&[c.face as i64], &[u], &[v])).unwrap()[0];

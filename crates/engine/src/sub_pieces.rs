@@ -238,10 +238,27 @@ pub fn cell_size(rule: &Rule, rho: f64, edge: f64, levels: i64, d: i64) -> f64 {
     rho * edge * rule.shrink_float(d, levels)
 }
 
+/// How long a level's tiles' sides are on a face where its cells are of that size: that's told by the face's own two
+/// sides ([`cell_size`]), and in the tiling's plane its second isn't always as long as a tile's (a girih map's triangle's
+/// is 1.6 times that)
+pub fn tile_side(frames: &keep::Frames, face: usize, cell: f64) -> f64 {
+    cell / frames.ev_x[face].hypot(frames.ev_y[face]).sqrt()
+}
+
+/// How much bigger than the anchor's face's a level's cells may be with their tiles in the window all the same
+const WINDOW_ROOM: f64 = 1.2;
+
 /// How far round its center (map units) a build out to `radius` cells needs a level's tiles: with room for faces
-/// stretched more than the anchor's (`cell` the level's cells' size)
+/// stretched more than the anchor's (`cell` the level's cells' size: [`window_cell`])
 pub fn tiles_window(radius: f64, cell: f64) -> f64 {
-    (radius + 4.0) * cell * 1.2
+    (radius + 4.0) * cell * WINDOW_ROOM
+}
+
+/// The cells' size a level's window goes by, given it on the anchor's face and on the one the drone is over: the
+/// anchor's, or as much as has room for the drone's (the anchor on a small face, the drone past its side over a far
+/// bigger one, the frames ended at two thirds of their way for want of tiles, 29 December 2026)
+pub fn window_cell(anchor: f64, own: f64) -> f64 {
+    anchor.max(own / WINDOW_ROOM)
 }
 
 /// How far out level d's first build goes: the whole level (infinite) while its corners are few and the map shallow
@@ -309,11 +326,89 @@ fn norm3(a: V3) -> f64 {
     (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt()
 }
 
+/// The share of its own cells' size a corner of far bigger tiles than the others found counts for ([`Around::inside`])
+const OWN_SHARE: f64 = 0.8;
+
+/// A level's corners and edges near a point, the corner nearest it, and how far its frames go from there
+struct Around {
+    near: Near,
+    middle: usize,
+    /// Every corner's place from the middle one (the level's units)
+    points: Vec<V3>,
+    /// How far each is from the point (map units)
+    away: Vec<f64>,
+    /// How long the level's edges are in the mean (the level's units)
+    step: f64,
+}
+
+impl Around {
+    /// Those within so many cells (the nearest face's) of `center`; none where there's no corner
+    fn found(
+        map: &Map,
+        lattice: &near::Mesh,
+        world: &keep::World,
+        level: &mut Kept,
+        center: V3,
+        cells: f64,
+    ) -> Result<(f64, Option<Around>), Stop> {
+        let near = {
+            let mut state = keep::Level {
+                d: level.d,
+                scale: level.scale,
+                tiles: &level.tiles,
+                rel: &level.rel,
+                roots: std::mem::take(&mut level.roots),
+            };
+            let near =
+                near::lattice_near(map.rule, map.chart, &map.faces.frames, lattice, world, &mut state, center, cells);
+            level.roots = state.roots;
+            near?
+        };
+        if near.places.is_empty() {
+            return Ok((near.within, None));
+        }
+        // (A giant level's far tiles are further than a float's square holds: infinitely far, for finding the nearest)
+        let away: Vec<f64> =
+            near.places.iter().map(|p| norm3([p[0] - center[0], p[1] - center[1], p[2] - center[2]])).collect();
+        let middle = (0..away.len())
+            .find(|&r| away[r].is_nan())
+            .unwrap_or_else(|| (0..away.len()).fold(0, |best, r| if away[r] < away[best] { r } else { best }));
+        let from = near.places[middle];
+        let points: Vec<V3> = near.places.iter().map(|p| [0, 1, 2].map(|k| (p[k] - from[k]) / level.scale)).collect();
+        // The mean length of every edge found, not the middle corner's to its neighbors (a girih level's corners' edges
+        // differ: from one corner's, a build's reach came some 27% further or shorter by which corner was nearest, its
+        // pieces 60% more or fewer: tests/piece_size_live.gd, 17 December 2026; a rhomb level's edges are all one
+        // length, as before)
+        let long = |e: &[i64; 2]| {
+            let (a, b) = (points[e[0] as usize], points[e[1] as usize]);
+            norm3([b[0] - a[0], b[1] - a[1], b[2] - a[2]])
+        };
+        let lengths: Vec<f64> = near.edges.iter().map(long).collect();
+        let step = if lengths.is_empty() { 1.0 } else { numpy_sum(&lengths) / lengths.len() as f64 };
+        Ok((near.within, Some(Around { near, middle, points, away, step })))
+    }
+
+    /// Whether a corner is within so many cells of the middle one, by the mean edge's length: `mean`, and how far that
+    /// was looked for (map units); or by its own tiles, OWN_SHARE of how long their sides are, but none longer than those
+    /// where the drone is (`side`). By the mean alone, much smaller faces beside the drone's own, with their many edges,
+    /// pulled it down, and the frames of the drone's face ended at a third of their way (26 December 2026). By its own
+    /// tiles, not all as far as the drone's ask for: that took in the small faces' that far off, 20 to 60 times the
+    /// pieces (280,000 on three levels). And by a share of them, so where the faces are of about a size nothing goes by
+    /// it, and the levels there are what they were, to the bit.
+    fn inside(&self, r: usize, radius: f64, (mean, looked): (f64, f64), side: f64, scale: f64) -> bool {
+        let far = norm3(self.points[r]);
+        r == self.middle
+            || far <= radius * mean && self.away[r] <= looked
+            || far <= radius * (OWN_SHARE * self.near.cells[r].min(side) / scale)
+    }
+}
+
 /// The pieces of `level` round the corner nearest `center` (map units), out to `radius` of its cells (the mean length
-/// of the level's edges found round it; infinite: every corner and edge the level has), laid out for `solids`; posts if
-/// `posts`, beams if `beams`. A finite radius first re-roots the level's faces ([`REROOT`]), so the level's roots are
-/// placed and moved: give it a copy of its own. Corners are looked for out to `radius + 2` cells. A level with no
-/// corner near is an error (the build is made again).
+/// of the level's edges found round it, or further by its own tiles, [`Around::inside`]; infinite: every corner and edge the level has),
+/// laid out for `solids`; posts if `posts`, beams if `beams`. `side` is how long its tiles' sides are at `center` (map
+/// units). A finite radius first re-roots the level's faces ([`REROOT`]), so the level's roots are placed and moved:
+/// give it a copy of its own. Corners are looked for out to `radius + 2` cells. A level with no corner near is an error
+/// (the build is made again).
 #[allow(clippy::too_many_arguments)]
 pub fn lay(
     map: &Map,
@@ -322,6 +417,7 @@ pub fn lay(
     level: &mut Kept,
     center: V3,
     radius: f64,
+    side: f64,
     solids: &Solids,
     posts: bool,
     beams: bool,
@@ -330,56 +426,26 @@ pub fn lay(
     if radius.is_finite() {
         level.reroot(rule, REROOT);
     }
-    let found = {
-        let mut state = keep::Level {
-            d: level.d,
-            scale: level.scale,
-            tiles: &level.tiles,
-            rel: &level.rel,
-            roots: std::mem::take(&mut level.roots),
-        };
-        let found =
-            near::lattice_near(rule, map.chart, &map.faces.frames, lattice, world, &mut state, center, radius + 2.0);
-        level.roots = state.roots;
-        found?
-    };
-    if found.places.is_empty() {
-        return Err(Stop::Bad(format!(
-            "{NO_CORNERS} (level {}, {} tiles, radius {radius} cells of {})",
-            level.d,
-            level.tiles.len(),
-            level.scale
-        )));
-    }
-    // (A giant level's far tiles are further than a float's square holds: infinitely far, for finding the nearest)
-    let away: Vec<f64> =
-        found.places.iter().map(|p| norm3([p[0] - center[0], p[1] - center[1], p[2] - center[2]])).collect();
-    let middle = (0..away.len())
-        .find(|&r| away[r].is_nan())
-        .unwrap_or_else(|| (0..away.len()).fold(0, |best, r| if away[r] < away[best] { r } else { best }));
-    let middle_place = found.places[middle];
     let scale = level.scale;
-    let points: Vec<V3> = found
-        .places
-        .iter()
-        .map(|p| [(p[0] - middle_place[0]) / scale, (p[1] - middle_place[1]) / scale, (p[2] - middle_place[2]) / scale])
-        .collect();
-    // Within radius of the mean step: the mean length of every edge found, not the middle corner's to its neighbors (a
-    // girih level's corners' edges differ: from one corner's, a build's reach came some 27% further or shorter by
-    // which corner was nearest, its pieces 60% more or fewer: tests/piece_size_live.gd, 17 December 2026; a rhomb
-    // level's edges are all one length, as before)
-    let width = found.width;
-    let lengths: Vec<f64> = found
-        .edges
-        .iter()
-        .map(|e| {
-            let (a, b) = (points[e[0] as usize], points[e[1] as usize]);
-            norm3([b[0] - a[0], b[1] - a[1], b[2] - a[2]])
-        })
-        .collect();
-    let step = if lengths.is_empty() { 1.0 } else { numpy_sum(&lengths) / lengths.len() as f64 };
-    let reach = radius * step;
-    let inside: Vec<bool> = (0..points.len()).map(|r| r == middle || norm3(points[r]) <= reach).collect();
+    let (within, mut around) = Around::found(map, lattice, world, level, center, radius + 2.0)?;
+    // (as far as the mean edge asks for, of those found so)
+    let mut mean = (around.as_ref().map_or(0.0, |around| around.step), f64::INFINITY);
+    // That was as far as so many tiles of the face nearest the point go, by its sides' lengths. The drone's own go on
+    // past that where a small face beside a far bigger one is the nearest, and deep down by a corner of more than four
+    // smooth faces, where the tiles are many times as big (short of all its corners, or of any): looked for again as far
+    // as they go
+    let wanted = (radius + 2.0) * OWN_SHARE * side;
+    if wanted > within {
+        mean.1 = within;
+        around = Around::found(map, lattice, world, level, center, (radius + 2.0) * (wanted / within))?.1;
+    }
+    let around = around.ok_or_else(|| {
+        let (d, tiles) = (level.d, level.tiles.len());
+        Stop::Bad(format!("{NO_CORNERS} (level {d}, {tiles} tiles, radius {radius} cells of {scale})"))
+    })?;
+    let inside: Vec<bool> = (0..around.points.len()).map(|r| around.inside(r, radius, mean, side, scale)).collect();
+    let Around { near: found, points, middle, .. } = around;
+    let (middle_place, width) = (found.places[middle], found.width);
     let inner: Vec<usize> = (0..points.len()).filter(|&r| inside[r]).collect();
     let edges: Vec<[usize; 2]> = found
         .edges
@@ -476,9 +542,9 @@ pub fn want(levels: &Levels, here: &Here, d: i64, center: V3, radius: f64, cell:
 
 /// Level `d`'s pieces out to `radius` cells round the corner nearest `center` (map units: the drone's foot), in
 /// `here`'s world, in one call: the level's tiles from the kept levels covering [`tiles_window`] (`cell`: the level's
-/// cells' size where the drone is), their copy re-rooted and given back to the store if it still holds all the kept
-/// level did, the pieces laid out ([`lay`]). A level none of whose corners is near is an error; so is a smooth chart's
-/// need: the call is made again.
+/// cells' size where the drone is; `side`: how long its tiles' sides are there, [`tile_side`]), their copy re-rooted
+/// and given back to the store if it still holds all the kept level did, the pieces laid out ([`lay`]). A level none of
+/// whose corners is near is an error; so is a smooth chart's need: the call is made again.
 #[allow(clippy::too_many_arguments)]
 pub fn build(
     map: &Map,
@@ -492,12 +558,13 @@ pub fn build(
     center: V3,
     radius: f64,
     cell: f64,
+    side: f64,
     now: f64,
 ) -> Result<Built, Stop> {
     let world = keep::World::of(here.world, map.chart, here.levels)?;
     if !radius.is_finite() {
         let mut whole = whole_level(map, here, &world, d, center)?;
-        return lay(map, lattice, &world, &mut whole, center, radius, solids, posts, beams);
+        return lay(map, lattice, &world, &mut whole, center, radius, side, solids, posts, beams);
     }
     // (not waiting for a cut of the level the floor's builds are making: Levels::tiles_apart())
     let mut taken = if CUT_APART.load(std::sync::atomic::Ordering::Relaxed) {
@@ -505,7 +572,7 @@ pub fn build(
     } else {
         levels.tiles(map, here, d, center, tiles_window(radius, cell), now)?
     };
-    let built = lay(map, lattice, &world, &mut taken.level, center, radius, solids, posts, beams)?;
+    let built = lay(map, lattice, &world, &mut taken.level, center, radius, side, solids, posts, beams)?;
     levels.keep_copy(taken);
     Ok(built)
 }
