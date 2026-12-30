@@ -736,7 +736,9 @@ impl Smooth {
             if !past.is_empty() {
                 let mut best: Option<([f64; 2], f64)> = None;
                 for (origin, direction, low, high) in &sides {
-                    if !(origin[0].is_finite() && origin[1].is_finite() && low.is_finite() && high.is_finite()) {
+                    // (past 1,023 halvings a side by the point can be so long that its other end is past a float's range:
+                    // endless, for one so near)
+                    if !(origin[0].is_finite() && origin[1].is_finite()) {
                         continue;
                     }
                     let along = ((free[0] - origin[0]) * direction[0] + (free[1] - origin[1]) * direction[1])
