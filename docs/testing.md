@@ -1237,6 +1237,9 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-27 `google_key` looked for Google's key in all that's printed, but no test looked for another provider's, which is in
   the tiles' address the docs say to give the game: it was written whole to the log files (found by a code review) -> a
   key is looked for wherever the docs tell a player to put one.
+- 12-29 `google_key` read the page before it left it: left while its lock was being made, a second or so of the
+  headset's, the page held the picture still till it was done (found by a code review) -> it's left at once too, and
+  the next one is held to have that lock.
 - 12-27 no test had given the game a file made to hurt it, only broken ones: a Mandelbox of scale 1.000001 and an Earth
   tile of 752 bytes that claims 300 million points both asked for more memory than there is, which ends the game with
   nothing to catch it (found by a code review) -> `a_list_too_slow_to_follow_is_refused`,
