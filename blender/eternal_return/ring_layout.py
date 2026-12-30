@@ -78,7 +78,7 @@ def ring_layout(points, triangles, count, shape="triangles"):
     genus_one()) laid out as about count corners of a regular lattice (shape "triangles": equilateral, "quads":
     square), conformally (see the module's docstring). Returns (corners (N, 3), faces: (2N, 3) triangles or (N, 4)
     quads, counterclockwise from outside), or None where it can't be done (not one hole, a degenerate mesh). TooThin
-    where so few leave fewer than LEAST_ROUND cells round the tube."""
+    where so few leave fewer than LEAST_ROUND cells round the tube, or there's no lattice of so few."""
     P = np.asarray(points, dtype=np.float64)
     T = np.asarray(triangles, dtype=np.int64)
     if not genus_one(P, T):
@@ -309,7 +309,7 @@ class _Lattice:
         det = ax * by - ay * bx
         keep = (det >= COUNT_RANGE[0] * count) & (det <= COUNT_RANGE[1] * count) & (det > 0)
         if not keep.any():
-            raise ValueError("ring_layout: no lattice of about that many points")
+            raise TooThin("ring_layout: no lattice of about that many points")
         B = bx + by * w
         error = np.abs(B[keep] / A[keep] - tau) / abs(tau)
         k = int(np.argmin(error))

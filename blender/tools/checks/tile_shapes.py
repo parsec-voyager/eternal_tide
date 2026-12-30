@@ -199,17 +199,18 @@ def few():
                 check(f"{name} in {count} {'triangles' if triangles else 'quads'}, {chart}",
                       lambda: layout.laid_out(obj, count, chart=chart, triangles=triangles)[0], surface(count))
 
-    # A ring with room for two triangles round it: QuadriFlow's own layout; with a few more, one all regular as ever
-    bpy.ops.mesh.primitive_torus_add(major_radius=1.0, minor_radius=0.05, major_segments=96, minor_segments=12)
-    ring, done = bpy.context.object, {}
+    # Rings with room for two triangles round them, or not even that: QuadriFlow's own layout; with a few more, one all
+    # regular as ever
+    for thick, count, regular in ((0.05, 200, False), (0.04, 250, False), (0.05, 400, True)):
+        bpy.ops.mesh.primitive_torus_add(major_radius=1.0, minor_radius=thick, major_segments=96, minor_segments=12)
+        ring, done = bpy.context.object, {}
 
-    def laid(count):
-        mesh, told = layout.laid_out(ring, count, chart="loop", triangles=True)
-        done.update(told)
-        return mesh
+        def laid():
+            mesh, told = layout.laid_out(ring, count, chart="loop", triangles=True)
+            done.update(told)
+            return mesh
 
-    for count, regular in ((200, False), (400, True)):
-        check(f"a thin ring in {count} triangles", lambda: laid(count),
+        check(f"a ring {thick} thick in {count} triangles", laid,
               lambda mesh: surface(count)(mesh) + ([] if done["ring"] == regular else ["a lattice" if done["ring"] else
                                                                                        "no lattice"]))
 
