@@ -14,6 +14,7 @@ FAIL."""
 import math
 import os
 import sys
+from types import SimpleNamespace
 
 import bpy
 import gpu
@@ -99,6 +100,16 @@ old, new = apart(before, picture(made, camera, 60.0)), apart(picture(obj, camera
 passed &= old > 0.1 and new <= FEW
 print(f"SPHERE EDGE the radius changed: {100 * new:.2f}% of the pixels another color than of a globe made so "
       f"({100 * old:.2f}% before)")
+
+# The tiles of a planet on it asked for again too (a made-up planet, whose tiles are the radius they were asked for by)
+planet = SimpleNamespace(pyramid=SimpleNamespace(folder="made up"), tiles=SimpleNamespace(view=lambda at, *_: at.rho))
+plan, asked = SimpleNamespace(on_planet=True, height=1.0), []
+for rho in (1.0, 1.0, 3.0):
+    obj[sphere.PROPERTY]["rho"] = rho
+    world = sphere.world_of(obj)
+    asked.append(sphere.floor().planet_tiles(obj, planet, world, plan, np.zeros(3), np.eye(3), (1, 1), 0.0))
+passed &= asked == [1.0, 1.0, 3.0]
+print(f"SPHERE EDGE a planet's tiles asked for by radius {asked}, for 1, 1 and 3")
 
 # A globe scaled as a whole, seen from as much nearer or farther
 state, camera = "40 a31b6d389e 3392934c9b 10000000000", (0.4, 0.3, 10.0)

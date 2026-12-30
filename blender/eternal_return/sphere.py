@@ -1725,8 +1725,9 @@ class Floor:
         motif = motif_of(obj)
         planet = planet_of(obj)
         handoff = float(setting(obj, "planet_handoff"))
-        plan, levels = self.plan_for(obj, world, motif, camera, pixel_angle, clip_end / np.linalg.norm(linear[:, 0]),
-                                     planet, handoff)
+        # (in the map's units, along the way that's scaled least the furthest)
+        sees = clip_end / np.linalg.norm(linear, axis=0).min()
+        plan, levels = self.plan_for(obj, world, motif, camera, pixel_angle, sees, planet, handoff)
         planet_rows = None
         if planet is not None:
             # The tiles of the planet the view shows, loaded as far as this draw's budget goes (planet.Planet.update())
@@ -1814,7 +1815,7 @@ class Floor:
         camera has moved VIEW_MOVE of its height or turned about VIEW_TURN radians, or the world changed"""
         if not plan.on_planet:
             return []
-        key = (world.text(), planet.pyramid.folder, bias, tuple(pixel_size))
+        key = (world.text(), world.rho, planet.pyramid.folder, bias, tuple(pixel_size))
         last = self.planet_views.get(obj.session_uid)
         if (last is not None and last[0] == key
                 and np.max(np.abs(camera - last[1])) < VIEW_MOVE * max(plan.height, 1e-300)
