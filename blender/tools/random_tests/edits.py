@@ -90,6 +90,9 @@ class Editor:
         step("start")
         # (what was seen after each step that can be undone or redone, and which it's at)
         self.steps, self.at = [("start", seen())], 0
+        # (a third of them in a file opened from disk: there Blender's own undo goes wrong far oftener)
+        if r.random() < 1 / 3:
+            self.log.append(f"save and open {self.save_and_open()}")
 
     def here(self, wanted):
         return [obj for obj in bpy.context.scene.objects

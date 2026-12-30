@@ -3,10 +3,9 @@
     BLENDER=<Blender> python3 tools/random_tests/night.py edits 100000 4000 [<seeds to a Blender>]
 
 (the add-on installed, BLENDER_USER_RESOURCES=<its profile>). Says each seed that failed, with those that Blender
-crashed at: they're made again alone, and the rest of the crashed one's go on in another Blender. (One that crashed in
-undo, "but not alone", may be Blender's own fault: its undo does so now and then without the add-on too, none in 8,500
-seeds of the edits on 28 December 2026.) What it found is added to $GITHUB_STEP_SUMMARY, the run's own page, if that's
-set. The exit code is 1 if any failed."""
+crashed at: they're made again alone, and the rest of the crashed one's go on in another Blender. (One that crashes "but
+not alone" hangs on what lay where in memory: run its Blender's seeds from the first some twenty times over.) What it
+found is added to $GITHUB_STEP_SUMMARY, the run's own page, if that's set. The exit code is 1 if any failed."""
 import concurrent.futures
 import os
 import re
