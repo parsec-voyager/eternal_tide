@@ -407,6 +407,8 @@ What the Blender harness missed, and the plug (one line each, from October to De
   between two keys played as a spin (found by a code review) -> `tools/checks/recorded_flight.py`'s by_record_camera().
 - 12-27 Esc was only tried as an event with no value: its release, which goes on to the flight when something else took
   the press, landed the drone too (found by a code review) -> `tools/checks/flight_life.py`'s Esc let go.
+- 12-29 the bridge's turn was only tried with another file opened that has a name of its own: with a new file after one
+  that wasn't saved, it went on in that (found by a code review) -> `tools/bridge_check.py`.
 - 12-27 auto resolution was only tried on a screen of 60 Hz with little else to draw: at 30 frames a second for any other
   reason than the floor it went to its least and stayed there, under ten it did nothing (found by a code review) ->
   `tools/checks/frame_pace.py`.

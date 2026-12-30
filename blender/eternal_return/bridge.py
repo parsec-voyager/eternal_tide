@@ -565,12 +565,20 @@ def on_update(_scene, _depsgraph=None):
 
 @bpy.app.handlers.persistent
 def on_history(_scene, _depsgraph=None):
-    """An undo, a redo or a file's opening"""
+    """An undo or a redo"""
+    in_step()
+
+
+@bpy.app.handlers.persistent
+def on_load(_file, _depsgraph=None):
+    """A file opened. The turn was for the one before, which current_turn() can't always tell by its path: a new file
+    after another that wasn't saved yet has none either, and one opened again has the same."""
+    end_turn("the user opened another file, or this one again")
     in_step()
 
 
 HANDLERS = (("frame_change_post", on_frame), ("depsgraph_update_post", on_update), ("undo_post", on_history),
-            ("redo_post", on_history), ("load_post", on_history))
+            ("redo_post", on_history), ("load_post", on_load))
 
 
 def private(folder):
