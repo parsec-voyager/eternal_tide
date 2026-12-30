@@ -34,17 +34,31 @@ var closed := false
 var host := ""
 var server := TCPServer.new()
 var crypto := Crypto.new()
-var lock: CryptoKey
-var lock_task := -1
+var lock: Lock
+## Whether anybody was given the page, with this lock in it
+var given := false
 var token := ""
 ## Those connected: {peer, bytes, since, waits}
 var guests: Array[Dictionary] = []
 
 
+## The lock, made on a thread of its own: it takes a second or so of the headset's
+class Lock:
+	var key: CryptoKey
+	var task := WorkerThreadPool.add_task(func() -> void: key = Crypto.new().generate_rsa(BITS))
+
+	func made() -> bool:
+		return WorkerThreadPool.is_task_completed(task)
+
+	func wait() -> void:
+		WorkerThreadPool.wait_for_task_completion(task)
+
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	# (a second or so of the headset's: not the frame's)
-	lock_task = WorkerThreadPool.add_task(func() -> void: lock = crypto.generate_rsa(BITS))
+	# (the last page's, if nobody was given it)
+	lock = keys.lock if keys.lock != null else Lock.new()
+	keys.lock = null
 	token = crypto.generate_random_bytes(16).hex_encode()
 	code = str(crypto.generate_random_bytes(4).decode_u32(0) % int(pow(10, CODE))).pad_zeros(CODE)
 	for ip in own_addresses():
@@ -59,7 +73,12 @@ func _exit_tree() -> void:
 	server.stop()
 	for guest in guests:
 		guest["peer"].disconnect_from_host()
-	WorkerThreadPool.wait_for_task_completion(lock_task)
+	# (left before it was made, it's the next page's, or let go of at the end: waited for here, it held the headset's
+	# picture still for up to a second)
+	if given:
+		lock.wait()
+	else:
+		keys.lock = lock
 
 
 ## This device's addresses on a network at home, Wi-Fi's 192.168 ones first (a test's: this machine alone)
@@ -122,15 +141,16 @@ func serve(guest: Dictionary) -> bool:
 		return reply(peer, "404 Not Found", "text/html; charset=utf-8", LOST)
 	if asked[0] == "GET" and path == "/" + code:
 		# (its lock may still be in the making)
-		if not WorkerThreadPool.is_task_completed(lock_task):
+		if not lock.made():
 			return true
+		given = true
 		return reply(peer, "200 OK", "text/html; charset=utf-8", page())
 	if asked[0] == "POST" and asked[1] == "/key":
 		var sent: Variant = JSON.parse_string(text.substr(ends + 4))
 		if not sent is Dictionary or sent.get("token", "") != token or keys.asking != null:
 			return reply(peer, "403 Forbidden", "text/plain", "")
 		guest["waits"] = true
-		var opened := crypto.decrypt(lock, Marshalls.base64_to_raw(str(sent.get("key", ""))))
+		var opened := crypto.decrypt(lock.key, Marshalls.base64_to_raw(str(sent.get("key", ""))))
 		keys.try_key(opened.get_string_from_utf8(), func(word: String) -> void:
 			reply(peer, "200 OK", "application/json", JSON.stringify({"good": word == "good", "words": keys.WORDS[word]}))
 			guest["since"] = -INF)
@@ -148,7 +168,7 @@ func close() -> void:
 
 ## The page, with this once's lock in it: the public half's modulus, which a 2048 bit key's file (DER) has at its byte 33
 func page() -> String:
-	var public := Marshalls.base64_to_raw("".join(Array(lock.save_to_string(true).split("\n")).filter(func(line: String) -> bool: return not line.begins_with("-----"))))
+	var public := Marshalls.base64_to_raw("".join(Array(lock.key.save_to_string(true).split("\n")).filter(func(line: String) -> bool: return not line.begins_with("-----"))))
 	return FileAccess.get_file_as_string(PAGE).replace("{{TOKEN}}", token).replace("{{LOCK}}", public.slice(33, 289).hex_encode()).replace("{{COST}}", keys.COST)
 
 
