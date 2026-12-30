@@ -5,6 +5,7 @@
 //! triangles stand for many faces: each corner of one looks the way that a face of the full mesh there does (Facets),
 //! and what's between is shaded from the one to the other, where the faces themselves are smaller than a pixel.
 
+use crate::edges::even;
 use eternal_return_engine::hash::{Map, map_with};
 use godot::builtin::Vector3;
 
@@ -24,9 +25,16 @@ const BIG: f64 = 0.95;
 /// millionth of that about its middle.)
 const ONE_PLACE: f32 = 4.0 * f32::EPSILON;
 
-/// The way a triangle looks, as long as twice its area (Godot's are wound clockwise as they're seen)
+/// The way a triangle looks, however long (Godot's are wound clockwise as they're seen); nothing, of one that is
 fn way([a, b, c]: [Vector3; 3]) -> Vector3 {
-    (c - a).cross(b - a)
+    even(c - a).cross(even(b - a))
+}
+
+/// Twice a triangle's area (a float64: a float32 has none for one a trillionth of a unit big)
+pub(super) fn twice_area([a, b, c]: [Vector3; 3]) -> f64 {
+    let [u, v] = [b - a, c - a].map(|side| side.to_array().map(f64::from));
+    let cross = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    cross.iter().map(|x| x * x).sum::<f64>().sqrt()
 }
 
 /// A direction a unit long; or, of none, up
@@ -37,7 +45,7 @@ fn unit(v: Vector3) -> Vector3 {
 
 /// The angle of a triangle at its k-th corner: how much its face counts in the way that corner looks
 fn angle(corners: &[Vector3; 3], k: usize) -> f32 {
-    (corners[(k + 1) % 3] - corners[k]).angle_to(corners[(k + 2) % 3] - corners[k])
+    even(corners[(k + 1) % 3] - corners[k]).angle_to(even(corners[(k + 2) % 3] - corners[k]))
 }
 
 /// Which place each corner is at, and the places: those as near as ONE_PLACE are one
@@ -191,23 +199,24 @@ impl Facets {
         let (mut all, mut areas) = (0.0, Vec::new());
         for t in over.as_chunks::<3>().0 {
             let t = t.map(|i| self.corners[i as usize]);
-            let own = way(t.map(|c| places[c.place as usize]));
-            all += f64::from(own.length());
-            if t.iter().any(|c| c.way.dot(unit(own)) < SEEN) {
-                areas.push(own.length());
+            let corners = t.map(|c| places[c.place as usize]);
+            let (own, area) = (unit(way(corners)), twice_area(corners));
+            all += area;
+            if t.iter().any(|c| c.way.dot(own) < SEEN) {
+                areas.push(area);
             }
         }
-        let sum: f64 = areas.iter().copied().map(f64::from).sum();
+        let sum: f64 = areas.iter().sum();
         if sum <= (1.0 - BIG) * all {
             return 0.0;
         }
-        areas.sort_unstable_by(f32::total_cmp);
+        areas.sort_unstable_by(f64::total_cmp);
         let mut smaller = 0.0;
         let big = areas.into_iter().find(|&area| {
-            smaller += f64::from(area);
+            smaller += area;
             smaller >= BIG * sum
         });
-        big.unwrap_or(0.0).sqrt()
+        big.unwrap_or(0.0).sqrt() as f32
     }
 
     /// A coarser level's triangles over these: at each corner's place the one that looks nearest the way the triangle
@@ -306,6 +315,25 @@ mod tests {
         // On both sides of a power of two
         let sides = [1.0f32.next_down(), 1.0, 1.0f32.next_up()].map(|x| Vector3::new(x, 0.3, 0.0));
         assert_eq!(one_place(&sides).1.len(), 1);
+    }
+
+    #[test]
+    fn a_tiny_meshs_corners_look_as_a_big_ones() {
+        let (corners, indices) = cube(0.0);
+        let ways_of = |size: f32| {
+            let small: Vec<Vector3> = corners.iter().map(|&p| p * size).collect();
+            let (places, ways, over) = welded(&small, &indices);
+            let (facets, own) = Facets::of(&places, &over);
+            // (shaded over its corners from one to the other, all its faces would be smoothed)
+            let round = ways.iter().zip(0..).map(|(&way, place)| Corner { place, way, next: -1 }).collect();
+            let smoothed = Facets { corners: round, at: vec![] }.smoothed(&places, &over) / size;
+            assert!(smoothed > 0.0);
+            (ways, facets.corners(&places).1, over, own, smoothed)
+        };
+        let big = ways_of(1.0);
+        for halvings in [37, 60, 90] {
+            assert_eq!(ways_of(2f32.powi(-halvings)), big, "2^-{halvings} of its size");
+        }
     }
 
     #[test]

@@ -336,10 +336,7 @@ fn leveled(mut solids: Vec<Solid>) -> Vec<Solid> {
 
 /// What these triangles' areas are together
 fn area(places: &[Vector3], indices: &[i32]) -> f64 {
-    let twice = |t: &[i32; 3]| {
-        let [a, b, c] = t.map(|i| places[i as usize]);
-        f64::from((b - a).cross(c - a).length())
-    };
+    let twice = |t: &[i32; 3]| flat::twice_area(t.map(|i| places[i as usize]));
     0.5 * indices.as_chunks::<3>().0.iter().map(twice).sum::<f64>()
 }
 
