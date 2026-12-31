@@ -29,6 +29,9 @@ use eternal_return_surface::{Surface, world_text};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+/// No place of a rule's level is further than so many of its tiles' lengths from a bar
+const A_BAR: f64 = 1.4;
+
 /// 0..1, half the time a multiple of a quarter
 fn part(dice: &mut Dice) -> f64 {
     if dice.roll() < 0.5 { dice.below(5) as f64 / 4.0 } else { dice.roll() }
@@ -263,9 +266,14 @@ impl Host {
                         continue;
                     }
                     let long = plain.long(&spot, cells);
+                    // (one that near may be past the window all the same, and isn't drawn then: over a tile wider than
+                    // that there may be none at all. 30 December 2026's seed 200036288)
+                    if length(less(q, middle)) + A_BAR * long > window {
+                        continue;
+                    }
                     let near =
                         self.levels.get(&d).map_or(f64::INFINITY, |laid| nearest_polygon(laid, middle, scale, q));
-                    if !(near <= 1.4 * long) {
+                    if !(near <= A_BAR * long) {
                         return Err(format!(
                             "BARE level {d} (tiles {long:.3}, height {height:.3}, window {window:.3}): no bar nearer than {near:.3} to a point on face {}, {:.3} from the foot on {}",
                             spot.0,

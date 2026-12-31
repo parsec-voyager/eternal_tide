@@ -15,6 +15,7 @@
 
 pub use crate::chart::Chart;
 use crate::chart::V3;
+use crate::keep::{fixes_corners, onto_face};
 use crate::numbers::Small;
 use crate::smooth::Stop;
 
@@ -1109,7 +1110,19 @@ pub fn level_bars(
                     ]
                 })
                 .collect();
-            let places = job.map(&every, &cents, 1)?;
+            // (where it is on the map: on a smooth map of a tile cut to its face whose middle is off that by the face's
+            // own point nearest it, no further from what's drawn of the tile: past a face's sides its surface may go
+            // anywhere)
+            let told_by: Vec<[f64; 2]> = match tiles.sides.filter(|_| fixes_corners(chart)) {
+                None => cents.clone(),
+                Some((normals, offsets)) => (every.iter().zip(&cents))
+                    .map(|(&t, &cent)| {
+                        let normals = std::array::from_fn(|s| [normals[8 * t + 2 * s], normals[8 * t + 2 * s + 1]]);
+                        onto_face(&normals, &std::array::from_fn(|s| offsets[4 * t + s]), cent)
+                    })
+                    .collect(),
+            };
+            let places = job.map(&every, &told_by, 1)?;
             // (rows of `every` kept, with what each carries)
             let mut rows = Vec::new();
             let mut crossing = Vec::new();

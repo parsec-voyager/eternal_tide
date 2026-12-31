@@ -615,7 +615,7 @@ impl Smooth {
         known: &mut Expansions,
     ) -> Result<Option<(usize, bool)>, Stop> {
         let order = self.order;
-        let length = |x: V3| dot3(x, x).sqrt();
+        let length = |[x, y, z]: V3| x.hypot(y).hypot(z);
         // (the stand-in's Jacobian, half a step in: the cell's size, worked out for the search anyway; a base with a
         // leaf of its own isn't an extraordinary vertex)
         let e = self.steps_expansion(face, (u, v, h), (i, j, n), s0, [0.0, 0.0], known)?.e;
@@ -639,7 +639,8 @@ impl Smooth {
         if power.is_nan() {
             return Ok(None);
         }
-        let halvings = (cell / (VERTEX_CELL * away)).log2() / power;
+        // (by their logarithms: the share itself may be past a float's range)
+        let halvings = (cell.log2() - VERTEX_CELL.log2() - away.log2()) / power;
         // (down to a level that's a multiple of them from the top, whichever this one is: a dive's next loops ask the
         // same one, and find its base and expansions made)
         let down = n.trailing_zeros().unwrap_or(0);
@@ -741,16 +742,23 @@ impl Smooth {
                     if !(origin[0].is_finite() && origin[1].is_finite()) {
                         continue;
                     }
-                    let along = ((free[0] - origin[0]) * direction[0] + (free[1] - origin[1]) * direction[1])
-                        / (direction[0] * direction[0] + direction[1] * direction[1]);
-                    let t =
-                        patch::side_newton(&e, order, r, *origin, *direction, *low, *high, along.max(*low).min(*high))
+                    // (from under the free point on the side's line, and from under the base: a side of a long face that
+                    // bends may come near twice, and the free point, past it, says nothing of which is nearer. From
+                    // that alone the height was up to 3% too far, though the search began in the right one. 31 December
+                    // 2026)
+                    let starts = [free, [0.0; 2]];
+                    for from in &starts[..if self.vertex_fix { 2 } else { 1 }] {
+                        let along = ((from[0] - origin[0]) * direction[0] + (from[1] - origin[1]) * direction[1])
+                            / (direction[0] * direction[0] + direction[1] * direction[1]);
+                        let along = along.max(*low).min(*high);
+                        let t = patch::side_newton(&e, order, r, *origin, *direction, *low, *high, along)
                             .map_err(Self::newton_error)?;
-                    let candidate = [origin[0] + t * direction[0], origin[1] + t * direction[1]];
-                    let at = patch::evaluate(&e, order, candidate, 0, 0).map_err(Self::newton_error)?;
-                    let square = (at[0] - r[0]).powi(2) + (at[1] - r[1]).powi(2) + (at[2] - r[2]).powi(2);
-                    if square.is_finite() && best.is_none_or(|(_, least)| square < least) {
-                        best = Some((candidate, square));
+                        let candidate = [origin[0] + t * direction[0], origin[1] + t * direction[1]];
+                        let at = patch::evaluate(&e, order, candidate, 0, 0).map_err(Self::newton_error)?;
+                        let square = (at[0] - r[0]).powi(2) + (at[1] - r[1]).powi(2) + (at[2] - r[2]).powi(2);
+                        if square.is_finite() && best.is_none_or(|(_, least)| square < least) {
+                            best = Some((candidate, square));
+                        }
                     }
                 }
                 if let Some((candidate, _)) = best {
@@ -988,12 +996,19 @@ impl Smooth {
                 trees.searches.insert(base_key.clone(), Base { s0: s0.clone(), patches: known.patches, answers });
             }
         };
+        if self.vertex_fix && !shallow && r == [0.0; 3] {
+            // (The base itself, or nearer it than a float tells: 1,150 halvings and more from there a coarser level has
+            // nothing else of a target. By a corner the search would end a part of a cell off it)
+            return Ok(Nearest { d: [0.0; 2], free: [0.0; 2], past: Vec::new(), place: [0.0; 3], straight: true });
+        }
         if let Some(s0) = &s0 {
             // (Some: the point to be searched on a level so many halvings finer instead)
             let searched = (|| -> Result<Option<usize>, Stop> {
                 let on_corner = |x: &IBig| *x == IBig::ZERO || x == n;
                 let finer = if self.vertex_fix && on_corner(i) && on_corner(j) {
-                    let away = dot3(r, r).sqrt();
+                    // (not by its square, which is nothing for a target 620 halvings nearer than a unit is long: the
+                    // search was held to end well there, a face of a corner of many was lost, and the floor was bare)
+                    let away = r[0].hypot(r[1]).hypot(r[2]);
                     self.halvings_beside_vertex(face, (&u, &v, &h), (i, j, n), s0, away, &mut known)?
                 } else {
                     None

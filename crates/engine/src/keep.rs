@@ -752,23 +752,36 @@ pub fn tile_reaches(
 /// The rows of a level's tiles that are their faces' own. Of tiles cut to their faces only those whose descendants can
 /// reach the face are (a rule's straddle past a tile by its pad at most); of others all.
 fn own_rows(ctx: &Ctx, level: &Level) -> Result<Vec<usize>, Stop> {
+    own_points(ctx, level).map(|(rows, _)| rows)
+}
+
+/// [`own_rows`], and the point that tells where each of them is on the map: its middle, or on a smooth map of a tile
+/// cut to its face whose middle is off that the face's own point nearest it ([`onto_face`]), as far from what's drawn
+/// of the tile as its middle at most. The surface is a face's own on it alone: past its sides a smooth one's
+/// polynomials go anywhere. A Darb-i Imam decagon lies over five faces and more, its middle one and a half times
+/// across some of them past their sides, and by where that came out the tile was too far from the drone it was under:
+/// on that face the level had no floor (31 December 2026).
+fn own_points(ctx: &Ctx, level: &Level) -> Result<(Vec<usize>, Vec<[f64; 2]>), Stop> {
     let (rule, frames, tiles) = (ctx.rule, ctx.frames, level.tiles);
+    let middle = |t: usize| middle_of(rule, tiles, level.rel, t);
     if !frames.clip || tiles.is_empty() {
-        return Ok((0..tiles.len()).collect());
+        return Ok(((0..tiles.len()).collect(), (0..tiles.len()).map(middle).collect()));
     }
     let grow = rule.power(level.d);
     if grow.shift != 0 {
         return Err(Stop::Bad(format!("level {} has no whole power of the loop factor", level.d)));
     }
+    // (a flat face's surface goes straight on past its sides, and the old add-on's answers were by the middles)
+    let fixed = fixes_corners(ctx.chart);
     let mut offsets: BTreeMap<i64, [f64; 4]> = BTreeMap::new();
-    let mut mine = Vec::with_capacity(tiles.len());
+    let (mut mine, mut points) = (Vec::with_capacity(tiles.len()), Vec::with_capacity(tiles.len()));
     for t in 0..tiles.len() {
         let f = tiles.face[t];
         if let std::collections::btree_map::Entry::Vacant(e) = offsets.entry(f) {
             e.insert(ctx.side_offsets(level, f, &grow.c)?);
         }
         let (normals, offset) = (&frames.side_normals[f as usize], offsets[&f]);
-        let p = middle_of(rule, tiles, level.rel, t);
+        let p = middle(t);
         let mut outside = f64::NEG_INFINITY;
         for s in 0..4 {
             let past = normals[s][0] * p[0] + normals[s][1] * p[1] - offset[s];
@@ -777,10 +790,49 @@ fn own_rows(ctx: &Ctx, level: &Level) -> Result<Vec<usize>, Stop> {
         }
         if outside <= rule.radii[tiles.kind[t] as usize] + rule.pad {
             mine.push(t);
+            points.push(if fixed { onto_face(normals, &offset, p) } else { p });
         }
     }
-    Ok(mine)
+    Ok((mine, points))
 }
+
+/// The point that tells where each tile of a level is on the map ([`own_points`]), whether it's its face's own or not
+pub(crate) fn points_of(ctx: &Ctx, level: &Level) -> Result<Vec<[f64; 2]>, Stop> {
+    let mut out: Vec<[f64; 2]> =
+        (0..level.tiles.len()).map(|t| middle_of(ctx.rule, level.tiles, level.rel, t)).collect();
+    let (rows, points) = own_points(ctx, level)?;
+    rows.into_iter().zip(points).for_each(|(t, point)| out[t] = point);
+    Ok(out)
+}
+
+/// The point of a face nearest `p`, by its sides (`normal . q <= offset` inside each, in their order round it, a
+/// triangle's last twice): `p` itself on the face, else the nearest of its sides' own points nearest `p` that are on
+/// the face, and of its corners
+pub(crate) fn onto_face(normals: &[[f64; 2]; 4], offsets: &[f64; 4], p: [f64; 2]) -> [f64; 2] {
+    let past = |q: [f64; 2], s: usize| normals[s][0] * q[0] + normals[s][1] * q[1] - offsets[s];
+    if (0..4).all(|s| past(p, s) <= 0.0) {
+        return p;
+    }
+    let (mut nearest, mut least) = (p, f64::INFINITY);
+    let mut take = |q: [f64; 2]| {
+        let way = (q[0] - p[0]).hypot(q[1] - p[1]);
+        if way < least && (0..4).all(|s| past(q, s) <= ON_FACE) {
+            (nearest, least) = (q, way);
+        }
+    };
+    for s in 0..4 {
+        let out = past(p, s);
+        take([p[0] - out * normals[s][0], p[1] - out * normals[s][1]]);
+        // (where it meets the next side: none where that's the same one, a triangle's last)
+        let (a, b, next) = (normals[s], normals[(s + 1) % 4], offsets[(s + 1) % 4]);
+        let turn = a[0] * b[1] - a[1] * b[0];
+        take([(offsets[s] * b[1] - next * a[1]) / turn, (next * a[0] - offsets[s] * b[0]) / turn]);
+    }
+    nearest
+}
+
+/// How far past a side a point still counts as on it (level units): what rounding makes of one put there
+const ON_FACE: f64 = 1e-6;
 
 /// How many times further [`keep_discs`] keeps a level's tiles on the faces round the one the drone is over: a tile
 /// there may be that much smaller on the map for its units
@@ -937,9 +989,8 @@ fn kept_near(
     }
     let ctx = Ctx::new(rule, chart, frames, world, level.d);
     let mut placed = Vec::new();
-    let cent = |t: usize| middle_of(rule, tiles, level.rel, t);
     let radius = |t: usize| rule.radii[tiles.kind[t] as usize];
-    let rows = own_rows(&ctx, level)?;
+    let (rows, points) = own_points(&ctx, level)?;
     if rows.is_empty() {
         // (no tile of the level is its face's, by the tiles alone, wherever the drone is: none placed, as the cut below
         // has a tile its face's sides drop. None here was a rung cut's "placed deep" error, the plain cut's empty
@@ -947,6 +998,10 @@ fn kept_near(
         let none = given.is_none().then(|| vec![[f64::NAN; 3]; tiles.len()]);
         return Ok((Kept { rows, window: 0.0, placed, none_its_own: true }, none));
     }
+    // The point that tells where each of them is ([`own_points`])
+    let mut told_by = vec![[f64::NAN; 2]; tiles.len()];
+    rows.iter().zip(points).for_each(|(&t, point)| told_by[t] = point);
+    let cent = |t: usize| told_by[t];
     // The faces these tiles are of, in order
     let faces: Vec<i64> = {
         let mut found: Vec<i64> = rows.iter().map(|&t| tiles.face[t]).collect();
@@ -1079,7 +1134,7 @@ fn kept_near(
             }
             let (mut any, mut nearest) = (false, f64::INFINITY);
             for &t in &by_face[&f] {
-                let c = cent(t);
+                let c = middle_of(rule, tiles, level.rel, t);
                 let gap = ((c[0] - here[0]).powi(2) + (c[1] - here[1]).powi(2)).sqrt() - radius(t);
                 away[t] = gap * per;
                 over[t] = gap <= MIN_KEEP;
