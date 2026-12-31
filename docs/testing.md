@@ -1344,3 +1344,11 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   draw and weren't looked at (found by the mend's review) -> each level is looked at as far out and held to as much as
   the game does, 8% everywhere, and `crates/surface/tests/tiles_by_corners.rs`
   `a_thin_triangles_big_tiles_are_on_it_by_its_corners`.
+- 12-31 three faults the random tests came on only by the ten thousand, none ever looked for: a whole smooth face of a
+  Darb map without floor, from a level whose big tiles lie over several faces, their middles far off it; the finest
+  level never right down by a corner of a map with an open edge past 130 levels; and the ground told up to 12% too far
+  under a long bent face, where two parts of it are about as near -> `a_big_tiles_far_off_middle_leaves_no_face_bare`
+  (crates/surface/tests/opened_deep.rs), `a_faces_own_point_is_found_right_within_reach` (deep_by_borders.rs) and
+  `nothing_is_nearer_where_a_long_face_bends_round` (nearest_fold.rs), each at some hundreds to thousands of such places.
+  And past 620 halvings no faces round a corner of five or more were found at all, the floor bare: the random dives go to
+  130 (found by the mend's review) -> `the_faces_round_a_corner_of_many_are_found_past_620_halvings`, to 1,200.

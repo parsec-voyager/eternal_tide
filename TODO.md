@@ -1145,6 +1145,17 @@ only a dive onto that very corner comes there. The random dives begin no deeper 
 Origin: there since smooth maps with borders are; found by the random dives, 25 December 2026.
 Last checked: 2026-12-26, main 1661b71 and that change on it, in the cloud, in the engine only.
 
+### [ ] Past 840 halvings, right over a smooth corner of five faces or more, a floor is there in part
+
+A floor right over such a corner has only a third of its tiles from some 840 halvings down (five quads; by nine quads or
+seven triangles it's whole at 900), and past 1,500 there's none by nine quads, where a cell by the corner is longer than a
+float holds. The height and the faces found are right to 1,500. A floor from nothing takes 2 to 10 s there, as at 600.
+A way, for the first: look for what goes by a face's float parameters there (a level's cells are 2^-965 of the face
+where it begins). Hardly worth it: some hours' dive straight onto such a corner.
+Origin: there since smooth maps are; found while mending the bare floors past 620 halvings there, 31 December 2026 (a
+review's find).
+Last checked: 2026-12-31, main 90e3f53b with that mend on it, in the cloud, in the engine only.
+
 ### [ ] Faces of very unlike sizes in one mesh: what's left
 
 Each face's tiles are seen as far off as their own size says, in Blender's floors and 3D frames (`OwnReach`) and in the
@@ -1157,7 +1168,8 @@ game's (the third review's bugs 97, 101, 116 and 117), and a level has no more p
   it in 2 dives of 400, and a coarse level's bar 0.06 of a tile off in 1 (`unlike()` in `random_dives.rs` with ratios
   from 1 on, `100^roll`: seeds 703, 1293 and 1443; with those from 3 on none in 300).
 Origin: there since maps are made from any mesh; found by the third whole review and its mends, 28 December 2026.
-Last checked: 2026-12-28, main e3b4147 with 117's and 131's mends on it, in the cloud.
+Last checked: 2026-12-31, main 90e3f53b with the mends of the nights of 29 to 31 December on it, in the cloud: the
+three seeds go wrong as they did.
 
 ### [ ] The code reviews of 17 and 18 December: their findings (read-only reviewers; each to check before fixing)
 

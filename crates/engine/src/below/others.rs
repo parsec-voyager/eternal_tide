@@ -19,6 +19,8 @@ const FURTHEST: f64 = 1e300;
 /// Steps of either look at most, and where the first begins high over a face: at the nearest of so many points a side
 const STEPS: usize = 12;
 const GRID: usize = 4;
+/// How much nearer than one of those a point of the face round it may be at most (a share of its ball's radius)
+const GRID_STEP: f64 = 0.4;
 /// The exact one goes down from the floats' lattice of so many bits across a face, so many bits of the world's size at a
 /// time: a walk from further off ends short of the point where a face's surface is told leaf by leaf
 const FLOAT_BITS: usize = 24;
@@ -29,6 +31,10 @@ const PASSES: usize = 8;
 /// digits hold a thousandth of that)
 const NEAR: f64 = 1024.0;
 const TOLD: f64 = 1e-12;
+/// By an open edge's corner, or on a map with one by any corner, a search tells a place only to this share of the way
+/// from the corner, and some (smooth/nearest.rs's BORDER_SHARE). A world still to be made finer than, that may be many
+/// times the reach: what's past it there by no more is looked at again closer
+const ROUGHLY: f64 = 1e-4;
 /// Within so small a share of a face's ball's radius of a corner no fold is looked for: of the faces round it only those
 /// come near that a walk round it comes to. Of a flat one, where that's told exactly, so many times nearer
 const SMALL: f64 = 1e-8;
@@ -595,6 +601,9 @@ impl<'a> Others<'a> {
 
     /// A face's point nearest p, by Gauss-Newton steps kept on the face: from its middle, or where p may be over
     /// another dip of it (a smooth face bends as far as a drone near a map's top is high) from the nearest of a grid's
+    /// points, and from each of them that's nearer than those round it, or on a side than those beside it there. (From
+    /// the nearest alone they ended in the inner dip of a long, gently bent face, and passed over the other, by a side
+    /// of it: the height was up to 9% too far. 31 December 2026)
     fn told(&self, f: usize) -> Result<Told, Stop> {
         if let Some(folds) = self.search.bent.folds(self.mesh, self.chart, self.search, f)? {
             return self.told_bent(f, folds);
@@ -602,33 +611,78 @@ impl<'a> Others<'a> {
         let triangle = self.mesh.sides(f) == 3;
         let radius = self.search.radius[f];
         let away = |x: V3| [0, 1, 2].map(|k| self.s[k] - x[k]);
-        let grid = || -> Result<(f64, [f64; 2]), Stop> {
-            let mut least = (f64::INFINITY, [0.0; 2]);
-            for at in (0..=GRID).flat_map(|i| (0..=if triangle { GRID - i } else { GRID }).map(move |j| [i, j])) {
-                let [u, v] = at.map(|x| x as f64 / GRID as f64);
-                let off = norm(away(search_frame(self.chart, self.search, f, u, v)?.0));
-                if off < least.0 {
-                    least = (off, [u, v]);
-                }
+        // (the nearest first)
+        let grid = || -> Result<Vec<(f64, [f64; 2])>, Stop> {
+            // (each with a row round it that's nowhere near)
+            let mut points = [[f64::INFINITY; GRID + 3]; GRID + 3];
+            let at = |[i, j]: [usize; 2]| [i, j].map(|x| x as f64 / GRID as f64);
+            let every = (0..=GRID).flat_map(|i| (0..=if triangle { GRID - i } else { GRID }).map(move |j| [i, j]));
+            for [i, j] in every.clone() {
+                let [u, v] = at([i, j]);
+                points[i + 1][j + 1] = norm(away(search_frame(self.chart, self.search, f, u, v)?.0));
             }
-            Ok(least)
+            // Whether one's no further off than the two beside it one way (of two as near one alone)
+            let along = |[i, j]: [usize; 2], [x, y]: [usize; 2]| {
+                let (here, beside) = ([i + 1, j + 1], [[i + x, j + y], [i + 2 - x, j + 2 - y]]);
+                beside.into_iter().all(|at| (points[here[0]][here[1]], here) <= (points[at[0]][at[1]], at))
+            };
+            let lowest = |&at: &[usize; 2]| {
+                let [i, j] = at;
+                // (which of the sides it's on, and the ways along those)
+                let sides = if triangle {
+                    [(i == 0, [1, 0]), (j == 0, [0, 1]), (i + j == GRID, [0, 2])]
+                } else {
+                    [(i == 0 || i == GRID, [1, 0]), (j == 0 || j == GRID, [0, 1]), (false, [0, 0])]
+                };
+                points[i + 1][j + 1] < f64::INFINITY
+                    && (sides.into_iter().any(|(on, way)| on && along(at, way))
+                        || [[0, 0], [0, 1], [0, 2], [1, 0]].into_iter().all(|way| along(at, way)))
+            };
+            let mut lows: Vec<_> = every.filter(lowest).map(|[i, j]| (points[i + 1][j + 1], at([i, j]))).collect();
+            lows.sort_by(|a, b| a.0.total_cmp(&b.0));
+            Ok(lows)
         };
         let fitted = |u: f64, v: f64| search_frame(self.chart, self.search, f, u, v);
         let (reach, dips) = (self.reach * self.to_mesh, DIPS * radius);
-        let mut uv = if triangle { [1.0 / 3.0; 2] } else { [0.5; 2] };
+        let mut starts = Vec::new();
         if reach > dips {
-            uv = grid()?.1;
+            starts = grid()?;
         }
-        let mut first = self.steps_from(f, &fitted, &mut uv)?;
-        if reach <= dips && first > dips {
-            // (p is far from where the middle's steps end: they may have ended there at the furthest, not the nearest)
-            let (off, at) = grid()?;
-            if off < first {
-                uv = at;
-                first = self.steps_from(f, &fitted, &mut uv)?;
+        if starts.is_empty() {
+            let mut uv = if triangle { [1.0 / 3.0; 2] } else { [0.5; 2] };
+            let first = self.steps_from(f, &fitted, &mut uv)?;
+            if reach <= dips && first > dips {
+                // (p is far from where the middle's steps end: they may have ended there at the furthest, not the
+                // nearest)
+                starts = grid()?;
+            }
+            if starts.first().is_none_or(|&(off, _)| !(off < first)) {
+                return self.surely(f, first, uv);
             }
         }
-        self.surely(f, first, uv)
+        let mut ends: Vec<(f64, [f64; 2])> = Vec::with_capacity(starts.len());
+        for (off, mut uv) in starts {
+            // (no dip is nearer than the nearest found by there, nor another than one found within half a step of
+            // the grid; nor has a face that turns no further over all its width two of them, seen from within a step of
+            // it)
+            let lone = |end: f64| off > end + GRID_STEP * radius || end * GRID as f64 <= self.mesh.sigma_lo(f);
+            if ends.iter().any(|end| lone(end.0)) {
+                break;
+            }
+            if ends.iter().any(|(_, end)| (0..2).all(|k| (end[k] - uv[k]).abs() * GRID as f64 <= 0.5)) {
+                continue;
+            }
+            ends.push((self.steps_from(f, &fitted, &mut uv)?, uv));
+        }
+        ends.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut best = self.surely(f, ends[0].0, ends[0].1)?;
+        for &(first, uv) in ends[1..].iter().take_while(|&&(first, _)| first <= ends[0].0 + ROOM * radius) {
+            let told = self.surely(f, first, uv)?;
+            if told.off < best.off {
+                best = told;
+            }
+        }
+        Ok(best)
     }
 
     /// ... of one that bends far, which may come near p in more than one place: from each of its cells that's nearer p
@@ -884,7 +938,7 @@ impl<'a> Others<'a> {
             let scale = quotient(&coarser.n, m);
             let base = (&base.0 * &coarser.n / m, &base.1 * &coarser.n / m);
             let [i, j] = beside(mesh.sides(*face), &base, d.map(|x| scale * x), &coarser.n);
-            let Some(at) = self.nearing(coarser, to, within, (*face, i, j), come)? else { return Ok(None) };
+            let Some(at) = self.nearing(coarser, to, within, (*face, i, j), come, left == 0)? else { return Ok(None) };
             if left == 0 {
                 let off = coarser.rho * norm([0, 1, 2].map(|k| at.foot[k] - to[k] / coarser.rho));
                 return Ok(Some(Elsewhere { at, off }));
@@ -907,7 +961,7 @@ impl<'a> Others<'a> {
         let across = int_float(&finer.n);
         let (i, j) = nearest_point(self.mesh.sides(g), u * across, v * across, across);
         let start = (g, IBig::from(i as i64), IBig::from(j as i64));
-        let Some(at) = self.nearing(&finer, self.p, self.reach, start, come)? else { return Ok(None) };
+        let Some(at) = self.nearing(&finer, self.p, self.reach, start, come, true)? else { return Ok(None) };
         let place = [int_float(&at.base.0) + at.d[0], int_float(&at.base.1) + at.d[1]];
         let (i, j) = nearest_point(self.mesh.sides(at.face), place[0] / scale, place[1] / scale, across / scale);
         let from = |x: &IBig, d: f64, i: f64| (int_float(&(x - (IBig::from(i as i64) << bits))) + d) / scale;
@@ -921,7 +975,9 @@ impl<'a> Others<'a> {
     }
 
     /// The point nearest p of what isn't come to yet, walked to from a lattice point of it and on from the lattice point
-    /// nearest what each walk finds till that's it: none if it's out of reach
+    /// nearest what each walk finds till that's it: none if it's out of reach (`last`: surely so; else a finer world is
+    /// to say, but for one that's out of it by more than this one can be wrong)
+    #[allow(clippy::too_many_arguments)]
     fn nearing(
         &self,
         world: &World,
@@ -929,18 +985,21 @@ impl<'a> Others<'a> {
         reach: f64,
         mut start: (usize, IBig, IBig),
         come: &dyn Fn(usize) -> bool,
+        last: bool,
     ) -> Result<Option<Below>, Stop> {
         let q = p.map(|x| x / world.rho);
         let apart = |a: V3, b: V3| norm([0, 1, 2].map(|k| a[k] - b[k]));
         for pass in 1..=PASSES {
             let (at, _) = walked(self.mesh, self.chart, self.search, world, p, Some(start), Some(come))?;
             // (told from so far off: as much of it may be rounding)
-            let (off, room) = (apart(at.foot, q), TOLD * apart(at.base_offset, q));
+            let (off, from) = (apart(at.foot, q), apart(at.base_offset, q));
+            let near = at.d[0].abs().max(at.d[1].abs()) <= NEAR || apart(at.foot, at.base_offset) <= TOLD * from;
+            let ends = near || pass == PASSES;
+            let room = if last && ends { TOLD * from } else { ROUGHLY * (from + self.search.radius[at.face]) };
             if !(world.rho * (off - room) <= reach && at.d.iter().all(|d| d.is_finite())) {
                 break;
             }
-            let near = at.d[0].abs().max(at.d[1].abs()) <= NEAR || apart(at.foot, at.base_offset) <= room;
-            if near || pass == PASSES {
+            if ends {
                 return Ok(Some(at));
             }
             let [i, j] = beside(self.mesh.sides(at.face), &at.base, at.d, &world.n);

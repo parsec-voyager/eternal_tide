@@ -8,7 +8,7 @@ use common::odd::{kites, thirty};
 use common::{Dice, Mesh, V3, cells, cube, fan, house, icosahedron, length, less, made, octahedron, sheet};
 use dashu::base::BitTest;
 use dashu::integer::IBig;
-use eternal_return_engine::below::{Below, World, below};
+use eternal_return_engine::below::{Below, World, below, on_faces};
 use eternal_return_engine::numbers::{integer_ratio, quotient};
 use eternal_return_surface::floor::Look;
 use eternal_return_surface::flown::{Ask, Flown};
@@ -586,5 +586,92 @@ fn by_an_open_edges_corners_the_height_is_the_same_past_a_floats_range() {
             heights.iter().all(|h| (h / heights[0] - 1.0).abs() < 1e-3),
             "face {face}, corner {corner}, {off:?} cells off, {step:?}: {heights:?}"
         );
+    }
+}
+
+/// Right by a corner a face's own point nearest the drone is found whenever it's within the reach it's looked for in,
+/// however little: it's looked for in coarser worlds first, and by what they had of it, up to a tenth too far there, it
+/// was out of reach. A level's cells and frames lacked that face till the drone was nearer (31 December 2026, found by
+/// random dives: 1 of 21,000; here 16 of 1,165)
+#[test]
+fn a_faces_own_point_is_found_right_within_reach() {
+    let open = |(points, mut faces): Mesh| -> Mesh {
+        faces.pop();
+        (points, faces)
+    };
+    let (mut dice, mut lost, mut looked) = (Dice::new(3), Vec::new(), 0);
+    for (name, mesh, chart) in [
+        ("five triangles, half round", fan(5, true), "loop"),
+        ("five triangles", fan(5, false), "loop"),
+        ("seven triangles", fan(7, false), "loop"),
+        ("an open cube", open(cube()), "catmull_clark"),
+        ("an open octahedron", open(octahedron()), "loop"),
+    ] {
+        let map = made(cells(&mesh, chart, "0 0 0 0 0", 2));
+        let chart = map.chart();
+        for bits in [90, 133, 200].into_iter().flat_map(|bits| [bits; 40]) {
+            // A place up to 32 cells from a corner of a face, and a drone up to 40 off
+            let (face, n) = (dice.below(map.mesh.len()), IBig::ONE << bits);
+            let far = 1 << dice.below(6);
+            let corner = dice.below(map.mesh.sides(face));
+            let [near, on] = [0; 2].map(|_| IBig::from(dice.below(far) as i64));
+            // (in from the corner by both sides there)
+            let (i, j) = match (map.mesh.sides(face), corner) {
+                (_, 0) => (near, on),
+                (3, 1) => (&n - near - &on, on),
+                (3, _) => (near.clone(), &n - near - on),
+                (_, 1) => (&n - near, on),
+                (_, 2) => (&n - near, &n - on),
+                _ => (near, &n - on),
+            };
+            let world = World::new(n.clone(), map.rho, face, i, j);
+            let far = 40.0 * dice.roll() * dice.roll();
+            let p = [0; 3].map(|_| far * (2.0 * dice.roll() - 1.0));
+            let found = |faces: &[(usize, f64)]| {
+                map.asked(|| on_faces(&map.mesh, &chart, &map.search, &world, p, faces))
+                    .unwrap()
+                    .into_iter()
+                    .map(|(_, there)| there.first().map(|there| there.off))
+                    .collect::<Vec<_>>()
+            };
+            let key = map.mesh.key(face, &world.u, &world.v, &n);
+            let round = (0..map.mesh.len()).filter(|&f| map.mesh.param_in(&key, &n, f).is_some());
+            let all: Vec<(usize, f64)> = round.map(|f| (f, f64::INFINITY)).collect();
+            let offs = found(&all);
+            let some: Vec<(usize, f64)> =
+                all.iter().zip(&offs).map(|(&(f, _), off)| (f, 1.01 * off.unwrap())).collect();
+            for ((&(f, reach), off), there) in some.iter().zip(offs).zip(found(&some)) {
+                looked += 1;
+                if !there.is_some_and(|there| there <= reach) {
+                    lost.push(format!("{name}, 2^{bits} cells, face {f}, {off:?} off: {there:?}"));
+                }
+            }
+        }
+    }
+    assert!(looked > 1000 && lost.is_empty(), "{} of {looked}, {:?}", lost.len(), &lost[..lost.len().min(5)]);
+}
+
+/// ... and straight over a corner of many faces, past 620 halvings: in the coarser worlds the search begins in, a drone
+/// was counted as no way off it, its point there was a good part of a cell off the corner, many times the reach where a
+/// cell by such a corner is far longer than elsewhere, and all the faces round it were lost: the levels were bare. Past
+/// 1,150 a float holds nothing of the way there either (31 December 2026, found by the review of the mend above)
+#[test]
+fn the_faces_round_a_corner_of_many_are_found_past_620_halvings() {
+    for (name, mesh, chart, bits) in [
+        ("nine quads", kites(9), "catmull_clark", 650),
+        ("seven triangles", fan(7, false), "loop", 900),
+        ("five quads", kites(5), "catmull_clark", 1200),
+    ] {
+        let map = made(cells(&mesh, chart, "0 0 0 0 0", 2));
+        let n = IBig::ONE << bits;
+        let world = World::new(n.clone(), map.rho, 0, IBig::ZERO, IBig::ZERO);
+        let key = map.mesh.key(0, &world.u, &world.v, &n);
+        let round = (0..map.mesh.len()).filter(|&f| map.mesh.param_in(&key, &n, f).is_some());
+        let round: Vec<(usize, f64)> = round.map(|f| (f, 3.0)).collect();
+        // (1.5 from the corner, in the shape's own units: no face is further)
+        let (chart, p) = (map.chart(), [0.4, -0.9, 1.1]);
+        let found = map.asked(|| on_faces(&map.mesh, &chart, &map.search, &world, p, &round)).unwrap();
+        let found = found.iter().filter(|(_, there)| there.first().is_some_and(|there| there.off <= 1.5)).count();
+        assert_eq!(found, round.len(), "{name} round a corner, 2^{bits} cells: the faces found");
     }
 }

@@ -19,7 +19,7 @@
 
 use crate::chart::{Bilinear, Chart, V3};
 use crate::hash::{Map, map_with};
-use crate::keep::{BadLevel, Ctx, Frames, Level, Placed, World, bad_of, sides_from};
+use crate::keep::{BadLevel, Ctx, Frames, Level, Placed, World, bad_of, points_of, sides_from};
 use crate::numbers::{Element, ring_im, ring_re2};
 use crate::rule::Rule;
 use crate::smooth::Stop;
@@ -397,18 +397,9 @@ pub fn lattice_near(
     let mut rows: Vec<usize> = (0..tiles.len()).collect();
     let mut within = f64::INFINITY;
     if !rows.is_empty() && reach.is_finite() {
-        // Every tile's middle, all in one walk of the chart
-        let cents: Vec<[f64; 2]> = rows
-            .iter()
-            .map(|&t| {
-                let turn = rule.orient[tiles.rot[t] as usize][tiles.mirror[t] as usize];
-                let middle = rule.middles[tiles.kind[t] as usize];
-                [
-                    level.rel[t][0] + (turn[0][0] * middle[0] + turn[0][1] * middle[1]),
-                    level.rel[t][1] + (turn[1][0] * middle[0] + turn[1][1] * middle[1]),
-                ]
-            })
-            .collect();
+        // Every tile's middle (of one cut to its face its own point nearest that: own_points()), all in one walk of the
+        // chart
+        let cents = points_of(&ctx, level)?;
         let faces_of: Vec<i64> = rows.iter().map(|&t| tiles.face[t]).collect();
         let places = ctx.map_points(level, &faces_of, &params, &cents)?;
         let away: Vec<f64> = places
