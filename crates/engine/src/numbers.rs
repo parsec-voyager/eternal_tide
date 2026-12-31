@@ -79,9 +79,38 @@ fn rounded(negative: bool, mantissa: u64, sticky: bool, exponent: i64) -> f64 {
 /// The power of two a whole number is (its exponent), or None: a lattice point's denominator on faces that split 2 x 2,
 /// which sums, differences and quotients then take by shifts (the general way's division and products of numbers as
 /// long as the dive is deep were most of the headset's frame in fast dives, 12 December 2026)
-fn two_power(x: &IBig) -> Option<usize> {
+pub(crate) fn two_power(x: &IBig) -> Option<usize> {
     let zeros = x.trailing_zeros()?;
     (x.sign() == Sign::Positive && zeros + 1 == x.bit_len()).then_some(zeros)
+}
+
+/// Two fractions, each a numerator and what it's over, as whole numbers over one denominator: their denominators' own
+/// but for the halves they share. Not brought to lowest terms: for floats of what's worked out from the two. Points deep
+/// down are over long powers of two and a small odd number, so this is shifts and a product or two by a small one;
+/// each numerator times the other's denominator was products of two numbers as long as the dive is deep.
+pub(crate) fn over_one((a, a_under): (&IBig, &UBig), (b, b_under): (&IBig, &UBig)) -> (IBig, IBig, UBig) {
+    let (a_halves, b_halves) = (a_under.trailing_zeros().unwrap_or(0), b_under.trailing_zeros().unwrap_or(0));
+    let (a_odd, b_odd, halves) = (a_under >> a_halves, b_under >> b_halves, a_halves.max(b_halves));
+    let (a_by, b_by) = (halves - a_halves, halves - b_halves);
+    if a_odd == b_odd {
+        return (a << a_by, b << b_by, a_odd << halves);
+    }
+    ((a * &b_odd) << a_by, (b * &a_odd) << b_by, (a_odd * b_odd) << halves)
+}
+
+/// A whole number times another, by a shift where that's a power of two (a level's size, as long as the dive is deep)
+pub(crate) fn scaled(x: IBig, by: &IBig) -> IBig {
+    match two_power(by) {
+        Some(power) => x << power,
+        None => x * by,
+    }
+}
+
+/// (a - b) m / 2^low, rounded once: in whole numbers, nothing brought to lowest terms (the nearest float to the same number is
+/// the same either way, and a greatest common divisor of numbers of hundreds of digits costs more than all the rest)
+pub(crate) fn scaled_gap(a: &Relaxed, b: &Relaxed, m: &IBig, low: usize) -> f64 {
+    let (a, b, under) = over_one((a.numerator(), a.denominator()), (b.numerator(), b.denominator()));
+    quotient(&scaled(a - b, m), &(IBig::from(under) << low))
 }
 
 /// `a / b` as its nearest float and what's left of it past that, itself as its nearest float: the two together tell how

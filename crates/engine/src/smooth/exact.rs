@@ -117,6 +117,9 @@ impl Number for Relaxed {
         self.denominator().bit_len()
     }
     fn value(patch: &ExactPatch, n: usize, s: &Relaxed, t: &Relaxed) -> [Relaxed; 3] {
+        if let Some(found) = value_by_halves(patch, n, s, t) {
+            return found;
+        }
         let part = |x: &Relaxed| (x.numerator().clone(), IBig::from(x.denominator().clone()));
         let ((ps, qs), (pt, qt)) = (part(s), part(t));
         let sp = level_powers(&ps, &qs, n, IBig::ONE, |a, b| a * b, |a, k| a * k);
@@ -138,6 +141,38 @@ impl Number for Relaxed {
         let (sign, under) = (under.signum(), under.unsigned_abs());
         total.map(|x| Relaxed::from_parts(x * &sign, under.clone()))
     }
+}
+
+/// [`Number::value`] at a point of halvings alone, s = p / 2^x and t = q / 2^y (every lattice point's on faces that
+/// split 2 x 2): the powers of two by shifts, so its products are of p's and q's powers and no longer than they are, a
+/// quarter of the work deep down. None for another point.
+fn value_by_halves(patch: &ExactPatch, n: usize, s: &Relaxed, t: &Relaxed) -> Option<[Relaxed; 3]> {
+    let halvings = |x: &Relaxed| {
+        let zeros = x.denominator().trailing_zeros()?;
+        (zeros + 1 == x.denominator().bit_len()).then_some(zeros)
+    };
+    let (x, y) = (halvings(s)?, halvings(t)?);
+    let powers = |p: &IBig| {
+        let mut all = vec![IBig::ONE];
+        (1..n).for_each(|k| all.push(&all[k - 1] * p));
+        all
+    };
+    let (ps, qt) = (powers(s.numerator()), powers(t.numerator()));
+    let mut total = [IBig::ZERO, IBig::ZERO, IBig::ZERO];
+    for a in 0..n {
+        for b in 0..n {
+            let cell = &patch.c[(a * n + b) * 3..(a * n + b) * 3 + 3];
+            if cell.iter().all(|c| *c == IBig::ZERO) {
+                continue;
+            }
+            let (power, shift) = (&ps[a] * &qt[b], x * (n - 1 - a) + y * (n - 1 - b));
+            for k in 0..3 {
+                total[k] += (&power * &cell[k]) << shift;
+            }
+        }
+    }
+    let (sign, under) = (patch.d.signum(), (&patch.d).unsigned_abs() << ((x + y) * (n - 1)));
+    Some(total.map(|x| Relaxed::from_parts(x * &sign, under.clone())))
 }
 
 /// a + b sqrt 5 in whole numbers over one denominator: ((A, B), q) with x = (A + B sqrt 5) / q.
@@ -746,4 +781,36 @@ pub struct Orders {
     pub first: [V3; 2],
     pub second: [V3; 3],
     pub third: [V3; 4],
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_point_of_halvings_is_the_same_by_shifts() {
+        let mut state = 9u64;
+        let mut next = |most: u64| {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (state >> 20) % most
+        };
+        for n in [4, 5] {
+            for halvings in [0, 1, 7, 90, 1100] {
+                let c = (0..n * n * 3).map(|_| IBig::from(next(4001)) - IBig::from(2000)).collect();
+                let patch = ExactPatch { c, d: IBig::from(1 + next(700)) };
+                let mut part = |more: usize| {
+                    let under = IBig::ONE << (halvings + more);
+                    Relaxed::from_parts(&under * IBig::from(next(997)) / IBig::from(991), under.unsigned_abs())
+                };
+                let (s, t) = (part(0), part(3));
+                let by_shifts = value_by_halves(&patch, n, &s, &t).expect("a point of halvings");
+                let lowest = |x: &Relaxed| x.clone().canonicalize();
+                let wanted = <RBig as Number>::value(&patch, n, &lowest(&s), &lowest(&t));
+                assert_eq!(by_shifts.map(Relaxed::canonicalize), wanted);
+            }
+        }
+        let third = Relaxed::from_parts(IBig::ONE, dashu::integer::UBig::from(3u8));
+        let patch = ExactPatch { c: vec![IBig::ONE; 48], d: IBig::ONE };
+        assert!(value_by_halves(&patch, 4, &third, &Relaxed::ZERO).is_none());
+    }
 }

@@ -14,11 +14,12 @@
 use crate::chart::{Bilinear, Chart, V3};
 use crate::level::Tiles;
 use crate::mesh::Mesh;
-use crate::numbers::{Element, ExactPoint, Q5, float_sqrt, int_float, ldexp, rest_inside};
+use crate::numbers::{Element, ExactPoint, Q5, int_float, ldexp, over_one, quotient, rest_inside, sqrt_quotient};
 use crate::rule::Rule;
 use crate::smooth::{Kind, Stop, of_float};
+use dashu::base::UnsignedAbs;
 use dashu::integer::IBig;
-use dashu::rational::RBig;
+use dashu::rational::{RBig, Relaxed};
 use std::cell::OnceCell;
 use std::collections::BTreeMap;
 
@@ -78,20 +79,24 @@ impl World {
     pub fn of(world: &crate::below::World, chart: &Chart, levels: i64) -> Result<World, Stop> {
         Ok(World { n: levels, rho: world.rho, anchor: world.anchor_point(chart)? })
     }
-
-    /// The anchor's coordinates in the mesh's units, as fractions
-    pub(crate) fn anchor_rational(&self) -> [RBig; 3] {
-        [0, 1, 2].map(|k| whole(&self.anchor.x[k]) / whole(&self.anchor.d))
-    }
 }
 
-/// An exact point of the mesh's units (a chart's point_q5()) from the anchor's, in map units (rho 2^n the mesh's),
-/// each coordinate rounded once
-pub(crate) fn offset_of(point: &[Q5; 3], anchor: &[RBig; 3], n: i64, rho: f64) -> V3 {
-    let two_n = RBig::from(IBig::ONE << n.max(0) as usize);
+/// An exact point of the mesh's units (a chart's point_apart()) from the anchor's, in map units (rho 2^n the mesh's),
+/// each coordinate rounded once. In whole numbers never brought to lowest terms: only the float is wanted, and a level
+/// a thousand down has numbers thousands of bits long, whose greatest common divisors were a tenth of its builds
+pub(crate) fn offset_of(point: &[[Relaxed; 2]; 3], anchor: &ExactPoint, n: i64, rho: f64) -> V3 {
+    let n = n.max(0) as usize;
+    let anchor_under = (&anchor.d).unsigned_abs();
     [0, 1, 2].map(|k| {
-        let a = &point[k].a - &anchor[k];
-        rho * float_sqrt(&(a * &two_n), &(&point[k].b * &two_n), 5, 64)
+        let [a, b] = &point[k];
+        let (a, from, under) = over_one((a.numerator(), a.denominator()), (&anchor.x[k], &anchor_under));
+        let top = a - from;
+        rho * if b.is_zero() {
+            quotient(&(top << n), &IBig::from(under))
+        } else {
+            let (top, b, under) = over_one((&top, &under), (b.numerator(), b.denominator()));
+            sqrt_quotient(&(top << n), &(b << n), 5, &IBig::from(under), 64)
+        }
     })
 }
 
@@ -209,9 +214,8 @@ pub(crate) struct Ctx<'a> {
     d: i64,
     /// The level's tile size in level 0's (worked out once: it's whole-number work, and asked for every tile)
     pub(crate) small: f64,
-    /// The same exactly, and the anchor's coordinates, worked out when a root is first placed exactly
+    /// The same exactly, worked out when a root is first placed exactly
     shrink: OnceCell<Q5>,
-    anchor: OnceCell<[RBig; 3]>,
 }
 
 /// A ring point of level d (from nowhere: a root, or a root and a corner from it) as face f's (u, v), exactly.
@@ -241,16 +245,7 @@ pub(crate) fn ends(rule: &Rule, frames: &Frames, f: i64, tau: &Element, shrink: 
 
 impl<'a> Ctx<'a> {
     pub(crate) fn new(rule: &'a Rule, chart: &'a Chart<'a>, frames: &'a Frames, world: &'a World, d: i64) -> Self {
-        Ctx {
-            rule,
-            chart,
-            frames,
-            world,
-            d,
-            small: rule.shrink_float(d, 0),
-            shrink: OnceCell::new(),
-            anchor: OnceCell::new(),
-        }
+        Ctx { rule, chart, frames, world, d, small: rule.shrink_float(d, 0), shrink: OnceCell::new() }
     }
 
     /// A root's (face f's, the ring point tau) map place and (u, v): exactly from the anchor deep down, in float64
@@ -271,8 +266,8 @@ impl<'a> Ctx<'a> {
             let shrink = self.shrink.get_or_init(|| self.rule.q_grow(-self.d));
             let (u, v) = uv_exact(self.rule, self.frames, face, tau, shrink)?;
             // Its place from the anchor's, in map units
-            let anchor = self.anchor.get_or_init(|| self.world.anchor_rational());
-            let place = offset_of(&self.chart.point_q5(face, &u, &v)?, anchor, self.world.n, self.world.rho);
+            let point = self.chart.point_apart(face, &u, &v)?;
+            let place = offset_of(&point, &self.world.anchor, self.world.n, self.world.rho);
             let uv = [u.float(), v.float()];
             let past = |way: &Q5, float: f64| Ok::<_, Stop>(way.sub(&Q5::new(of_float(float)?, RBig::ZERO)).float());
             let mut rest = [past(&u, uv[0])?, past(&v, uv[1])?];
@@ -1224,4 +1219,53 @@ fn kept_near(
     }
     let window = if kept.is_empty() { 0.0 } else { covered };
     Ok((Kept { rows: kept, window, placed, none_its_own: false }, handed))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::numbers::float_sqrt;
+    use dashu::base::SquareRoot;
+
+    /// offset_of() as it was, every step in lowest terms
+    fn by_lowest(point: &[Q5; 3], anchor: &ExactPoint, n: i64, rho: f64) -> V3 {
+        let two_n = RBig::from(IBig::ONE << n.max(0) as usize);
+        [0, 1, 2].map(|k| {
+            let a = &point[k].a - whole(&anchor.x[k]) / whole(&anchor.d);
+            rho * float_sqrt(&(a * &two_n), &(&point[k].b * &two_n), 5, 64)
+        })
+    }
+
+    #[test]
+    fn an_offset_is_the_same_float_as_in_lowest_terms() {
+        let mut state = 5u64;
+        let mut next = || {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            state >> 11
+        };
+        for round in 0..4000 {
+            let n = [0, 3, 60, 400, 1100][round % 5];
+            let under = IBig::from(2 + next() % 5000) << (n as usize + next() as usize % 40);
+            // (a point near the anchor's, as a tile's is: its a and b sqrt 5 all but cancel there)
+            let near = |x: &IBig, d: &IBig, off: u64| (x * &under / d) + IBig::from(off % 100_000) - IBig::from(50_000);
+            let d = IBig::from(3 + next() % 99) << n as usize;
+            let anchor =
+                ExactPoint { x: (0..3).map(|_| &d * IBig::from(next() % 1000) / IBig::from(777)).collect(), d };
+            let point = [0, 1, 2].map(|k| {
+                let b = if round % 3 == 0 { IBig::ZERO } else { &under * IBig::from(next() % 1000) / IBig::from(1001) };
+                let root = IBig::from((IBig::from(5) * &b * &b).unsigned_abs().sqrt());
+                let a = near(&anchor.x[k], &anchor.d, next()) - root;
+                Q5::new(whole(&a) / whole(&under), whole(&b) / whole(&under))
+            });
+            let six = whole(&IBig::from(6 * (1 + next() % 50)));
+            let apart = [0, 1, 2].map(|k| {
+                [&point[k].a, &point[k].b].map(|x| {
+                    let by = six.numerator();
+                    Relaxed::from_parts(x.numerator() * by, (IBig::from(x.denominator().clone()) * by).unsigned_abs())
+                })
+            });
+            let (was, is) = (by_lowest(&point, &anchor, n, 0.731), offset_of(&apart, &anchor, n, 0.731));
+            assert_eq!(was.map(f64::to_bits), is.map(f64::to_bits), "{was:?} {is:?}");
+        }
+    }
 }

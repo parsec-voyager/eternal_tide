@@ -33,7 +33,9 @@ use std::sync::Arc;
 mod face_model;
 mod point_below;
 mod supertiles;
-pub use face_model::{FaceModels, Source, face_model, fit_face, fitted, from_root, local, local_stray, pin, take_by};
+pub use face_model::{
+    FaceModels, Source, face_model, fit_face, fitted, fitted_by, foot_on, from_root, local, local_stray, pin, take_by,
+};
 pub use point_below::{BelowAt, below_at, below_seen};
 pub use supertiles::{SuperBars, descendants, super_bars, tile_middle};
 
@@ -159,10 +161,15 @@ impl Fit {
 /// A face's level unit in its parameters (`small`) under which its model stays its root's (held to the point below
 /// where the drone is over it: pin()): the chart's points a
 /// level apart there are too few of a float's digits apart to measure a stray by, and so small a part of a smooth
-/// surface bends less than a float's last digit across a level's radius
+/// surface bends less than a float's last digit across a level's radius. (From its root to the foot, a thousand level
+/// units and more, it may bend more than that: its model is then taken anew at the foot, foot_on().)
 pub const FIT_LEAST: f64 = 1e-6;
 /// How much further than asked a face's model is fitted: the foot may move the difference before it's fitted again
 const FIT_SLACK: f64 = 1.5;
+/// How many times more a face is fitted in one tick at most, its model having moved the foot on it, and by how much
+/// that has to be (a share of the reach; [`fitted_by`])
+const FITTED_AGAIN: usize = 3;
+const FOOT_MOVED: f64 = 0.01;
 /// How many points round the ring a fit measures the surface at
 const FIT_RING: usize = 12;
 /// ... and on a face cut at its sides, by an extraordinary corner: half its corner's width may be all there is of it

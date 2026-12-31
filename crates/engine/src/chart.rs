@@ -10,7 +10,7 @@
 use crate::numbers::{ExactPoint, Q5, Small, int_float, integer_ratio, quotient};
 use crate::smooth::{COARSE_DEPTH, Kind, Smooth, Stop, to_float};
 use dashu::integer::IBig;
-use dashu::rational::RBig;
+use dashu::rational::{RBig, Relaxed};
 
 pub type V3 = [f64; 3];
 
@@ -731,6 +731,18 @@ impl Chart<'_> {
                 Ok(chart.exact_point(f, &u.a, &v.a)?.map(|x| Q5::new(x, RBig::ZERO)))
             }
             Chart::Smooth(chart) => chart.exact_point(f, u, v),
+        }
+    }
+
+    /// The same, each coordinate a + b sqrt 5 as its a and its b in fractions never brought to lowest terms (dashu's
+    /// Relaxed), for what wants only the float of its difference from another point (keep::offset_of())
+    pub(crate) fn point_apart(&self, f: usize, u: &Q5, v: &Q5) -> Result<[[Relaxed; 2]; 3], Stop> {
+        match self {
+            Chart::Smooth(chart) if u.b.is_zero() && v.b.is_zero() => {
+                let point = chart.exact_point(f, &u.a.clone().relax(), &v.a.clone().relax())?;
+                Ok(point.map(|x| [x, Relaxed::ZERO]))
+            }
+            _ => Ok(self.point_q5(f, u, v)?.map(|x| [x.a.relax(), x.b.relax()])),
         }
     }
 }

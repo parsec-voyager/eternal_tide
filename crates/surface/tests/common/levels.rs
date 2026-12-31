@@ -13,8 +13,10 @@ use eternal_return_engine::kept::Kept;
 use eternal_return_engine::levels::{Here, Map};
 use eternal_return_engine::numbers::{float_rational, quotient};
 use eternal_return_engine::sub_ground::{self, RungFace};
+use eternal_return_engine::tick::GIANT;
 use eternal_return_surface::Surface;
 use std::collections::HashMap;
+use std::f64::consts::TAU;
 
 /// How far the drone sees and how high it is (map units); what a bar may stray of its distance, as the game has it
 /// (sub_patches.rs)
@@ -56,6 +58,9 @@ pub fn look(map: &Surface, depth: usize, p: V3, share: f64, mut dice: Option<&mu
     let (mut found, mut parent) = (Vec::new(), None);
     for d in (0..).take_while(|&d| unit(d) > 0.4) {
         let unit = unit(d);
+        // (too big to be drawn any more)
+        let giant = unit > GIANT;
+        let small = rule.shrink_float(d, 0) < sub_ground::FIT_LEAST;
         // (wide enough for the finer ones' too)
         let window = (SIGHT + 11.0 * unit).min(1e7);
         let mut rung = map
@@ -83,55 +88,97 @@ pub fn look(map: &Surface, depth: usize, p: V3, share: f64, mut dice: Option<&mu
             let root = &level.roots[&face.face];
             let over = face.face as usize == under.face;
             let exact = over.then(|| sub_ground::below_at(rule, &point_below, root, d));
-            let point = over.then_some(under.foot);
             let place = |face: &RungFace| exact.unwrap_or_else(|| sub_ground::from_root(face, under.foot));
-            // (tick by tick till it has settled, a face beside the drone's own finding the foot by the model it had the
-            // tick before: how far it strays, and how far out it's drawn so; not at all where the drone is further than
-            // that off the face)
-            let (mut off, mut out_to) = (0.0, 0.0);
-            for _ in 0..TICKS {
-                let at = place(face);
-                let on = face.on_face(at);
-                (off, out_to) = (0.0, 0.0);
-                if as_supers && (at[0] - on[0]).hypot(at[1] - on[1]) <= supers_reach {
-                    let fit = || sub_ground::fitted(&of, &level, &mut *face, at, supers_reach, FLAT * HEIGHT, point);
-                    (off, out_to) = (map.asked(fit).unwrap(), radius / grown);
+            for ticks in [1, TICKS - 1] {
+                let was = face.about;
+                // (in its first tick, and tick by tick till it has settled, a face beside the drone's own finding the foot
+                // by the model it had the tick before: how far it strays, and how far out it's drawn so; not at all where
+                // the drone is further than that off the face)
+                let (mut off, mut out_to) = (0.0, 0.0);
+                for _ in 0..ticks {
+                    let at = place(face);
+                    let on = face.on_face(at);
+                    (off, out_to) = (0.0, 0.0);
+                    if as_supers && (at[0] - on[0]).hypot(at[1] - on[1]) <= supers_reach {
+                        let fit = || {
+                            sub_ground::fitted_by(
+                                &of,
+                                &level,
+                                &mut *face,
+                                at,
+                                over,
+                                under.foot,
+                                supers_reach,
+                                FLAT * HEIGHT,
+                                over,
+                            )
+                        };
+                        (off, out_to) = (map.asked(fit).unwrap(), radius / grown);
+                    }
                 }
-            }
-            stray = stray.max(off);
-            let at = place(face);
-            let local = map.asked(|| sub_ground::local(&of, &level, face, at, point)).unwrap();
-            let box_corner = 1.25 * 2f64.sqrt() * SIGHT / unit * narrow(&local, unit);
-            if sub_ground::tiles_near(rule, &whole_rung, face, at, 5.0 * SIGHT / unit) {
-                let off = map.asked(|| sub_ground::local_stray(&of, &level, &local, at, box_corner)).unwrap();
-                near_stray = near_stray.max(off);
-            }
-            // The tiles' places on the face
-            // (and those of the supertiles', far smaller: so many points round the drone's own place as far as they go)
-            let round = (0..if out_to > 0.0 { 48 } else { 0 }).map(|k| {
-                let (way, far) = (k as f64 * 2.4, out_to * ((k as f64 + 0.5) / 48.0).sqrt());
-                [at[0] + far * way.cos(), at[1] + far * way.sin()]
-            });
-            let tiles = face.rows.iter().step_by(1 + face.rows.len() / 500).map(|&t| level.rel[t]);
-            for q in tiles.chain(round).chain(exact) {
-                let Some((truth, ..)) = place_of(map, &world, &of, &level, depth, face.face, q) else { continue };
-                let far = length(less(truth, under.foot));
-                let apart = (q[0] - at[0]).hypot(q[1] - at[1]);
-                if far > SIGHT || apart > box_corner.max(out_to) {
+                stray = stray.max(off);
+                let at = match exact {
+                    Some(at) => at,
+                    None => map.asked(|| sub_ground::foot_on(&of, &level, face, under.foot, FLAT * HEIGHT)).unwrap(),
+                };
+                let point = over.then_some(under.foot);
+                let local = map.asked(|| sub_ground::local(&of, &level, face, at, point)).unwrap();
+                let box_corner = 1.25 * 2f64.sqrt() * SIGHT / unit * narrow(&local, unit);
+                let near_tiles = sub_ground::tiles_near(rule, &whole_rung, face, at, 5.0 * SIGHT / unit);
+                if near_tiles {
+                    let off = map.asked(|| sub_ground::local_stray(&of, &level, &local, at, box_corner)).unwrap();
+                    near_stray = near_stray.max(off);
+                }
+                if ticks > 1 && face.about == was {
                     continue;
                 }
-                *(if over { &mut own } else { &mut others }) += 1;
-                for (most, (model, out_to)) in worst.iter_mut().zip([(&*face, out_to), (&local, box_corner)]) {
-                    if apart > out_to {
+                // The cut's box is where the foot is: no point of the face out of it, as far from its middle as the foot is,
+                // lies by the foot. (Where a tile is a millionth of the face: of bigger ones it's looked for by one model of
+                // much of the face, and at 1 of 1,000 places, among folds, that has it half a box off)
+                let on = local.on_face(at);
+                let to_foot = |q: [f64; 2]| {
+                    let (truth, ..) = place_of(map, &world, &of, &level, depth, face.face, q)?;
+                    Some(length(less(truth, under.foot)))
+                };
+                let far = if near_tiles && !over { to_foot(on).unwrap_or(0.0) } else { 0.0 };
+                for k in (0..16).filter(|_| far > 1.5 * SIGHT && !giant && small) {
+                    let way = [(k as f64 * TAU / 16.0).cos(), (k as f64 * TAU / 16.0).sin()];
+                    let [a, b] = local.tangents_at(on);
+                    let step = far / length([0, 1, 2].map(|i| way[0] * a[i] + way[1] * b[i]));
+                    let q = [on[0] + step * way[0], on[1] + step * way[1]];
+                    let out = (q[0] - at[0]).hypot(q[1] - at[1]) > box_corner;
+                    if out && to_foot(q).is_some_and(|there| there < (0.5 * far).min(SIGHT)) {
+                        return Err(format!(
+                            "CUT level {d} ({unit:.1} a tile): cut {far:.1} from the foot, which is on it"
+                        ));
+                    }
+                }
+                // The tiles' places on the face
+                // (and those of the supertiles', far smaller: so many points round the drone's own place as far as they
+                // go)
+                let round = (0..if out_to > 0.0 { 48 } else { 0 }).map(|k| {
+                    let (way, far) = (k as f64 * 2.4, out_to * ((k as f64 + 0.5) / 48.0).sqrt());
+                    [at[0] + far * way.cos(), at[1] + far * way.sin()]
+                });
+                let tiles = face.rows.iter().step_by(1 + face.rows.len() / 500).map(|&t| level.rel[t]);
+                for q in tiles.chain(round).chain(exact) {
+                    let Some((truth, ..)) = place_of(map, &world, &of, &level, depth, face.face, q) else { continue };
+                    let far = length(less(truth, under.foot));
+                    let apart = |p: [f64; 2]| (q[0] - p[0]).hypot(q[1] - p[1]);
+                    let ways = [(&*face, apart(at) <= out_to), (&local, near_tiles && apart(at) <= box_corner)];
+                    if far > SIGHT || !ways.iter().any(|(_, drawn)| *drawn) {
                         continue;
                     }
-                    let on = model.surface_at(q);
-                    let off = less([0, 1, 2].map(|k| on[k] + model.place[k]), truth);
-                    let [a, b] = model.tangents_at(q);
-                    let up = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-                    let rise = dot(off, up).abs() / length(up);
-                    let off = length(off).max(rise * share / share.min(OFF));
-                    *most = most.max(off / far.max(HEIGHT));
+                    *(if over { &mut own } else { &mut others }) += 1;
+                    for (most, (model, _)) in worst.iter_mut().zip(ways).filter(|(_, (_, drawn))| *drawn) {
+                        let on = model.surface_at(q);
+                        let off = less([0, 1, 2].map(|k| on[k] + model.place[k]), truth);
+                        let [a, b] = model.tangents_at(q);
+                        let up = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+                        let rise = dot(off, up).abs() / length(up);
+                        let off = length(off).max(rise * share / share.min(OFF));
+                        *most = most.max(off / far.max(HEIGHT));
+                    }
                 }
             }
         }
@@ -142,7 +189,7 @@ pub fn look(map: &Surface, depth: usize, p: V3, share: f64, mut dice: Option<&mu
         ];
         for (drawn, (way, flat, worst)) in drawn.iter_mut().zip(ways) {
             *drawn = flat;
-            if *drawn && !(worst < share) {
+            if *drawn && !giant && !(worst < share) {
                 return Err(format!("TILE level {d} ({unit:.1} a tile), {way}: {worst:.3} of its distance off"));
             }
         }

@@ -34,6 +34,8 @@ use std::sync::Arc;
 /// A place is no nearer a corner or a side than this many halvings of the side: who dives at one holds it for the first
 /// dozen or so. Nearer, however deep, is only come to by a dive aimed at it all the way down.
 const AIMED: f64 = 16.0;
+/// ... but a floor's levels are looked at this near too, 40 levels down: who dives at one all the way
+const AIMED_DEEP: f64 = 40.0;
 /// How much further than the nearest point the point below may be: the drone's size, its height, jumps by as much
 const FAR: f64 = 1.02;
 /// How far along the surface a tile may be from its place, a share of its distance (off the surface: common/levels.rs):
@@ -43,7 +45,7 @@ const STRAY: f64 = 0.08;
 const RADIUS: f64 = 8.0;
 
 /// A place on a map, by dice: at a corner, a side or inside a face, so many levels deep; its face and where on it
-fn place(map: &Surface, dice: &mut Dice, depth: usize) -> (String, usize, [f64; 2], String) {
+fn place(map: &Surface, dice: &mut Dice, depth: usize, aimed: f64) -> (String, usize, [f64; 2], String) {
     let f = dice.below(map.mesh.len());
     let sides = map.mesh.sides(f);
     let corners: &[[f64; 2]] = if sides == 3 {
@@ -55,7 +57,7 @@ fn place(map: &Surface, dice: &mut Dice, depth: usize) -> (String, usize, [f64; 
     let shares: Vec<f64> = (0..sides).map(|_| -(1.0 - dice.roll()).ln()).collect();
     let all: f64 = shares.iter().sum();
     let inside = [0, 1].map(|k| (0..sides).map(|c| shares[c] * corners[c][k]).sum::<f64>() / all);
-    let near = (-AIMED * dice.roll()).exp2();
+    let near = (-aimed * dice.roll()).exp2();
     let k = dice.below(sides);
     let (what, uv) = match dice.below(5) {
         0 | 1 => ("a corner", between(corners[k], inside, near)),
@@ -83,7 +85,7 @@ fn point(seed: u64, dice: &mut Dice) -> Result<(), String> {
         (name, made(cells(&mesh, chart, "0 0 0 0 0", 2)))
     };
     let depth = [2, 5, 10, 20, 33, 60, 100][dice.below(7)];
-    let (text, _, _, what) = place(&map, dice, depth);
+    let (text, _, _, what) = place(&map, dice, depth, AIMED);
     let map = Arc::new(map);
     let mut flown = Flown::new(map.clone());
     let (_, world) = flown.world(&text)?;
@@ -117,10 +119,16 @@ fn point(seed: u64, dice: &mut Dice) -> Result<(), String> {
     Ok(())
 }
 
-/// A map by its world's text at a place by dice, a drone some way over it, and what they are
-fn over(dice: &mut Dice, depth: usize, on: impl Fn(&str) -> Surface, name: String) -> (Surface, V3, String) {
+/// A map by its world's text at a place by dice (how deep, and how near a corner it's aimed: [`AIMED`]), a drone some
+/// way over it, and what they are
+fn over(
+    dice: &mut Dice,
+    (depth, aimed): (usize, f64),
+    on: impl Fn(&str) -> Surface,
+    name: String,
+) -> (Surface, V3, String) {
     let map = on("0 0 0 0 0");
-    let (text, f, uv, what) = place(&map, dice, depth);
+    let (text, f, uv, what) = place(&map, dice, depth, aimed);
     // (a corner has no normal of its own in floats)
     let into = |x: f64| x.clamp(1e-9, 1.0 - 1e-9);
     let up = map.asked(|| map.chart().normals(&[f as i64], &[into(uv[0])], &[into(uv[1])])).unwrap()[0];
@@ -143,7 +151,7 @@ fn between(dice: &mut Dice, depth: usize) -> (Surface, V3, String) {
 }
 
 /// A rule's map on an odd shape, a place on it and a drone some way over it
-fn on_a_rule(dice: &mut Dice, rule: &str, depth: usize, with: impl Fn(&mut Value)) -> (Surface, V3, String) {
+fn on_a_rule(dice: &mut Dice, rule: &str, deep: (usize, f64), with: impl Fn(&mut Value)) -> (Surface, V3, String) {
     let triangles = rule != "penrose" && dice.roll() < 0.7;
     let (name, mesh) = uneven(dice, triangles);
     let chart = match (dice.roll() < 0.15, triangles) {
@@ -156,14 +164,14 @@ fn on_a_rule(dice: &mut Dice, rule: &str, depth: usize, with: impl Fn(&mut Value
         with(&mut data);
         made(data)
     };
-    over(dice, depth, on, format!("{name}, {chart} {rule}"))
+    over(dice, deep, on, format!("{name}, {chart} {rule}"))
 }
 
 /// A rule's levels
 fn tiles(dice: &mut Dice) -> Result<(), String> {
     let depth = [6, 9, 12, 16, 20, 27, 40][dice.below(7)];
     let rule = if dice.roll() < 0.7 { "penrose" } else { "darb_imam" };
-    let (map, p, what) = on_a_rule(dice, rule, depth, |_| ());
+    let (map, p, what) = on_a_rule(dice, rule, (depth, if depth == 40 { AIMED_DEEP } else { AIMED }), |_| ());
     levels::look(&map, depth, p, STRAY, Some(dice)).map(|_| ()).map_err(|why| format!("{what} at {p:?}: {why}"))
 }
 
@@ -227,9 +235,9 @@ fn frames(dice: &mut Dice, gap: bool) -> Result<(), String> {
             (_, true) => "loop",
             _ => "catmull_clark",
         };
-        over(dice, depth, |text| made(cells(&mesh, chart, text, 2)), format!("{name}, {chart}"))
+        over(dice, (depth, AIMED), |text| made(cells(&mesh, chart, text, 2)), format!("{name}, {chart}"))
     } else {
-        on_a_rule(dice, "penrose", depth, |data| data["frames"] = json!({"settings": {}, "pieces": posts()}))
+        on_a_rule(dice, "penrose", (depth, AIMED), |data| data["frames"] = json!({"settings": {}, "pieces": posts()}))
     };
     let said = |why: String| format!("{what} at {p:?}: {why}");
     let (map, shape) = (Arc::new(map), Arc::new(GiantShape::of(&shape::pieces(&posts()).unwrap())));
@@ -295,6 +303,16 @@ fn frames(dice: &mut Dice, gap: bool) -> Result<(), String> {
         )));
     }
     Ok(())
+}
+
+/// Four places whose tiles were off: a level's cut near the foot, 40 levels down right by a corner, by a fifth of the
+/// distance on the next face; and three times a face beside the drone's, in the first tick it was fitted, by 0.4 to 1.7
+/// of it (31 December 2026)
+#[test]
+fn places_where_tiles_were_off() {
+    for seed in [47587, 436, 1849, 1924] {
+        tiles(&mut Dice::new(seed + 1)).unwrap_or_else(|why| panic!("seed {seed}: {why}"));
+    }
 }
 
 #[test]

@@ -117,7 +117,6 @@ pub fn centers(
     // The step is solved in the mesh's units (map units over rho 2^n, as many as there are: 2^n alone is past a
     // float's range 1024 levels down), then scaled exactly
     let unit = exact(world.rho, "the world's unit")? * &two_n;
-    let anchor = world.anchor_rational();
     let clamp = |x: RBig| {
         if x < RBig::ZERO {
             RBig::ZERO
@@ -153,8 +152,8 @@ pub fn centers(
             }
             let t = clamp(side_t(&u, &v, s, sides));
             let (ue, ve) = side_uv(side, &if same { t } else { RBig::ONE - t }, mesh.sides(g));
-            let point = chart.point_q5(g, &Q5::new(ue.clone(), RBig::ZERO), &Q5::new(ve.clone(), RBig::ZERO))?;
-            let place = offset_of(&point, &anchor, world.n, world.rho);
+            let point = chart.point_apart(g, &Q5::new(ue.clone(), RBig::ZERO), &Q5::new(ve.clone(), RBig::ZERO))?;
+            let place = offset_of(&point, &world.anchor, world.n, world.rho);
             let gap = [0, 1, 2].map(|k| foot[k] - place[k]);
             // (hypot: a far face's gap squared overflows; a gap that isn't a number isn't near)
             if !(gap[0].hypot(gap[1]).hypot(gap[2]) <= window) {

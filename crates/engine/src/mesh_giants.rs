@@ -113,28 +113,39 @@ pub struct Here<'a> {
 }
 
 /// A point of the surface a level's pieces near the camera are looked for round: its face, its place there (as Below's,
-/// in a world of so many levels), how far the camera is from it (map units), the Jacobian's least and most stretch
-/// there (None where it's degenerate)
+/// in a world of so many levels), how far the camera is from it (that world's map units: in the drone's, the mesh's other
+/// parts are past a float's range a thousand halvings down), the Jacobian's least and most stretch there (None where
+/// it's degenerate)
 struct Foot {
     face: usize,
     base: (IBig, IBig),
     d: [f64; 2],
     levels: i64,
-    h: f64,
+    off: f64,
     stretch: Option<(f64, f64)>,
 }
 
-/// A foot where the mesh comes near the camera elsewhere than under the drone, and the levels it's for
+/// A foot where the mesh comes near the camera elsewhere than under the drone, how big the drone's map units are in its
+/// world's, and the levels it's for
 struct Other {
     foot: Foot,
+    share: f64,
     of: RangeInclusive<i64>,
 }
 
-/// How far from the camera a face can be and a piece of a level on it still come to its window (map units): so far, and
+impl Other {
+    /// Whether pieces of a level by this foot may come in the level's window
+    fn in_reach(&self, here: &Here, giant: &GiantShape, level: i64, window: f64) -> bool {
+        let [window, cells] = furthest(here, giant, level, window, self.foot.levels);
+        self.of.contains(&level) && self.foot.off <= self.share * window + cells * here.mesh.longest(self.foot.face)
+    }
+}
+
+/// How far from the camera a face can be and a piece of a level on it still come to its window: so far (map units), and
 /// as many times the face's longest step ([`Mesh::longest`]), as high as the pieces stand on its biggest cells, and as
-/// the surface bows over one of them
-fn furthest(here: &Here, giant: &GiantShape, level: i64, window: f64) -> [f64; 2] {
-    let step = here.world.rho * (here.k as f64).powf((here.levels - level) as f64);
+/// the surface bows over one of them (the map units of a world of so many `levels`)
+fn furthest(here: &Here, giant: &GiantShape, level: i64, window: f64, levels: i64) -> [f64; 2] {
+    let step = here.world.rho * (here.k as f64).powf((levels - level) as f64);
     let (top, low) = (giant.solids.vertex_top.max(giant.solids.edge_top), giant.floor[0].min(giant.floor[1]));
     let bow = (BOW * (here.k as f64).powf(-level as f64)).min(0.5);
     [WINDOW_ROOM * window, (PIECE_ROOM * top.max(-low) + bow) * step]
@@ -149,16 +160,17 @@ fn other_feet(here: &Here, giant: &GiantShape, windows: &[(i64, f64, f64)]) -> R
     let foot = here.below.foot.map(|x| here.world.rho * x);
     let mut look = |world: &World, levels: i64, origin: V3, share: f64, of: RangeInclusive<i64>| -> Result<(), Stop> {
         let wanted = windows.iter().filter(|(level, ..)| of.contains(level));
-        let reach = wanted.map(|&(level, window, _)| furthest(here, giant, level, window));
+        let reach = wanted.map(|&(level, window, _)| furthest(here, giant, level, window, levels));
         let reach = reach.reduce(|a, b| [a[0].max(b[0]), a[1].max(b[1])]);
         if let Some([window, cells]) = reach {
             let [camera, foot] = [here.camera, foot].map(|at| [0, 1, 2].map(|k| origin[k] + share * at[k]));
-            let reach = |face: usize| share * (window + cells * here.mesh.longest(face));
+            let reach = |face: usize| share * window + cells * here.mesh.longest(face);
             for there in feet(here.mesh, here.chart, search, world, camera, &reach, (here.below.face, foot))? {
                 let stretch = stretch_at(here, &there.at, levels, &world.n)?;
                 let Below { face, base, d, .. } = there.at;
                 found.push(Other {
-                    foot: Foot { face, base, d, levels, h: there.off / share, stretch },
+                    foot: Foot { face, base, d, levels, off: there.off, stretch },
+                    share,
                     of: of.clone(),
                 });
             }
@@ -175,8 +187,10 @@ fn other_feet(here: &Here, giant: &GiantShape, windows: &[(i64, f64, f64)]) -> R
     // long walk of long numbers: a world of few levels tells them. A finer level's come from next to the camera or not at
     // all, which the search says before it walks.
     let last = (FINE_BITS / bits).floor() as i64;
-    let (world, share, origin) = here.world.coarser(here.chart, IBig::from(here.k).pow(coarse as usize))?;
-    look(&world, coarse, origin, share, i64::MIN..=last)?;
+    if windows.iter().any(|&(level, ..)| level <= last) {
+        let (world, share, origin) = here.world.coarser(here.chart, IBig::from(here.k).pow(coarse as usize))?;
+        look(&world, coarse, origin, share, i64::MIN..=last)?;
+    }
     look(here.world, here.levels, [0.0; 3], 1.0, last + 1..=i64::MAX)?;
     Ok(found)
 }
@@ -356,7 +370,7 @@ pub fn level_keys(
     whole: Option<&Whole>,
 ) -> Result<Vec<(i64, Vec<Key>)>, Stop> {
     let Below { face, base, d, .. } = here.below;
-    let foot = Foot { face: *face, base: base.clone(), d: *d, levels: here.levels, h: here.h, stretch };
+    let foot = Foot { face: *face, base: base.clone(), d: *d, levels: here.levels, off: here.h, stretch };
     let mut found = Vec::new();
     keys_round(here, giant, &foot, false, level, window, whole, &mut found)?;
     Ok(found)
@@ -383,7 +397,9 @@ fn keys_round(
     let m = IBig::from(here.k).pow(level.max(0) as usize);
     let per_cell =
         if lo > 0.0 { (here.k as f64).powf((level - here.levels) as f64) / (world.rho * lo) } else { f64::INFINITY };
-    let (w, hh) = (window * per_cell, foot.h * per_cell);
+    let its_cell =
+        if lo > 0.0 { (here.k as f64).powf((level - foot.levels) as f64) / (world.rho * lo) } else { f64::INFINITY };
+    let (w, hh) = (window * per_cell, foot.off * its_cell);
     let aside = if other { hh } else { 0.0 };
     let furthest = giant.plan[0].max(giant.plan[1]).max(giant.past);
     let reach = w + aside + furthest * spread;
@@ -395,8 +411,8 @@ fn keys_round(
         }
     };
     let sorted = |a: Key, b: Key| if b < a { vec![b, a] } else { vec![a, b] };
-    let unit = world.rho * (here.k as f64).powf((here.levels - level) as f64);
-    let out = (window + if other { foot.h } else { 0.0 }) / unit;
+    let unit = |levels: i64| world.rho * (here.k as f64).powf((levels - level) as f64);
+    let out = window / unit(here.levels) + if other { foot.off / unit(foot.levels) } else { 0.0 };
     let cell = if reach <= QUICK_LIMIT { cell_at(mesh.sides(f), &u, &v, &m) } else { None };
     // (the drone's own cell's pieces alone, but where the window comes over the face's side among cells much narrower, or
     // the pieces of wider ones, by the steps there; or where the surface folds at that side and what stands on it or past
@@ -598,11 +614,8 @@ pub fn build(
     for &(level, window, size) in windows.iter().rev() {
         let whole = wholes(level);
         let mut pieces = level_keys(here, giant, level, window, stretch, whole.as_deref())?;
-        for Other { foot, of } in &others {
-            let [window_reach, cells] = furthest(here, giant, level, window);
-            if of.contains(&level) && foot.h <= window_reach + cells * here.mesh.longest(foot.face) {
-                keys_round(here, giant, foot, true, level, window, whole.as_deref(), &mut pieces)?;
-            }
+        for other in others.iter().filter(|other| other.in_reach(here, giant, level, window)) {
+            keys_round(here, giant, &other.foot, true, level, window, whole.as_deref(), &mut pieces)?;
         }
         let mut faces = None;
         if !pieces.is_empty() {
@@ -626,4 +639,69 @@ pub fn build(
     }
     out.reverse();
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::chart::Bilinear;
+    use crate::solids::Piece;
+
+    #[test]
+    fn a_mesh_s_other_part_is_as_far_off_however_deep_the_drone() {
+        // Two unit cubes, a quarter of their side between them, the drone over the first one's top
+        let side = |x: f64| -> Vec<V3> {
+            (0..8).map(|n| [x + (n & 1) as f64, (n >> 1 & 1) as f64, (n >> 2) as f64]).collect()
+        };
+        let cube = [[4, 5, 7, 6], [0, 2, 3, 1], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
+        let positions = [side(0.0), side(1.25)].concat();
+        let faces: Vec<Vec<usize>> = [0, 8].iter().flat_map(|by| cube.map(|f| f.map(|v| v + by).to_vec())).collect();
+        let bilinear = Bilinear::new(&positions, &faces).unwrap();
+        let chart = Chart::Flat(&bilinear);
+        let mesh = Mesh::new(faces.clone(), vec![1.0; 12], vec![1.0; 12], vec![0.0; 12]).unwrap();
+        let middle = |f: &Vec<usize>| [0, 1, 2].map(|k| f.iter().map(|&v| positions[v][k]).sum::<f64>() / 4.0);
+        let search = Search {
+            middle: faces.iter().map(middle).collect(),
+            radius: vec![0.5f64.sqrt(); 12],
+            order: 0,
+            patches: None,
+            far: Default::default(),
+            bent: Default::default(),
+        };
+        let square = |low: f64, high: f64| vec![[low, -0.03], [high, -0.03], [high, 0.03], [low, 0.03]];
+        let piece = |kind, polygon, low, high| Piece { kind, a: 0, b: 1, polygon, low, high, open: Vec::new() };
+        let giant = GiantShape::of(&[piece(0, square(-0.03, 0.03), 0.0, 0.38), piece(1, square(0.0, 1.0), 0.31, 0.35)]);
+        // The levels the other cube's pieces are looked for of, asked for level by level
+        let in_reach = |levels: i64, asked: &[i64]| -> Vec<i64> {
+            let n = IBig::ONE << levels as usize;
+            let world = World::new(n.clone(), 1.0, 0, &n * IBig::from(3) / IBig::from(4), &n >> 1);
+            let camera = [0.0, 0.0, 2.0];
+            let below = crate::below::below(&mesh, &chart, &search, &world, camera, None).unwrap();
+            let here = Here {
+                mesh: &mesh,
+                chart: &chart,
+                search: Some(&search),
+                world: &world,
+                levels,
+                k: 2,
+                below: &below,
+                camera,
+                h: below.height.abs(),
+                view: 100.0,
+            };
+            let near = |level: &i64| {
+                let others = other_feet(&here, &giant, &[(*level, 200.0, 1.0)]).unwrap();
+                others.iter().any(|other| other.in_reach(&here, &giant, *level, 200.0))
+            };
+            asked.iter().copied().filter(near).collect()
+        };
+        let asked = [0, 1, 2, 3, 5, 19, 44, 45, 80, 200, 290];
+        let near = in_reach(300, &asked);
+        assert_eq!(near, [0], "a level's cells as big as the cubes, and no other's, reach over");
+        for levels in [850, 1000, 1060, 1100, 1900, 2700] {
+            assert_eq!(in_reach(levels, &asked), near, "{levels} halvings down");
+            let deeper: Vec<i64> = [1100, 1030, 990, 700, 300, 70, 20].iter().map(|up| levels - up).collect();
+            assert_eq!(in_reach(levels, &deeper), deeper.iter().copied().filter(|&l| l <= 0).collect::<Vec<_>>());
+        }
+    }
 }

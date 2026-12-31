@@ -216,6 +216,15 @@ impl Smooth {
         self.exact_point(face, &whole(u), &whole(v))
     }
 
+    /// Whether face f's point may be by an extraordinary corner, told by its (u, v) as floats: never no for one that
+    /// by_corner() has by one
+    pub(crate) fn maybe_by_corner(&self, face: usize, uv: [f64; 2]) -> bool {
+        let Some(shrinks) = self.off_corners.as_ref().and_then(|off| off.shrink.get(face)) else { return false };
+        let near = |x: f64, c: i64| !((x - c as f64).abs() > BY_CORNER + 1e-9);
+        let corners = self.kinds[face].corners_whole().iter().zip(shrinks);
+        corners.into_iter().any(|(&(cu, cv), &shrink)| shrink > 0.0 && near(uv[0], cu) && near(uv[1], cv))
+    }
+
     /// The lattice of steps of h by the extraordinary corner face f's point (u, v) is by, and where the point is on it
     /// from the corner; None by no such corner
     fn by_corner(&self, face: usize, (u, v, h): (&RBig, &RBig, &RBig)) -> Option<(Lattice, [f64; 2])> {

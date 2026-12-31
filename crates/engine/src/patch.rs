@@ -230,10 +230,20 @@ pub fn taylor_steps(
     Ok(out)
 }
 
+/// The step under which a patch's expansion is its first order alone, each further one smaller by the step: far under
+/// the last digit of it (some 2^140 times, a million steps off). They were most of a level's sums, and past a thousand
+/// halvings, where they run under a float's least normal number, a fifth of the frames' builder's time on a PC.
+const STRAIGHT: f64 = 1.0 / (1u128 << 100) as f64 / (1u128 << 100) as f64;
+
 /// [`taylor_steps`]'s sums at each offset of one patch, its expansion `taylor`: put after `out`'s
 #[inline(always)]
 fn taylor_sums(taylor: &[f64], n: usize, du: &[f64], dv: &[f64], small: f64, out: &mut Vec<f64>) {
     let taylor = &taylor[..n * n * 3];
+    if small.abs() < STRAIGHT {
+        let (along_u, along_v) = (&taylor[n * 3..n * 3 + 3], &taylor[3..6]);
+        out.extend(du.iter().zip(dv).flat_map(|(fu, fv)| [0, 1, 2].map(|k| fu * along_u[k] + fv * along_v[k])));
+        return;
+    }
     for (&fu, &fv) in du.iter().zip(dv) {
         // du^a small^(a - 1) (a >= 1), dv^b small^b, and dv^b small^(b - 1) (b >= 1)
         let mut step = [0.0; 3];

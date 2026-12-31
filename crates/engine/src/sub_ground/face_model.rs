@@ -142,8 +142,17 @@ impl<'a> Source<'a> {
         }
         let (us, vs): (Vec<f64>, Vec<f64>) = points.iter().map(|&p| self.step(p).into()).unzip();
         let ([ur, vr], rest) = (self.root.uv.map(|x| vec![x; count]), vec![self.root.rest; count]);
-        let found = self.chart.steps(&vec![face.face; count], &ur, &vr, &rest, &us, &vs, 1, self.unit, None)?;
+        // (a map unit of the face's parameters: floats' points of a face with an uneven corner are off by what they round
+        // to however small the step, thousands of map units 64 halvings down)
+        let map_unit = Some(self.small / self.scale);
+        let found = self.chart.steps(&vec![face.face; count], &ur, &vr, &rest, &us, &vs, 1, self.unit, map_unit)?;
         Ok(found.chunks_exact(3).map(|q| std::array::from_fn(|k| self.scale * q[k])).collect())
+    }
+
+    /// How far a face's model taken `far` level units off may be from the surface for want of its third order (map units
+    /// of the level's world): ten times that of a face as bent as it's wide
+    fn third(&self, far: f64) -> f64 {
+        10.0 * self.scale * far * (self.small * far).powi(2)
     }
 
     /// The face's model at `at` (level units from its root): its frame, bend and curve ([`face_model`]). By a corner
@@ -216,6 +225,64 @@ pub fn from_root(face: &RungFace, point: V3) -> [f64; 2] {
     at
 }
 
+/// A rung's face [`fitted`] where the foot is on it (`there`: map units of the rung's world): at `at`, by the model it
+/// has, and then where the one just fitted has the foot, till that's where it was taken; `known`: `at` is the foot's
+/// own place, not a model's. (A face beside the drone's, by a corner, had its first tick's bars round where its model of
+/// before had the foot: off by up to all their distance for that one tick, at 3 of 1,000 random places. 31 December 2026)
+#[allow(clippy::too_many_arguments)]
+pub fn fitted_by(
+    map: &levels::Map,
+    level: &Kept,
+    face: &mut RungFace,
+    mut at: [f64; 2],
+    known: bool,
+    there: V3,
+    reach: f64,
+    foot: f64,
+    over: bool,
+) -> Result<f64, Stop> {
+    let below = over.then_some(there);
+    for _ in 0..FITTED_AGAIN {
+        let was = face.about;
+        let stray = fitted(map, level, face, at, reach, foot, below)?;
+        if known || face.about == was || !stray.is_finite() {
+            return Ok(stray);
+        }
+        let now = from_root(face, there);
+        if !((now[0] - at[0]).hypot(now[1] - at[1]) > FOOT_MOVED * reach) {
+            return Ok(stray);
+        }
+        at = now;
+    }
+    fitted(map, level, face, at, reach, foot, below)
+}
+
+/// Where the foot is (`there`: map units of the rung's world) on a rung's face that the drone isn't over, in level units
+/// from its root: by the face's model, which where a level unit is under FIT_LEAST of the face is its root's, a thousand
+/// level units off maybe, and is first taken anew by the foot if it may be off by more than `foot` there (map units).
+/// (A level of tiles 350,000 map units long was up to 12 off in the faces beside the drone's, 40 halvings down by an
+/// uneven corner, and a cut's box, laid round where the model had the foot, up to 120 off it: found by random places, 29
+/// December 2026, and the review of 31 December.)
+pub fn foot_on(map: &levels::Map, level: &Kept, face: &mut RungFace, there: V3, foot: f64) -> Result<[f64; 2], Stop> {
+    let mut at = from_root(face, there);
+    if face.exact || !face.corners.is_empty() {
+        return Ok(at);
+    }
+    let Some(source) = Source::of(map, level, face.face).filter(|source| source.small < FIT_LEAST) else {
+        return Ok(at);
+    };
+    for _ in 0..FITTED_AGAIN {
+        let on = face.on_face(at);
+        let far = (on[0] - face.about[0]).hypot(on[1] - face.about[1]);
+        if !(source.third(far) > foot && on.iter().all(|x| x.is_finite())) {
+            break;
+        }
+        anchor(&source, face, on, true)?;
+        at = from_root(face, there);
+    }
+    Ok(at)
+}
+
 /// How far a face's model strays from the surface within `reach` level units of `at` (level units from its root):
 /// map units of the rung's world, the most of a ring of the surface's points round the face's point nearest `at` (on
 /// the face itself), its model taken again there first unless its last fit reaches that far round it (FIT_SLACK
@@ -286,11 +353,16 @@ pub fn pin(face: &mut RungFace, at: [f64; 2], point: V3, foot: f64) -> bool {
 /// fitted()'s fit, given what the face's model is taken from
 pub fn fit_face(source: &Source, face: &mut RungFace, at: [f64; 2], reach: f64, foot: f64) -> Result<f64, Stop> {
     // (a level unit too small a part of the face to measure by the chart's points: its root's, held to the point below
-    // where the drone is over it, fitted()'s pin(); but by a corner no part of the surface is too small to bend)
+    // where the drone is over it, fitted()'s pin(), and taken anew at the foot where the root's third order counts; but
+    // by a corner no part of the surface is too small to bend)
+    let apart = |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).hypot(a[1] - b[1]);
     if source.small < FIT_LEAST && face.corners.is_empty() || !(at[0].is_finite() && at[1].is_finite()) {
+        let on = face.on_face(at);
+        if source.third(apart(on, face.about)) > foot && on.iter().all(|x| x.is_finite()) {
+            anchor(source, face, on, true)?;
+        }
         return Ok(face.bend * reach * reach);
     }
-    let apart = |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).hypot(a[1] - b[1]);
     // (a face whose tiles aren't cut to it: they run on past its sides, a tile out, at a coarse level a face or more,
     // where the next face's surface is at other parameters and no model of its own stands for it; measured there, the
     // smooth monkey's fits strayed by whole faces. Its root's bend, as before; anchored again at the foot where the
