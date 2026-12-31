@@ -161,7 +161,8 @@ def repair(obj):
         forget()
     # Kept as they are now, by the names they have now. (Until 30 December 2026 they were only let go of here: one deleted
     # before anything asked for them again wasn't missed, as in a flight with another object selected, which leaves the
-    # map alone. The next flight then didn't start, or had no floor there, till an undo or another file.)
+    # map alone. The next flight then didn't start, or a sphere's giant frames weren't drawn, till an undo or another
+    # file.)
     for kind in KINDS:
         _children.pop((obj.session_uid, kind), None)
         children(obj, kind)
