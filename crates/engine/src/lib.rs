@@ -148,6 +148,7 @@ pub mod records;
 pub mod rooms;
 pub mod rule;
 pub mod rule_giants;
+pub mod seams;
 pub mod settle;
 pub mod smooth;
 pub mod solids;

@@ -10,6 +10,7 @@ use crate::util::{after_levels, looked_floor, material_code};
 use crate::{kept_shader, linear_uniform, panic_message, placeable, polygon_normal, rays, user_args};
 use eternal_return_engine::below::{self, World, faces_within};
 use eternal_return_engine::chart::{Chart, V3};
+use eternal_return_engine::seams;
 use godot::classes::{ArrayMesh, MeshInstance3D, Shader, ShaderMaterial};
 use godot::prelude::*;
 use std::sync::Arc;
@@ -408,8 +409,7 @@ fn surface_about(
     reach: f64,
     last: &mut Option<Reached>,
 ) -> (Option<MeshData>, Vec<Vec<V3>>) {
-    let mut mesh = mesh_data::MeshBuilder::chunked(SURFACE_CHUNK);
-    let mut all = Vec::new();
+    let (mut all, mut all_normals) = (Vec::new(), Vec::new());
     let from = last.take().filter(|last| last.holds(map, world, levels, base, reach));
     // Only the faces that may reach the cube: the ones that reached the last build's, or below::faces_within()
     let faces: Vec<usize> = match &from {
@@ -433,28 +433,33 @@ fn surface_about(
             (Some(_), _) => {}
             (None, _) => reached = None,
         }
-        for (p, corner_normals) in cells.iter().zip(&normals) {
-            // (lit by the surface's own normals, smooth across the cells and the same however finely the face is cut;
-            // each turned to the side its cell faces, as its facet's was)
-            let facet = polygon_normal(p);
-            let turned: Vec<Vector3> = corner_normals
-                .iter()
-                .map(|n| {
-                    let n = Vector3::new(n[0] as f32, n[1] as f32, n[2] as f32);
-                    if !n.is_finite() || n.length_squared() < 0.5 {
-                        facet
-                    } else if n.dot(facet) < 0.0 {
-                        -n
-                    } else {
-                        n
-                    }
-                })
-                .collect();
-            mesh.polygon_shaded(p.iter().map(|q| [q[0] as f32, q[1] as f32, q[2] as f32]), &turned, far_coded(p));
-        }
         all.extend(cells);
+        all_normals.extend(normals);
     }
     *last = reached.map(|faces| Reached { map: Arc::downgrade(map), world: world.clone(), levels, base, reach, faces });
+    // (drawn with no seams between the cells; the rays go by the cells themselves)
+    let mut drawn = all.clone();
+    seams::closed(&mut drawn, &mut all_normals);
+    let mut mesh = mesh_data::MeshBuilder::chunked(SURFACE_CHUNK);
+    for (p, corner_normals) in drawn.iter().zip(&all_normals) {
+        // (lit by the surface's own normals, smooth across the cells and the same however finely the face is cut;
+        // each turned to the side its cell faces, as its facet's was)
+        let facet = polygon_normal(p);
+        let turned: Vec<Vector3> = corner_normals
+            .iter()
+            .map(|n| {
+                let n = Vector3::new(n[0] as f32, n[1] as f32, n[2] as f32);
+                if !n.is_finite() || n.length_squared() < 0.5 {
+                    facet
+                } else if n.dot(facet) < 0.0 {
+                    -n
+                } else {
+                    n
+                }
+            })
+            .collect();
+        mesh.polygon_shaded(p.iter().map(|q| [q[0] as f32, q[1] as f32, q[2] as f32]), &turned, far_coded(p));
+    }
     if mesh.triangles() == 0 {
         return (None, all);
     }

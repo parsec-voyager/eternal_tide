@@ -1240,8 +1240,7 @@ Tests and comments:
 
 ### [ ] Cosmetics, if seen
 
-Cosmetics, if seen: beam ends on uneven meshes, pinholes on bent quads' floors, speckled crossings far away,
-strapwork bends on arbitrary meshes.
+Cosmetics, if seen: beam ends on uneven meshes, speckled crossings far away, strapwork bends on arbitrary meshes.
 On a folded shape's top levels, 1 of 1,000 random places (`random_places.rs`, seed 1336) has a level's cut near the foot
 laid some 10 map units aside on a face beside the drone's, its bars short by that: where the foot is on that face is told
 by one model of all of it. Found 31 December 2026, on 90e3f53 with that day's mends, by `look()`'s check of a cut's box,
