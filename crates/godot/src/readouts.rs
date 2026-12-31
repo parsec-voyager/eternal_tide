@@ -79,11 +79,8 @@ impl ErSurfaceMap {
             if !node.is_visible() || self.patched.contains(d) {
                 continue;
             }
-            if let Some(from) = self.built_from.get(d) {
-                let asked = from.ask.height * node.get_scale().x as f64;
-                if asked > 0.0 && self.height > 0.0 {
-                    flat.extend([*d as f64, (asked / self.height).ln() / ln_k]);
-                }
+            if let Some(halved) = self.halved_since(*d) {
+                flat.extend([*d as f64, halved * 2f64.ln() / ln_k]);
             }
         }
         PackedFloat64Array::from(flat.as_slice())

@@ -420,13 +420,23 @@ impl Surface {
     /// The surface as Godot's renderer takes it (RenderingServer.mesh_add_surface()'s dictionary), its bytes copied
     /// into Godot's arrays
     pub fn dictionary(&self) -> VarDictionary {
+        self.dictionary_of(PackedByteArray::from(self.index.as_slice()))
+    }
+
+    /// The same with every triangle on one corner: nothing's drawn of it till its own indices are written
+    /// (floor_view.rs)
+    fn blank_dictionary(&self) -> VarDictionary {
+        self.dictionary_of(PackedByteArray::from(vec![0; self.index.len()]))
+    }
+
+    fn dictionary_of(&self, index: PackedByteArray) -> VarDictionary {
         let mut surface = VarDictionary::new();
         surface.set("format", format(self.sided) as i64);
         surface.set("primitive", PrimitiveType::TRIANGLES.ord() as i64);
         surface.set("vertex_data", &PackedByteArray::from(self.vertex.as_slice()).to_variant());
         surface.set("vertex_count", self.vertices as i64);
         surface.set("attribute_data", &PackedByteArray::from(self.attribute.as_slice()).to_variant());
-        surface.set("index_data", &PackedByteArray::from(self.index.as_slice()).to_variant());
+        surface.set("index_data", &index.to_variant());
         surface.set("index_count", self.indices as i64);
         surface.set("aabb", self.aabb);
         surface.set("uv_scale", Vector4::ZERO);
@@ -472,6 +482,8 @@ pub struct Upload {
     /// The mesh that takes the surfaces past the mesh's own (MeshData)
     whole: Option<Gd<ArrayMesh>>,
     next: usize,
+    /// Whether its own surfaces go up blank (blank_dictionary())
+    blank: bool,
 }
 
 /// A mesh in pieces uploaded (Upload::pieces()), and the whole mesh in its first order if it was made
@@ -479,6 +491,8 @@ pub struct Pieces {
     pub pieces: Vec<Piece>,
     pub indices: Vec<Vec<u8>>,
     pub whole: Option<Gd<ArrayMesh>>,
+    /// Whether none of its pieces is drawn yet (Upload::blank())
+    pub blank: bool,
 }
 
 impl Upload {
@@ -492,7 +506,13 @@ impl Upload {
             mesh.set_meta("aabb", &aabb.to_variant());
         }
         let whole = (data.own < data.surfaces.len()).then(ArrayMesh::new_gd);
-        Upload { data, mesh, whole, next: 0 }
+        Upload { data, mesh, whole, next: 0, blank: false }
+    }
+
+    /// The same for a mesh in pieces with none of them drawn yet, for floor_view.rs to bring in
+    pub fn blank(data: MeshData) -> Upload {
+        let blank = !data.pieces.is_empty();
+        Upload { blank, ..Upload::new(data) }
     }
 
     /// A mesh in pieces once it's all uploaded (taken, once): its pieces, and its own
@@ -502,7 +522,12 @@ impl Upload {
             return None;
         }
         let indices = self.data.surfaces[..self.data.own].iter_mut().map(|s| std::mem::take(&mut s.index)).collect();
-        Some(Pieces { pieces: std::mem::take(&mut self.data.pieces), indices, whole: self.whole.take() })
+        Some(Pieces {
+            pieces: std::mem::take(&mut self.data.pieces),
+            indices,
+            whole: self.whole.take(),
+            blank: self.blank,
+        })
     }
 
     /// Its next surface uploaded: its corners (none if it's all there, or if this frame's uploads are as many bytes
@@ -518,7 +543,8 @@ impl Upload {
         }
         SENT.1.store(sent + bytes, Relaxed);
         let began = std::time::Instant::now();
-        let dictionary = surface.dictionary();
+        let blank = self.blank && self.next < self.data.own;
+        let dictionary = if blank { surface.blank_dictionary() } else { surface.dictionary() };
         let copied = began.elapsed().as_secs_f64();
         let into = self.whole.as_ref().filter(|_| self.next >= self.data.own).unwrap_or(&self.mesh);
         RenderingServer::singleton().mesh_add_surface(into.get_rid(), &dictionary);
