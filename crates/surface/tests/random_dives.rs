@@ -65,9 +65,9 @@ fn tiled(dice: &mut Dice) -> (String, Surface) {
     (format!("{name}, {chart} {rule}"), made(ruled(&mesh, chart, "0 0 0 0 0", rule)))
 }
 
-/// A map of faces 3 to 100 times as long as others, in one mesh
+/// A map of faces up to 100 times as long as others, in one mesh
 fn unlike(dice: &mut Dice) -> (String, Surface) {
-    let ratio = 100f64.powf(0.24 + 0.76 * dice.roll());
+    let ratio = 100f64.powf(dice.roll());
     let (_, name, mesh) = unlike_shape(dice, ratio);
     let chart = if dice.roll() < 0.6 { "bilinear" } else { "catmull_clark" };
     (format!("{name}, {ratio:.0} to 1, {chart}"), made(cells(&mesh, chart, "0 0 0 0 0", 2)))
@@ -510,6 +510,16 @@ fn dive(seed: u64, ticks: usize) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// Four dives by faces of nearly one size that went wrong: over a bumpy patch the point below 0.3 and 0.9% further off
+/// than a dip beside it; and by a patch folded over its own corner, the floor's bars missing on the upper sheet, and
+/// where it crosses itself the lower sheet taken for the nearer, three times as far (31 December 2026)
+#[test]
+fn dives_over_bumps_and_folds() {
+    for seed in [703, 1293, 1443, 500233] {
+        dive(seed, 20).unwrap_or_else(|why| panic!("seed {seed}: {why}"));
+    }
 }
 
 #[test]

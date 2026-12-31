@@ -225,6 +225,50 @@ fn a_third_face_on_a_side_has_its_cells() {
     }
 }
 
+/// A face bent back on itself, a corner of it right over the opposite one: a level round the one has the cells round the
+/// other too, which no walk from there comes to within the window. (By a patch folded over its own corner the floor's
+/// bars were missing on the upper sheet: random_dives.rs's seed 1443, 31 December 2026)
+#[test]
+fn a_faces_other_fold_has_its_cells() {
+    let positions: Vec<V3> = vec![[0.0; 3], [1.0, 0.0, 0.0], [0.0, 0.0, 0.01], [0.0, 1.0, 0.0]];
+    let faces = vec![vec![0, 1, 2, 3]];
+    let chart = Bilinear::new(&positions, &faces).unwrap();
+    let mesh = Mesh::new(faces.clone(), vec![0.02], vec![1.5], vec![1.5]).unwrap();
+    let flat = Chart::Flat(&chart);
+    let search = Search {
+        middle: vec![[0.25, 0.25, 0.0025]],
+        radius: vec![0.8],
+        order: 0,
+        patches: None,
+        far: Default::default(),
+        bent: Default::default(),
+    };
+    let (m, n) = (1024, 16384);
+    let world = World::new(IBig::from(n), 1.0, 0, IBig::ZERO, IBig::ZERO);
+    // (both corners a hundredth of a side off)
+    let (center, window) = ([50.0, 50.0, 80.0], 400.0);
+    let level = IBig::from(m);
+    let ask = Ask {
+        m: &level,
+        scale: 16.0,
+        center,
+        window,
+        cap: 1024,
+        start: (0, IBig::from(3), IBig::from(3)),
+        others: Some(&search),
+        seen: None,
+    };
+    let found = cells(&mesh, &flat, &world, &ask).unwrap();
+    assert_eq!(found.roots.len(), 1, "a root a face");
+    let root = [&found.roots[0].i, &found.roots[0].j].map(|x| i64::try_from(x).unwrap());
+    let mut got: Vec<(i64, i64, i64)> = found.coef.iter().map(|c| (0, root[0] + c[0], root[1] + c[1])).collect();
+    got.sort();
+    let wanted = brute_force(&positions, &faces, m, n as f64, [0.0; 3], center, window);
+    let half = m as i64 / 2;
+    assert!(wanted.iter().any(|c| c.1 < half) && wanted.iter().any(|c| c.1 > half), "{wanted:?}");
+    assert_eq!(got, wanted);
+}
+
 /// Where two parts of a mesh cross, a deep level's cells are on both: the other part's point nearest the drone is found
 /// exactly however deep the world, a level drawn with no build has its lattice there, and a build its cells. Nothing past
 /// 2^40 cells across a face was looked for on another part, and the patches were on the drone's alone (25 December 2026)

@@ -776,7 +776,9 @@ pub fn below(
     for _pass in 0..FOLDS {
         let reach = hold * at.height.abs() * world.rho;
         let others = Others::new(mesh, chart, search, world, p, reach)?;
-        let Some(nearer) = others.nearest(&|g| seen[g])? else { break };
+        let count = int_float(&world.n);
+        let on = [(&at.base.0, at.d[0]), (&at.base.1, at.d[1])].map(|(x, d)| quotient(x, &world.n) + d / count);
+        let Some(nearer) = others.nearest(&|g| seen[g], (at.face, on))? else { break };
         at = nearer;
         seen[at.face] = true;
     }

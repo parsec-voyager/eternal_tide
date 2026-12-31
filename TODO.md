@@ -1134,16 +1134,12 @@ Last checked: 2026-12-31, main 90e3f53b with that mend on it, in the cloud, in t
 
 Each face's tiles are seen as far off as their own size says, in Blender's floors and 3D frames (`OwnReach`) and in the
 game's (the third review's bugs 97, 101, 116 and 117), and a level has no more pieces than so many in either
-(`MOST_CELLS` and `MOST_POINTS` in the engine, `budget_cut()` in the game). Left, both small:
+(`MOST_CELLS` and `MOST_POINTS` in the engine, `budget_cut()` in the game). Left, small:
 - The game's floor over a face over 5 times narrower than its tiles are told by: a near cut's box is at most 4 times the
   sight wide (`STRETCH_MOST`, sub_patches.rs), so its bars end a little before the view does. A wider box by a wide face
   is a mesh too big to make in a frame. A way: a box as wide on each of the face's two ways as that way asks.
-- Over a bumpy smooth patch of faces of nearly one size the point below was 0.3 to 0.9% further off than a dip beside
-  it in 2 dives of 400, and a coarse level's bar 0.06 of a tile off in 1 (`unlike()` in `random_dives.rs` with ratios
-  from 1 on, `100^roll`: seeds 703, 1293 and 1443; with those from 3 on none in 300).
 Origin: there since maps are made from any mesh; found by the third whole review and its mends, 28 December 2026.
-Last checked: 2026-12-31, main 90e3f53b with the mends of the nights of 29 to 31 December on it, in the cloud: the
-three seeds go wrong as they did.
+Last checked: 2026-12-31, main 4979dca, read in the code, not flown.
 
 ### [ ] The code reviews of 17 and 18 December: their findings (read-only reviewers; each to check before fixing)
 

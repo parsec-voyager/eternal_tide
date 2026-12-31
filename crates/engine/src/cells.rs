@@ -11,6 +11,7 @@ use dashu::integer::IBig;
 use crate::bars;
 use crate::below::{Others, Search, World, how_far};
 use crate::chart::{Chart, V3};
+use crate::folds::{Folds, is_in};
 use crate::mesh::Mesh;
 use crate::numbers::{divided, quotient, rest_inside};
 use crate::own_reach::{Clear, OwnReach, Seen};
@@ -189,6 +190,7 @@ pub fn cells(mesh: &Mesh, chart: &Chart, world: &World, ask: &Ask) -> Result<Cel
     });
     let most = MOST_CELLS.max(mesh.len() + mesh.len() / 2);
     let mut short = f64::INFINITY;
+    let mut folds = Folds::default();
     let from_middle = |p: V3, center: V3| norm([0, 1, 2].map(|c| p[c] + center[c] - ask.center[c]));
     while out.face.len() < most {
         // The next face to go through, from where, and how far off cells are kept: within the window of the center, or
@@ -198,24 +200,42 @@ pub fn cells(mesh: &Mesh, chart: &Chart, world: &World, ask: &Ask) -> Result<Cel
             let there = others.as_mut().map(|others| others.next(&|f| done[f])).transpose()?.flatten();
             next = there.map(|there| there.on_level(mesh, world, m)).transpose()?;
         }
+        // (another fold of a face gone through: after the faces themselves, each from its own nearest point)
+        let mut again = false;
+        if next.is_none() && queue.is_empty() {
+            next = folds.next();
+            again = next.is_some();
+        }
         let (mut center, mut window) = (ask.center, ask.window);
         if next.is_none() && queue.is_empty() {
             let Some((reach, there)) = parts.next() else { break };
-            next = Some(there.on_level(mesh, world, m)?);
+            let (f, i, j) = there.on_level(mesh, world, m)?;
+            again = done.get(f) == Some(&true) && !folds.holds(f, &i, &j);
+            next = Some((f, i, j));
             (center, window) = (eye, *reach);
         }
         let Some((f, ir, jr)) = next else { continue };
         if f >= mesh.len() {
             return Err(Stop::Bad(format!("face {f} of {}", mesh.len())));
         }
-        if done[f] {
+        if done[f] && !again {
             continue;
         }
         done[f] = true;
         let k = mesh.sides(f);
         let units = world.offset_at(chart, f, &ir, &jr, m)?;
         let place = [world.rho * units[0], world.rho * units[1], world.rho * units[2]];
-        out.roots.push(Root { face: f, i: ir.clone(), j: jr.clone(), place });
+        // (a face has one root, what its other folds' cells are told from too)
+        let shift = match out.roots.iter().find(|root| again && root.face == f) {
+            Some(root) => match [&ir - &root.i, &jr - &root.j].map(|x| i64::try_from(x).ok()) {
+                [Some(i), Some(j)] => [i, j],
+                _ => continue,
+            },
+            None => {
+                out.roots.push(Root { face: f, i: ir.clone(), j: jr.clone(), place });
+                [0; 2]
+            }
+        };
         let reference = [place[0] - center[0], place[1] - center[1], place[2] - center[2]];
         if !reference.iter().all(|x| x.is_finite()) {
             continue;
@@ -224,6 +244,9 @@ pub fn cells(mesh: &Mesh, chart: &Chart, world: &World, ask: &Ask) -> Result<Cel
         if let Some(off) = grid.short {
             short = short.min((off - from_middle([0.0; 3], center)).max(0.0));
         }
+        let before = if again { folds.before(f, &ir, &jr) } else { Vec::new() };
+        // (one taken in part has its folds told already)
+        folds.walked(mesh, others.as_ref().filter(|_| !again && !left_out(f)), (f, &ir, &jr), m, &grid)?;
         let (rows, width) = (grid.rows(), grid.width());
         if rows < 2 || width < 2 {
             continue;
@@ -267,6 +290,12 @@ pub fn cells(mesh: &Mesh, chart: &Chart, world: &World, ask: &Ask) -> Result<Cel
         // (how far off each kept is)
         let mut offs: Vec<f64> = Vec::new();
         for &(kind, corners, count) in &found {
+            // The cell's own place: its square cell's corner (a back-pointing one's corner 0 is (I + 1, J))
+            let first = offset_at(corners[0] / width, corners[0] % width);
+            let cell = if kind == DOWN { [first[0] - 1, first[1]] } else { first };
+            if before.iter().any(|lines| is_in(cell, lines)) {
+                continue;
+            }
             let points = &corners.map(|q| place_at(q / width, q % width))[..count];
             let mut middle = [0.0; 3];
             for p in points {
@@ -301,16 +330,13 @@ pub fn cells(mesh: &Mesh, chart: &Chart, world: &World, ask: &Ask) -> Result<Cel
                     continue;
                 }
             }
-            // The cell's own place: its square cell's corner (a back-pointing one's corner 0 is (I + 1, J))
-            let first = offset_at(corners[0] / width, corners[0] % width);
-            let cell = if kind == DOWN { [first[0] - 1, first[1]] } else { first };
             if radius > bars::LONG * window {
                 let part = (0..count).map(|c| (points[c], offset_at(corners[c] / width, corners[c] % width)));
                 long.push((out.face.len(), part.map(|(p, o)| [p[0], p[1], p[2], o[0] as f64, o[1] as f64]).collect()));
             }
             out.face.push(f as i64);
             out.kind.push(kind);
-            out.coef.push(cell);
+            out.coef.push([cell[0] + shift[0], cell[1] + shift[1]]);
             offs.push((from_middle(middle, center) - radius).max(0.0));
             for &q in &corners[..count] {
                 kept.push(offset_at(q / width, q % width));
@@ -389,6 +415,10 @@ pub fn cells(mesh: &Mesh, chart: &Chart, world: &World, ask: &Ask) -> Result<Cel
         };
         if off < ask.window {
             short = short.min(off);
+        }
+        while let Some((f, i, j)) = folds.next() {
+            let place = world.offset_at(chart, f, &i, &j, m)?.map(|x| world.rho * x);
+            short = short.min(from_middle(place, [0.0; 3]));
         }
     }
     if short < f64::INFINITY {

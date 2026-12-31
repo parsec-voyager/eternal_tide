@@ -118,6 +118,7 @@ pub mod closest;
 pub mod copies;
 pub mod faces;
 pub mod floor;
+mod folds;
 pub mod frames;
 pub mod giant;
 pub mod giants;
