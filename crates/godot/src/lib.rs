@@ -653,6 +653,7 @@ impl ErSurfaceMap {
             && self.workers.as_ref().is_none_or(|workers| workers.settled())
             && self.patches.settled()
             && self.sub_patches.settled()
+            && self.floor_view.settled()
             && self.plain.settled()
             && self.frames.as_ref().is_none_or(|frames| frames.settled())
     }
@@ -1752,6 +1753,7 @@ impl ErSurfaceMap {
                 node.set_position(at);
                 node.set_scale(Vector3::splat(scale));
                 node.set_visible(true);
+                self.floor_view.placed(*d, *center, scale as f64);
                 if let Some(material) = node.get_material_override() {
                     patches::Ordered::new(material.cast::<ShaderMaterial>()).order(ranks.of(*d));
                 }
@@ -2105,6 +2107,7 @@ impl ErSurfaceMap {
             None => Ok(None),
         };
         let placing = placed.as_ref().ok().copied().flatten();
+        self.floor_view.moved(placing);
         match placed {
             Ok(Some((offset, scale))) => {
                 if carry_drone {

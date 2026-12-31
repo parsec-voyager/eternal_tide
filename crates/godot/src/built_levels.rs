@@ -86,7 +86,9 @@ impl ErSurfaceMap {
                 Ok((mesh, built, bars)) => {
                     let from =
                         BuiltFrom { ask: done.ask, text: done.text.clone(), camera: done.camera, bars, triangles: 0 };
-                    Ok((jobs.contains(&done.d).then(|| Upload::new(mesh)), built, from))
+                    let blank = self.floor_view.hands_over(self.nodes.get(&done.d), self.halved_since(done.d));
+                    let upload = if blank { Upload::blank } else { Upload::new };
+                    Ok((jobs.contains(&done.d).then(|| upload(mesh)), built, from))
                 }
                 Err(error) => {
                     godot_warn!("ErSurfaceMap: level {} failed: {error}", done.d);
@@ -169,6 +171,14 @@ impl ErSurfaceMap {
         }
         self.uploads = kept;
         finished
+    }
+
+    /// How many times the drone's height has halved since level d's build was asked, by the height it was asked for (a
+    /// build made to last (workers::held()): the lower one it's cut for, so it begins under 0)
+    pub(super) fn halved_since(&self, d: i64) -> Option<f64> {
+        // (the node's own scale is the world's before in a tick that begins with a loop)
+        let asked = self.built_from.get(&d)?.ask.height * self.floor_view.scale_of(d)?;
+        (asked > 0.0 && self.height > 0.0).then(|| (asked / self.height).log2())
     }
 
     pub(super) fn set_shown(&mut self, d: i64, shown: f64) {
