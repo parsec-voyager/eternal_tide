@@ -14,6 +14,8 @@ the real Fly operator (hand_flown.py):
 - a number changed in Adjust Last Operation, of an object added before the flight or in it, keeps the recording, which
   the next undo takes back as after the landing (until 27 December 2026 it was gone for good);
 - a file saved in flight has the recording so far, and the flight goes on;
+- a recording played on right after an undo is played from its own state there, and by the keys it has now (until 30
+  December 2026 now and then from another recording's, or from what the edit taken back had made of it);
 - a recording deleted stays deleted when that's undone and redone; an NLA strip on the Drone doesn't hold it in flight;
   Add Drone keeps the recording of the drone it replaces (until 27 December 2026 it was gone at the next opening);
 - Record Camera onto a camera animated by a linked file's action, saved in flight too: it keeps what it was keyed outside
@@ -807,6 +809,66 @@ def flight_after_flight():
     flown_as(bpy.context.scene.camera, flown, "four flights onto one camera, adjusted")
 
 
+def played_on():
+    """A recording played on from the frame before by its own state there: not by another recording's that lay where it
+    does in memory, nor by the one its keys gave before an undo. (Until 30 December 2026 by either, till the next jump.)"""
+    bpy.ops.wm.read_homefile(use_factory_startup=True)
+    bpy.ops.er.add_to_scene()
+    scene = bpy.context.scene
+    scene.flight_options.record = True
+    step("a drone")
+    recordings = []
+    for thrust in (10.0, 40.0):
+        scene.control_settings.max_thrust = thrust
+        scene.frame_set(1)
+        fly(40)
+        land()
+        recordings.append(scene.drone_rig.drone.animation_data.action)
+    first, second = recordings
+
+    def off(at):
+        """How far the frame played after the one shown is from where a jump to it has the camera"""
+        scene = bpy.context.scene
+        scene.frame_set(at)
+        played = camera_at(scene.drone_rig.camera)
+        scene.frame_set(at + 10)
+        scene.frame_set(at)
+        return (played - camera_at(scene.drone_rig.camera)).length
+
+    def give(action):
+        animation = bpy.context.scene.drone_rig.drone.animation_data
+        animation.action, animation.action_slot = action, action.slots[0]
+
+    # (as an undo now and then leaves them: the first gone, and a copy of the second in its place)
+    give(first)
+    for frame in range(1, 21):
+        scene.frame_set(frame)
+    place = first.as_pointer()
+    bpy.data.actions.remove(first)
+    copies = [second.copy()]
+    while copies[-1].as_pointer() != place and len(copies) < 1000:
+        copies.append(second.copy())
+    there = copies[-1].as_pointer() == place
+    give(copies[-1])
+    one = off(21)
+    # (where no copy came to lie there, this at least)
+    assert physics._replayed[0][0] == copies[-1].session_uid, "a recording is told by something else than its session_uid"
+
+    give(second)
+    step("two recordings")
+    thrust = second.layers[0].strips[0].channelbags[0].fcurves.find("drone_recording.thrust")
+    for point in thrust.keyframe_points:
+        point.co.y += 5.0
+    step("one edited")
+    for frame in range(1, 21):
+        scene.frame_set(frame)
+    bpy.ops.ed.undo()
+    other = off(21)
+    print(f"RECORDED FLIGHT played on: {one:.1e} off after another's {'' if there else '(not where it lay) '}and "
+          f"{other:.1e} after an edit undone")
+    assert max(one, other) < 1e-5, f"played on: {one} and {other} off"
+
+
 def on_the_drone():
     """What else the Drone may have: a recording among its NLA strips, and another name"""
     scene = bpy.context.scene
@@ -995,6 +1057,7 @@ onto_a_linked_action()
 saved_and_adjusted()
 by_record_camera_again()
 flight_after_flight()
+played_on()
 
 bpy.ops.wm.read_homefile(use_factory_startup=True)
 bpy.ops.er.add_to_scene()

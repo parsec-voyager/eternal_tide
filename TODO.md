@@ -1159,15 +1159,6 @@ game's (the third review's bugs 97, 101, 116 and 117), and a level has no more p
 Origin: there since maps are made from any mesh; found by the third whole review and its mends, 28 December 2026.
 Last checked: 2026-12-28, main e3b4147 with 117's and 131's mends on it, in the cloud.
 
-### [ ] A flight replayed in Blender may go on from another recording's, right after an undo
-
-`physics.replay()` goes on from the frame before if it's of the same recording, told by where the recording's action is
-in memory. After some undos another recording can lie there, and the first frame played may be stepped from the wrong
-place, till the next jump. Some 1 in 170 undos past a recording put one there; none of those seen was off. A way: the
-action's `session_uid`, as `map_objects.children()` has it.
-Origin: found by the review of the undo's mend, 30 December 2026; not bisected.
-Last checked: 2026-12-30, main fab62490, in the cloud.
-
 ### [ ] The code reviews of 17 and 18 December: their findings (read-only reviewers; each to check before fixing)
 
 Reviewed through d8b1ae8 (24 December). The next review comes due after 100 code commits since then, once these
