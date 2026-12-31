@@ -168,10 +168,12 @@ pub fn look(map: &Surface, depth: usize, p: V3, share: f64, mut dice: Option<&mu
 }
 
 /// Where the corners of a level's tiles are (map units from the world's anchor), each with its face and its (u, v)
-/// there, and how long its tiles' sides from it are in the mean, for each unit of the tiling's plane (a rhomb's half
-/// has its long or short middle for a side, and frames stand on the rhombs')
+/// there, and how long its tiles' sides from it are in the mean, for each unit of the tiling's plane. A half rhomb's
+/// third side is the rhomb's middle, where no frame goes: it doesn't count (on a bent face it's often stretched more,
+/// and a corner seemed to be of 12% bigger tiles than its frames are: place 770003120, 31 December 2026)
 pub fn corners(map: &Surface, world: &World, of: &Map, level: &Kept, depth: usize) -> Vec<(Corner, f64)> {
     let (rule, tiles) = (of.rule, &level.tiles);
+    let halves = rule.prototile.iter().all(|corners| corners.len() == 3);
     let mut known = HashMap::new();
     let mut found: Vec<(Corner, f64, f64)> = Vec::new();
     for r in 0..tiles.len() {
@@ -191,7 +193,7 @@ pub fn corners(map: &Surface, world: &World, of: &Map, level: &Kept, depth: usiz
                 })
             })
             .collect();
-        for (k, l) in (0..rows.len()).map(|k| (k, (k + 1) % rows.len())) {
+        for (k, l) in (0..rows.len()).map(|k| (k, (k + 1) % rows.len())).filter(|&side| !(halves && side == (1, 2))) {
             let Some((a, b)) = rows[k].zip(rows[l]) else { continue };
             let long = length(less(found[a].0.0, found[b].0.0));
             let ideal = (around[k][0] - around[l][0]).hypot(around[k][1] - around[l][1]);

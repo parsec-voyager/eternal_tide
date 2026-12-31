@@ -203,3 +203,64 @@ fn a_level_holds_every_face_as_far_as_it_says() {
         }
     }
 }
+
+/// A small cube on the end of a slab: its outer face stands out of a smooth surface many times as big for its size as
+/// those round it
+fn knob() -> Mesh {
+    let at = |xs: [f64; 2], ys: [f64; 2], zs: [f64; 2]| {
+        [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0], [1, 0, 0], [1, 0, 1], [1, 1, 1], [1, 1, 0]]
+            .map(|[x, y, z]: [usize; 3]| [xs[x], ys[y], zs[z]])
+    };
+    let (slab, end) = (at([0.0, 0.4], [0.0, 0.1], [1.0, 1.1]), at([0.4, 0.5], [0.0, 0.1], [1.0, 1.1]));
+    let top = at([0.0, 0.4], [0.0, 0.1], [1.1, 2.1]);
+    let points = [&slab[..], &[1, 2, 6, 5].map(|k| top[k]), &end[4..]].concat();
+    let faces = [
+        [0, 1, 2, 3],
+        [0, 4, 5, 1],
+        [3, 2, 6, 7],
+        [0, 3, 7, 4],
+        [1, 8, 9, 2],
+        [5, 6, 10, 11],
+        [1, 5, 11, 8],
+        [2, 9, 10, 6],
+        [8, 11, 10, 9],
+        [12, 15, 14, 13],
+        [4, 12, 13, 5],
+        [7, 6, 14, 15],
+        [4, 7, 15, 12],
+        [5, 13, 14, 6],
+    ];
+    (points, faces.map(|f| f.to_vec()).to_vec())
+}
+
+/// A tile cut to its face is under the drone wherever its own middle is. A Darb-i Imam decagon lies over many faces of a
+/// small level, its middle far past the sides of some, where the polynomials of a smooth face go anywhere: by where that
+/// came out on the map a tile right under the drone was too far off to be kept, and there the level had no floor, nor
+/// any cut from it (31 December 2026, found by random dives: 1 of 21,000)
+#[test]
+fn a_big_tiles_far_off_middle_leaves_no_face_bare() {
+    let (mut bare, mut looked) = (Vec::new(), 0);
+    for (face, turned) in (0..14).flat_map(|face| (0..4).map(move |turned| (face, turned))) {
+        let (points, mut faces) = knob();
+        faces.iter_mut().for_each(|f| f.rotate_left(turned));
+        let on =
+            |text: &str| made(common::odd::ruled(&(points.clone(), faces.clone()), "catmull_clark", text, "darb_imam"));
+        let half = IBig::from(1 << 5);
+        let map = on(&world_text(6, &on("0 0 0 0 0").mesh.key(face, &half, &half, &IBig::from(1 << 6))));
+        let (levels, world) = World::from_text(&map.text, map.rho, 2, &map.mesh).unwrap();
+        let chart = map.chart();
+        let (of, here) = (map.levels_map(&chart).unwrap(), Here { text: &map.text, world: &world, levels });
+        let finest = (levels as f64 / of.rule.loop_factor.log2()) as i64;
+        let kept = Levels::default();
+        map.asked(|| kept.tiles(&of, &here, finest, [0.0; 3], 3.0, 0.0)).unwrap();
+        let share = Plain::of(&map, &world).share(&(world.face, &world.u << FINE, &world.v << FINE));
+        for d in 0..=finest {
+            let Some(level) = kept.get(d) else { continue };
+            looked += 1;
+            if !tiled(&of, &level, face, &share) {
+                bare.push(format!("face {face} turned {turned}, level {d}: no tile"));
+            }
+        }
+    }
+    assert!(looked > 100 && bare.is_empty(), "{} of {looked}: {bare:?}", bare.len());
+}

@@ -74,6 +74,47 @@ fn nothing_is_nearer_high_over_a_bent_map() {
     assert!(wrong.is_empty(), "{} of 1600:\n{}", wrong.len(), wrong.join("\n"));
 }
 
+/// High over long faces that bend gently, about where they bend round, a face may come near the drone twice: in its
+/// inside and by a side, or by two of its sides. The search stepped from the nearest of a grid's points alone and ended
+/// in the wrong one: up to 12% too far (31 December 2026, found by random dives: 1 of 21,000; here 17 of 32,000)
+#[test]
+fn nothing_is_nearer_where_a_long_face_bends_round() {
+    const GRID: usize = 24;
+    let (mut dice, mut wrong) = (Dice::new(11), Vec::new());
+    for (sides, half) in [(3, true), (4, true), (5, true), (6, true), (3, false), (4, false), (5, false), (6, false)] {
+        let (points, faces) = fan(sides, half);
+        // (drawn long, and its points shaken)
+        let shaken = |[x, y, z]: V3| [2.0 * x, 0.25 * y, z].map(|x| x + 0.25 * (dice.roll() - 0.5));
+        let mesh = (points.into_iter().map(shaken).collect(), faces);
+        let map = made(cells(&mesh, "loop", "0 0 0 0 0", 2));
+        let grid = |f: i64| {
+            (0..=GRID).flat_map(move |i| (0..=GRID - i).map(move |j| (f, [i, j].map(|x| x as f64 / GRID as f64))))
+        };
+        let spots: Vec<(i64, [f64; 2])> = (0..map.mesh.len() as i64).flat_map(grid).collect();
+        let faces: Vec<i64> = spots.iter().map(|s| s.0).collect();
+        let [u, v] = [0, 1].map(|a| spots.iter().map(|s| s.1[a]).collect::<Vec<f64>>());
+        let surface = map.points(&faces, &u, &v).unwrap();
+        for _ in 0..4000 {
+            let n = 1usize << dice.below(4);
+            let f = dice.below(map.mesh.len());
+            let i = dice.below(n + 1);
+            let j = dice.below(n - i + 1);
+            let world = World::new(IBig::from(n), map.rho, f, IBig::from(i), IBig::from(j));
+            let [u, v] = [i, j].map(|x| x as f64 / n as f64);
+            let anchor = map.points(&[f as i64], &[u], &[v]).unwrap()[0];
+            let x = 10.0 * (dice.roll() - 0.5);
+            let at = [x, 0.4 * (dice.roll() - 0.5), 0.025 * x * x + 0.02 + 0.8 * dice.roll()];
+            let height = found(&map, &world, less(at, anchor).map(|x| x * n as f64 * map.rho), None).height.abs();
+            let height = height / (n as f64 * map.rho);
+            let nearest = surface.iter().map(|&x| length(less(x, at))).fold(f64::INFINITY, f64::min);
+            if height > 1.003 * nearest {
+                wrong.push(format!("{sides} sides, half {half}, {n} cells across, at {at:?}: {height}, not {nearest}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{} of 32,000:\n{}", wrong.len(), wrong.join("\n"));
+}
+
 /// Straight at a wall of a thin, bent body, the last foot told each time as in flight: once nothing is between the two the
 /// height is never more than the way that's left (but for the 5% a drone may stay over another dip). A bent face comes
 /// near a point more than once; the search took the wrong one, and as long as the drone flew at the wall it was as high
