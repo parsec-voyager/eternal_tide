@@ -1299,20 +1299,21 @@ impl SubPatches {
                         most_allowed: f64|
          -> Result<f64, Stop> {
             let Rung { level, faces } = &mut kept_rung.rung;
-            let mut asked: Vec<(f64, usize, [f64; 2])> = Vec::new();
+            let mut asked: Vec<(f64, usize, [f64; 2], bool)> = Vec::new();
             for (k, face) in faces.iter().enumerate().filter(|(_, face)| !face.exact) {
-                let at = exact_at(level, face.face).unwrap_or_else(|| sub_ground::from_root(face, there));
+                let known = exact_at(level, face.face);
+                let at = known.unwrap_or_else(|| sub_ground::from_root(face, there));
                 let on = face.on_face(at);
                 let off = (at[0] - on[0]).hypot(at[1] - on[1]);
                 if off <= reach {
                     // (the face the drone is over before any other)
-                    asked.push((if face.face == over { -1.0 } else { off }, k, at));
+                    asked.push((if face.face == over { -1.0 } else { off }, k, at, known.is_some()));
                 }
             }
             asked.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
             owed.1 = reach;
             let mut most = 0.0f64;
-            for (_, k, at) in asked {
+            for (_, k, at, placed) in asked {
                 let face = &mut faces[k];
                 let known = most > most_allowed;
                 // (one whose tiles aren't cut to it is only asked for its root's bend, never fitted but by an
@@ -1324,8 +1325,9 @@ impl SubPatches {
                     continue;
                 }
                 let began = std::time::Instant::now();
-                let point = (face.face == over).then_some(there);
-                most = most.max(scale * sub_ground::fitted(of, level, face, at, reach, foot_off / scale, point)?);
+                let is_over = face.face == over;
+                let fit = sub_ground::fitted_by(of, level, face, at, placed, there, reach, foot_off / scale, is_over)?;
+                most = most.max(scale * fit);
                 owed.0.remove(&face.face);
                 if known {
                     fitting.set(fitting.get() + began.elapsed().as_secs_f64());
@@ -1492,15 +1494,21 @@ impl SubPatches {
                 {
                     let Rung { level, faces } = &mut self.rungs.get_mut(&from).expect("kept").rung;
                     if let Some(face) = faces.iter_mut().find(|face| face.face == f) {
-                        let at = exact_at(level, f).unwrap_or_else(|| sub_ground::from_root(face, there));
-                        let point = (f == over).then_some(there);
-                        sub_ground::fitted(of, level, face, at, *reach, foot_off / scale, point)?;
+                        let known = exact_at(level, f);
+                        let at = known.unwrap_or_else(|| sub_ground::from_root(face, there));
+                        let (known, off, is_over) = (known.is_some(), foot_off / scale, f == over);
+                        sub_ground::fitted_by(of, level, face, at, known, there, *reach, off, is_over)?;
                     }
                     owed.remove(&f);
                 }
+                let Rung { level, faces } = &mut self.rungs.get_mut(&from).expect("kept").rung;
+                let Some(face) = faces.iter_mut().find(|face| face.face == f) else { continue };
+                let at = match exact_at(level, f) {
+                    Some(at) => at,
+                    None => sub_ground::foot_on(of, level, face, there, foot_off / scale)?,
+                };
                 let kept_rung = &self.rungs[&from];
                 let Some(face) = kept_rung.rung.faces.iter().find(|face| face.face == f) else { continue };
-                let at = exact_at(&kept_rung.rung.level, f).unwrap_or_else(|| sub_ground::from_root(face, there));
                 // (none of its box on the face, or the face nowhere near the foot: nothing of the level there)
                 let widest = STRETCH_MOST * std::f64::consts::SQRT_2 * radius * u / scale;
                 if sub_ground::clear_of(face, at, there, widest) || !sub_ground::reaches(face, at, radius) {
@@ -1723,9 +1731,10 @@ impl SubPatches {
                     continue;
                 }
                 let began = std::time::Instant::now();
-                let at = exact_at(level, face.face).unwrap_or_else(|| sub_ground::from_root(face, there));
-                let point = (face.face == over).then_some(there);
-                sub_ground::fitted(of, level, face, at, *reach, foot_off / scale, point)?;
+                let known = exact_at(level, face.face);
+                let at = known.unwrap_or_else(|| sub_ground::from_root(face, there));
+                let (known, off, is_over) = (known.is_some(), foot_off / scale, face.face == over);
+                sub_ground::fitted_by(of, level, face, at, known, there, *reach, off, is_over)?;
                 owed.remove(&face.face);
                 fitting.set(fitting.get() + began.elapsed().as_secs_f64());
             }

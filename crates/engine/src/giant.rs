@@ -17,7 +17,7 @@ use crate::keep::{Frames, exact_point_on};
 use crate::layout::{Solids, foot_stretch};
 use crate::mesh::{Key, Mesh};
 use crate::near::NORMALS_CANCEL;
-use crate::numbers::{Element, Q5, bits_of, numpy_sum, quotient};
+use crate::numbers::{Element, Q5, bits_of, numpy_sum, quotient, scaled_gap};
 use crate::pieces::{self, Camera, Cameras, Faces, Given, Shape};
 use crate::rule::Rule;
 use crate::smooth::{Stop, of_float};
@@ -117,7 +117,7 @@ impl Known<'_> {
 
     /// (p - from) in the level's own units (the mesh's times m), each coordinate rounded once
     fn offset(&self, p: &[Relaxed; 3], from: &[Relaxed; 3]) -> V3 {
-        [0, 1, 2].map(|k| scaled_gap(&p[k], &from[k], self.m))
+        [0, 1, 2].map(|k| scaled_gap(&p[k], &from[k], self.m, 0))
     }
 
     /// A vertex's size: the mean distance to its neighbors in the level's own units
@@ -135,27 +135,6 @@ impl Known<'_> {
         self.sizes.insert(key.clone(), found);
         Ok(found)
     }
-}
-
-/// (a - b) m, rounded once: in whole numbers over the product of their denominators, not reduced (reducing it, a gcd of
-/// numbers of hundreds of digits, was most of a giant window's build, and the nearest float to the same number is the
-/// same either way). Where the two denominators are the same but for their halves, as two points of one patch's
-/// are, over the larger alone: the products of each's numerator with the other's denominator and of the two
-/// denominators were three tenths of the far-off frames' builder's time once nothing was brought to lowest terms
-/// (the smooth triangles monkey, 22 December 2026).
-fn scaled_gap(a: &Relaxed, b: &Relaxed, m: &IBig) -> f64 {
-    let (a_under, b_under) = (a.denominator(), b.denominator());
-    let (a_halves, b_halves) = (a_under.trailing_zeros().unwrap_or(0), b_under.trailing_zeros().unwrap_or(0));
-    if a_under >> a_halves == b_under >> b_halves {
-        let (top, under) = if a_halves >= b_halves {
-            (a.numerator() - (b.numerator() << (a_halves - b_halves)), a_under)
-        } else {
-            ((a.numerator() << (b_halves - a_halves)) - b.numerator(), b_under)
-        };
-        return quotient(&(top * m), &IBig::from(under.clone()));
-    }
-    let (a_under, b_under) = (IBig::from(a_under.clone()), IBig::from(b_under.clone()));
-    quotient(&((a.numerator() * &b_under - b.numerator() * &a_under) * m), &(a_under * b_under))
 }
 
 /// The giant level's pieces in the window: what each stands on, then the faces of them all
@@ -223,7 +202,7 @@ pub fn giant_level(mesh: &Mesh, chart: &Chart, world: &World, shape: &Shape, ask
         // time, its levels' pieces nearly all well within it.
         let mut chosen = None;
         if floats {
-            let local = [0, 1, 2].map(|k| scaled_gap(&camera[k], &first[k], m));
+            let local = [0, 1, 2].map(|k| scaled_gap(&camera[k], &first[k], m, 0));
             let farthest = offsets.iter().fold(0.0f64, |most, offset| most.max(norm(*offset)));
             let off = FLOAT_ERROR * (farthest + norm(local) + 1.0) * per_unit;
             if off < asked.float_within {

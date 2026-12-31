@@ -12,7 +12,7 @@
 use crate::chart::{Chart, Nearest, V3};
 use crate::hash::Map;
 use crate::mesh::{Key, Mesh};
-use crate::numbers::{ExactPoint, int_float, ldexp, quotient};
+use crate::numbers::{ExactPoint, int_float, ldexp, quotient, scaled_gap, two_power};
 use crate::patch;
 use crate::smooth::{self, Smooth, Stop};
 use dashu::base::{BitTest, Gcd, UnsignedAbs};
@@ -146,11 +146,12 @@ pub struct Search {
     pub bent: Bent,
 }
 
-/// An exact point as either chart has it: a flat one's whole numbers over one denominator, a smooth one's fractions
+/// An exact point as either chart has it: a flat one's whole numbers over one denominator, a smooth one's fractions,
+/// never brought to lowest terms (Smooth::exact_point_kept())
 #[derive(Debug, Clone)]
 enum Exact {
     Ints(ExactPoint),
-    Fractions([RBig; 3]),
+    Fractions([Relaxed; 3]),
 }
 
 /// A world: N cells across a face at its level, rho map units a unit, and its anchor, a point of the level (face, U,
@@ -305,7 +306,7 @@ impl World {
             Chart::Smooth(smooth) => {
                 let (u, v) =
                     (RBig::from(i.clone()) / RBig::from(n.clone()), RBig::from(j.clone()) / RBig::from(n.clone()));
-                Exact::Fractions(smooth.exact_point(f, &u, &v)?)
+                Exact::Fractions(smooth.exact_point(f, &u.relax(), &v.relax())?)
             }
         })
     }
@@ -445,16 +446,20 @@ impl World {
     /// point, its numbers smaller to work it out with, the same point rounded the same.
     pub fn offset_at(&self, chart: &Chart, f: usize, i: &IBig, j: &IBig, m: &IBig) -> Result<V3, Stop> {
         // (from the size, never 0: dashu has no divisor of two zeros, and a corner of the face is 0 one way or both)
-        let shared = IBig::from(
-            [i, j].into_iter().filter(|x| !x.is_zero()).fold(m.unsigned_abs(), |g, x| g.gcd(&x.unsigned_abs())),
-        );
-        let lowest;
-        let (i, j, m) = if shared > IBig::ONE {
-            lowest = (i / &shared, j / &shared, m / &shared);
-            (&lowest.0, &lowest.1, &lowest.2)
-        } else {
-            (i, j, m)
+        let lowest = match two_power(m) {
+            // (a size that's a power of two, as every level's on faces that split 2 x 2: by the zeros they end in)
+            Some(power) => {
+                let zeros = [i, j].into_iter().filter_map(IBig::trailing_zeros).fold(power, usize::min);
+                (zeros > 0).then(|| (i >> zeros, j >> zeros, m >> zeros))
+            }
+            None => {
+                let shared = IBig::from(
+                    [i, j].into_iter().filter(|x| !x.is_zero()).fold(m.unsigned_abs(), |g, x| g.gcd(&x.unsigned_abs())),
+                );
+                (shared > IBig::ONE).then(|| (i / &shared, j / &shared, m / &shared))
+            }
         };
+        let (i, j, m) = lowest.as_ref().map_or((i, j, m), |(i, j, m)| (i, j, m));
         let key = (f, i.clone(), j.clone(), m.clone());
         if let Some(found) = self.offsets.lock().unwrap().get(&key) {
             return Ok(*found);
@@ -480,11 +485,7 @@ impl World {
                     return Ok(found);
                 }
                 let point = smooth.exact_point_kept(f, i, j, m)?;
-                let n = Relaxed::from_parts(self.n.clone(), dashu::integer::UBig::ONE);
-                Ok([0, 1, 2].map(|k| {
-                    let x = (&point[k] - anchor[k].clone().relax()) * &n;
-                    quotient(x.numerator(), &(IBig::from(x.denominator().clone()) << low))
-                }))
+                Ok([0, 1, 2].map(|k| scaled_gap(&point[k], &anchor[k], &self.n, low)))
             }
             _ => {
                 let point = Self::exact(chart, f, i, j, m)?;
@@ -502,20 +503,22 @@ impl World {
     fn offset_by_corner(
         &self,
         smooth: &Smooth,
-        anchor: &[RBig; 3],
+        anchor: &[Relaxed; 3],
         (f, i, j, m): (usize, &IBig, &IBig, &IBig),
         low: usize,
     ) -> Result<Option<V3>, Stop> {
-        if !smooth.vertex_fix || m.bit_len() <= CORNER_WALK_BITS {
+        // (by floats first: most points are by no such corner, and lowest terms of numbers as long as the dive is deep
+        // aren't free)
+        if !smooth.vertex_fix
+            || m.bit_len() <= CORNER_WALK_BITS
+            || !smooth.maybe_by_corner(f, [quotient(i, m), quotient(j, m)])
+        {
             return Ok(None);
         }
         let of = |x: &IBig, under: &IBig| RBig::from(x.clone()) / RBig::from(under.clone());
         let (u, v, h) = (of(i, m), of(j, m), of(&(IBig::ONE << low), &self.n));
         let Some((point, corner)) = smooth.off_corner_of(f, (&u, &v, &h))? else { return Ok(None) };
-        let from = [0, 1, 2].map(|k| {
-            let x = (&anchor[k] - &corner[k]) / &h;
-            quotient(x.numerator(), &IBig::from(x.denominator().clone()))
-        });
+        let from = [0, 1, 2].map(|k| scaled_gap(&anchor[k], &corner[k].clone().relax(), &self.n, low));
         let offset = [0, 1, 2].map(|k| point[k] - from[k]);
         let most = |x: V3| x.iter().fold(0.0f64, |most, x| most.max(x.abs()));
         Ok((most(offset) >= CORNER_TOLD * most(point).max(most(from))).then_some(offset))
@@ -537,13 +540,7 @@ impl World {
                 let x = p.sub(a).float(n);
                 [x[0], x[1], x[2]]
             }
-            (Exact::Fractions(p), Exact::Fractions(a)) => {
-                let n = RBig::from(n.clone());
-                [0, 1, 2].map(|k| {
-                    let x = (&p[k] - &a[k]) * &n;
-                    quotient(x.numerator(), &IBig::from(x.denominator().clone()))
-                })
-            }
+            (Exact::Fractions(p), Exact::Fractions(a)) => [0, 1, 2].map(|k| scaled_gap(&p[k], &a[k], n, 0)),
             _ => return bad("an anchor of another chart"),
         })
     }
@@ -556,7 +553,7 @@ fn rational_of(point: &Exact) -> [RBig; 3] {
             let d = RBig::from(p.d.clone());
             [0, 1, 2].map(|k| RBig::from(p.x[k].clone()) / &d)
         }
-        Exact::Fractions(p) => p.clone(),
+        Exact::Fractions(p) => p.clone().map(Relaxed::canonicalize),
     }
 }
 

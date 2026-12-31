@@ -700,6 +700,10 @@ On the Mac (24 December, three dives a side, c8455cb against this with the point
 but the knot's longest frame, 19 to 26 ms for 19 to 30: 116.8 frames a second for 116.0 on the monkey, and memory up
 to 27% more on the knot at 1,000 levels: that store stayed three quarters full on average for half. Freeing them at
 once, as main did, isn't flown there.
+On 31 December greatest common divisors were a fifth of all processor time again, on the smooth Penrose monkey: the
+offsets of the builds' corners (`offset_of()`), of the levels' roots and of a face's corners were still brought to lowest
+terms at each step. Now they aren't, and a shared power of two is told by its last digits. Dives of 20 s at 32 heights a
+second there, three cores, by turns: under *The frames behind a fast dive*.
 Still open: the triangles monkey draws 22 levels where a dive at main's speed draws 20.4. What's left of the
 builder's time is spread: the pieces cut exactly (28%), a level's keys near the camera (24%), the exact points
 (17%), the vertices' sizes (15%). And whether a limit on the dive's speed is wanted at all is the user's.
@@ -707,7 +711,7 @@ Origin: found 22 December 2026, by the headset's and the Mac's dives of the surf
 and a sampling profile of the far-off frames' thread.
 Last checked: 2026-12-22, 77b3169: the comparison and the dives above, without a screen on a Linux machine, on
 77b3169 with the surface builds' fix (f9fcee9) merged in; 2026-12-24, bc378bd: the long
-frames' dives above, in the cloud. Not flown in the headset.
+frames' dives above, in the cloud; 2026-12-31, 90e3f53 with the change above. Not flown in the headset.
 
 ### [ ] 72 frames a second in the headset on every map
 
@@ -837,20 +841,21 @@ heights a second): 72 on the Darb maps, 69 to 72 on the knot, the smooth monkey 
 most of the dive on the Penrose plane (53.8 to 53.9), `ico_triangles` (61.9 to 63.7), the triangles monkey (63.6 to
 64.2) and the Penrose monkey (65.2 to 65.6, 8 and 10 of 27 s).
 
-### [~] Six scene maps under 72 frames a second in the headset
+### [~] Three scene maps under 72 frames a second in the headset
 
-Flown there on 27 December 2026 at 549b18a, each one's second dive on average: 37, 41, 43, 54, 57 and 57 frames a second,
-where ten others hold 71.5 to 72. By the triangles in the view that the graphics chip puts in its bins, worked out in the
-cloud over six moments of the same dive: 0.93 to 2.35 million in the six, up to 0.81 in those that hold 72. Mended for
-all scenes of over a million triangles (`crates/godot/src/scene/seen.rs`: far sides, what's behind walls, copies lying in
-one place): 0.35 to 0.80 now. Left:
-- The timing in the headset again, with `--frames-whole` against it (everything drawn, as before). Leaving out costs the
-  main thread 0.3 to 1.1 ms a frame in the cloud, for two eyes; maybe 2.5 times that there.
-- One map has 1.4 million for some two seconds as the drone comes near a net of 123,000 wires, and one a steady 1.0
-  million of small faces. Fewer would change how they look from afar: the user's to say, after the timing.
+Six were: flown there on 27 December 2026 at 549b18a, each one's second dive on average, 37, 41, 43, 54, 57 and 57
+frames a second, where ten others hold 71.5 to 72. By the triangles in the view that the graphics chip puts in its bins,
+worked out in the cloud over six moments of the same dive: 0.93 to 2.35 million in the six, up to 0.81 in those that
+hold 72. Mended for all scenes of over a million triangles (`crates/godot/src/scene/seen.rs`: far sides, what's behind
+walls, copies lying in one place): 0.35 to 0.80 now. Left:
+- Flown there again with it on 27 December (78fda3d), in the same order: 67, 71, 60, 63, 72 and 71 frames a second. The
+  three at 60 to 67 are over the graphics chip's time only at the dive's end: 12.6 to 15.1 ms of some 11.5. What costs
+  it there the cloud can't say: `tests/xr_scene_gpu.gd` holds the view and changes one thing at a time, 6 minutes.
+- One of the three has 1.4 million for some two seconds as the drone comes near a net of 123,000 wires, and one a steady
+  1.0 million of small faces. Fewer would change how they look from afar: the user's to say, after that.
 Origin: there since the maps are (found by the first headset flights of them, 27 December 2026).
 Last checked: 2026-12-27, in the cloud, on 549b18a with the mend: the counts above, and the same pictures but for a pixel
-here and there in 15 maps.
+here and there in 15 maps. In the headset the same day, on 78fda3d: the frame rates above.
 
 ### [~] What's outside the view not drawn: the frames and the floor's built levels done, to look at in the headset
 
@@ -974,12 +979,18 @@ Left:
   Also left: the plain surface's builds at depth, which pace the dive; a frames build places 22 corners for each
   it keeps (6,000 for 265); and the count itself, which takes a level built anywhere as standing (the finest built
   but out of the drone's reach 11.7 to 12.8 s of 26.4 in that dive, by a first measure checked once).
+- 31 December, in the cloud on three cores, 20 s dives at 32 heights a second by turns, frames behind before and after
+  the exact arithmetic of that day: the smooth Penrose monkey 5.5, 4.9 and 4.7 s and 2.4, 1.8 and 2.2 (0.67 and 0.25 of
+  a level on average, the longest frame 34 to 35 ms and 19 to 29, 1,104 loops down and 1,267); the smooth Darb torus 1.0
+  and 0.9 either way; the knot 0.1 either way, 1,194 to 1,241 loops down and 1,292 to 1,347. In 24 s dives after it the
+  smooth monkey is 5.3 s behind, by 0.25 of a level on average and 1 at most, past 1,500 loops down.
 - The add-on's the same way (its early levels the soonest between: add-on 939f1b3); its dive on the Darb torus with
   frames at 36 heights a second the same as before (it never outruns the range there).
 Origin: found by the headset's fast dives, 10 December.
 Last checked: 2026-12-21, 383010a: the headset battery's fast dives at 16 and 32 heights a second: the smooth Darb
 torus 2.1 and 2.5 s behind (1.8 and 1.8 in the rerun at 383010a), the Penrose monkey 1.5 and 2.3 (the same then), the
-smooth monkey 0.9 and 1.2, the knot 0.9 and 1.1: present, as 20 December's.
+smooth monkey 0.9 and 1.2, the knot 0.9 and 1.1: present, as 20 December's. 2026-12-31, 90e3f53 and that day's change on
+it, in the cloud: as above.
 
 ### [~] A fast dive held at the last surface build, deep down
 
@@ -1235,6 +1246,10 @@ Tests and comments:
 
 Cosmetics, if seen: beam ends on uneven meshes, pinholes on bent quads' floors, speckled crossings far away,
 strapwork bends on arbitrary meshes.
+On a folded shape's top levels, 1 of 1,000 random places (`random_places.rs`, seed 1336) has a level's cut near the foot
+laid some 10 map units aside on a face beside the drone's, its bars short by that: where the foot is on that face is told
+by one model of all of it. Found 31 December 2026, on 90e3f53 with that day's mends, by `look()`'s check of a cut's box,
+which since then only looks at levels whose tiles are under a millionth of a face. Not looked at in the game.
 
 ### [~] The shaders' guards against dividing by 0: their cost in the headset
 
@@ -1377,24 +1392,13 @@ the dive nears the surface. The drawing takes 10 to 23 ms of them and the graphi
 it at the size the view is drawn, which the system makes smaller only after (to 0.55 and 0.79 each way in that second).
 In the dives after, that half second has 29 to 32 frames of 36 too, with the mend and without. A view that begins
 smaller, or gets smaller sooner, would mend it, less sharp as a map opens: the user's to say, and how isn't looked into.
+In the cloud (31 December, the same dive), the triangles facing the eye are 62,000 at 0.2 s, 181,000 and 243,000 in the
+next two tenths, 217,000 at 0.5 and 149,000 to 70,000 from then on; and the pixels shaded are 5.2 times a view's at 0.2
+s, 4.6 at 0.4 and 4.2 at 0.8 (3.0 with nothing drawn). So for half a second there's 2 to 3 times what the rest of the
+dive has of the one and up to twice of the other, on the two other smooth monkeys too. Which of them takes the time only
+the headset can say: `tests/xr_gpu.gd`'s held segments, some 0.3 s into the first dive.
 Origin: unknown; found in the headset's rounds of 26 December.
-Last checked: 2026-12-26, 7d8c9c5e, in the headset: as above.
-
-### [ ] Right by an uneven corner, a coarse level's bars are off in the faces beside the drone's
-
-- **Deep down, for good.** Some 40 halvings down and within 40 cells of a smooth map's uneven corner, a level with tiles
-  350,000 map units long, cut near the foot, lay 2 to 12 map units from its place in the next faces, off the surface as
-  far, with the drone 1.5 over it: 2 of 500 random places on folded shapes with a Darb floor, none of 1,000 on spindles.
-  The face the drone is over is held to the point below (`pin()`, `below_at()`). The next ones have their place from a
-  model taken at their root, 200 million map units off there, by a chart's derivatives, eight digits short of its points.
-- **For a tick or two, as a face first counts.** A face beside the drone's finds where the drone is by the model it had
-  the tick before, and its new one says somewhere else: tiles up to a quarter of their distance off for one tick on
-  `kites(7)` at `9 2 4 1ff 1`, flying 5 map units a second.
-
-`random_places.rs` flies neither: its places are no nearer to a corner than a 65,000th of the face, and it looks once a
-level has settled. For the first, `place()` with `near` some 40 halvings under 1. Not looked at in the game.
-Origin: neither bisected; the code before #410 has both. Found by the random places and a review, 29 December 2026.
-Last checked: 2026-12-29, on 41c537c2, in the cloud, in the engine only.
+Last checked: 2026-12-26, 7d8c9c5e, in the headset: as above; 2026-12-31, 90e3f53, in the cloud: the counts.
 
 ### [ ] Should the frames count as ground for auto scale?
 
