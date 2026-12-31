@@ -67,7 +67,7 @@ frame = None
 recentered = None
 # The flight being recorded, while flying with Record on (a Recorder), else None
 recording = None
-# What replay() last showed: (the recording's action pointer, start frame), the frame, and the state there
+# What replay() last showed: (the recording's action's session_uid, start frame), the frame, and the state there
 _replayed = None
 
 
@@ -620,7 +620,9 @@ def replay(scene):
     if camera is not None:
         take.show_camera(camera, scene.frame_current_final)
     at = min(max(scene.frame_current, take.start_frame), take.end_frame())
-    key = (take.action.as_pointer(), take.start_frame)
+    # (not where the action is in memory: until 30 December 2026 another recording that had come to lie there, now and
+    # then one after an undo, was played on from this one's state)
+    key = (take.action.session_uid, take.start_frame)
     if _replayed is not None and _replayed[0] == key and _replayed[1] == at:
         drone_state = _replayed[2]
     elif _replayed is not None and _replayed[0] == key and _replayed[1] == at - 1:
@@ -638,18 +640,31 @@ def replay_handler(scene, depsgraph=None):
     replay(scene)
 
 
+@bpy.app.handlers.persistent
+def after_undo(_scene=None, _depsgraph=None):
+    """The next frame is replayed from the start: an undo or a redo may have changed the recording's keys, and what was
+    shown last goes by those it had"""
+    global _replayed
+    _replayed = None
+
+
+HANDLERS = (("frame_change_pre", replay_handler), ("undo_post", after_undo), ("redo_post", after_undo))
+
+
 def register():
     bpy.utils.register_class(DronePhysics)
     bpy.utils.register_class(DroneRecording)
     bpy.types.Scene.drone_physics = bpy.props.PointerProperty(type=DronePhysics)
     bpy.types.Object.drone_recording = bpy.props.PointerProperty(type=DroneRecording)
-    if replay_handler not in bpy.app.handlers.frame_change_pre:
-        bpy.app.handlers.frame_change_pre.append(replay_handler)
+    for name, handler in HANDLERS:
+        if handler not in getattr(bpy.app.handlers, name):
+            getattr(bpy.app.handlers, name).append(handler)
 
 
 def unregister():
-    if replay_handler in bpy.app.handlers.frame_change_pre:
-        bpy.app.handlers.frame_change_pre.remove(replay_handler)
+    for name, handler in HANDLERS:
+        if handler in getattr(bpy.app.handlers, name):
+            getattr(bpy.app.handlers, name).remove(handler)
     del bpy.types.Object.drone_recording
     del bpy.types.Scene.drone_physics
     bpy.utils.unregister_class(DroneRecording)
