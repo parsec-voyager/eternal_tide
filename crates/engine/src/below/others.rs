@@ -847,7 +847,8 @@ impl<'a> Others<'a> {
             let Told { off: far, room, uv } = self.surely(f, first, uv)?;
             // (two may lead to the same)
             let there = |at: &[f64; 2]| (0..2).all(|k| (at[k] - uv[k]).abs() <= SMALL);
-            if far <= reach + room && !found.iter().any(there) {
+            // (nor one that leads from elsewhere to the known one: deep down each would be walked to exactly again)
+            if far <= reach + room && !found.iter().chain(&known).any(there) {
                 found.push(uv);
             }
         }

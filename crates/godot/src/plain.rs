@@ -409,7 +409,7 @@ fn surface_about(
     reach: f64,
     last: &mut Option<Reached>,
 ) -> (Option<MeshData>, Vec<Vec<V3>>) {
-    let (mut all, mut all_normals) = (Vec::new(), Vec::new());
+    let (mut all, mut all_normals, mut open) = (Vec::new(), Vec::new(), Vec::<Vec<bool>>::new());
     let from = last.take().filter(|last| last.holds(map, world, levels, base, reach));
     // Only the faces that may reach the cube: the ones that reached the last build's, or below::faces_within()
     let faces: Vec<usize> = match &from {
@@ -422,24 +422,26 @@ fn surface_about(
     let mut reached = Some(Vec::new());
     for (at, f) in faces.into_iter().enumerate() {
         let start = from.as_ref().map(|from| &from.faces[at].1);
-        let Ok((cells, normals, cells_reached)) =
+        let Ok(found) =
             map.asked(|| world.face_about_from(chart, f, map.mesh.sides(f), base, reach, map.k as u32, start))
         else {
             reached = None;
             continue;
         };
-        match (cells_reached, &mut reached) {
+        match (found.reached, &mut reached) {
             (Some(cells), Some(all)) if !cells.is_empty() => all.push((f, cells)),
             (Some(_), _) => {}
             (None, _) => reached = None,
         }
-        all.extend(cells);
-        all_normals.extend(normals);
+        let on_open = |side: &Option<usize>| side.is_some_and(|side| map.mesh.across(f, side).is_none());
+        open.extend(found.sides.iter().map(|sides| sides.iter().map(on_open).collect()));
+        all.extend(found.cells);
+        all_normals.extend(found.normals);
     }
     *last = reached.map(|faces| Reached { map: Arc::downgrade(map), world: world.clone(), levels, base, reach, faces });
     // (drawn with no seams between the cells; the rays go by the cells themselves)
     let mut drawn = all.clone();
-    seams::closed(&mut drawn, &mut all_normals);
+    seams::closed(&mut drawn, &mut all_normals, &open);
     let mut mesh = mesh_data::MeshBuilder::chunked(SURFACE_CHUNK);
     for (p, corner_normals) in drawn.iter().zip(&all_normals) {
         // (lit by the surface's own normals, smooth across the cells and the same however finely the face is cut;

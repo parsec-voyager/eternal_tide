@@ -28,7 +28,7 @@ pub(crate) use others::how_far;
 pub use others::{Bent, Elsewhere, FarOff, Others, elsewhere, feet, on_faces, parts_reach};
 pub use places::Places;
 use places::loops_between;
-pub use surface_about::Reached;
+pub use surface_about::{Reached, SurfaceCells};
 pub use world_text::WorldText;
 
 /// The walk crosses at most this many faces

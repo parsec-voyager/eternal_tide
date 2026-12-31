@@ -233,6 +233,35 @@ impl Reached {
     }
 }
 
+/// A face's cells about a point (World::face_about_from())
+pub struct SurfaceCells {
+    /// Flat polygons, each clipped to the cube: their corners in turn, in map units from the base
+    pub cells: Vec<Vec<V3>>,
+    /// The surface's own normal at each corner (none unless asked for)
+    pub normals: Vec<Vec<V3>>,
+    /// Which of the face's sides each side of a polygon lies along, if any (from its corner on to the next)
+    pub sides: Vec<Vec<Option<usize>>>,
+    /// The cells the walk reached, for the next to start from
+    pub reached: Option<Reached>,
+}
+
+/// Which side of a face of so many sides the line between two places on it (u, v) lies along, if one. (By a face's far
+/// sides floats tell no cell deeper than their 52 bits from the side itself: all of those count as along it)
+fn along_side(sides: usize, a: [f64; 2], b: [f64; 2]) -> Option<usize> {
+    let far = |x: f64| x >= 1.0 - 4.0 * f64::EPSILON;
+    let on = |side: usize| {
+        [a, b].into_iter().all(|[u, v]| match (sides, side) {
+            (_, 0) => v == 0.0,
+            (3, 1) => far(u + v),
+            (3, _) => u == 0.0,
+            (_, 1) => far(u),
+            (_, 2) => far(v),
+            _ => u == 0.0,
+        })
+    };
+    (0..sides).find(|&side| on(side))
+}
+
 impl World {
     /// Face f (of so many sides) within the cube reach map units each way about base (map units from the anchor's
     /// point), in map units from base: flat polygons, each clipped to the cube, that together are the face there (empty
@@ -268,7 +297,7 @@ impl World {
         reach: f64,
         k: u32,
     ) -> Result<Vec<Vec<V3>>, Stop> {
-        Ok(self.cells_about(chart, f, sides, base, reach, k, false, None)?.0)
+        Ok(self.cells_about(chart, f, sides, base, reach, k, false, None)?.cells)
     }
 
     /// [`World::face_about`]'s cells and, for each corner, the surface's own normal there (the chart's, at its place on
@@ -283,8 +312,8 @@ impl World {
         reach: f64,
         k: u32,
     ) -> Result<(Vec<Vec<V3>>, Vec<Vec<V3>>), Stop> {
-        let (cells, normals, _) = self.cells_about(chart, f, sides, base, reach, k, true, None)?;
-        Ok((cells, normals))
+        let found = self.cells_about(chart, f, sides, base, reach, k, true, None)?;
+        Ok((found.cells, found.normals))
     }
 
     /// [`World::face_about_shaded`] started from the cells an earlier walk of the face reached (from, of any world:
@@ -297,7 +326,7 @@ impl World {
     /// past its cube, so it's past this one; a cell over the ones kept was more than REACHED_SHARE of that reach
     /// across, so it would be split here too. None reached: a walk through a smooth chart's float points (FLOAT_BITS),
     /// which is cheap, splits by other rules and starts from the top whatever it's given.
-    #[allow(clippy::too_many_arguments, clippy::type_complexity)]
+    #[allow(clippy::too_many_arguments)]
     pub fn face_about_from(
         &self,
         chart: &Chart,
@@ -307,11 +336,11 @@ impl World {
         reach: f64,
         k: u32,
         from: Option<&Reached>,
-    ) -> Result<(Vec<Vec<V3>>, Vec<Vec<V3>>, Option<Reached>), Stop> {
+    ) -> Result<SurfaceCells, Stop> {
         self.cells_about(chart, f, sides, base, reach, k, true, from)
     }
 
-    #[allow(clippy::too_many_arguments, clippy::type_complexity)]
+    #[allow(clippy::too_many_arguments)]
     fn cells_about(
         &self,
         chart: &Chart,
@@ -322,7 +351,7 @@ impl World {
         k: u32,
         shaded: bool,
         from: Option<&Reached>,
-    ) -> Result<(Vec<Vec<V3>>, Vec<Vec<V3>>, Option<Reached>), Stop> {
+    ) -> Result<SurfaceCells, Stop> {
         type Corner = (IBig, IBig);
         let start: Vec<Corner> = if sides == 3 {
             vec![(IBig::ZERO, IBig::ZERO), (IBig::ONE, IBig::ZERO), (IBig::ZERO, IBig::ONE)]
@@ -526,15 +555,20 @@ impl World {
             }
         }
         let reached = reached.map(Reached);
-        let points = out.iter().map(|polygon| polygon.iter().map(|(p, _)| *p).collect()).collect();
+        let cells = out.iter().map(|polygon| polygon.iter().map(|(p, _)| *p).collect()).collect();
+        let along = |polygon: &Vec<(V3, [f64; 2])>| {
+            let next = polygon.iter().cycle().skip(1);
+            polygon.iter().zip(next).map(|(a, b)| along_side(sides, a.1, b.1)).collect()
+        };
+        let along = out.iter().map(along).collect();
         if !shaded {
-            return Ok((points, Vec::new(), reached));
+            return Ok(SurfaceCells { cells, normals: Vec::new(), sides: along, reached });
         }
         // The normals asked of the chart at once, and laid out as the polygons are
         let (us, vs): (Vec<f64>, Vec<f64>) = out.iter().flatten().map(|(_, [u, v])| (*u, *v)).unzip();
         let mut found = chart.normals(&vec![f as i64; us.len()], &us, &vs)?.into_iter();
         let normals = out.iter().map(|polygon| found.by_ref().take(polygon.len()).collect()).collect();
-        Ok((points, normals, reached))
+        Ok(SurfaceCells { cells, normals, sides: along, reached })
     }
 }
 
@@ -559,7 +593,7 @@ mod tests {
                 let world = World::new(n.clone(), 1.0, 0, &n / IBig::from(2), &n / IBig::from(2));
                 let (base, reach) = ([0.3, -0.2, 1.0], 12.0);
                 let whole = world.face_about_shaded(&chart, f, 4, base, reach, 2).unwrap();
-                let (cells, normals, reached) =
+                let SurfaceCells { cells, normals, reached, .. } =
                     world.face_about_from(&chart, f, 4, base, reach, 2, last.as_ref()).unwrap();
                 assert_eq!((&cells, &normals), (&whole.0, &whole.1), "face {f}, {levels} levels down");
                 let reached = reached.expect("a flat chart's cells");
