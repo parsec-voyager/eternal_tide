@@ -665,6 +665,7 @@ def unregister():
     for name, handler in HANDLERS:
         if handler in getattr(bpy.app.handlers, name):
             getattr(bpy.app.handlers, name).remove(handler)
+    after_undo()
     del bpy.types.Object.drone_recording
     del bpy.types.Scene.drone_physics
     bpy.utils.unregister_class(DroneRecording)

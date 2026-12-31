@@ -851,6 +851,8 @@ def played_on():
     there = copies[-1].as_pointer() == place
     give(copies[-1])
     one = off(21)
+    # (where no copy came to lie there, this at least)
+    assert physics._replayed[0][0] == copies[-1].session_uid, "a recording is told by something else than its session_uid"
 
     give(second)
     step("two recordings")
