@@ -952,7 +952,11 @@ def one_deleted():
         obj[parts.PROPERTY] = {**frames, "first_level": parts.DEFAULTS["first_level"]}
         return obj
 
-    for make, anchored, at, count in ((tile, surface, (0.0, -1.02, 0.0), 4), (round_one, sphere, (0.02, 0.0, 0.0), 2)):
+    def bare():
+        return tile(frames=False)
+
+    for make, anchored, at, count in ((tile, surface, (0.0, -1.02, 0.0), 4), (bare, surface, (0.0, -1.02, 0.0), 2),
+                                      (round_one, sphere, (0.02, 0.0, 0.0), 2)):
         new_file()
         bpy.data.objects["Drone"].location = at
         bpy.context.scene.drone_physics.gravity = 0.0
@@ -982,7 +986,20 @@ def one_deleted():
                 hand_flown.play(1)
             assert there(obj) == kinds, f"{obj.name}, one with {kind} deleted in flight: drawn are {there(obj)}"
         hand_flown.land()
-    said("one of its own objects deleted, on the ground and in flight, a sphere's too")
+        # (another object selected: a flight then leaves the map alone from its start on)
+        select(bpy.data.objects["Light"])
+        settle(obj)
+        for kind in kinds:
+            hand_flown.fly(3)
+            delete(obj, kind)
+            hand_flown.play(3)
+            hand_flown.land()
+            settle(obj)
+            found = shown(obj)
+            map_objects.forget()
+            settle(obj)
+            assert found == shown(obj), f"{obj.name}, one with {kind} deleted as others fly: it isn't drawn anew"
+    said("one of its own objects deleted, on the ground and in flight, a sphere's and one's without frames too")
 
 
 def in_flight():

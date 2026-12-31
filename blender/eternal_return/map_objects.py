@@ -159,8 +159,12 @@ def repair(obj):
         remove_drawn(stale)
         # (what's drawn may have been in one of them: a map renamed in flight)
         forget()
+    # Kept as they are now, by the names they have now. (Until 30 December 2026 they were only let go of here: one deleted
+    # before anything asked for them again wasn't missed, as in a flight with another object selected, which leaves the
+    # map alone. The next flight then didn't start, or had no floor there, till an undo or another file.)
     for kind in KINDS:
         _children.pop((obj.session_uid, kind), None)
+        children(obj, kind)
     camera = rig.drone_camera()
     for child in obj.children if camera is not None else ():
         if "sub_push" not in child or child.animation_data is None:
