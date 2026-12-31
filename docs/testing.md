@@ -473,7 +473,8 @@ sticks, and replays the same. In the endless rooms a state says only what's new 
   before they were laid in pieces (some pixels a view may differ, where polygons overlap: over `SEAMS` fails), and
   every triangle of theirs held against those (one missing or out of place fails: a lost piece can be fewer pixels
   than the overlaps are).
-  `--floor-whole` flies any run with the levels so and everything drawn, to measure against. Godot's own counts of
+  `--floor-whole` flies any run with the levels so and everything drawn, to measure against. `--levels-at-once` has a
+  level built again swapped in one frame, as till 31 December 2026, not brought in over twelve. Godot's own counts of
   triangles have the blanked ones in them. A flight
   proves the floor only if it draws built levels: a slow dive does, a fast one with `--built-floor`. Two flown runs
   can't be compared for this on a smooth map: their builds land at different frames (two runs of one version differ by
