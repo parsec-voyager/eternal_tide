@@ -1826,6 +1826,12 @@ Last checked: 22 December.
   to the pixel, it got grain from them.
 - The sponge and the bulb stay on their own code: as lists they look the same and go as deep, but cost about 2 to 3 times
   the frame (`march.rs`). An equation typed in could come later, on the same arithmetic (docs/research.md).
+- Three versions of the Mandelbox, the user's picks from a sheet of twelve (1 January 2027): `painted_canyons`,
+  `skyscrapers` and `slate_cliffs` (`tools/march_map.py`), lists of steps with no code of their own. In the cloud the
+  picture agrees with the engine from outside, close up and 30 decades down, by both sorts of steps, and nothing moves or
+  changes color as the drone nears. In software drawing at 640 by 360, close up, a frame takes some twice the Mandelbox's
+  45 ms: 87, 83 and 107. To do: their times in the headset and on the Mac. If Slate Cliffs is too coarse there, the turn
+  taught to the Mandelbox's own faster ways (`steps.rs`'s `Cube`), which know a box, a ball, a scale and nothing else.
 - To do if it goes on: the picture's edges smoothed (each pixel is one ray, so they crawl); its depth written, for
   anything drawn among it. In some places deep down the bulb is told over 100 times nearer than what's seen of it (the
   estimate's own waves, 25 December), so auto scale makes the drone small there and it's slow to get on.

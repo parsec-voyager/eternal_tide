@@ -230,7 +230,8 @@ The `steps` (the engine's `march/steps.rs`), in the order they're applied:
 | `["power", n]` | its distance from 0 to the n-th power, its angles from the pole and round it n times (n from 2 to 16) |
 | `["add"]` | the point it started from added |
 
-The Mandelbox is `[["box", 1], ["ball", 0.5, 1], ["scale", 2], ["add"]]`, `within` 10.4, `bailout` 24.
+The Mandelbox is `[["box", 1], ["ball", 0.5, 1], ["scale", 2], ["add"]]`, `within` 10.4, `bailout` 24. Three
+versions of it with other numbers, one with a turn too, are in `tools/march_map.py` (`STEPS`).
 
 The drone starts sized by how far the surface is, not by `rig.drone_scale`. A fractal draws no depth yet: it's behind
 everything else drawn.
