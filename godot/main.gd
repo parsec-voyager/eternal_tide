@@ -733,10 +733,19 @@ func draw_unseen(on: bool) -> void:
 		world_environment.environment = environment
 
 
+## Whether a new map is drawn unseen first. (Not in a PC's headset, which has a graphics card, and no system that sizes
+## its view; but a solid fractal's picture is sized there too)
+func seen_late() -> bool:
+	return unseen_always or (xr != null and (not xr.pc or map.has_method("settling")) and "--seen-at-once" not in Args.user())
+
+
 ## A frame of the map drawn unseen, the frame before it so long (ms): whether it's to be seen now
 func unseen_done(delta: float, took: float) -> bool:
-	unseen += delta
 	steady = steady + 1 if took <= STEADY_LATE else 0
+	# (some frames, in which its shaders are made too: none of the time it may take to come in time)
+	if map.has_method("settling") and map.settling() and load_hold < LOAD_HOLD_MOST:
+		return false
+	unseen += delta
 	return steady >= STEADY_FRAMES or unseen >= STEADY_MOST
 
 
@@ -759,7 +768,8 @@ func load_map(path: String) -> void:
 		reload.stamp = reload.stamp_of(path)
 		map = make_map(path)
 		# (and one held before it let go, if this one isn't held: nor is one there's nothing of to wait for)
-		hold_load(map.has_method("first_surface_in") and map.problem() == "")
+		var waited_for: bool = map.has_method("first_surface_in") or (map.has_method("settling") and seen_late())
+		hold_load(waited_for and map.problem() == "")
 	# (picked while the flight's paused, it's still made ready and drawn: it ticks through a pause till it's flown,
 	# _process())
 	map.process_mode = Node.PROCESS_MODE_ALWAYS
@@ -1448,17 +1458,16 @@ func own_line() -> String:
 func held_frame(delta: float) -> void:
 	if map == null or hud == null:
 		return
-	if load_hold >= 0.0 and not map.loading():
+	if load_hold >= 0.0 and not (map.has_method("loading") and map.loading()):
 		load_hold += delta
-		var whole: bool = map.first_surface_in()
+		var whole: bool = not map.has_method("first_surface_in") or map.first_surface_in()
 		if unseen >= 0.0:
 			if unseen_done(delta, frame_took):
 				print("then drawn unseen %.2f s (%s)" % [unseen, "in time" if steady >= STEADY_FRAMES else "at the most"])
 				hold_load(false)
 		elif whole or load_hold >= LOAD_HOLD_MOST:
 			print("load held %.2f s (%s)" % [load_hold, "its first surface in" if whole else "at the most"])
-			# (a PC's headset has a graphics card, and no system that sizes its view)
-			if unseen_always or (xr != null and not xr.pc and "--seen-at-once" not in Args.user()):
+			if seen_late():
 				draw_unseen(true)
 			else:
 				hold_load(false)
