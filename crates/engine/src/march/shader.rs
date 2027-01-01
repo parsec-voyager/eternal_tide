@@ -275,6 +275,7 @@ pub fn write(formula: &Formula, pass: Pass, sort: Sort) -> String {
         ("CLEAR", steps::CLEAR),
         ("CAREFUL", steps::CAREFUL),
         ("SHARE", cube.map_or(0.0, |cube| cube.share)),
+        ("AGAINST", cube.map_or(0.0, |cube| cube.against())),
         ("HALF", cube.map_or(0.0, |cube| cube.half)),
         ("GROWN", formula.adds as u8 as f64),
     ];

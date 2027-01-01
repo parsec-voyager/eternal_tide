@@ -67,7 +67,7 @@ float step_out(Went went, vec3 z, vec3 p, float fine, bool soon) {
 			vec3 off = abs(z - middle);
 			float past = max(off.x, max(off.y, off.z)) - HALF;
 			if (past > CLEAR) {
-				return CAREFUL * past / stretched;
+				return CAREFUL * past / (stretched + AGAINST * unit);
 			}
 		} else if (dot(z, z) > BAILOUT * BAILOUT) {
 			float r = length(z);

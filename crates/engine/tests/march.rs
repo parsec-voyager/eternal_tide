@@ -475,7 +475,8 @@ fn check_box(place: &Place, view: &steps::View, scale: f64, points: usize, rando
                 // (its rounds by offsets don't ask whether it's gone)
                 let alone = round + 1 >= view.skipped + view.orbit.len() || stretched.float() * finest > formula.plain;
                 if alone && past > steps::CLEAR {
-                    exact = steps::CAREFUL * Wide::new(past / stretched.value, -stretched.exponent).float();
+                    let moved = Wide::new(stretched.float() + (-share).max(0.0) * unit, 0);
+                    exact = steps::CAREFUL * Wide::new(past / moved.value, -moved.exponent).float();
                     break;
                 }
             }
@@ -607,6 +608,23 @@ fn the_mandelbox_keeps_its_digits_on_the_planes_every_round_folds_at() {
         }
     }
     assert!(rough < ROUGH, "{rough} points over a pixel off");
+}
+
+#[test]
+fn a_mandelbox_is_told_no_further_than_it_is_from_outside() {
+    let mut random = Random(41);
+    for scale in [2.0, 3.0, -1.5, -2.0] {
+        let Kind::Steps(formula) = mandelbox(scale) else { unreachable!() };
+        for _ in 0..500 {
+            let out = 10.0_f64.powf(0.5 + random.float());
+            let at = random.way().map(|x| format!("{:.9}", out * x));
+            let place = Place::new([&at[0], &at[1], &at[2]], 1.0).unwrap();
+            let view = steps::View::new(&formula, &place, [0.0; 3], 1.0, REACH);
+            // (its middle, the origin, is in it)
+            let told = view.distance([0.0_f64; 3], 1e-9);
+            assert!(told <= out, "scale {scale}: {told} of {out} at {at:?}");
+        }
+    }
 }
 
 /// The Menger sponge as a list: mirrored into one corner of the cube (its sides, then their order, then the hole's), and
