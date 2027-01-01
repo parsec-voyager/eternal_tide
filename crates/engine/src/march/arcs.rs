@@ -16,7 +16,7 @@
 //! that view took 1.7 steps instead of 13.9.
 //!
 //! Such a step is dear, though, and looking far past edge after edge of the fractal a ray needs as many of them as it has
-//! creases to cross: there its rays go by balls first ([`Tried`]).
+//! creases to cross: there its rays go by balls ([`Tried`]).
 //!
 //! The shader's own is march_arcs.gdshaderinc, the same line by line.
 

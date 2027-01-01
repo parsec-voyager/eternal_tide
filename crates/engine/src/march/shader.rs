@@ -250,7 +250,7 @@ impl Pass {
 /// By which steps a shader's rays go, of a list that has two sorts of them ([`super::arcs`]): by balls, by arcs, or by
 /// whichever its `most_short` says, which costs: what a ray by arcs holds takes half as many registers again as one by
 /// balls, and a GPU gives every pixel of a shader as many as its dearest part needs, so it works at fewer of them at once.
-/// The Mac flew a dive by balls at 83 frames a second in a shader that could do both, at 103 in one that can't (1 January
+/// The Mac flew a dive by balls at 83 frames a second in a shader that could do both, at 102 in one that can't (1 January
 /// 2027).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Sort {
