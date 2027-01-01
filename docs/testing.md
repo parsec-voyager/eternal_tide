@@ -1428,3 +1428,13 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   behind, the drone's height 10^60 of its units and more (a dive takes as many levels as it needs). The tests' climbs go
   at a set pace, the scale stick at rest, and the review of 26 December had taken it for a thing of drones thousands of
   times too big -> `deep_climb.gd`, and `a_climb_takes_the_world_up_as_far_as_the_height_asks` (crates/godot/src/lib.rs).
+- 1-1 a flight over the pole of a smooth sphere of squares stood still twice, for 57 and 97 ms: each level down toward a
+  corner where 24 faces meet is a mesh of all of them, 2 to 4 ms to work out, and a frame asked for 14 at once on the way
+  down and another for 22 on the way up, let go since; right over the pole for 47, 250 ms. On a mesh of squares and
+  triangles nothing gave them ahead. Of the test maps none joins more than nine faces but two cones, and
+  `floor_by_a_tip` looks at the floor's holes, not at the frames' time -> `by_a_pole.gd` and
+  `what_a_dive_by_a_pole_asks_for_is_worked_out_ahead` (crates/surface/tests/by_a_pole.rs, right over it too) count what
+  the frames work out themselves, and
+  `nodes_toward_a_crowded_vertex_are_worked_out_ahead_and_kept_while_asked_for` (crates/engine/src/supply.rs) what's
+  kept. The mend's first try worked 857 levels ahead where the frames needed 11, 900 MB, and missed the 47: found by its
+  review, flown at other places by the pole than the user's.

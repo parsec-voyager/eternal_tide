@@ -7,6 +7,7 @@
 
 pub mod complete;
 pub mod constants;
+pub mod corner_ahead;
 pub mod floor;
 pub mod flown;
 pub mod frames;
@@ -39,7 +40,7 @@ use eternal_tide_engine::settle::Tunables;
 use eternal_tide_engine::smooth::{Giver, Need, Smooth, Stop};
 use eternal_tide_engine::sub_floor::Drawing;
 use eternal_tide_engine::sub_pieces::{self, Labels};
-use eternal_tide_engine::supply::Supplier;
+use eternal_tide_engine::supply::{Downward, Supplier};
 use eternal_tide_engine::tick::Pinched;
 use eternal_tide_engine::turns::{Turn, Turns};
 use serde_json::Value;
@@ -257,11 +258,13 @@ fn bars(value: &Value) -> Result<Vec<OwnedBars>, String> {
 }
 
 /// What a thread's questions of a smooth chart cost it since it last looked (Surface::asked()): how many times they
-/// lacked something of its trees, and the time spent waiting for the supplier's lock and in its gives (s). Each
-/// thread its own, so the frame's thread sees what it paid itself, not the builds' threads.
+/// lacked something of its trees, how many of its dearest nodes those had worked out (Supplier::crowds_asked), and the
+/// time spent waiting for the supplier's lock and in its gives (s). Each thread its own, so the frame's thread sees what
+/// it paid itself, not the builds' threads.
 #[derive(Clone, Copy, Default)]
 pub struct AskedTally {
     pub gives: u64,
+    pub crowds: u64,
     pub waited: f64,
     pub given: f64,
 }
@@ -278,7 +281,7 @@ struct Asking {
 }
 
 thread_local! {
-    static ASKED: Cell<AskedTally> = const { Cell::new(AskedTally { gives: 0, waited: 0.0, given: 0.0 }) };
+    static ASKED: Cell<AskedTally> = const { Cell::new(AskedTally { gives: 0, crowds: 0, waited: 0.0, given: 0.0 }) };
     static ASKING: Cell<Option<Asking>> = const { Cell::new(None) };
 }
 
@@ -321,6 +324,21 @@ impl Gives {
     fn supplier(&self, first: bool) -> Turn<'_, Supplier> {
         if first { self.0.first() } else { self.0.after() }
     }
+
+    /// Nodes straight down toward a corner of many faces worked out, a level at a time as `next` has the supplier tell
+    /// them, each without the supplier, so that the frame's own questions needn't wait for it (2 to 4 ms): whether there
+    /// was one
+    fn downward(&self, next: impl Fn(&mut Supplier) -> Option<Downward>) -> bool {
+        let mut any = false;
+        loop {
+            let Some(mut found) = next(&mut self.supplier(false)) else { return any };
+            if !found.work_out() {
+                return any;
+            }
+            self.supplier(false).keep(found);
+            any = true;
+        }
+    }
 }
 
 impl Giver for Gives {
@@ -332,15 +350,20 @@ impl Giver for Gives {
         }
         asking.least = asking.least.saturating_sub(1);
         ASKING.set(Some(asking));
+        if !asking.first {
+            self.downward(|supplier| supplier.next_for(&need));
+        }
         let began = Instant::now();
         let mut supplier = self.supplier(asking.first);
         let mut locked = began.elapsed().as_secs_f64();
+        let crowds = supplier.crowds_asked;
         let mut ahead = if asking.ahead {
             supplier.give_ahead_from(chart, &need)?
         } else {
             supplier.give(chart, &need)?;
             None
         };
+        let crowds = supplier.crowds_asked - crowds;
         drop(supplier);
         // (what's ahead of an exact node given a split at a time, a turn each: a question of the frame's waited 37 ms
         // behind a give ahead held whole, the headset's soak of 20 December 2026)
@@ -356,6 +379,7 @@ impl Giver for Gives {
         }
         let mut tally = ASKED.get();
         tally.gives += 1;
+        tally.crowds += crowds;
         tally.waited += locked;
         tally.given += began.elapsed().as_secs_f64() - locked;
         ASKED.set(tally);
@@ -384,6 +408,12 @@ impl SmoothChart {
     /// The supplier, in a builder's turn: after the frame's
     pub(crate) fn supplier(&self) -> Turn<'_, Supplier> {
         self.gives.supplier(false)
+    }
+
+    /// Face f's corner k's nodes so many levels straight down worked out, if it's a corner of many faces and they aren't
+    /// kept: whether there was one to work out. On any thread but the frame's.
+    pub(crate) fn toward(&self, f: usize, k: usize, level: usize) -> bool {
+        self.gives.downward(|supplier| supplier.next_toward(f, k, level))
     }
 
     /// Each face's corners' points on the surface, a vertex's worked out once, exactly, and rounded

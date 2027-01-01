@@ -1356,7 +1356,7 @@ const FOOT_BY: f64 = 1.0 / 32.0;
 /// The faces across the sides of the drone's that are within this many sights of the foot are drawn with it
 /// (ground::grounds()): as far as the coarsest patch and its cells to spare reach (PATCH_ROOM), and a cut level's
 /// box twice over
-const GROUND_REACH: f64 = 4.5;
+pub(crate) const GROUND_REACH: f64 = 4.5;
 /// A level drawn as a patch this tick, on one of the faces near the drone: its lattice there, the patch (its
 /// radius in cells, its bars' split, the face's sides) and the face's sides from its point where it's cut at them
 pub(crate) struct PatchLevel {
