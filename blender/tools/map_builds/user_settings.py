@@ -423,7 +423,7 @@ def dump_file(blend_path):
     # (Nix's Blender finds its Python packages by the environment, which a Blender only reads if it's told to)
     environment = [] if sys.flags.ignore_environment else ["--python-use-system-env"]
     ran = subprocess.run([bpy.app.binary_path, "-b", blend_path, "--factory-startup", *environment,
-                          "--python-exit-code", "1", "--python", os.path.abspath(__file__), "--", "--dump", out],
+                          "--python-exit-code", "1", "--python", os.path.realpath(__file__), "--", "--dump", out],
                          capture_output=True, text=True)
     if ran.returncode != 0 or not os.path.exists(out):
         raise RuntimeError(f"what's in {blend_path} couldn't be read:\n" + (ran.stdout + ran.stderr)[-3000:])
@@ -512,7 +512,8 @@ def build_record(blend_path):
 
 
 if __name__ == "__main__" and "--dump" in sys.argv:
-    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    # tools/, through a link to this script too
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
     import make_template
     make_template.register_addon()
     with open(sys.argv[sys.argv.index("--dump") + 1], "w") as f:

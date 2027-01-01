@@ -11,11 +11,14 @@ a driver, a custom property, a scaling config with its file beside the map.
   material).
 - One setting at a time: found, no change to the map, and in the new build once it's applied there.
 - Nothing changed, saved again or flown: no change to the map.
+- user_settings.py through a link to it in another folder, as a folder of links to the build scripts has it: the file
+  read as by its own path.
 - user_changes() and record_build() as a build script calls them: a build stops at a changed map, at a changed config
   file and at a last build's snapshot that doesn't hold all of the map, with the user's files copied to backups;
   --overwrite-map-changes goes on, and settings are carried over without it.
 Prints a REBUILT MAP line a case, then REBUILT MAP PASS or raises."""
 import contextlib
+import importlib.util
 import io
 import json
 import os
@@ -317,10 +320,27 @@ def whole_builds(path):
     judge("no snapshot: stopped", why is not None, kept)
 
 
+def through_a_link(path):
+    """A map's snapshot by a link to user_settings.py in a folder with nothing else of the repo's (it looked for the
+    repo's tools beside the link from 24 December 2026 to 1 January 2027: every build ended without its snapshot)"""
+    link = os.path.join(os.path.dirname(path), "user_settings.py")
+    os.symlink(os.path.realpath(user_settings.__file__), link)
+    spec = importlib.util.spec_from_file_location("user_settings_linked", link)
+    linked = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(linked)
+    try:
+        found, why = linked.dump_file(path), None
+    except RuntimeError as error:
+        found, why = None, str(error)
+    os.remove(link)
+    judge("through a link to user_settings.py: read the same", found == user_settings.dump_file(path), why)
+
+
 def main():
     with tempfile.TemporaryDirectory() as folder:
         path = os.path.join(os.path.realpath(folder), "map.blend")
         build(path)
+        through_a_link(path)
         single_changes(path)
         os.remove(os.path.join(os.path.dirname(path), "changed.blend"))
         whole_builds(path)
