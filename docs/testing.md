@@ -95,7 +95,9 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   --region=0.7 --bend=0.67`. What they cost a frame (the trees too: `--maps=fork.copies`): `tests/march_time.gd`, which
   tells the pixels each time was for. Automatic resolution in a headset (`march_share.rs`): its rule on a made-up
   headset (`cargo test -p eternal_tide_godot march_share`), the picture there in both eyes all along while the
-  share changes (`tests/xr_march_auto.gd` on the stand-in), and the real one's rate by `march_time.gd --auto`. The lens
+  share changes (`tests/xr_march_auto.gd` on the stand-in), and the real one's rate by `march_time.gd --auto`. How one
+  opens there, unseen till it's known how much of it fits: `tests/xr_open.gd` on the stand-in, and the real one's late
+  frames by `march_time.gd --open=3`. The lens
   clip held out near them (the drone stays where it is), and over a sphere, the Mandelbrot floor and in the rooms:
   `tests/fractal_lens_clip.gd`. The drone grown 200 times too big for where it is, on the same maps: still while it
   grows, through a hole it's aimed along, flown on all the way at the wall it's pushed at with Auto Scale on and
@@ -1396,6 +1398,15 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 1-1 each tick took 6 ms for half a one after a drone had leveled out low over the smooth Penrose monkey: the tiles
   cut ahead of it reached a thousand heights. Every test flight dives or climbs all the way, and none levels out ->
   `a_drone_that_levels_out_has_its_rungs_cut_for_no_more_than_the_ways_start` (crates/godot/src/rungs_ahead.rs).
+- 1-1 the first frame of every solid fractal opened in the headset had every pixel of both eyes marched, 80 to 315 ms of
+  the Mandelbox, then half a second at up to five times the pixels that fit: in the logs it was taken for the headset's
+  own doing, and the tests looked at pictures of a view long open -> `xr_open.gd` holds the GPU's time of each frame from
+  the load on, and that it's all unseen; `a_view_opens_at_what_fits` (crates/godot/src/march_share.rs) the pixels it
+  opens at.
+- 1-1 a map's first frame seen faced the world's own way, not the flight's: the camera flies nothing that's held, and was
+  turned only in the frame after (found in a review; every held map's since 21 December) -> `xr_open.gd` holds the way
+  it faces from its first frame drawn unseen on. It also looks at the map the app itself opens on, which is loaded before
+  there's a headset's node: each test had loaded its own.
 - 1-1 an object selected with the radio's switch held on was deselected by itself, some 7 times in the user's flights of 28
   December to 1 January: Android had announced the radio again, its axes at 0 till its next event. The tests pulled a radio
   out and plugged it in at rest, never with its click or throttle on -> `who_flies.gd` has one announced again in flight

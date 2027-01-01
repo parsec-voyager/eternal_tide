@@ -273,5 +273,7 @@ xr_throttle           | quest | 120 | @standin --map=res://maps/torus_strapwork.
 xr_velocity           | quest | 120 | @standin --map=res://maps/torus_strapwork.json
 xr_worlds             | quest | 600 | @standin @standin=--slow --tiles=synthetic
 xr_yoyo               | quest | 200 | --map=res://maps/monkey_smooth.json
+# (a solid fractal as it opens; the headset's app holds none of the maps made here)
+xr_open               | standin | 90 | --map=@made:mandelbox.march.json
 # (a PC's headset, only a made-up one so far: its hands are moved by the test, its floor kept light for the processor)
 pc_headset            | standin | 60 | --vr --menu --map=res://maps/plane_2x2_strapwork.json --detail=30 --pieces-most=3 --reach-most=4

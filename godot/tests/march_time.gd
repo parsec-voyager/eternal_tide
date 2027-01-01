@@ -15,6 +15,9 @@ extends Node
 ## line a second ("XR MARCH <map> from <share>, 3 s: ...") till the share has stayed as it is for STILL seconds, or MOST
 ## of them, then measured as above. The first with a picture of the headset's own before and after ("XR SHOT
 ## <map>_<share>", "XR SHOT <map>_auto_<share>").
+## --open=<times>: only how each map opens, loaded anew so often, a line each: how long it's held unseen, then its first
+## OPENED seconds seen: the frames later than main.gd's STEADY_LATE and the longest, the pixels and the share as it's
+## shown and after.
 ## --fly=<seconds>: nothing held still, each map dived into for so long (fly.gd's autopilot, --dive=<heights a second>),
 ## a line a second.
 ##
@@ -32,6 +35,8 @@ const SHOT := 3.0
 ## Seconds a view is left to settle (its shader compiled, the GPU's clock up), then measured
 const SETTLE := 2.0
 const MEASURE := 4.0
+## (under main.gd's THUMBNAIL_AFTER: a map's first picture for the panel has frames of its own)
+const OPENED := 1.5
 
 var main
 ## Seconds of each map's dive (0: the maps are held still)
@@ -140,17 +145,58 @@ func follow(name: String) -> void:
 		await measure("%s auto from %.1f, at %.3f" % [name, share, main.map.resolution()])
 
 
+## What a map's drawn in (the same for a map that has no share)
+func drawn_in() -> String:
+	return "%s pixels an eye at %.3f" % [main.map.drawn_pixels(view_size()), main.map.resolution()] \
+		if main.map.has_method("resolution") else "no share"
+
+
+func open(path: String, which: int) -> void:
+	main.load_map(path)
+	main.map.set_frozen(true)
+	var held := Time.get_ticks_usec()
+	while main.load_hold >= 0.0:
+		await get_tree().process_frame
+	held = Time.get_ticks_usec() - held
+	var at_first := drawn_in()
+	var last := Time.get_ticks_usec()
+	var until := last + OPENED * 1e6
+	var longest := 0
+	var late := 0
+	while last < until:
+		await get_tree().process_frame
+		var now := Time.get_ticks_usec()
+		longest = maxi(longest, now - last)
+		late += 1 if (now - last) / 1000.0 > main.STEADY_LATE else 0
+		last = now
+	print("XR MARCH %s opened, %d: held %.2f s, then %d late frames in %.1f s, longest %.1f ms; %s, then %s" % [
+		path.get_file().trim_suffix(".json").trim_suffix(".march"), which, held / 1e6, late, OPENED, longest / 1000.0,
+		at_first, drawn_in()])
+
+
 func run() -> void:
+	var times := 0
 	var maps: Array[String] = [main.map_path]
 	for argument in Args.user():
 		if argument.begins_with("--fly="):
 			dive = int(argument.trim_prefix("--fly="))
+		if argument.begins_with("--open="):
+			times = int(argument.trim_prefix("--open="))
 		if argument.begins_with("--maps="):
 			maps.assign(Array(argument.trim_prefix("--maps=").split(",")).map(
 				func(name: String) -> String:
 					return "res://maps/%s.json" % (name if name.get_extension() in ["copies", "fractal"] else name + ".march")))
 	print("XR MARCH on %s, %s, the view %s" % [OS.get_model_name(), RenderingServer.get_video_adapter_name(),
 		view_size()])
+	if times > 0:
+		# (the run's own start isn't any opening's)
+		await wait(SETTLE)
+		for path in maps:
+			for which in times:
+				await open(path, which + 1)
+		print("XR MARCH DONE")
+		get_tree().quit()
+		return
 	for path in maps:
 		if path != main.map_path:
 			main.load_map(path)
