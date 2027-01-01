@@ -1406,3 +1406,7 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   own doing, and the tests looked at pictures of a view long open -> `xr_open.gd` holds the GPU's time of each frame from
   the load on, and that it's all unseen; `a_view_opens_at_what_fits` (crates/godot/src/march_share.rs) the pixels it
   opens at.
+- 1-1 a map's first frame seen faced the world's own way, not the flight's: the camera flies nothing that's held, and was
+  turned only in the frame after (found in a review; every held map's since 21 December) -> `xr_open.gd` holds the way
+  it faces from its first frame drawn unseen on. It also looks at the map the app itself opens on, which is loaded before
+  there's a headset's node: each test had loaded its own.
