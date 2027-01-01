@@ -163,12 +163,17 @@ fn shows(half: V3, middle: V3, others: &[Other], on_it: &[Other]) -> [[u8; 2]; 3
         let corners = [[1.0, 1.0], [1.0, -1.0], [-1.0, 1.0], [-1.0, -1.0]].map(|[a, b]| at(a, b, 0.0));
         let beyond = |a: f64, b: f64| at(a, b, 10.0 * hair);
         let middle = beyond(0.0, 0.0);
+        // (those that reach it at all: a kind of hundreds of solids was minutes in the reading without)
+        let wide = half[i].hypot(half[j]) + hair;
+        let reaches = |other: &&Other| other.away(middle) <= wide;
+        let others: Vec<&Other> = others.iter().filter(reaches).collect();
         if others.iter().any(|other| other.away(middle) < 0.0 && corners.iter().all(|&x| other.away(x) <= hair)) {
             return 0;
         }
         let along = |n: usize| (2 * n + 1) as f64 / ALONG as f64 - 1.0;
+        let about: Vec<&Other> = others.into_iter().chain(on_it.iter().filter(reaches)).collect();
         let points = (0..ALONG * ALONG).map(|n| beyond(along(n / ALONG), along(n % ALONG)));
-        let bare = points.filter(|&x| others.iter().chain(on_it).all(|other| other.away(x) >= 0.0)).count();
+        let bare = points.filter(|&x| about.iter().all(|other| other.away(x) >= 0.0)).count();
         (bare * WHOLLY as usize).div_ceil(ALONG * ALONG).max(1) as u8
     };
     [0, 1, 2].map(|k| [1.0, -1.0].map(|way| side(k, way)))

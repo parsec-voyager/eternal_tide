@@ -34,6 +34,9 @@ const LEAST: f64 = 0.5;
 const THIN: f64 = 1.5;
 /// A box up to so many pixels wide is two triangles square to the eye
 const CHIP: f64 = 3.0;
+/// One over so many pixels wide has all its sides: picked late, in a fast flight, the eye is past where it was thought to
+/// get to, and sees through a big one that lacks a side
+const SIDES: f64 = 20.0;
 /// Past so many pixels, half of its width, or going on past the eye by more than so many times how far off it is, a
 /// cone is told by copies.gdshaderinc's numbers: a GPU's float32 and its own sines would show in the others
 const LARGE: f64 = 600.0;
@@ -209,11 +212,14 @@ pub(super) fn block_level(shown: &Shown, half: V3, nearer: f64, seen: &Seen) -> 
     if seen.inside {
         return (first(|cut| matches!(cut, InsideBlock { .. })), 0);
     }
+    let [a, b, c] = half;
+    let wide = 2.0 * a.min(b).max(a.max(b).min(c)) * seen.pixels;
     let above = [shown.away, shown.along[0], shown.along[1]];
     // (one that the eye isn't above, or that lies in another solid)
     let shows = from_fn(|way| {
         let sides = [above[way], -above[way] - 2.0 * half[way]];
-        let shows = |side: usize| sides[side] > -nearer && (seen.inside_any || shown.shows[way][side] > 0);
+        let seen_from = |side: usize| wide > SIDES || sides[side] > -nearer;
+        let shows = |side: usize| seen_from(side) && (seen.inside_any || shown.shows[way][side] > 0);
         shows(0) || shows(1)
     });
     let (sides, from) = match shows {
@@ -225,8 +231,7 @@ pub(super) fn block_level(shown: &Shown, half: V3, nearer: f64, seen: &Seen) -> 
         [false, true, false] => (1, 1),
         [false, false, true] => (1, 2),
     };
-    let [a, b, c] = half;
-    if sides > 1 && 2.0 * a.min(b).max(a.max(b).min(c)) * seen.pixels <= CHIP {
+    if sides > 1 && wide <= CHIP {
         return (first(|cut| *cut == Chip), 0);
     }
     let longest = half.into_iter().fold(0.0, f64::max);
@@ -495,8 +500,8 @@ mod tests {
             color: 0,
             mark: 0,
         };
-        let level = |above: V3, hidden, inside_any| {
-            let seen = Seen { far: 100.0, pixels: 10.0, turn: 0.0, inside: false, inside_any };
+        let level_at = |pixels: f64, above: V3, hidden, inside_any| {
+            let seen = Seen { far: 100.0, pixels, turn: 0.0, inside: false, inside_any };
             let (level, from) = block_level(&box_at(above, hidden), [1.0; 3], 0.1, &seen);
             let Block { sides, .. } = CUTS[level] else { panic!("a box drawn as another solid") };
             // (the ways drawn, whichever it begins from)
@@ -505,6 +510,7 @@ mod tests {
                 ways
             })
         };
+        let level = |above, hidden, inside_any| level_at(10.0, above, hidden, inside_any);
         // (the third side here is the one at the far end, and the eye's between the two across the second way)
         let (above, none) = ([5.0, -1.0, -9.0], [[false; 2]; 3]);
         assert_eq!(level(above, none, false), [true, false, true]);
@@ -513,6 +519,9 @@ mod tests {
         assert_eq!(level(above, [[false; 2], [false; 2], [true, false]], false), [true, false, true]);
         assert_eq!(level([-1.0, -1.0, 7.0], [[true; 2], [true; 2], [false; 2]], false), [false, false, true]);
         assert_eq!(level(above, [[true; 2]; 3], true), [true, false, true]);
+        // A big one has them all but those in another solid, for an eye that's farther on by the time it's drawn
+        assert_eq!(level_at(10.1, above, none, false), [true; 3]);
+        assert_eq!(level_at(10.1, above, [[false; 2], [true; 2], [false; 2]], false), [true, false, true]);
         // One a few pixels wide is two triangles, whatever shows of it
         let wide = |pixels: f64| {
             let seen = Seen { far: 100.0, pixels: 0.5 * pixels, turn: 0.0, inside: false, inside_any: false };

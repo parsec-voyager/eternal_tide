@@ -44,9 +44,11 @@ void vertex() {
 		float wide_seen = dot(whole, abs(across));
 		float long_seen = covered / wide_seen;
 		at = middle + (VERTEX.x - 0.5) * long_seen * along + (VERTEX.y - 0.5) * wide_seen * across;
-		// (leaning away from the eye as the box does)
+		// (leaning away from the eye as the box does, along it and, as the sides seen do between them, across it: of
+		// boxes through each other, a bar with six sides, the same one is in front from one eye to the next)
 		at += (VERTEX.x - 0.5) * min(long_seen * whole[longest_way] / long[longest_way], whole[longest_way])
 			* ahead[longest_way] * ahead;
+		at += (VERTEX.y - 0.5) * wide_seen * dot(covers * sign(-ahead), across) / dot(covers, abs(ahead)) * ahead;
 		// (as near as its sides are, halfway: what's in front of what stays so)
 		at *= 1.0 - 0.5 * whole.x * whole.y * whole.z / (covered * off);
 		// The sides the eye sees, out of which way each points, how much of it shows, and its color

@@ -100,6 +100,24 @@ A jump (a wrap, a loop, the host's own rescale) moves the pose a step ago with i
    from there. Till then it shrinks in step on its way back in, no further than `ON_SURFACE`. For the cap, too, it
    started `LEAST_START` off, and `d` is at least that while it's still about there. Selected from any further off, it's
    in step from where it is, however many times bigger its meter is than that's far.
+   With **Ahead First** (`auto_scale_ahead_first`, off by default; `ahead.rs`) that in-step size is where the drone's own
+   goes at once for what it flies straight at, and slowly for the rest. Lengths are in its heights, a height being how far
+   off auto scale would have a drone of its size (`distance x eased`, eased: its size over the in-step one; never by time,
+   which a fast dive outruns). Each step, flown `f` heights along `u`:
+   - What's **ahead** is `x` off, the least over `t` up to 3 of `t + 6 D(t)`, `D(t)` the distance measured from `t` along
+     `u` (the host's `look`): a drop-shaped feeler, its point ahead. It makes the drone `e^(-f n(x))` times its size,
+     `n(x) = (x^-3 - 3^-3) / (1 - 3^-3)`, at the most `1/x + 3`, and no smaller than for `x` to be 1, or 3 where it's 1 or
+     more already. Flown straight at a wall, `x` stays 1: as without Ahead First.
+   - What it leaves **straight behind** makes it bigger in step: the distance's change, to the power of the cosine of how
+     straight to the 2.5 `auto_scale_side_smoothing`.
+   - **The rest** (what's beside it, or behind aslant) takes `auto_scale_side_smoothing` heights flown (12 by default): a
+     share `1 - e^(-f / that)` of the way to the in-step size, in e-folds.
+   - It's never bigger than in step by growing straight away, and the nearest surface comes no nearer for its size than two
+     of its default clip starts (and 1.05 `close`), or than in step if that's nearer. Grown by hand past that, it stays.
+   - Only a distance's change by no more than it flew is flight. The rest of it (an object that moves, a finer surface drawn,
+     a zoom let go) changes its size at once, less what its size is ahead of the in-step one that way already.
+   - Taking off from a surface, and too big for its place, it's in step as without it. A new reference starts it in step.
+   Switched off in flight, what it's short of the in-step size is paid back over about a height flown.
    **Too big for its place** (step 2), the drone keeps its size however its distance changes, and is in step again from
    where its size fits: a distance of `close` of its meters, both ways.
 10. **Scale control**: about the camera (Bounded holds the clip start alone, no nearer than the lower bound); what

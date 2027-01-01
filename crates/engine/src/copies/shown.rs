@@ -23,12 +23,10 @@ use std::f64::consts::TAU;
 
 /// How far the eye may go before what was picked for it may lack something, as a share of how far the surface is
 const SLACK: f64 = 0.5;
-/// The most solids drawn, and pieces looked at for them: with more, what's drawn is a few pixels thick at the least
-/// instead of one
-const MOST: usize = 120_000;
-const MOST_PIECES: usize = 4 * MOST;
-/// How many times coarser it's picked again then, up to what's this many radians across (what's about the eye itself is
-/// as wide as any)
+/// The most pieces looked at for a solid drawn
+const MOST_PIECES: usize = 8;
+/// How many times coarser it's picked again with more, or with too many cells, up to what's this many radians across
+/// (what's about the eye itself is as wide as any)
 const COARSER: f64 = 1.5;
 const COARSEST: f64 = 1.0;
 /// Radii past this many map units are as good as flat
@@ -38,7 +36,9 @@ const FLAT: f64 = 1.0e30;
 const INSIDE: f64 = 2.3;
 
 /// What's asked for: the map as it is for an eye at a map point, as far as reach, thin being how many radians across
-/// what's drawn is at the least, and nothing nearer than least being seen (the camera's near plane)
+/// what's drawn is at the least, and nothing nearer than least being seen (the camera's near plane). Of more solids than
+/// most the widest as the eye has them are drawn: how wide the last of them is goes smoothly from place to place, so that
+/// none comes and goes as the eye flies on
 #[derive(Clone, Debug)]
 pub struct Ask {
     pub place: Place,
@@ -46,6 +46,7 @@ pub struct Ask {
     pub reach: f64,
     pub thin: f64,
     pub least: f64,
+    pub most: usize,
 }
 
 /// A solid as an eye has it, in map units and axes: its side is a line leaning toward the axis, turned round it, which
@@ -198,10 +199,11 @@ impl Shown {
         }
     }
 
-    /// Whether it's drawn from an eye that has gone by at the most since
-    fn drawn(&self, ask: &Ask, by: f64) -> bool {
+    /// How many radians across an eye that has gone by at the most since has it, if that's drawn
+    fn drawn(&self, ask: &Ask, by: f64) -> Option<f64> {
         let far = self.distance() - by;
-        far <= ask.reach && 2.0 * self.wide() >= ask.thin * far
+        let across = if far > 0.0 { 2.0 * self.wide() / far } else { f64::INFINITY };
+        (far <= ask.reach && across >= ask.thin).then_some(across)
     }
 }
 
@@ -335,7 +337,7 @@ pub struct Picked {
     pub nearest: f64,
     /// How far the eye may go before something may be missing (map units)
     pub slack: f64,
-    /// How many radians across what's drawn is at the least: what was asked for, or more (MOST)
+    /// How many radians across what's drawn is at the least: what was asked for, or more (Ask's most)
     pub thin: f64,
     /// How many pieces were looked at
     pub pieces: usize,
@@ -378,22 +380,34 @@ pub fn pick(rules: &Rules, ask: &Ask) -> Picked {
 
 impl Near {
     /// The solids for an ask, no surface being nearer than least, with all the bends' ends or those that show from
-    /// outside: whether that's all of them (MOST)
+    /// outside: whether that's all of them that are as wide as picked.thin, which is more than was asked for if they're
+    /// too many
     fn pick(&self, rules: &Rules, ask: &Ask, least: f64, cut: f64, all: bool, picked: &mut Picked) -> bool {
-        let slack = picked.slack;
-        let limbs = self.limbs.iter().flat_map(|limb| limb.shown(self.reach, all));
-        picked.solids.extend(limbs.filter(|shown| shown.drawn(ask, slack)));
+        let (slack, mut ask) = (picked.slack, ask.clone());
+        // (a cell is as it was picked however wide the rest is)
+        let whole = rules.kinds.iter().any(|kind| kind.whole.is_some());
+        // (and how many radians across each solid is)
+        let mut across: Vec<f64> = Vec::new();
+        let add = |picked: &mut Picked, across: &mut Vec<f64>, ask: &Ask, shown: Shown| {
+            if let Some(wide) = shown.drawn(ask, slack) {
+                picked.solids.push(shown);
+                across.push(wide);
+            }
+        };
+        for shown in self.limbs.iter().flat_map(|limb| limb.shown(self.reach, all)) {
+            add(picked, &mut across, &ask, shown);
+        }
         // Whether any of a kind's ball may be drawn, one a unit of which is so big: none of it is nearer than its side.
         // (What's of a kind with a whole shape is there as far down as that's seen into)
-        let seen = |away: f64, kind: &Kind, size: f64| {
+        let seen = |away: f64, kind: &Kind, size: f64, thin: f64| {
             let far = away.max(least) - slack;
-            far <= ask.reach && (kind.whole.is_some() || 2.0 * kind.thickest * size >= ask.thin * far)
+            far <= ask.reach && (kind.whole.is_some() || 2.0 * kind.thickest * size >= thin * far)
         };
         let away = |x: V3, (center, radius): (V3, f64)| dot(less(x, center), less(x, center)).sqrt() - radius;
         let mut left: Vec<Twig> = Vec::new();
         for twig in &self.twigs {
             let kind = &rules.kinds[twig.name.kind];
-            if seen(away(twig.x, (kind.center, kind.radius)) * twig.size, kind, twig.size) {
+            if seen(away(twig.x, (kind.center, kind.radius)) * twig.size, kind, twig.size, ask.thin) {
                 left.push(*twig);
             }
         }
@@ -413,21 +427,29 @@ impl Near {
                     continue;
                 }
                 let mut add = |solid: &Solid, bare: Bare| {
-                    let shown = solid.shown(x, (size, &turn), bare, color, name.mark());
-                    if shown.drawn(ask, slack) {
-                        picked.solids.push(shown);
-                    }
+                    add(picked, &mut across, &ask, solid.shown(x, (size, &turn), bare, color, name.mark()));
                 };
                 add(solid, bare);
                 solid.end_balls(bare, all).for_each(|(ball, bare)| add(&ball, bare));
             }
-            if picked.solids.len() > MOST || picked.cells.len() > MOST_CELLS || picked.pieces > MOST_PIECES {
+            if picked.cells.len() > MOST_CELLS || picked.pieces > MOST_PIECES * ask.most {
                 return false;
+            }
+            if whole && picked.solids.len() > ask.most {
+                return false;
+            }
+            // (those found so far tell how wide the last one drawn is at the least: the rest needn't be looked at)
+            if picked.solids.len() > 2 * ask.most {
+                picked.keep_widest(&mut across, ask.most);
+                ask.thin = picked.thin;
+                if picked.solids.len() > 2 * ask.most {
+                    return false;
+                }
             }
             for (which, spot) in kind.spots.iter().enumerate() {
                 let (held, name) = name.copy(rules, &self.home, which);
                 picked.pieces += 1;
-                if seen(away(x, spot.balls[held]) * size, &rules.kinds[name.kind], spot.scale * size) {
+                if seen(away(x, spot.balls[held]) * size, &rules.kinds[name.kind], spot.scale * size, ask.thin) {
                     left.push(Twig {
                         name,
                         turn: product(&turn, &spot.turn),
@@ -439,7 +461,23 @@ impl Near {
                 }
             }
         }
-        true
+        if picked.solids.len() > ask.most {
+            picked.keep_widest(&mut across, ask.most);
+        }
+        picked.solids.len() <= 2 * ask.most
+    }
+}
+
+impl Picked {
+    /// So many of its solids left, those the widest across, and any as wide as the last of them
+    fn keep_widest(&mut self, across: &mut Vec<f64>, most: usize) {
+        let mut sorted = across.clone();
+        let (_, &mut last, _) = sorted.select_nth_unstable_by(most.saturating_sub(1), |a, b| b.total_cmp(a));
+        let thin = self.thin.max(last.min(COARSEST));
+        let mut each = across.iter();
+        self.solids.retain(|_| each.next().is_some_and(|&wide| wide >= thin));
+        across.retain(|&wide| wide >= thin);
+        self.thin = thin;
     }
 }
 

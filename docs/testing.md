@@ -90,12 +90,15 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   --test march`: every distance against whole numbers, to 250 decades down, at corners, edges and creases too), and the
   picture against the engine by `tests/march_check.gd` with `--drone`, on a few maps `tools/march_map.py` starts deep
   (`--center`, `--unit`), at `--resolution=1` and `0.5`. That nothing on one moves, swells or changes color as the drone
-  nears it: `tests/march_still.gd` with `--drone --resolution=1`, the same maps. In a headset: `tests/xr_march.gd` (each
-  eye drawn at every resolution, its pixels along their own rays), first by `tools/stand_in_headset.sh` with `--size=3
-  --region=0.7 --bend=0.67`. What they cost a frame (the trees too: `--maps=fork.copies`): `tests/march_time.gd`, which
-  tells the pixels each time was for. Automatic resolution in a headset (`march_share.rs`): its rule on a made-up
+  nears it: `tests/march_still.gd` with `--drone --resolution=1`, the same maps (and those made of copies). In a headset:
+  `tests/xr_march.gd` (each eye drawn at every resolution, its pixels along their own rays), first by
+  `tools/stand_in_headset.sh` with `--size=3 --region=0.7 --bend=0.67`. What they cost a frame (the trees too:
+  `--maps=fork.copies`): `tests/march_time.gd`, which tells the pixels each time was for. Automatic resolution in a
+  headset (`march_share.rs`): its rule on a made-up
   headset (`cargo test -p eternal_tide_godot march_share`), the picture there in both eyes all along while the
-  share changes (`tests/xr_march_auto.gd` on the stand-in), and the real one's rate by `march_time.gd --auto`. The lens
+  share changes (`tests/xr_march_auto.gd` on the stand-in), and the real one's rate by `march_time.gd --auto`. How one
+  opens there, unseen till it's known how much of it fits: `tests/xr_open.gd` on the stand-in, and the real one's late
+  frames by `march_time.gd --open=3`. The lens
   clip held out near them (the drone stays where it is), and over a sphere, the Mandelbrot floor and in the rooms:
   `tests/fractal_lens_clip.gd`. The drone grown 200 times too big for where it is, on the same maps: still while it
   grows, through a hole it's aimed along, flown on all the way at the wall it's pushed at with Auto Scale on and
@@ -104,6 +107,10 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   ground of a sphere, the Mandelbrot floor or the Earth, a hair under the horizon: `tests/click_horizon.gd`.
   A test that dives at random has to pass with other random numbers too: another system's last digits make it another
   dive.
+- **Auto Scale's Ahead First (`crates/core/src/ahead.rs`):** the core's tests by name (`cargo test -p eternal_tide_core
+  ahead_first`); the same flight through the Sierpinski with it off and on, how often the size swings and what a frame's
+  steps cost, `tests/ahead_first.gd` (any fractal map); straight and slanted dives at any map's surface with it on,
+  `tests/fast_approach.gd --ahead-first`.
 - **The maps made of copies (`copies.rs`), and what's shared by every fractal (`place.rs`, `surface.rs`):** the
   engine's tests, `--test copies` (places against fractions and whole numbers, the search against every piece looked
   at, and that nothing drawn moves or changes on the way in) and `--test march`. The random ones run one seed; after a
@@ -114,9 +121,11 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   drawn coarser. In the game, on maps
   `tools/copies_map.py` starts deep, in a mirrored copy and inside a branch (for disks, its `forest`: from over it,
   among the trees, a hair off the island's rim, on and in the ground, deep in a crown): the picture against the engine
-  by `tests/march_check.gd` with `--drone`, a dive and the way back by `tests/copies_flight.gd` (no error, no jump, a
-  view picked a way back the same as one picked anew), a dive that goes on past the smallest float by
-  `tests/deep_dive.gd`, what's outside the view left out by `tests/copies_view.gd`
+  by `tests/march_check.gd` with `--drone` (its boxes too: `pythagoras`, 90 cubes up it; in a window over 1280 wide a
+  view full of cubes two or three pixels wide is a hair under what it asks, as each is drawn flat), a dive and the way
+  back by `tests/copies_flight.gd` (no error, no jump, a view picked a way back the same as one picked anew), a dive
+  that goes on past the smallest float by `tests/deep_dive.gd`, what's outside the view left out by
+  `tests/copies_view.gd`
   (turned views the same to the pixel with everything drawn), and each eye's picture by `tests/xr_copies.gd`. A map
   without a top is climbed and come home in by `tests/copies_climb.gd` (a hundred branches up, then back to the start by
   the engine's numbers: the same view, the same distance), which leaves its states for `march_check.gd --state=`. Their
@@ -163,9 +172,9 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   and a release, not for a pull request.
 - **What reads a keyboard, gamepad, radio or Quest controller (`helm.gd` says who flies), and the panel's own devices:**
   `tests/who_flies.gd` (devices plugged, pulled out and swapped, the panel opened and shut in between, a radio's
-  channels as Android gives them), and `tests/xr_handover.gd` in a made-up headset. `tests/joypads.gd` makes up a radio
-  or a gamepad for a test, down to the events Godot sends for a real one: none has to be plugged in, and one that is
-  doesn't count.
+  channels as Android gives them, a controller announced again in flight), and `tests/xr_handover.gd` in a made-up
+  headset. `tests/joypads.gd` makes up a radio or a gamepad for a test, down to the events Godot sends for a real one:
+  none has to be plugged in, and one that is doesn't count.
 - **The panel's numbers and what it shows:** `tests/ui_typed.gd` types them; `tests/loop_shown.gd` holds the Loop and
   Scale Limits shown on each kind of map against what they do there. A setting that does nothing on a kind of map isn't
   shown there (`"on"` in `ui_layout.json`).
@@ -199,10 +208,10 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   or a hang after it is a FAIL, and so is a name that isn't in the list.
   This repo's own maps (`vectors/maps/`, and the sphere maps made from them) are lent to `godot/maps/` for the run where
   it hasn't them, and taken back at its end, a stopped run's too: what was there stays. One run at a time in a checkout.
-- **The runners themselves** (`regress.sh`, `regress_ci.sh`, `godot_test.sh`, `soak.sh`, `flights.sh replay`):
-  `tools/regress_verdicts.sh`, 15 seconds on Linux or a Mac: a made-up Godot that passes, fails, crashes, hangs or says
-  nothing, and what each has to come out as. GitHub runs it before the game's tests. (Its crashes are kills on a Mac:
-  each real one opened a window there, "Godot quit unexpectedly".)
+- **The runners themselves** (`regress.sh`, `regress_ci.sh`, `godot_test.sh`, `soak.sh`, `flights.sh replay` and
+  `pull`): `tools/regress_verdicts.sh`, 15 seconds on Linux or a Mac: a made-up Godot that passes, fails, crashes, hangs
+  or says nothing, and what each has to come out as; and a made-up headset with flights to copy. GitHub runs it before
+  the game's tests. (Its crashes are kills on a Mac: each real one opened a window there, "Godot quit unexpectedly".)
 - **What keeps the game from flying** (a map that can't be opened, a radio or gamepad that isn't there) and Esc:
   `tests/cant_fly.gd`, with no controller connected; `--shots=<folder>` for a picture of each line it says.
 - **Orbit, zoom, or the pose drawn between two steps:** `tests/orbit_height.gd` on a sphere map: the height held as the
@@ -438,20 +447,21 @@ right after.
 ## The flight recorder
 
 The game logs every flight to `user://flights/<when>_<map>.jsonl`, from the pilot's first touch of a control in it (a
-map only looked at has none); the last 12 are kept. It records the drone's state 10 times a second (what
-`--replay-state` follows) and, each second, fps, the longest frame and where its time went (tick parts, the flight's
-step, process, render and GPU ms), the process's memory (`process_mb`), triangles and draw calls, and the map's stats
-line. Since 28 December 2026 also the two sticks as the HUD's gimbals show them, at each frame (up to 100 a second),
-whichever controller flies (Quest, gamepad or radio; the keyboard alone has none), the panel open or not: the `"k"` lines,
+map only looked at has none); the last 100 are kept, and no more than 1 GB of them: the oldest goes first. It records
+the drone's state 10 times a second (what `--replay-state` follows) and, each second, fps, the longest frame and where
+its time went (tick parts, the flight's step, process, render and GPU ms), the process's memory (`process_mb`),
+triangles and draw calls, and the map's stats line. Since 28 December 2026 also the two sticks as the HUD's gimbals
+show them, at each frame (up to 100 a second), whichever controller flies (Quest, gamepad or radio; the keyboard alone has none), the panel open or not: the `"k"` lines,
 main.gd's `flight_log` says how they read. That's 42 to 62 MB an hour, some 7 of them the sticks'. Past 64 MB the states
 and sticks come half as often, past 128 a quarter, so a game left running doesn't fill the disk. A log from before has no
 sticks, and replays the same. In the endless rooms a state says only what's new of the walls crossed since the line before
 (`crates/godot/src/rooms/told.rs`); fly.gd's replay reads it back whole.
 
 - `tools/flights.sh pull` copies the headset's flights (it must be awake) to `flights/quest/` and the Mac's to
-  `flights/mac/` (git-ignored); `list`; `report [<flight>]` (`tools/flight_report.py`: `--all`, or `--around
-  HH:MM:SS`, a screenshot's clock time, for the ten seconds either side); `replay <flight> mac|quest [out]` (one that
-  isn't followed to its end says REPLAY FAIL, and why).
+  `flights/mac/` (git-ignored), those that aren't there yet: nothing takes them away there. `tools/quest_hold.sh off`
+  does it too (`pull quest`, the headset's alone), so the flights are copied each time the headset has been used for a test; `list`; `report [<flight>]`
+  (`tools/flight_report.py`: `--all`, or `--around HH:MM:SS`, a screenshot's clock time, for the ten seconds either
+  side); `replay <flight> mac|quest [out]` (one that isn't followed to its end says REPLAY FAIL, and why).
 - Pictures at moments of a replay: `--test=res://tests/replay_shots.gd --at=<s,...> --shots=<folder>`.
 - What the map swaps under a still view: `--window --spectator --no-link --replay-state=<a flight> --replay-from=0
   --replay-hold=<s> --test=res://tests/hold_swaps.gd --shots=<folder> --only=floor --build-slow=4` flies a recorded
@@ -1395,7 +1405,39 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 1-1 each tick took 6 ms for half a one after a drone had leveled out low over the smooth Penrose monkey: the tiles
   cut ahead of it reached a thousand heights. Every test flight dives or climbs all the way, and none levels out ->
   `a_drone_that_levels_out_has_its_rungs_cut_for_no_more_than_the_ways_start` (crates/godot/src/rungs_ahead.rs).
+- 1-1 the first frame of every solid fractal opened in the headset had every pixel of both eyes marched, 80 to 315 ms of
+  the Mandelbox, then half a second at up to five times the pixels that fit: in the logs it was taken for the headset's
+  own doing, and the tests looked at pictures of a view long open -> `xr_open.gd` holds the GPU's time of each frame from
+  the load on, and that it's all unseen; `a_view_opens_at_what_fits` (crates/godot/src/march_share.rs) the pixels it
+  opens at.
+- 1-1 a map's first frame seen faced the world's own way, not the flight's: the camera flies nothing that's held, and was
+  turned only in the frame after (found in a review; every held map's since 21 December) -> `xr_open.gd` holds the way
+  it faces from its first frame drawn unseen on. It also looks at the map the app itself opens on, which is loaded before
+  there's a headset's node: each test had loaded its own.
+- 1-1 an object selected with the radio's switch held on was deselected by itself, some 7 times in the user's flights of 28
+  December to 1 January: Android had announced the radio again, its axes at 0 till its next event. The tests pulled a radio
+  out and plugged it in at rest, never with its click or throttle on -> `who_flies.gd` has one announced again in flight
+  (`Joypads.announce()`).
 - 1-1 a run of `tools/regress.sh` left the repo's maps in `godot/maps/`, so an old Sierpinski the user had taken out
   would have been in their list again, and without it six tests had no map to fly -> lent for the run and taken back, a
   stopped run's too (`tools/regress_verdicts.sh`, whose first try of it passed with the maps left there: it looked for
   words that were there either way).
+- 1-1 climbing out past the top of the smooth Darb torus fell to 54 frames a second in the headset: from high over a map
+  the search for the point below looked at nearly all of its faces, for a week. The climb test ends where it began,
+  low over the map, where few faces are near -> `few_faces_are_looked_at_from_high_over_a_torus`
+  (crates/surface/tests/nearest_fold.rs) counts them out to 2.5 times a torus's size.
+- 1-1 the map was gone from the view for two seconds in the user's flight of 28 December: in a fast climb with the drone
+  grown by hand to some 15 times what its height makes it, the world came up a level a frame at the most and was left
+  behind, the drone's height 10^60 of its units and more (a dive takes as many levels as it needs). The tests' climbs go
+  at a set pace, the scale stick at rest, and the review of 26 December had taken it for a thing of drones thousands of
+  times too big -> `deep_climb.gd`, and `a_climb_takes_the_world_up_as_far_as_the_height_asks` (crates/godot/src/lib.rs).
+- 1-1 more solids than a host draws were drawn half as coarse again, all at once, so the finest of them would come and
+  go as the drone flew between two such places. Found by counting, in the thick of a tree of cubes, where half the
+  places at the Mac's window had too many: a few views picked by hand had shown none, and no test flew through one ->
+  `a_map_too_dense_to_draw_is_drawn_coarser` (crates/engine/tests/copies.rs) holds how fine it is from one place to the
+  next.
+- 1-1 a cube near the drone could lack a side for a moment in a fast flight, its inside to be seen: a side was left out
+  if the eye wouldn't come to face it before the next pick, and a pick can be later than that. Found by a fresh reader
+  of the change before it merged; the flight tests take their pictures from a drone that's held still ->
+  `a_box_is_drawn_by_the_sides_that_show` (crates/godot/src/copies/cut.rs): a box over 20 pixels wide has every side but
+  those in other solids.

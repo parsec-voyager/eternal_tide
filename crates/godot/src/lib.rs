@@ -192,6 +192,13 @@ fn dives(height: f64, k: i64) -> i64 {
     if short.is_finite() { (short.ceil() as i64).clamp(1, MOST_DIVES) } else { MOST_DIVES }
 }
 
+/// How many levels a climb takes the world up for a height (map units) over LOW k^2: as many as bring it back under it.
+/// A drone grown big against its height climbs more than k times a tick (the dives' other way round).
+fn climbs(height: f64, k: i64) -> i64 {
+    let over = (height / (LOW * (k * k) as f64)).ln() / (k as f64).ln();
+    if over.is_finite() { (over.ceil() as i64).clamp(1, MOST_DIVES) } else { 1 }
+}
+
 /// A level's material: its colors (its table's, by the bars' codes its corners hold: patches.rs's coded()) shown by
 /// `shown` over the floor's, lit from both sides; the headset's fog in it (the Godot project's fog.gdshaderinc).
 ///
@@ -1909,7 +1916,13 @@ impl ErSurfaceMap {
         let Ok(flight) = self.live.flight.as_ref() else { return };
         let drawn =
             self.plain.rays.as_ref().filter(|shown| shown.scale > 0.0).map(|s| (s.rays.clone(), s.base, s.scale));
-        let mut around = MapAround { map: &map, chart, world: &world, start, center, selected: self.selected, drawn };
+        let fine = drawn.as_ref().is_some_and(|(_, base, _)| {
+            let at = self.drone.pose.position;
+            let far = (0..3).map(|a| (at[a] - base[a]).powi(2)).sum::<f64>().sqrt();
+            SURFACE_OFF * far < FINE * self.height
+        });
+        let selected = self.selected;
+        let mut around = MapAround { map: &map, chart, world: &world, start, center, selected, drawn, fine };
         self.drone.features.approach_most = self.pace.rate(map.k as f64);
         self.drone.frame(flight, &flight.features, axes, &|name: &str| keys.get(name).copied(), dt, &mut around);
     }
@@ -1927,7 +1940,13 @@ struct MapAround<'a> {
     /// The map's own surface as it's drawn, for rays: its polygons, and where its base is and how many times bigger
     /// its units are in the world now
     drawn: Option<(Arc<rays::Rays>, V3, f64)>,
+    /// Whether that's near enough the chart's own to tell how far the ground ahead is (FINE): look()
+    fine: bool,
 }
+
+/// The surface as drawn is near enough the chart's own for look() where it's off it by less than this share of the
+/// drone's height
+const FINE: f64 = 0.1;
 
 impl MapAround<'_> {
     fn below(&self, p: V3) -> Option<Below> {
@@ -1960,6 +1979,23 @@ impl Surroundings for MapAround<'_> {
         let found = self.below(p)?;
         let rho = self.map.rho;
         let point = [rho * found.foot[0], rho * found.foot[1], rho * found.foot[2]];
+        Some(Target {
+            origin: self.center.unwrap_or(point),
+            nearest: Some(point),
+            surface_only: true,
+            rotation: [1.0, 0.0, 0.0, 0.0],
+            selection: 1,
+        })
+    }
+
+    /// (from a place ahead, the nearest point of the surface as it's drawn: a few microseconds, where the point below took a
+    /// tenth of a millisecond, and up to a whole one high over a map of many faces, several times a step)
+    fn look(&mut self, p: V3) -> Option<Target> {
+        let near = self.drawn.as_ref().filter(|_| self.fine && self.selected).and_then(|(rays, base, scale)| {
+            let (_, point) = rays.nearest([0, 1, 2].map(|x| (p[x] - base[x]) / scale), f64::INFINITY)?;
+            Some([0, 1, 2].map(|x| base[x] + scale * point[x]))
+        });
+        let Some(point) = near else { return self.measure(p) };
         Some(Target {
             origin: self.center.unwrap_or(point),
             nearest: Some(point),
@@ -2037,10 +2073,11 @@ impl ErSurfaceMap {
     /// A loop or a recenter if the drone has left the world's comfort (the add-on's surface.loop() and recenter()):
     /// lower than LOW, a dive (the anchor's own point on the next finer lattice: everything in map units k times
     /// bigger), as many levels as it takes to come back over LOW (dives()); higher than LOW k^2, a climb (onto the
-    /// coarser lattice point under the drone first); further from the anchor than the map's recenter reach (so many
-    /// units, or heights), a recenter (onto the lattice point under it), a dive that far out onto the finer lattice
-    /// point under it at once. The camera is carried over as the new world places the old one (enter_world()). A
-    /// follower's world is its pilot's alone: it neither loops nor recenters on its own.
+    /// coarser lattice point under the drone first), as many as bring it back under that (climbs()); further from the
+    /// anchor than the map's recenter reach (so many units, or heights), a recenter (onto the lattice point under it),
+    /// a dive that far out onto the finer lattice point under it at once. The camera is carried over as the new world
+    /// places the old one (enter_world()). A follower's world is its pilot's alone: it neither loops nor recenters on
+    /// its own.
     fn keep_world(&mut self, map: &Map, chart: &Chart) {
         if self.following {
             return;
@@ -2052,7 +2089,7 @@ impl ErSurfaceMap {
         let level = if height < LOW {
             self.levels + dives(height, k)
         } else if height > LOW * (k * k) as f64 && self.levels > 0 {
-            self.levels - 1
+            (self.levels - climbs(height, k)).max(0)
         } else {
             self.levels
         };
@@ -2235,6 +2272,28 @@ impl ErSurfaceMap {
 
 #[cfg(all(test, unix))]
 mod tests {
+    use super::{LOW, MOST_DIVES, climbs};
+
+    /// A climb takes the world up as many levels as bring the height back under LOW k^2, and no more: one a frame left it
+    /// behind a drone grown big against its height (the user's flight of 28 December 2026, the map gone for two seconds)
+    #[test]
+    fn a_climb_takes_the_world_up_as_far_as_the_height_asks() {
+        for k in [2, 3, 5] {
+            let most = LOW * (k * k) as f64;
+            for height in [1.001, 1.9, 7.0, 1e3, 1e9] {
+                let up = climbs(most * height, k);
+                let left = height / (k as f64).powi(up as i32);
+                assert!(left <= 1.0 + 1e-9, "k {k}: {height} times too high, {up} levels up leave {left}");
+                assert!(
+                    up == 1 || left * k as f64 > 1.0 - 1e-9,
+                    "k {k}: {height} times too high, {up} levels are too many"
+                );
+            }
+            assert_eq!(climbs(f64::INFINITY, k), 1);
+            assert_eq!(climbs(f64::MAX, k), MOST_DIVES);
+        }
+    }
+
     /// The name of the code in the library (build.rs) is the one the build scripts work out for the checkout
     #[test]
     fn the_scripts_know_this_code_by_the_same_name() {
