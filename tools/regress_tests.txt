@@ -59,6 +59,8 @@ ground_near_edge      | mac   | 120 | @beside @pc --map=res://maps/plane_penrose
 grown_view            | mac   | 180 | @beside @pc=beside --map=res://maps/torus_strapwork.json
 floor_in_dives        | mac   | 180 | @pc=beside --map=res://maps/knot_smooth.json --maps=torus_penrose,monkey_penrose_smooth --small=torus_penrose @public=--maps=torus_penrose
 floor_by_a_tip        | mac   | 120 | @pc=beside @test=floor_in_dives --map=res://tests/tip_strapwork.json --maps=tests/tip_penrose --parts=2:4,6:5,-6:4
+deep_climb            | mac   | 120 | @pc=headless @fps=60 --map=res://maps/plane_2x2_strapwork.json --surface-every=0
+deep_climb_torus      | mac   | 120 | @pc=headless @fps=60 @test=deep_climb --map=res://maps/torus_cells.json --surface-every=0
 level_off             | mac   | 300 | @pc=slow @res=1280x720 --window --map=res://maps/monkey_triangles_smooth.json
 late_pipelines        | mac   | 240 | @pc=slow @res=640x360 --window --map=res://maps/knot_smooth.json
 level_off_knot        | mac   | 300 | @pc=slow @test=level_off @res=1280x720 --window --map=res://maps/knot_smooth.json
@@ -115,6 +117,9 @@ march_menger          | mac   | 200 | @pc @test=march_check --map=@made:menger.m
 march_bulb            | mac   | 200 | @pc @test=march_check --map=@made:mandelbulb.march.json --drone
 march_box             | mac   | 200 | @pc @test=march_check --map=@made:mandelbox.march.json --drone
 march_box_dense       | mac   | 200 | @pc @test=march_check --map=@made:mandelbox_dense.march.json --drone --by=1
+march_canyons         | mac   | 200 | @pc @test=march_check --map=@made:painted_canyons.march.json --drone
+march_skyscrapers     | mac   | 200 | @pc @test=march_check --map=@made:skyscrapers.march.json --drone
+march_cliffs          | mac   | 200 | @pc @test=march_check --map=@made:slate_cliffs.march.json --drone
 march_lines           | mac   | 200 | @pc @test=blender_lines --map=@made:mandelbulb_near.march.json --rounds=1
 march_lens_clip       | mac   | 200 | @pc=headless @test=fractal_lens_clip --map=@made:menger.march.json
 point_sponge          | mac   | 200 | @pc=headless @test=point_drone --map=@made:menger_in.march.json
@@ -132,6 +137,7 @@ select_inside         | mac   | 200 | @pc=beside @fps=60 --map=@made:mandelbulb.
 select_inside_box     | mac   | 200 | @pc=beside @fps=60 @test=select_inside --map=@made:mandelbox.march.json --seed=11 --inside=0
 march_click_bulb      | mac   | 200 | @pc=headless @test=march_click --map=@made:mandelbulb.march.json
 march_click_box       | mac   | 200 | @pc=headless @test=march_click --map=@made:mandelbox.march.json
+march_click_cliffs    | mac   | 200 | @pc=headless @test=march_click --map=@made:slate_cliffs.march.json
 copies_fork           | mac   | 200 | @pc @test=march_check --map=@made:fork_near.copies.json --drone
 copies_fork_deep      | mac   | 200 | @pc @test=march_check --map=@made:fork_deep.copies.json --drone
 copies_fork_inside    | mac   | 200 | @pc @test=march_check --map=@made:fork_inside.copies.json --drone
