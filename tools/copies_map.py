@@ -18,6 +18,8 @@ shape is one of:
 - "pythagoras": the Pythagoras tree with cubes for its squares: on a cube's top two smaller ones stand as the squares on
   a right triangle's short sides do, the smaller turned a quarter round, to one side and the other by turns, and so on
   for ever, each size in the next of a wheel of colors. The first cube is the biggest.
+- "crystal": an ice crystal: a six-sided snowflake whose arms grow smaller arms, and spikes across its plane that hold
+  smaller flakes (ice_crystal.py).
 - "cantor": the Cantor cubes, a cube's eight corners each a third its size and made of its own eight, without a biggest:
   a kind with a whole shape and no solids. (The add-on's digit fractals, this one and the Sierpinski tetrahedron, need
   no making: a .fractal.json is read as one.)
@@ -577,14 +579,20 @@ def down(rules, path, center, unit, ways):
     return center, unit, [[float(x) for x in way] for way in ways]
 
 
-# Each shape's rules by the seed, the seed if none's given, and where it's seen from at the start: the place, and the
-# way there
+def crystal(seed):
+    import ice_crystal
+    return ice_crystal.crystal(seed)
+
+
+# Each shape's rules by the seed, the seed if none's given, where it's seen from at the start: the place, and the way
+# there; and what its sky has in place of the exported map's, if anything
 SHAPES = {
     "fork": (fork, 1, ["1.1", "-2.9", "1.3"], [-1.0, 2.9, -0.3]),
     "climb": (climb, 2, ["1.1", "-2.9", "1.3"], [-1.0, 2.9, -0.3]),
     "odd": (odd, 4, ["1.1", "-2.9", "1.3"], [-1.0, 2.9, -0.3]),
     "forest": (forest, 1, ["3.9", "-3.6", "10.1"], [-3.9, 3.6, -4.6]),
     "pythagoras": (pythagoras, 1, ["-3.0", "3.2", "2.0"], [0.9, -3.4, -0.05]),
+    "crystal": (crystal, 1, ["0.72", "-0.72", "0.42"], [-0.72, 0.72, -0.44], {"color": [0.004, 0.012, 0.05]}),
     "cantor": (cantor, 1, ["0.03", "-0.02", "0.01"], [0.7, 0.6, 0.35]),
 }
 
@@ -614,7 +622,7 @@ def main():
     a = parser.parse_args()
     with open(a.flight_from) as file:
         exported = json.load(file)
-    make, seed, center, ahead = SHAPES[a.shape]
+    make, seed, center, ahead, *sky = SHAPES[a.shape]
     rules = make(seed if a.seed is None else a.seed)
     if rules["endless"]:
         exported = outgrows(exported)
@@ -625,7 +633,8 @@ def main():
     rig = dict(exported["rig"], drone_scale=1.0, camera_rotation=look(ahead, up))
     data = {
         "format": 1, "kind": "copies", "name": a.name or a.shape, "rules": rules,
-        "center": [f"{x:f}" for x in center], "unit": unit, "camera": [0.0, 0.0, 0.0], "sky": exported["sky"],
+        "center": [f"{x:f}" for x in center], "unit": unit, "camera": [0.0, 0.0, 0.0],
+        "sky": {**exported["sky"], **(sky[0] if sky else {})},
         "config": exported.get("config"),
         "configs": exported["configs"], "scene": exported["scene"], "rig": rig,
     }

@@ -1696,6 +1696,10 @@ Last checked: 24 December.
 - A start picked at random beside the home branch was inside another tree's branch in 1 of 20 to 1 of 75 endless trees
   tried. Its distance doesn't tell (a wall's is the same from both sides, and stop at surface then holds the drone
   in), so the engine is asked whether it's inside (`Flown::inside()`), and the map's loading warns of it.
+- "The Ice Crystal" (the user, 1 January 2027, of a six-sided snowflake in three dimensions: "do 2 and 3", and of its
+  pictures: "the other maps look good"): a fractal of boxes alone ([docs/maps.md](docs/maps.md), "The ice crystal").
+  Left: its frame rate in the headset. By the count it's far lighter than the forest, which holds 72: 50,000 to 78,000
+  triangles in a view of the headset's size against 190,000 to 250,000.
 
 ### [~] Solid fractals drawn a ray a pixel: the Menger sponge, the Mandelbulb and the Mandelbox (`march.rs`)
 
