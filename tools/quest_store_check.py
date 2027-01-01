@@ -220,7 +220,7 @@ def check(apk):
          "a loading picture from the moment it's opened", "no loading picture (com.oculus.ossplash, vr_splash.png)")
 
     # Nothing in it that isn't for others
-    missing = [name for name in ["libgodot_android.so", "libeternal_return_godot.so", "libgodotopenxrvendors.so"]
+    missing = [name for name in ["libgodot_android.so", "libeternal_tide_godot.so", "libgodotopenxrvendors.so"]
                if f"lib/arm64-v8a/{name}" not in names]
     hold("the game", not missing, "the engine and its plugins are in it", f"not in it: {', '.join(missing)}")
     maps = sorted(name[len("assets/maps/"):-len(".json")] for name in names if re.match(r"assets/maps/.*\.json$", name))

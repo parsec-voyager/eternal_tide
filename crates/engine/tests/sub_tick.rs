@@ -1,4 +1,4 @@
-//! sub_tick.json: a substitution map's floor tick ([`eternal_return_engine::sub_tick`]) against the add-on's Python
+//! sub_tick.json: a substitution map's floor tick ([`eternal_tide_engine::sub_tick`]) against the add-on's Python
 //! (FloorTick._take(), floor_decide(given()), carry_out() and the tint of finish()), tick by tick on whole maps (a
 //! Penrose plane a thousand levels down, a Penrose sphere, a Darb-i Imam torus): a dive over the surface with a drift
 //! along it, a climb back, and the same flight in the next world. Each run is one fresh floor, and each tick is given
@@ -28,19 +28,19 @@ mod common;
 #[path = "common/sub_map.rs"]
 mod sub_map;
 
-use eternal_return_engine::below::{self, Below, Places, World};
-use eternal_return_engine::cell_floor::{Finished, Job, Ticked};
-use eternal_return_engine::chart::Chart;
-use eternal_return_engine::giants::{EDGE_DRAW, Giants, Here as GiantHere};
-use eternal_return_engine::inside::{Bars, CellMotif};
-use eternal_return_engine::levels::{Here, Levels, Map};
-use eternal_return_engine::motif::rule_motifs;
-use eternal_return_engine::motion::Motion;
-use eternal_return_engine::records::Built;
-use eternal_return_engine::rule_giants::RuleSource;
-use eternal_return_engine::settle::{Action, Tunables};
-use eternal_return_engine::sub_tick::{self, SubFloor, SubMap};
-use eternal_return_engine::tick::Settings;
+use eternal_tide_engine::below::{self, Below, Places, World};
+use eternal_tide_engine::cell_floor::{Finished, Job, Ticked};
+use eternal_tide_engine::chart::Chart;
+use eternal_tide_engine::giants::{EDGE_DRAW, Giants, Here as GiantHere};
+use eternal_tide_engine::inside::{Bars, CellMotif};
+use eternal_tide_engine::levels::{Here, Levels, Map};
+use eternal_tide_engine::motif::rule_motifs;
+use eternal_tide_engine::motion::Motion;
+use eternal_tide_engine::records::Built;
+use eternal_tide_engine::rule_giants::RuleSource;
+use eternal_tide_engine::settle::{Action, Tunables};
+use eternal_tide_engine::sub_tick::{self, SubFloor, SubMap};
+use eternal_tide_engine::tick::Settings;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use sub_map::{big, float, floats, hash_words, level_hash, point, read, sub_map};

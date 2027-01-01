@@ -9,17 +9,17 @@ How the headset's daily build is made, installed, tested and measured (the build
 From the repo's root:
 
 1. The extension for Android: `ANDROID_NDK_HOME=~/Library/Android/sdk/ndk/28.1.13356709 cargo ndk -t arm64-v8a -P 29
-   build --release -p eternal_return_godot`, then copy
-   `target/aarch64-linux-android/release/libeternal_return_godot.so` to `godot/bin/android/arm64/`. Always before
+   build --release -p eternal_tide_godot`, then copy
+   `target/aarch64-linux-android/release/libeternal_tide_godot.so` to `godot/bin/android/arm64/`. Always before
    an export: the export packs whatever `.so` is there, so a GDScript-only export after Rust changes installs the old
    Rust (a "clean" headset test once ran the old core this way). Check the `.so`'s date against the last Rust change.
 2. `tools/fetch_godot_addons.sh`, once: the OpenXR Vendors plugin into `godot/addons/` (git-ignored). Without it the
    Quest runs the app as a flat window.
 3. Parse-check the scripts on the desktop first (a `--test` script that `load()`s each `.gd` and checks
    `can_instantiate()`): Godot's export doesn't fail on GDScript parse errors, it ships them.
-4. `cp THIRD_PARTY.txt godot/` (the licenses, for the menu's Credits), then `Godot --headless --path godot --export-debug "Quest" build/eternal_return_quest.apk`. The path is relative to
+4. `cp THIRD_PARTY.txt godot/` (the licenses, for the menu's Credits), then `Godot --headless --path godot --export-debug "Quest" build/eternal_tide_quest.apk`. The path is relative to
    `--path`, so the APK lands in `godot/build/`. The first time, add `--install-android-build-template`.
-5. `~/Library/Android/sdk/platform-tools/adb install -r godot/build/eternal_return_quest.apk`; launch with `adb shell
+5. `~/Library/Android/sdk/platform-tools/adb install -r godot/build/eternal_tide_quest.apk`; launch with `adb shell
    am start -n org.eternaltide.flight/com.godot.game.GodotAppLauncher`.
 
 - **Before an app with new maps, or with other code than the last:** what its maps draw, counted on a Linux machine or in

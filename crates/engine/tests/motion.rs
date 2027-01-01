@@ -1,4 +1,4 @@
-//! The drone's motion ([`eternal_return_engine::motion`]) on calls recorded in flight (vectors/engine/motion.json: the
+//! The drone's motion ([`eternal_tide_engine::motion`]) on calls recorded in flight (vectors/engine/motion.json: the
 //! add-on's schedule.Motion in a tile_monkey dive, 4,000 calls in their order on one Motion, loops and recenters
 //! among them, by a probe of the add-on's, which also held every call of whole flights to the bit): made in
 //! turn of one Motion, each answer the add-on's. To within 1e-12 of it: the platform's ln and expm1 may be a bit off
@@ -6,7 +6,7 @@
 
 mod common;
 
-use eternal_return_engine::motion::Motion;
+use eternal_tide_engine::motion::Motion;
 use serde_json::Value;
 
 fn float(v: &Value) -> f64 {
@@ -58,7 +58,7 @@ fn a_flights_calls_come_out_as_the_add_on_answered_them() {
             "costs_took" => {
                 let kind = args[0].as_str().unwrap();
                 motion.costs.took(kind, if args[1].is_null() { None } else { Some(float(&args[1])) }, float(&args[2]));
-                vec![motion.costs.guess(kind, 1.0, eternal_return_engine::motion::COST_FIRST)]
+                vec![motion.costs.guess(kind, 1.0, eternal_tide_engine::motion::COST_FIRST)]
             }
             other => panic!("a call of {other}"),
         };

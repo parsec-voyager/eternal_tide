@@ -1,7 +1,7 @@
 //! The camera's horizontal field of view from a map's lens, against Blender 5.2's own (the camera object's
 //! calc_matrix_camera(), a 20 mm lens on a 36 x 24 mm sensor, at each sensor fit, the picture wide and tall)
 
-use eternal_return_flight::scene::{Live, configs};
+use eternal_tide_flight::scene::{Live, configs};
 use serde_json::json;
 
 fn fov(lens: serde_json::Value) -> f64 {

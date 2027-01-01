@@ -9,15 +9,15 @@ mod common;
 
 use common::{Dice, Gap, Joined, V3, cells, cube, length, less, made};
 use dashu::integer::IBig;
-use eternal_return_engine::below::{Below, Others, World, below, below_from, elsewhere};
-use eternal_return_engine::levels::Levels;
-use eternal_return_engine::mesh::Key;
-use eternal_return_engine::mesh_giants::GiantShape;
-use eternal_return_engine::mesh_pieces::{Beyond, Pieces};
-use eternal_return_engine::own_reach::Seen;
-use eternal_return_surface::frames::Ground;
-use eternal_return_surface::frames_ground::{OnSurface, Wholes};
-use eternal_return_surface::{Surface, Today, shape, world_text};
+use eternal_tide_engine::below::{Below, Others, World, below, below_from, elsewhere};
+use eternal_tide_engine::levels::Levels;
+use eternal_tide_engine::mesh::Key;
+use eternal_tide_engine::mesh_giants::GiantShape;
+use eternal_tide_engine::mesh_pieces::{Beyond, Pieces};
+use eternal_tide_engine::own_reach::Seen;
+use eternal_tide_surface::frames::Ground;
+use eternal_tide_surface::frames_ground::{OnSurface, Wholes};
+use eternal_tide_surface::{Surface, Today, shape, world_text};
 use serde_json::json;
 use std::sync::Arc;
 
@@ -273,7 +273,7 @@ fn giants(what: &str, map: &Surface, sides: &Sides, shape: &Arc<GiantShape>, lev
     let mut with = 0;
     for (a, b) in built[0].iter().zip(&built[1]) {
         assert_eq!(a.level, b.level);
-        let middles = |level: &eternal_return_engine::mesh_giants::Level| -> Vec<V3> {
+        let middles = |level: &eternal_tide_engine::mesh_giants::Level| -> Vec<V3> {
             let Some((corners, sizes, _)) = &level.faces else { return Vec::new() };
             let mut at = 0;
             let mut out = Vec::new();

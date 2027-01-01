@@ -6,7 +6,7 @@
 mod common;
 
 use dashu::integer::IBig;
-use eternal_return_engine::mandelbrot::{
+use eternal_tide_engine::mandelbrot::{
     CENTER_MARGIN, Drawing, Fixed, Handover, MAX_ITERATIONS, Made, Mapping, ORBIT_STEPS, Orbit, REFERENCE_LIMIT,
     References, SEARCH_RADIUS, SKIP_WIDTH, Search, decimal, float_parts, frexp, needed_bits, shifted, skip_tables,
     to_float,

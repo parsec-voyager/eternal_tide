@@ -228,7 +228,7 @@ What to run for each kind of change, how the tests run, and every gap they've ha
   bit, shaders and the renderer, macOS's window, keys and sound, threads and closing), with only the tests it needs, and
   for one full run on each release's commit: [docs/testing.md](docs/testing.md), "On GitHub's Macs". Every other change
   merges on its own checks and its group's.
-- The Mac's extension built there: copy a new build in as `godot/bin/libeternal_return_godot.dylib.new`, then `mv` it
+- The Mac's extension built there: copy a new build in as `godot/bin/libeternal_tide_godot.dylib.new`, then `mv` it
   over. Copied in place, Godot gets killed (Code Signature Invalid).
 - No compiles or other heavy work on the Mac while a battery, suite or timing test runs: they skew its times.
 - The Mac's timings swing 2 to 10 times with its heat and load. A/B timings only from a cool Mac, the builds flown by

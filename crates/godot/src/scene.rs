@@ -33,10 +33,10 @@ use crate::edges;
 use crate::first_draws::FirstDraws;
 use crate::map::{Configs, Live, Sky, color, configs, field, floats, sky};
 use doubles::{Object, doubles};
-use eternal_return_core::Quat;
-use eternal_return_core::features::{Surroundings, Target};
-use eternal_return_engine::chart::V3;
-use eternal_return_engine::closest::Triangles;
+use eternal_tide_core::Quat;
+use eternal_tide_core::features::{Surroundings, Target};
+use eternal_tide_engine::chart::V3;
+use eternal_tide_engine::closest::Triangles;
 use godot::classes::file_access::ModeFlags;
 use godot::classes::{
     ArrayMesh, DirAccess, FileAccess, GltfDocument, GltfState, INode3D, MeshInstance3D, Node, Node3D, PackedScene,

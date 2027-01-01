@@ -1,7 +1,7 @@
 extends Node
 ## The Earth's node over a made-up tileset (main.gd --map=res://maps/google_earth.earth.json --tiles=synthetic
 ## --test=res://tests/earth_synthetic.gd --profile=<a test's own>; no network, no Google): a mountain where the map
-## starts, a plain around it (eternal_return_earth::synthetic). The drone put 2 km over the plain: the view settles,
+## starts, a plain around it (eternal_tide_earth::synthetic). The drone put 2 km over the plain: the view settles,
 ## the ground is 2 km away; a coarser Tile Error set in the panel shows fewer tiles, and the finer one more
 ## again; then a dive at full throttle into the ground: the drone shrinks in step with its distance all the way down, till
 ## the floor holds it 1 m off (never under, never nearer), grown twenty times as big there too; and from a meter over

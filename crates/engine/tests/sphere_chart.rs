@@ -7,7 +7,7 @@ mod common;
 
 use dashu::integer::{IBig, UBig};
 use dashu::rational::RBig;
-use eternal_return_engine::sphere_chart::{self as chart, Chart, Charts, Complex, IcoReference, Reference, V3};
+use eternal_tide_engine::sphere_chart::{self as chart, Chart, Charts, Complex, IcoReference, Reference, V3};
 use serde_json::Value;
 use std::collections::BTreeMap;
 

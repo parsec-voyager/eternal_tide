@@ -9,12 +9,12 @@ mod sub_map;
 
 use dashu::integer::IBig;
 use dashu::rational::RBig;
-use eternal_return_engine::below::{Below, World};
-use eternal_return_engine::chart::{Chart, V3};
-use eternal_return_engine::ground::ground;
-use eternal_return_engine::mesh_giants::{Here, stretch_under};
-use eternal_return_engine::numbers::quotient;
-use eternal_return_engine::smooth::{Need, Stop};
+use eternal_tide_engine::below::{Below, World};
+use eternal_tide_engine::chart::{Chart, V3};
+use eternal_tide_engine::ground::ground;
+use eternal_tide_engine::mesh_giants::{Here, stretch_under};
+use eternal_tide_engine::numbers::quotient;
+use eternal_tide_engine::smooth::{Need, Stop};
 use std::collections::BTreeMap;
 use sub_map::{SubMap, sub_map};
 

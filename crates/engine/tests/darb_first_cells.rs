@@ -10,8 +10,8 @@ mod sub_map;
 
 use dashu::integer::IBig;
 use dashu::rational::RBig;
-use eternal_return_engine::below::{World, below};
-use eternal_return_engine::chart::V3;
+use eternal_tide_engine::below::{World, below};
+use eternal_tide_engine::chart::V3;
 use std::f64::consts::TAU;
 use std::sync::OnceLock;
 

@@ -2,15 +2,15 @@
 //! pixel; ErCopies's trees, triangles): the drone flown about it, its loops, its selection, the height, the way up and
 //! the horizon, a follower. Each node keeps to itself what it loads and how it's drawn.
 //!
-//! The surface is the engine's (eternal_return_engine::surface::Surface): what the drone bumps into, what auto scale
+//! The surface is the engine's (eternal_tide_engine::surface::Surface): what the drone bumps into, what auto scale
 //! and tidal lock go by, is what's drawn.
 
 use crate::low_pass;
 use crate::map::{Live, Selection, Sky, configs};
 use crate::sphere::passes::headset;
-use eternal_return_core::features::{Surroundings, Target};
-use eternal_return_engine::chart::V3;
-use eternal_return_engine::surface::Surface;
+use eternal_tide_core::features::{Surroundings, Target};
+use eternal_tide_engine::chart::V3;
+use eternal_tide_engine::surface::Surface;
 use godot::prelude::*;
 use serde_json::Value;
 
@@ -104,12 +104,12 @@ macro_rules! solid_funcs {
                     return;
                 }
                 let (p, scale) = (self.drone.pose.position, self.drone.pose.scale);
-                let Some(by) = eternal_return_engine::place::loop_due(scale, p) else { return };
+                let Some(by) = eternal_tide_engine::place::loop_due(scale, p) else { return };
                 let offset = p.map(|x| -by * x);
                 self.drone.rescale(by, offset);
                 self.scaled(by, p, offset);
                 self.world_state = std::cell::OnceCell::new();
-                self.loops += by.log(eternal_return_engine::place::LOOP).round() as i64;
+                self.loops += by.log(eternal_tide_engine::place::LOOP).round() as i64;
             }
 
             /// A frame of dt: Select Nearest's selection, then the drone flown by the raw axes and the keyboard's

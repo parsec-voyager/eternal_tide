@@ -47,12 +47,12 @@ mod common;
 #[path = "common/sub_map.rs"]
 mod sub_map;
 
-use eternal_return_engine::below::{Below, World, below};
-use eternal_return_engine::cell_floor::{BuildAsk, BuildConstants};
-use eternal_return_engine::keep::MAX_TILES;
-use eternal_return_engine::levels::{Here, Levels, Map, SLACK, TRIM_MIN};
-use eternal_return_engine::motif::rule_motifs;
-use eternal_return_engine::sub_floor::{BuildMap, Drawing, build};
+use eternal_tide_engine::below::{Below, World, below};
+use eternal_tide_engine::cell_floor::{BuildAsk, BuildConstants};
+use eternal_tide_engine::keep::MAX_TILES;
+use eternal_tide_engine::levels::{Here, Levels, Map, SLACK, TRIM_MIN};
+use eternal_tide_engine::motif::rule_motifs;
+use eternal_tide_engine::sub_floor::{BuildMap, Drawing, build};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use sub_map::{SubMap, big, float, floats, hash_words, point, read, sub_map, summary};

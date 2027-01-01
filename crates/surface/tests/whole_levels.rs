@@ -7,7 +7,7 @@ mod common;
 
 use common::{Mesh, cells, cube, house, made, octahedron};
 use dashu::integer::IBig;
-use eternal_return_surface::Surface;
+use eternal_tide_surface::Surface;
 
 /// How far out a level is asked (its cells by the drone)
 const RADIUS: f64 = 8.0;

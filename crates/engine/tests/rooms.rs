@@ -1,4 +1,4 @@
-//! Endless rooms ([`eternal_return_engine::rooms`]): the right-angled dodecahedron against its own numbers worked out
+//! Endless rooms ([`eternal_tide_engine::rooms`]): the right-angled dodecahedron against its own numbers worked out
 //! exactly in Q(sqrt 5), and it, a room with two six-sided walls and a flat box against what must hold in any: the same
 //! room by every way there, nothing changed by crossing a wall, the nearest beam of all, no jump in how far it is. Then
 //! what's drawn (rooms::beams, rooms::sight): the beams' surface against its own drawing, and the picture against sight
@@ -8,11 +8,11 @@
 use dashu::base::BitTest;
 use dashu::integer::{IBig, UBig};
 use dashu::rational::RBig;
-use eternal_return_engine::numbers::Q5;
-use eternal_return_engine::rooms::beams::{Beams, Drawn};
-use eternal_return_engine::rooms::marks::Mark;
-use eternal_return_engine::rooms::sight::{Seen, Sight, side};
-use eternal_return_engine::rooms::{Address, Place, Point, Pose, Room, Space};
+use eternal_tide_engine::numbers::Q5;
+use eternal_tide_engine::rooms::beams::{Beams, Drawn};
+use eternal_tide_engine::rooms::marks::Mark;
+use eternal_tide_engine::rooms::sight::{Seen, Sight, side};
+use eternal_tide_engine::rooms::{Address, Place, Point, Pose, Room, Space};
 use std::collections::{HashMap, HashSet};
 
 type V3 = [f64; 3];

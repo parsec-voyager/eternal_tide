@@ -22,7 +22,7 @@
 use crate::drone::map_axes;
 use crate::sphere::passes::{headset, projection_rays};
 use crate::xr_region::drawn_part;
-use eternal_return_engine::chart::V3;
+use eternal_tide_engine::chart::V3;
 use godot::classes::sub_viewport::UpdateMode;
 use godot::classes::{
     Camera3D, ColorRect, OpenXrInterface, ResourceLoader, Shader, ShaderMaterial, SubViewport, Viewport, XrCamera3D,

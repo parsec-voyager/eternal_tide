@@ -5,10 +5,10 @@
 
 use dashu::integer::IBig;
 use dashu::rational::RBig;
-use eternal_return_engine::below::World;
-use eternal_return_engine::chart::{Chart, V3};
-use eternal_return_engine::smooth::{Giver, Need, Smooth, Stop};
-use eternal_return_engine::supply::Supplier;
+use eternal_tide_engine::below::World;
+use eternal_tide_engine::chart::{Chart, V3};
+use eternal_tide_engine::smooth::{Giver, Need, Smooth, Stop};
+use eternal_tide_engine::supply::Supplier;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 

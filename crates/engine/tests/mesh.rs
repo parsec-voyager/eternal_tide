@@ -1,11 +1,11 @@
-//! A mesh's lattice ([`eternal_return_engine::mesh`]) on closed meshes of quads and of triangles with flat faces:
+//! A mesh's lattice ([`eternal_tide_engine::mesh`]) on closed meshes of quads and of triangles with flat faces:
 //! every point's key the same from every face it's on, neighbors that are what they say, as many points as Euler's
 //! formula says, and the walk near a point finding exactly the points a search of every face finds within its reach.
 //! (On smooth charts it was held against the add-on's own walk on recorded maps, before that went.)
 
 use dashu::integer::IBig;
-use eternal_return_engine::chart::{Bilinear, Chart, V3};
-use eternal_return_engine::mesh::{Key, Mesh};
+use eternal_tide_engine::chart::{Bilinear, Chart, V3};
+use eternal_tide_engine::mesh::{Key, Mesh};
 use std::collections::HashSet;
 
 /// A unit cube's corners (vertex x + 2 y + 4 z) and faces, each in its loop's order

@@ -4,7 +4,7 @@
 //! before the last ones, those whose walls meet its own. main.gd has one of so many told whole, which the others are read
 //! back from.
 
-use eternal_return_engine::rooms::Address;
+use eternal_tide_engine::rooms::Address;
 use serde_json::{Value, json};
 
 /// A state's "place" (or "picked") with the walls to its room, but those it has of another's told only as how many
@@ -63,7 +63,7 @@ pub fn whole(at: usize, text: impl Fn(usize) -> String) -> Result<String, String
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eternal_return_engine::rooms::{Room, Space};
+    use eternal_tide_engine::rooms::{Room, Space};
 
     /// A box's rooms, opposite walls beside each other: whose crossings change places where their walls meet
     fn room() -> Room {

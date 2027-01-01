@@ -1,13 +1,13 @@
-//! A cells map's giant levels ([`eternal_return_engine::giants`]) on the cube, by hand. (Held to the bit against the
+//! A cells map's giant levels ([`eternal_tide_engine::giants`]) on the cube, by hand. (Held to the bit against the
 //! add-on's by its tools/checks/giants.py, random walks with loops over deep worlds, and in flight by its
 //! tools/probes/giants_check.py.)
 
 use dashu::integer::IBig;
-use eternal_return_engine::below::{Places, World};
-use eternal_return_engine::chart::{Bilinear, Chart};
-use eternal_return_engine::giants::{Giants, Here};
-use eternal_return_engine::inside::{Bars, CellMotif};
-use eternal_return_engine::mesh::Mesh;
+use eternal_tide_engine::below::{Places, World};
+use eternal_tide_engine::chart::{Bilinear, Chart};
+use eternal_tide_engine::giants::{Giants, Here};
+use eternal_tide_engine::inside::{Bars, CellMotif};
+use eternal_tide_engine::mesh::Mesh;
 
 fn motif(pieces: &[(Vec<f64>, i64)]) -> CellMotif {
     let mut motif = CellMotif::default();

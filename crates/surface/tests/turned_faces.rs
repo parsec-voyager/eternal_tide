@@ -9,9 +9,9 @@ mod common;
 
 use common::{Dice, Mesh, V3, cells, fan, house, icosahedron, length, less, made, octahedron, prism, sheet};
 use dashu::rational::RBig;
-use eternal_return_engine::chart::Chart;
-use eternal_return_surface::Surface;
-use eternal_return_surface::complete::fitted;
+use eternal_tide_engine::chart::Chart;
+use eternal_tide_surface::Surface;
+use eternal_tide_surface::complete::fitted;
 use std::collections::BTreeMap;
 
 /// A box from 0 to n, each side n x n quads

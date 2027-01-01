@@ -30,7 +30,7 @@ source "$(dirname "$0")/game_copy.sh"
 mkdir -p "$1"
 out=$(cd "$1" && pwd)
 shift
-library=android/arm64/libeternal_return_godot.so
+library=android/arm64/libeternal_tide_godot.so
 need_extension $library
 find_godot
 if [[ $(uname) == Darwin ]]; then

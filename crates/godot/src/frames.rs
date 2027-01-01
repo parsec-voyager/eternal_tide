@@ -48,24 +48,24 @@
 use crate::map::Map;
 use crate::map::{field, number};
 use crate::mesh_data::{MeshBuilder, MeshData};
-use eternal_return_engine::below::{Below, World, below_from};
-use eternal_return_engine::chart::{Chart, V3};
-use eternal_return_engine::frames as due;
-use eternal_return_engine::layout::Solids;
-use eternal_return_engine::levels::{self, Levels};
-use eternal_return_engine::mesh::{Key, Mesh, Whole};
-use eternal_return_engine::mesh_giants::{self, GiantShape};
-use eternal_return_engine::mesh_pieces::{self, Pieces};
-use eternal_return_engine::motion::Motion;
-use eternal_return_engine::settle;
-use eternal_return_engine::smooth::Stop;
-use eternal_return_engine::solids::{Measures, Piece, opening};
-use eternal_return_engine::sphere_ico::{self, IcoWorld};
-use eternal_return_engine::sphere_ico_pieces::{self, IcoLazyPlacer, Icosahedron};
-use eternal_return_engine::sphere_pieces::{self, Cube, LazyPlacer};
-use eternal_return_engine::sphere_plan::Below as CubeBelow;
-use eternal_return_engine::sphere_world::{self as cube_world, World as CubeWorld};
-use eternal_return_engine::{sphere_giants, sphere_ico_giants, sub_giants, sub_pieces};
+use eternal_tide_engine::below::{Below, World, below_from};
+use eternal_tide_engine::chart::{Chart, V3};
+use eternal_tide_engine::frames as due;
+use eternal_tide_engine::layout::Solids;
+use eternal_tide_engine::levels::{self, Levels};
+use eternal_tide_engine::mesh::{Key, Mesh, Whole};
+use eternal_tide_engine::mesh_giants::{self, GiantShape};
+use eternal_tide_engine::mesh_pieces::{self, Pieces};
+use eternal_tide_engine::motion::Motion;
+use eternal_tide_engine::settle;
+use eternal_tide_engine::smooth::Stop;
+use eternal_tide_engine::solids::{Measures, Piece, opening};
+use eternal_tide_engine::sphere_ico::{self, IcoWorld};
+use eternal_tide_engine::sphere_ico_pieces::{self, IcoLazyPlacer, Icosahedron};
+use eternal_tide_engine::sphere_pieces::{self, Cube, LazyPlacer};
+use eternal_tide_engine::sphere_plan::Below as CubeBelow;
+use eternal_tide_engine::sphere_world::{self as cube_world, World as CubeWorld};
+use eternal_tide_engine::{sphere_giants, sphere_ico_giants, sub_giants, sub_pieces};
 use godot::classes::mesh::{ArrayType, PrimitiveType};
 use godot::classes::multi_mesh::TransformFormat;
 use godot::classes::{
@@ -1454,7 +1454,7 @@ impl Frames {
             Lattice::Surface(s) => s.below.foot.map(|x| x * s.world.rho),
             Lattice::Sphere(s) => {
                 let now = s.kept.clock.elapsed().as_secs_f64();
-                let placed = |last: &eternal_return_engine::motion::Last| {
+                let placed = |last: &eternal_tide_engine::motion::Last| {
                     s.kept.transform(here.text, s.rho, &last.world).unwrap_or(([f64::NAN; 3], f64::NAN))
                 };
                 motion.velocity(here.text, s.below, None, h, now, true, placed);

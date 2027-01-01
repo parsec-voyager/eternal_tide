@@ -1,5 +1,5 @@
 //! A map made of copies of itself flown in Godot (a tree whose branches end in trees): the node ErCopies draws the
-//! engine's copies maps (eternal_return_engine::copies: what they're made of, and how a place in one is kept) as
+//! engine's copies maps (eternal_tide_engine::copies: what they're made of, and how a place in one is kept) as
 //! triangles, and flies the engine's drone about them (drone::Drone: the core's physics and flight features), the same
 //! calls for the fly script as the other maps' nodes (what it has alike with the solid fractals', ErMarch: the solid
 //! module).
@@ -39,11 +39,11 @@ use crate::solid::{FINEST, flight, pixel};
 use crate::xr_region::drawn_part;
 use batch::{Batch, Order, Picker};
 use cut::{CUTS, LEVELS};
-use eternal_return_engine::chart::V3;
-use eternal_return_engine::copies::digits::copies_map;
-use eternal_return_engine::copies::{Ask, Flown, Place, Rules};
-use eternal_return_engine::place::Wide;
-use eternal_return_engine::surface::Surface;
+use eternal_tide_engine::chart::V3;
+use eternal_tide_engine::copies::digits::copies_map;
+use eternal_tide_engine::copies::{Ask, Flown, Place, Rules};
+use eternal_tide_engine::place::Wide;
+use eternal_tide_engine::surface::Surface;
 use godot::classes::{INode3D, Node3D, RenderingServer, ShaderMaterial};
 use godot::prelude::*;
 use mesh::{Level, SHADERS, look_of};

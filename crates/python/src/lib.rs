@@ -1,6 +1,6 @@
-//! The Python binding of the Eternal Tide Core, imported as `eternal_return_core._native`.
+//! The Python binding of the Eternal Tide Core, imported as `eternal_tide_core._native`.
 //!
-//! The pure-Python package `eternal_return_core` re-exports these names, so they mirror its API exactly: the same
+//! The pure-Python package `eternal_tide_core` re-exports these names, so they mirror its API exactly: the same
 //! classes, constructor arguments and attribute names, with vectors as tuples of floats and quaternions as
 //! (w, x, y, z).
 //!
@@ -12,8 +12,8 @@
 #![forbid(unsafe_code)]
 
 use dashu::integer::IBig;
-use eternal_return_core::{InvalidInput, physics, rates};
-use eternal_return_engine::{mesh_giants, tiling};
+use eternal_tide_core::{InvalidInput, physics, rates};
+use eternal_tide_engine::{mesh_giants, tiling};
 use pyo3::buffer::{Element, PyUntypedBuffer};
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
@@ -58,7 +58,7 @@ mod _native {
     #[pymodule_init]
     fn init(m: &Bound<'_, PyModule>) -> PyResult<()> {
         // The names of a sphere's shader's rows, as SpherePlan.rows() gives them
-        m.add("SPHERE_ROWS", eternal_return_engine::sphere_plan::SPHERE_ROWS)?;
+        m.add("SPHERE_ROWS", eternal_tide_engine::sphere_plan::SPHERE_ROWS)?;
         m.add("__version__", env!("CARGO_PKG_VERSION"))
     }
 }

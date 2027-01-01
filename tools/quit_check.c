@@ -15,7 +15,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define NAME "eternal_return_godot"
+#define NAME "eternal_tide_godot"
 #define HOLD 3
 
 static struct { void *at; size_t size; } parts[16];

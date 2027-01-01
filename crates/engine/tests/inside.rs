@@ -1,10 +1,10 @@
-//! Which of a level's bars a point is in ([`eternal_return_engine::inside`]): a square bar worked out by hand, and asks
+//! Which of a level's bars a point is in ([`eternal_tide_engine::inside`]): a square bar worked out by hand, and asks
 //! recorded in flight on the Penrose and Darb maps with the add-on's own answers (vectors/engine/inside.json, recorded
 //! by its tools/probes/bar_at_check.py).
 
 mod common;
 
-use eternal_return_engine::inside::{Bars, Index, Rule, Tiles, bar, bar_indexed};
+use eternal_tide_engine::inside::{Bars, Index, Rule, Tiles, bar, bar_indexed};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -193,7 +193,7 @@ fn squares_of_two_kinds() -> BTreeMap<i64, Bars> {
 #[test]
 fn a_cells_maps_piece_and_its_clearance() {
     use dashu::integer::IBig;
-    use eternal_return_engine::inside::{CellMotif, cell};
+    use eternal_tide_engine::inside::{CellMotif, cell};
     // One piece in a square cell, the square [0.25, 0.75]^2, its paint 3; a world of 4 cells across a face (2 levels
     // of 2), rho and sigma 1: level 0's cell the face, 4 units across
     let mut motif = CellMotif::default();

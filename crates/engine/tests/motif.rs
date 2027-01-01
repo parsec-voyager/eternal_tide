@@ -4,8 +4,8 @@
 
 mod common;
 
-use eternal_return_engine::motif::{self, Laid, Motif, Piece, Point, Segment};
-use eternal_return_engine::rule::Rule;
+use eternal_tide_engine::motif::{self, Laid, Motif, Piece, Point, Segment};
+use eternal_tide_engine::rule::Rule;
 use serde_json::Value;
 
 /// How far a float may be from the Python's (and that times its size, past 1): rounding only. The polygons are cut

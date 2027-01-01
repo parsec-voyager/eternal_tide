@@ -19,10 +19,10 @@ project=$work/godot
 version=$(sed -n 's/^config\/version="\(.*\)"$/\1/p' "$root/godot/project.godot")
 [[ -n $version ]] || { echo "no config/version in godot/project.godot"; exit 1; }
 if [[ $(uname) == Darwin ]]; then
-  own=libeternal_return_godot.dylib
+  own=libeternal_tide_godot.dylib
   templates="$HOME/Library/Application Support/Godot/export_templates/$VERSION.stable"
 else
-  own=libeternal_return_godot.so
+  own=libeternal_tide_godot.so
   templates=${XDG_DATA_HOME:-$HOME/.local/share}/godot/export_templates/$VERSION.stable
 fi
 

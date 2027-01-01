@@ -2,9 +2,9 @@
 //! along an edge (a beam, an arch), a polygon extruded.
 
 use crate::field;
-use eternal_return_engine::mesh_giants::GiantShape;
-use eternal_return_engine::pieces::Bend;
-use eternal_return_engine::solids::Piece;
+use eternal_tide_engine::mesh_giants::GiantShape;
+use eternal_tide_engine::pieces::Bend;
+use eternal_tide_engine::solids::Piece;
 use serde_json::Value;
 
 /// The pieces of a list: "on" ("vertex" or "edge"), "polygon" (corners in the plane of its two "axes"), extruded along

@@ -3,11 +3,11 @@
 //! substitution rule's (format 2: Penrose, Darb-i Imam; flat-faced), whose rule, faces, motif and the lattice its
 //! frames stand on are its [`RuleFloor`].
 
-use eternal_return_engine::chart::V3;
-use eternal_return_engine::settle::Tunables;
-use eternal_return_engine::sub_pieces;
-pub use eternal_return_surface::{AskedTally, FRESH, OwnedBars, asked_tally, field, floats, number, triples};
-use eternal_return_surface::{RuleFloor, Surface};
+use eternal_tide_engine::chart::V3;
+use eternal_tide_engine::settle::Tunables;
+use eternal_tide_engine::sub_pieces;
+pub use eternal_tide_surface::{AskedTally, FRESH, OwnedBars, asked_tally, field, floats, number, triples};
+use eternal_tide_surface::{RuleFloor, Surface};
 use serde_json::Value;
 use std::ops::Deref;
 
@@ -38,8 +38,8 @@ pub struct Settings {
 /// panicked, and every build with it).
 pub(crate) static ID_LEVELS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// The scene's flight (moved to eternal_return_flight::scene, shared with Blender's add-on)
-pub use eternal_return_flight::scene::*;
+/// The scene's flight (moved to eternal_tide_flight::scene, shared with Blender's add-on)
+pub use eternal_tide_flight::scene::*;
 
 /// A scene's sky as the add-on's Solid mode draws it (the exporter's sky()): the fog color everywhere (linear), and the
 /// sun's disc and glow over it
@@ -121,7 +121,7 @@ fn colors(value: &Value) -> Result<Vec<[f32; 4]>, String> {
 
 /// The builds' tunables a map's constants hold, as this host takes them
 pub fn tunables(constants: &Value) -> Result<Tunables, String> {
-    Ok(ours(eternal_return_surface::tunables(constants)?))
+    Ok(ours(eternal_tide_surface::tunables(constants)?))
 }
 
 /// The builds' tunables with this host's own
@@ -231,7 +231,7 @@ impl Map {
         // level instanced and giant in turn (the user's flight of 10 December 2026: "it changed positions in real
         // time, back and forth")
         if let Some(frames) = frames.as_mut() {
-            frames.giant.shape.bend = surface.smooth.is_some().then_some(eternal_return_engine::pieces::Bend::Curve);
+            frames.giant.shape.bend = surface.smooth.is_some().then_some(eternal_tide_engine::pieces::Bend::Curve);
         }
         Ok(Map {
             surface,

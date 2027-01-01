@@ -4,8 +4,8 @@
 //! pointed (the "thrust_x", "thrust_y" and "thrust_z" of Drone::frame()'s overrides).
 
 use crate::V3;
-use eternal_return_core::features::{MOST_FRAME, cross, dot, length, rotate, turn_by, unit};
-use eternal_return_core::physics::{Quat, quat_multiply, rotation_matrix};
+use eternal_tide_core::features::{MOST_FRAME, cross, dot, length, rotate, turn_by, unit};
+use eternal_tide_core::physics::{Quat, quat_multiply, rotation_matrix};
 
 /// How long the view takes to come most of the way (1 - 1/e) level, and the way up most of the way round to the ground's
 /// own (s). A mesh's ground turns at once where its nearest face changes: any faster, each edge flown over shows as a

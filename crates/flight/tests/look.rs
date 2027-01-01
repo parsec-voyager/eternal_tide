@@ -2,11 +2,11 @@
 //! says and no more, stays level over the ground as the drone flies round a shape, comes level smoothly from a pilot's
 //! roll, and let go of the drone hovers, whatever the map's gravity, tidal lock and flight mode.
 
-use eternal_return_core::features::{Target, cross, dot, length};
-use eternal_return_core::physics::rotation_matrix;
-use eternal_return_flight::V3;
-use eternal_return_flight::drone::Drone;
-use eternal_return_flight::scene::{Live, configs};
+use eternal_tide_core::features::{Target, cross, dot, length};
+use eternal_tide_core::physics::rotation_matrix;
+use eternal_tide_flight::V3;
+use eternal_tide_flight::drone::Drone;
+use eternal_tide_flight::scene::{Live, configs};
 use serde_json::Value;
 
 const DT: f64 = 1.0 / 60.0;

@@ -1,9 +1,9 @@
-//! The view's reach ([`eternal_return_engine::view`]) where it's known: a camera looking down -z over a flat level,
+//! The view's reach ([`eternal_tide_engine::view`]) where it's known: a camera looking down -z over a flat level,
 //! pieces near the point below it shown whatever the view, pieces in its view within the window shown, those behind it,
 //! past its sides or past the window not. (On real levels it's held against the add-on's numpy in flight: its
 //! tools/probes/view_check.py.)
 
-use eternal_return_engine::view::{Reach, shown};
+use eternal_tide_engine::view::{Reach, shown};
 
 #[test]
 fn what_a_camera_looking_down_shows() {

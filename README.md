@@ -111,12 +111,12 @@ and the other shapes made of copies fly in the game alone; the add-on is where a
 - `crates/core`: physics, rates and flight features. `crates/engine`: the endless-map engine. `crates/surface`:
   a surface map flown by it, for any host. `crates/flight`: the flight's front end the hosts share. `crates/earth`: the
   Earth map's tiles. None knows of any host.
-  `crates/python`: the binding Blender loads (`eternal_return_core._native`). `crates/godot`: the Godot extension
+  `crates/python`: the binding Blender loads (`eternal_tide_core._native`). `crates/godot`: the Godot extension
   (the maps' nodes, the drone, the HUD's data, the settings panel's settings).
 - `godot/`: the Godot project (main scene, fly script, HUD, fog, settings panel, its tests; maps exported into
   `godot/maps/` by the add-on's tools).
 - `blender/`: the Blender add-on, where the maps are built and exported ([its README](blender/README.md)).
-- `python/`: the package Blender imports the binding as (`eternal_return_core`), and the tests of it against the
+- `python/`: the package Blender imports the binding as (`eternal_tide_core`), and the tests of it against the
   vectors.
 - `tools/`: the Godot game's test runners (`regress.sh`, the batteries, the headset's), the scripts that write its made-up
   maps, and the builds' and releases'.
@@ -127,8 +127,8 @@ Godot 4.7, the project in `godot/`. Its extension is built and copied in, and it
 `godot/maps/` by the add-on's tools (neither is kept in git):
 
 ```
-cargo build --release -p eternal_return_godot
-cp target/release/libeternal_return_godot.dylib godot/bin/      (.so on Linux, eternal_return_godot.dll on Windows; Godot closed)
+cargo build --release -p eternal_tide_godot
+cp target/release/libeternal_tide_godot.dylib godot/bin/      (.so on Linux, eternal_tide_godot.dll on Windows; Godot closed)
 ```
 
 Opened by itself the game starts on its menu: a first lesson, the worlds, the settings. With a map named
@@ -138,10 +138,10 @@ For the Quest 3 (Android, arm64), `tools/fetch_godot_addons.sh` once (the OpenXR
 headset shows the game as a flat window), then:
 
 ```
-cargo ndk -t arm64-v8a -P 29 build --release -p eternal_return_godot
-cp target/aarch64-linux-android/release/libeternal_return_godot.so godot/bin/android/arm64/
+cargo ndk -t arm64-v8a -P 29 build --release -p eternal_tide_godot
+cp target/aarch64-linux-android/release/libeternal_tide_godot.so godot/bin/android/arm64/
 cp THIRD_PARTY.txt godot/
-godot --headless --path godot --export-debug "Quest" build/eternal_return_quest.apk      (it lands in godot/build/)
+godot --headless --path godot --export-debug "Quest" build/eternal_tide_quest.apk      (it lands in godot/build/)
 ```
 
 For someone else's computer (Windows, Linux or a Mac), a zip to unpack and play, with only the maps named:

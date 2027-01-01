@@ -12,9 +12,9 @@
 //! A mesh of triangles and quads isn't touched. The mesh's vertices keep their numbers (a map's anchor is one), the new
 //! ones after them.
 
-use eternal_return_engine::chart::V3;
-use eternal_return_engine::numbers::Element;
-use eternal_return_engine::rule::Rule;
+use eternal_tide_engine::chart::V3;
+use eternal_tide_engine::numbers::Element;
+use eternal_tide_engine::rule::Rule;
 use std::collections::HashMap;
 use std::f64::consts::TAU;
 

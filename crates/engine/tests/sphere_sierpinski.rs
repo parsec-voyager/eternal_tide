@@ -8,7 +8,7 @@ mod common;
 
 use dashu::integer::{IBig, UBig};
 use dashu::rational::RBig;
-use eternal_return_engine::sphere_sierpinski::{
+use eternal_tide_engine::sphere_sierpinski::{
     self as motifs, Carpet, CarpetLevel, Color, Gasket, GasketLevel, Uniform, Zone,
 };
 use serde_json::Value;

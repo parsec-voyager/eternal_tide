@@ -19,7 +19,7 @@ import time
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "python"))
 
-from eternal_return_core import _native  # noqa: E402
+from eternal_tide_core import _native  # noqa: E402
 
 
 def floats(bits):
@@ -760,7 +760,7 @@ def test_earth():
 
 
 def test_drone():
-    """The flight as Godot's host flies it (Scene, Drone: eternal_return_flight), from a map's export: its scene's
+    """The flight as Godot's host flies it (Scene, Drone: eternal_tide_flight), from a map's export: its scene's
     settings make a flight, the throttle stick (its axis as the scene maps it) flies the drone off from rest, a frame's
     readouts follow the scene's own, two drones given the same frames end the same, and bad input is refused"""
     data = json.loads((ROOT / "vectors/flight/scene_monkey_smooth.json").read_text())

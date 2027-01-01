@@ -8,7 +8,7 @@ mod common;
 mod sub_map;
 
 use dashu::integer::IBig;
-use eternal_return_engine::tick::{Pinched, Shrink, Under, pinch, surface_tile};
+use eternal_tide_engine::tick::{Pinched, Shrink, Under, pinch, surface_tile};
 use sub_map::{SubMap, sub_map};
 
 /// How long a step is at (u, v) of a face (the mesh's units a face's side: the root of how much area a square step has)

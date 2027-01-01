@@ -7,12 +7,12 @@
 use crate::laid::Laid;
 use crate::{Surface, Today};
 use dashu::integer::IBig;
-use eternal_return_engine::below::{World, cell_place, nearest_point_exact};
-use eternal_return_engine::chart::{Chart, V3};
-use eternal_return_engine::floor::{self, FloorAsk};
-use eternal_return_engine::mesh_pieces;
-use eternal_return_engine::tick::Shrink;
-use eternal_return_engine::tiling::split_near_flat;
+use eternal_tide_engine::below::{World, cell_place, nearest_point_exact};
+use eternal_tide_engine::chart::{Chart, V3};
+use eternal_tide_engine::floor::{self, FloorAsk};
+use eternal_tide_engine::mesh_pieces;
+use eternal_tide_engine::tick::Shrink;
+use eternal_tide_engine::tiling::split_near_flat;
 use std::sync::Arc;
 
 /// The surface's cells are split until they bulge no more than this share of their distance from the camera, at most so

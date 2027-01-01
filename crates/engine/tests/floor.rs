@@ -1,14 +1,14 @@
-//! A surface map's plain floor near the camera ([`eternal_return_engine::floor`]) on a flat unit cube, against every
+//! A surface map's plain floor near the camera ([`eternal_tide_engine::floor`]) on a flat unit cube, against every
 //! cell of every face looked at one by one: the walk keeps exactly the cells whose middle is within their radius of the
 //! window, each corner from the camera, by an edge too (on into the face across it); a flat face's cells never split.
 //! (On real maps, curved ones and their splits too, it was held against the add-on's own on recorded builds, before
 //! that went.)
 
 use dashu::integer::IBig;
-use eternal_return_engine::below::{Search, World};
-use eternal_return_engine::chart::{Bilinear, Chart, V3};
-use eternal_return_engine::floor::{FloorAsk, floor};
-use eternal_return_engine::mesh::Mesh;
+use eternal_tide_engine::below::{Search, World};
+use eternal_tide_engine::chart::{Bilinear, Chart, V3};
+use eternal_tide_engine::floor::{FloorAsk, floor};
+use eternal_tide_engine::mesh::Mesh;
 
 fn cube() -> (Vec<V3>, Vec<Vec<usize>>) {
     let positions = (0..8).map(|v| [(v & 1) as f64, ((v >> 1) & 1) as f64, ((v >> 2) & 1) as f64]).collect();

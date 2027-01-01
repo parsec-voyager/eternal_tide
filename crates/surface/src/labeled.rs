@@ -16,12 +16,12 @@
 
 use dashu::integer::IBig;
 use dashu::rational::RBig;
-use eternal_return_engine::chart::V3;
-use eternal_return_engine::faces::Faces;
-use eternal_return_engine::keep::Frames;
-use eternal_return_engine::numbers::{Element, Q5};
-use eternal_return_engine::rule::{Rule, Tile};
-use eternal_return_engine::sub_pieces::Labels;
+use eternal_tide_engine::chart::V3;
+use eternal_tide_engine::faces::Faces;
+use eternal_tide_engine::keep::Frames;
+use eternal_tide_engine::numbers::{Element, Q5};
+use eternal_tide_engine::rule::{Rule, Tile};
+use eternal_tide_engine::sub_pieces::Labels;
 
 /// A mesh's labels: a rhomb mesh's faces' kinds, or each face's corners' places in the tiling's plane and its tile
 pub enum Label {

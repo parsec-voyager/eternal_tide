@@ -1,8 +1,8 @@
-//! What's wholly behind big triangles near an eye ([`eternal_return_engine::behind`]): never anything that a ray from
+//! What's wholly behind big triangles near an eye ([`eternal_tide_engine::behind`]): never anything that a ray from
 //! anywhere the eye may be finds a way to, and what a wall plainly hides.
 
-use eternal_return_engine::behind::{Eye, Screen, Sight, Walls};
-use eternal_return_engine::closest::ray_triangle;
+use eternal_tide_engine::behind::{Eye, Screen, Sight, Walls};
+use eternal_tide_engine::closest::ray_triangle;
 
 type V3 = [f64; 3];
 

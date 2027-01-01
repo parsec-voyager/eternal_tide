@@ -349,7 +349,7 @@ impl Loader {
             .http_status_as_error(false)
             .max_idle_connections(workers + 8)
             .max_idle_connections_per_host(workers + 8)
-            .user_agent("eternal_return")
+            .user_agent("eternal_tide")
             .build()
             .into();
         let shared = Arc::new(Shared {

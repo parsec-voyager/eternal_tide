@@ -11,9 +11,9 @@ mod sub_map;
 
 use dashu::integer::IBig;
 use dashu::rational::RBig;
-use eternal_return_engine::chart::Chart;
-use eternal_return_engine::smooth::{POINTS_KEPT, Stop};
-use eternal_return_engine::supply::Supplier;
+use eternal_tide_engine::chart::Chart;
+use eternal_tide_engine::smooth::{POINTS_KEPT, Stop};
+use eternal_tide_engine::supply::Supplier;
 
 /// The largest difference, as a share of the largest number (or of 1, for tiny ones), which must be under `tolerance`
 fn apart(name: &str, got: &[f64], want: &[f64], tolerance: f64) -> f64 {

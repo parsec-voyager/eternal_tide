@@ -24,8 +24,8 @@
 //! layer is all its own; the shader fetches the slot's layer (uPlanetGrid.w: the slots, not the add-on's slots each
 //! way).
 
-use eternal_return_earth::content::decode_jpeg;
-use eternal_return_engine::planet::{Grid, Key, PAGE, Slots};
+use eternal_tide_earth::content::decode_jpeg;
+use eternal_tide_engine::planet::{Grid, Key, PAGE, Slots};
 use godot::classes::image::Format;
 use godot::classes::{Image, ImageTexture, Texture2DArray};
 use godot::prelude::*;

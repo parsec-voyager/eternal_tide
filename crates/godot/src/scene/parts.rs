@@ -6,7 +6,7 @@
 //! What hangs together stays together where it can: a mesh of many loose pieces is cut between them, and only a piece
 //! too big for a part is cut through. No crack shows there: a level of detail keeps a mesh's open edges as they are.
 
-use eternal_return_engine::hash::{Map, map_with};
+use eternal_tide_engine::hash::{Map, map_with};
 use godot::builtin::{Vector3, Vector3Axis};
 
 /// What stays in one part: its triangles, one after another in Pieces::triangles, and its middle

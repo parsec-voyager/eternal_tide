@@ -5,8 +5,8 @@
 
 use crate::map::Map;
 use dashu::integer::IBig;
-use eternal_return_engine::below::{World, below_from};
-use eternal_return_engine::chart::V3;
+use eternal_tide_engine::below::{World, below_from};
+use eternal_tide_engine::chart::V3;
 use godot::prelude::*;
 
 /// How far ahead along the drone's flight the chart is asked for the point below (s)

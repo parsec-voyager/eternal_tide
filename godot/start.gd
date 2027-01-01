@@ -56,7 +56,7 @@ func play() -> void:
 
 ## The game's extension, as this system names it
 func library() -> String:
-	return {"Windows": "eternal_return_godot.dll", "macOS": "libeternal_return_godot.dylib"}.get(OS.get_name(), "libeternal_return_godot.so")
+	return {"Windows": "eternal_tide_godot.dll", "macOS": "libeternal_tide_godot.dylib"}.get(OS.get_name(), "libeternal_tide_godot.so")
 
 
 func say(title: String, what: String, help: String) -> void:

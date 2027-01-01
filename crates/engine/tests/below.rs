@@ -1,12 +1,12 @@
-//! The point below ([`eternal_return_engine::below`]) on a flat unit cube, where it's known: under a face, its foot
+//! The point below ([`eternal_tide_engine::below`]) on a flat unit cube, where it's known: under a face, its foot
 //! straight up and its height the distance; far off, found by the search of every face and on the face it's over;
 //! walked from a start, the same. (On real maps it's held against the add-on's own walk on recorded worlds: its
 //! tools/checks/below.py.)
 
 use dashu::integer::IBig;
-use eternal_return_engine::below::{Search, World, below};
-use eternal_return_engine::chart::{Bilinear, Chart, V3};
-use eternal_return_engine::mesh::Mesh;
+use eternal_tide_engine::below::{Search, World, below};
+use eternal_tide_engine::chart::{Bilinear, Chart, V3};
+use eternal_tide_engine::mesh::Mesh;
 
 fn cube() -> (Vec<V3>, Vec<Vec<usize>>) {
     let positions = (0..8).map(|v| [(v & 1) as f64, ((v >> 1) & 1) as f64, ((v >> 2) & 1) as f64]).collect();
@@ -127,7 +127,7 @@ fn a_world_from_its_text() {
     assert_eq!(world.rho, 1.5);
     // A corner's key: the first of its faces, as the mesh lists them (Mesh::params())
     let (_, corner) = World::from_text("1 0 7 0 0", 1.0, 2, &mesh).unwrap();
-    let first = mesh.params(&eternal_return_engine::mesh::Key::Vertex(7), &IBig::from(2))[0].clone();
+    let first = mesh.params(&eternal_tide_engine::mesh::Key::Vertex(7), &IBig::from(2))[0].clone();
     assert_eq!((corner.face, corner.u.clone(), corner.v.clone()), first);
     for bad in ["", "x 2 0 1 1", "3 2 0 1", "3 5 0 1 1", "-1 2 0 0 0", "3 2 0 1 zz"] {
         assert!(World::from_text(bad, 1.0, 2, &mesh).is_none(), "{bad:?}");
@@ -136,7 +136,7 @@ fn a_world_from_its_text() {
 
 #[test]
 fn records_placed_in_todays_map() {
-    use eternal_return_engine::records::{Built, Records};
+    use eternal_tide_engine::records::{Built, Records};
     let (positions, faces) = cube();
     let chart = Bilinear::new(&positions, &faces).unwrap();
     let flat = Chart::Flat(&chart);
@@ -159,7 +159,7 @@ fn records_placed_in_todays_map() {
         clear: None,
     };
     let mut records = Records::default();
-    let mut places = eternal_return_engine::below::Places::default();
+    let mut places = eternal_tide_engine::below::Places::default();
     records.set_ready(3, b, built([2.0, 4.0, 0.0], Some([0.0, 0.0, 2.0])));
     assert!(records.write(3, 0.5));
     records.set_ready(4, a, built([1.0, 1.0, 1.0], None));

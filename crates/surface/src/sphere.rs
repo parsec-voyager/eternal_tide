@@ -6,13 +6,13 @@
 
 use crate::frames::{Ask, Drawn, Ground, Levels, Look, Stand, Work};
 use crate::pool;
-use eternal_return_engine::chart::V3;
-use eternal_return_engine::mesh_giants::{self, GiantShape};
-use eternal_return_engine::mesh_pieces::Pieces;
-use eternal_return_engine::motion::Motion;
-use eternal_return_engine::own_reach::Seen;
-use eternal_return_engine::smooth::Stop;
-use eternal_return_engine::{
+use eternal_tide_engine::chart::V3;
+use eternal_tide_engine::mesh_giants::{self, GiantShape};
+use eternal_tide_engine::mesh_pieces::Pieces;
+use eternal_tide_engine::motion::Motion;
+use eternal_tide_engine::own_reach::Seen;
+use eternal_tide_engine::smooth::Stop;
+use eternal_tide_engine::{
     sphere_giants, sphere_ico, sphere_ico_giants, sphere_ico_pieces, sphere_pieces, sphere_plan, sphere_world,
 };
 use std::collections::BTreeMap;
@@ -48,12 +48,12 @@ macro_rules! on_globe {
         match $globe {
             $crate::sphere::Globe::Cube($w) => {
                 #[allow(unused_imports)]
-                use eternal_return_engine::{sphere_pieces as $pieces, sphere_world as $world};
+                use eternal_tide_engine::{sphere_pieces as $pieces, sphere_world as $world};
                 $body
             }
             $crate::sphere::Globe::Ico($w) => {
                 #[allow(unused_imports)]
-                use eternal_return_engine::{sphere_ico as $world, sphere_ico_pieces as $pieces};
+                use eternal_tide_engine::{sphere_ico as $world, sphere_ico_pieces as $pieces};
                 $body
             }
         }

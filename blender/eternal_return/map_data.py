@@ -1,5 +1,5 @@
 """A surface map's data as the engine takes it (the core's SurfaceMap): the mesh as Blender has it, the map's settings,
-its design and its 3D frames' pieces. The engine works the rest out from these (eternal_return_surface's complete.rs,
+its design and its 3D frames' pieces. The engine works the rest out from these (eternal_tide_surface's complete.rs,
 which says what each part is): each face's stretch and the ball round it, its smooth surface, the design's bars, the
 constants everything's built by. The Godot game's map files hold all of it written out (whole(), for
 tools/export_map.py).

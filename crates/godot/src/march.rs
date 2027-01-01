@@ -35,13 +35,13 @@ use crate::march_share::{Share, Told};
 use crate::solid::{FINEST, flight, pixel};
 use crate::sphere::passes::{headset, headset_refresh};
 use crate::xr_region::drawn_part;
-use eternal_return_engine::chart::V3;
-use eternal_return_engine::mandelbrot::shifted;
-use eternal_return_engine::march::shader::Pass;
-use eternal_return_engine::march::steps::{self, Formula, Step};
-use eternal_return_engine::march::{Kind, SHELLS, Seen, View, bulb, folds, shader};
-use eternal_return_engine::place::{Place, Wide};
-use eternal_return_engine::surface::Surface;
+use eternal_tide_engine::chart::V3;
+use eternal_tide_engine::mandelbrot::shifted;
+use eternal_tide_engine::march::shader::Pass;
+use eternal_tide_engine::march::steps::{self, Formula, Step};
+use eternal_tide_engine::march::{Kind, SHELLS, Seen, View, bulb, folds, shader};
+use eternal_tide_engine::place::{Place, Wide};
+use eternal_tide_engine::surface::Surface;
 use godot::classes::geometry_instance_3d::ShadowCastingSetting;
 use godot::classes::{
     INode3D, MeshInstance3D, Node3D, QuadMesh, RenderingServer, Shader, ShaderMaterial, SubViewport, Viewport,

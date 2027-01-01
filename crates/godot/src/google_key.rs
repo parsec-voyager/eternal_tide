@@ -2,7 +2,7 @@
 //! device: a file of the app's own that only they can read, sent to Google alone, never printed, and never given to a
 //! script whole (its last four characters tell one from another).
 
-use eternal_return_earth::{google, session};
+use eternal_tide_earth::{google, session};
 use godot::classes::ProjectSettings;
 use godot::prelude::*;
 use std::path::PathBuf;
@@ -27,13 +27,13 @@ fn kept_path() -> PathBuf {
 }
 
 /// The key, and where it's from: the environment's GOOGLE_MAPS_API_KEY, else the one given to the game, else the file in
-/// the user's configuration, ~/.config/eternal_return/google_maps_key
+/// the user's configuration, ~/.config/eternal_tide/google_maps_key
 fn find() -> Option<(String, &'static str)> {
     let read = |path: PathBuf| std::fs::read_to_string(path).ok().and_then(|text| google::key_in(&text));
     if google::stood_in() {
         return read(kept_path()).map(|key| (key, "kept"));
     }
-    let configured = || Some(PathBuf::from(std::env::var_os("HOME")?).join(".config/eternal_return/google_maps_key"));
+    let configured = || Some(PathBuf::from(std::env::var_os("HOME")?).join(".config/eternal_tide/google_maps_key"));
     if let Some(text) = std::env::var("GOOGLE_MAPS_API_KEY").ok().filter(|text| !text.is_empty()) {
         // (the one said to be used, or none: whoever puts "none" there doesn't mean the file's)
         return google::key_in(&text).map(|key| (key, "environment"));

@@ -2,9 +2,9 @@
 //! controllers' pointed throttle): the drone is pushed the way it's pointed as the camera has it, not along its own up,
 //! turned as it would have been, whatever its flight mode; pointed nowhere it isn't pushed at all.
 
-use eternal_return_core::features::{STEP, Target};
-use eternal_return_flight::drone::Drone;
-use eternal_return_flight::scene::{Live, configs};
+use eternal_tide_core::features::{STEP, Target};
+use eternal_tide_flight::drone::Drone;
+use eternal_tide_flight::scene::{Live, configs};
 use serde_json::Value;
 
 /// The monkey map's scene (vectors/flight: its export) in a flight mode, with no gravity, its camera tilted on the

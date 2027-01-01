@@ -8,11 +8,11 @@ mod common;
 
 use dashu::integer::{IBig, UBig};
 use dashu::rational::RBig;
-use eternal_return_engine::numbers::quotient;
-use eternal_return_engine::sphere_chart::V3;
-use eternal_return_engine::sphere_plan::{self as plan, Frame, Plan};
-use eternal_return_engine::sphere_sierpinski::{LEVEL_ROWS, Uniform};
-use eternal_return_engine::sphere_world::{self as sphere, World};
+use eternal_tide_engine::numbers::quotient;
+use eternal_tide_engine::sphere_chart::V3;
+use eternal_tide_engine::sphere_plan::{self as plan, Frame, Plan};
+use eternal_tide_engine::sphere_sierpinski::{LEVEL_ROWS, Uniform};
+use eternal_tide_engine::sphere_world::{self as sphere, World};
 use serde_json::Value;
 use std::collections::BTreeMap;
 

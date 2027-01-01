@@ -4,8 +4,8 @@
 //! that show through them (seen.rs): Boolean modifiers and hands leave a triangle out here and there, or one turned over.
 
 use super::parts;
-use eternal_return_engine::chart::V3;
-use eternal_return_engine::closest::Triangles;
+use eternal_tide_engine::chart::V3;
+use eternal_tide_engine::closest::Triangles;
 use godot::builtin::Vector3;
 
 /// How long the sides of a mesh's holes may be together, in what it reaches across, for it to count as closed

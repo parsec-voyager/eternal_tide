@@ -3,8 +3,8 @@ requires = ["maturin>=1.16,<2.0"]
 build-backend = "maturin"
 
 [project]
-name = "eternal_return_core"
-version = "0.35.0"
+name = "eternal_tide_core"
+version = "0.36.0"
 description = "Eternal Tide's engine-independent core: flight physics and stick rates in float64, and the endless-map engine."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -17,8 +17,8 @@ classifiers = [
 ]
 
 [tool.maturin]
-# Mixed layout: the pure-Python package lives in python/eternal_return_core/ and imports the compiled engine as
+# Mixed layout: the pure-Python package lives in python/eternal_tide_core/ and imports the compiled engine as
 # its `_native` submodule.
 python-source = "python"
-module-name = "eternal_return_core._native"
+module-name = "eternal_tide_core._native"
 manifest-path = "crates/python/Cargo.toml"

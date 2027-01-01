@@ -6,14 +6,14 @@
 
 use crate::map::Map;
 use crate::mesh_data::{MeshBuilder, MeshData};
-use eternal_return_engine::below::{Below, World};
-use eternal_return_engine::cell_floor::{BuildAsk, BuildMap, build};
-use eternal_return_engine::cells::Floor;
-use eternal_return_engine::chart::V3;
-use eternal_return_engine::levels::{Here, Levels};
-use eternal_return_engine::records::Built;
-use eternal_return_engine::sub_floor;
-use eternal_return_surface::floor::HELD;
+use eternal_tide_engine::below::{Below, World};
+use eternal_tide_engine::cell_floor::{BuildAsk, BuildMap, build};
+use eternal_tide_engine::cells::Floor;
+use eternal_tide_engine::chart::V3;
+use eternal_tide_engine::levels::{Here, Levels};
+use eternal_tide_engine::records::Built;
+use eternal_tide_engine::sub_floor;
+use eternal_tide_surface::floor::HELD;
 use std::collections::BTreeSet;
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
@@ -173,7 +173,7 @@ fn run(map: &Map, kept: &Levels, clock: Instant, job: &Job) -> Result<(Floor, Bu
         map.outlined.iter().map(|b| b.borrowed()).collect(),
         map.cores.as_ref().map(|c| c.iter().map(|b| b.borrowed()).collect()),
     );
-    let tables = eternal_return_engine::bars::Tables {
+    let tables = eternal_tide_engine::bars::Tables {
         kinds: &map.kinds,
         rots: map.orient.len() / 8,
         orient: &map.orient,

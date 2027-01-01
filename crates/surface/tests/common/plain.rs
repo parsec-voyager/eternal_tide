@@ -7,10 +7,10 @@ use super::{Dice, V3, length, less};
 use dashu::base::BitTest;
 use dashu::integer::IBig;
 use dashu::rational::RBig;
-use eternal_return_engine::below::{Below, World};
-use eternal_return_engine::chart::Chart;
-use eternal_return_engine::numbers::{integer_ratio, quotient};
-use eternal_return_surface::Surface;
+use eternal_tide_engine::below::{Below, World};
+use eternal_tide_engine::chart::Chart;
+use eternal_tide_engine::numbers::{integer_ratio, quotient};
+use eternal_tide_surface::Surface;
 
 /// Lattice points the plain search looks at are this many halvings finer than the world's
 pub const FINE: usize = 40;

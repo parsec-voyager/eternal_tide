@@ -3,7 +3,7 @@
 #![allow(dead_code)]
 
 use super::{Dice, Mesh, V3, cells, cube, fan, house, icosahedron, length, less, octahedron, prism, regular, sheet};
-use eternal_return_surface::Surface;
+use eternal_tide_surface::Surface;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 

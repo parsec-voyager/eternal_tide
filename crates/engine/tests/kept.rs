@@ -4,10 +4,10 @@
 mod common;
 
 use dashu::integer::IBig;
-use eternal_return_engine::keep::Placed;
-use eternal_return_engine::kept::{In, Kept};
-use eternal_return_engine::numbers::Element;
-use eternal_return_engine::rule::{Rule, Tile};
+use eternal_tide_engine::keep::Placed;
+use eternal_tide_engine::kept::{In, Kept};
+use eternal_tide_engine::numbers::Element;
+use eternal_tide_engine::rule::{Rule, Tile};
 use serde_json::Value;
 
 fn vectors() -> Vec<Value> {

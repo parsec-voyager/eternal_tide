@@ -6,7 +6,7 @@ disagree, it's listed under [Found while writing](#found-while-writing). The fli
 [features.md](features.md), the physics in [physics.md](physics.md), the stick rates in [rates.md](rates.md).
 
 Hosts today: Godot's (`crates/godot`, a GDExtension: one node per map kind) and Blender's add-on, through the Python
-binding (`crates/python`, `eternal_return_core._native`). The shared flight is `crates/flight` (`scene.rs`, `drone.rs`);
+binding (`crates/python`, `eternal_tide_core._native`). The shared flight is `crates/flight` (`scene.rs`, `drone.rs`);
 the flight features `crates/core/src/features.rs`; the map engine `crates/engine`; the Earth's tiles `crates/earth`.
 
 ## Map files

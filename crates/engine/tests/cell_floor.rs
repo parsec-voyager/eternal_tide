@@ -1,17 +1,17 @@
-//! A cells map's floor kept by the engine ([`eternal_return_engine::cell_floor`]): a start left to the host, the builds
+//! A cells map's floor kept by the engine ([`eternal_tide_engine::cell_floor`]): a start left to the host, the builds
 //! under way in the order they were asked for, and a finished build taken in. (The whole tick was held to the bit
 //! against the add-on's own Python in flight, before that went.)
 
 use dashu::integer::IBig;
-use eternal_return_engine::below::World;
-use eternal_return_engine::cell_floor::{CellFloor, Finished, Job, Map, Ticked};
-use eternal_return_engine::chart::{Bilinear, Chart};
-use eternal_return_engine::inside::CellMotif;
-use eternal_return_engine::mesh::Mesh;
-use eternal_return_engine::motion::Motion;
-use eternal_return_engine::records::Built;
-use eternal_return_engine::settle::{Action, Tunables};
-use eternal_return_engine::tick::Settings;
+use eternal_tide_engine::below::World;
+use eternal_tide_engine::cell_floor::{CellFloor, Finished, Job, Map, Ticked};
+use eternal_tide_engine::chart::{Bilinear, Chart};
+use eternal_tide_engine::inside::CellMotif;
+use eternal_tide_engine::mesh::Mesh;
+use eternal_tide_engine::motion::Motion;
+use eternal_tide_engine::records::Built;
+use eternal_tide_engine::settle::{Action, Tunables};
+use eternal_tide_engine::tick::Settings;
 
 fn job(asked: f64, urgent: bool) -> Job {
     Job { asked, priority: 1.0, center: [0.0; 3], world: "4 2 0 8 8".into(), coarse: false, urgent }

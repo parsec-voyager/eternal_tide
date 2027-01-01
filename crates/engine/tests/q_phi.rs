@@ -1,7 +1,7 @@
 //! q_phi() (phi^d from the Lucas and Fibonacci numbers) against phi multiplied out in Q(sqrt 5), its way till 15
 //! December 2026: the same numbers, every d from -600 to 600.
 
-use eternal_return_engine::numbers::{Q5, q_phi};
+use eternal_tide_engine::numbers::{Q5, q_phi};
 
 fn squared_out(d: i64) -> Q5 {
     let mut factor = if d >= 0 { Q5::phi() } else { Q5::phi_inverse() };

@@ -7,8 +7,8 @@
 //! through it shows that ([`CONE`], [`BALL`]): how it faces is worked out at each pixel for the round itself
 //! (copies_twig.gdshader), so neither its pieces nor a change of level are seen.
 
-use eternal_return_engine::chart::V3;
-use eternal_return_engine::copies::Shown;
+use eternal_tide_engine::chart::V3;
+use eternal_tide_engine::copies::Shown;
 use std::array::from_fn;
 use std::f64::consts::PI;
 use std::sync::LazyLock;

@@ -1,7 +1,7 @@
-//! The point of a set of triangles nearest a point ([`eternal_return_engine::closest`]), and what else is asked of them:
+//! The point of a set of triangles nearest a point ([`eternal_tide_engine::closest`]), and what else is asked of them:
 //! against every triangle tried one by one, and by hand on a square.
 
-use eternal_return_engine::closest::{Block, Triangles, nearest_on_triangle, ray_triangle};
+use eternal_tide_engine::closest::{Block, Triangles, nearest_on_triangle, ray_triangle};
 
 type V3 = [f64; 3];
 

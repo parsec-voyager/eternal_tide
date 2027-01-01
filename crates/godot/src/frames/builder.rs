@@ -139,7 +139,7 @@ impl LevelJob {
                 if radius.is_finite() {
                     let key = map.mesh.key(center.0, &center.1, &center.2, &center.3);
                     let own = map.asked(|| map.mesh.cell_at(&chart, &center.3, &key)).map_err(|e| format!("{e:?}"))?;
-                    let cell = eternal_return_engine::frames::eased(self.last, self.wanted, own);
+                    let cell = eternal_tide_engine::frames::eased(self.last, self.wanted, own);
                     if cell != own {
                         radius *= cell / own;
                     }

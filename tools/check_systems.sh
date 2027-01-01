@@ -29,6 +29,6 @@ for system in "${systems[@]}"; do
   targets+=(--target "$system")
   export "CC_${system//-/_}=$stand_in/cc" "AR_${system//-/_}=$stand_in/cc"
 done
-cargo check "${targets[@]}" -p eternal_return_godot
-cargo check --tests "${targets[@]}" -p eternal_return_core -p eternal_return_engine -p eternal_return_flight \
-  -p eternal_return_earth -p eternal_return_surface
+cargo check "${targets[@]}" -p eternal_tide_godot
+cargo check --tests "${targets[@]}" -p eternal_tide_core -p eternal_tide_engine -p eternal_tide_flight \
+  -p eternal_tide_earth -p eternal_tide_surface

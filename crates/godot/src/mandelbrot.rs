@@ -65,14 +65,14 @@ use crate::low_pass::{self, AutoResolution, Lens};
 use crate::map::{Live, Selection, configs, field, floats};
 use crate::util::Uniforms;
 use dashu::integer::IBig;
-use eternal_return_core::features::{Surroundings, Target};
-use eternal_return_engine::chart::V3;
-use eternal_return_engine::mandelbrot::{
+use eternal_tide_core::features::{Surroundings, Target};
+use eternal_tide_engine::chart::V3;
+use eternal_tide_engine::mandelbrot::{
     CENTER_MARGIN, Drawing, Fixed, Handover, MAX_ITERATIONS, Made, Mapping, ORBIT_STEPS, Orbit, SKIP_WIDTH, Skips,
     decimal, frexp,
 };
-use eternal_return_engine::numbers::ldexp;
-use eternal_return_engine::place::MOST_BITS;
+use eternal_tide_engine::numbers::ldexp;
+use eternal_tide_engine::place::MOST_BITS;
 use godot::classes::camera_3d::KeepAspect;
 use godot::classes::environment::BgMode;
 use godot::classes::image::Format;

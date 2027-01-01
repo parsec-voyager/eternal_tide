@@ -1,4 +1,4 @@
-//! A flat-faced surface map's giant frames levels ([`eternal_return_engine::mesh_giants`]) against the add-on's own
+//! A flat-faced surface map's giant frames levels ([`eternal_tide_engine::mesh_giants`]) against the add-on's own
 //! (vectors/engine/mesh_giants.json, record_engine_mesh_giants.py, see spec/vectors.md: surface.add_levels() and
 //! parts.exact_build() on four maps, near and very near the surface, with two view windows): the pieces' measures
 //! (parts.Shape), each level's pieces picked for its window (kinds and keys, in order, exactly) and the faces cut to it
@@ -8,12 +8,12 @@
 mod common;
 
 use dashu::integer::IBig;
-use eternal_return_engine::below::{Below, World};
-use eternal_return_engine::chart::{Bilinear, Chart, V3};
-use eternal_return_engine::mesh::{Key, Mesh, Whole};
-use eternal_return_engine::mesh_giants::{self, GiantShape, Here};
-use eternal_return_engine::mesh_pieces;
-use eternal_return_engine::solids::Piece;
+use eternal_tide_engine::below::{Below, World};
+use eternal_tide_engine::chart::{Bilinear, Chart, V3};
+use eternal_tide_engine::mesh::{Key, Mesh, Whole};
+use eternal_tide_engine::mesh_giants::{self, GiantShape, Here};
+use eternal_tide_engine::mesh_pieces;
+use eternal_tide_engine::solids::Piece;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::sync::Arc;

@@ -363,7 +363,7 @@ pub(super) const OVER_ALPHA: f32 = 0.5;
 /// reads it back), so that a giant level, one mesh of faces in the map's units, can be drawn up to the ground from
 /// under the surface as its instanced pieces are (under_shader()). The faces are convex (a side's quad, a cap's
 /// triangle) and so are their parts; two faces that share an edge are cut at the same point of it.
-pub(super) fn cut_at_ground(shape: &mut eternal_return_engine::pieces::Shape, pieces: usize) {
+pub(super) fn cut_at_ground(shape: &mut eternal_tide_engine::pieces::Shape, pieces: usize) {
     for kind in &mut shape.kinds {
         let (faces, index) = (std::mem::take(&mut kind.faces), std::mem::take(&mut kind.index));
         for (face, piece) in faces.into_iter().zip(index) {

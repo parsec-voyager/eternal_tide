@@ -2,16 +2,16 @@
 //! valley level followed and the floor kept. And served over the web as Google's are, its root starting a session:
 //! asked for once a run, however many times a map of it is flown.
 
-use eternal_return_earth::content::Form;
-use eternal_return_earth::flight::{Ground, LEAST, Settings};
-use eternal_return_earth::geo::{Globe, RADIUS, V3, across, add, ecef, length, sub, times, up_and_height};
-use eternal_return_earth::google;
-use eternal_return_earth::loader::Loader;
-use eternal_return_earth::records::GLB;
-use eternal_return_earth::session::{at_most, starts};
-use eternal_return_earth::shape::Shape;
-use eternal_return_earth::synthetic::{height, write, write_globe};
-use eternal_return_earth::tileset::{GOOGLE, Limits, Tileset, View};
+use eternal_tide_earth::content::Form;
+use eternal_tide_earth::flight::{Ground, LEAST, Settings};
+use eternal_tide_earth::geo::{Globe, RADIUS, V3, across, add, ecef, length, sub, times, up_and_height};
+use eternal_tide_earth::google;
+use eternal_tide_earth::loader::Loader;
+use eternal_tide_earth::records::GLB;
+use eternal_tide_earth::session::{at_most, starts};
+use eternal_tide_earth::shape::Shape;
+use eternal_tide_earth::synthetic::{height, write, write_globe};
+use eternal_tide_earth::tileset::{GOOGLE, Limits, Tileset, View};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
@@ -102,7 +102,7 @@ fn a_thin_shape_has_two_sides() {
         }
     }
     let globe = Globe::Shape(Box::leak(Box::new(Shape::read(&file).unwrap())));
-    let folder = std::env::temp_dir().join(format!("eternal_return_earth_thin_{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("eternal_tide_earth_thin_{}", std::process::id()));
     let root = write_globe(&folder, FOCUS, 2.0, 4).unwrap();
     let form = Form { globe, mipmaps: false, made_up: None };
     let limits = Limits { workers: 8, decoders: 2, in_flight: 16, memory: 100_000_000 };
@@ -156,7 +156,7 @@ fn ball(n: u32, size: f64, moved: V3) -> Vec<u8> {
 }
 
 fn on_globe(globe: Globe) {
-    let folder = std::env::temp_dir().join(format!("eternal_return_earth_{globe:?}_{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("eternal_tide_earth_{globe:?}_{}", std::process::id()));
     // (how many times its size on Earth the ground is: 1 but on a shape)
     let size = globe.scale(globe.at(FOCUS.0.to_radians(), FOCUS.1.to_radians(), 0.0));
     let root = write(&folder, FOCUS, SPAN, LEVELS).unwrap();
@@ -239,7 +239,7 @@ fn on_globe(globe: Globe) {
 /// ones and one from space coarse ones, and the ground is measured in the drone's, whichever was selected last
 #[test]
 fn two_views() {
-    let folder = std::env::temp_dir().join(format!("eternal_return_earth_views_{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("eternal_tide_earth_views_{}", std::process::id()));
     let root = write(&folder, FOCUS, SPAN, LEVELS).unwrap();
     let limits = Limits { workers: 8, decoders: 2, in_flight: 16, memory: 100_000_000 };
     let mut tiles = Tileset::new(&root, None, limits, Form::default());
@@ -420,7 +420,7 @@ fn answer(mut stream: TcpStream, folder: &Path, asked: &Mutex<Asked>) {
 
 #[test]
 fn a_session_a_run() {
-    let folder = std::env::temp_dir().join(format!("eternal_return_earth_session_{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("eternal_tide_earth_session_{}", std::process::id()));
     write(&folder, FOCUS, SPAN, LEVELS).unwrap();
     let (port, asked) = serve(folder.clone());
     let root = format!("http://127.0.0.1:{port}/tileset.json");
@@ -460,7 +460,7 @@ fn a_session_a_run() {
 /// cut short isn't asked for twice at once, nor one that can't be read every few seconds
 #[test]
 fn a_root_on_its_way_is_waited_for() {
-    let folder = std::env::temp_dir().join(format!("eternal_return_earth_waited_{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("eternal_tide_earth_waited_{}", std::process::id()));
     write(&folder, FOCUS, SPAN, 2).unwrap();
     let (port, asked) = serve(folder.clone());
     let root = format!("http://127.0.0.1:{port}/tileset.json");
@@ -507,7 +507,7 @@ fn a_root_on_its_way_is_waited_for() {
 /// the computer has slept, and with links the server has changed since; and by one alone
 #[test]
 fn a_session_run_out() {
-    let folder = std::env::temp_dir().join(format!("eternal_return_earth_run_out_{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("eternal_tide_earth_run_out_{}", std::process::id()));
     write(&folder, FOCUS, SPAN, LEVELS).unwrap();
     let (port, asked) = serve(folder.clone());
     let root = format!("http://127.0.0.1:{port}/tileset.json");
@@ -575,7 +575,7 @@ fn a_session_run_out() {
 /// session is a billed request.)
 #[test]
 fn a_full_quota_is_no_session_run_out() {
-    let folder = std::env::temp_dir().join(format!("eternal_return_earth_quota_{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("eternal_tide_earth_quota_{}", std::process::id()));
     write(&folder, FOCUS, SPAN, LEVELS).unwrap();
     let (port, asked) = serve(folder.clone());
     let root = format!("http://127.0.0.1:{port}/tileset.json");
@@ -607,7 +607,7 @@ fn a_full_quota_is_no_session_run_out() {
 /// On a line that takes long over what's asked for, less is asked for at once, and as much as may be on a quick one
 #[test]
 fn a_slow_line() {
-    let folder = std::env::temp_dir().join(format!("eternal_return_earth_slow_{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("eternal_tide_earth_slow_{}", std::process::id()));
     write(&folder, FOCUS, SPAN, 1).unwrap();
     let names = std::fs::read_dir(&folder).unwrap().map(|f| f.unwrap().file_name().into_string().unwrap());
     let tile = names.into_iter().find(|name| name.ends_with(".glb")).unwrap();
@@ -662,7 +662,7 @@ fn nothing_asked_without_a_key() {
 /// read not asked for again, a key tried without a session, and the sessions counted and held to a limit
 #[test]
 fn a_key_of_ones_own() {
-    let folder = std::env::temp_dir().join(format!("eternal_return_earth_key_{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("eternal_tide_earth_key_{}", std::process::id()));
     write(&folder, FOCUS, SPAN, 2).unwrap();
     let (port, asked) = serve(folder.clone());
     assert!(google::stand_in(&format!("http://127.0.0.1:{port}/root.json")));
@@ -744,7 +744,7 @@ fn a_key_of_ones_own() {
 /// completes (till 19 December 2026 a failed load was only asked again by a selection, and a still view made none)
 #[test]
 fn a_refused_tile_asked_again() {
-    let folder = std::env::temp_dir().join(format!("eternal_return_earth_refused_{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("eternal_tide_earth_refused_{}", std::process::id()));
     write(&folder, FOCUS, SPAN, LEVELS).unwrap();
     let (port, asked) = serve(folder.clone());
     asked.lock().unwrap().refuse = 3;
@@ -763,7 +763,7 @@ fn a_refused_tile_asked_again() {
 /// December 2026 they were thrown away as they came once the other had made a few selections, never asked for again)
 #[test]
 fn a_still_view_beside_a_turning_one() {
-    let folder = std::env::temp_dir().join(format!("eternal_return_earth_still_{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("eternal_tide_earth_still_{}", std::process::id()));
     write(&folder, FOCUS, SPAN, LEVELS).unwrap();
     let (port, asked) = serve(folder.clone());
     let root = format!("http://127.0.0.1:{port}/tileset.json");
@@ -819,7 +819,7 @@ fn a_globe_under_the_patch() {
     // The made-up tiles with the whole planet under them (write_globe()): from space every one of the eight octants
     // facing the camera is drawn, and the ground is sea level the planet round, the far side too; over the patch the
     // ground is still the patch's
-    let folder = std::env::temp_dir().join(format!("eternal_return_earth_globe_{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("eternal_tide_earth_globe_{}", std::process::id()));
     let root = write_globe(&folder, FOCUS, SPAN, LEVELS).unwrap();
     let limits = Limits { workers: 8, decoders: 2, in_flight: 16, memory: 100_000_000 };
     let mut tiles = Tileset::new(&root, None, limits, Form::default());

@@ -16,8 +16,8 @@ if ! ~/.cargo/bin/maturin build --release -m crates/python/Cargo.toml -o $tmp > 
 fi
 python3 -m zipfile -e $tmp/*.whl $tmp/x
 # (in place by a move, as the Godot extension is: a library copied over in place can be killed as it loads)
-cp $tmp/x/eternal_return_core/_native.abi3.so python/eternal_return_core/_native.abi3.so.new
-mv -f python/eternal_return_core/_native.abi3.so.new python/eternal_return_core/_native.abi3.so
+cp $tmp/x/eternal_tide_core/_native.abi3.so python/eternal_tide_core/_native.abi3.so.new
+mv -f python/eternal_tide_core/_native.abi3.so.new python/eternal_tide_core/_native.abi3.so
 failed=()
 python3 -I python/tests/test_vectors.py > $tmp/vectors.log 2>&1 || failed+=(vectors)
 python3 -I python/tests/test_engine.py > $tmp/engine.log 2>&1 || failed+=(engine)

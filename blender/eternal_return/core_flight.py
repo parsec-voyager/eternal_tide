@@ -1,4 +1,4 @@
-"""The drone flown by the core's flight, the one Godot's host flies (the eternal_return_flight crate, the binding's
+"""The drone flown by the core's flight, the one Godot's host flies (the eternal_tide_flight crate, the binding's
 Scene and Drone): over scenes of plain objects, sphere, surface and copies maps (the solid fractals), a Mandelbrot
 floor and an Earth of 3D tiles, recorded (Record) or not, the Drone parented or not.
 

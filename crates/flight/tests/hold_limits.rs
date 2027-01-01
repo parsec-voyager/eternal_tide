@@ -3,9 +3,9 @@
 //! host's (Godot's, the default) is held only where the scene loops; a surface map's, whose loops are the host's, while
 //! the host asks for it (where it can't loop the map).
 
-use eternal_return_core::features::Target;
-use eternal_return_flight::drone::Drone;
-use eternal_return_flight::scene::{Live, configs};
+use eternal_tide_core::features::Target;
+use eternal_tide_flight::drone::Drone;
+use eternal_tide_flight::scene::{Live, configs};
 use serde_json::Value;
 
 /// The monkey map's scene (vectors/flight: its export, limits 0.125 to 1, scale factor 6 a second) with its loop off

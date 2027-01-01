@@ -10,13 +10,13 @@ mod common;
 
 use dashu::integer::{IBig, UBig};
 use dashu::rational::RBig;
-use eternal_return_engine::chart::V3;
-use eternal_return_engine::layout::Solids;
-use eternal_return_engine::mesh::Key;
-use eternal_return_engine::sphere_exact::Decimal;
-use eternal_return_engine::sphere_ico::IcoWorld;
-use eternal_return_engine::sphere_ico_pieces::{self as ip, Below, IcoLazyPlacer, IcoPlacer, Icosahedron, Point};
-use eternal_return_engine::sphere_pieces::{self as sp, Origin};
+use eternal_tide_engine::chart::V3;
+use eternal_tide_engine::layout::Solids;
+use eternal_tide_engine::mesh::Key;
+use eternal_tide_engine::sphere_exact::Decimal;
+use eternal_tide_engine::sphere_ico::IcoWorld;
+use eternal_tide_engine::sphere_ico_pieces::{self as ip, Below, IcoLazyPlacer, IcoPlacer, Icosahedron, Point};
+use eternal_tide_engine::sphere_pieces::{self as sp, Origin};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -144,7 +144,7 @@ fn the_mesh_is_the_adds_ons() {
     let got: Vec<Vec<u64>> = ico.faces().iter().map(|f| f.iter().map(|&c| c as u64).collect()).collect();
     assert_eq!(got, faces, "the faces' loops");
     let want = floats(&all["mesh"]["positions"]);
-    let mine: Vec<f64> = eternal_return_engine::sphere_chart::ico_geometry().vertices.concat();
+    let mine: Vec<f64> = eternal_tide_engine::sphere_chart::ico_geometry().vertices.concat();
     let apart = mine.iter().zip(&want).filter(|(a, b)| a != b).count();
     println!("{apart} of {} vertex coordinates differ from the add-on's in their last bits", want.len());
     assert!(mine.iter().zip(&want).all(|(a, b)| (a - b).abs() <= 4e-16), "the vertices");

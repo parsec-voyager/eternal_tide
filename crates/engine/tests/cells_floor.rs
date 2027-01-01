@@ -1,16 +1,16 @@
-//! A cells floor level built all in one ([`eternal_return_engine::cells::floor`]) on a flat unit cube: a plain build
+//! A cells floor level built all in one ([`eternal_tide_engine::cells::floor`]) on a flat unit cube: a plain build
 //! is its walk's cells, each one's face's root placed and (u, v) gathered, their bars and the bars' cut near the
 //! camera, as each of those does it; and a coarse build's re-rooting of faces whose cells are far from their root
 //! moves no bar. (On real maps it's held to the bit against the add-on's own build on recorded builds.)
 
 use dashu::integer::IBig;
-use eternal_return_engine::bars::{self, Bars, Measures, Tables, View};
-use eternal_return_engine::below::World;
-use eternal_return_engine::cells::{Ask, FloorAsk, cells, floor};
-use eternal_return_engine::chart::{Bilinear, Chart, V3};
-use eternal_return_engine::mesh::Mesh;
-use eternal_return_engine::numbers::quotient;
-use eternal_return_engine::tiling::split_near_flat;
+use eternal_tide_engine::bars::{self, Bars, Measures, Tables, View};
+use eternal_tide_engine::below::World;
+use eternal_tide_engine::cells::{Ask, FloorAsk, cells, floor};
+use eternal_tide_engine::chart::{Bilinear, Chart, V3};
+use eternal_tide_engine::mesh::Mesh;
+use eternal_tide_engine::numbers::quotient;
+use eternal_tide_engine::tiling::split_near_flat;
 
 fn cube() -> (Vec<V3>, Vec<Vec<usize>>) {
     let positions = (0..8).map(|v| [(v & 1) as f64, ((v >> 1) & 1) as f64, ((v >> 2) & 1) as f64]).collect();
@@ -67,7 +67,7 @@ fn built<'a>(
     reach: f64,
     coarse: bool,
     coarse_coef: i64,
-) -> (Ask<'a>, View, eternal_return_engine::cells::Floor) {
+) -> (Ask<'a>, View, eternal_tide_engine::cells::Floor) {
     let window = if coarse { reach * 2f64.sqrt() } else { reach };
     let ask = Ask {
         m: &c.m,

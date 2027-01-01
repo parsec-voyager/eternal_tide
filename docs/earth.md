@@ -102,7 +102,7 @@ Whoever flies there brings their own ([google-key.md](google-key.md), the player
 or a picture.
 
 - The game reads the environment's `GOOGLE_MAPS_API_KEY`, else the key it was given (`user://google_maps_key`), else
-  `~/.config/eternal_return/google_maps_key` (`crates/godot/src/google_key.rs`). Scripts only learn where it's from and its
+  `~/.config/eternal_tide/google_maps_key` (`crates/godot/src/google_key.rs`). Scripts only learn where it's from and its
   last four characters.
 - Without one a map of Google's tiles is shown locked, and picked, it opens the page that asks for the key
   (`godot/earth_key.gd`). N and the controllers' next map pass over Google's maps, and the app doesn't open on one: a
@@ -118,7 +118,7 @@ or a picture.
 - A test asks Google for its tiles only with `--tiles=google` among its arguments. Without it (or a stand-in, as
   `tests/google_key.gd` has: a server of its own on the same machine) it has no key.
 - The daily headset app's key goes there by hand:
-  `adb shell "run-as org.eternaltide.flight sh -c 'cat > files/google_maps_key'" < ~/.config/eternal_return/google_maps_key`.
+  `adb shell "run-as org.eternaltide.flight sh -c 'cat > files/google_maps_key'" < ~/.config/eternal_tide/google_maps_key`.
   `tools/quest_earth.sh <out> <s>` installs, pushes the key and runs `tests/xr_earth.gd` (orbit, Matterhorn, Zermatt
   and Tokyo holds; `--dive=<s>`) in one command.
 - The Earth's picture in the menu (`godot/worlds/earth.jpg`) is of the made-up planet, whose colors are NASA's Blue Marble:

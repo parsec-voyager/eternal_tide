@@ -1,4 +1,4 @@
-//! A flat-faced surface map's frames levels ([`eternal_return_engine::mesh_pieces`]) against the add-on's own
+//! A flat-faced surface map's frames levels ([`eternal_tide_engine::mesh_pieces`]) against the add-on's own
 //! (vectors/engine/mesh_pieces.json, record_engine_mesh_pieces.py, see spec/vectors.md: surface.MeshPieces on four
 //! maps, at points over each): the lattice point below, to the last digit; as many posts and beams; the point's place
 //! in the map and the level's scale; and the pieces' places, sizes, frames, ups, tops and the points their distances
@@ -8,11 +8,11 @@
 mod common;
 
 use dashu::integer::IBig;
-use eternal_return_engine::below::{Below, World};
-use eternal_return_engine::chart::{Bilinear, Chart, V3};
-use eternal_return_engine::layout::Solids;
-use eternal_return_engine::mesh::{Key, Mesh};
-use eternal_return_engine::mesh_pieces;
+use eternal_tide_engine::below::{Below, World};
+use eternal_tide_engine::chart::{Bilinear, Chart, V3};
+use eternal_tide_engine::layout::Solids;
+use eternal_tide_engine::mesh::{Key, Mesh};
+use eternal_tide_engine::mesh_pieces;
 use serde_json::Value;
 
 /// The most points a level kept whole has (the add-on's surface.GLOBAL_POINTS)

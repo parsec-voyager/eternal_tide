@@ -78,7 +78,7 @@ jobs:
         with:
           name: ${{ steps.before.outputs.name }}
           path: |
-            target/mac-builds/libeternal_return_godot.dylib
+            target/mac-builds/libeternal_tide_godot.dylib
             target/mac-builds/mac-tests.tar.zst
             target/mac-builds/built.txt
           if-no-files-found: error

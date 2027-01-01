@@ -8,11 +8,11 @@ mod common;
 
 use dashu::integer::{IBig, UBig};
 use dashu::rational::RBig;
-use eternal_return_engine::numbers::int_float;
-use eternal_return_engine::sphere_chart::{self as chart, Complex, V3};
-use eternal_return_engine::sphere_ico::{self as ico, Anchor, IcoBelow, IcoPlan, IcoStars, IcoWorld};
-use eternal_return_engine::sphere_plan::{self as plan, Frame};
-use eternal_return_engine::sphere_sierpinski::Uniform;
+use eternal_tide_engine::numbers::int_float;
+use eternal_tide_engine::sphere_chart::{self as chart, Complex, V3};
+use eternal_tide_engine::sphere_ico::{self as ico, Anchor, IcoBelow, IcoPlan, IcoStars, IcoWorld};
+use eternal_tide_engine::sphere_plan::{self as plan, Frame};
+use eternal_tide_engine::sphere_sierpinski::Uniform;
 use serde_json::Value;
 use std::collections::BTreeMap;
 

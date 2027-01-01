@@ -6,8 +6,8 @@ mod common;
 
 use dashu::integer::{IBig, UBig};
 use dashu::rational::RBig;
-use eternal_return_engine::sphere_chart::{self as chart, Complex};
-use eternal_return_engine::sphere_exact::{self as exact, C, Constants, D3, Decimal, Digits, Placer};
+use eternal_tide_engine::sphere_chart::{self as chart, Complex};
+use eternal_tide_engine::sphere_exact::{self as exact, C, Constants, D3, Decimal, Digits, Placer};
 use serde_json::Value;
 use std::cmp::Ordering;
 

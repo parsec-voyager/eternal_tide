@@ -1,7 +1,7 @@
 //! patch::first_derivatives() against patch::value()'s (1, 0) and (0, 1): the same floats, bit for bit, for random
 //! patches of every order the charts use and points inside and past them.
 
-use eternal_return_engine::patch::{first_derivatives, value};
+use eternal_tide_engine::patch::{first_derivatives, value};
 
 #[test]
 fn first_derivatives_are_values() {
