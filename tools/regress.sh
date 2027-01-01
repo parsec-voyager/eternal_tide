@@ -91,20 +91,39 @@ make_map() {
   esac
   python3 $here/${${1%.json}##*.}_map.py ${here:h}/vectors/maps/plane_2x2_strapwork.json ${like%%_*} $to $start
 }
+rm -f $out/*.beside(N) $out/*.pid(N)
+# A flight in the background is stopped with this script (Ctrl-C, a timeout), or it goes on hidden under what's next
+trap 'for pid in $out/*.pid(N); do kill $(<$pid) 2> /dev/null; done; exit 143' TERM INT HUP
+# This repo's own maps, lent to godot/maps where it hasn't them, and taken back at the run's end, a stopped run's too:
+# godot/maps is what the pilot has to pick from, and a run left its maps in their list. None that was there is written
+# over or taken away, nor one that something else has written there since. (So one run at a time in a checkout)
+maps=${here:h}/godot/maps
+lent=()
+lend() { [[ -f $maps/${1:t} ]] && return; lent+=(${1:t}); cp $1 $maps/ }
+take_back() {
+  local map
+  for map in $lent; do cmp -s $out/lent/$map $maps/$map && rm -f $maps/$map; done
+}
+# (progress.sh has a trap of its own for the end)
+source $here/progress.sh
+trap 'take_back; progress_end' EXIT
 other=()
-if [[ -n $public ]]; then
-  # (none that's there is written over, but one that isn't the repo's of today is named: a verdict may be its own.
-  # r6c_configs' meshes aren't in the repo)
-  maps=${here:h}/godot/maps
-  mkdir -p $maps
-  for map in ${here:h}/vectors/maps/*.json; do
+if [[ $where != quest ]]; then
+  rm -rf $out/lent
+  mkdir -p $maps $out/lent
+  # (r6c_configs' meshes aren't in the repo)
+  for map in ${here:h}/vectors/maps/*.json(N); do
     [[ $map == *r6c_configs* ]] && continue
-    if [[ ! -f $maps/${map:t} ]]; then cp $map $maps/
-    elif ! cmp -s $map $maps/${map:t}; then other+=(${map:t}); fi
+    cp $map $out/lent/
+    lend $out/lent/${map:t}
+    # (one that isn't the repo's of today is named in a public run: a verdict may be its own)
+    [[ -n $public ]] && ! cmp -s $map $maps/${map:t} && other+=(${map:t})
   done
   for map in "sphere_cube cube stars" "sphere_ico ico stars" "sphere_ico_sierpinski ico"; do
     map=(${=map})
-    [[ -f $maps/$map[1].sphere.json ]] || python3 $here/sphere_map.py $maps/plane_2x2_strapwork.json $maps/$map[1].sphere.json $map[2,-1]
+    [[ -f $maps/$map[1].sphere.json || ! -f $maps/plane_2x2_strapwork.json ]] && continue
+    python3 $here/sphere_map.py $maps/plane_2x2_strapwork.json $out/lent/$map[1].sphere.json $map[2,-1]
+    lend $out/lent/$map[1].sphere.json
   done
 fi
 say "regress run: $(date '+%Y-%m-%d %H:%M'), ${public:+public, }$where, ${PART:+part $PART, }$(git -C ${here:h} log --oneline -1 | cut -c1-60)"
@@ -168,10 +187,7 @@ if [[ -n $PART ]]; then
   done
   chosen=($alone $beside $drawn)
 fi
-source $here/progress.sh
 progress_begin "${(C)where} regression" ${chosen%%|*}
-# A flight in the background is stopped with this script (Ctrl-C, a timeout), or it goes on hidden under what's next
-trap 'for pid in $out/*.pid(N); do kill $(<$pid) 2> /dev/null; done; exit 143' TERM INT HUP
 
 # One test flown, and its lines said. Beside others ($2, how many at once), one that doesn't pass says nothing yet: its
 # verdict is kept in <out>/<name>.beside for the flight alone.
@@ -304,7 +320,6 @@ fly() {
   return 0
 }
 
-rm -f $out/*.beside(N) $out/*.pid(N)
 # (alone first, on a Mac not yet warmed by several at once)
 for line in $alone; do
   progress_step ${line%%|*}

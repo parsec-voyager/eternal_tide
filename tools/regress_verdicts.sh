@@ -38,7 +38,9 @@ for word in "$@"; do
   [[ $word == (--test=|)res://tests/*.gd ]] && [[ -z $does ]] && does=${${word##*/}%.gd}
 done
 closes() { print "ErTest: closed"; exit $1 }
-falls() { zmodload zsh/zselect; kill -SEGV $$; zselect -t 500 }
+# (on a Mac killed: a real crash there opens a window of the system's each time, "Godot quit unexpectedly", 21 of them on
+# the user's in two minutes, 1 January 2027. open says no more of the one than of the other)
+falls() { zmodload zsh/zselect; [[ $OSTYPE == darwin* ]] && kill -KILL $$; kill -SEGV $$; zselect -t 500 }
 round() { print "YOYO round $1: down to n 16 of 16 and back, the longest frame so far 20 ms, 0 over 50 ms" }
 # (a second of the flight's log as the game writes it: its names in the order of the alphabet, "s" among them)
 flies() { print '{"draws_most":86,"fps":72.0,"s":'$1'.25,"stats":"n 4","worst":{"tick":{}},"worst_ms":15.5}' >> "$ER_FLIGHTS/${ER_LOG:-a_map.jsonl}" }
@@ -57,6 +59,8 @@ case $does in
   hangs_after) print "MADE UP PASS"; sleep 15 ;;
   hangs) print "MADE UP begun"; print -u2 "ERROR: the thing it hangs on"; sleep 15 ;;
   has_errors) print "MADE UP PASS"; print -u2 "ERROR: a thing of Godot's"; closes 0 ;;
+  sees_maps) if [[ -f $ER_MAPS/lent.json ]]; then print "MADE UP PASS"; closes 0; fi; print "MADE UP FAIL: no map"; closes 1 ;;
+  writes_map) print "a pilot's" > $ER_MAPS/lent.json; print "MADE UP PASS"; closes 0 ;;
   soaks) round 1; flies 59; round 2; print "YOYO PASS: 0 long frames after the first round, the longest of the flight 20 ms"; closes 0 ;;
   soak_unsaid) round 1; flies 61; round 2; closes 0 ;;
   soak_short) round 1; flies 20; round 2; closes 0 ;;
@@ -72,7 +76,7 @@ case $does in
 esac
 GODOT
 chmod +x $app/Contents/MacOS/Godot
-export GODOT=$app/Contents/MacOS/Godot GODOT_APP=$app ER_FLIGHTS=$flights
+export GODOT=$app/Contents/MacOS/Godot GODOT_APP=$app ER_FLIGHTS=$flights ER_MAPS=$out/repo/godot/maps
 # (what the run it's part of is told is not for these: GitHub's third of three machines flew a third of them)
 unset PART SLOW WHERE LANES NEW GODOT_PROJECT GODOT_STUCK ROUNDS_A_MINUTE XDG_DATA_HOME
 # (no window's made up for it)
@@ -122,6 +126,25 @@ run named passes pases far_off
 so "a name spelt wrong is a FAIL" "$(line named pases)" "regress pases: FAIL (no test of that name"
 so "one that's flown elsewhere is said" "$(line named not)" ": far_off"
 so "and the run exits with 1" "exit $code" "exit 1"
+
+# The maps it lends: one that's the repo's alone, and one the pilot has a file of their own by the name of
+mkdir -p $out/repo/vectors/maps $ER_MAPS
+print "the repo's" | tee $out/repo/vectors/maps/lent.json > $out/repo/vectors/maps/had.json
+print "a pilot's" > $ER_MAPS/had.json
+print "sees_maps | mac | 20 |\nwrites_map | mac | 20 |" >> $tools/regress_tests.txt
+there() { (cd $ER_MAPS; for map in *; do print -n "$map: $(<$map), "; done) }
+run maps sees_maps passes passes_beside
+so "a map the pilot hasn't is there for the tests" "$(line maps sees_maps)" ": PASS, "
+so "and is taken back, theirs left as it was" "$(there)end" "had.json: a pilot's, end"
+ER_DOES= HOME=$out/home $tools/regress.sh $out/runs/stopped mac hangs > /dev/null 2>&1 &
+stopped=$!
+for i in {1..100}; do [[ -f $out/runs/stopped/hangs.pid && -f $ER_MAPS/lent.json ]] && break; sleep 0.05; done
+so "a run on its way has lent it" "$(there)" "lent.json: the repo's"
+kill -TERM $stopped; wait $stopped
+so "and takes it back when it's stopped" "exit $?, $(there)end" "exit 143, had.json: a pilot's, end"
+run written writes_map
+so "one written there meanwhile stays" "$(there)end" "had.json: a pilot's, lent.json: a pilot's, end"
+rm -r $ER_MAPS $out/repo/vectors
 
 # ----- godot_test.sh, regress_ci.sh -----
 $tools/godot_test.sh $out/runs/falls -- --test=res://tests/falls_after.gd > /dev/null 2>&1
