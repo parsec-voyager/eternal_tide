@@ -33,6 +33,9 @@ const COARSER: f64 = 1.5;
 const COARSEST: f64 = 1.0;
 /// Radii past this many map units are as good as flat
 const FLAT: f64 = 1.0e30;
+/// An eye nearer a solid than so many times what its camera sees nearest may be in it, for what's drawn (the near plane's
+/// corners are that far off: flight's CLIP_CORNER)
+const INSIDE: f64 = 2.3;
 
 /// What's asked for: the map as it is for an eye at a map point, as far as reach, thin being how many radians across
 /// what's drawn is at the least, and nothing nearer than least being seen (the camera's near plane)
@@ -227,10 +230,11 @@ impl Solid {
         }
     }
 
-    /// The balls at a bend's ends that show, as solids of their own
-    fn end_balls(&self, bare: Bare) -> impl Iterator<Item = (Solid, Bare)> + '_ {
+    /// The balls at a bend's ends that show, as solids of their own, or all of them
+    fn end_balls(&self, bare: Bare, all: bool) -> impl Iterator<Item = (Solid, Bare)> + '_ {
         let ends = self.bend.as_ref().map_or([(self.from, 0.0); 2], |bend| bend.ends());
-        (0..2).filter(move |&end| self.bend.is_some() && bare.ends[end] > 0.0).map(move |end| {
+        let open = self.bend.as_ref().is_some_and(|bend| !bend.ring);
+        (0..2).filter(move |&end| open && (all || bare.ends[end] > 0.0)).map(move |end| {
             let (center, radius) = ends[end];
             (Solid::ball(center, radius, self.color), Bare { ends: [bare.ends[end]; 2], ..bare })
         })
@@ -270,8 +274,8 @@ impl Solid {
 }
 
 impl Limb {
-    /// As the eye has it, all of it that's within reach: a solid, and those of its ends that are others
-    fn shown(&self, reach: f64) -> impl Iterator<Item = Shown> + use<> {
+    /// As the eye has it, all of it that's within reach: a solid, and those of a bend's ends that show, or all
+    fn shown(&self, reach: f64, all: bool) -> impl Iterator<Item = Shown> + use<> {
         let limb = self.wall(reach, ROUND_DRAWN);
         let radii = limb.radii.map(|r| r.min(FLAT));
         let ball = |end: usize| {
@@ -315,8 +319,8 @@ impl Limb {
             },
             Told::Cone(None) => ball(0),
         };
-        let ends =
-            [0, 1].map(|end| (matches!(limb.told, Told::Bend(_)) && limb.bare.ends[end] > 0.0).then(|| ball(end)));
+        let open = matches!(&limb.told, Told::Bend(arc) if !arc.ring);
+        let ends = [0, 1].map(|end| (open && (all || limb.bare.ends[end] > 0.0)).then(|| ball(end)));
         std::iter::once(own).chain(ends.into_iter().flatten())
     }
 }
@@ -343,7 +347,7 @@ pub fn pick(rules: &Rules, ask: &Ask) -> Picked {
     let near = Near::new(rules, &ask.place, ask.eye, (1.0 + SLACK) * ask.reach);
     let nearest = near.nearest(rules, ask.eye, 0.0, false).distance.clamp(0.0, ask.reach);
     let least = nearest.max(ask.least).min(ask.reach);
-    let (mut ask, mut cut) = (ask.clone(), CUT);
+    let (mut ask, mut cut, mut all) = (ask.clone(), CUT, false);
     loop {
         let mut picked = Picked {
             solids: Vec::new(),
@@ -353,8 +357,15 @@ pub fn pick(rules: &Rules, ask: &Ask) -> Picked {
             thin: ask.thin,
             pieces: near.twigs.len(),
         };
-        if near.pick(rules, &ask, least, cut, &mut picked) || ask.thin > COARSEST {
-            return picked;
+        if near.pick(rules, &ask, least, cut, all, &mut picked) || ask.thin > COARSEST {
+            // (from in one solid, a bend's end that's in it is seen)
+            let inside = |shown: &Shown| shown.distance() - picked.slack < INSIDE * ask.least;
+            let bend = |shown: &Shown| matches!(shown.form, Form::Bend(_));
+            if all || !picked.solids.iter().any(bend) || !picked.solids.iter().any(inside) {
+                return picked;
+            }
+            all = true;
+            continue;
         }
         // (bigger cells look the same)
         if picked.cells.len() > MOST_CELLS && cut < MOST_CUT {
@@ -366,10 +377,11 @@ pub fn pick(rules: &Rules, ask: &Ask) -> Picked {
 }
 
 impl Near {
-    /// The solids for an ask, no surface being nearer than least: whether that's all of them (MOST)
-    fn pick(&self, rules: &Rules, ask: &Ask, least: f64, cut: f64, picked: &mut Picked) -> bool {
+    /// The solids for an ask, no surface being nearer than least, with all the bends' ends or those that show from
+    /// outside: whether that's all of them (MOST)
+    fn pick(&self, rules: &Rules, ask: &Ask, least: f64, cut: f64, all: bool, picked: &mut Picked) -> bool {
         let slack = picked.slack;
-        let limbs = self.limbs.iter().flat_map(|limb| limb.shown(self.reach));
+        let limbs = self.limbs.iter().flat_map(|limb| limb.shown(self.reach, all));
         picked.solids.extend(limbs.filter(|shown| shown.drawn(ask, slack)));
         // Whether any of a kind's ball may be drawn, one a unit of which is so big: none of it is nearer than its side.
         // (What's of a kind with a whole shape is there as far down as that's seen into)
@@ -394,7 +406,12 @@ impl Near {
                 picked.cells.push(cell);
                 continue;
             }
+            // (what's too thin from wherever the kind's nearest isn't worked out: of hundreds of solids most are)
+            let thinnest = ask.thin * ((away(x, (kind.center, kind.radius)) * size).max(least) - slack);
             for (solid, &bare) in kind.solids.iter().zip(rules.bare(name.kind, above)) {
+                if 2.0 * solid.wide() * size < thinnest {
+                    continue;
+                }
                 let mut add = |solid: &Solid, bare: Bare| {
                     let shown = solid.shown(x, (size, &turn), bare, color, name.mark());
                     if shown.drawn(ask, slack) {
@@ -402,7 +419,7 @@ impl Near {
                     }
                 };
                 add(solid, bare);
-                solid.end_balls(bare).for_each(|(ball, bare)| add(&ball, bare));
+                solid.end_balls(bare, all).for_each(|(ball, bare)| add(&ball, bare));
             }
             if picked.solids.len() > MOST || picked.cells.len() > MOST_CELLS || picked.pieces > MOST_PIECES {
                 return false;

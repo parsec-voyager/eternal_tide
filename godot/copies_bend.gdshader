@@ -118,10 +118,11 @@ void vertex() {
 		// Along it: closer together by the eye, and no farther than the view (but to its very ends)
 		float near = max(length(vec2(a.above, a.along)), 1.0e-4 * reach / (50000.0 * circle));
 		// (and a hair past those, a part of a pixel: into what goes on from there, so that no gap shows)
-		float hair = 0.5 * thin * max(far, 0.0) / circle;
+		float hair = 0.25 * thin * max(far, 0.0) / circle;
 		vec2 to = clamp(ends + vec2(-hair, hair), vec2(-3.0 * reach / circle), vec2(3.0 * reach / circle));
-		vec2 close = asinh(to / near);
-		float turn = VERTEX.y <= 0.0 ? to.x : VERTEX.y >= 1.0 ? to.y : near * sinh(mix(close.x, close.y, VERTEX.y));
+		vec2 steps = to / (near * (sqrt(1.0 + abs(to) / near) + 1.0));
+		float x = mix(steps.x, steps.y, VERTEX.y);
+		float turn = VERTEX.y <= 0.0 ? to.x : VERTEX.y >= 1.0 ? to.y : near * x * (2.0 + abs(x));
 		Section s = section_of(a, vec3(0.0), turn);
 		float radius = a.thick + a.lean * turn;
 		float aside = max(length(vec2(s.out_by, s.high)), TINY);

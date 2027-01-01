@@ -18,10 +18,9 @@ CREAM = [0.93, 0.90, 0.84]
 # nearer another than a third of how thick it is, and it's as far to the one in front as to those beside it
 OFF, SCALE, THICK, BEND, ROLL = 0.29, 0.36, 0.15, 98.0, 45.0
 # The sphere's radius is 1. Its two horns: the gate between them, how round the arc is they come to it by, how far short
-# of straight down they end on the sphere (degrees), how thick there, and how round the corner is where they come out of it
-GATE, ARC, SHORT, FOOT, CORNER = 0.95, 0.95, 10.0, 0.28, 0.35
-# Into how many bends a horn is cut (each gets thinner evenly) and how many cones the corner at its foot
-PARTS, CONES = 6, 21
+# of straight down they end on the sphere (degrees), how round the corner is where they come out of it, and how many
+# cones that's cut in
+GATE, ARC, SHORT, CORNER, CONES = 0.95, 0.95, 12.5, 0.35, 21
 
 
 def kept(vector):
@@ -36,7 +35,8 @@ def bend(start, middle, axis, degrees, radii, color=None):
 
 def prong():
     """One prong of the horn that comes from the left, in the plane of x and y: its two bends, each where it starts, its
-    circle's middle, its axis, how far it goes round, and how thick it is at its ends"""
+    circle's middle, its axis, how far it goes round, and how thick it is at its ends; and how much thinner it gets by
+    the unit"""
     lean = math.radians(BEND)
     # (two circles that touch: the first touches the horn's way at -1, the second ends over the smaller gate's end)
     both = (SCALE + OFF + 1) / (1 + math.sin(lean) - math.cos(lean))
@@ -49,7 +49,7 @@ def prong():
     return [
         ([-1.0, 0.0, 0.0], [-1.0, first, 0.0], [0.0, 0.0, 1.0], BEND, [THICK, between]),
         (meet, far, [0.0, 0.0, -1.0], BEND + 90, [between, SCALE * THICK]),
-    ]
+    ], (1 - SCALE) * THICK / sum(long)
 
 
 def gate(held, left, right):
@@ -63,7 +63,7 @@ def gate(held, left, right):
         return [-v[0], v[2], v[1]]
 
     solids = []
-    for start, middle, axis, degrees, radii in prong():
+    for start, middle, axis, degrees, radii in prong()[0]:
         for turned, color in [(lambda v: v, left), (opposite, left), (across, right), (lambda v: across(opposite(v)), right)]:
             solids.append(bend(turned(start), turned(middle), turned(axis), degrees, radii, color))
     # (a smaller gate's own way, x, is y between the left horn's prongs, and z between the right one's)
@@ -94,34 +94,34 @@ def sphere(held):
     way = [math.cos(whole), math.sin(whole)]
     long = at[0] / way[0]
     high = long * way[1] - at[1]
-    # (as thick at the gate as that's horns are there, and getting thinner most of all about halfway)
-    tip = GATE * THICK
-
-    def eased(x):
-        return 0.35 * x * x * (3 - 2 * x) + 0.65 * x
-
-    thick = [FOOT + (tip - FOOT) * eased(k / PARTS) for k in range(PARTS + 1)]
-    # The corner at its foot: round about a ring that touches the ball and the horn, as cones each touching it
-    ring = math.sqrt((1 + CORNER) ** 2 - (FOOT + CORNER) ** 2)
-    lean = math.atan2(ring, FOOT + CORNER)
+    # (as thick at the gate as that's horns are there, and getting thinner as they do)
+    tip, sine = GATE * THICK, prong()[1]
+    foot = tip + sine * ARC * whole
+    # The corner at its foot: round about a ring that touches the ball and the horn, as cones each touching it. How thick
+    # the horn would be if it went on getting thinner no more, where it comes nearest to the ring: found by going round
+    last, thin = math.asin(sine), foot
+    for _ in range(50):
+        ring = math.sqrt((1 + CORNER) ** 2 - (thin + CORNER) ** 2)
+        along, out = ring - CORNER * sine, thin + CORNER * (1 - math.cos(last))
+        ends = along - out * math.tan(last)
+        thin += foot + sine * (long - ends) - out / math.cos(last)
+    first = math.atan2(ring, thin + CORNER)
     corner = []
     for k in range(CONES + 1):
-        angle = lean * (1 - k / CONES)
-        along, out = ring - CORNER * math.sin(angle), FOOT + CORNER * (1 - math.cos(angle))
+        angle = last + (first - last) * (1 - k / CONES)
+        along, out = ring - CORNER * math.sin(angle), thin + CORNER * (1 - math.cos(angle))
         # (the ball inside the horn whose skin touches the ring there)
         corner.append((along - out * math.tan(angle), out / math.cos(angle)))
+    assert ends < long, "the corner at a horn's foot goes on into its bend"
     solids = [{"from": [0.0, 0.0, 0.0], "to": [0.0, 0.0, 0.0], "radii": [1.0, 1.0]}]
     for side in (1, -1):
-        foot = [*corner, (long, FOOT)]
-        for (a, first), (b, second) in zip(foot, foot[1:]):
+        cones = [*corner, (long, foot)]
+        for (a, first), (b, second) in zip(cones, cones[1:]):
             ends = [kept([side * way[0] * x, 0.0, way[1] * x]) for x in (a, b)]
             solids.append({"from": ends[0], "to": ends[1], "radii": kept([first, second])})
-        middle = [-side * GATE, 0.0, high]
-        for k in range(PARTS):
-            # (from its foot round to the gate, which is straight up from the arc's middle)
-            left = whole * (1 - k / PARTS)
-            start = [middle[0] - side * ARC * math.sin(left), 0.0, high + ARC * math.cos(left)]
-            solids.append(bend(start, middle, [0.0, side, 0.0], (180 - SHORT) / PARTS, thick[k:k + 2]))
+        # (from its foot round to the gate, which is straight up from the arc's middle)
+        start = [side * way[0] * long, 0.0, way[1] * long]
+        solids.append(bend(start, [-side * GATE, 0.0, high], [0.0, side, 0.0], 180 - SHORT, [foot, tip]))
     copies = [{"id": "gate", "kind": held, "position": [0.0, 0.0, round(high + ARC, 15)], "turn": [1.0, 0.0, 0.0, 0.0],
                "scale": GATE}]
     return {"solids": solids, "color": CREAM, "copies": copies}

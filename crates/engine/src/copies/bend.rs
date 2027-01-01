@@ -538,10 +538,10 @@ impl Arc {
     }
 
     /// Of the ring of its skin so far on from the place: how far the eye's above it, where that's nearest, and how far
-    /// from the arc's line there (of the circle's radius)
-    pub fn seen(&self, turn: f64) -> [f64; 2] {
+    /// from the arc's line there, and how far along that from it (of the circle's radius)
+    pub fn seen(&self, turn: f64) -> [f64; 3] {
         let there = self.section([0.0; 3], turn);
-        [there.above, there.out.hypot(there.high)]
+        [there.above, there.out.hypot(there.high), there.along]
     }
 
     /// Where the middle of its ball is so far on from the place, from the eye (map units and axes), and how big that is

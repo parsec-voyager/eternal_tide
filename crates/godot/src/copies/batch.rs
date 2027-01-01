@@ -5,7 +5,7 @@
 //! thread is asked for the next one while the last is still whole, and the frame never waits for it.
 
 use super::cells::{self, whole_kinds};
-use super::cut::{LEVELS, Seen, bend_level, block_level, cone_level, disk_level};
+use super::cut::{LEVELS, Seen, bend_level, block_level, cone_level, disk_level, sunk};
 use super::mesh::{Look, look_of};
 use super::view::{Aim, BANDS, Ends};
 use crate::panic_message;
@@ -233,6 +233,10 @@ impl Batch {
             let far = far.abs();
             let seen =
                 Seen { far, pixels: 1.0 / (far * picked.thin), turn: (nearer / far).min(0.5), inside, inside_any };
+            // (a ball with solids about it is a bend's end: any other shows all there is. From in a solid it may fill the view)
+            let end = matches!(shown.form, Form::Cone) && shown.along == [0.0; 2] && shown.bare[0].is_finite();
+            let sunk = if end && !inside_any { sunk(shown.radii[0], &seen) } else { 0.0 };
+            let shown = &Shown { away: shown.away + sunk, radii: shown.radii.map(|radius| radius - sunk), ..*shown };
             let balls = balls(shown);
             let (level, told) = match shown.form {
                 Form::Block(half) => {
