@@ -8,8 +8,8 @@ extends SceneTree
 ## - A flat-shaded object has coarser levels too. Its glTF has one corner a place (export_scene.py's shared_corners());
 ##   boxes' outlines, which go by the way each face looks, are then a surface of their own, seen or not by
 ##   set_own_outlines(). A coarser level is shaded from corner to corner (black corners) and drawn from no nearer than
-##   where a face is two pixels; the full mesh is not. In a small scene the same, with the lines at its edges drawn by
-##   itself (edges.rs) or not.
+##   where a face is two pixels; the full mesh is not. Its outlines, a surface of their own, don't wait for that. In a
+##   small scene the same, with the lines at its edges drawn by itself (edges.rs) or not.
 ## - One squashed to nothing draws nothing.
 ## Each map is loaded from its glTF, then again from the meshes kept of it.
 ## Prints a SCENE PARTS line a check, and SCENE PARTS PASS or FAIL.
@@ -193,8 +193,21 @@ func fly_big(time: String) -> void:
 	var faceted: MeshInstance3D = scene.find_child("Faceted", true, false)
 	check(triangles([faceted.mesh]) == triangles([coarse_ball]), "%s: a flat-shaded ball is all there" % time)
 	check_levels([faceted.mesh], PI * RADIUS / 32.0, "%s: a flat-shaded ball" % time)
+	check_outlines(faceted.mesh, time)
 	check((scene.find_child("Nothing", true, false) as MeshInstance3D).mesh == null, "%s: a line draws nothing" % time)
 	scene.free()
+
+
+## A flat-shaded ball's outlines: all of it, by coarser levels that don't wait till its faces can't be told apart
+func check_outlines(mesh: ArrayMesh, time: String) -> void:
+	check(mesh.get_surface_count() == 2, "%s: the ball's outlines are a surface of their own" % time)
+	if mesh.get_surface_count() != 2:
+		return
+	var faces := levels(mesh).keys()
+	var lines := levels(mesh, 1).keys()
+	check(triangles([mesh], 1) == triangles([coarse_ball]) and not faces.is_empty() and not lines.is_empty()
+		and 3.0 * lines.min() < faces.min() and lines.max() <= faces.max() * 1.0001,
+		"%s: they're all the ball, coarser from %s off, its faces from %s" % [time, lines.min(), faces.min()])
 
 
 ## The boxes: eight corners each to draw them by, and twenty-four, each looking its face's way, for their outlines
