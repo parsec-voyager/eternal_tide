@@ -182,8 +182,12 @@ const WAY_MOST: f64 = 8.0;
 /// a second, and comes to the next level a thousand heights on: over the smooth Penrose monkey the rungs of every level
 /// were cut up to a thousand units wide, 60,000 tiles for some hundreds, and as they held wherever the drone went, the
 /// tick drew from them for the rest of the flight (6 ms a tick for half a one, 14 and up to 45 in the next dive, in the
-/// cloud, 1 January 2027).
+/// cloud, 1 January 2027). One that flies level for two minutes sinks by less than a float can say, and `landing` is no
+/// number: the foot then.
 pub fn no_further(foot: V3, landing: V3, unit: f64) -> V3 {
+    if !landing.iter().all(|x| x.is_finite()) {
+        return foot;
+    }
     let way = [0, 1, 2].map(|a| landing[a] - foot[a]);
     let share = WAY_MOST * unit / norm(way);
     if share < 1.0 { [0, 1, 2].map(|a| foot[a] + share * way[a]) } else { landing }
@@ -223,7 +227,7 @@ mod tests {
 
     /// A drone that levels out comes to the next level a thousand heights on: its rungs are cut for the way's first
     /// WAY_MOST units. A dive that comes to nearer than that has the place itself, and so has one straight down (no way
-    /// at all).
+    /// at all). Where the place is no number they're cut round the foot.
     #[test]
     fn a_drone_that_levels_out_has_its_rungs_cut_for_no_more_than_the_ways_start() {
         let (foot, unit) = ([1.0, 2.0, 0.0], 0.5);
@@ -234,6 +238,9 @@ mod tests {
         for near in [0.0, 0.1, 3.9] {
             let landing = [1.0 + 0.6 * near, 2.0 - 0.8 * near, 0.0];
             assert_eq!(no_further(foot, landing, unit), landing);
+        }
+        for lost in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
+            assert_eq!(no_further(foot, [lost, 2.0, 0.0], unit), foot);
         }
     }
 
