@@ -1414,16 +1414,19 @@ impl SubPatches {
             let bent = if was_near { HOLD * allowed } else { allowed };
             let limit = if stays { f64::INFINITY } else { bent };
             let mut stray = 0.0f64;
-            let mut fresh: Vec<(i64, RungFace, [f64; 2], f64, f64)> = Vec::new();
-            let mut faces: Vec<i64> = self.rungs[&from].rung.faces.iter().map(|face| face.face).collect();
+            let mut fresh: Vec<((usize, i64), RungFace, [f64; 2], f64, f64)> = Vec::new();
+            // (each with where it is among the rung's: looked for by its number, a level 0 on all of a mesh's faces took
+            // a walk of them all for each one cut)
+            let mut faces: Vec<(usize, i64)> =
+                self.rungs[&from].rung.faces.iter().enumerate().map(|(k, face)| (k, face.face)).collect();
             // (the face it was too bent by last tick first: it's likely to be again, and then no other is measured. A
             // level that comes to be cut near only as the drone nears the surface was measured on every face before
             // that one every tick till then: 150 faces and 2 ms a tick for a second and more of the smooth Penrose
             // monkey's dive, in the cloud, 25 December 2026)
-            if let Some(first) = self.bent_at.remove(&d).and_then(|f| faces.iter().position(|&face| face == f)) {
+            if let Some(first) = self.bent_at.remove(&d).and_then(|f| faces.iter().position(|&(_, face)| face == f)) {
                 faces[..=first].rotate_right(1);
             }
-            for &f in &faces {
+            for &(k, f) in &faces {
                 let key = (d, f);
                 // (and while it strays by no more than a level drawn so may, HOLD: what it strays by is of the box it
                 // was cut for, what's allowed of the sight now, less every frame of a dive. Kept past that, the level
@@ -1493,22 +1496,21 @@ impl SubPatches {
                     && owed.contains(&f)
                 {
                     let Rung { level, faces } = &mut self.rungs.get_mut(&from).expect("kept").rung;
-                    if let Some(face) = faces.iter_mut().find(|face| face.face == f) {
-                        let known = exact_at(level, f);
-                        let at = known.unwrap_or_else(|| sub_ground::from_root(face, there));
-                        let (known, off, is_over) = (known.is_some(), foot_off / scale, f == over);
-                        sub_ground::fitted_by(of, level, face, at, known, there, *reach, off, is_over)?;
-                    }
+                    let face = &mut faces[k];
+                    let known = exact_at(level, f);
+                    let at = known.unwrap_or_else(|| sub_ground::from_root(face, there));
+                    let (known, off, is_over) = (known.is_some(), foot_off / scale, f == over);
+                    sub_ground::fitted_by(of, level, face, at, known, there, *reach, off, is_over)?;
                     owed.remove(&f);
                 }
                 let Rung { level, faces } = &mut self.rungs.get_mut(&from).expect("kept").rung;
-                let Some(face) = faces.iter_mut().find(|face| face.face == f) else { continue };
+                let face = &mut faces[k];
                 let at = match exact_at(level, f) {
                     Some(at) => at,
                     None => sub_ground::foot_on(of, level, face, there, foot_off / scale)?,
                 };
                 let kept_rung = &self.rungs[&from];
-                let Some(face) = kept_rung.rung.faces.iter().find(|face| face.face == f) else { continue };
+                let face = &kept_rung.rung.faces[k];
                 // (none of its box on the face, or the face nowhere near the foot: nothing of the level there)
                 let widest = STRETCH_MOST * std::f64::consts::SQRT_2 * radius * u / scale;
                 if sub_ground::clear_of(face, at, there, widest) || !sub_ground::reaches(face, at, radius) {
@@ -1570,7 +1572,7 @@ impl SubPatches {
                     / own_allowed;
                 stray = stray.max(scale * own);
                 self.near_cuts.1 += began.elapsed().as_secs_f64();
-                fresh.push((f, model, at, own, own_radius));
+                fresh.push(((k, f), model, at, own, own_radius));
                 // (past what it may stray by, the level isn't drawn so: its other faces neither measured nor cut. Each
                 // face cut before it was measured, a level ruled too bent cost every frame what drawing it would: the
                 // dive's start on the smooth Penrose monkey, a few coarse levels of 25 faces each ruled so frame after
@@ -1600,14 +1602,14 @@ impl SubPatches {
             // cut and mesh, all were made in the tick the level was first cut near: 200 to 374 on the Darb sphere, its
             // coarsest level on every dive of a yoyo, 26 to 43 ms of the headset's tick, 18 December 2026)
             let mut owed = 0;
-            for (f, model, at, own, radius) in fresh {
+            for ((k, f), model, at, own, radius) in fresh {
                 let key = (d, f);
                 if !self.near.contains_key(&key) && self.near_cuts.1 - spent_before > NEAR_RECUT_BUDGET && built(d) {
                     owed += 1;
                     continue;
                 }
                 let kept_rung = &self.rungs[&from];
-                let Some(face) = kept_rung.rung.faces.iter().find(|face| face.face == f) else { continue };
+                let face = &kept_rung.rung.faces[k];
                 let began = std::time::Instant::now();
                 // (finer by the level's number, so levels cut in one tick don't wear out in one)
                 let fine_units = NEAR_FINE * near / (1u32 << d.rem_euclid(4)) as f64;
@@ -1687,7 +1689,8 @@ impl SubPatches {
                 self.near_cuts = (self.near_cuts.0 + 1, self.near_cuts.1 + began.elapsed().as_secs_f64());
             }
             if owed > 0 {
-                for (_, cut) in self.near.iter_mut().filter(|(key, _)| key.0 == d && faces.contains(&key.1)) {
+                let own: BTreeSet<i64> = faces.iter().map(|&(_, f)| f).collect();
+                for (_, cut) in self.near.iter_mut().filter(|(key, _)| key.0 == d && own.contains(&key.1)) {
                     (cut.used, cut.waiting) = (true, true);
                 }
                 if out.why.is_empty() {
@@ -1696,7 +1699,7 @@ impl SubPatches {
                 continue;
             }
             let (mut held, mut drawn) = (true, false);
-            for &f in &faces {
+            for &(_, f) in &faces {
                 let key = (d, f);
                 if let Some(cut) = self.near.get_mut(&key) {
                     cut.used = true;

@@ -507,14 +507,56 @@ pub fn cut_levels(
     center: V3,
     centers_window: f64,
 ) -> Result<BTreeMap<i64, Arc<Kept>>, Stop> {
-    let rule = map.rule;
     let world = keep::World::of(here.world, map.chart, here.levels)?;
+    cut_in(map, here, &world, below, parents, cuts, center, centers_window, false)
+}
+
+/// Level d cut round `center` for a window as [`cut_levels`] cuts it; in a deep world on a flat chart as a shallow one's
+/// is, by floats, where its tiles are so big there that floats tell them ([`keep::keep_near_by_floats`]). Not for every
+/// cut of a deep world: the kept levels are the add-on's own, tile for tile.
+pub(crate) fn cut_one(
+    map: &Map,
+    here: &Here,
+    below: &Below,
+    parents: &BTreeMap<i64, Arc<Kept>>,
+    d: i64,
+    window: f64,
+    center: V3,
+) -> Result<Kept, Stop> {
+    let world = keep::World::of(here.world, map.chart, here.levels)?;
+    let mut cut = (window, false);
+    if here.levels >= FLOAT_N && map.chart.flat() {
+        // (at least a quarter of its own tile is covered, as deep: floats tell nothing finer than they are)
+        let own = tile(map, here, below, d);
+        let least = window.max(keep::MIN_KEEP * own);
+        if keep::by_floats(&world, own, least) {
+            cut = (least, true);
+        }
+    }
+    let mut out = cut_in(map, here, &world, below, parents, &[(d, cut.0)], center, cut.0, cut.1)?;
+    out.remove(&d).map(Arc::unwrap_or_clone).ok_or_else(|| Stop::Bad(format!("level {d} wasn't cut")))
+}
+
+/// [`cut_levels`], the world given; `floats`: as in a shallow world, however deep this one is ([`cut_one`])
+#[allow(clippy::too_many_arguments)]
+fn cut_in(
+    map: &Map,
+    here: &Here,
+    world: &keep::World,
+    below: &Below,
+    parents: &BTreeMap<i64, Arc<Kept>>,
+    cuts: &[(i64, f64)],
+    center: V3,
+    centers_window: f64,
+    floats: bool,
+) -> Result<BTreeMap<i64, Arc<Kept>>, Stop> {
+    let rule = map.rule;
     let vertex_fix = keep::fixes_corners(map.chart);
     // As far as any level is to cover: a level 0 had only the faces within less, and a drone that came to another over its
     // side flew over a hole
     let asked = cuts.iter().fold(centers_window, |widest, cut| widest.max(FACES_SLACK * cut.1));
     let (mut seen_from, mut looked) = (None, f64::INFINITY);
-    if here.levels >= FLOAT_N {
+    if here.levels >= FLOAT_N && !floats {
         looked = asked;
         if map.chart.flat() {
             // There a level covers a quarter of its own tile at least, whatever window is asked ([`keep::kept_near`]): one
@@ -527,7 +569,7 @@ pub fn cut_levels(
             let most = parts_reach(map.mesh, map.chart, map.search, here.world, center, MOST_PARTS)?;
             looked = asked.max(py_min(py_min(FACES_SLACK * widest, FARTHEST), most));
         }
-        seen_from = Some(seen_within(map, here, &world, below, center, looked)?);
+        seen_from = Some(seen_within(map, here, world, below, center, looked)?);
     }
     let looked = if map.chart.flat() { looked } else { f64::INFINITY };
     let nothing = BTreeMap::new();
@@ -535,17 +577,23 @@ pub fn cut_levels(
     let within = here.within();
     let bad = |error: crate::level::BadTiles| Stop::Bad(error.0);
     let near = if vertex_fix { Some(Near::at(map, here, below)?) } else { None };
+    let keep_near = |level: &mut Kept, window: f64| {
+        if floats {
+            return level.keep_near_by_floats(rule, map.chart, map.faces, world, window, center);
+        }
+        level.keep_near(rule, map.chart, Some(map.mesh), map.faces, world, seen, window, center)
+    };
     let mut out: BTreeMap<i64, Arc<Kept>> = BTreeMap::new();
     for &(k, window) in cuts {
         let level = if k == 0 {
             // Shallow, the faces the window reaches; deep, those the point below is seen from, as they were placed
             let near = match &seen_from {
                 Some(found) => found.order.clone(),
-                None => map.faces_near(&world, center, window),
+                None => map.faces_near(world, center, window),
             };
             let mut level =
                 Kept::zero(rule, &within, center, &map.faces.tiles, &near, !map.chart.flat()).map_err(bad)?;
-            level.keep_near(rule, map.chart, Some(map.mesh), map.faces, &world, seen, window, center)?;
+            keep_near(&mut level, window)?;
             level.window = py_min(level.window, looked);
             level
         } else {
@@ -581,7 +629,14 @@ pub fn cut_levels(
             let wide = vertex_fix || source.window > map.overbuilt * reach;
             if parent.tiles.len() * rule.most_children > TRIM_MIN && wide {
                 trimmed = Kept::clone(parent);
-                trimmed.keep_near(rule, map.chart, Some(map.mesh), map.faces, &world, seen, reach, center)?;
+                if floats {
+                    // (a climb's first level 1 comes from every face of the mesh: most are out of reach by their balls)
+                    let near = map.faces_near(world, center, reach);
+                    let within = |&t: &usize| near.binary_search(&trimmed.tiles.face[t]).is_ok();
+                    let rows: Vec<usize> = (0..trimmed.tiles.len()).filter(within).collect();
+                    trimmed.take(&rows).map_err(bad)?;
+                }
+                keep_near(&mut trimmed, reach)?;
                 parent = &trimmed;
             }
             let mut level = parent.below(rule, &within, center).map_err(bad)?;
@@ -591,7 +646,7 @@ pub fn cut_levels(
             if let Some(discs) = &discs {
                 discs.keep(map, here, &mut level, |disc| disc.radius)?;
             }
-            level.keep_near(rule, map.chart, Some(map.mesh), map.faces, &world, seen, window, center)?;
+            keep_near(&mut level, window)?;
             level.window = py_min(level.window, looked);
             let held = source.window - apart(source.center, center);
             level.full = window < asked || source.full && held < level.window;

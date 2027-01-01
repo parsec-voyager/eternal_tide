@@ -11,14 +11,15 @@ mod common;
 #[path = "common/sub_map.rs"]
 mod sub_map;
 
+use dashu::integer::IBig;
 use eternal_tide_engine::below::{World, below};
 use eternal_tide_engine::chart::Chart;
 use eternal_tide_engine::keep::{self, FLOAT_N};
 use eternal_tide_engine::kept::{In, Kept};
-use eternal_tide_engine::levels::{Here, Levels, Map};
+use eternal_tide_engine::levels::{Here, Levels, Map, cut_levels};
 use eternal_tide_engine::motif::LevelBars;
 use eternal_tide_engine::sub_ground::{self, Children, ROOT_NEAR, Rung, ZeroPlaces};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use sub_map::{SubMap, float, level_hash, point, read, sub_map};
 
@@ -695,6 +696,81 @@ fn a_rung_cut_wider_round_another_place_has_the_same_tiles_in_the_window() {
     }
     println!("{held} tiles the same");
     assert!(held > 500, "only {held} tiles compared");
+}
+
+/// A climb out of a deep world comes to its map's coarsest levels while its numbers are still exact ones: their cuts
+/// place no face's root exactly (all 1,980 of the Darb torus's at 33 halvings, 55 ms of one tick), and have every tile
+/// the exact cut has in the window
+#[test]
+fn a_coarse_rung_is_cut_deep_by_floats() {
+    let (mut cuts, mut same, mut more) = (0, 0, 0);
+    for name in ["sphere_penrose", "darb_torus"] {
+        let map = sub_map(name);
+        let chart = Chart::Flat(&map.chart);
+        let of = map_of(&map, &chart);
+        let rule = map.rule;
+        for (k, levels) in [FLOAT_N, 33, 36, 60, 300].into_iter().enumerate() {
+            let n = IBig::ONE << levels as usize;
+            let part = |of: i64| &n * IBig::from(of) / IBig::from(1009);
+            let face = (977 * k + 5) % map.mesh.len();
+            // (one well inside its face, the others by a side and a corner)
+            let (u, v) = [(311, 402), (3, 420), (2, 5)][k % 3];
+            let world = World::new(n.clone(), map.rho, face, part(u), part(v));
+            let here = Here { text: "deep", world: &world, levels };
+            let deep = keep::World::of(&world, &chart, levels).unwrap();
+            let under = below(&map.mesh, &chart, &map.search, &world, [0.0; 3], None).unwrap();
+            let foot = under.foot.map(|x| x * map.rho);
+            let unit = |d: i64| map.rho * rule.shrink_float(d, levels) * map.faces.frames.sigma[face];
+            for (d, tiles) in [(0, 1e-9), (0, 0.5), (0, 6.0), (1, 1e-9), (1, 6.0), (2, 4.0)] {
+                let what = format!("{name}, {levels} halvings, level {d} for {tiles} of its tiles");
+                let window = tiles * unit(d);
+                let parents: BTreeMap<i64, Arc<Kept>> = if d == 0 {
+                    BTreeMap::new()
+                } else {
+                    let (store, need) = (Levels::default(), 12.0 * unit(d - 1));
+                    store.kept_levels(&of, &here, &under, d - 1, foot, &|_| need, Some(d - 1)).unwrap();
+                    BTreeMap::from([(d - 1, store.get(d - 1).unwrap())])
+                };
+                let parent = parents.get(&(d - 1)).cloned();
+                let cut = sub_ground::cut_level(&of, &here, &under, parent, d, window, foot).unwrap();
+                assert!(cut.roots.values().all(|root| root.placed.is_none()), "{what}: a root placed exactly");
+                assert!(cut.covers([0.0; 3], 1.0, foot, window), "{what}: the window not covered");
+                let exact = cut_levels(&of, &here, &under, &parents, &[(d, window)], foot, window).unwrap();
+                // Each cut's tiles whose circles come into the window, by their places on their faces' models
+                let inside = |level: &Kept| -> BTreeSet<_> {
+                    let rung = sub_ground::rung_of(&of, &here, level.clone()).unwrap();
+                    let (tiles, rel) = (&rung.level.tiles, &rung.level.rel);
+                    let mut found = BTreeSet::new();
+                    for face in &rung.faces {
+                        for &t in &face.rows {
+                            let kind = tiles.kind[t] as usize;
+                            let m = sub_ground::tile_middle(rule, kind, tiles.rot[t] as u8, tiles.mirror[t]);
+                            let at = face.surface_at([rel[t][0] + m[0], rel[t][1] + m[1]]);
+                            let way: [f64; 3] = std::array::from_fn(|a| face.place[a] + at[a] - foot[a]);
+                            let off = way[0].hypot(way[1]).hypot(way[2]);
+                            if off - 0.9 * rule.radii[kind] * level.scale * map.faces.frames.sigma[face.face as usize]
+                                < window
+                            {
+                                found.insert(rung.level.identity_of(rule, t).expect("a tile's face without its root"));
+                            }
+                        }
+                    }
+                    found
+                };
+                let (mine, theirs) = (inside(&cut), inside(&exact[&d]));
+                assert!(!cut.tiles.face.is_empty(), "{what}: no tiles");
+                // (a tile is drawn on its own face alone: one of a face out of the window, a decagon reaching in from
+                // it, isn't taken, as a shallow level 0's isn't)
+                let near = map.faces.near(&deep, foot, window);
+                let lost: Vec<_> = theirs.difference(&mine).filter(|tile| near.contains(&tile.0)).collect();
+                assert!(lost.is_empty(), "{what}: tiles in the window let go: {lost:?}");
+                (cuts, same) = (cuts + 1, same + mine.intersection(&theirs).count());
+                more += mine.difference(&theirs).count();
+            }
+        }
+    }
+    println!("{cuts} coarse cuts deep, {same} tiles the same, {more} that the exact cut let go");
+    assert!(cuts == 60 && same > 4000 && more < 10, "{cuts} cuts, {same} tiles the same, {more} more");
 }
 
 /// A face of a rung with no tile near a box (sub_ground::tiles_near(): the host neither measures nor cuts those) has

@@ -1360,3 +1360,8 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-31 the sky showed through a bent floor, a pixel here and there (91 in the 36 pictures of one flight): the
   surface's finer cells don't lie along a coarser one's straight side, and nothing counted the sides that don't meet ->
   crates/surface/tests/no_seams.rs does, on smooth and flat-faced maps at four depths.
+- 1-1 a climb over the Darb torus with frames stood still for 55 ms 33 halvings down, where its coarsest level came into
+  view: each of its 1,980 faces was placed exactly, in one tick. It came with the mend of small maps' level sizes (28
+  December), which took that level to be wanted there, and only the Mac's `sub_floor_flight` flies that map, before a
+  release -> `a_coarse_rung_is_cut_deep_by_floats` (crates/engine/tests/rung_cuts.rs): no face is placed exactly for such
+  a cut, from 24 to 300 halvings down, and it lacks no tile the exact cut has.

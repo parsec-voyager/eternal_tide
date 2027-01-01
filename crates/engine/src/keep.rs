@@ -211,6 +211,9 @@ pub(crate) struct Ctx<'a> {
     pub(crate) chart: &'a Chart<'a>,
     pub(crate) frames: &'a Frames,
     world: &'a World,
+    /// Whether its tiles are placed in floats: in a shallow world, and a level said to be coarse enough in a deep one
+    /// ([`by_floats`])
+    floats: bool,
     d: i64,
     /// The level's tile size in level 0's (worked out once: it's whole-number work, and asked for every tile)
     pub(crate) small: f64,
@@ -245,14 +248,15 @@ pub(crate) fn ends(rule: &Rule, frames: &Frames, f: i64, tau: &Element, shrink: 
 
 impl<'a> Ctx<'a> {
     pub(crate) fn new(rule: &'a Rule, chart: &'a Chart<'a>, frames: &'a Frames, world: &'a World, d: i64) -> Self {
-        Ctx { rule, chart, frames, world, d, small: rule.shrink_float(d, 0), shrink: OnceCell::new() }
+        let floats = world.n < FLOAT_N;
+        Ctx { rule, chart, frames, world, floats, d, small: rule.shrink_float(d, 0), shrink: OnceCell::new() }
     }
 
     /// A root's (face f's, the ring point tau) map place and (u, v): exactly from the anchor deep down, in float64
     /// from the mesh's own coordinates shallow.
     fn root_place(&self, f: i64, tau: &Element) -> Result<Placed, Stop> {
         let face = f as usize;
-        if self.world.n < FLOAT_N {
+        if self.floats {
             let (x, y) = self.rule.ring.xy_float(tau);
             let scale = self.small;
             let (du, dv) = self.frames.uv_float(face, x, y);
@@ -278,13 +282,16 @@ impl<'a> Ctx<'a> {
         }
     }
 
-    /// A level's face's root placed, once.
+    /// A level's face's root placed, once (by floats in a deep world: for now, the level's own place for it exact).
     pub(crate) fn place_root(&self, level: &mut Level, f: i64, placed: &mut Vec<i64>) -> Result<Placed, Stop> {
         let root = level.roots.get(&f).ok_or_else(|| BadLevel(format!("no root for face {f}")))?;
         if let Some(found) = root.placed {
             return Ok(found);
         }
         let found = self.root_place(f, &root.tau)?;
+        if self.floats && self.world.n >= FLOAT_N {
+            return Ok(found);
+        }
         level.roots.get_mut(&f).unwrap().placed = Some(found);
         placed.push(f);
         Ok(found)
@@ -294,7 +301,7 @@ impl<'a> Ctx<'a> {
     /// to its own last digit
     fn root_ends(&self, level: &Level, f: i64) -> Result<[[f64; 2]; 2], Stop> {
         let root = level.roots.get(&f).ok_or_else(|| BadLevel(format!("no root for face {f}")))?;
-        if self.world.n < FLOAT_N {
+        if self.floats {
             return Ok(ends_from(self.frames, f, self.rule.ring.xy_float(&root.tau).into(), self.small));
         }
         ends(self.rule, self.frames, f, &root.tau, self.shrink.get_or_init(|| self.rule.q_grow(-self.d)))
@@ -459,7 +466,7 @@ pub fn keep_near(
     window: f64,
     center: V3,
 ) -> Result<Kept, Stop> {
-    kept_near(rule, chart, frames, world, level, centers, window, center, None, None).map(|(kept, _)| kept)
+    kept_near(rule, chart, frames, world, level, centers, window, center, None, None, false).map(|(kept, _)| kept)
 }
 
 /// A tile's middle from its face's root (level units)
@@ -919,7 +926,36 @@ pub fn keep_near_placing(
     given: Option<&[V3]>,
 ) -> Result<(Kept, Option<Vec<V3>>), Stop> {
     let fixed = mesh.filter(|_| fixes_corners(chart));
-    kept_near(rule, chart, frames, world, level, centers, window, center, given, fixed)
+    kept_near(rule, chart, frames, world, level, centers, window, center, given, fixed, false)
+}
+
+/// How big a tile is at least, of how far the numbers of its places go, for floats to place it: they're off by some
+/// 1e-16 of those, so by a hundred-billionth of the tile then
+const FLOAT_TILE: f64 = 1e-5;
+
+/// Whether the tiles of a level, `tile` map units big, within `window` of the drone can be told by floats in this world
+/// as in a shallow one ([`keep_near_by_floats`]), however deep it is
+pub(crate) fn by_floats(world: &World, tile: f64, window: f64) -> bool {
+    let anchor = world.anchor.float(&IBig::ONE);
+    let goes = world.rho * ldexp(1.0, world.n) * anchor[0].hypot(anchor[1]).hypot(anchor[2]) + window;
+    goes.is_finite() && tile >= FLOAT_TILE * goes
+}
+
+/// [`keep_near`] as a shallow world does it, in a deep one: for a level whose tiles are big enough there
+/// ([`by_floats`]), on a flat chart. Each tile's place is told by floats of the mesh's own coordinates, its face's root
+/// not placed exactly for it: a climb's first level 0, all of a torus's 1,980 faces looked at, took 55 ms of the Mac's
+/// tick that way, 20 to 30 microseconds a face.
+pub(crate) fn keep_near_by_floats(
+    rule: &Rule,
+    chart: &Chart,
+    frames: &Frames,
+    world: &World,
+    level: &mut Level,
+    window: f64,
+    center: V3,
+) -> Result<Kept, Stop> {
+    let none = BTreeMap::new();
+    kept_near(rule, chart, frames, world, level, &none, window, center, None, None, true).map(|(kept, _)| kept)
 }
 
 /// Whether a chart is one with the vertex fix: the game's smooth ones (the add-on's are held to its own Python's, tile
@@ -928,7 +964,8 @@ pub fn fixes_corners(chart: &Chart) -> bool {
     matches!(chart, Chart::Smooth(smooth) if smooth.vertex_fix)
 }
 
-/// [`keep_near_placing`], the mesh on a chart with the vertex fix
+/// [`keep_near_placing`], the mesh on a chart with the vertex fix; `floats`: as in a shallow world, however deep this one
+/// is ([`keep_near_by_floats`])
 #[allow(clippy::too_many_arguments)]
 fn kept_near(
     rule: &Rule,
@@ -941,6 +978,7 @@ fn kept_near(
     center: V3,
     given: Option<&[V3]>,
     fixed: Option<&Mesh>,
+    floats: bool,
 ) -> Result<(Kept, Option<Vec<V3>>), Stop> {
     let tiles = level.tiles;
     tiles.validate(rule).map_err(|error| Stop::Bad(error.0))?;
@@ -952,7 +990,8 @@ fn kept_near(
     {
         return Err(Stop::Bad(format!("face {bad} of {}", chart.len())));
     }
-    let ctx = Ctx::new(rule, chart, frames, world, level.d);
+    let mut ctx = Ctx::new(rule, chart, frames, world, level.d);
+    ctx.floats |= floats;
     let mut placed = Vec::new();
     let radius = |t: usize| rule.radii[tiles.kind[t] as usize];
     let (rows, points) = own_points(&ctx, level)?;
@@ -1030,7 +1069,7 @@ fn kept_near(
         Ok::<_, Stop>(told.into_iter().zip(found).map(by).collect())
     };
     let mut handed = None;
-    if world.n < FLOAT_N {
+    if ctx.floats {
         let given = given.filter(|g| g.len() == tiles.len());
         let mut all = vec![[f64::NAN; 3]; tiles.len()];
         let mut missing = Vec::new();

@@ -29,7 +29,7 @@ use crate::rule::{Rule, Tile};
 use crate::settle::py_dist;
 use crate::smooth::Stop;
 use dashu::integer::IBig;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, OnceLock};
 
 /// A kept level re-roots a face once one of its tiles' coefficients is this big (a root stays where it is as levels
@@ -337,18 +337,46 @@ impl Kept {
             keep::keep_near_placing(rule, chart, mesh, &faces.frames, world, &mut level, seen, window, center, given);
         self.roots = level.roots;
         let (found, places) = found?;
+        let fixed = mesh.is_some() && keep::fixes_corners(chart);
+        self.keep_found(rule, &found, center, if fixed { COEF_LIMIT_FIXED } else { COEF_LIMIT })?;
+        Ok((found.rows, places))
+    }
+
+    /// [`Kept::keep_near`] by floats in a deep world, for a level they can tell there ([`keep::keep_near_by_floats`])
+    pub(crate) fn keep_near_by_floats(
+        &mut self,
+        rule: &Rule,
+        chart: &Chart,
+        faces: &Faces,
+        world: &keep::World,
+        window: f64,
+        center: V3,
+    ) -> Result<(), Stop> {
+        let mut level = keep::Level {
+            d: self.d,
+            scale: self.scale,
+            tiles: &self.tiles,
+            rel: &self.rel,
+            roots: std::mem::take(&mut self.roots),
+        };
+        let found = keep::keep_near_by_floats(rule, chart, &faces.frames, world, &mut level, window, center);
+        self.roots = level.roots;
+        self.keep_found(rule, &found?, center, COEF_LIMIT)
+    }
+
+    /// Only the tiles found near `center` kept, as [`Kept::keep_near`] says
+    fn keep_found(&mut self, rule: &Rule, found: &keep::Kept, center: V3, limit: i64) -> Result<(), Stop> {
         self.take(&found.rows).map_err(|error| Stop::Bad(error.0))?;
         if found.none_its_own {
             self.window = 0.0;
-            return Ok((found.rows, places));
+            return Ok(());
         }
         self.center = center;
-        let tiles = &self.tiles;
-        self.roots.retain(|f, _| tiles.face.contains(f));
+        let faces: BTreeSet<i64> = self.tiles.face.iter().copied().collect();
+        self.roots.retain(|f, _| faces.contains(f));
         self.window = found.window;
-        let fixed = mesh.is_some() && keep::fixes_corners(chart);
-        self.reroot(rule, if fixed { COEF_LIMIT_FIXED } else { COEF_LIMIT });
-        Ok((found.rows, places))
+        self.reroot(rule, limit);
+        Ok(())
     }
 
     /// Keep only the tiles in any of the discs over the faces ([`keep::keep_discs`]): the level says no more of where it
@@ -402,10 +430,16 @@ impl Kept {
     /// first of the least distances, as numpy's mean and argmin have them: which tile it is decides every
     /// coefficient after.
     pub fn reroot(&mut self, rule: &Rule, limit: i64) {
-        let faces: Vec<i64> = self.roots.keys().copied().collect();
+        // (each face's rows by one walk of the tiles: near the top level 0 has a tile on each of a mesh's faces, and a walk
+        // a face was most of its cut)
+        let mut by_face: BTreeMap<i64, Vec<usize>> = self.roots.keys().map(|&f| (f, Vec::new())).collect();
+        for (t, f) in self.tiles.face.iter().enumerate() {
+            if let Some(rows) = by_face.get_mut(f) {
+                rows.push(t);
+            }
+        }
         let mut moved_any = false;
-        for f in faces {
-            let rows: Vec<usize> = (0..self.tiles.len()).filter(|&t| self.tiles.face[t] == f).collect();
+        for (f, rows) in by_face {
             let most =
                 rows.iter().flat_map(|&t| self.tiles.coef[4 * t..4 * t + 4].iter()).map(|c| c.unsigned_abs()).max();
             if !most.is_some_and(|most| most >= limit.unsigned_abs()) {

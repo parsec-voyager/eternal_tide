@@ -20,7 +20,7 @@ use crate::ground::{Cutter, Near};
 use crate::keep;
 use crate::kept::{Identity, In, Kept, places};
 use crate::level::{self, BadTiles, Child, Tiles, children, children_listed};
-use crate::levels::{self, Here, cut_levels};
+use crate::levels::{self, Here};
 use crate::motif::LevelBars;
 use crate::numbers::{Element, Q5, Small};
 use crate::rule::Rule;
@@ -310,8 +310,7 @@ pub fn cut_level(
         None if d == 0 => BTreeMap::new(),
         other => return Err(Stop::Bad(format!("level {d} cut from level {:?}", other.map(|p| p.d)))),
     };
-    let mut cut = cut_levels(map, here, below, &parents, &[(d, window)], foot, window)?;
-    cut.remove(&d).map(Arc::unwrap_or_clone).ok_or_else(|| Stop::Bad(format!("level {d} wasn't cut")))
+    levels::cut_one(map, here, below, &parents, d, window, foot)
 }
 
 /// Level 0's tiles' places, by face (each face's tiles in the map's order, Kept::zero()'s; NaN for one not placed), in
@@ -856,11 +855,13 @@ pub fn rung_of(map: &levels::Map, here: &Here, mut level: Kept) -> Result<Rung, 
     let frames = &map.faces.frames;
     let sides = if frames.clip { Some(level.face_sides(rule, map.faces)?) } else { None };
     let mut faces: Vec<RungFace> = Vec::new();
+    let mut at: BTreeMap<i64, usize> = BTreeMap::new();
     for (t, &f) in level.tiles.face.iter().enumerate() {
-        if let Some(face) = faces.iter_mut().find(|face| face.face == f) {
-            face.rows.push(t);
+        if let Some(&at) = at.get(&f) {
+            faces[at].rows.push(t);
             continue;
         }
+        at.insert(f, faces.len());
         let root = level
             .roots
             .get(&f)
