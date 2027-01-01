@@ -934,10 +934,10 @@ pub fn keep_near_placing(
 const FLOAT_TILE: f64 = 1e-5;
 
 /// Whether the tiles of a level, `tile` map units big, within `window` of the drone can be told by floats in this world
-/// as in a shallow one ([`keep_near_by_floats`]), however deep it is
-pub(crate) fn by_floats(world: &World, tile: f64, window: f64) -> bool {
-    let anchor = world.anchor.float(&IBig::ONE);
-    let goes = world.rho * ldexp(1.0, world.n) * anchor[0].hypot(anchor[1]).hypot(anchor[2]) + window;
+/// as in a shallow one ([`keep_near_by_floats`]), however deep it is. `out`: how far from the mesh's origin the face under
+/// the drone reaches (the mesh's units), which its points are worked out in, whether the drone is by the origin or not.
+pub(crate) fn by_floats(world: &World, out: f64, tile: f64, window: f64) -> bool {
+    let goes = world.rho * ldexp(1.0, world.n) * out + window;
     goes.is_finite() && tile >= FLOAT_TILE * goes
 }
 

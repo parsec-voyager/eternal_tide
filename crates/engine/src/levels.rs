@@ -529,7 +529,9 @@ pub(crate) fn cut_one(
         // (at least a quarter of its own tile is covered, as deep: floats tell nothing finer than they are)
         let own = tile(map, here, below, d);
         let least = window.max(keep::MIN_KEEP * own);
-        if keep::by_floats(&world, own, least) {
+        let (middle, radius) = (map.faces.middle[below.face], map.faces.radius[below.face]);
+        let out = middle[0].hypot(middle[1]).hypot(middle[2]) + radius;
+        if keep::by_floats(&world, out, own, least) {
             cut = (least, true);
         }
     }
