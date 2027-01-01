@@ -43,6 +43,8 @@ const TOUR_KM := 300.0
 const TOUR := [["paris", 48.9, 2.3], ["tokyo", 35.7, 139.7], ["sydney", -33.9, 151.2], ["new_york", 40.7, -74.0],
 		["rio", -22.9, -43.2], ["fiji", -17.5, 179.9], ["singapore", 1.3, 103.8], ["svalbard", 78.2, 15.6],
 		["ushuaia", -54.8, -68.3], ["reykjavik", 64.1, -21.9]]
+## The steps the drone goes round the globe in (degrees: over())
+const ROUND := 4.0
 ## Over a place: name, latitude, longitude; the heights (km), and how far under the horizon the view looks (degrees)
 const PLACE := ["nile", 30.5, 31.2]
 const HEIGHTS := [300.0, 30.0, 3.0]
@@ -198,16 +200,28 @@ func sphere_center() -> Array:
 	return [radius, -up * (map.height() + radius)]
 
 
-## The drone moved round the sphere's center to over a latitude and longitude, km up (the planet's radius the Earth's)
+## The drone flown round the sphere's center to over a latitude and longitude, km up (the planet's radius the Earth's):
+## in steps of ROUND degrees, no lower than TOUR_KM on the way. (One step there goes through the globe, and a selected
+## sphere stops the drone at its surface since 0acfaf91, 25 December 2026: it stayed 0.26 km up where it was)
 func over(lat: float, lon: float, km: float) -> void:
 	var map = main.map
-	var sphere := sphere_center()
-	var radius: float = sphere[0]
-	var center: Vector3 = sphere[1]
-	var delta: Vector3 = center + direction(lat, lon) * (radius * (1.0 + km / EARTH_KM))
-	map.set_frozen(false)
-	map.fly(delta, 1.0 / 60.0)
-	map.set_frozen(true)
+	var to := direction(lat, lon)
+	for step in int(360.0 / ROUND):
+		# (asked anew each step: a loop or a recenter on the way moves the center)
+		var sphere := sphere_center()
+		var radius: float = sphere[0]
+		var center: Vector3 = sphere[1]
+		var from := -center.normalized()
+		var turn := from.angle_to(to)
+		var there := turn <= deg_to_rad(ROUND)
+		var way := to if there else from.slerp(to, deg_to_rad(ROUND) / turn)
+		var far := radius * (1.0 + km / EARTH_KM) if there else maxf(center.length(), radius * (1.0 + TOUR_KM / EARTH_KM))
+		map.set_frozen(false)
+		map.fly(center + way * far, 1.0 / 60.0)
+		map.set_frozen(true)
+		await get_tree().process_frame
+		if there:
+			break
 	await frames(2)
 
 

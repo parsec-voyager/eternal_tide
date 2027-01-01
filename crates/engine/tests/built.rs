@@ -3,6 +3,9 @@
 //! Penrose plane a thousand levels down, a Penrose sphere, a Darb-i Imam torus): plain and coarse builds, shallow and
 //! deep. The level each build starts from is the engine's own (cut by the kept levels from the faces down), checked
 //! against the Python's before the build.
+//! (Build 15's is checked against the engine's own answer: since 27 December 2026 a flat map's faces are looked for as
+//! far as any of its levels covers, and that level has two tiles more, past what it says it covers itself. What's built
+//! from it is the Python's.)
 //!
 //! The bars' count, each one's corner count and code are the Python's exactly (their hashes in order, and a sample of
 //! bars one by one); so are the record's flags and its center, camera and heights (the window to a rounding, when it is
