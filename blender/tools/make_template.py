@@ -95,8 +95,8 @@ def register_addon():
     sys.path[:0] = glob.glob(os.path.join(bpy.utils.user_resource('EXTENSIONS'), ".local", "lib", "python*",
                                           "site-packages"))
     sys.path.insert(0, REPO)
-    import eternal_return
-    eternal_return.register()
+    import eternal_tide
+    eternal_tide.register()
 
 
 def empty_scene():
@@ -195,7 +195,7 @@ def load_configs(torus):
         torus["scaling_config"] = texts["loop_config"]
 
     # floor_config, from the add-on's own config file so it has every key, laid out the same
-    with open(os.path.join(REPO, "eternal_return", "default_config.json")) as f:
+    with open(os.path.join(REPO, "eternal_tide", "default_config.json")) as f:
         content = f.read().replace("\r\n", "\n")
     for old, new in FLOOR_CONFIG.items():
         assert content.count(old) == 1, old

@@ -1,4 +1,4 @@
-"""Make the add-on's drone sounds (eternal_return/sound/, listed in sound.SOUNDS), synthesized from nothing but
+"""Make the add-on's drone sounds (eternal_tide/sound/, listed in sound.SOUNDS), synthesized from nothing but
 numbers, so they're the add-on's own and can be made again:
 
     /Applications/Blender.app/Contents/Resources/5.2/python/bin/python3.13 tools/make_sounds.py [--out <dir>]
@@ -216,7 +216,7 @@ def write_wav(path, x, rms):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--out", default=os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                                                      "eternal_return", "sound"))
+                                                      "eternal_tide", "sound"))
     args = parser.parse_args()
     os.makedirs(args.out, exist_ok=True)
     rng = np.random.default_rng(SEED)

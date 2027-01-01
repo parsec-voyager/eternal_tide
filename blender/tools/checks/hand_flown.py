@@ -10,7 +10,7 @@ from mathutils import Vector
 
 
 def module(name):
-    return next(found for key, found in sys.modules.items() if key.endswith("eternal_return." + name))
+    return next(found for key, found in sys.modules.items() if key.endswith("eternal_tide." + name))
 
 
 airborne, controls, flight, gamepad = (module(name) for name in ("airborne", "controls", "flight", "gamepad"))

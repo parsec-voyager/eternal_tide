@@ -9,7 +9,7 @@ import sys
 
 import bpy
 
-CORE = "eternal_return_core"
+CORE = "eternal_tide_core"
 
 
 def needed():

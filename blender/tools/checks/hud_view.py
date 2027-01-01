@@ -26,7 +26,7 @@ def check(case, got, wanted):
     assert got == wanted, f"{case}: {got}, not {wanted}"
 
 
-hud_draw = next(module for name, module in sys.modules.items() if name.endswith("eternal_return.hud_draw"))
+hud_draw = next(module for name, module in sys.modules.items() if name.endswith("eternal_tide.hud_draw"))
 scene = bpy.context.scene
 view = next(area.spaces.active for area in bpy.context.window_manager.windows[0].screen.areas if area.type == 'VIEW_3D')
 other = scene.camera
@@ -69,7 +69,7 @@ class Bpy:
         return getattr(bpy, name)
 
 
-flight = next(module for name, module in sys.modules.items() if name.endswith("eternal_return.flight"))
+flight = next(module for name, module in sys.modules.items() if name.endswith("eternal_tide.flight"))
 flight.bpy, clicks = Bpy(), []
 areas = sorted(bpy.context.window_manager.windows[0].screen.areas, key=lambda area: area.width * area.height)
 for area in areas:

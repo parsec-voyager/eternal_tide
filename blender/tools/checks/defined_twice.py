@@ -38,5 +38,5 @@ def main(paths):
 
 if __name__ == "__main__":
     given = [pathlib.Path(p) for p in sys.argv[1:]]
-    addon = pathlib.Path(__file__).resolve().parents[2] / "eternal_return"
+    addon = pathlib.Path(__file__).resolve().parents[2] / "eternal_tide"
     sys.exit(main(given or sorted(addon.glob("*.py"))))

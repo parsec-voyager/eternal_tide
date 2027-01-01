@@ -13,16 +13,18 @@ are this folder's, and its scripts are run from it.
 - The user's additions center on changing the drone's scale mid-flight, for psychedelic effects and flying into
   fractals: scale, zoom (scale about the selected object), orbit, click-to-select, lens clip scaling, brake, loop,
   wrap, auto scale, and Keep Drone at Origin (against float32 jitter at tiny scales). The README describes them.
-- The source is in the inner `eternal_return/` folder; `modifiers.py` beside it is a loose bpy utility script.
-  The manifest id is `eternal_return` and the operator prefix `er` (`bpy.ops.er.fly()`); the sidebar tab is "Eternal
-  Tide" (the ids still have the old name: TODO.md, "The internal names"). Requires Blender 5.2.0 or
-  later.
-- The drone's physics run on the Eternal Tide core (`physics.py`, the `eternal_return_core` wheel built from this
+- The source is in the inner `eternal_tide/` folder; `modifiers.py` beside it is a loose bpy utility script.
+  The manifest id is `eternal_tide` (`eternal_return` until January 2027); the sidebar tab is "Eternal Tide". Requires
+  Blender 5.2.0 or later.
+- Kept from the old name on purpose: the operators (`bpy.ops.er.fly()`), the panels (`ER_PT_...`), the drone's mesh
+  (`_ER_Drone`), the keys a map's file holds (`er_...`), and the template, `eternal_return.blend`. New ones would cost
+  the user's shortcuts and some 60 maps a conversion, for what nobody sees.
+- The drone's physics run on the Eternal Tide core (`physics.py`, the `eternal_tide_core` wheel built from this
   repo). The `ER_OT_Fly` modal operator in `operators.py` (the loop around
   `flight.FlightFeatures`) reads controllers through SDL2 (`controls.py`) on a 0.01 s timer; the HUD's gimbals read
   gamepads through SDL's gamepad mapping (`gamepad.read_gimbal_inputs`).
 - Match the code style: descriptive docstrings, comments that explain why, module-level globals for drone objects.
-- `eternal_return/mouse_move.py` (a mouse jiggler, left out of the extension's build) is the user's: it keeps the
+- `eternal_tide/mouse_move.py` (a mouse jiggler, left out of the extension's build) is the user's: it keeps the
   laptop awake while they fly (a controller's input doesn't count as activity). Never delete or move it. More
   generally, a loose script nothing imports may be one the user runs by hand: ask about that file by name rather than
   folding it into a list of dead code.
@@ -37,10 +39,10 @@ are this folder's, and its scripts are run from it.
 
 ## Building and installing
 
-- Build and install with `eternal_return/install.sh` (Blender's `extension build` and `extension install-file`).
+- Build and install with `eternal_tide/install.sh` (Blender's `extension build` and `extension install-file`).
   Run it yourself after verified, committed changes, without asking the user or reminding them to; an open Blender
   keeps the old code until it's restarted. The installed copy is in
-  `~/Library/Application Support/Blender/5.2/extensions/user_default/eternal_return`. Tests install into a test
+  `~/Library/Application Support/Blender/5.2/extensions/user_default/eternal_tide`. Tests install into a test
   profile (`tools/install_test.sh`), never the user's own.
 - A new core: `tools/update_core_wheel.sh` (no argument: the Mac wheel from the core's working tree, for
   development; `vX.Y.Z`: every platform's wheel from that core release), then the wheels' names in
@@ -126,7 +128,7 @@ drivers, sky and fog) is in [docs/maps.md](docs/maps.md).
   and `scene.drone_hud`.
 - Scenes use EEVEE and a very long frame range (1 to 1048574).
 - Per-object scaling configs: `obj["scaling_config"]` names a Text datablock holding JSON, its keys as in
-  `eternal_return/default_config.json` (a config can set just some of them). The add-on applies it when the drone
+  `eternal_tide/default_config.json` (a config can set just some of them). The add-on applies it when the drone
   clicks the object, and a Text named `default_config` when the drone deselects one. Maps built attach configs this
   way. In some scenes the config Texts are external files in the maps folder (`vr_drone_simple.blend`'s
   `default_config` is the file `default_config_vr_drone_simple`), so editing the file updates the scene.

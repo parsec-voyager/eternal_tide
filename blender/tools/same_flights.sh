@@ -7,7 +7,7 @@
 #     tools/same_flights.sh <scratch>/head <out>/before
 #     tools/same_flights.sh .. <out>/after [map names ...]
 #     tools/same_flights.sh --compare <out>/before <out>/after [tolerance]
-#     CORE=<folder> tools/same_flights.sh ...    (flown with an eternal_return_core wheel unpacked there)
+#     CORE=<folder> tools/same_flights.sh ...    (flown with an eternal_tide_core wheel unpacked there)
 #
 # --compare (tools/checks/same_flights.py, needs ffmpeg): each flight's camera path and events must match exactly; its
 # frames are compared as decoded pixels. Not as files: a PNG holds the time it was written. And not every frame

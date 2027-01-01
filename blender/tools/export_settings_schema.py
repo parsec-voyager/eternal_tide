@@ -1,5 +1,5 @@
 """The add-on's flight settings as a schema for a host's settings panel (Godot's: godot/settings_schema.json in
-eternal_return_core): every property of the settings groups a host flies by (export_common.SETTINGS_GROUPS), read from
+eternal_tide_core): every property of the settings groups a host flies by (export_common.SETTINGS_GROUPS), read from
 this repo's own definitions (the PropertyGroups' annotations, the bases' included: nothing is registered), with what a
 panel needs to show and edit it: its kind, name, description (the tooltip), default, limits (hard and soft), step,
 precision, subtype (PERCENTAGE, ANGLE, ...) and unit, a vector's size, an enum's items. The panel's layout is the

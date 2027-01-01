@@ -1,4 +1,4 @@
-"""Checks the live bridge (eternal_return/bridge.py, tools/bridge.py) in a Blender with its window open, the way an
+"""Checks the live bridge (eternal_tide/bridge.py, tools/bridge.py) in a Blender with its window open, the way an
 agent and the user use it: the agent's part through the real command, the user's (undo, Edit Mode, playing the
 timeline, moving something, opening a file) done in that Blender by a script of the check's own.
 

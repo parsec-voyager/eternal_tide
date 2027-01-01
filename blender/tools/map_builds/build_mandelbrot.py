@@ -50,7 +50,7 @@ def json_number(value):
 
 def config_json(loop=False, loop_factor=10.0, auto_scale=False, auto_scale_mesh=False, min_scale=0.000001,
                 max_scale=33000000.0):
-    """A full scaling config, laid out like eternal_return/default_config.json, with wrap off and auto scale on all
+    """A full scaling config, laid out like eternal_tide/default_config.json, with wrap off and auto scale on all
     three axes"""
     b = lambda value: "true" if value else "false"
     return f"""{{
@@ -130,7 +130,7 @@ def build_floor(config_text):
     # The mapping as the repo's add-on module writes it, loaded as part of its package, for the modules it imports
     sys.path.insert(0, REPO)
     import importlib
-    module = importlib.import_module("eternal_return.mandelbrot")
+    module = importlib.import_module("eternal_tide.mandelbrot")
     module.Mapping.write_new(obj, complex(*START_C), UNITS_PER_METER)
     bpy.context.scene[module.SCENE_KEY] = obj.name
     obj.display_type = 'BOUNDS'

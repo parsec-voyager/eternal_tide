@@ -14,7 +14,7 @@ import bpy
 import mathutils
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PACKAGE = "eternal_return"
+PACKAGE = "eternal_tide"
 
 
 def addon(name):

@@ -3,3 +3,6 @@
 
 # rustfmt: the crates formatted once, as crates/rustfmt.toml says (21 December 2026)
 c84542fd5a752b90b447edd5a01b27232a109223
+
+# The engine's internal names, from eternal_return_* to eternal_tide_* (1 January 2027)
+56f4ae406c75ba3eceee5597353cb897dd0a25d5

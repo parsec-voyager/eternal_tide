@@ -83,18 +83,18 @@ jobs:
 
       - name: Compiles, no name defined twice
         run: |
-          "$BLENDER_PYTHON" -m py_compile eternal_return/*.py tools/*.py tools/checks/*.py tools/map_builds/*.py tools/map_builds/tiling_rules/*.py tools/probes/*.py tools/random_tests/*.py
+          "$BLENDER_PYTHON" -m py_compile eternal_tide/*.py tools/*.py tools/checks/*.py tools/map_builds/*.py tools/map_builds/tiling_rules/*.py tools/probes/*.py tools/random_tests/*.py
           "$BLENDER_PYTHON" tools/checks/defined_twice.py
 
       - name: Manifest valid, a release's zips built, the pilot's own sound not in them
         run: |
-          "$BLENDER" -b --factory-startup --command extension validate eternal_return
+          "$BLENDER" -b --factory-startup --command extension validate eternal_tide
           own=sound/oggggm-power_176-93513.mp3
-          echo "a stand-in" > "eternal_return/$own"
+          echo "a stand-in" > "eternal_tide/$own"
           zsh tools/build_release.sh
-          rm "eternal_return/$own"
+          rm "eternal_tide/$own"
           for platform in macos_arm64 windows_x64 linux_x64; do
-            unzip -Z1 dist/eternal_return-*-$platform.zip > "$RUNNER_TEMP/files.txt"
+            unzip -Z1 dist/eternal_tide-*-$platform.zip > "$RUNNER_TEMP/files.txt"
             grep -qx sound/breakbeat.wav "$RUNNER_TEMP/files.txt"
             if grep -x "$own" "$RUNNER_TEMP/files.txt"; then echo "it's in the $platform zip"; exit 1; fi
           done
@@ -102,7 +102,7 @@ jobs:
       - name: Installed, registered, off and on again
         run: |
           export BLENDER_USER_RESOURCES="$RUNNER_TEMP/profile"
-          "$BLENDER" -b --factory-startup --command extension build --source-dir eternal_return --output-filepath "$RUNNER_TEMP/er.zip"
+          "$BLENDER" -b --factory-startup --command extension build --source-dir eternal_tide --output-filepath "$RUNNER_TEMP/er.zip"
           "$BLENDER" -b --command extension install-file -r user_default --enable "$RUNNER_TEMP/er.zip"
           "$BLENDER" -b --python-exit-code 1 --python tools/ci_register.py
 
@@ -235,5 +235,5 @@ jobs:
       - name: Maps made of copies, as they're drawn
         run: |
           export BLENDER_USER_RESOURCES="$RUNNER_TEMP/profile"
-          "$BLENDER" -b --gpu-backend vulkan --factory-startup --addons bl_ext.user_default.eternal_return \
+          "$BLENDER" -b --gpu-backend vulkan --factory-startup --addons bl_ext.user_default.eternal_tide \
             --python-exit-code 1 --python tools/checks/copies_drawn.py

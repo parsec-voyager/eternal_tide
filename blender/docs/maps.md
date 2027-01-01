@@ -28,7 +28,7 @@ are in [AGENTS.md](../AGENTS.md); this is the detail.
   into the game's `godot/maps/` (git-ignored). A map scaled after it was made is flown by a drone that much smaller for
   it, as in Blender; one stretched or mirrored by its Scale isn't exported.
 - A solid fractal's map (Sierpinski, the Cantor cubes) is one empty that holds the map's rules and where the drone is in
-  it, as the game's map files have them (`eternal_return/copies.py`): the engine picks what's drawn and shaders draw it
+  it, as the game's map files have them (`eternal_tide/copies.py`): the engine picks what's drawn and shaders draw it
   (`copies_look.py`), lit and fogged as the scene's meshes are. Like the sphere maps it's drawn in the 3D views alone:
   not in a final render, nor in a Rendered view with its overlays off. Cavity and Outline draw no lines on it. A file
   from before 24 December 2026, with the empty's level objects, opens as one (`copies.adopt()`) and is changed on disk

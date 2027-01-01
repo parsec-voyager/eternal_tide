@@ -146,7 +146,7 @@ def json_number(value):
 
 def config_json(loop=False, loop_factor=10.0, auto_scale=False, auto_scale_mesh=False, min_scale=0.000001,
                 max_scale=33000000.0):
-    """A full scaling config, laid out like eternal_return/default_config.json, with wrap off and auto scale on all
+    """A full scaling config, laid out like eternal_tide/default_config.json, with wrap off and auto scale on all
     three axes"""
     b = lambda value: "true" if value else "false"
     return f"""{{
@@ -265,7 +265,7 @@ def main():
     kept = user_settings.user_changes(OUTPUT_PATH, allow_map_changes="--overwrite-map-changes" in ARGS)
     # (the add-on's working copy, beside the installed add-on)
     sys.path.insert(0, REPO)
-    copies = importlib.import_module("eternal_return.copies")
+    copies = importlib.import_module("eternal_tide.copies")
 
     for name in ("TwistedTorus.002",):
         if name in bpy.data.objects:

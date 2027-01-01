@@ -60,7 +60,7 @@ from . import scaling_settings
 from . import sphere
 from . import surface
 
-# The core's binding to fly by, in place of the installed wheel's own (eternal_return_core._native): None for the
+# The core's binding to fly by, in place of the installed wheel's own (eternal_tide_core._native): None for the
 # wheel's. The flight harness's probes set the core repo's own build here, to fly a core not yet released.
 NATIVE = None
 

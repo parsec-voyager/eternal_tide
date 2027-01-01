@@ -32,8 +32,8 @@ import time
 
 import numpy as np
 
-# The engine in Rust (the eternal_return_core wheel's, which the add-on ships)
-from eternal_return_core import _native
+# The engine in Rust (the eternal_tide_core wheel's, which the add-on ships)
+from eternal_tide_core import _native
 
 # How many faces laid_out() lays a shape out in by default: the map's biggest tiles (each splits forever below them;
 # fewer faces make them bigger, and the smooth surface follows the shape less closely)

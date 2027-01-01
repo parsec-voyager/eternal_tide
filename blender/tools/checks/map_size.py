@@ -31,7 +31,7 @@ TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 import copies_design  # noqa: E402
 
-copies = importlib.import_module("bl_ext.user_default.eternal_return.copies")
+copies = importlib.import_module("bl_ext.user_default.eternal_tide.copies")
 SIERPINSKI = os.path.join(TOOLS, os.pardir, os.pardir, "vectors", "maps", "sierpinski.fractal.json")
 
 BIG = 2.5

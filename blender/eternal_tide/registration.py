@@ -37,7 +37,7 @@ CLASSES = (
     flight.ER_OT_ResetLensClip,
     flight.ER_OT_ResetMinScale,
     flight.ER_OT_ResetMaxScale,
-    operators.EternalReturnPreferences,
+    operators.EternalTidePreferences,
     *design.CLASSES,
     *bridge.CLASSES,
     *panels.PANELS,

@@ -10,7 +10,7 @@ scaling configs, and where the drone's camera starts (map units).
     Blender -b <map.blend> --python tools/export_map.py -- <out.json> [<object name>]
 Without a name, the first surface map object in the file (a cells map's before a rule's), or in a file with none, its
 first solid fractal, or its first home piece. The add-on's modules are imported from the repo this file is in (its
-eternal_return/), or from the folder $ETERNAL_RETURN names.
+eternal_tide/), or from the folder $ETERNAL_RETURN names.
 """
 
 import importlib
@@ -27,7 +27,7 @@ import copies_design  # noqa: E402
 import export_common  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PACKAGE = "eternal_return"
+PACKAGE = "eternal_tide"
 # Auto scale's Max Distance, in the scene's settings and in a scaling config's "auto_scale_config"
 MAX_DISTANCE = "auto_scale_max_distance"
 

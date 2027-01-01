@@ -16,7 +16,7 @@ goes blue before it's gone, while the sky's light builds up more slowly; and Ear
 with no tint until mountain distances, fog_distance then being the visibility.
 
 Solid mode can't show it: its only fog is a grey volume, and it draws attribute-colored faces opaque. So the add-on
-draws Solid mode's fog over the view itself, made to look like this one (eternal_return/solid_sky.py).
+draws Solid mode's fog over the view itself, made to look like this one (eternal_tide/solid_sky.py).
 
 Sunlight (ensure_fog_look() in a scene with a sun lamp, or light_by_sun() for a map that has the fog): surfaces also
 take the sun lamp's light, in its color, the shade
@@ -53,7 +53,7 @@ SUN_HEIGHT = 40.0
 # of a 23 km visibility (8.0, 5.9 and 4.1 km). Both the surface's light and the sky's use the same per-channel fading, as
 # in real air, so far things go blue (blue goes first) and end in the sky color.
 EARTH_VISIBILITY = 23000.0
-PARTS_MATERIAL = "_ER_Parts"      # eternal_return/parts.py MATERIAL
+PARTS_MATERIAL = "_ER_Parts"      # eternal_tide/parts.py MATERIAL
 EARTH_EXTINCTION = (0.349, 0.256, 0.179)
 MATCAP = "studiolights/matcap/basic_bright.exr"     # Solid mode's MatCap, in Blender's datafiles
 GROUP = "Fog"

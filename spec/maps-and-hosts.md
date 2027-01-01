@@ -450,7 +450,7 @@ Binding: `moved(d)`, `rescale(s, offset)`, `carry(turn, s, offset)`, `surface_st
 
 ### Scaling configs (`scene.rs:apply_config`)
 
-A config is JSON with the keys of the add-on's `eternal_return/default_config.json`; any subset. Each key it has sets
+A config is JSON with the keys of the add-on's `eternal_tide/default_config.json`; any subset. Each key it has sets
 the `control_settings` property `CONFIG_PATHS` names (the add-on's `flight.SCALING_CONFIG_PATHS`, the same 34 keys); a
 missing key leaves its setting alone.
 

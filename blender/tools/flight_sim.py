@@ -145,10 +145,10 @@ def load_addon(which):
     The installed one is already registered; the working copy is imported beside it and uses the installed one's
     registered properties, so property changes need a reinstall first."""
     if which == "installed":
-        return importlib.import_module("bl_ext.user_default.eternal_return.flight")
+        return importlib.import_module("bl_ext.user_default.eternal_tide.flight")
     repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     sys.path.insert(0, repo)
-    return importlib.import_module("eternal_return.flight")
+    return importlib.import_module("eternal_tide.flight")
 
 
 def fly_operator(m):

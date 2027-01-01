@@ -378,7 +378,7 @@ def test_what_applies():
     assert applies("vectors/starts/flights.json") == ["game", "addon"], "the flights both are held to"
     assert applies("godot/fog.gdshaderinc") == ["game", "wheels"]
     assert applies("python/tests/test_tools.py") == ["wheels"]
-    assert applies("blender/eternal_return/hud.py", "blender/README.md") == ["addon"]
+    assert applies("blender/eternal_tide/hud.py", "blender/README.md") == ["addon"]
     for read_by_all in ("vectors/maps/sierpinski.fractal.json", "tools/copies_map.py", "tools/march_map.py"):
         assert applies(read_by_all) == ["game", "wheels", "addon"], read_by_all
     assert applies("crates/engine/src/tick.rs", "blender/tools/ci_register.py") == ["game", "wheels", "addon"]

@@ -4,9 +4,9 @@ An agent's change is made in the Blender the user has open, while they watch: on
 ("Claude: warmer colors"), a picture of the 3D view back to the agent, and saving left to the user. Any agent whose
 shell can run Python can use it (Claude Code, Codex): it's a folder both sides look in, not a server or a port.
 
-- `eternal_return/bridge.py`: the add-on's side. Its docstring says how the two talk.
+- `eternal_tide/bridge.py`: the add-on's side. Its docstring says how the two talk.
 - `tools/bridge.py`: the command. `python3 tools/bridge.py --help` has every part of it.
-- `eternal_return/design.py`: the panel's Design sliders.
+- `eternal_tide/design.py`: the panel's Design sliders.
 - `tools/bridge_check.py`: its test, in a Blender with a window ([testing.md](testing.md)).
 
 ## Using it

@@ -77,7 +77,7 @@ jobs:
         run: |
           export BLENDER_USER_RESOURCES=$RUNNER_TEMP/profile
           export BLENDER=/Applications/Blender.app/Contents/MacOS/Blender
-          $BLENDER -b --factory-startup --addons bl_ext.user_default.eternal_return --python-exit-code 1 \
+          $BLENDER -b --factory-startup --addons bl_ext.user_default.eternal_tide --python-exit-code 1 \
             --python tools/checks/copies_drawn.py
 
       - name: A sphere's floor and the Mandelbrot floor from under them
