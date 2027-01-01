@@ -4,6 +4,7 @@ extends Node
 ## XR SCENE GPU <the time> <map> | <where> | <what>: the GPU's ms a frame (Godot's own reading), frames a second, what was
 ## sent to be drawn, what was left out; the view's size is in the headset's own VrApi lines (SF=), by the time. And a line
 ## each half second of the dives. In the headset or without one. Half a minute a place held.
+## ("no outlines" leaves out their pixels alone where they're a surface of their own: its triangles are still sent)
 const Args := preload("res://args.gd")
 const SETTLE := 2.0
 const MEASURED := 2.0
@@ -184,6 +185,9 @@ func segments(where: String) -> void:
 
 func dive(seconds: float) -> void:
 	main.camera.drone = false
+	# (a dive goes ahead the way the view looked before, and that was how the map flown before this one left it: one scene was
+	# held at two places so, one with twice the triangles of the other, 1 January 2027)
+	main.camera.global_transform.basis = Basis.IDENTITY
 	main.camera.dive = 2.0
 	main.camera.autopilot = 1e9
 	var name: String = main.map_path.get_file().trim_suffix(".scene.json")
