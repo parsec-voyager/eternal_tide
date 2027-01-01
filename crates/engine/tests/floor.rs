@@ -5,7 +5,7 @@
 //! that went.)
 
 use dashu::integer::IBig;
-use eternal_return_engine::below::World;
+use eternal_return_engine::below::{Search, World};
 use eternal_return_engine::chart::{Bilinear, Chart, V3};
 use eternal_return_engine::floor::{FloorAsk, floor};
 use eternal_return_engine::mesh::Mesh;
@@ -103,4 +103,64 @@ fn a_cubes_floor_near_the_camera() {
             assert!(found.faces.contains(&5), "the walk didn't go on into the side across the edge");
         }
     }
+}
+
+/// A face bent back on itself, a corner of it right over the opposite one: round the one, the cells round the other are
+/// there too, though no walk from there comes to them within the window
+#[test]
+fn a_faces_other_fold_has_its_floor() {
+    let positions: Vec<V3> = vec![[0.0; 3], [1.0, 0.0, 0.0], [0.0, 0.0, 0.01], [0.0, 1.0, 0.0]];
+    let faces = vec![vec![0, 1, 2, 3]];
+    let chart = Bilinear::new(&positions, &faces).unwrap();
+    let mesh = Mesh::new(faces.clone(), vec![0.02], vec![1.5], vec![1.5]).unwrap();
+    let search = Search {
+        middle: vec![[0.25, 0.25, 0.0025]],
+        radius: vec![0.8],
+        order: 0,
+        patches: None,
+        far: Default::default(),
+        bent: Default::default(),
+    };
+    let world = World::new(IBig::from(16384), 1.0, 0, IBig::ZERO, IBig::ZERO);
+    let m = IBig::from(1024);
+    let (camera, window) = ([50.0, 50.0, 80.0], 400.0);
+    let ask = FloorAsk {
+        m: &m,
+        scale: 16.0,
+        camera,
+        window,
+        cap: 1024,
+        start: (0, IBig::from(3), IBig::from(3)),
+        others: Some(&search),
+        height: 80.0,
+        most_cells: 20000,
+        flatness: 1.0,
+        splits: 24,
+    };
+    let found = floor(&mesh, &Chart::Flat(&chart), &world, &ask).unwrap();
+    assert!(found.sizes.iter().all(|&k| k == 4));
+    let middle = |corners: &[V3]| [0, 1, 2].map(|k| (4.0 * corners.iter().map(|c| c[k]).sum::<f64>()).round() as i64);
+    let got: Vec<V3> = found.corners.chunks_exact(3).map(|p| [p[0], p[1], p[2]]).collect();
+    let mut got: Vec<[i64; 3]> = got.chunks_exact(4).map(middle).collect();
+    got.sort();
+    // One by one
+    let mut wanted: Vec<[i64; 3]> = Vec::new();
+    let mut folds = [0, 0];
+    for (x, y) in (0..1024).flat_map(|x| (0..1024).map(move |y| (x, y))) {
+        let corners = [(x, y), (x + 1, y), (x + 1, y + 1), (x, y + 1)].map(|(i, j)| {
+            let p = point(&positions, &faces[0], i as f64 / 1024.0, j as f64 / 1024.0);
+            [0, 1, 2].map(|k| 16384.0 * p[k] - camera[k])
+        });
+        let off = |p: V3| (p[0] * p[0] + p[1] * p[1] + p[2] * p[2]).sqrt();
+        let mean = [0, 1, 2].map(|k| corners.iter().map(|c| c[k]).sum::<f64>() / 4.0);
+        let radius = corners.iter().map(|c| off([0, 1, 2].map(|k| c[k] - mean[k]))).fold(0.0, f64::max);
+        if off(mean) - radius <= window {
+            wanted.push(middle(&corners));
+            folds[usize::from(x > 512)] += 1;
+        }
+    }
+    wanted.sort();
+    assert!(folds.iter().all(|&count| count > 0), "{folds:?}");
+    assert_eq!(got.len(), wanted.len());
+    assert_eq!(got, wanted);
 }

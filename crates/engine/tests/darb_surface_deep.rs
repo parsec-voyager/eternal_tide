@@ -9,7 +9,7 @@ mod common;
 mod sub_map;
 
 use dashu::integer::IBig;
-use eternal_return_engine::below::{World, below};
+use eternal_return_engine::below::{SurfaceCells, World, below};
 use eternal_return_engine::chart::V3;
 use std::sync::OnceLock;
 
@@ -427,7 +427,7 @@ fn a_dives_surface_built_from_the_last_builds_cells_is_the_walk_from_the_top() {
         let (base, reach) =
             if levels == 90 { ([camera[0] + 5.0, camera[1], camera[2] - 4.0], 15.0) } else { (camera, 40.0) };
         let whole = map.asked(|| world.face_about_shaded(&chart, 0, map.mesh.sides(0), base, reach, 2)).unwrap();
-        let (cells, normals, reached) =
+        let SurfaceCells { cells, normals, reached, .. } =
             map.asked(|| world.face_about_from(&chart, 0, map.mesh.sides(0), base, reach, 2, last.as_ref())).unwrap();
         assert!(!whole.0.is_empty(), "depth {levels}: no surface");
         assert_eq!(cells, whole.0, "depth {levels}: the cells from the last build's");
@@ -465,14 +465,14 @@ fn a_flights_first_surface_past_a_thousand_halvings_is_the_dives() {
         };
         let mut last = None;
         for levels in [500usize, 1000, 1060, 1500] {
-            let (cells, normals, reached) = surface(levels, last.as_ref());
+            let SurfaceCells { cells, normals, reached, .. } = surface(levels, last.as_ref());
             let first = surface(levels, None);
             let what = format!("face {face}, {levels} halvings");
             assert!(!cells.is_empty(), "{what}: no surface");
-            let count = first.2.as_ref().map_or(0, |reached| reached.len());
+            let count = first.reached.as_ref().map_or(0, |reached| reached.len());
             assert!((1..200).contains(&count), "{what}: {count} cells reached by a first surface");
-            assert_eq!(first.0, cells, "{what}: a first surface's cells");
-            assert_eq!(first.1, normals, "{what}: their normals");
+            assert_eq!(first.cells, cells, "{what}: a first surface's cells");
+            assert_eq!(first.normals, normals, "{what}: their normals");
             last = reached;
         }
     }

@@ -196,7 +196,7 @@ impl<'a> Beyond<'a> {
 }
 
 /// The point of a level of m cells across nearest a face's point, told by floats
-fn on_lattice(mesh: &Mesh, f: usize, uv: [f64; 2], m: &IBig) -> Result<(IBig, IBig), Stop> {
+pub(crate) fn on_lattice(mesh: &Mesh, f: usize, uv: [f64; 2], m: &IBig) -> Result<(IBig, IBig), Stop> {
     let [u, v] = uv.map(|x| float_rational(x).map(|x| x * RBig::from(m.clone())));
     let (Some(u), Some(v)) = (u, v) else { return Err(Stop::Bad("a fold with no place".into())) };
     Ok(nearest_point_exact(mesh.sides(f), &u, &v, m))

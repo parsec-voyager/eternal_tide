@@ -35,7 +35,8 @@ The point below and the map's surface:
 - `below.rs`: the point of a mesh's surface nearest a point; `below/places.rs` (where each world's map is in
   today's), `below/world_text.rs` (a world's text shared, and found by its hash), `below/surface_about.rs` (the map's own
   surface about a point as cells), `below/others.rs` (the near faces no walk from the point below comes to: other parts,
-  and the same part by a way round; and the fold that's nearest of all).
+  and the same part by a way round; and the fold that's nearest of all). `seams.rs`: that surface's cells made to meet
+  side to side, for drawing.
 - `chart.rs`: charts (the shape a mesh's faces stand for); `patch.rs`: polynomial patches.
 - `smooth.rs`: a smooth chart's points in floats (subdivision limit surfaces); `smooth/exact.rs` (exactly),
   `smooth/steps.rs` (a lattice's steps on it), `smooth/nearest.rs` (a face's nearest point).
@@ -50,7 +51,8 @@ The point below and the map's surface:
 
 Floors:
 - `floor.rs`: a surface map's plain floor near the camera.
-- `cells.rs`: a square or triangle map's cells near a point. `ground.rs`: a cells map's levels with no build: where each
+- `cells.rs`: a square or triangle map's cells near a point; `folds.rs`: a face's other folds near it, for that walk and
+  the plain floor's. `ground.rs`: a cells map's levels with no build: where each
   is, on the surface by all of its polynomial at the foot, and how far that holds.
 - `rule.rs`: substitution rules (the data in `crates/engine/rules/*.json`). `keep.rs`, `kept.rs`, `level.rs`,
   `levels.rs`: a substitution map's tiles near the drone and its levels kept between builds.

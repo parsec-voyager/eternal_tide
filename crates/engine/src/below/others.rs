@@ -40,7 +40,7 @@ const ROUGHLY: f64 = 1e-4;
 const SMALL: f64 = 1e-8;
 const FLAT_SMALL: f64 = 0.02;
 /// A face a walk looked at is looked at again for another of its own dips only from further off than this share of its
-/// ball's radius
+/// ball's radius: from nearer by only a crossing of its own could be nearer yet, looked for on the face the walk ended on
 const DIPS: f64 = 1e-3;
 /// What turns a line across a face has at least for another fold of it to be looked for (a cosine), and in how many
 /// steps a side it's looked for
@@ -492,13 +492,25 @@ impl<'a> Others<'a> {
     }
 
     /// The mesh's point nearest p if that's within reach, less than what a walk found that looked at the faces `seen`: on
-    /// another fold of the surface or another part of it, or in another dip of a bent face
-    pub(super) fn nearest(mut self, seen: &dyn Fn(usize) -> bool) -> Result<Option<Below>, Stop> {
+    /// another fold of the surface or another part of it, or in another dip of a bent face; or where the face the walk
+    /// ended on (`ended`, and where on it) crosses itself
+    pub(super) fn nearest(
+        mut self,
+        seen: &dyn Fn(usize) -> bool,
+        ended: (usize, [f64; 2]),
+    ) -> Result<Option<Below>, Stop> {
         let reach = self.reach * self.to_mesh;
         let mut found: Vec<(usize, Told)> = Vec::new();
         for at in 0..self.near.len() {
             let (g, _) = self.near[at];
             if seen(g) && reach < DIPS * self.search.radius[g] {
+                if g == ended.0 {
+                    for uv in self.every_dip(g, Some(ended.1))? {
+                        if let Some(there) = self.exactly(g, uv, &|_| false)? {
+                            return Ok(Some(there.at));
+                        }
+                    }
+                }
                 continue;
             }
             // (a face whose ball is further off than what there is has no nearer point)
@@ -818,11 +830,13 @@ impl<'a> Others<'a> {
     /// bend, nor for a reach so small against the face that only a crossing of its own could come within it; and not the
     /// one at `known`
     pub fn dips(&self, f: usize, known: Option<[f64; 2]>) -> Result<Vec<[f64; 2]>, Stop> {
+        if self.reach * self.to_mesh < DIPS * self.search.radius[f] { Ok(Vec::new()) } else { self.every_dip(f, known) }
+    }
+
+    /// ... for any reach
+    fn every_dip(&self, f: usize, known: Option<[f64; 2]>) -> Result<Vec<[f64; 2]>, Stop> {
         let (reach, radius) = (self.reach * self.to_mesh, self.search.radius[f]);
         let mut found = Vec::new();
-        if reach < DIPS * radius {
-            return Ok(found);
-        }
         let Some(folds) = self.search.bent.folds(self.mesh, self.chart, self.search, f)? else { return Ok(found) };
         let frame = |u: f64, v: f64| search_frame(self.chart, self.search, f, u, v);
         for (_, mut uv) in self.lows(folds, reach + ROOM * radius, true) {
@@ -833,7 +847,8 @@ impl<'a> Others<'a> {
             let Told { off: far, room, uv } = self.surely(f, first, uv)?;
             // (two may lead to the same)
             let there = |at: &[f64; 2]| (0..2).all(|k| (at[k] - uv[k]).abs() <= SMALL);
-            if far <= reach + room && !found.iter().any(there) {
+            // (nor one that leads from elsewhere to the known one: deep down each would be walked to exactly again)
+            if far <= reach + room && !found.iter().chain(&known).any(there) {
                 found.push(uv);
             }
         }

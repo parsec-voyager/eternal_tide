@@ -702,6 +702,28 @@ impl Smooth {
         Ok((found[0], found[1], found[2]))
     }
 
+    /// Newton's step in the parameters toward the point of the face nearest where e is from (its point at (s, t), of
+    /// slopes ju and jv, less that): None where the distance has no least there
+    fn newton_step(
+        &self,
+        face: usize,
+        (s, t): (f64, f64),
+        depth: usize,
+        (ju, jv): (V3, V3),
+        e: V3,
+    ) -> Result<Option<(f64, f64)>, Stop> {
+        let mut bends = [[0.0; 3]; 3];
+        self.at(face, s, t, &[(2, 0), (1, 1), (0, 2)], self.depth_by(face, s, t, depth), &mut bends)?;
+        let (h11, h12) = (dot3(ju, ju) + dot3(bends[0], e), dot3(ju, jv) + dot3(bends[1], e));
+        let (h22, c1, c2) = (dot3(jv, jv) + dot3(bends[2], e), dot3(ju, e), dot3(jv, e));
+        let det = h11 * h22 - h12 * h12;
+        if !(h11 > 0.0 && det > 1e-12 * h11 * h22) {
+            return Ok(None);
+        }
+        let step = (-(h22 * c1 - h12 * c2) / det, -(h11 * c2 - h12 * c1) / det);
+        Ok((step.0.is_finite() && step.1.is_finite()).then_some(step))
+    }
+
     /// Face f's point nearest r (units from its point (I, J) of a level of N cells across): Newton's steps on the
     /// patch's expansion there, then, if that's past the face's sides, the best point along the sides it's past. An
     /// irregular face's patch is piecewise: from the surface itself in the face's parameters where the level's steps
@@ -833,8 +855,12 @@ impl Smooth {
                     if none && !(self.vertex_fix && self.border) {
                         break;
                     }
-                    let newton = (-(g22 * c1 - g12 * c2) / det, -(g11 * c2 - g12 * c1) / det);
-                    let (du, dv) = if none { (0.0, 0.0) } else { newton };
+                    let gauss = (-(g22 * c1 - g12 * c2) / det, -(g11 * c2 - g12 * c1) / det);
+                    // (Where the target is nearly as high over the surface as that curves, these steps are ever shorter
+                    // than the way there: Newton's own then, by how the surface bends, if that has a nearest point)
+                    let bent = self.vertex_fix && round >= SLOW_ROUNDS && !none;
+                    let newton = if bent { self.newton_step(face, (s, t), depth, (ju, jv), e)? } else { None };
+                    let (du, dv) = if none { (0.0, 0.0) } else { newton.unwrap_or(gauss) };
                     // A step is taken only if it brings the surface no further from the target, halved till it does (where
                     // the derivatives are a stand-in, by an extraordinary vertex, a whole step went far off the surface and
                     // was kept: the smooth Darb torus's point below 5e5 units for 3, 9 December 2026; checked only from the

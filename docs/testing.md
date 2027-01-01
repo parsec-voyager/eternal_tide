@@ -1353,3 +1353,10 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   `nothing_is_nearer_where_a_long_face_bends_round` (nearest_fold.rs), each at some hundreds to thousands of such places.
   And past 620 halvings no faces round a corner of five or more were found at all, the floor bare: the random dives go to
   130 (found by the mend's review) -> `the_faces_round_a_corner_of_many_are_found_past_620_halvings`, to 1,200.
+- 12-31 a smooth patch folded over its own corner had the floor's bars on one of its two sheets, and where it crossed
+  itself the ground was told on the farther one: the random dives' faces of unlike sizes began at 3 to 1, and it's
+  patches nearer 1 to 1 that fold so -> they begin at 1 to 1, and `dives_over_bumps_and_folds` (random_dives.rs),
+  `a_faces_other_fold_has_its_cells` and `a_faces_other_fold_has_its_floor` (crates/engine/tests).
+- 12-31 the sky showed through a bent floor, a pixel here and there (91 in the 36 pictures of one flight): the
+  surface's finer cells don't lie along a coarser one's straight side, and nothing counted the sides that don't meet ->
+  crates/surface/tests/no_seams.rs does, on smooth and flat-faced maps at four depths.

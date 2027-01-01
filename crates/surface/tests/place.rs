@@ -149,11 +149,11 @@ fn only_the_last_worlds_built_in_keep_their_offsets() {
     for (chart, mesh) in [("catmull_clark", cube as fn() -> common::Mesh), ("bilinear", house)] {
         let map = made(cells(&mesh(), chart, "0 0 0 0 0", 2));
         let build = |world: &Arc<World>| {
-            let (cells, normals, _) = map
+            let found = map
                 .asked(|| world.face_about_from(&map.chart(), 0, map.mesh.sides(0), [0.0; 3], 40.0, 2, None))
                 .unwrap();
             map.surface_built_in(world);
-            (cells, normals)
+            (found.cells, found.normals)
         };
         // (past 34 bits a smooth map's surface is of exact points)
         let worlds: Vec<Arc<World>> = (40..60)

@@ -16,6 +16,7 @@ use dashu::rational::RBig;
 
 use crate::below::{GLOBAL_BITS, Others, Search, World};
 use crate::chart::{Chart, V3};
+use crate::folds::{Folds, Lines, is_in};
 use crate::mesh::{Grid, Mesh};
 use crate::numbers::quotient;
 use crate::smooth::{Stop, of_float};
@@ -222,7 +223,9 @@ fn refine_smooth(
 
 impl Floor {
     /// Face f's cells of a grid of its points (its root (I, J) at reference from the camera, k sides) that are near the
-    /// camera added, split where they bulge. The kept cells' corners' offsets from the root, before any split.
+    /// camera added, split where they bulge, but for those of its grids `before`. The kept cells' corners' offsets from
+    /// the root, before any split.
+    #[allow(clippy::too_many_arguments)]
     fn add_face(
         &mut self,
         chart: &Chart,
@@ -231,6 +234,7 @@ impl Floor {
         (f, ir, jr): (usize, &IBig, &IBig),
         reference: V3,
         grid: &Grid,
+        before: &[Lines],
     ) -> Result<Vec<[i64; 2]>, Stop> {
         let (rows, width) = (grid.rows(), grid.width());
         if rows < 2 || width < 2 {
@@ -266,6 +270,12 @@ impl Floor {
         let mut near_cells = Vec::new();
         let mut kept_offsets: Vec<[i64; 2]> = Vec::new();
         for points in &found {
+            // (its square cell's corner: a back-pointing one's first is (I + 1, J))
+            let [i, j] = offset_at(points[0]);
+            let back = k != 4 && offset_at(points[1])[0] == i;
+            if before.iter().any(|lines| is_in([if back { i - 1 } else { i }, j], lines)) {
+                continue;
+            }
             let corners: Vec<V3> = points.iter().map(|&q| grid.places[q]).collect();
             let middle = mean(&corners);
             let radius = corners.iter().map(|&c| norm(sub(c, middle))).fold(f64::NEG_INFINITY, most);
@@ -334,7 +344,7 @@ pub fn whole(mesh: &Mesh, chart: &Chart, world: &World, ask: &FloorAsk) -> Resul
         let reference = [0, 1, 2].map(|c| (root[c] - camera[c]) * (world.rho * n));
         let grid =
             mesh.face_grid(chart, f, &IBig::ZERO, &IBig::ZERO, ask.m, reference, f64::INFINITY, cells, ask.scale)?;
-        out.add_face(chart, ask, mesh.sides(f), (f, &IBig::ZERO, &IBig::ZERO), reference, &grid)?;
+        out.add_face(chart, ask, mesh.sides(f), (f, &IBig::ZERO, &IBig::ZERO), reference, &grid, &[])?;
     }
     Ok(out)
 }
@@ -360,17 +370,24 @@ pub fn floor(mesh: &Mesh, chart: &Chart, world: &World, ask: &FloorAsk) -> Resul
     let around = ask.camera.map(|x| world.rho * x);
     let others = ask.others.map(|search| Others::new(mesh, chart, search, world, around, ask.window));
     let mut others = others.transpose()?;
+    let mut folds = Folds::default();
     while out.sizes.len() < ask.most_cells {
         let mut next = queue.pop_front();
         if next.is_none() {
             let there = others.as_mut().map(|others| others.next(&|f| done[f])).transpose()?.flatten();
             next = there.map(|there| there.on_level(mesh, world, m)).transpose()?;
         }
+        // (another fold of a face gone through: after the faces themselves, each from its own nearest point)
+        let mut again = false;
+        if next.is_none() {
+            next = folds.next();
+            again = next.is_some();
+        }
         let Some((f, ir, jr)) = next else { break };
         if f >= mesh.len() {
             return Err(Stop::Bad(format!("face {f} of {}", mesh.len())));
         }
-        if done[f] {
+        if done[f] && !again {
             continue;
         }
         done[f] = true;
@@ -385,7 +402,9 @@ pub fn floor(mesh: &Mesh, chart: &Chart, world: &World, ask: &FloorAsk) -> Resul
             continue;
         }
         let grid = mesh.face_grid(chart, f, &ir, &jr, m, reference, ask.window, ask.cap, ask.scale)?;
-        let kept_offsets = out.add_face(chart, ask, k, (f, &ir, &jr), reference, &grid)?;
+        let before = if again { folds.before(f, &ir, &jr) } else { Vec::new() };
+        folds.walked(mesh, others.as_ref().filter(|_| !again), (f, &ir, &jr), m, &grid)?;
+        let kept_offsets = out.add_face(chart, ask, k, (f, &ir, &jr), reference, &grid, &before)?;
         if kept_offsets.is_empty() {
             continue;
         }
