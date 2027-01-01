@@ -32,6 +32,24 @@ static func pull(pad: int) -> void:
 	Input.joy_connection_changed.emit(pad, false)
 
 
+## One announced again, as Android does with each of them when one of the headset's apps has changed: gone and back before
+## the next frame (or `gone` frames later), its axes at 0 and its buttons up till its next event. An event of its own may
+## have been under way: that one of its axes (`late`) has its position
+static func announce(pad: int, gone := 0, late := -1) -> void:
+	var at := Input.get_joy_axis(pad, late as JoyAxis) if late >= 0 else 0.0
+	var was: Array = Pads.made[pad]
+	for button in range(16):
+		if Input.is_joy_button_pressed(pad, button as JoyButton):
+			press(pad, button, false)
+	pull(pad)
+	for i in range(gone):
+		await Engine.get_main_loop().process_frame
+	if late >= 0:
+		move(pad, late, at)
+		Input.flush_buffered_events()
+	plug(pad, was[0], was[1])
+
+
 static func move(pad: int, axis: int, value: float) -> void:
 	var event := InputEventJoypadMotion.new()
 	event.device = pad
