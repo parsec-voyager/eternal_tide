@@ -12,7 +12,9 @@
 //! ends the frame's measuring (the core then sees nothing selected) and is raised again by frame().
 
 use super::*;
-use eternal_tide_core::features::{self, Controls, OrbitAxes, Pose, Settings, SplitAxes, Surroundings, Target, Wrap};
+use eternal_tide_core::features::{
+    self, Controls, OrbitAxes, Pose, SIDE_SMOOTHING, Settings, SplitAxes, Surroundings, Target, Wrap,
+};
 
 /// A pose from Python: (position, orientation, frame, scale)
 fn pose_of(value: &Bound<'_, PyAny>) -> PyResult<Pose> {
@@ -73,16 +75,19 @@ fn wrap_of(d: &Bound<'_, PyDict>) -> PyResult<Option<Wrap>> {
 }
 
 /// The scene's settings by the core's names (features::Settings): every one given but the optional ones
-/// (auto_scale_max_distance 0, auto_scale_max_at_start False, the Split Axes None, loop_factor None, loops_go_deeper
-/// False, wrap None, unit_log2 0); orbit_axes "drone", "selected" or "world"; physics a DroneParams. min_scale and
-/// max_scale are held wherever finite (0 and inf for none), looped at with a loop_factor: a float32 host gives its own,
-/// the scene looping or not. An unknown key is an error (a misspelled setting would otherwise fly at its default).
+/// (auto_scale_max_distance 0, auto_scale_max_at_start False, auto_scale_ahead_first False, auto_scale_side_smoothing 12,
+/// the Split Axes None, loop_factor None, loops_go_deeper False, wrap None, unit_log2 0); orbit_axes "drone", "selected"
+/// or "world"; physics a DroneParams. min_scale and max_scale are held wherever finite (0 and inf for none), looped at
+/// with a loop_factor: a float32 host gives its own, the scene looping or not. An unknown key is an error (a misspelled
+/// setting would otherwise fly at its default).
 fn settings_of(d: &Bound<'_, PyDict>) -> PyResult<Settings> {
     const KNOWN: &[&str] = &[
         "auto_scale",
         "auto_scale_mesh",
         "auto_scale_max_distance",
         "auto_scale_max_at_start",
+        "auto_scale_ahead_first",
+        "auto_scale_side_smoothing",
         "auto_scale_axes",
         "bounded",
         "default_clip_start",
@@ -128,6 +133,14 @@ fn settings_of(d: &Bound<'_, PyDict>) -> PyResult<Settings> {
             .map(|v| boolean(&v, "auto_scale_max_at_start"))
             .transpose()?
             .unwrap_or(false),
+        auto_scale_ahead_first: entry(d, "auto_scale_ahead_first")?
+            .map(|v| boolean(&v, "auto_scale_ahead_first"))
+            .transpose()?
+            .unwrap_or(false),
+        auto_scale_side_smoothing: entry(d, "auto_scale_side_smoothing")?
+            .map(|v| number(&v, "auto_scale_side_smoothing"))
+            .transpose()?
+            .unwrap_or(SIDE_SMOOTHING),
         auto_scale_axes: split_axes(d, "auto_scale_axes")?,
         bounded: flag("bounded")?,
         default_clip_start: num("default_clip_start")?,
