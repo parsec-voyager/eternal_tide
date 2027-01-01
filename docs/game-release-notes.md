@@ -23,11 +23,16 @@ The worlds are the same nine. What's changed is what went wrong:
 - **Picking near the horizon:** on The Globe, The Mandelbrot Set and Earth, a click just under the horizon counted as one at the sky. The world was let go of, and you stopped shrinking as you came closer. Now it picks the world.
 - **A fast climb with a grown drone:** on The Knot and The Plain, with the drone made some 15 times bigger than usual by hand, the world could be gone for seconds on the way up from a deep dive. It stays in view now.
 - **High over The Knot:** the further out you climbed, the harder the game had to work to find the ground below you, which could cost a Quest some of its frames. It takes a sixth of the time now.
+- **The Menger Sponge in the Quest:** it dropped frames for its first second or two. Now it's black for a short moment, and smooth from the first picture on. Every surface world also faces the right way from its first picture.
 - **Follow a Pilot:** the pilot's head turned, and the view switched, a moment before the drone was where it happened. They go together now. And when the connection was gone for a few seconds of a dive, the ground was missing or wrong for half a second after it came back.
 - **What Earth may cost:** the limit on starts of Earth in 24 hours didn't hold with a full disk, or with two copies of the game open. Now a start that can't be written down isn't made, and the key's page says why.
 - **Your Google key:** leaving its page right after opening it could hold the picture still for up to a second, in the headset too.
 - **Two copies of the game on one computer:** when both saved their settings at the same moment, one could lose what you had just changed.
 - **The files of your flights**, which help us when you report something: one begun within a second of the last took its place, and following a pilot wrote the pilot's flight into yours. Each has its own now. They also hold how you moved the sticks, and the game keeps the last 100, not 12, in 1 GB at most. They stay on your device, as before.
+
+And there's one new option, off at first:
+
+- **Ahead First**, in the settings under Scaling: your size goes by what you fly straight at, and only slowly by what you fly past. Without it you shrink and grow for everything that goes by, which makes a flight through The Pyramid uneven. Things go by closer with it. The slider below it, Side Smoothing, says how slowly.
 
 ## What hasn't been tried yet
 
@@ -37,6 +42,7 @@ The worlds are the same nine. What's changed is what went wrong:
 - **Quest:** flown on a Quest 3. Not on a Quest 3S.
 - **Earth:** flown before with the maker's own Google key, on the Mac and the Quest 3. The page where you put in yours has only been tried on a computer, against a stand-in for Google, and never in a real headset.
 - **The radio's mend in the headset:** tried on a computer with a made-up radio, not yet with a real one in a Quest.
+- **Ahead First:** flown by test programs on a computer, not yet by a person, nor in a headset.
 - All sound is off at first. It's in the menu.
 
 ## The worlds in it
