@@ -24,7 +24,8 @@ const SETTLE := 8.0
 const FRAMES := 12
 ## The map's to be made again, for its materials to draw the lines or to stop, within this long (s)
 const REMADE := 40.0
-## The picture to stand still within this long after it (s)
+## The map's builds to have landed within this long after it (s), the picture to stand still within STILL more
+const BUILT := 40.0
 const STILL := 10.0
 ## The least share of the picture with lines, for them to count as drawn
 const LEAST := 0.002
@@ -86,7 +87,7 @@ func picture(name: String, file: String) -> Image:
 		check("%s: the map's made again in %.0f s" % [file, REMADE], false)
 	# (and with it the readouts are shown again)
 	main.show_text(false)
-	await frames(FRAMES)
+	check("%s: the map's builds have landed within %.0f s" % [file, BUILT], await landed())
 	var image := shot()
 	# (once it stands still: on a machine's first flight of the game shaders are still being compiled behind the first
 	# pictures, and on GitHub's Macs, 27 December 2026, one of the five was now and then another than it ended as)
@@ -107,6 +108,19 @@ func picture(name: String, file: String) -> Image:
 	if out != "":
 		image.save_png(out.path_join("lines_%s.png" % file))
 	return image
+
+
+## Till the map has waited for no build in FRAMES frames (settled()); false: it never came to that. A map made again has
+## all its floor and frames to build, and a busy machine's picture stands still between two of them
+func landed() -> bool:
+	var until := Time.get_ticks_msec() + BUILT * 1000.0
+	var rested := 0
+	while rested < FRAMES:
+		await RenderingServer.frame_post_draw
+		rested = rested + 1 if not main.map.has_method("settled") or main.map.settled() else 0
+		if Time.get_ticks_msec() > until:
+			return false
+	return true
 
 
 func shot() -> Image:

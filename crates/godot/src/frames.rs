@@ -1556,7 +1556,7 @@ impl Frames {
         let rolls = room.levels(&finite);
         let passed = std::mem::replace(&mut self.ticked, start).elapsed().as_secs_f64().min(0.1);
         for slot in &mut self.slots {
-            ahead::rim(slot, slot.level.and_then(|level| rolls.get(&level)), ground, speed, passed);
+            ahead::rim(slot, slot.level.and_then(|level| rolls.get(&level)), build, ground, speed, passed);
         }
         let tick = due::Tick {
             h,

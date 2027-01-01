@@ -90,9 +90,9 @@ impl Room {
 }
 
 /// How far out from the point below the drone (`ground`, map units) a level is drawn, `passed` seconds after the last
-/// tick: one built out ahead to its edge, any other whole. `ahead`: how it's built out ahead now, if it is; `speed`, the
-/// drone's (map units a second).
-pub(super) fn rim(slot: &mut Slot, ahead: Option<&Ahead>, ground: V3, speed: f64, passed: f64) {
+/// tick: one built out ahead to its edge, any other whole. `ahead`: how it's built out ahead now, if it is; `build`, the
+/// cells of a level that stand round the drone now if it isn't; `speed`, the drone's (map units a second).
+pub(super) fn rim(slot: &mut Slot, ahead: Option<&Ahead>, build: f64, ground: V3, speed: f64, passed: f64) {
     slot.rim = None;
     let Some(built) = slot.built.as_ref() else { return };
     let (p, Some((_, offset, scale))) = (&built.pieces, built.placed.as_ref()) else { return };
@@ -104,7 +104,10 @@ pub(super) fn rim(slot: &mut Slot, ahead: Option<&Ahead>, ground: V3, speed: f64
         slot.edge = off / cell + p.radius;
         return;
     }
-    let wanted = ahead.map_or(slot.edge, |ahead| p.radius + ahead.past);
+    // (one no longer built out ahead stays where it was, but no nearer than one built round the drone: its edge may be
+    // that of a build before it, shorter. A map just opened starts its builds short (budget()), and a level stood so, 9
+    // cells of its 32, till the drone moved)
+    let wanted = ahead.map_or(slot.edge.max(build), |ahead| p.radius + ahead.past);
     let most = p.radius * passed / GROW;
     slot.edge = if slot.node.is_visible() { wanted.clamp(slot.edge - most, slot.edge + most) } else { wanted };
     let step = (SENT * speed / (scale * p.scale * cell)).clamp(1.0, MOST_SENT);
