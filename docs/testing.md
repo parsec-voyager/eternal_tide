@@ -197,9 +197,12 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
 - **Anything at all:** `tools/regress.sh <out> mac` (the verdict tests the batteries don't fly; `quest` in the
   headset, `standin` in the made-up one). A test passes only if it says PASS and the game then closes by itself: a crash
   or a hang after it is a FAIL, and so is a name that isn't in the list.
+  This repo's own maps (`vectors/maps/`, and the sphere maps made from them) are lent to `godot/maps/` for the run where
+  it hasn't them, and taken back at its end, a stopped run's too: what was there stays. One run at a time in a checkout.
 - **The runners themselves** (`regress.sh`, `regress_ci.sh`, `godot_test.sh`, `soak.sh`, `flights.sh replay`):
-  `tools/regress_verdicts.sh`, 15 seconds on Linux or a Mac: a made-up Godot that passes, fails, crashes, hangs or says nothing, and what each has to
-  come out as. GitHub runs it before the game's tests.
+  `tools/regress_verdicts.sh`, 15 seconds on Linux or a Mac: a made-up Godot that passes, fails, crashes, hangs or says
+  nothing, and what each has to come out as. GitHub runs it before the game's tests. (Its crashes are kills on a Mac:
+  each real one opened a window there, "Godot quit unexpectedly".)
 - **What keeps the game from flying** (a map that can't be opened, a radio or gamepad that isn't there) and Esc:
   `tests/cant_fly.gd`, with no controller connected; `--shots=<folder>` for a picture of each line it says.
 - **Orbit, zoom, or the pose drawn between two steps:** `tests/orbit_height.gd` on a sphere map: the height held as the
@@ -1392,3 +1395,7 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 1-1 each tick took 6 ms for half a one after a drone had leveled out low over the smooth Penrose monkey: the tiles
   cut ahead of it reached a thousand heights. Every test flight dives or climbs all the way, and none levels out ->
   `a_drone_that_levels_out_has_its_rungs_cut_for_no_more_than_the_ways_start` (crates/godot/src/rungs_ahead.rs).
+- 1-1 a run of `tools/regress.sh` left the repo's maps in `godot/maps/`, so an old Sierpinski the user had taken out
+  would have been in their list again, and without it six tests had no map to fly -> lent for the run and taken back, a
+  stopped run's too (`tools/regress_verdicts.sh`, whose first try of it passed with the maps left there: it looked for
+  words that were there either way).
