@@ -221,6 +221,45 @@ pub fn on_faces(
     Ok(found)
 }
 
+/// Where a face comes nearest p (map units from the anchor's point), if that's within reach and a place on it that was
+/// taken for it (`uv`, its parameters) isn't: by the floats. None for most faces, most ticks: where that place is within
+/// reach, or the face is known not to be at all
+#[allow(clippy::too_many_arguments)]
+pub fn nearer_on(
+    mesh: &Mesh,
+    chart: &Chart,
+    search: &Search,
+    world: &World,
+    p: V3,
+    f: usize,
+    [u, v]: [f64; 2],
+    reach: f64,
+) -> Result<Option<[f64; 2]>, Stop> {
+    let others = Others::round(mesh, chart, search, world, p, reach)?;
+    let (reach, radius) = (others.reach * others.to_mesh, search.radius[f]);
+    if ball_from(search, f, others.s) > reach || search.far.past(others.s, f, reach) || !(u + v).is_finite() {
+        return Ok(None);
+    }
+    let away = |x: V3| norm([0, 1, 2].map(|k| others.s[k] - x[k]));
+    // (kept on the face: past its sides its polynomials are nowhere near the surface)
+    let u = u.clamp(0.0, 1.0);
+    let v = v.clamp(0.0, if mesh.sides(f) == 3 { 1.0 - u } else { 1.0 });
+    let mut off = away(search_frame(chart, search, f, u, v)?.0);
+    if let Chart::Smooth(smooth) = chart
+        && (off - reach).abs() <= ROOM * radius
+    {
+        // (too near to tell by the search polynomial)
+        let found = smooth.evaluate(&[f as i64], &[u], &[v], &[(0, 0)], None)?;
+        off = away([0, 1, 2].map(|k| found[0][k]));
+    }
+    if off <= reach {
+        return Ok(None);
+    }
+    let told = others.told(f)?;
+    others.tell(f, told);
+    Ok((told.off < off && told.off <= reach + told.room).then_some(told.uv))
+}
+
 /// How far off p (map units from the anchor's point) the nearest of some of the mesh's faces is at least, if that's
 /// within reach (else the reach)
 pub(crate) fn how_far(
@@ -257,10 +296,13 @@ impl FarOff {
     /// Leaves the faces that aren't further off s than a reach, for all it knows
     fn spare(&self, s: V3, reach: f64, faces: &mut Vec<usize>) {
         if let Ok(kept) = self.0.try_lock() {
-            faces.retain(|&g| {
-                kept.get(g).is_none_or(|&(at, off)| !(off - norm([0, 1, 2].map(|k| s[k] - at[k])) > reach))
-            });
+            faces.retain(|&g| !further(&kept, s, g, reach));
         }
+    }
+
+    /// Whether face g is further off s than a reach, for all it knows
+    fn past(&self, s: V3, g: usize, reach: f64) -> bool {
+        self.0.try_lock().is_ok_and(|kept| further(&kept, s, g, reach))
     }
 
     /// A face was looked at from s: `off` away at least
@@ -272,6 +314,11 @@ impl FarOff {
             kept[g] = (s, off);
         }
     }
+}
+
+/// Whether face g is further off s than a reach by what was kept of it ([`FarOff`])
+fn further(kept: &[(V3, f64)], s: V3, g: usize, reach: f64) -> bool {
+    kept.get(g).is_some_and(|&(at, off)| off - norm([0, 1, 2].map(|k| s[k] - at[k])) > reach)
 }
 
 /// (what's kept is only for speed: a copy begins with nothing)
@@ -550,9 +597,14 @@ impl<'a> Others<'a> {
         }
         let told = self.told(g)?;
         self.near[at].1 = Some(told);
+        self.tell(g, told);
+        Ok(told)
+    }
+
+    /// Keeps how far off a face was told to be, for the looks after it ([`FarOff`])
+    fn tell(&self, g: usize, told: Told) {
         // (a little less: from far off the steps may end over another dip of the face than the nearest)
         self.search.far.tell(self.s, g, told.off * (1.0 - ROOM) - told.room);
-        Ok(told)
     }
 
     /// What the floats tell of any face, looked at once
