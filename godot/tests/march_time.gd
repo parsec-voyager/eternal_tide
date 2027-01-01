@@ -15,6 +15,7 @@ extends Node
 ## line a second ("XR MARCH <map> from <share>, 3 s: ...") till the share has stayed as it is for STILL seconds, or MOST
 ## of them, then measured as above. The first with a picture of the headset's own before and after ("XR SHOT
 ## <map>_<share>", "XR SHOT <map>_auto_<share>").
+## --unsmoothed: without the rays that smooth the picture's edges (godot/march_corners.gdshaderinc).
 ## --fly=<seconds>: nothing held still, each map dived into for so long (fly.gd's autopilot, --dive=<heights a second>),
 ## a line a second.
 ##
@@ -75,11 +76,13 @@ func measured_views() -> Array[RID]:
 	var views: Array[RID] = [get_viewport().get_viewport_rid()]
 	var low: SubViewport = main.map.low_view() if main.map.has_method("low_view") else null
 	if low != null and low.render_target_update_mode != SubViewport.UPDATE_DISABLED:
-		views.append(low.get_viewport_rid())
-		# (and its first pass)
-		for child in low.get_children():
-			if child is SubViewport:
-				views.append(child.get_viewport_rid())
+		# (and the passes before it, each in the next, and the corners after it, which it's in itself)
+		var pass_: Node = main.map.corner_view() if main.map.has_method("corner_view") and main.map.corner_view() != null \
+			else low
+		while pass_ != null:
+			views.append(pass_.get_viewport_rid())
+			var before := pass_.get_children().filter(func(child: Node) -> bool: return child is SubViewport)
+			pass_ = before[0] if not before.is_empty() else null
 	for view in views:
 		RenderingServer.viewport_set_measure_render_time(view, true)
 	return views
@@ -155,6 +158,8 @@ func run() -> void:
 		if path != main.map_path:
 			main.load_map(path)
 		main.map.set_frozen(dive == 0)
+		if Args.user().has("--unsmoothed") and main.map.has_method("set_smoothed"):
+			main.map.set_smoothed(false)
 		# (a map flown for the first time has its picture taken for the panel, 2 s in or a little more: a frame of an
 		# eighth of a second on a Mac, which was counted as the map's)
 		while not main.pictured:

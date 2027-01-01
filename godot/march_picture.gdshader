@@ -8,6 +8,9 @@ render_mode unshaded, cull_disabled, depth_draw_never, fog_disabled, shadows_dis
 #include "res://march_eyes.gdshaderinc"
 
 uniform sampler2D picture : filter_linear, repeat_disable;
+// The corners between its pixels, where it has them (march_corners.gdshaderinc): the view has the mean of the two
+uniform sampler2D corners : filter_linear, repeat_disable;
+uniform bool smoothed = false;
 // Where the drone's camera is drawn (world)
 uniform vec3 drawn_from;
 // A test's: 3 draws how far the picture's ray is from the pixel's own, in the view's pixels over 16, 4 how far apart their
@@ -28,9 +31,15 @@ void vertex() {
 void fragment() {
 	// (kept half a pixel in from the edge of the eye's own part of the picture: past it is the other eye's)
 	vec2 each = picture_used / vec2(float(picture_eyes), 1.0);
-	vec2 at = clamp((0.5 + vec2(0.5, -0.5) * in_picture(VIEW_INDEX, way).xy) * each, vec2(0.5), each - 0.5);
+	vec2 place = (0.5 + vec2(0.5, -0.5) * in_picture(VIEW_INDEX, way).xy) * each;
+	vec2 at = clamp(place, vec2(0.5), each - 0.5);
 	at.x += each.x * float(VIEW_INDEX);
 	vec3 light = textureLod(picture, at / vec2(textureSize(picture, 0)), 0.0).rgb;
+	if (smoothed && show == 0) {
+		at = clamp(place - 0.5, vec2(0.5), each - 0.5);
+		at.x += each.x * float(VIEW_INDEX);
+		light = 0.5 * (light + textureLod(corners, at / vec2(textureSize(corners, 0)), 0.0).rgb);
+	}
 	if (show == 3) {
 		vec3 own = normalize(way);
 		light = vec3(length(light - own) / max(length(dFdx(own)), length(dFdy(own))) / 16.0, 0.0, 1.0);

@@ -227,13 +227,16 @@ fn round(formula: &Formula, layout: &Layout, plain: bool, cube: Option<&steps::C
     )
 }
 
-/// What a fractal's shader draws: over the view itself, into a picture of its own first, or that picture's first pass
+/// What a fractal's shader draws: over the view itself, into a picture of its own first, that picture's first pass, how
+/// far its rays go or the corners between its pixels
 /// (march_bulb.gdshader, march_bulb_low.gdshader and march_bulb_first.gdshader are the bulb's)
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Pass {
     Main,
     Low,
     First,
+    Far,
+    Corners,
 }
 
 impl Pass {
@@ -243,6 +246,8 @@ impl Pass {
             Pass::Main => "march_main",
             Pass::Low => "march_low",
             Pass::First => "march_first",
+            Pass::Far => "march_far",
+            Pass::Corners => "march_corners",
         }
     }
 }

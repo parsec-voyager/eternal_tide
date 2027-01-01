@@ -31,7 +31,7 @@
 use crate::drone::GodotDrone;
 use crate::drone::{self, DRONE_HEIGHT, Drone, map_axes};
 use crate::map::{Live, Selection, Sky, field, floats};
-use crate::march_low::{self, Low};
+use crate::march_low::{self, Low, Shaders, Smooth};
 use crate::march_share::{Share, Told};
 use crate::solid::{FINEST, flight, pixel};
 use crate::sphere::passes::{headset, headset_refresh};
@@ -131,7 +131,9 @@ fn fit_lines(low: &mut Low, picture: &mut Gd<ShaderMaterial>, lined: bool) -> Re
     })?);
     low.hold_alpha(lined);
     for drawing in &mut low.drawings {
-        drawing.picture.set_shader_parameter("lined", &lined.to_variant());
+        for material in drawing.colored() {
+            material.set_shader_parameter("lined", &lined.to_variant());
+        }
     }
     Ok(())
 }
@@ -165,6 +167,8 @@ struct ErMarch {
     /// The panel's Cavity or Outlines is on (lines.gd): they go by the way each pixel's surface faces, which only the
     /// picture it's drawn into first can hold
     lined: bool,
+    /// Its picture's edges are smoothed (march_corners.gdshaderinc)
+    smoothed: bool,
     /// That picture couldn't be made: it's marched over the view itself
     unpictured: bool,
     /// Followed this frame to take another node's place (carried()): the smaller picture is drawn before it's shown, or
@@ -207,6 +211,7 @@ impl INode3D for ErMarch {
             auto: None,
             low: None,
             lined: false,
+            smoothed: true,
             unpictured: false,
             brought: false,
             tried: Tried::default(),
@@ -354,6 +359,8 @@ impl ErMarch {
             Pass::Main => "",
             Pass::Low => "_low",
             Pass::First => "_first",
+            Pass::Far => "_far",
+            Pass::Corners => "_corners",
         };
         march_low::shader(&format!("res://{name}{of}.gdshader"))
     }
@@ -362,15 +369,24 @@ impl ErMarch {
     fn make_low(&mut self) -> Result<(), String> {
         // (a drawing for each sort of steps there is, by balls first: by())
         let sorts = if self.sorted() { &[Sort::Balls, Sort::Arcs][..] } else { &[Sort::Balls] };
-        let shaders = sorts.iter().map(|&sort| Ok([self.shader(Pass::Low, sort)?, self.shader(Pass::First, sort)?]));
+        // (not a list of steps': the Mandelbox is the heaviest of them, and rough down to the pixel)
+        let smoothed = !matches!(self.kind, Kind::Steps(_));
+        let shaders = sorts.iter().map(|&sort| {
+            let of = |pass: Pass| self.shader(pass, sort);
+            let smooth =
+                if smoothed { Some(Smooth { far: of(Pass::Far)?, corners: of(Pass::Corners)? }) } else { None };
+            Ok(Shaders { picture: of(Pass::Low)?, first: of(Pass::First)?, smooth })
+        });
         let mut low = Low::new(&shaders.collect::<Result<Vec<_>, String>>()?);
         if let Some(material) = self.material.as_ref() {
             let palette = material.get_shader_parameter("palette");
             for drawing in &mut low.drawings {
-                drawing.picture.set_shader_parameter("palette", &palette);
+                for material in drawing.colored() {
+                    material.set_shader_parameter("palette", &palette);
+                }
             }
         }
-        self.base_mut().add_child(low.viewport());
+        self.base_mut().add_child(low.root());
         // (in a headset the GPU's time tells how big the picture may be: share())
         if let Some(view) = self.base().get_viewport().filter(|_| headset().is_some()) {
             for view in [view.get_viewport_rid()].into_iter().chain(low.viewports()) {
@@ -379,8 +395,10 @@ impl ErMarch {
         }
         let mut picture = ShaderMaterial::new_gd();
         fit_lines(&mut low, &mut picture, self.lined())?;
-        if let Some(drawn) = low.viewport().get_texture() {
-            picture.set_shader_parameter("picture", &drawn.to_variant());
+        for (name, viewport) in [("picture", Some(low.viewport())), ("corners", low.corners())] {
+            if let Some(drawn) = viewport.and_then(|viewport| viewport.get_texture()) {
+                picture.set_shader_parameter(name, &drawn.to_variant());
+            }
         }
         let laid = over_view("picture", &mut picture);
         self.base_mut().add_child(&laid);
@@ -443,6 +461,7 @@ impl ErMarch {
         match view {
             Some(view) => {
                 picture.set_shader_parameter("drawn_from", &about.to_variant());
+                low.smooth(self.smoothed);
                 low.aim(&view, about, [share, most], by, &mut [material, picture]);
             }
             None => low.stop(&mut [material, picture]),
@@ -480,7 +499,7 @@ impl ErMarch {
         let reach = self.drone.shown_clip().1;
         let by = self.by();
         let (Some(seen), Some(material)) = (self.seen.as_ref(), self.material.as_mut()) else { return };
-        let mut low = self.low.as_mut().map(|(low, _)| low.drawings[by].both());
+        let mut low = self.low.as_mut().map(|(low, _)| low.drawings[by].all().collect::<Vec<_>>());
         let mut set = |name: &str, value: Variant| {
             material.set_shader_parameter(name, &value);
             for low in low.iter_mut().flatten() {
@@ -638,7 +657,7 @@ impl ErMarch {
     fn set_show(&mut self, what: i32) {
         let mut materials: Vec<_> = self.material.iter_mut().collect();
         if let Some((low, picture)) = self.low.as_mut() {
-            materials.extend(low.drawings.iter_mut().map(|drawing| &mut drawing.picture).chain([picture]));
+            materials.extend(low.drawings.iter_mut().flat_map(|drawing| drawing.all()).chain([picture]));
         }
         for material in materials {
             material.set_shader_parameter("show", &what.to_variant());
@@ -675,6 +694,12 @@ impl ErMarch {
         (self.resolution, self.auto_resolution, self.auto) = (share, false, None);
     }
 
+    /// A test's: whether its picture's edges are smoothed
+    #[func]
+    fn set_smoothed(&mut self, on: bool) {
+        self.smoothed = on;
+    }
+
     /// A test's: whether the share follows, from where it is, what a headset can keep up with
     #[func]
     fn set_auto_resolution(&mut self, on: bool) {
@@ -685,6 +710,12 @@ impl ErMarch {
     #[func]
     fn low_view(&self) -> Option<Gd<SubViewport>> {
         self.low.as_ref().filter(|_| self.pictured()).map(|(low, _)| low.viewport().clone())
+    }
+
+    /// A test's: the viewport of the corners between that picture's pixels (null for a fractal that has none)
+    #[func]
+    fn corner_view(&self) -> Option<Gd<SubViewport>> {
+        self.low.as_ref().filter(|_| self.pictured()).and_then(|(low, _)| low.corners().cloned())
     }
 
     /// A test's: the pixels the fractal is worked out in for each eye: the smaller picture's as it was last drawn, or with

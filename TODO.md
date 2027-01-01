@@ -1805,9 +1805,18 @@ Last checked: 22 December.
   to the pixel, it got grain from them.
 - The sponge and the bulb stay on their own code: as lists they look the same and go as deep, but cost about 2 to 3 times
   the frame (`march.rs`). An equation typed in could come later, on the same arithmetic (docs/research.md).
-- To do if it goes on: the picture's edges smoothed (each pixel is one ray, so they crawl); its depth written, for
-  anything drawn among it. In some places deep down the bulb is told over 100 times nearer than what's seen of it (the
-  estimate's own waves, 25 December), so auto scale makes the drone small there and it's slow to get on.
+- The sponge's and the bulb's edges smoothed (1 January 2027, a trial that waits for the user's yes to the look;
+  `march_corners.gdshaderinc`): one ray more at each corner between four pixels where the picture has an edge, and the
+  lines of the panel's Cavity laid over the view without steps. As the view turns slowly it crawls 14 to 29% less in
+  four views (what's off a picture of 16 rays a pixel and changes from frame to frame). It costs some 40 to 50% of the
+  picture's own marching, simulated, not timed on a Mac or in the headset: `march_time.gd` with and without
+  `--unsmoothed`. Seen whole from afar, the sponge's holes of a pixel or two take on some of the wall's color beside
+  them, and get all their own from nearer (`march_still.gd`, which passes with `--unsmoothed`). Worse: a filter over the
+  finished picture, which leaves the crawling; each ray blended by how near it passes an edge, ragged on the bulb; the
+  same work in more pixels, which takes 3 to 7% of the crawling away.
+- To do if it goes on: its depth written, for anything drawn among it. In some places deep down the bulb is told over 100
+  times nearer than what's seen of it (the estimate's own waves, 25 December), so auto scale makes the drone small there
+  and it's slow to get on.
 
 ### [~] A hyperbolic map, as a separate place to fly: endless rooms in curved space
 
