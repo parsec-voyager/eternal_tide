@@ -12,7 +12,9 @@ extends Node
 ##
 ## --region=<share>: the part of the picture the view is drawn in, across and down, as a headset's system asks for it
 ## (docs/quest.md, "Dynamic resolution"; the Quest's does by itself). --size=<times>: the eyes' pixels, times the
-## headset's own. --out=<folder>: the eyes' pictures, <map>_<share>_<left or right>.png.
+## headset's own. --out=<folder>: the eyes' pictures, <map>_<share>_<left or right>.png. --smooth-edges: with the panel's
+## Smooth Edges, whose rays between the pixels (march_corners.gdshaderinc) are measured as the picture's own are; and as
+## it's switched in view, on and off, the fractal is there in every frame (it's drawn another way, in a picture anew).
 
 const Args := preload("res://args.gd")
 const EyePictures := preload("res://tests/eye_pictures.gd")
@@ -24,6 +26,8 @@ const APART := 0.01
 const SETTLE := 4
 const SHOT := 3.0
 const EYES := ["left", "right"]
+## How much the light may change as Smooth Edges is switched
+const STEADY := 0.05
 
 var main
 var eyes: EyePictures
@@ -97,6 +101,7 @@ func keep(picture: Image, path: String) -> void:
 
 func check(name: String, out: String) -> void:
 	main.map.set_frozen(true)
+	main.map.set_smoothed(Args.user().has("--smooth-edges"))
 	# (a map's first frames may be long ones, its shaders being made: its picture's taken once they're over)
 	await frames(SETTLE)
 	await get_tree().create_timer(SHOT).timeout
@@ -126,6 +131,33 @@ func check(name: String, out: String) -> void:
 				+ " eyes %.1f mm apart") % [name, share, EYES[eye], main.map.drawn_pixels(Vector2i(eyes_size)), off[1],
 				off[0][count / 2], most, off[0][-1], 1000.0 * apart[0][-1]], most < WITHIN and apart[0][-1] < APART)
 	main.map.set_show(0)
+	if Args.user().has("--smooth-edges"):
+		await switched(name)
+
+
+## The light of an eye's picture, its pixels' mean (every 5th each way)
+func mean(picture: Image) -> float:
+	var sum := 0.0
+	var count := 0
+	for y in range(0, picture.get_height(), 5):
+		for x in range(0, picture.get_width(), 5):
+			sum += picture.get_pixel(x, y).get_luminance()
+			count += 1
+	return sum / count
+
+
+## Smooth Edges off and on again in view: each frame's light is as the one's before, but for a hair (the head sways)
+func switched(name: String) -> void:
+	for on in [false, true]:
+		await frames(SETTLE)
+		var before := await eyes.take()
+		main.map.set_smoothed(on)
+		var most := 0.0
+		for k in SETTLE:
+			var after := await eyes.take()
+			for eye in after.size():
+				most = maxf(most, absf(mean(after[eye]) / mean(before[eye]) - 1.0))
+		said("%s: Smooth Edges switched %s, the light %.1f%% off at the most" % [name, "on" if on else "off", 100.0 * most], most < STEADY)
 
 
 func run() -> void:

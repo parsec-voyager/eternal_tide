@@ -1840,15 +1840,27 @@ Last checked: 22 December.
   to the pixel, it got grain from them.
 - The sponge and the bulb stay on their own code: as lists they look the same and go as deep, but cost about 2 to 3 times
   the frame (`march.rs`). An equation typed in could come later, on the same arithmetic (docs/research.md).
+- The sponge's and the bulb's edges smoothed, by the panel's Smooth Edges (the user's pick from pictures, 1 January
+  2027; `march_corners.gdshaderinc`): one ray more at each corner between four pixels where the picture has an edge, and
+  the lines of the panel's Cavity laid over the view without steps. As the view turns slowly it crawls 14 to 29% less in
+  four views (what's off a picture of 16 rays a pixel and changes from frame to frame). It costs some 40 to 50% of the
+  picture's own marching, simulated, not timed: so it's off till it has been. Off, its passes and shaders aren't there.
+  Seen whole from afar, the sponge's holes of a pixel or two take on some of the wall's color beside them, and get all
+  their own from nearer. Worse: a filter over the finished picture, which leaves the crawling; each ray blended by how
+  near it passes an edge, ragged on the bulb; the same work in more pixels, which takes 3 to 7% of the crawling away.
+- To do: Smooth Edges timed on the Mac and in the headset, with the next release's session: `march_time.gd` on
+  menger_edge, menger_deep, mandelbulb_near and mandelbulb_deep, with and without `--smooth-edges`. On by default
+  (`ui_layout.json`) where it costs what was forecast or less: on the Mac close to the bulb some 31 ms a frame to 41, at
+  an edge of the sponge 15 to 18, in the headset 15% fewer pixels each way at the same rate.
 - Three versions of the Mandelbox, the user's picks from a sheet of twelve (1 January 2027): `painted_canyons`,
   `skyscrapers` and `slate_cliffs` (`tools/march_map.py`), lists of steps with no code of their own. In the cloud the
   picture agrees with the engine from outside, close up and 30 decades down, by both sorts of steps, and nothing moves or
   changes color as the drone nears. In software drawing at 640 by 360, close up, a frame takes some twice the Mandelbox's
   45 ms: 87, 83 and 107. To do: their times in the headset and on the Mac. If Slate Cliffs is too coarse there, the turn
   taught to the Mandelbox's own faster ways (`steps.rs`'s `Cube`), which know a box, a ball, a scale and nothing else.
-- To do if it goes on: the picture's edges smoothed (each pixel is one ray, so they crawl); its depth written, for
-  anything drawn among it. In some places deep down the bulb is told over 100 times nearer than what's seen of it (the
-  estimate's own waves, 25 December), so auto scale makes the drone small there and it's slow to get on.
+- To do if it goes on: its depth written, for anything drawn among it. In some places deep down the bulb is told over 100
+  times nearer than what's seen of it (the estimate's own waves, 25 December), so auto scale makes the drone small there
+  and it's slow to get on.
 
 ### [~] A hyperbolic map, as a separate place to fly: endless rooms in curved space
 

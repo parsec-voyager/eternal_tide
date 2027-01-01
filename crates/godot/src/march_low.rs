@@ -12,7 +12,9 @@
 //! turned a hair since. So the pass goes by where the camera is now, and the view looks its pixels up by where they look.
 //!
 //! A coarser pass still goes before that one: a ray for each block of pixels (march_first.gdshaderinc), from whose end theirs
-//! start. Its viewport is the picture's child, as Godot draws a viewport's children before it.
+//! start. Its viewport is the picture's child, as Godot draws a viewport's children before it. And one comes after it, for
+//! the sponge and the bulb: a ray more where the picture has an edge, which smooths it (march_corners.gdshaderinc). Those
+//! start where the picture's own ended, which is kept in a picture too, drawn before the light (march_far.gdshaderinc).
 //!
 //! What it saves is held against what a headset itself does for a view that's too heavy: it has half the pixels drawn each
 //! way, and the edges coarser still. So the share is one of the pixels the view is drawn in at the time (xr_region.rs),
@@ -129,17 +131,40 @@ pub(crate) fn shader(path: &str) -> Result<Gd<Shader>, String> {
 /// The pixels across and down that share a ray of the first pass (march_blocks.gdshaderinc's)
 const BLOCK: i32 = 4;
 
-/// The materials a fractal is drawn into its picture with, and its first pass into that one's (the fractal's own uniforms
-/// are march.rs's to set)
+/// The materials a fractal is drawn into its picture with, its first pass into that one's, and, if its edges are smoothed,
+/// how far its rays go and the corners between the picture's pixels into theirs (the fractal's own uniforms are march.rs's
+/// to set)
 pub(crate) struct Drawing {
     pub(crate) picture: Gd<ShaderMaterial>,
-    pub(crate) first: Gd<ShaderMaterial>,
+    first: Gd<ShaderMaterial>,
+    smooth: Option<Smooth<Gd<ShaderMaterial>>>,
 }
 
 impl Drawing {
-    pub(crate) fn both(&mut self) -> [&mut Gd<ShaderMaterial>; 2] {
-        [&mut self.picture, &mut self.first]
+    pub(crate) fn all(&mut self) -> impl Iterator<Item = &mut Gd<ShaderMaterial>> {
+        let smooth = self.smooth.as_mut().map(|smooth| [&mut smooth.far, &mut smooth.corners]);
+        [&mut self.picture, &mut self.first].into_iter().chain(smooth.into_iter().flatten())
     }
+
+    /// Those that color: the picture's, and the corners'
+    pub(crate) fn colored(&mut self) -> impl Iterator<Item = &mut Gd<ShaderMaterial>> {
+        [&mut self.picture].into_iter().chain(self.smooth.as_mut().map(|smooth| &mut smooth.corners))
+    }
+}
+
+/// What a fractal whose edges are smoothed has more: of the pass that finds how far its picture's rays go
+/// (march_far.gdshaderinc), and of the corners' (march_corners.gdshaderinc)
+pub(crate) struct Smooth<T> {
+    pub(crate) far: T,
+    pub(crate) corners: T,
+}
+
+/// The shaders of a drawing (march_bulb_low.gdshader's kind, march_bulb_first.gdshader's, and march_bulb_far.gdshader's and
+/// march_bulb_corners.gdshader's)
+pub(crate) struct Shaders {
+    pub(crate) picture: Gd<Shader>,
+    pub(crate) first: Gd<Shader>,
+    pub(crate) smooth: Option<Smooth<Gd<Shader>>>,
 }
 
 /// The pass: its viewport, a child of the map's node, and the first pass's; and the drawings there are to choose from,
@@ -148,6 +173,9 @@ impl Drawing {
 pub(crate) struct Low {
     viewport: Gd<SubViewport>,
     first: Gd<SubViewport>,
+    /// For a fractal whose edges are smoothed: how far its rays go, drawn between the first pass and the picture, and the
+    /// corners, drawn last (each the parent of what's drawn before it)
+    smooth: Option<Smooth<Gd<SubViewport>>>,
     pub(crate) drawings: Vec<Drawing>,
     /// The picture's size when the last frame was drawn with the pass on (None: off then). It's shown once it has been
     /// drawn at the size it is.
@@ -186,27 +214,46 @@ fn filling(viewport: &mut Gd<SubViewport>, shader: &Gd<Shader>) -> Gd<ShaderMate
 }
 
 impl Low {
-    /// The pass drawn with a shader (march_bulb_low.gdshader's kind), and the first one with its own
-    /// (march_bulb_first.gdshader's), for each drawing; not yet on
-    pub(crate) fn new(shaders: &[[Gd<Shader>; 2]]) -> Low {
+    /// The passes drawn with the shaders of each drawing; not yet on
+    pub(crate) fn new(shaders: &[Shaders]) -> Low {
         let (mut viewport, mut first) = (empty("low"), empty("first"));
-        let drawn = first.get_texture().to_variant();
-        let drawings = shaders.iter().map(|[shader, first_shader]| {
-            let mut picture = filling(&mut viewport, shader);
-            picture.set_shader_parameter("first", &drawn);
-            Drawing { picture, first: filling(&mut first, first_shader) }
+        let smoothed = shaders.iter().any(|shaders| shaders.smooth.is_some());
+        let mut smooth = smoothed.then(|| Smooth { far: empty("far"), corners: empty("corners") });
+        let drawn = |viewport: &Gd<SubViewport>| viewport.get_texture().to_variant();
+        let drawings = shaders.iter().map(|shaders| {
+            let mut picture = filling(&mut viewport, &shaders.picture);
+            picture.set_shader_parameter("first", &drawn(&first));
+            let smooth = smooth.as_mut().zip(shaders.smooth.as_ref()).map(|(smooth, shaders)| {
+                let mut far = filling(&mut smooth.far, &shaders.far);
+                far.set_shader_parameter("first", &drawn(&first));
+                let mut corners = filling(&mut smooth.corners, &shaders.corners);
+                corners.set_shader_parameter("picture", &drawn(&viewport));
+                for material in [&mut picture, &mut corners] {
+                    material.set_shader_parameter("went", &drawn(&smooth.far));
+                }
+                Smooth { far, corners }
+            });
+            Drawing { picture, first: filling(&mut first, &shaders.first), smooth }
         });
         let drawings = drawings.collect();
-        viewport.add_child(&first);
+        if let Some(Smooth { far, corners }) = smooth.as_mut() {
+            far.add_child(&first);
+            viewport.add_child(&*far);
+            corners.add_child(&viewport);
+        } else {
+            viewport.add_child(&first);
+        }
         let held = crate::user_args().iter().find_map(|x| x.strip_prefix("--bend=")?.parse::<f64>().ok());
         let (eyes, each) = (Vec::new(), Vector2i::ZERO);
-        Low { viewport, first, drawings, drawn: None, opens: true, eyes, bend: 0.0, each, held }
+        Low { viewport, first, smooth, drawings, drawn: None, opens: true, eyes, bend: 0.0, each, held }
     }
 
     /// Whether the picture's fourth number is kept as the shader wrote it (Godot reads a picture's that isn't see-through
     /// as 1)
     pub(crate) fn hold_alpha(&mut self, on: bool) {
-        self.viewport.set_transparent_background(on);
+        for viewport in [&mut self.viewport].into_iter().chain(self.smooth.as_mut().map(|smooth| &mut smooth.corners)) {
+            viewport.set_transparent_background(on);
+        }
     }
 
     pub(crate) fn opens(&self) -> bool {
@@ -218,13 +265,26 @@ impl Low {
         self.drawn.is_some()
     }
 
+    /// The picture's
     pub(crate) fn viewport(&self) -> &Gd<SubViewport> {
         &self.viewport
     }
 
-    /// The pass's and the first one's
-    pub(crate) fn viewports(&self) -> [Rid; 2] {
-        [&self.viewport, &self.first].map(|viewport| viewport.get_viewport_rid())
+    /// The corners'
+    pub(crate) fn corners(&self) -> Option<&Gd<SubViewport>> {
+        self.smooth.as_ref().map(|smooth| &smooth.corners)
+    }
+
+    /// The one the others are in
+    pub(crate) fn root(&self) -> &Gd<SubViewport> {
+        self.corners().unwrap_or(&self.viewport)
+    }
+
+    /// All the passes'
+    pub(crate) fn viewports(&self) -> impl Iterator<Item = Rid> {
+        let smooth = self.smooth.as_ref().map(|smooth| [&smooth.far, &smooth.corners]);
+        let all = [&self.viewport, &self.first].into_iter().chain(smooth.into_iter().flatten());
+        all.map(|viewport| viewport.get_viewport_rid())
     }
 
     /// The frame about to be drawn: the pass aimed where the view's eyes look, at a share of the pixels it's drawn in,
@@ -272,6 +332,10 @@ impl Low {
             let blocks = |pixels: i32| (pixels + BLOCK - 1) / BLOCK;
             self.first.set_size(Vector2i::new(count * blocks(most.x), blocks(most.y)));
             self.viewport.set_size(size);
+            for viewport in self.smooth.iter_mut().flat_map(|smooth| [&mut smooth.far, &mut smooth.corners]) {
+                viewport.set_size(size);
+                viewport.set_update_mode(UpdateMode::ALWAYS);
+            }
             for viewport in [&mut self.first, &mut self.viewport] {
                 viewport.set_update_mode(UpdateMode::ALWAYS);
             }
@@ -301,7 +365,7 @@ impl Low {
             material.set_shader_parameter("picture_eyes", &count.to_variant());
         };
         for (k, drawing) in self.drawings.iter_mut().enumerate() {
-            for material in drawing.both() {
+            for material in drawing.all() {
                 tell(material, count, if k == by { used } else { Vector2::ZERO });
             }
         }
@@ -315,7 +379,8 @@ impl Low {
     /// The pass not drawn this frame, and nothing shown of it
     pub(crate) fn stop(&mut self, shown_by: &mut [&mut Gd<ShaderMaterial>]) {
         if self.drawn.take().is_some() {
-            for viewport in [&mut self.first, &mut self.viewport] {
+            let smooth = self.smooth.as_mut().map(|smooth| [&mut smooth.far, &mut smooth.corners]);
+            for viewport in [&mut self.first, &mut self.viewport].into_iter().chain(smooth.into_iter().flatten()) {
                 viewport.set_update_mode(UpdateMode::DISABLED);
             }
             for material in shown_by {
