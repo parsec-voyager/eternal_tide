@@ -430,7 +430,8 @@ impl Cut {
 /// vr_drone_simple's 4.3M triangles, each time it loaded)
 const MESH_CACHE: &str = "user://map_meshes";
 /// How they're made: another text here when that changes, so those kept from before aren't read
-const MESHES_MADE: &str = "in parts, flat ones by their places, coarser smooth 4, closed ones and holes told 2";
+const MESHES_MADE: &str =
+    "in parts, flat ones by their places, coarser smooth 4, outlines' own levels 1, closed ones and holes told 2";
 
 /// How a glTF is read: its corners where they are (EditorSceneFormatImporter's IMPORT_FORCE_DISABLE_MESH_COMPRESSION).
 /// As it reads one by itself, Godot puts each on a grid of 65,536 steps across its mesh, as it did here until 27

@@ -142,9 +142,6 @@ func run() -> void:
 		RenderingServer.global_shader_parameter_set("er_fog_in_materials", false)
 		await segment("fog off")
 		RenderingServer.global_shader_parameter_set("er_fog_in_materials", true)
-		get_viewport().scaling_3d_scale = 0.8
-		await segment("3D scale 0.8")
-		get_viewport().scaling_3d_scale = 1.0
 		shade("unshaded")
 		await segment("unshaded")
 		main.map.visible = false

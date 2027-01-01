@@ -81,9 +81,6 @@ func change(case: String) -> void:
 	match case:
 		"as-flown": pass
 		"no-frames", "no-floor": hides = case
-		"scale-0.7":
-			get_viewport().scaling_3d_scale = 0.7
-			undo = func(): get_viewport().scaling_3d_scale = 1.0
 		"unshaded": shade("unshaded")
 		"no-msaa":
 			var was := get_viewport().msaa_3d

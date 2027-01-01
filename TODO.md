@@ -39,11 +39,11 @@ over 1% / over 2% a dive, and all over 0.5% added up:
 
 Main itself, 6 dives in another round: 1.5 / 0, 8.2% at the headset's speed (2.9 / 0, 9.5% on 26 December). None after
 those 2 s, and none on the other maps (`monkey_smooth`, `knot_smooth`, `monkey_penrose_smooth`, `torus_strapwork`) at the
-headset's speed on 26 December.
+headset's speed on 26 December. It costs the headset nothing (1 January 2027, 77f4ed9, 47 degrees, the triangles monkey
+and the Penrose one by turns with `--levels-at-once`): no long frame in 16 dives, with it or without, and the same GPU
+time (11.4 to 11.5 ms, 5.4 to 6.1).
 
 Left:
-- What it costs in the headset, not measured: 60 kB more of indices written a frame in those 2 s, 0.5 MB in the most,
-  and under 1% more triangles; 0.1 ms of the frame's thread in the cloud. By turns there with `--levels-at-once`.
 - At 4 times slow: the map's own surface made again, about once a dive, 1 to 2.4%, and level 7 handed from its build to
   its patch, 1 to 1.5% (0.7 to 1.2% at the headset's speed).
 
@@ -67,7 +67,8 @@ Tried on the builds themselves, none a gain (what's in is in the commits):
   would help.
 Origin: the triangles monkey's jumps found by the repeated slow dives (`tools/floor_repeat.sh`), 14 December (the
 built floor had more).
-Last checked: 2026-12-31, main 90e3f53 and the mend on it, in the cloud, as in the table.
+Last checked: 2026-12-31, main 90e3f53 and the mend on it, in the cloud, as in the table; 2027-01-01, its cost in the
+headset, as above.
 
 ### [~] Floor bars missing after flying far aside of where a level was built
 
@@ -823,7 +824,9 @@ out): not memory pressure alone. The other long turns there (45 to 60 ms at n 6 
 GPU as long. The same stretch by turns, 6 rides each (21 December 01:46 to 02:03, 32 to 45 degrees): e8c615a's build
 2 of 6 (66.6 and 64.5 ms, the GPU's 11 to 17, 32 s in), c575d49's 1 of 6 (46.9 ms, the GPU's 11 to 14): not a
 regression of 20 December's work.) The fast dives under 65 found by the battery's fast dives, 11 December.
-Last checked: 2026-12-21, 64bf0f5: the headset's soak in the suite (43 degrees at its start, 46 at the pilots' end):
+Last checked: 2027-01-01, 77f4ed9, in the headset at 47 degrees: 30 s dives at 16 and 32 heights a second, 71.9 and 71.6
+frames a second on the Penrose monkey, 71.9 and 71.7 on the Penrose plane, the longest frame 29 ms. Before it
+2026-12-21, 64bf0f5: the headset's soak in the suite (43 degrees at its start, 46 at the pilots' end):
 SOAK PASS, YOYO PASS, no frame over 60 ms after the first round, the longest 51 ms, 71.3 frames a second on average,
 11 of 1,163 s under 65 (the first to pass since the soak judges its rounds). The battery's fast dives (16 and 32
 heights a second): 72 on the flat Darb maps, 70.1 to 71.5 on the knot, the smooth monkey, the smooth Darb torus and
@@ -849,13 +852,19 @@ worked out in the cloud over six moments of the same dive: 0.93 to 2.35 million 
 hold 72. Mended for all scenes of over a million triangles (`crates/godot/src/scene/seen.rs`: far sides, what's behind
 walls, copies lying in one place): 0.35 to 0.80 now. Left:
 - Flown there again with it on 27 December (78fda3d), in the same order: 67, 71, 60, 63, 72 and 71 frames a second. The
-  three at 60 to 67 are over the graphics chip's time only at the dive's end: 12.6 to 15.1 ms of some 11.5. What costs
-  it there the cloud can't say: `tests/xr_scene_gpu.gd` holds the view and changes one thing at a time, 6 minutes.
-- One of the three has 1.4 million for some two seconds as the drone comes near a net of 123,000 wires, and one a steady
-  1.0 million of small faces. Fewer would change how they look from afar: the user's to say, after that.
+  three at 60 to 67 are over the graphics chip's time only at the dive's end: 12.6 to 15.1 ms of some 11.5.
+- What costs it there is triangles (1 January 2027, 77f4ed9, 45 degrees, `tests/xr_scene_gpu.gd`: held 5 s into the
+  dive, one thing changed at a time; GPU ms a frame, in the order 67, 63 and 60 above): 14.4, 16.3 and 18.2 as flown;
+  13.4, 12.3 and 15.2 with no outlines; 14.1, 14.7 and 16.6 in plain colors; 14.2, 14.4 and 16.2 with no smoothed
+  edges. The order they're drawn in, by size or nearness, changes nothing, so a patch for that is dropped.
+- The one at 63: its outlines now have coarser levels of their own (a flat shape's own wait till its shading may go
+  smooth, which a black line doesn't need): 1.51 million triangles sent for 2.08 and 0.56 in the bins for 0.80, 125
+  pixels of 22 million changed, 86 MB more of graphics memory. Some 2 ms, so 70 frames a second or so, to look at in the
+  headset when it's next flown. In 12 other big scenes 0 to 11% fewer triangles, at most 590 pixels of 15 million changed.
+- The other two are fine lattices (36 of 49,152 faces, a net of 983,040) that lose a third to a half of their area at the
+  first coarser level: fewer triangles would change how they look from afar, the user's to say.
 Origin: there since the maps are (found by the first headset flights of them, 27 December 2026).
-Last checked: 2026-12-27, in the cloud, on 549b18a with the mend: the counts above, and the same pictures but for a pixel
-here and there in 15 maps. In the headset the same day, on 78fda3d: the frame rates above.
+Last checked: 2027-01-01, 77f4ed9, in the headset, as above; the outlines' mend on it in the cloud.
 
 ### [~] What's outside the view not drawn: the frames and the floor's built levels done, to look at in the headset
 
@@ -990,7 +999,8 @@ Origin: found by the headset's fast dives, 10 December.
 Last checked: 2026-12-21, 383010a: the headset battery's fast dives at 16 and 32 heights a second: the smooth Darb
 torus 2.1 and 2.5 s behind (1.8 and 1.8 in the rerun at 383010a), the Penrose monkey 1.5 and 2.3 (the same then), the
 smooth monkey 0.9 and 1.2, the knot 0.9 and 1.1: present, as 20 December's. 2026-12-31, 90e3f53 and that day's change on
-it, in the cloud: as above.
+it, in the cloud: as above. 2027-01-01, 77f4ed9 in the headset, a 30 s dive each: the Penrose monkey 0.5 and 1.2 s behind,
+the Penrose plane 0.2 both, 71.6 to 71.9 frames a second, no second under 69.5.
 
 ### [~] A fast dive held at the last surface build, deep down
 
@@ -1391,15 +1401,18 @@ monkey, 1 s, the most it may, on the plane, and 0.15 to 0.18 s on a map loaded a
 What's left is the monkey's: 12 of its first dive's long frames, 21 to 29 ms, lie 0.22 to 0.76 s in, in both runs, as
 the dive nears the surface. The drawing takes 10 to 23 ms of them and the graphics chip 16 to 23 in most: too much for
 it at the size the view is drawn, which the system makes smaller only after (to 0.55 and 0.79 each way in that second).
-In the dives after, that half second has 29 to 32 frames of 36 too, with the mend and without. A view that begins
-smaller, or gets smaller sooner, would mend it, less sharp as a map opens: the user's to say, and how isn't looked into.
-In the cloud (31 December, the same dive), the triangles facing the eye are 62,000 at 0.2 s, 181,000 and 243,000 in the
-next two tenths, 217,000 at 0.5 and 149,000 to 70,000 from then on; and the pixels shaded are 5.2 times a view's at 0.2
-s, 4.6 at 0.4 and 4.2 at 0.8 (3.0 with nothing drawn). So for half a second there's 2 to 3 times what the rest of the
-dive has of the one and up to twice of the other, on the two other smooth monkeys too. Which of them takes the time only
-the headset can say: `tests/xr_gpu.gd`'s held segments, some 0.3 s into the first dive.
+In the dives after, that half second has 29 to 32 frames of 36 too, with the mend and without. In the cloud (31
+December, the same dive), the triangles facing the eye are 62,000 at 0.2 s, 181,000 and 243,000 in the next two tenths,
+217,000 at 0.5 and 149,000 to 70,000 from then on; and the pixels shaded are 5.2 times a view's at 0.2 s, 4.6 at 0.4
+and 4.2 at 0.8 (3.0 with nothing drawn). So for half a second there's 2 to 3 times what the rest of the dive has of the
+one and up to twice of the other, on the two other smooth monkeys too.
+It's the triangles (1 January 2027, 77f4ed9, 47 degrees, `tests/xr_first_why.gd`: the GPU's middle frame 0.2 to 0.8 s in):
+14.1 ms as flown, 10.6 without the frames, 10.6 without the floor; 13.4 with the edges coarser, 13.2 with no smoothed
+edges, 13.8 in plain colors. So a smaller view would gain little; fewer bars for that half second would, and that shows.
+Dived into a second after it opened it has none to three long frames, as the dives after: only who dives as the map
+appears meets it. Left as it is, 26 December, the user's choice.
 Origin: unknown; found in the headset's rounds of 26 December.
-Last checked: 2026-12-26, 7d8c9c5e, in the headset: as above; 2026-12-31, 90e3f53, in the cloud: the counts.
+Last checked: 2027-01-01, 77f4ed9, in the headset: as above (9 long frames in the first dive, 22 to 28 ms).
 
 ### [ ] Should the frames count as ground for auto scale?
 

@@ -38,7 +38,9 @@ fps at the start view.
 - A flat-shaded object (Blender's default) has one corner a place in the file, and `"flat"` in the map's says so: the
   game works out each face's own way. With a corner for each face, as until 27 December 2026, Godot could make it no
   coarser levels, which move a corner only if it's the only one there. The coarser ones are shaded from corner to
-  corner, and drawn only where the faces they shade over are under 2 pixels (`scene/flat.rs`, `scene/shapes.rs`).
+  corner, and drawn only where the faces they shade over are under 2 pixels (`scene/flat.rs`, `scene/shapes.rs`). Its
+  outlines, black whatever the shading, don't wait for that in a scene of over a million triangles: they're drawn by
+  coarser levels from where those are half a pixel off (since 1 January 2027).
 - In a scene of over a million triangles, a mesh of over 32,768 is also kept cut in parts of up to 8,192 near each other
   in space (`scene/parts.rs`), and drawn so from near by: a mesh's level of detail goes by the nearest point of its box,
   so a tunnel, or thousands of copies made by an Array, were drawn at their finest all round the camera, and what's

@@ -47,6 +47,8 @@ const SMOOTHED: f32 = 2.0;
 /// its outlines by its faces' own corners: one more draw for fewer corners
 const APART_LEAST: usize = 1000;
 const APART: f64 = 1.5;
+/// Or from how many times nearer by its outlines can have coarser levels than it can: more memory for fewer triangles
+const SOONER: f32 = 1.5;
 
 /// A mesh as lists: its corners' places, the ways they look, its triangles; and its coarser levels, triangles over the
 /// same corners, each with how far off the full one it is (the mesh's own units), finest first
@@ -56,6 +58,9 @@ struct Solid {
     ways: Vec<Vector3>,
     indices: Vec<i32>,
     coarser: Vec<(f32, Vec<i32>)>,
+    /// Its outlines' own, where they're a surface of their own (Solid::surfaces()): a black line's shape doesn't wait
+    /// for a shading that can't be told apart (faces_kept())
+    rims: Vec<(f32, Vec<i32>)>,
     faces: Option<Faces>,
 }
 
@@ -328,6 +333,7 @@ fn leveled(mut solids: Vec<Solid>) -> Vec<Solid> {
             let kept = levels.iter().take_while(|(_, level)| area(&solid.places, level) >= KEPT * full).count();
             levels.truncate(kept);
             levels.iter_mut().for_each(|(off, _)| *off *= CREASED);
+            solid.rims.clone_from(&levels);
         }
         solid.coarser = levels;
     }
@@ -376,8 +382,9 @@ impl Solid {
     }
 
     /// What's drawn of it: itself. A flat-shaded one by its faces' corners, its coarser levels by copies of those, as
-    /// they're shaded from corner to corner; or, if those corners are many more than its places, by its places, and
-    /// its outlines, which go by the way a face looks, by a surface of their own.
+    /// they're shaded from corner to corner; or, if those corners are many more than its places, or its outlines can do
+    /// with coarser levels sooner, by its places, and its outlines, which go by the way a face looks, by a surface of
+    /// their own.
     fn surfaces(&self) -> Vec<Surface> {
         let Some(faces) = &self.faces else {
             let (places, ways) = (self.places.clone(), self.ways.clone());
@@ -398,7 +405,8 @@ impl Solid {
             return vec![by_faces];
         }
         let many = by_faces.places.len() as f64 > APART * self.places.len() as f64;
-        if faces.apart && many && self.indices.len() >= 3 * APART_LEAST {
+        let sooner = self.rims.iter().zip(&self.coarser).next().is_some_and(|(rim, own)| SOONER * rim.0 < own.0);
+        if faces.apart && (many || sooner) && self.indices.len() >= 3 * APART_LEAST {
             let own = Surface {
                 places: self.places.clone(),
                 ways: self.ways.clone(),
@@ -407,7 +415,8 @@ impl Solid {
                 smooth_from: 0,
             };
             // (the outlines aren't shaded)
-            vec![own.with_smooth(&by_faces), Surface { smooth_from: by_faces.places.len(), ..by_faces }]
+            let coarser = self.rims.iter().map(near).collect();
+            vec![own.with_smooth(&by_faces), Surface { smooth_from: by_faces.places.len(), coarser, ..by_faces }]
         } else {
             let Surface { places, ways, indices, coarser, .. } = &by_faces;
             let own = Surface {
