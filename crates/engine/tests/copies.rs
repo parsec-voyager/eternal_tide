@@ -8,7 +8,7 @@ use eternal_tide_engine::chart::V3;
 use eternal_tide_engine::copies::bend::Bend;
 use eternal_tide_engine::copies::cells::{Cell, PLAIN_WALL, Shape};
 use eternal_tide_engine::copies::digits::copies_map;
-use eternal_tide_engine::copies::{Address, Ask, Flown, Form, M3, Place, Rules, Shown, Solid, pick};
+use eternal_tide_engine::copies::{Address, Ask, Flown, Form, M3, Place, Rules, Shown, Solid, WHOLLY, pick};
 use eternal_tide_engine::march::{self, Seen};
 use eternal_tide_engine::numbers::{float_rational, quotient};
 use eternal_tide_engine::place::{Place as Point, Wide};
@@ -1865,7 +1865,7 @@ fn what_is_drawn_is_every_solid_a_pixel_thick() {
     let mut points = [0; 4];
     for seed in seeds(121) {
         let mut random = Random(seed);
-        for map in 0..60 {
+        for map in 0..90 {
             let rules = Arc::new(jumble(&mut random, false));
             let whole = &rules.kinds[rules.home];
             let thin = random.between(0.05, 0.2);
@@ -2024,6 +2024,46 @@ fn an_end_that_shows_is_told_to_stand_out() {
         }
     }
     assert!(shows > 1000 && hidden > 100, "{shows} points that show, {hidden} ends in others");
+}
+
+#[test]
+fn a_boxs_sides_tell_how_much_of_them_shows() {
+    // Cubes half as big stacked on each other, and a plate halfway up one side of each
+    let plate = json!({ "box": [0.6, 0, 0.5], "half": [0.1, 0.5, 0.25] });
+    let rules = Rules::from_settings(&json!({ "home": "cube", "endless": false, "seed": 0, "kinds": { "cube": {
+        "solids": [{ "box": [0, 0, 0.5], "half": [0.5, 0.5, 0.5], "color": [1, 1, 1] }, plate],
+        "copies": [{ "id": "up", "kind": "cube", "position": [0, 0, 1], "scale": 0.5, "turn": [1, 0, 0, 0] }],
+    } } }));
+    let rules = Arc::new(rules.unwrap());
+    let mut looked = 0;
+    for eye in [[3.0, 2.0, 2.5], [-3.0, -2.0, -2.5]] {
+        let flown = flown(&rules, eye, 1.0);
+        let ask = Ask { place: flown.place().clone(), eye: [0.0; 3], reach: 1e3, thin: 0.02, least: 0.0 };
+        let picked = pick(&rules, &ask).solids;
+        for shown in picked.iter().filter(|shown| shown.color == 0xffffff) {
+            let (ways, _) = three_ways(shown);
+            let size = 2.0 * shown.radii[0] / 3f64.sqrt();
+            for (way, both) in ways.iter().zip(shown.shows) {
+                for (sign, shows) in [1.0, -1.0].into_iter().zip(both) {
+                    let way = way.map(|x| sign * x);
+                    let wanted = if way[2] > 0.5 {
+                        // (a quarter's under the next)
+                        12
+                    } else if way[2] < -0.5 {
+                        if size > 0.9 { WHOLLY } else { 0 }
+                    } else if way[0] > 0.5 {
+                        // (half of it's under the plate)
+                        8
+                    } else {
+                        WHOLLY
+                    };
+                    assert_eq!(shows, wanted, "the side {way:?} of a cube of {size}");
+                    looked += 1;
+                }
+            }
+        }
+    }
+    assert!(looked > 40, "{looked}");
 }
 
 #[test]
@@ -2202,7 +2242,7 @@ fn what_was_picked_is_found_again_from_another_place() {
     let mut marked = 0;
     for seed in seeds(141) {
         let mut random = Random(seed);
-        for (up, down) in [(0, 2), (0, 60), (2, 3), (20, 5), (8, 200)] {
+        for (up, down) in [(0, 2), (0, 60), (2, 3), (20, 5), (8, 200), (0, 4), (3, 1)] {
             let rules = Arc::new(jumble(&mut random, up > 0));
             let before = perch(&rules, up, down, &mut random);
             let mut after = before.place().clone();

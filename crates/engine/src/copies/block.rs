@@ -15,25 +15,25 @@ pub(super) struct Block {
     pub above: V3,
     /// Half as long as the box is each way
     pub half: V3,
-    /// Whether each of those sides lies in another solid, and the one across from it (ends.rs)
-    pub hidden: [[bool; 2]; 3],
+    /// How much of each of those sides shows, and of the one across from it ([`Bare::shows`](super::ends::Bare::shows))
+    pub shows: [[u8; 2]; 3],
 }
 
 impl Block {
-    /// As a point so far along its axes from its middle has it, hidden being of its side at the high end of each and of
+    /// As a point so far along its axes from its middle has it, shows being of its side at the high end of each and of
     /// the one at the low end
-    pub fn new(x: V3, half: V3, hidden: [[bool; 2]; 3]) -> Block {
+    pub fn new(x: V3, half: V3, shows: [[u8; 2]; 3]) -> Block {
         Block {
             out: from_fn(|k| from_fn(|j| if j != k { 0.0 } else { 1f64.copysign(x[k]) })),
             above: from_fn(|k| x[k].abs() - half[k]),
             half,
-            hidden: Block::from_nearer(hidden, x.map(|x| x.is_sign_negative())),
+            shows: Block::from_nearer(shows, x.map(|x| x.is_sign_negative())),
         }
     }
 
     /// Those of the high ends and the low, told from the ones a point is nearer, which are the low ones if so
-    pub fn from_nearer(hidden: [[bool; 2]; 3], low: [bool; 3]) -> [[bool; 2]; 3] {
-        from_fn(|k| if low[k] { [hidden[k][1], hidden[k][0]] } else { hidden[k] })
+    pub fn from_nearer(shows: [[u8; 2]; 3], low: [bool; 3]) -> [[u8; 2]; 3] {
+        from_fn(|k| if low[k] { [shows[k][1], shows[k][0]] } else { shows[k] })
     }
 
     /// Of those two sides, how far the point is above the one it's above, or less behind, and whether that's the other

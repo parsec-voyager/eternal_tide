@@ -4,7 +4,7 @@
 //! the middle of what's seen of it, and 2 (the first end's) or 4 (the second's) more than how far out to its outline. A
 //! small cone's (nearly all of a tree in view) are copies_twig.gdshader's, a thin one's copies_line.gdshader's. A
 //! disk's corners are of its two faces and its round edge (disk_placed()), a box's of its sides (copies_block.gdshader), a
-//! bend's of its skin (copies_bend.gdshader).
+//! tiny one's of what it covers of the view (copies_chip.gdshader), a bend's of its skin (copies_bend.gdshader).
 
 use super::batch::{FLOATS, Instances};
 use super::cut::{CUTS, Cut};
@@ -19,14 +19,15 @@ use std::f64::consts::TAU;
 
 /// What a level's drawn as, a material each, in the order they're drawn: what's likely nearest first, as a GPU works
 /// out no pixel that's behind what's there already. What the eye may be inside of; the big cones; the small ones; the
-/// thinnest; the boxes; the bends; the disks; those thinner than a pixel; and the biggest disks, which are the ground, behind all
-/// that stands on it
+/// thinnest; the tiny boxes and the others; the bends; the disks; those thinner than a pixel; and the biggest disks, which
+/// are the ground, behind all that stands on it
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Look {
     Inside,
     Cone,
     Twig,
     Line,
+    Chip,
     Block,
     Bend,
     Disk,
@@ -34,11 +35,12 @@ pub(super) enum Look {
     Ground,
 }
 /// Their shaders
-pub(super) const SHADERS: [&str; 9] = [
+pub(super) const SHADERS: [&str; 10] = [
     "copies_inside",
     "copies",
     "copies_twig",
     "copies_line",
+    "copies_chip",
     "copies_block",
     "copies_bend",
     "copies_disk",
@@ -51,6 +53,7 @@ const GROUND: f64 = 400.0;
 pub(super) fn look_of(level: usize) -> Look {
     match CUTS[level] {
         Cut::Line => Look::Line,
+        Cut::Chip => Look::Chip,
         Cut::Small { .. } => Look::Twig,
         Cut::Large { .. } => Look::Cone,
         Cut::Leaf { .. } => Look::Leaf,
@@ -75,6 +78,7 @@ fn mesh(level: usize) -> Gd<ArrayMesh> {
         Cut::Leaf { sides, .. } => leaf(sides),
         Cut::Disk { ways, rows, bands, .. } => disk(ways, rows, bands, false),
         Cut::InsideDisk { ways, rows, bands } => disk(ways, rows, bands, true),
+        Cut::Chip => block(0..1, 1),
         Cut::Block { sides, rows } => block(0..sides, rows),
         Cut::InsideBlock { rows } => block(3..9, rows),
         Cut::Bend { pieces, ways } => bend(pieces, ways, 0.0),

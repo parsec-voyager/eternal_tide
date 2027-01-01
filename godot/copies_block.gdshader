@@ -24,16 +24,14 @@ vec3 along_side(vec3 from, vec3 to, vec3 share, float near) {
 void vertex() {
 	mat3 ways = mat3(MODEL_MATRIX[0].xyz, MODEL_MATRIX[1].xyz, cross(MODEL_MATRIX[0].xyz, MODEL_MATRIX[1].xyz));
 	vec3 whole = 2.0 * MODEL_MATRIX[3].xyz;
-	// From the drone's camera: is it still a pixel wide? (Form::wide())
+	// From the drone's camera: is it still a pixel wide?
 	vec3 above = MODEL_MATRIX[2].xyz + gone * ways;
 	float far = length(max(max(above, -above - whole), 0.0));
-	float longest = max(whole.x, max(whole.y, whole.z));
-	float wide = max(min(whole.x, whole.y), min(max(whole.x, whole.y), whole.z));
 	// (all of its corners at one place: nothing)
 	vec3 at = vec3(0.0);
 	vec3 middle = vec3(0.0);
 	facing = vec3(0.0, 0.0, 1.0);
-	if (far <= reach && min(wide, 0.5 * longest) >= thin * far) {
+	if (far <= reach && box_wide(whole).x >= thin * far) {
 		// From the eye the picture's drawn from: where its two sides across each way are along that
 		above += eye_from(INV_VIEW_MATRIX, EYE_OFFSET) * ways;
 		vec3 to = -above;
@@ -52,7 +50,7 @@ void vertex() {
 			middle = ways * (to - 0.5 * whole);
 		}
 	}
-	CornerFog fog = fog_at(at, middle, longest <= 2.0 * FEW * thin * far, INV_VIEW_MATRIX);
+	CornerFog fog = fog_at(at, middle, box_wide(whole).y <= 2.0 * FEW * thin * far, INV_VIEW_MATRIX);
 	tint_told = fog.over.tint;
 	fog_told = fog.over.fog;
 	is_told = fog.told;

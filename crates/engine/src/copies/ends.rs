@@ -17,50 +17,53 @@ const SPREAD: f64 = 0.1;
 const SEAMLESS: f64 = 1.0e-3;
 /// Two balls are one if they differ by less than this share of their radius
 const SAME: f64 = 1.0e-9;
+/// How much of a box's side shows is told in so many parts, from as many points along it each way
+pub const WHOLLY: u8 = 15;
+const ALONG: usize = 16;
 
 /// What of a solid shows from outside the others
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug)]
 pub(super) struct Bare {
     /// How far its two ends stand out, in its piece's units (0: they're wholly in others)
     pub ends: [f64; 2],
-    /// Of a box, whether its side at the high end of each axis lies wholly in another solid, and the one at the low end
-    pub hidden: [[bool; 2]; 3],
+    /// Of a box, how much shows of its side at the high end of each axis, and of the one at the low end: 0 if it lies
+    /// wholly in another solid, or else 1 to [`WHOLLY`], what stands on it left out too
+    pub shows: [[u8; 2]; 3],
 }
 
 /// Another solid, as the piece has it whose solid is looked at, and whether that has the same ball at an end and leaves
 /// it to the one that's looked at
 struct Other<'a> {
     solid: &'a Solid,
-    from: From<'a>,
+    whose: Whose<'a>,
     same: bool,
 }
 
-/// Whose it is: the piece's own; or of what holds that, at a spot there; or of what it holds itself, at one of its own
-#[derive(Clone, Copy)]
-enum From<'a> {
+/// The piece's own, or of what holds it, at a spot there, or of what it holds at one of its own
+enum Whose<'a> {
     Own,
-    Above(&'a Spot),
-    Below(&'a Spot),
+    Holder(&'a Spot),
+    Held(&'a Spot),
 }
 
 impl Other<'_> {
     /// How far a point of the piece is from it (under 0 in it)
     fn away(&self, x: V3) -> f64 {
-        self.from.told(x, |x| self.solid.away(x).0)
+        self.whose.told(x, |x| self.solid.away(x).0)
     }
 
     fn off_side(&self, x: V3) -> f64 {
-        self.from.told(x, |x| self.solid.off_side(x))
+        self.whose.told(x, |x| self.solid.off_side(x))
     }
 }
 
-impl From<'_> {
+impl Whose<'_> {
     /// How far a point of the piece is from something, as whose that is tells it
     fn told(&self, x: V3, away: impl Fn(V3) -> f64) -> f64 {
         match self {
-            From::Own => away(x),
-            From::Above(spot) => away(spot.out_floats(x)) / spot.scale,
-            From::Below(spot) => away(spot.inward_floats(x)) * spot.scale,
+            Whose::Own => away(x),
+            Whose::Holder(spot) => away(spot.out_floats(x)) / spot.scale,
+            Whose::Held(spot) => away(spot.inward_floats(x)) * spot.scale,
         }
     }
 }
@@ -146,10 +149,11 @@ fn same_ball(a: (V3, f64), b: (V3, f64)) -> bool {
     length(less(a.0, b.0)) <= SAME * a.1 && (a.1 - b.1).abs() <= SAME * a.1
 }
 
-/// Which sides of a box lie wholly in one of some solids: its corners are in it, and it goes on beyond the side's middle
-fn hidden(half: V3, middle: V3, others: &[Other]) -> [[bool; 2]; 3] {
+/// How much of each side of a box shows ([`Bare::shows`]): none if it lies wholly in one of some solids, its corners in
+/// it, and it going on beyond the side's middle; or else what's in none of them, nor of those that stand on it
+fn shows(half: V3, middle: V3, others: &[Other], on_it: &[Other]) -> [[u8; 2]; 3] {
     let hair = SAME * length(half);
-    let within = |k: usize, way: f64| {
+    let side = |k: usize, way: f64| {
         let [i, j] = [(k + 1) % 3, (k + 2) % 3];
         let at = |a: f64, b: f64, out: f64| {
             let mut x = middle;
@@ -157,10 +161,17 @@ fn hidden(half: V3, middle: V3, others: &[Other]) -> [[bool; 2]; 3] {
             x
         };
         let corners = [[1.0, 1.0], [1.0, -1.0], [-1.0, 1.0], [-1.0, -1.0]].map(|[a, b]| at(a, b, 0.0));
-        let beyond = at(0.0, 0.0, 10.0 * hair);
-        others.iter().any(|other| other.away(beyond) < 0.0 && corners.iter().all(|&x| other.away(x) <= hair))
+        let beyond = |a: f64, b: f64| at(a, b, 10.0 * hair);
+        let middle = beyond(0.0, 0.0);
+        if others.iter().any(|other| other.away(middle) < 0.0 && corners.iter().all(|&x| other.away(x) <= hair)) {
+            return 0;
+        }
+        let along = |n: usize| (2 * n + 1) as f64 / ALONG as f64 - 1.0;
+        let points = (0..ALONG * ALONG).map(|n| beyond(along(n / ALONG), along(n % ALONG)));
+        let bare = points.filter(|&x| others.iter().chain(on_it).all(|other| other.away(x) >= 0.0)).count();
+        (bare * WHOLLY as usize).div_ceil(ALONG * ALONG).max(1) as u8
     };
-    [0, 1, 2].map(|k| [1.0, -1.0].map(|way| within(k, way)))
+    [0, 1, 2].map(|k| [1.0, -1.0].map(|way| side(k, way)))
 }
 
 /// What shows of each solid of one of some kinds, held at a spot of a holder if it's that
@@ -168,9 +179,9 @@ fn bare(kinds: &[Kind], kind: usize, holder: Option<(&Kind, &Spot)>) -> Vec<Bare
     let kind = &kinds[kind];
     let others = |k: usize, same: &dyn Fn(usize, &Solid) -> bool| -> Vec<Other> {
         let own = kind.solids.iter().enumerate().filter(|(j, _)| *j != k);
-        let own = own.map(|(j, solid)| Other { solid, from: From::Own, same: same(j, solid) });
+        let own = own.map(|(j, solid)| Other { solid, whose: Whose::Own, same: same(j, solid) });
         let above = holder.iter().flat_map(|(kind, spot)| {
-            kind.solids.iter().map(|solid| Other { solid, from: From::Above(spot), same: false })
+            kind.solids.iter().map(|solid| Other { solid, whose: Whose::Holder(spot), same: false })
         });
         own.chain(above).collect()
     };
@@ -182,7 +193,7 @@ fn bare(kinds: &[Kind], kind: usize, holder: Option<(&Kind, &Spot)>) -> Vec<Bare
                 let there = |(center, radius): (V3, f64)| (spot.out_floats(center), spot.scale * radius);
                 let same = solid.lean.is_some() || solid.bend.is_some();
                 let same = same && solid.ends().into_iter().any(|end| same_ball(ball, there(end)));
-                Other { solid, from: From::Below(spot), same }
+                Other { solid, whose: Whose::Held(spot), same }
             })
         })
     };
@@ -200,13 +211,19 @@ fn bare(kinds: &[Kind], kind: usize, holder: Option<(&Kind, &Spot)>) -> Vec<Bare
         }
         out_of(solid, end, &others)
     };
+    // (a spot that holds one of several kinds may hold another)
+    let on_it = kind.spots.iter().filter(|spot| spot.kinds.len() == 1).flat_map(|spot| {
+        let held = &kinds[spot.kinds[0]];
+        held.solids.iter().map(|solid| Other { solid, whose: Whose::Held(spot), same: false })
+    });
+    let on_it: Vec<Other> = on_it.collect();
     let solids = kind.solids.iter().enumerate();
     solids
         .map(|(k, solid)| match solid.form {
             Form::Block(half) => {
-                Bare { hidden: hidden(half, solid.from, &others(k, &|_, _| false)), ..Bare::default() }
+                Bare { ends: [0.0; 2], shows: shows(half, solid.from, &others(k, &|_, _| false), &on_it) }
             }
-            _ => Bare { ends: [end(k, solid, 0), end(k, solid, 1)], ..Bare::default() },
+            _ => Bare { ends: [end(k, solid, 0), end(k, solid, 1)], shows: [[WHOLLY; 2]; 3] },
         })
         .collect()
 }
