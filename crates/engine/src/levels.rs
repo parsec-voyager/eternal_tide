@@ -28,6 +28,7 @@ use crate::faces::{Faces, balls_near};
 use crate::keep::{self, Center, FLOAT_N, STRETCH_FROM};
 use crate::kept::{In, Kept};
 use crate::mesh::Mesh;
+use crate::numbers::ldexp;
 use crate::rule::Rule;
 use crate::settle::{py_max, py_min};
 use crate::smooth::Stop;
@@ -99,6 +100,22 @@ impl Map<'_> {
             return balls_near(&self.search.middle, &self.search.radius, world, center, window);
         }
         self.faces.near(world, center, window)
+    }
+
+    /// The faces any of whose level `k` tiles may come within `window` of `center` in a world of `levels` halvings that
+    /// floats tell them in, on a chart with the vertex fix: a tile's place there is a point of its own face
+    /// ([`keep::points_of`]), in the ball round it, and the tile with all that's split from it reaches no further from
+    /// that than [`keep::farthest`]. Going by how far a parent's own, ten times bigger tile may reach, the smooth Darb
+    /// torus's level 1 was split from up to all of its 1,980 faces to keep the tiles of 70, 41 ms eight halvings down for
+    /// 11 now.
+    fn faces_split_near(&self, world: &keep::World, center: V3, window: f64, (k, levels): (i64, i64)) -> Vec<i64> {
+        let (rule, frames) = (self.rule, &self.faces.frames);
+        let (scale, small) = (world.rho * rule.shrink_float(k, levels), rule.shrink_float(k, 0));
+        // (a little more, for the floats' own rounding)
+        let past = |f: usize| 1.001 * scale * frames.sigma_hi[f] * keep::farthest(rule, self.mesh, f, small);
+        let unit = world.rho * ldexp(1.0, world.n);
+        let wide: Vec<f64> = self.search.radius.iter().enumerate().map(|(f, ball)| ball + past(f) / unit).collect();
+        balls_near(&self.search.middle, &wide, world, center, window)
     }
 }
 
@@ -511,9 +528,12 @@ pub fn cut_levels(
     cut_in(map, here, &world, below, parents, cuts, center, centers_window, false)
 }
 
-/// Level d cut round `center` for a window as [`cut_levels`] cuts it; in a deep world on a flat chart as a shallow one's
-/// is, by floats, where its tiles are so big there that floats tell them ([`keep::keep_near_by_floats`]). Not for every
-/// cut of a deep world: the kept levels are the add-on's own, tile for tile.
+/// Level d cut round `center` for a window as [`cut_levels`] cuts it; in a deep world as a shallow one's is, by floats,
+/// where its tiles are so big there that floats tell them ([`keep::keep_near_by_floats`]). Not for every cut of a deep
+/// world: the kept levels are the add-on's own, tile for tile. Of a smooth map's only level 0, whose exact cut places
+/// each face that sees the drone: those below are split from the tiles of the faces the point below is seen from, far
+/// fewer than a whole face's greatest stretch tells (level 2 of the smooth Darb torus 28 halvings down: 1,853 tiles made
+/// for 67,786, 0.6 ms for 17).
 pub(crate) fn cut_one(
     map: &Map,
     here: &Here,
@@ -525,7 +545,7 @@ pub(crate) fn cut_one(
 ) -> Result<Kept, Stop> {
     let world = keep::World::of(here.world, map.chart, here.levels)?;
     let mut cut = (window, false);
-    if here.levels >= FLOAT_N && map.chart.flat() {
+    if here.levels >= FLOAT_N && (map.chart.flat() || d == 0 && keep::fixes_corners(map.chart)) {
         // (at least a quarter of its own tile is covered, as deep: floats tell nothing finer than they are)
         let own = tile(map, here, below, d);
         let least = window.max(keep::MIN_KEEP * own);
@@ -581,7 +601,7 @@ fn cut_in(
     let near = if vertex_fix { Some(Near::at(map, here, below)?) } else { None };
     let keep_near = |level: &mut Kept, window: f64| {
         if floats {
-            return level.keep_near_by_floats(rule, map.chart, map.faces, world, window, center);
+            return level.keep_near_by_floats(rule, map.chart, map.mesh, map.faces, world, window, center);
         }
         level.keep_near(rule, map.chart, Some(map.mesh), map.faces, world, seen, window, center)
     };
@@ -631,9 +651,13 @@ fn cut_in(
             let wide = vertex_fix || source.window > map.overbuilt * reach;
             if parent.tiles.len() * rule.most_children > TRIM_MIN && wide {
                 trimmed = Kept::clone(parent);
-                if floats {
-                    // (a climb's first level 1 comes from every face of the mesh: most are out of reach by their balls)
-                    let near = map.faces_near(world, center, reach);
+                // (a climb's first level 1 comes from every face of the mesh: most are out of reach by their balls)
+                let near = if vertex_fix && here.levels < FLOAT_N {
+                    Some(map.faces_split_near(world, center, window, (k, here.levels)))
+                } else {
+                    floats.then(|| map.faces_near(world, center, reach))
+                };
+                if let Some(near) = near {
                     let within = |&t: &usize| near.binary_search(&trimmed.tiles.face[t]).is_ok();
                     let rows: Vec<usize> = (0..trimmed.tiles.len()).filter(within).collect();
                     trimmed.take(&rows).map_err(bad)?;

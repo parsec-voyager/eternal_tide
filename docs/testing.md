@@ -1364,4 +1364,6 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   view: each of its 1,980 faces was placed exactly, in one tick. It came with the mend of small maps' level sizes (28
   December), which took that level to be wanted there, and only the Mac's `sub_floor_flight` flies that map, before a
   release -> `a_coarse_rung_is_cut_deep_by_floats` (crates/engine/tests/rung_cuts.rs): no face is placed exactly for such
-  a cut, from 24 to 300 halvings down, and it lacks no tile the exact cut has.
+  a cut, from 24 to 300 halvings down, and it lacks no tile the exact cut has. The smooth Darb torus with frames, which no
+  test of these flies, had the same, twice as long -> `a_smooth_maps_coarse_rung_is_cut_by_floats` (the same file): no
+  point of the surface in the window is bare.
