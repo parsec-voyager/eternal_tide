@@ -1400,23 +1400,6 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 1-1 each tick took 6 ms for half a one after a drone had leveled out low over the smooth Penrose monkey: the tiles
   cut ahead of it reached a thousand heights. Every test flight dives or climbs all the way, and none levels out ->
   `a_drone_that_levels_out_has_its_rungs_cut_for_no_more_than_the_ways_start` (crates/godot/src/rungs_ahead.rs).
-- 1-1 an object selected with the radio's switch held on was deselected by itself, some 7 times in the user's flights of 28
-  December to 1 January: Android had announced the radio again, its axes at 0 till its next event. The tests pulled a radio
-  out and plugged it in at rest, never with its click or throttle on -> `who_flies.gd` has one announced again in flight
-  (`Joypads.announce()`).
-- 1-1 a run of `tools/regress.sh` left the repo's maps in `godot/maps/`, so an old Sierpinski the user had taken out
-  would have been in their list again, and without it six tests had no map to fly -> lent for the run and taken back, a
-  stopped run's too (`tools/regress_verdicts.sh`, whose first try of it passed with the maps left there: it looked for
-  words that were there either way).
-- 1-1 climbing out past the top of the smooth Darb torus fell to 54 frames a second in the headset: from high over a map
-  the search for the point below looked at nearly all of its faces, for a week. The climb test ends where it began,
-  low over the map, where few faces are near -> `few_faces_are_looked_at_from_high_over_a_torus`
-  (crates/surface/tests/nearest_fold.rs) counts them out to 2.5 times a torus's size.
-- 1-1 the map was gone from the view for two seconds in the user's flight of 28 December: in a fast climb with the drone
-  grown by hand to some 15 times what its height makes it, the world came up a level a frame at the most and was left
-  behind, the drone's height 10^60 of its units and more (a dive takes as many levels as it needs). The tests' climbs go
-  at a set pace, the scale stick at rest, and the review of 26 December had taken it for a thing of drones thousands of
-  times too big -> `deep_climb.gd`, and `a_climb_takes_the_world_up_as_far_as_the_height_asks` (crates/godot/src/lib.rs).
 - 1-1 the first frame of every solid fractal opened in the headset had every pixel of both eyes marched, 80 to 315 ms of
   the Mandelbox, then half a second at up to five times the pixels that fit: in the logs it was taken for the headset's
   own doing, and the tests looked at pictures of a view long open -> `xr_open.gd` holds the GPU's time of each frame from
@@ -1426,3 +1409,16 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   turned only in the frame after (found in a review; every held map's since 21 December) -> `xr_open.gd` holds the way
   it faces from its first frame drawn unseen on. It also looks at the map the app itself opens on, which is loaded before
   there's a headset's node: each test had loaded its own.
+- 1-1 an object selected with the radio's switch held on was deselected by itself, some 7 times in the user's flights of 28
+  December to 1 January: Android had announced the radio again, its axes at 0 till its next event. The tests pulled a radio
+  out and plugged it in at rest, never with its click or throttle on -> `who_flies.gd` has one announced again in flight
+  (`Joypads.announce()`).
+- 1-1 a run of `tools/regress.sh` left the repo's maps in `godot/maps/`, so an old Sierpinski the user had taken out
+  would have been in their list again, and without it six tests had no map to fly -> lent for the run and taken back, a
+  stopped run's too (`tools/regress_verdicts.sh`, whose first try of it passed with the maps left there: it looked for
+  words that were there either way).
+- 1-1 the map was gone from the view for two seconds in the user's flight of 28 December: in a fast climb with the drone
+  grown by hand to some 15 times what its height makes it, the world came up a level a frame at the most and was left
+  behind, the drone's height 10^60 of its units and more (a dive takes as many levels as it needs). The tests' climbs go
+  at a set pace, the scale stick at rest, and the review of 26 December had taken it for a thing of drones thousands of
+  times too big -> `deep_climb.gd`, and `a_climb_takes_the_world_up_as_far_as_the_height_asks` (crates/godot/src/lib.rs).
