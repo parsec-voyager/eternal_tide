@@ -1807,11 +1807,15 @@ Last checked: 22 December.
   as with the arcs alone, deep down 12.6 for 16.8, whole as before. At 18 views, 13 of them on that dive, the sort a
   view took was the faster each time. In the headset (the same day, 38 to 41 °C, cooler than the last time), by automatic
   resolution at 72 fps, pixels across an eye: close up 380 for 345, whole 788 to 800 for 718 to 758, deep down 268 to
-  280 for 245. The first second of a view is still uneven, its longest frame 104 ms.
-- A heavy view that follows a light one has a long frame or two there, 101 to 313 ms at 1.0, each once: the headset draws it
-  at the light one's size, three times the pixels, till its system has shrunk it a second or two later (its log's
-  `SF=0.89` with `App=291ms`, then `SF=0.50`). That's the bulb's long frame; the sponge's 101 to 116 ms look like two such
-  in a row, not made sure of. At 0.5 it should be a fifth of that. Nothing done about it.
+  280 for 245.
+- A solid fractal opens in the headset without a stutter (1 January 2027, `march_share.rs`, `march_low.rs`, `tests/xr_open.gd`).
+  Its first frame had every pixel of both eyes marched, as its smaller picture wasn't drawn yet (the Mandelbox: 80 ms
+  whole, 168 close up, 315 deep down), and it then began at the map's own share, 611 pixels across an eye where 270 to
+  380 fit, for the half second till that was told. Now it's held unseen, as the surface maps are, while it's felt for how
+  many pixels fit, under half a second, and its first frame has nothing of it. Seen whole it starts
+  sharper than it did, close up softer, near what it comes to. To be timed in the headset (`march_time.gd --open=3
+  --maps=mandelbox,mandelbox_near,mandelbox_deep,menger`): before it, 20 to 23 frames were missed in a row close up and
+  deep down.
 - The sponge's big walls no longer turn gray for a frame (25 December, seen by the user in the headset with a large
   drone). A wall's color is that of the level that cut the space before it, and for a space bigger than the view that was
   told by where the point lies across a cube some 100,000 drone units wide, where a float32 can't tell a point half a
