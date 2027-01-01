@@ -98,7 +98,7 @@ for build in builds:
 PY
 
 # The Mac's, as it's downloaded: its signature as macOS checks it, then each map dived at for 8 s without a window, in a
-# home of its own (the game keeps its settings and last 12 flights there: these mustn't push the user's out). No Google
+# home of its own (the game keeps its settings and last 100 flights there: these mustn't push the user's out). No Google
 # key of the owner's reaches it, neither their file (in their home) nor their environment's, so nothing's asked of Google,
 # which counts each start; the Earth isn't dived at, but has to be locked, as every download has it
 if [[ $(uname) == Darwin ]]; then
