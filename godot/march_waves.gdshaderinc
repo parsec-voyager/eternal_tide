@@ -9,23 +9,24 @@ const float MOST = 1.4177;
 // How many times as far as it's clear a ray steps, and the share of a pixel it takes for one
 const float RELAX = 1.5;
 const float NEARER = 1.0;
-// A cave's walls have no color or light of their own while a quarter of its period is under so many pixels, all of it at 3
-// times that: finer, they'd only glitter (the sponge's)
+// A cave's walls have no color or light of their own while a quarter of its period is under so many pixels, all of it
+// at 3 times that: finer, they'd only glitter (the sponge's)
 const float SEEN = 1.5;
-// How thick the walls are, what makes a wave's value a distance, how round the rims are, and how sure a distance is then
+// How thick the walls are, what makes a wave's value a distance, how round the rims are, and how sure a distance is
+// then
 uniform vec4 wave;
-// The sizes of cave, the biggest first: where the camera is in each (quarters of its period, and one more), and how many of
-// those a unit here is
+// The sizes of cave, the biggest first: where the camera is in each (quarters of its period, and one more), and how
+// many of those a unit here is
 uniform vec4 phases[MOST_SIZES];
 uniform int sizes = 0;
 // Which of the palette's colors the first has (each has two, for its two mazes)
 uniform int first_color = 0;
-// Where the camera is from the middle of it all, in quarters of the biggest's period, and how far from there it goes (0:
-// the first size here isn't the biggest)
+// Where the camera is from the middle of it all, in quarters of the biggest's period, and how far from there it goes
+// (0: the first size here isn't the biggest)
 uniform vec4 middle;
-// A ball's rows: how its wall's distance changes with a point, and the distance at the camera; with the point's squares, and
-// the first size of cave it goes through one by one; with xy, xz and yz. Its four numbers: its wall's color, as shares of the
-// palette's
+// A ball's rows: how its wall's distance changes with a point, and the distance at the camera; with the point's
+// squares, and the first size of cave it goes through one by one; with xy, xz and yz. Its four numbers: its wall's
+// color, as shares of the palette's
 
 // A ball's own wall: how far over it a point is, and how that changes
 float wall_at(int k, vec3 p, out vec3 slope) {

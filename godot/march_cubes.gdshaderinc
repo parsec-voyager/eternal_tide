@@ -1,7 +1,7 @@
 // A tube folded from a thinner one, Hilbert's curve as a solid (the engine's march::cubes, whose View this draws; its
-// sources are there): cubes with narrow gaps between, each again made of such cubes by a table. A ray goes through the open
-// cells between one by one, each told by going down from its ball's cells: so each of its steps goes all the way to
-// the next wall it may meet, and there are few. The first pass's goes by how far it's clear all round (step_from()).
+// sources are there): cubes with narrow gaps between, each again made of such cubes by a table. A ray goes through the
+// open cells between one by one, each told by going down from its ball's cells: so each of its steps goes all the way
+// to the next wall it may meet, and there are few. The first pass's goes by how far it's clear all round (step_from()).
 #include "res://march_head.gdshaderinc"
 
 // Lanes a side of a cube, its parts (a gap is one across, a lane one less than there are lanes), how many times smaller
@@ -14,9 +14,10 @@ const int MOST_LEVELS = 24;
 // A gap is told apart from twice the finest thing's size on, and has all of its walls' color and light at 3 times that:
 // until then the wall's it's in
 const float FINEST_GAP = 2.0;
-// How much of a pixel past a cell's side a ray's next step starts; and how much past the one it ends at: a hair less than
-// TOUCH, as far as the point whose light is told is before the ray's end, so that's in the open yet, right before it
-const float OVER = 0.05;
+// How much of a pixel past a cell's side a ray's next step starts; and how much past the one it ends at: a hair less
+// than TOUCH, as far as the point whose light is told is before the ray's end, so that's in the open yet, right before
+// it
+const float OVER = 0.01;
 const float IN_IT = 0.4;
 const float NEARER = 1.0;
 const float RELAX = 1.0;
@@ -25,16 +26,16 @@ const float NEVER = 1.0e30;
 const vec3 OUTER = vec3(0.82, 0.76, 0.63);
 // What's in each state's cells: a row a state, one more than another state's number, or 0 for an open one
 uniform sampler2D cells : filter_nearest, repeat_disable;
-// A ball's rows: where its lower cells end and its upper ones start along each axis, and how big their cubes are; where the
-// lower ones start, and their level's color; where the upper ones end, and 1 if the ball holds the whole instead, from low
-// to high. Its numbers: which of the lower and of the upper cells are gaps (1 along x, 2 along y, 4 along z)
+// A ball's rows: where its lower cells end and its upper ones start along each axis, and how big their cubes are; where
+// the lower ones start, and their level's color; where the upper ones end, and 1 if the ball holds the whole instead,
+// from low to high. Its numbers: which of the lower and of the upper cells are gaps (1 along x, 2 along y, 4 along z)
 // Where the cubes that a ball's lower and upper cells are told as start
 uniform vec4 starts[16];
 // What's in a ball's 8 cells: a state, or under 0 what cut it: -1 nothing (outside), -2 less its color
 uniform ivec4 states[16];
 
-// A cell: where it is, where the cube it's told as starts (a gap is a cube's second layer and the gaps beside it) and how
-// big that is, what's in it, and its level's color
+// A cell: where it is, where the cube it's told as starts (a gap is a cube's second layer and the gaps beside it) and
+// how big that is, what's in it, and its level's color
 struct Room {
 	vec3 low;
 	vec3 high;
@@ -115,7 +116,8 @@ float step_from(vec3 p, float fine) {
 }
 
 #ifdef ARCS
-// (march_ray.gdshaderinc's, whose steps go on along the ray by these. Kept from one to the next: whether it's in the tube)
+// (march_ray.gdshaderinc's, whose steps go on along the ray by these. Kept from one to the next: whether it's in the
+// tube)
 struct Along {
 	bool met;
 };
@@ -168,9 +170,9 @@ vec3 cut_color(int state) {
 }
 
 vec3 surface(vec3 p, float pixel, out vec3 normal) {
-	// p is a hair before its ray met the tube, in the gap whose side it met: that has the color of the cubes that gap was cut
-	// from. While it's narrow it has more or less of the side's of the cube it's in that the ray came in by, and so on up.
-	// (The ray's way is as if it came from the drone's camera: an eye beside it makes no difference in a hair.)
+	// p is a hair before its ray met the tube, in the gap whose side it met: that has the color of the cubes that gap was
+	// cut from. While it's narrow it has more or less of the side's of the cube it's in that the ray came in by, and so on
+	// up. (The ray's way is as if it came from the drone's camera: an eye beside it makes no difference in a hair.)
 	vec3 along = normalize(p);
 	vec3 over = vec3(1.0) / mix(along, vec3(1.0e-30), equal(along, vec3(0.0)));
 	bvec3 ahead = greaterThan(along, vec3(0.0));

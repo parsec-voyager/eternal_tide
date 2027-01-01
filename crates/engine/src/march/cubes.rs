@@ -1,22 +1,23 @@
-//! A tube that fills a cube, folded from a thinner tube that's folded from a thinner one, without end: Hilbert's curve of
-//! space (D. Hilbert, "Ueber die stetige Abbildung einer Linie auf ein Flächenstück", 1891, a dimension up) as a solid. The
-//! cube is gone through in [`LANES`] lanes a side, two of the curve's orders at a time; the lanes are cubes with a narrow
-//! gap between, and a plate across the gap where the tube goes on from one to the next. Every one of those cubes and
-//! plates is again a tube folded from a thinner one, which comes in and leaves where the pieces before and after it have
-//! theirs, and touches itself nowhere else. So it's one solid with canyons of every width between its folds: a smaller
-//! canyon is there all along, and only too narrow to see from afar.
+//! A tube that fills a cube, folded from a thinner tube that's folded from a thinner one, without end: Hilbert's curve
+//! of space (D. Hilbert, "Ueber die stetige Abbildung einer Linie auf ein Flächenstück", 1891, a dimension up) as a
+//! solid. The cube is gone through in [`LANES`] lanes a side, two of the curve's orders at a time; the lanes are cubes
+//! with a narrow gap between, and a plate across the gap where the tube goes on from one to the next. Every one of
+//! those cubes and plates is again a tube folded from a thinner one, which comes in and leaves where the pieces before
+//! and after it have theirs, and touches itself nowhere else. So it's one solid with canyons of every width between its
+//! folds: a smaller canyon is there all along, and only too narrow to see from afar.
 //!
 //! What a piece is made of goes by where its tube comes in and leaves, and that's one of some hundred states
 //! ([`Rules`]): a state's table says what's in each of its cells, a cell across each lane and each gap a side
-//! ([`CELLS`]; a cell in two gaps at once is always open). That's all that's drawn and flown by, so any other such table is another
-//! solid cut from cubes.
+//! ([`CELLS`]; a cell in two gaps at once is always open). That's all that's drawn and flown by, so any other such
+//! table is another solid cut from cubes.
 //!
-//! A plate is as thick as a gap, which is as wide as a gap, a lane and a gap of its own tube: the second layer of a cube's
-//! cells with the gaps on both sides. So it's told as a cube too, of which only that much is there ([`Cell`]).
+//! A plate is as thick as a gap, which is as wide as a gap, a lane and a gap of its own tube: the second layer of a
+//! cube's cells with the gaps on both sides. So it's told as a cube too, of which only that much is there ([`Cell`]).
 //!
-//! The cells of a level are all between the same planes, whatever's in them, as far as any is divided: so along each axis a place is in a cell of its own ([`Axis`]), and
-//! a ball about the camera is given the planes next to it and what's in the 8 cells that meet there ([`Ball`]), worked out from the whole numbers of the
-//! camera's place. A ray goes from there through the open cells one by one ([`View::along`]).
+//! The cells of a level are all between the same planes, whatever's in them, as far as any is divided: so along each
+//! axis a place is in a cell of its own ([`Axis`]), and a ball about the camera is given the planes next to it and
+//! what's in the 8 cells that meet there ([`Ball`]), worked out from the whole numbers of the camera's place. A ray
+//! goes from there through the open cells one by one ([`View::along`]).
 
 use super::{Place, Real, SHELLS, Wide, shell_of};
 use crate::chart::V3;
@@ -42,12 +43,13 @@ const FINEST_GAP: f64 = 2.0;
 /// The nearest point is told down to gaps this share of how far it is
 const ENOUGH: f64 = 1.0e-3;
 /// How much of a pixel past a cell's side a ray's next step starts
-const OVER: f64 = 0.05;
+const OVER: f64 = 0.01;
 
 type Spot = [i64; 3];
 
-/// A piece of a tube by where its thinner one comes in and leaves: a cube, or a plate across the axis it goes along. Each
-/// end: the face (twice its axis, one more on the far side), the lane there, and the lane of every finer tube in that
+/// A piece of a tube by where its thinner one comes in and leaves: a cube, or a plate across the axis it goes along.
+/// Each end: the face (twice its axis, one more on the far side), the lane there, and the lane of every finer tube in
+/// that
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 struct Piece {
     plate: bool,
@@ -81,7 +83,8 @@ fn round(from: Spot, to: Spot, flat: Option<usize>) -> Vec<Spot> {
 fn curve(from: Spot, to: Spot, flat: Option<usize>) -> Vec<Spot> {
     let corner = |p: Spot| p.map(|x| x / (LANES - 1));
     let blocks = round(corner(from), corner(to), flat);
-    // Each block of two lanes a side has a corner to come in by, and one beside it to leave by, next to the next block's
+    // Each block of two lanes a side has a corner to come in by, and one beside it to leave by, next to the next
+    // block's
     fn ways(blocks: &[Spot], enter: Spot, to: Spot, flat: Option<usize>, found: &mut Vec<[Spot; 2]>) -> bool {
         for k in (0..3).filter(|k| Some(*k) != flat) {
             let mut leave = enter;
@@ -129,8 +132,8 @@ impl Piece {
         self.plate.then_some(self.ends[0].0 / 2)
     }
 
-    /// Whether there's such a one: the curve goes from a corner to one beside it, and, as each step along it changes the sum
-    /// of a lane's numbers by one, so the finer tubes' ends have to fit too
+    /// Whether there's such a one: the curve goes from a corner to one beside it, and, as each step along it changes
+    /// the sum of a lane's numbers by one, so the finer tubes' ends have to fit too
     fn can_be(&self) -> bool {
         let (from, to) = (self.lane(0), self.lane(1));
         let odd = |(face, _, finer): (usize, Spot, Spot)| (finer.iter().sum::<i64>() + face as i64) % 2;
@@ -328,15 +331,16 @@ impl Axis {
     }
 }
 
-/// A view's ball: the 8 cells about the corner nearest the camera of those of the first level that's small enough, which
-/// hold all of it
+/// A view's ball: the 8 cells about the corner nearest the camera of those of the first level that's small enough,
+/// which hold all of it
 #[derive(Clone, Debug)]
 pub struct Ball {
     pub radius: f64,
     /// How big that level's cubes are (view units), and the level
     pub side: f64,
     pub level: i64,
-    /// Along each axis, from the camera: where the lower cell starts, where it ends and the upper one starts, and where that ends
+    /// Along each axis, from the camera: where the lower cell starts, where it ends and the upper one starts, and where
+    /// that ends
     pub low: V3,
     pub between: V3,
     pub high: V3,
@@ -631,7 +635,8 @@ impl View {
 }
 
 impl Room<f64> {
-    /// The square of how far p is from the nearest of the tube in it and where that is, if it's nearer than the best so far
+    /// The square of how far p is from the nearest of the tube in it and where that is, if it's nearer than the best so
+    /// far
     fn nearest(&self, p: V3, finest: f64, best: &mut (f64, V3)) {
         let at: V3 = std::array::from_fn(|a| p[a].clamp(self.low[a], self.high[a]));
         let far = (0..3).map(|a| (p[a] - at[a]).powi(2)).sum::<f64>();

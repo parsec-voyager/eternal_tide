@@ -1,19 +1,20 @@
 //! Caves in the walls of caves: a smooth wave of space ([`wave`], the gyroid's) at every size, each a whole number of
-//! times smaller than the last, and of a ball of it all only what every one of them leaves. A wave's two mazes of caves,
-//! which never meet, are where it's far over nothing and far under it ([`Waves::wall`]); the next one's caves are cut
-//! into the walls between, and so on without end, as the Menger sponge's holes are. So the whole's a fixed set of points:
-//! a smaller cave is there all along, and only too small to see from afar.
+//! times smaller than the last, and of a ball of it all only what every one of them leaves. A wave's two mazes of
+//! caves, which never meet, are where it's far over nothing and far under it ([`Waves::wall`]); the next one's caves
+//! are cut into the walls between, and so on without end, as the Menger sponge's holes are. So the whole's a fixed set
+//! of points: a smaller cave is there all along, and only too small to see from afar.
 //!
 //! Where two sizes of cave meet the rim between them is round, by the smaller one's size ([`Waves::soft`]; the smooth
 //! maximum is I. Quilez's quadratic one, as published).
 //!
-//! The gyroid is A. Schoen's (1970), here as sin x cos y + sin y cos z + sin z cos x, its usual stand-in. The sine in it is
-//! three halves of a turn's quarter less half its cube ([`sine`]): as smooth to look at, and a whole number's arithmetic
-//! makes it exactly. That's what a dive needs: a wall a thousand decades bigger than the view is as far off as the
-//! difference of two numbers alike in their first thousand digits.
+//! The gyroid is A. Schoen's (1970), here as sin x cos y + sin y cos z + sin z cos x, its usual stand-in. The sine in
+//! it is three halves of a turn's quarter less half its cube ([`sine`]): as smooth to look at, and a whole number's
+//! arithmetic makes it exactly. That's what a dive needs: a wall a thousand decades bigger than the view is as far off
+//! as the difference of two numbers alike in their first thousand digits.
 //!
-//! A ball of the view ([`Ball`]) has the caves far bigger than itself as one curved wall, worked out about the camera to
-//! the last digit that counts, and then goes through the smaller ones by where the camera is in each ([`View::phases`]).
+//! A ball of the view ([`Ball`]) has the caves far bigger than itself as one curved wall, worked out about the camera
+//! to the last digit that counts, and then goes through the smaller ones by where the camera is in each
+//! ([`View::phases`]).
 
 use super::curve::Curve;
 use super::{Place, Real, SHELL_STEP, SHELLS, Wide, dot, length, shell_of};
@@ -44,8 +45,8 @@ pub struct Waves {
 pub const MOST: f64 = 1.4177;
 /// A wave's most curvature (where it's some way over nothing)
 const CURVED: f64 = 4.6;
-/// A size of cave counts as far bigger than a ball whose radius is under this share of a quarter of its period; but under
-/// the other, where the ball has a line across it that a wall's curve breaks at, a rim's edge
+/// A size of cave counts as far bigger than a ball whose radius is under this share of a quarter of its period; but
+/// under the other, where the ball has a line across it that a wall's curve breaks at, a rim's edge
 const FAR_BIGGER: f64 = 2.0e-3;
 const FAR_BIGGER_BROKEN: f64 = 2.0e-5;
 /// No wall's value, nor how far apart two are, changes by more than so many times the way gone
@@ -112,8 +113,8 @@ impl Waves {
             1.01 * steepest[from.min(KINDS - 1)..].iter().fold(0.0f64, |most, x| most.max(*x))
         };
         let slope = steepest(wall);
-        // (a rim's slope is its two walls', shared; the smaller cave's own is the steeper the deeper in its wall that is, and
-        // the bigger wall may be a rim itself, of a rim)
+        // (a rim's slope is its two walls', shared; the smaller cave's own is the steeper the deeper in its wall that
+        // is, and the bigger wall may be a rim itself, of a rim)
         let rim = |bigger: f64| {
             (0..=32).map(|k| k as f64 / 32.0).fold(1.0f64, |most, share| {
                 let deep = (1.0 - share) * (1.0 - share) * soft * slope;
@@ -136,8 +137,8 @@ impl Waves {
         ((value.abs() - self.wall) / self.slope, slope.map(|x| x * side / self.slope), (value < 0.0) as usize)
     }
 
-    /// The same by its value and how it curves about the camera, in whole numbers and floats: p the camera's place, from
-    /// 0 to 4
+    /// The same by its value and how it curves about the camera, in whole numbers and floats: p the camera's place,
+    /// from 0 to 4
     fn curved(&self, p: &[IBig; 3], bits: i64) -> (IBig, Curve, usize) {
         let places = bits as usize;
         let one = IBig::ONE << places;
@@ -189,8 +190,8 @@ pub struct Ball {
 pub struct View {
     pub waves: Arc<Waves>,
     pub balls: Vec<Ball>,
-    /// The sizes of cave it keeps, the biggest first: where the camera is in each (quarter periods, from -1 to 3), which size
-    /// the first is, and how many of its quarter periods a view unit is
+    /// The sizes of cave it keeps, the biggest first: where the camera is in each (quarter periods, from -1 to 3),
+    /// which size the first is, and how many of its quarter periods a view unit is
     pub phases: Vec<V3>,
     pub size: i64,
     pub scale: f64,
@@ -291,8 +292,8 @@ impl View {
         View { waves: waves.clone(), balls, phases, size: first, scale: first_scale, top }
     }
 
-    /// The view in numbers a shader's float32 holds, with room to square them: what's cut down is still further off than
-    /// the view reaches
+    /// The view in numbers a shader's float32 holds, with room to square them: what's cut down is still further off
+    /// than the view reaches
     pub fn drawn(&self) -> View {
         let mut view = self.clone();
         for ball in &mut view.balls {

@@ -42,7 +42,7 @@ use eternal_tide_engine::march::arcs::{SHORT, Tried};
 use eternal_tide_engine::march::shader::{Pass, Sort};
 use eternal_tide_engine::march::steps::{self, Formula, Step};
 use eternal_tide_engine::march::waves::{self, Waves};
-use eternal_tide_engine::march::{Kind, SHELLS, Seen, View, bulb, cubes, folds, shader};
+use eternal_tide_engine::march::{Kind, SHELLS, Seen, View, bulb, cubes, folds, koch, shader};
 use eternal_tide_engine::place::{Place, Wide};
 use eternal_tide_engine::surface::Surface;
 use godot::classes::geometry_instance_3d::ShadowCastingSetting;
@@ -373,6 +373,7 @@ impl ErMarch {
             Kind::Folds => "march_folds",
             Kind::Waves(_) => "march_waves",
             Kind::Cubes => "march_cubes",
+            Kind::Koch => "march_koch",
             Kind::Steps(formula) => {
                 let mut shader = Shader::new_gd();
                 shader.set_code(&shader::write(formula, pass, sort));
@@ -450,9 +451,9 @@ impl ErMarch {
 
     /// Whether the panel's Cavity or Outlines is drawn on this fractal: on the sponge and the bulb, not on a list of steps
     /// (the user's pick from pictures, 23 December 2026). The Mandelbox is rough down to the pixel: close to it they were
-    /// grain, and the picture shook 44% more as the view turned.
+    /// grain, and the picture shook 44% more as the view turned. So is the land of pyramids.
     fn lined(&self) -> bool {
-        self.lined && !matches!(self.kind, Kind::Steps(_))
+        self.lined && !matches!(self.kind, Kind::Steps(_) | Kind::Koch)
     }
 
     /// The smaller picture aimed for the frame about to be drawn, or not drawn, with every pixel of the view's asked for
@@ -610,6 +611,30 @@ impl ErMarch {
                 set("starts", vectors(view.balls.iter().flat_map(|ball| ball.starts.map(|[x, y, z]| [x, y, z, 0.0]))));
                 let states = view.balls.iter().flat_map(|ball| ball.states);
                 set("states", states.collect::<PackedInt32Array>().to_variant());
+            }
+            View::Koch(view) => {
+                let balls = view.balls.iter().map(|ball| {
+                    [ball.first as f64, (ball.first + ball.count).min(koch::MOST_FIRST) as f64, ball.radius, 0.0]
+                });
+                set("shells", vectors(balls));
+                let rows = view.firsts.iter().flat_map(|first| {
+                    std::array::from_fn::<_, 3, _>(|k| {
+                        let [x, y, z] = first.turned[k];
+                        [x, y, z, first.at[k]]
+                    })
+                });
+                let mut rows: Vec<[f64; 4]> = rows.collect();
+                rows.resize(3 * koch::MOST_FIRST, [0.0; 4]);
+                set("faces", vectors(rows.into_iter()));
+                let mut kinds: Vec<i32> = (view.firsts.iter())
+                    .map(|first| {
+                        // (the palette's colors from the last to the first, one a level)
+                        let color = if first.stood == 0 { 0 } else { 4 - (first.stood - 1).rem_euclid(4) as i32 };
+                        first.face as i32 + 4 * color + 32 * first.level.rem_euclid(4) as i32
+                    })
+                    .collect();
+                kinds.resize(koch::MOST_FIRST, 0);
+                set("kinds", kinds.into_iter().collect::<PackedInt32Array>().to_variant());
             }
             View::Steps(view) => {
                 set("most_short", if by == 0 { SHORT as i32 } else { 0 }.to_variant());
