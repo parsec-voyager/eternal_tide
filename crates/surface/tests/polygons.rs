@@ -4,12 +4,12 @@ mod common;
 
 use common::{Mesh, cells, cube, house, length, less, made, prism, regular, sheet};
 use dashu::integer::IBig;
-use eternal_return_engine::chart::Chart;
-use eternal_return_engine::rule::Rule;
-use eternal_return_surface::Surface;
-use eternal_return_surface::complete::{complete, vertex_points};
-use eternal_return_surface::flown::Flown;
-use eternal_return_surface::polygons::CornerTiles;
+use eternal_tide_engine::chart::Chart;
+use eternal_tide_engine::rule::Rule;
+use eternal_tide_surface::Surface;
+use eternal_tide_surface::complete::{complete, vertex_points};
+use eternal_tide_surface::flown::Flown;
+use eternal_tide_surface::polygons::CornerTiles;
 use serde_json::{Value, json};
 use std::sync::Arc;
 

@@ -26,7 +26,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "THIRD_PARTY.txt")
 TARGETS = ("aarch64-linux-android", "aarch64-apple-darwin", "x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc",
            "aarch64-pc-windows-msvc")
-CRATES = {"game": "eternal_return_godot", "Blender wheel": "eternal_return_core_python"}
+CRATES = {"game": "eternal_tide_godot", "Blender wheel": "eternal_tide_core_python"}
 CHOICE = ("MIT", "ISC", "Apache-2.0")
 RULE = "=" * 100
 
@@ -117,7 +117,7 @@ def linked(package):
     targets = [a for t in TARGETS for a in ("--target", t)]
     tree = cargo("tree", "-p", package, "-e", "normal,no-proc-macro", "--prefix", "none", "--format", "{p}", *targets)
     found = {tuple(line.split()[:2]) for line in tree.splitlines() if line.strip()}
-    return {(name, version.removeprefix("v")) for name, version in found if not name.startswith("eternal_return_")}
+    return {(name, version.removeprefix("v")) for name, version in found if not name.startswith("eternal_tide_")}
 
 
 def chosen(expression):
@@ -167,7 +167,7 @@ def main(argv):
     lines = ["THIRD-PARTY NOTICES", "",
              "Eternal Tide is MIT licensed (see LICENSE). Its builds also carry the work of others, listed here with",
              "the licenses that work comes under. Made by tools/third_party.py.", "",
-             "1. The Rust crates in the game and in the Blender add-on's wheel (eternal_return_core)",
+             "1. The Rust crates in the game and in the Blender add-on's wheel (eternal_tide_core)",
              "2. The other parts of the game",
              "3. Godot Engine and what it's made of",
              "4. The license texts", "",

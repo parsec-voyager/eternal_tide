@@ -1,5 +1,5 @@
 [package]
-name = "eternal_return_engine"
+name = "eternal_tide_engine"
 description = "Eternal Tide's endless-map engine: the floors and frames of a map at every scale, as plain arrays."
 version.workspace = true
 license.workspace = true

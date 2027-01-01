@@ -53,7 +53,7 @@ done
 
 # The engine's libraries
 mkdir -p godot/bin/android/arm64
-rm -f godot/bin/eternal_return_godot.dll godot/bin/libeternal_return_godot.* godot/bin/android/arm64/*.so
+rm -f godot/bin/eternal_tide_godot.dll godot/bin/libeternal_tide_godot.* godot/bin/android/arm64/*.so
 for what in extension-windows-x64:godot/bin extension-linux-x64:godot/bin godot-android-arm64:godot/bin/android/arm64; do
   gh run download "$run" -R "$repo" -n "${what%%:*}" -D "${what#*:}"
 done

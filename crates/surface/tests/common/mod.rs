@@ -1,5 +1,5 @@
 //! Small maps made here, as the Blender add-on hands them over: the mesh and its settings, the rest left to the engine
-//! (eternal_return_surface::complete).
+//! (eternal_tide_surface::complete).
 
 #![allow(dead_code)]
 
@@ -8,9 +8,9 @@ pub mod odd;
 pub mod plain;
 
 use dashu::integer::IBig;
-use eternal_return_engine::chart::Chart;
-use eternal_return_engine::numbers::quotient;
-use eternal_return_surface::{Surface, world_text};
+use eternal_tide_engine::chart::Chart;
+use eternal_tide_engine::numbers::quotient;
+use eternal_tide_surface::{Surface, world_text};
 use serde_json::{Value, json};
 
 pub type V3 = [f64; 3];
@@ -306,7 +306,7 @@ pub fn each_seed(name: &str, count: u64, check: impl Fn(u64) -> Result<(), Strin
     assert!(
         found.is_empty(),
         "{} of {count} failed:\n{}\nOne of them again: {name}=\"1 on from <seed>\" cargo test --release -p \
-         eternal_return_surface --test <this one>",
+         eternal_tide_surface --test <this one>",
         found.len(),
         found.join("\n")
     );

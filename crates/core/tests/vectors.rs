@@ -10,8 +10,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use eternal_return_core::physics::{Commands, DroneParams, DroneState, Quat, Vec3, rotation_matrix, step};
-use eternal_return_core::rates::{FlightMode, RotationAxes, StickAxes, StickSettings, Sticks, sticks_to_commands};
+use eternal_tide_core::physics::{Commands, DroneParams, DroneState, Quat, Vec3, rotation_matrix, step};
+use eternal_tide_core::rates::{FlightMode, RotationAxes, StickAxes, StickSettings, Sticks, sticks_to_commands};
 use serde_json::Value;
 
 /// `|Δp| ≤ 1e-4·(1 + |p|)` and the same for velocity.

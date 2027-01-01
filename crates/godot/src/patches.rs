@@ -18,10 +18,10 @@
 use crate::map::Map;
 use crate::mesh_data::MeshBuilder;
 use crate::workers::Lane;
-use eternal_return_engine::below::{Below, Others, World};
-use eternal_return_engine::chart::{Chart, V3};
-use eternal_return_engine::ground::{Ground, Lattice, grounds};
-use eternal_return_engine::smooth::Stop;
+use eternal_tide_engine::below::{Below, Others, World};
+use eternal_tide_engine::chart::{Chart, V3};
+use eternal_tide_engine::ground::{Ground, Lattice, grounds};
+use eternal_tide_engine::smooth::Stop;
 use godot::classes::{ArrayMesh, MeshInstance3D, Node3D, Shader, ShaderMaterial};
 use godot::prelude::*;
 use std::cell::RefCell;
@@ -206,7 +206,7 @@ struct Slot {
 const KINDS: usize = 4;
 
 /// How many orders past the second a patch is bent by
-pub const HIGH: usize = eternal_return_engine::chart::HIGH.len();
+pub const HIGH: usize = eternal_tide_engine::chart::HIGH.len();
 
 /// A coarse level drawn from the bars near the drone (the engine's ground::near()): its mesh, each corner from the
 /// foot it was cut round; the world it was cut in and where that foot is (map units from the anchor's point); how far
@@ -363,7 +363,7 @@ impl Patches {
     /// seen from a cell's distance (tick.rs's outline_within(), in the level's own cells: the same at every level)
     pub fn outlined_within(map: &Map) -> f64 {
         let s = &map.settings;
-        s.focal * s.outline * 2.0 * s.half_width / eternal_return_engine::tick::OUTLINE_PX
+        s.focal * s.outline * 2.0 * s.half_width / eternal_tide_engine::tick::OUTLINE_PX
     }
 
     /// A patch's mesh (patch_mesh()) and its key. One not made yet is asked of the workers, and till it's there the
@@ -456,7 +456,7 @@ impl Patches {
             }
         }
         let kinds: &[i64] = if sides == 3 { &[1, 2] } else { &[0] };
-        fn of<'a>(motif: &'a [crate::map::OwnedBars], kinds: &[i64]) -> Vec<eternal_return_engine::bars::Bars<'a>> {
+        fn of<'a>(motif: &'a [crate::map::OwnedBars], kinds: &[i64]) -> Vec<eternal_tide_engine::bars::Bars<'a>> {
             motif.iter().filter(|bars| kinds.contains(&bars.kind)).map(|bars| bars.borrowed()).collect()
         }
         let began = std::time::Instant::now();
@@ -470,7 +470,7 @@ impl Patches {
         self.cuts += 1;
         // (cut to the face where the box reaches a side of it)
         let reaches = lattice.foot_sides.iter().any(|&side| side < 2.0 * half);
-        let found = eternal_return_engine::ground::near(
+        let found = eternal_tide_engine::ground::near(
             lattice.foot,
             half,
             fine,
@@ -652,7 +652,7 @@ impl Patches {
             let edge = level.radius as f32 + 2.0;
             // (how far off each order puts the edge, cells: a patch they move by under a thousandth is bent without)
             let at_edge = |i: usize, c: Vector3| {
-                let (a, b) = eternal_return_engine::chart::HIGH[i];
+                let (a, b) = eternal_tide_engine::chart::HIGH[i];
                 c.length() * edge.powi((a + b) as i32)
             };
             let high = level.high.filter(|high| (0..HIGH).any(|i| at_edge(i, high[i]) >= 1e-3));
@@ -781,7 +781,7 @@ fn patch_mesh(
     };
     let kinds: &[i64] = if sides == 3 { &[1, 2] } else { &[0] };
     let near = if outlined { Patches::outlined_within(map) } else { 0.0 };
-    let away = |x: f64, y: f64| eternal_return_engine::ground::away(x, y, sides == 3);
+    let away = |x: f64, y: f64| eternal_tide_engine::ground::away(x, y, sides == 3);
     let mut mesh = MeshBuilder::default();
     for i in -radius - 2..=radius + 1 {
         for j in -radius - 2..=radius + 1 {
@@ -815,7 +815,7 @@ fn patch_mesh(
                         add(&mut { corners });
                     } else {
                         let whole: Vec<[f64; 2]> = corners.collect();
-                        for part in eternal_return_engine::ground::split(&whole, 0.5f64.powi(split as i32)) {
+                        for part in eternal_tide_engine::ground::split(&whole, 0.5f64.powi(split as i32)) {
                             add(&mut part.into_iter());
                         }
                     }

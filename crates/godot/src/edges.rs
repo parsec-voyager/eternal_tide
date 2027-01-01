@@ -8,7 +8,7 @@
 //! A face's corners know four sides at most, so a face of more (a post's lid) is cut into parts of up to four, each
 //! with corners of its own; a box's faces, and a prism's sides, have the corners they had.
 
-use eternal_return_engine::hash::{Map, map_with};
+use eternal_tide_engine::hash::{Map, map_with};
 use godot::classes::ArrayMesh;
 use godot::classes::mesh::{ArrayFormat, ArrayType};
 use godot::prelude::*;

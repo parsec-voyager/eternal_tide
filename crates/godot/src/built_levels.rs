@@ -11,7 +11,7 @@ pub(super) struct Pending {
     pub(super) d: i64,
     pub(super) text: String,
     pub(super) ran: f64,
-    pub(super) result: Result<(Option<Upload>, eternal_return_engine::records::Built, BuiltFrom), ()>,
+    pub(super) result: Result<(Option<Upload>, eternal_tide_engine::records::Built, BuiltFrom), ()>,
 }
 
 /// What a level written was built from (levels_drawn()): the build asked, the world it was built in (its text), the

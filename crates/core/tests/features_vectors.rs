@@ -5,9 +5,9 @@
 //! the lengths it was worked from (its distance from the origin, and from the selected object it was turned or scaled
 //! about), a turn to 5e-4 rad, a scale and the clip planes to 1e-4 of themselves.
 
-use eternal_return_core::features::{Controls, Features, OrbitAxes, Pose, Settings, SplitAxes, Target};
-use eternal_return_core::physics::quat_multiply;
-use eternal_return_core::{Commands, DroneParams, DroneState};
+use eternal_tide_core::features::{Controls, Features, OrbitAxes, Pose, Settings, SplitAxes, Target};
+use eternal_tide_core::physics::quat_multiply;
+use eternal_tide_core::{Commands, DroneParams, DroneState};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 

@@ -1,5 +1,5 @@
 [package]
-name = "eternal_return_core"
+name = "eternal_tide_core"
 description = "Eternal Tide's engine-independent core: flight physics and stick rates, in f64."
 version.workspace = true
 license.workspace = true

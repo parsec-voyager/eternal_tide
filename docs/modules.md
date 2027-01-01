@@ -183,7 +183,7 @@ Its own README, AGENTS.md and docs say what's where; each module's opening comme
 
 ## crates/python (the Blender add-on's binding)
 
-`eternal_return_core._native`: `lib.rs`, with `py_flight.rs` (physics and rates), `py_features.rs`, `py_drone.rs` (the
+`eternal_tide_core._native`: `lib.rs`, with `py_flight.rs` (physics and rates), `py_features.rs`, `py_drone.rs` (the
 shared flight), `py_map.rs` (a surface map flown, `SurfaceMap`, and a sphere map's 3D frames, `SphereFrames`:
 `crates/surface`'s), `py_copies.rs` (a solid fractal made of copies of itself, `CopiesMap`, and why the game wouldn't
 open such a map, `copies_problem`), `py_mandelbrot.rs` (a Mandelbrot floor's place and reference orbit), `py_sphere.rs`

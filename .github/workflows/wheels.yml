@@ -111,7 +111,7 @@ jobs:
       - name: Native wheel tests
         run: |
           ls target/wheels
-          python -m zipfile -e target/wheels/eternal_return_core-*.whl python/
+          python -m zipfile -e target/wheels/eternal_tide_core-*.whl python/
           python -I python/tests/test_vectors.py
           python -I python/tests/test_engine.py
 

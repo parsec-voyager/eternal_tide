@@ -26,11 +26,11 @@ mod common;
 #[path = "common/sub_map.rs"]
 mod sub_map;
 
-use eternal_return_engine::below::World;
-use eternal_return_engine::layout::Solids;
-use eternal_return_engine::levels::{Here, Levels, Map};
-use eternal_return_engine::near::Mesh;
-use eternal_return_engine::sub_pieces::{self, lattice};
+use eternal_tide_engine::below::World;
+use eternal_tide_engine::layout::Solids;
+use eternal_tide_engine::levels::{Here, Levels, Map};
+use eternal_tide_engine::near::Mesh;
+use eternal_tide_engine::sub_pieces::{self, lattice};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use sub_map::{SubMap, float, floats, hash_words, ints, labels_of, lattice_of, point, read, sub_map, summary};
@@ -244,7 +244,7 @@ fn pieces(file: &str) -> (usize, usize, usize) {
 
         // The level the build starts from is the Python's (its tiles, roots, center and scale; the window as far as it's a number)
         sub_pieces::want(&store, &here, d, center, radius, cell, 0.0);
-        let keep_world = map.asked(|| eternal_return_engine::keep::World::of(&world, &chart, levels_n)).unwrap();
+        let keep_world = map.asked(|| eternal_tide_engine::keep::World::of(&world, &chart, levels_n)).unwrap();
         let level = if radius.is_finite() {
             map.asked(|| store.tiles(&of, &here, d, center, window, 0.0)).unwrap().level
         } else {
@@ -423,7 +423,7 @@ fn pieces(file: &str) -> (usize, usize, usize) {
         beams += made_beams;
         if radius.is_infinite() {
             whole += 1
-        } else if levels_n < eternal_return_engine::keep::FLOAT_N {
+        } else if levels_n < eternal_tide_engine::keep::FLOAT_N {
             shallow += 1
         } else {
             deep += 1

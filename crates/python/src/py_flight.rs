@@ -4,7 +4,7 @@
 use super::*;
 
 /// The drone's position, velocity and orientation in the simulation frame.
-#[pyclass(name = "DroneState", module = "eternal_return_core._native", frozen, eq)]
+#[pyclass(name = "DroneState", module = "eternal_tide_core._native", frozen, eq)]
 #[derive(Clone, PartialEq)]
 pub(crate) struct PyDroneState(pub(crate) physics::DroneState);
 
@@ -59,7 +59,7 @@ impl PyDroneState {
 
 /// Thrust in newtons along the drone's local +Z, and rotation rates in rad/s about local X, Y and Z.
 /// thrust_direction (3 numbers in the drone's local axes, any length but 0) points the thrust elsewhere.
-#[pyclass(name = "Commands", module = "eternal_return_core._native", frozen, eq, get_all)]
+#[pyclass(name = "Commands", module = "eternal_tide_core._native", frozen, eq, get_all)]
 #[derive(Clone, PartialEq)]
 pub(crate) struct PyCommands {
     pub(crate) thrust: f64,
@@ -135,7 +135,7 @@ pub(crate) fn optional_float_repr(py: Python<'_>, x: Option<f64>) -> PyResult<St
 
 /// The drone's physical constants and the flight mode's self-leveling. Validated once here, so `step` never
 /// has to re-check them.
-#[pyclass(name = "DroneParams", module = "eternal_return_core._native", frozen, eq)]
+#[pyclass(name = "DroneParams", module = "eternal_tide_core._native", frozen, eq)]
 #[derive(Clone, PartialEq)]
 pub(crate) struct PyDroneParams(pub(crate) physics::DroneParams);
 
@@ -269,7 +269,7 @@ pub(crate) fn quat_from_euler_xyz(e: &Bound<'_, PyAny>) -> PyResult<(f64, f64, f
 }
 
 /// Raw normalized stick positions in [-1, 1].
-#[pyclass(name = "Sticks", module = "eternal_return_core._native", frozen, eq, get_all)]
+#[pyclass(name = "Sticks", module = "eternal_tide_core._native", frozen, eq, get_all)]
 #[derive(Clone, PartialEq)]
 pub(crate) struct PySticks {
     pub(crate) throttle: f64,
@@ -299,7 +299,7 @@ impl PySticks {
 
 /// The pilot's stick and rate settings. Per-axis settings are dicts keyed by axis name; axes left out keep the
 /// spec's defaults.
-#[pyclass(name = "StickSettings", module = "eternal_return_core._native", frozen, eq)]
+#[pyclass(name = "StickSettings", module = "eternal_tide_core._native", frozen, eq)]
 #[derive(Clone, PartialEq)]
 pub(crate) struct PyStickSettings(pub(crate) rates::StickSettings);
 

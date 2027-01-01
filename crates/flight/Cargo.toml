@@ -1,5 +1,5 @@
 [package]
-name = "eternal_return_flight"
+name = "eternal_tide_flight"
 description = "Eternal Tide's flight for any host: a scene's settings made into the core's flight, and the drone flown by raw axes."
 version.workspace = true
 license.workspace = true
@@ -8,7 +8,7 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
-eternal_return_core = { path = "../core" }
+eternal_tide_core = { path = "../core" }
 serde_json = "1.0.154"
 
 [lints]

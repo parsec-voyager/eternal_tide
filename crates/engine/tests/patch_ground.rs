@@ -2,12 +2,12 @@
 //! polynomial at the foot is on the smooth surface itself, everywhere the patch reaches, on the drone's face and on
 //! every face round it, by its extraordinary corners and by a rim too.
 use dashu::integer::IBig;
-use eternal_return_engine::below::{Below, World};
-use eternal_return_engine::chart::{Bilinear, Chart};
-use eternal_return_engine::ground::{away, grounds};
-use eternal_return_engine::mesh::Mesh;
-use eternal_return_engine::smooth::Stop;
-use eternal_return_engine::supply::Supplier;
+use eternal_tide_engine::below::{Below, World};
+use eternal_tide_engine::chart::{Bilinear, Chart};
+use eternal_tide_engine::ground::{away, grounds};
+use eternal_tide_engine::mesh::Mesh;
+use eternal_tide_engine::smooth::Stop;
+use eternal_tide_engine::supply::Supplier;
 
 fn norm(a: [f64; 3]) -> f64 {
     (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt()

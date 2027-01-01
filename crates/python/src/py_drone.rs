@@ -1,4 +1,4 @@
-//! The flight as Godot's host flies it (eternal_return_flight), for Blender's add-on: Scene (a scene's settings
+//! The flight as Godot's host flies it (eternal_tide_flight), for Blender's add-on: Scene (a scene's settings
 //! groups, its rig and its scaling configs made into the flight the core flies: flight::scene::Live) and Drone (the
 //! drone flown by the controller's raw axes and the keyboard's overrides, measuring the selection through the host's
 //! surroundings: flight::drone::Drone). The thin caller's next piece after Features: the add-on hands over what Godot's
@@ -7,8 +7,8 @@
 //! JSON goes in and out as text. A pose is (position, orientation, frame, scale) as Features' are.
 
 use super::*;
-use eternal_return_flight::drone::Drone;
-use eternal_return_flight::scene::{self, Live};
+use eternal_tide_flight::drone::Drone;
+use eternal_tide_flight::scene::{self, Live};
 use serde_json::Value;
 
 fn json(text: &str, what: &str) -> PyResult<Value> {
@@ -22,7 +22,7 @@ fn json(text: &str, what: &str) -> PyResult<Value> {
 /// wrap), hold_limits: the scene's scale limits held where it doesn't loop at them (Blender draws in float32: its
 /// drone scaled past them rounds to a scale of 0; on a surface map only while the host can't loop it:
 /// Live::set_hold_limits()). error is None while the settings make a flight, else what's wrong.
-#[pyclass(name = "Scene", module = "eternal_return_core._native")]
+#[pyclass(name = "Scene", module = "eternal_tide_core._native")]
 pub(crate) struct PyScene(pub(crate) Live);
 
 #[pymethods]
@@ -87,7 +87,7 @@ fn flight_of(scene: &PyScene) -> PyResult<&scene::Flight> {
 
 /// The drone as the core flies it (flight::drone::Drone): started at position (the camera's place), scale (world
 /// units a drone meter), the scene's camera and clip
-#[pyclass(name = "Drone", module = "eternal_return_core._native")]
+#[pyclass(name = "Drone", module = "eternal_tide_core._native")]
 pub(crate) struct PyDrone(pub(crate) Drone);
 
 #[pymethods]

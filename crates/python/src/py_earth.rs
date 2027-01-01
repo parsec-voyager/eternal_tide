@@ -6,10 +6,10 @@
 //! take Python's lock.
 
 use super::*;
-use eternal_return_earth::content::{Content, Form, Part};
-use eternal_return_earth::flight::{Ground, Settings};
-use eternal_return_earth::geo::{self, Globe};
-use eternal_return_earth::tileset::{Limits, MAX_HOLES, Tileset, View};
+use eternal_tide_earth::content::{Content, Form, Part};
+use eternal_tide_earth::flight::{Ground, Settings};
+use eternal_tide_earth::geo::{self, Globe};
+use eternal_tide_earth::tileset::{Limits, MAX_HOLES, Tileset, View};
 use std::cell::RefCell;
 use std::time::Instant;
 

@@ -9,12 +9,12 @@ mod common;
 
 use dashu::integer::{IBig, UBig};
 use dashu::rational::RBig;
-use eternal_return_engine::layout::Solids;
-use eternal_return_engine::mesh::Key;
-use eternal_return_engine::sphere_exact::Decimal;
-use eternal_return_engine::sphere_pieces::{self as sp, Cube, LazyPlacer, Origin};
-use eternal_return_engine::sphere_plan::Below;
-use eternal_return_engine::sphere_world::World;
+use eternal_tide_engine::layout::Solids;
+use eternal_tide_engine::mesh::Key;
+use eternal_tide_engine::sphere_exact::Decimal;
+use eternal_tide_engine::sphere_pieces::{self as sp, Cube, LazyPlacer, Origin};
+use eternal_tide_engine::sphere_plan::Below;
+use eternal_tide_engine::sphere_world::World;
 use serde_json::Value;
 use std::collections::BTreeMap;
 

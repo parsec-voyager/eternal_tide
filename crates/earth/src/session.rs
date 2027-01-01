@@ -311,7 +311,7 @@ mod tests {
     use super::*;
 
     fn made_up(name: &str) -> PathBuf {
-        std::env::temp_dir().join(format!("eternal_return_{name}_{}", std::process::id()))
+        std::env::temp_dir().join(format!("eternal_tide_{name}_{}", std::process::id()))
     }
 
     fn clear(file: &Path) {

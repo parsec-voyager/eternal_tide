@@ -11,12 +11,12 @@ use common::odd::{ruled, spindle, thirty};
 use common::{Gap, Joined, Mesh, V3, cube, icosahedron, length, less, made, octahedron};
 use dashu::integer::IBig;
 use dashu::rational::RBig;
-use eternal_return_engine::below::{World, below};
-use eternal_return_engine::levels::Here;
-use eternal_return_engine::numbers::float_rational;
-use eternal_return_engine::rule::Rule;
-use eternal_return_engine::sub_ground::cut_rung;
-use eternal_return_surface::{Surface, asked_tally, world_text};
+use eternal_tide_engine::below::{World, below};
+use eternal_tide_engine::levels::Here;
+use eternal_tide_engine::numbers::float_rational;
+use eternal_tide_engine::rule::Rule;
+use eternal_tide_engine::sub_ground::cut_rung;
+use eternal_tide_surface::{Surface, asked_tally, world_text};
 use serde_json::json;
 
 /// A smooth map of Penrose tiles

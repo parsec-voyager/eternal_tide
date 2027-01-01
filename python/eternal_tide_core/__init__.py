@@ -1,5 +1,5 @@
 """Eternal Tide drone flight core: drone physics and stick rates, from the compiled ``_native`` module (which has the
-endless-map engine too: ``from eternal_return_core import _native``)."""
+endless-map engine too: ``from eternal_tide_core import _native``)."""
 
 __all__ = [
     "DroneState", "Commands", "DroneParams", "step", "euler_xyz", "quat_from_euler_xyz",

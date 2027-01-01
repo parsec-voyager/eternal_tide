@@ -7,9 +7,9 @@ mod common;
 
 use dashu::integer::IBig;
 use dashu::rational::RBig;
-use eternal_return_engine::numbers::int_float;
-use eternal_return_engine::sphere_chart::{self as chart, Complex, V3};
-use eternal_return_engine::sphere_world::{self as sphere, World};
+use eternal_tide_engine::numbers::int_float;
+use eternal_tide_engine::sphere_chart::{self as chart, Complex, V3};
+use eternal_tide_engine::sphere_world::{self as sphere, World};
 use serde_json::Value;
 use std::collections::BTreeMap;
 

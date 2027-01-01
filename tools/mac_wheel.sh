@@ -43,7 +43,7 @@ print "mac_wheel: the wheel"
 rm -rf target/wheels
 MACOSX_DEPLOYMENT_TARGET=11.0 maturin build --release --target aarch64-apple-darwin --interpreter $python --out target/wheels 2>&1 | tail -2
 (( ${pipestatus[1]} == 0 )) || { print -u2 "mac_wheel.sh: the wheel's build failed"; exit 1; }
-wheel=(target/wheels/eternal_return_core-$version-*-macosx_11_0_arm64.whl(N))
+wheel=(target/wheels/eternal_tide_core-$version-*-macosx_11_0_arm64.whl(N))
 (( ${#wheel} == 1 )) || { print -u2 "mac_wheel.sh: no wheel of $version for macosx_11_0_arm64 in target/wheels: $(ls target/wheels)"; exit 1; }
 wheel=${wheel[1]}
 
@@ -54,7 +54,7 @@ wheel=${wheel[1]}
 print "mac_wheel: the wheel's tests ($wheel:t)"
 scratch=$(mktemp -d)
 cp -R python $scratch/python
-rm -f $scratch/python/eternal_return_core/_native*.so(N)
+rm -f $scratch/python/eternal_tide_core/_native*.so(N)
 $python -m zipfile -e $wheel $scratch/python/
 cp -R vectors $scratch/vectors
 $python -I $scratch/python/tests/test_vectors.py | tail -1

@@ -9,8 +9,8 @@ mod common;
 mod sub_map;
 
 use dashu::integer::IBig;
-use eternal_return_engine::below::{SurfaceCells, World, below};
-use eternal_return_engine::chart::V3;
+use eternal_tide_engine::below::{SurfaceCells, World, below};
+use eternal_tide_engine::chart::V3;
 use std::sync::OnceLock;
 
 /// The map, loaded once for every test here (about 470 MB a copy, and the trees grow with deep questions: with a copy a

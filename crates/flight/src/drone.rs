@@ -1,6 +1,6 @@
 //! The drone as the core flies it, for any host (a Godot node, Blender's thin caller): its pose (where its camera is,
 //! which way it and its physics' frame are turned, how big it is: world or map units, f64) and the core's flight
-//! features (eternal_return_core::features: the physics in fixed 0.01 s steps, the brake, auto scale, the scale and
+//! features (eternal_tide_core::features: the physics in fixed 0.01 s steps, the brake, auto scale, the scale and
 //! zoom controls, lens clip, stop at surface, tidal lock, gravity, orbit, wrap, loop and the readouts), flown by the
 //! controller's raw axes as the scene maps and converts them (the flight sticks through its rates, the feature controls
 //! through convert_control()). The scale's limits apply only where the scene loops at them, or where a float32 host
@@ -13,13 +13,13 @@
 use crate::V3;
 use crate::look::Look;
 use crate::scene::{Features as SceneFeatures, Flight};
-use eternal_return_core::features::{
+use eternal_tide_core::features::{
     Controls, Features, Frame, MOST_FRAME, Pose, Readings, Settings, Surroundings, Target, conj, control_position,
     convert_control, turned,
 };
-use eternal_return_core::physics::{Quat, quat_multiply, rotation_matrix};
-use eternal_return_core::rates::{FlightMode, Sticks, flight_mode_params, sticks_to_commands};
-use eternal_return_core::{Commands, DroneParams, DroneState};
+use eternal_tide_core::physics::{Quat, quat_multiply, rotation_matrix};
+use eternal_tide_core::rates::{FlightMode, Sticks, flight_mode_params, sticks_to_commands};
+use eternal_tide_core::{Commands, DroneParams, DroneState};
 
 /// A surface map's drone starts this high over the surface in its own meters (auto scale keeps it there)
 pub const DRONE_HEIGHT: f64 = 10.0;

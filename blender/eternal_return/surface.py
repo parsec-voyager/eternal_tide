@@ -5,7 +5,7 @@ number of faces meet, any factor, the Inferno's 3 x 3 too; see ~/blender_tests/s
 sides has a quad at each corner of every face for its biggest tiles, cut by the engine. Or, by a substitution rule
 (SUBSTITUTION_RULES), a labeled mesh whose faces are a tiling's tiles, splitting by the rule forever (map_data.py).
 
-Everything a map needs worked out is the engine's (the core's SurfaceMap, in Rust: eternal_return_surface), made once from
+Everything a map needs worked out is the engine's (the core's SurfaceMap, in Rust: eternal_tide_surface), made once from
 the mesh and the map's settings (flown_of(), map_data.surface_map()): the point of the surface below the drone, the
 worlds it loops and recenters into, and what's drawn for where it is. Here is what's Blender's: the map's object, its
 settings and state, what the flight asks, turned from the world's axes to the map's and back, and the floor's object.

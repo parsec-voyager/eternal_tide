@@ -1,5 +1,5 @@
 //! sphere_ico_giants.json: the icosahedron sphere map's giant frames levels
-//! ([`eternal_return_engine::sphere_ico_giants`]) against the add-on's own (record_engine_sphere_ico_giants.py, see
+//! ([`eternal_tide_engine::sphere_ico_giants`]) against the add-on's own (record_engine_sphere_ico_giants.py, see
 //! spec/vectors.md: parts_sphere.add_levels() on parts_ico's chart, parts.exact_piece() and parts.exact_build() on
 //! worlds from the globe down past 2^1024, the drone at its height and far below it, and by the wall of a coarse
 //! level's post, so that pieces are worked out exactly (in the placer's folded frame, turned back) as well as in
@@ -10,14 +10,14 @@
 mod common;
 
 use dashu::integer::IBig;
-use eternal_return_engine::mesh::Key;
-use eternal_return_engine::mesh_giants::GiantShape;
-use eternal_return_engine::solids::Piece;
-use eternal_return_engine::sphere_giants::{self as giants, Faces};
-use eternal_return_engine::sphere_ico::IcoWorld;
-use eternal_return_engine::sphere_ico_giants as ig;
-use eternal_return_engine::sphere_ico_pieces::{self as ip, Below, IcoLazyPlacer, Icosahedron};
-use eternal_return_engine::sphere_pieces as sp;
+use eternal_tide_engine::mesh::Key;
+use eternal_tide_engine::mesh_giants::GiantShape;
+use eternal_tide_engine::solids::Piece;
+use eternal_tide_engine::sphere_giants::{self as giants, Faces};
+use eternal_tide_engine::sphere_ico::IcoWorld;
+use eternal_tide_engine::sphere_ico_giants as ig;
+use eternal_tide_engine::sphere_ico_pieces::{self as ip, Below, IcoLazyPlacer, Icosahedron};
+use eternal_tide_engine::sphere_pieces as sp;
 use serde_json::Value;
 
 /// How far a corner may be off, as a share of the drone's height: the add-on's own accuracy for a piece worked out in

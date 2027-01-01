@@ -8,10 +8,10 @@ use common::{
     Dice, Gap, Joined, Mesh, V3, cells, cube, fan, house, icosahedron, length, less, made, prism, regular, sheet,
 };
 use dashu::integer::IBig;
-use eternal_return_engine::below::{Below, Others, World, below, below_from};
-use eternal_return_engine::numbers::quotient;
-use eternal_return_surface::Surface;
-use eternal_return_surface::flown::Flown;
+use eternal_tide_engine::below::{Below, Others, World, below, below_from};
+use eternal_tide_engine::numbers::quotient;
+use eternal_tide_surface::Surface;
+use eternal_tide_surface::flown::Flown;
 use std::sync::Arc;
 
 type Start = Option<(usize, IBig, IBig)>;
@@ -587,7 +587,7 @@ fn a_step_right_through_a_thin_wall_is_told() {
     let map = Arc::new(made(cells(&slab, "bilinear", "0 0 0 0 0", 2)));
     // (the top's face; 128 cells across its 2 units, so the slab is 1.28 map units thick)
     let n = IBig::from(128);
-    let text = eternal_return_surface::world_text(7, &map.mesh.key(1, &IBig::from(50), &IBig::from(70), &n));
+    let text = eternal_tide_surface::world_text(7, &map.mesh.key(1, &IBig::from(50), &IBig::from(70), &n));
     let mut flown = Flown::new(map);
     let unit = 0.02 * quotient(&n, &IBig::from(1));
     let (from, to) = flown.crossing(&text, [0.0, 0.0, 1.0], [0.0, 0.0, -unit - 2.0]).unwrap().expect("a crossing");

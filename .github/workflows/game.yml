@@ -110,7 +110,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Test it
-        run: cargo test -p eternal_return_godot
+        run: cargo test -p eternal_tide_godot
 
       - name: Check it for the other systems
         run: tools/check_systems.sh
@@ -129,7 +129,7 @@ jobs:
       matrix:
         platform: ${{ fromJSON(needs.what.outputs.systems) }}
     env:
-      LIBRARY: ${{ matrix.platform == 'windows-x64' && 'eternal_return_godot.dll' || 'libeternal_return_godot.so' }}
+      LIBRARY: ${{ matrix.platform == 'windows-x64' && 'eternal_tide_godot.dll' || 'libeternal_tide_godot.so' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -160,7 +160,7 @@ jobs:
           # (Godot's own program needs none)
           RUSTFLAGS: ${{ matrix.platform == 'windows-x64' && '-C target-feature=+crt-static' || '' }}
         run: |
-          cargo build --release -p eternal_return_godot
+          cargo build --release -p eternal_tide_godot
           mkdir built
           cp "target/release/$LIBRARY" built/
 
@@ -223,9 +223,9 @@ jobs:
       - name: Build the Godot extension
         if: steps.built.outputs.cache-hit != 'true'
         run: |
-          cargo ndk -t arm64-v8a -P 29 build --release -p eternal_return_godot
+          cargo ndk -t arm64-v8a -P 29 build --release -p eternal_tide_godot
           mkdir built
-          cp target/aarch64-linux-android/release/libeternal_return_godot.so built/
+          cp target/aarch64-linux-android/release/libeternal_tide_godot.so built/
 
       # Uploaded before the tests' build, so a test that doesn't compile for Android still leaves the extension
       - uses: actions/upload-artifact@v7
@@ -241,7 +241,7 @@ jobs:
       - name: Build the tests
         run: >-
           cargo ndk -t arm64-v8a -P 29 test --no-run
-          -p eternal_return_core -p eternal_return_engine -p eternal_return_flight -p eternal_return_earth
+          -p eternal_tide_core -p eternal_tide_engine -p eternal_tide_flight -p eternal_tide_earth
 
   tests:
     # The game's own tests (tools/regress.sh, those its list marks @pc) flown on each system: what breaks there, or

@@ -12,7 +12,7 @@
 //! ends the frame's measuring (the core then sees nothing selected) and is raised again by frame().
 
 use super::*;
-use eternal_return_core::features::{self, Controls, OrbitAxes, Pose, Settings, SplitAxes, Surroundings, Target, Wrap};
+use eternal_tide_core::features::{self, Controls, OrbitAxes, Pose, Settings, SplitAxes, Surroundings, Target, Wrap};
 
 /// A pose from Python: (position, orientation, frame, scale)
 fn pose_of(value: &Bound<'_, PyAny>) -> PyResult<Pose> {
@@ -269,7 +269,7 @@ impl Surroundings for PySurroundings<'_> {
 
 /// The flight features' state across frames (auto scale's reference and what it owes, the brake, the readouts' window,
 /// the step left over) and the clip planes they keep
-#[pyclass(name = "Features", module = "eternal_return_core._native")]
+#[pyclass(name = "Features", module = "eternal_tide_core._native")]
 pub(crate) struct PyFeatures(features::Features);
 
 #[pymethods]

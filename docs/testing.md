@@ -86,7 +86,7 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   off, the picture is as without them; on, each line's strength is Blender's. It prints what they cost. With
   `--rendering-method mobile` it's the headset's way, the materials' own lines (`edges.rs`): on a map with frames, a
   sphere, the rooms and a scene map.
-- **The solid fractals (`march.rs`, `march_*.gdshader`):** the engine's test (`cargo test -p eternal_return_engine
+- **The solid fractals (`march.rs`, `march_*.gdshader`):** the engine's test (`cargo test -p eternal_tide_engine
   --test march`: every distance against whole numbers, to 250 decades down, at corners, edges and creases too), and the
   picture against the engine by `tests/march_check.gd` with `--drone`, on a few maps `tools/march_map.py` starts deep
   (`--center`, `--unit`), at `--resolution=1` and `0.5`. That nothing on one moves, swells or changes color as the drone
@@ -94,7 +94,7 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   eye drawn at every resolution, its pixels along their own rays), first by `tools/stand_in_headset.sh` with `--size=3
   --region=0.7 --bend=0.67`. What they cost a frame (the trees too: `--maps=fork.copies`): `tests/march_time.gd`, which
   tells the pixels each time was for. Automatic resolution in a headset (`march_share.rs`): its rule on a made-up
-  headset (`cargo test -p eternal_return_godot march_share`), the picture there in both eyes all along while the
+  headset (`cargo test -p eternal_tide_godot march_share`), the picture there in both eyes all along while the
   share changes (`tests/xr_march_auto.gd` on the stand-in), and the real one's rate by `march_time.gd --auto`. The lens
   clip held out near them (the drone stays where it is), and over a sphere, the Mandelbrot floor and in the rooms:
   `tests/fractal_lens_clip.gd`. The drone grown 200 times too big for where it is, on the same maps: still while it
@@ -108,7 +108,7 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   engine's tests, `--test copies` (places against fractions and whole numbers, the search against every piece looked
   at, and that nothing drawn moves or changes on the way in) and `--test march`. The random ones run one seed; after a
   change to the numbers or the search run some hundred others (six minutes on 4 cores):
-  `COPIES_SEEDS="100 on from 1" cargo test --profile quick -p eternal_return_engine --test copies`. Of those hundred two
+  `COPIES_SEEDS="100 on from 1" cargo test --profile quick -p eternal_tide_engine --test copies`. Of those hundred two
   ask too much of a map, on any version so far (26 December 2026): `a_place_is_kept_in_a_map_made_anew` of a place that
   has a shorter name in the changed map, `dust_drawn_stays_as_it_is_on_the_way_in` of a dust with 5 of 8 places kept,
   drawn coarser. In the game, on maps
@@ -138,7 +138,7 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   or Darb map's levels as the game draws them from its faces' models, and a level's 3D frames. Every run of the Rust
   tests makes the same 200 dives and 240 places, half a minute and ten seconds; after such a change make some thousands
   of others (3 to 5 minutes a thousand dives on 4 cores, one a thousand places):
-  `DIVES="2000 on from 100000" cargo test --release -p eternal_return_surface --test random_dives`, and `PLACES="..."`
+  `DIVES="2000 on from 100000" cargo test --release -p eternal_tide_surface --test random_dives`, and `PLACES="..."`
   with `--test random_places`. One that fails says its seed, and `DIVES="1 on from <seed>"` makes it again.
   Each night GitHub makes 5,000 dives and 9,000 places no run made before, on main (`.github/workflows/dives.yml`), and
   the run's page lists what failed; a night that fails mails whoever last changed its hour, and no pull request waits
@@ -248,9 +248,9 @@ count apart: 4 or more runs a side. A "regression" from 6 dives a side isn't one
   `--check-only` on every new test script before flying it.
 - **A leftover test Godot** (from a killed run) blocks the next launches: stop it (only test Godots, never the
   user's own) before a new batch. `godot_test.sh` traps TERM, INT and HUP and stops its Godot.
-- **The Mac's extension:** `cp target/release/libeternal_return_godot.dylib
-  godot/bin/libeternal_return_godot.dylib.new && mv -f godot/bin/libeternal_return_godot.dylib.new
-  godot/bin/libeternal_return_godot.dylib`. Copied in place, macOS kills Godot as it loads it (it caches a binary's
+- **The Mac's extension:** `cp target/release/libeternal_tide_godot.dylib
+  godot/bin/libeternal_tide_godot.dylib.new && mv -f godot/bin/libeternal_tide_godot.dylib.new
+  godot/bin/libeternal_tide_godot.dylib`. Copied in place, macOS kills Godot as it loads it (it caches a binary's
   signature per file: `SIGKILL (Code Signature Invalid)`, intermittently). A batch whose runs all end within seconds
   with empty logs: look in `~/Library/Logs/DiagnosticReports/Godot-*.ips` first.
 - **Godot's own errors in any test's log are a FAIL**, as are script errors (every test counts them into its
@@ -979,7 +979,7 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   review) -> `scene_lines`, six such boxes beside the same with their scales applied, and `edges.rs`'s
   `a_stretched_objects_faces_are_as_wide_as_theyre_drawn`.
 - 12-27 no test had the headset's lines on a flat face with thousands of sides: a plate with 10,000 studs held the game
-  still for two minutes as it loaded (found by a code review) -> `cargo test -p eternal_return_godot --lib edges`: such
+  still for two minutes as it loaded (found by a code review) -> `cargo test -p eternal_tide_godot --lib edges`: such
   a plate takes no longer than its studs do each on a plate of its own, and the quicker search finds what going over
   everything does.
 - 12-25 nothing ever changed Camera Tilt in the game, nor flew the same sticks in both programs: the setting turned

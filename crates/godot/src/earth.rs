@@ -1,5 +1,5 @@
 //! The Earth flown in Godot: the node ErEarth streams a 3D Tiles tileset (Google's Photorealistic 3D Tiles: the
-//! eternal_return_earth crate, the add-on's tiles3d.py in Rust), draws what its view selects of it and flies the
+//! eternal_tide_earth crate, the add-on's tiles3d.py in Rust), draws what its view selects of it and flies the
 //! engine's drone over its ground (drone::Drone: the core's physics and flight features), the same calls for the fly
 //! script as the other maps' nodes. What the add-on's tools/export_earth.py wrote says where the drone starts, the
 //! tiles' source and settings, the Earth's air and the scene's flight.
@@ -10,7 +10,7 @@
 //! REBASE clip starts from it (ErScene's way), so tiles don't jitter at any size the drone is.
 //!
 //! Auto scale measures how far the nearest ground is (or the drone's height over the valley it's in: Scale By), and a
-//! floor a meter over the ground holds the drone off it, whatever its size (eternal_return_earth::flight). The Earth is
+//! floor a meter over the ground holds the drone off it, whatever its size (eternal_tide_earth::flight). The Earth is
 //! selected as a surface map's floor is (map::Selection): a click whose ray meets its tiles' ground or its ellipsoid
 //! within the view's end selects it, one at the sky lets go of it, and so does letting go of the click with Auto
 //! Deselect; let go, nothing is measured (no auto scale, tidal lock, gravity toward it or horizon level with it) and the
@@ -28,15 +28,15 @@
 use crate::drone::GodotDrone;
 use crate::drone::{self, Drone, godot_axes, map_axes, overrides};
 use crate::map::{Live, Selection, configs, field, floats, ray_meets};
-use eternal_return_core::features::{Surroundings, Target};
-use eternal_return_earth::content::{Content, Form};
-use eternal_return_earth::flight::{Ground, LEAST, Settings};
-use eternal_return_earth::geo::{Globe, V3, add, cross, length, sub, times, unit};
-use eternal_return_earth::made_up::SOURCE;
-use eternal_return_earth::records::public_address;
-use eternal_return_earth::shape::Shape;
-use eternal_return_earth::tileset::{GOOGLE, Limits, MAX_HOLES, Tileset, View};
-use eternal_return_flight::look::Eased;
+use eternal_tide_core::features::{Surroundings, Target};
+use eternal_tide_earth::content::{Content, Form};
+use eternal_tide_earth::flight::{Ground, LEAST, Settings};
+use eternal_tide_earth::geo::{Globe, V3, add, cross, length, sub, times, unit};
+use eternal_tide_earth::made_up::SOURCE;
+use eternal_tide_earth::records::public_address;
+use eternal_tide_earth::shape::Shape;
+use eternal_tide_earth::tileset::{GOOGLE, Limits, MAX_HOLES, Tileset, View};
+use eternal_tide_flight::look::Eased;
 use godot::classes::image::Format;
 use godot::classes::mesh::{ArrayType, PrimitiveType};
 use godot::classes::{
@@ -528,7 +528,7 @@ impl ErEarth {
             source = format!("{kind}{}", ProjectSettings::singleton().globalize_path(path));
         }
         // A run's --tiles=<source> in place of the map's; "synthetic": a small made-up tileset about where the drone
-        // starts, written into the user's folder (eternal_return_earth::synthetic: no network, no Google). The run's
+        // starts, written into the user's folder (eternal_tide_earth::synthetic: no network, no Google). The run's
         // arguments as main.gd has them (args.gd: in the headset they're a file's, which the command line doesn't have)
         let arguments = crate::user_args();
         self.air_in_tick = arguments.iter().any(|a| a == "--air-in-tick");
@@ -558,12 +558,9 @@ impl ErEarth {
             let folder = ProjectSettings::singleton()
                 .globalize_path(if globe { "user://synthetic_globe" } else { "user://synthetic_tiles" })
                 .to_string();
-            let (lat, lon, _) = eternal_return_earth::geo::geodetic(camera);
-            let write = if globe {
-                eternal_return_earth::synthetic::write_globe
-            } else {
-                eternal_return_earth::synthetic::write
-            };
+            let (lat, lon, _) = eternal_tide_earth::geo::geodetic(camera);
+            let write =
+                if globe { eternal_tide_earth::synthetic::write_globe } else { eternal_tide_earth::synthetic::write };
             source = write(std::path::Path::new(&folder), (lat.to_degrees(), lon.to_degrees()), 2.0, 7)?;
         }
         let told = crate::google_key::allowed(&arguments);

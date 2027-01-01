@@ -19,11 +19,11 @@ mod sub_map;
 
 use dashu::integer::IBig;
 use dashu::rational::RBig;
-use eternal_return_engine::below;
-use eternal_return_engine::centers::centers;
-use eternal_return_engine::keep::World;
-use eternal_return_engine::numbers::quotient;
-use eternal_return_engine::tick::Under;
+use eternal_tide_engine::below;
+use eternal_tide_engine::centers::centers;
+use eternal_tide_engine::keep::World;
+use eternal_tide_engine::numbers::quotient;
+use eternal_tide_engine::tick::Under;
 use serde_json::Value;
 use sub_map::{SubMap, big, float, floats, ints};
 

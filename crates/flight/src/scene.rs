@@ -6,10 +6,10 @@
 //! the Godot host (its map.rs), 10 December 2026, so Blender's add-on flies by the same code.
 
 use crate::V3;
-use eternal_return_core::Quat;
-use eternal_return_core::features::{OrbitAxes, SplitAxes, Wrap, turn_by};
-use eternal_return_core::physics::{quat_from_euler_xyz, quat_multiply};
-use eternal_return_core::rates::{FlightMode, RotationAxes, StickAxes, StickSettings};
+use eternal_tide_core::Quat;
+use eternal_tide_core::features::{OrbitAxes, SplitAxes, Wrap, turn_by};
+use eternal_tide_core::physics::{quat_from_euler_xyz, quat_multiply};
+use eternal_tide_core::rates::{FlightMode, RotationAxes, StickAxes, StickSettings};
 use serde_json::Value;
 
 /// The scene's flight as the core flies it: the stick settings, which controller axis is each stick (throttle, yaw,
@@ -74,7 +74,7 @@ pub struct Control {
     pub factor: f64,
 }
 
-/// The scene's settings for the flight features (eternal_return_core::features::Settings without the physics), as a
+/// The scene's settings for the flight features (eternal_tide_core::features::Settings without the physics), as a
 /// scaling config can change them: auto scale with its Mesh setting and Split Axes; the scale's limits and the loop
 /// (on, and its factor), and whether the host holds the limits without it; tidal lock; gravity's Mesh setting; orbit's
 /// axes and the camera's tilt; wrap; the meters a unit is (log2); and the HUD's readouts shown

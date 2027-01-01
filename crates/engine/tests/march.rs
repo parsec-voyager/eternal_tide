@@ -3,11 +3,11 @@
 
 use dashu::base::{SquareRoot, UnsignedAbs};
 use dashu::integer::IBig;
-use eternal_return_engine::chart::V3;
-use eternal_return_engine::mandelbrot::to_float;
-use eternal_return_engine::march::steps::{self, Formula, Next, Step};
-use eternal_return_engine::march::{Kind, Place, SHELLS, View, Wide, bulb, folds, shader, shell_of};
-use eternal_return_engine::surface::{Surface, TOUCH};
+use eternal_tide_engine::chart::V3;
+use eternal_tide_engine::mandelbrot::to_float;
+use eternal_tide_engine::march::steps::{self, Formula, Next, Step};
+use eternal_tide_engine::march::{Kind, Place, SHELLS, View, Wide, bulb, folds, shader, shell_of};
+use eternal_tide_engine::surface::{Surface, TOUCH};
 use std::sync::Arc;
 
 /// A view's reach (its units), and the most a distance may be off (a share of how far the point is): a pixel's angle

@@ -1,11 +1,11 @@
-//! A floor's tick in flight ([`eternal_return_engine::settle`]): its decisions on small floors worked out by hand, on
+//! A floor's tick in flight ([`eternal_tide_engine::settle`]): its decisions on small floors worked out by hand, on
 //! ticks recorded in flight (vectors/engine/settle.json: the add-on's own decisions, recorded by its
 //! tools/probes/floor_decide_check.py with DECIDE_VECTORS), and math.dist to the bit.
 
 mod common;
 
-use eternal_return_engine::own_reach::Clear;
-use eternal_return_engine::settle::{Action, Held, Record, Tick, Tunables, decide, py_dist, renewals_held_back};
+use eternal_tide_engine::own_reach::Clear;
+use eternal_tide_engine::settle::{Action, Held, Record, Tick, Tunables, decide, py_dist, renewals_held_back};
 use serde_json::Value;
 
 fn tunables() -> Tunables {

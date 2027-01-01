@@ -15,13 +15,13 @@
 
 use crate::map::Map;
 use dashu::integer::IBig;
-use eternal_return_engine::below::{World, below_from};
-use eternal_return_engine::chart::V3;
-use eternal_return_engine::keep::FLOAT_N;
-use eternal_return_engine::kept::{In, Kept};
-use eternal_return_engine::levels::Here;
-use eternal_return_engine::smooth::Stop;
-use eternal_return_engine::sub_ground::{self, Children, Rung};
+use eternal_tide_engine::below::{World, below_from};
+use eternal_tide_engine::chart::V3;
+use eternal_tide_engine::keep::FLOAT_N;
+use eternal_tide_engine::kept::{In, Kept};
+use eternal_tide_engine::levels::Here;
+use eternal_tide_engine::smooth::Stop;
+use eternal_tide_engine::sub_ground::{self, Children, Rung};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender};
@@ -118,7 +118,7 @@ fn cut(job: &Job, each: &mut dyn FnMut(i64, Made) -> bool) {
     let mut start = job.start.clone();
     // (each place's point below, exactly: a deep level's tiles are kept round the point its faces see. The same place
     // for several levels is asked for once)
-    let mut last: Option<(V3, eternal_return_engine::below::Below)> = None;
+    let mut last: Option<(V3, eternal_tide_engine::below::Below)> = None;
     for ask in &job.cuts {
         let parent = match &ask.parent {
             Some((level, offset, scale)) if *offset == [0.0; 3] && *scale == 1.0 && level.world == job.text => {

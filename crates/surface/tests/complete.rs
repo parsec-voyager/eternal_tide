@@ -4,8 +4,8 @@
 mod common;
 
 use common::{Dice, Mesh, cells, cube, house, length, less, made, octahedron, prism, regular, sheet};
-use eternal_return_surface::complete::{complete, fitted, vertex_points};
-use eternal_return_surface::{Surface, shape};
+use eternal_tide_surface::complete::{complete, fitted, vertex_points};
+use eternal_tide_surface::{Surface, shape};
 use serde_json::{Value, json};
 
 const CHARTS: [(&str, fn() -> Mesh); 10] = [
@@ -129,7 +129,7 @@ fn refused() {
 #[test]
 fn labels_turned() {
     let (points, faces) = cube();
-    let rule = eternal_return_engine::rule::Rule::shared("penrose").unwrap();
+    let rule = eternal_tide_engine::rule::Rule::shared("penrose").unwrap();
     let ring = &rule.ring;
     let label = |given: Value| {
         let mut data = cells(&(points.clone(), faces.clone()), "bilinear", "0 0 0 0 0", 2);
@@ -146,11 +146,11 @@ fn labels_turned() {
     // A triangle's half of a thick rhomb: its corners and its tile as the rhomb's face has them
     let tile = &rhombs["tile_sets"][0][0];
     let half = |turn: i64, moved: [i64; 4]| {
-        let place = |z: &eternal_return_engine::numbers::Element| {
+        let place = |z: &eternal_tide_engine::numbers::Element| {
             let z = ring.rot(z, turn);
             (0..4).map(|k| i64::try_from(z[k].clone()).unwrap() + moved[k]).collect::<Vec<_>>()
         };
-        let element = |z: Vec<i64>| -> eternal_return_engine::numbers::Element { [0, 1, 2, 3].map(|k| z[k].into()) };
+        let element = |z: Vec<i64>| -> eternal_tide_engine::numbers::Element { [0, 1, 2, 3].map(|k| z[k].into()) };
         // (corner 0 the half's apex, then its B and C)
         let far = ring.power(2);
         let zero = ring.sub(&far, &far);

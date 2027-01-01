@@ -8,12 +8,12 @@
 mod common;
 
 use dashu::integer::IBig;
-use eternal_return_engine::planet::{self, Grid, Handoff, Key};
-use eternal_return_engine::sphere_chart::V3;
-use eternal_return_engine::sphere_ico::{self as ico, IcoPlan, IcoStars, IcoWorld};
-use eternal_return_engine::sphere_plan::{self as plan, CubeStars, Motif, Plan};
-use eternal_return_engine::sphere_sierpinski::{Carpet, Color, Gasket, LEVEL_ROWS};
-use eternal_return_engine::sphere_world::{self as world, World};
+use eternal_tide_engine::planet::{self, Grid, Handoff, Key};
+use eternal_tide_engine::sphere_chart::V3;
+use eternal_tide_engine::sphere_ico::{self as ico, IcoPlan, IcoStars, IcoWorld};
+use eternal_tide_engine::sphere_plan::{self as plan, CubeStars, Motif, Plan};
+use eternal_tide_engine::sphere_sierpinski::{Carpet, Color, Gasket, LEVEL_ROWS};
+use eternal_tide_engine::sphere_world::{self as world, World};
 use serde_json::Value;
 use std::collections::HashSet;
 

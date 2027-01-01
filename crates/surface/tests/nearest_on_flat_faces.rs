@@ -1,4 +1,4 @@
-//! The point below on maps of flat triangles ([`eternal_return_engine::below`]), against the nearest point of every
+//! The point below on maps of flat triangles ([`eternal_tide_engine::below`]), against the nearest point of every
 //! triangle round it: beside a corner whose faces fold up and down, along an open mesh's rim, and over a floor beside a
 //! wall, where the walk from face to face used to end on a face that wasn't the nearest.
 
@@ -6,8 +6,8 @@ mod common;
 
 use common::{Dice, Mesh, V3, cells, cube, fan, length, less, made};
 use dashu::integer::IBig;
-use eternal_return_engine::below::{World, below};
-use eternal_return_engine::mesh::Key;
+use eternal_tide_engine::below::{World, below};
+use eternal_tide_engine::mesh::Key;
 
 /// A box's sides cut into triangles
 fn triangles((points, faces): Mesh) -> Mesh {

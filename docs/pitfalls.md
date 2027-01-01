@@ -98,6 +98,10 @@ depth, then their children by name, for the map tick's callees. The headset's pr
 - A `--test`'s runtime errors land in `<out>/errors.txt`, not `log.txt`.
   `RenderingServer.global_shader_parameter_get` errors at run time (it's the editor's only).
 - GDScript has no `%e` or `%g` format: `String.num_scientific()`.
+- **A checkout Godot opened before 1 January 2027 doesn't start the game** ("GDExtension dynamic library not found:
+  'res://eternal_return.gdextension'"): the extension's file is `eternal_tide.gdextension` since, and Godot keeps a list
+  of them in `.godot/`. `godot --headless --path godot --import` once, or the project opened in the editor, renews it.
+  A Google key of your own in `~/.config/eternal_return/` goes to `~/.config/eternal_tide/`: it's looked for there alone.
 - **A looped sound clicks each time round.** The mixer reads a frame or two past where it is to go between samples, and
   past the last one of an `AudioStreamWAV` it finds zeros, not the loop's start (measured: a constant looped comes out
   with a dip to nothing at each seam). Put the first few frames again after the last, `loop_end` where they begin

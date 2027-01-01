@@ -9,7 +9,7 @@
 
 use crate::drone::map_axes;
 use crate::frames::view::{Lens, turned};
-use eternal_return_engine::chart::V3;
+use eternal_tide_engine::chart::V3;
 use godot::prelude::Vector3;
 
 /// The first band's solids show once the view has turned by this much (rad): the margin every frame needs

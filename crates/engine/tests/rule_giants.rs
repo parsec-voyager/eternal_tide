@@ -15,13 +15,13 @@ mod common;
 #[path = "common/sub_map.rs"]
 mod sub_map;
 
-use eternal_return_engine::below::{Below, Places, World};
-use eternal_return_engine::giants::{Found, Giants, Here as GiantHere, Source};
-use eternal_return_engine::inside::CellMotif;
-use eternal_return_engine::levels::{Here, Levels, Map};
-use eternal_return_engine::motif::rule_motifs;
-use eternal_return_engine::rule_giants::RuleSource;
-use eternal_return_engine::smooth::Stop;
+use eternal_tide_engine::below::{Below, Places, World};
+use eternal_tide_engine::giants::{Found, Giants, Here as GiantHere, Source};
+use eternal_tide_engine::inside::CellMotif;
+use eternal_tide_engine::levels::{Here, Levels, Map};
+use eternal_tide_engine::motif::rule_motifs;
+use eternal_tide_engine::rule_giants::RuleSource;
+use eternal_tide_engine::smooth::Stop;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use sub_map::{SubMap, big, float, floats, point, read, sub_map};

@@ -20,7 +20,7 @@ PYTHON_DIR = HERE.parent
 VECTORS = PYTHON_DIR.parent / "vectors"
 sys.path.insert(0, str(PYTHON_DIR))
 
-import eternal_return_core as zgc  # noqa: E402
+import eternal_tide_core as zgc  # noqa: E402
 
 # Tolerances from spec/vectors.md. The recordings ran in float32, hence the loose bounds.
 POS_TOL = 1e-4

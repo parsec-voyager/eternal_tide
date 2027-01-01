@@ -1,10 +1,10 @@
-//! The drone's flight features ([`eternal_return_core::features`]), each on its own, by hand.
+//! The drone's flight features ([`eternal_tide_core::features`]), each on its own, by hand.
 
-use eternal_return_core::features::{
+use eternal_tide_core::features::{
     Controls, Features, LEAST_START, ON_SURFACE, OrbitAxes, Pose, READ_STEPS, STEP, Settings, SplitAxes, Surroundings,
     Target, Wrap, control_position, convert_control,
 };
-use eternal_return_core::{Commands, DroneParams, DroneState};
+use eternal_tide_core::{Commands, DroneParams, DroneState};
 
 const NO_TURN: [f64; 4] = [1.0, 0.0, 0.0, 0.0];
 
@@ -119,7 +119,7 @@ fn a_carried_drone_rides_along_between_steps_too() {
     let (wa, wb) = (still.shown_velocity(&va), ridden.shown_velocity(&vb));
     assert!(distance(wb, [-wa[1], wa[0], wa[2]]) < 1e-12);
     // (a turn about Z before the drone's own)
-    let q = eternal_return_core::physics::quat_multiply(turn, sa.orientation);
+    let q = eternal_tide_core::physics::quat_multiply(turn, sa.orientation);
     assert!((0..4).all(|k| near(q[k], sb.orientation[k])), "turned {:?}, not {q:?}", sb.orientation);
     for _ in 0..9 {
         still.frame(&mut a, &mut va, &controls, &settings, 1.0 / 60.0, &mut nothing());
@@ -234,7 +234,7 @@ fn what_a_step_was_given_flies_it_again() {
     assert!(flown.params.air_density > s.physics.air_density, "the brake's air: {}", flown.params.air_density);
     assert!(flown.params.gravity[0] < -9.0, "the pull toward the object: {:?}", flown.params.gravity);
     let given = DroneState { position: [0.0; 3], velocity: state.velocity, orientation: before.orientation };
-    let next = eternal_return_core::step(&given, &flown.commands, &flown.params, STEP);
+    let next = eternal_tide_core::step(&given, &flown.commands, &flown.params, STEP);
     assert!(distance(next.velocity, d.velocity) < 1e-9, "{:?}, not {:?}", next.velocity, d.velocity);
     let moved = [0, 1, 2].map(|k| before.position[k] + before.scale * flown.share * next.position[k]);
     assert!(distance(moved, p.position) < 1e-9, "{moved:?}, not {:?}", p.position);
@@ -612,7 +612,7 @@ fn the_pose_shown_is_between_the_last_two_steps() {
 
 /// A vector turned by a quaternion (the core's rotation matrix)
 fn turned(q: [f64; 4], v: [f64; 3]) -> [f64; 3] {
-    let m = eternal_return_core::physics::rotation_matrix(q);
+    let m = eternal_tide_core::physics::rotation_matrix(q);
     [0, 1, 2].map(|i| m[i][0] * v[0] + m[i][1] * v[1] + m[i][2] * v[2])
 }
 
@@ -829,7 +829,7 @@ fn a_long_orbit_stays_a_rotation() {
     // length): the drone's quaternions stay unit, its distance from the object kept
     let c = [4.371138828673793e-08, -1.0, 6.716431288222727e-17, -6.716431288222727e-17];
     let view = [0.5209147930145264, 0.38184893131256104, -0.45135077834129333, -0.6157284379005432];
-    let orientation = eternal_return_core::physics::quat_multiply(view, [c[0], -c[1], -c[2], -c[3]]);
+    let orientation = eternal_tide_core::physics::quat_multiply(view, [c[0], -c[1], -c[2], -c[3]]);
     let s = Settings { orbit_axes: OrbitAxes::Drone, camera: c, ..vacuum() };
     let (mut f, mut d) = (Features::new(1.0, 1e5), DroneState::default());
     let mut p = Pose { position: [27.5, 0.0, 0.0], orientation, frame: NO_TURN, scale: 10.0 };

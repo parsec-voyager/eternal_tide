@@ -3,9 +3,9 @@
 //! camera, a scaling config's value of the wrong kind, a spectator of a selection its pilot's Auto Deselect let go;
 //! and the camera made to fit where the drone is.
 
-use eternal_return_core::features::Target;
-use eternal_return_flight::drone::{CLIP_CORNER, Drone, blend_states, state_frame};
-use eternal_return_flight::scene::{Live, Selection, configs};
+use eternal_tide_core::features::Target;
+use eternal_tide_flight::drone::{CLIP_CORNER, Drone, blend_states, state_frame};
+use eternal_tide_flight::scene::{Live, Selection, configs};
 use serde_json::{Value, json};
 
 /// The monkey map's scene (vectors/flight: its export; it loops by 8)

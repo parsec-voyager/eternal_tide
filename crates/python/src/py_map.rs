@@ -1,13 +1,13 @@
-//! A surface map flown by the core (eternal_return_surface): the add-on hands over the map's data once and, each tick,
+//! A surface map flown by the core (eternal_tide_surface): the add-on hands over the map's data once and, each tick,
 //! where the drone is; what comes back is what changed of what's drawn, as the arrays Blender keeps.
 
 use super::*;
-use eternal_return_surface::floor::Look;
-use eternal_return_surface::flown::{Ask, Flown};
-use eternal_return_surface::frames;
-use eternal_return_surface::laid::{self, Laid};
-use eternal_return_surface::pool::pool;
-use eternal_return_surface::{complete, shape, sphere};
+use eternal_tide_surface::floor::Look;
+use eternal_tide_surface::flown::{Ask, Flown};
+use eternal_tide_surface::frames;
+use eternal_tide_surface::laid::{self, Laid};
+use eternal_tide_surface::pool::pool;
+use eternal_tide_surface::{complete, shape, sphere};
 use pyo3::exceptions::PyRuntimeError;
 
 /// What draws a part of a map: its own surface, a level of design, a giant level of its frames (each its number)
@@ -42,7 +42,7 @@ fn frames_shape(pieces: &str, bent: bool) -> PyResult<mesh_giants::GiantShape> {
 
 /// A surface map flown: its data's text (JSON: the add-on's map_data.py, `surface::complete`'s form), what it leaves
 /// out worked out. ValueError for one that can't be flown.
-#[pyclass(frozen, module = "eternal_return_core._native")]
+#[pyclass(frozen, module = "eternal_tide_core._native")]
 pub(crate) struct SurfaceMap {
     flown: Mutex<(Flown, Looks)>,
 }
@@ -52,9 +52,7 @@ impl SurfaceMap {
     #[new]
     fn new(py: Python<'_>, text: &str) -> PyResult<SurfaceMap> {
         let map = py
-            .detach(|| {
-                eternal_return_surface::Surface::completed(serde_json::from_str(text).map_err(|e| e.to_string())?)
-            })
+            .detach(|| eternal_tide_surface::Surface::completed(serde_json::from_str(text).map_err(|e| e.to_string())?))
             .map_err(|e: String| PyValueError::new_err(e))?;
         Ok(SurfaceMap { flown: Mutex::new((Flown::new(Arc::new(map)), Looks::new())) })
     }
@@ -326,7 +324,7 @@ fn frames_drawn<'py>(py: Python<'py>, drawn: frames::Drawn, looks: &mut Looks) -
 }
 
 /// A sphere map's 3D frames flown by the core, of their pieces
-#[pyclass(frozen, module = "eternal_return_core._native")]
+#[pyclass(frozen, module = "eternal_tide_core._native")]
 pub(crate) struct SphereFrames {
     flown: Mutex<(sphere::Frames, Looks)>,
 }
@@ -442,7 +440,7 @@ pub(crate) fn surface_points<'py>(
     sides: &Bound<'py, PyAny>,
     chart: &str,
 ) -> PyResult<Bound<'py, PyByteArray>> {
-    let positions = eternal_return_surface::triples(&numbers::<f64>(positions, "positions", "float64")?);
+    let positions = eternal_tide_surface::triples(&numbers::<f64>(positions, "positions", "float64")?);
     let faces = faces_of(corners, sides)?;
     let found = py.detach(|| complete::vertex_points(&faces, &positions, chart)).map_err(PyValueError::new_err)?;
     points_out(py, &found)
@@ -458,7 +456,7 @@ pub(crate) fn surface_fitted<'py>(
     corners: &Bound<'py, PyAny>,
     sides: &Bound<'py, PyAny>,
 ) -> PyResult<(Bound<'py, PyByteArray>, f64, usize)> {
-    let positions = eternal_return_surface::triples(&numbers::<f64>(positions, "positions", "float64")?);
+    let positions = eternal_tide_surface::triples(&numbers::<f64>(positions, "positions", "float64")?);
     let faces = faces_of(corners, sides)?;
     let found = py.detach(|| complete::fitted(faces, &positions)).map_err(PyValueError::new_err)?;
     Ok((points_out(py, &found.points)?, found.miss, found.rounds))

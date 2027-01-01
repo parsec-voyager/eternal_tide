@@ -10,11 +10,11 @@ mod common;
 use dashu::base::BitTest;
 use dashu::integer::IBig;
 use dashu::rational::RBig;
-use eternal_return_engine::sphere_chart::V3;
-use eternal_return_engine::sphere_ico::{self as ico, IcoPlan, IcoWorld};
-use eternal_return_engine::sphere_plan::{self as plan, Frame, Motif, Plan};
-use eternal_return_engine::sphere_sierpinski::{Carpet, Color, Gasket, LEVEL_ROWS, MOTIF, hole_srgb};
-use eternal_return_engine::sphere_world::World;
+use eternal_tide_engine::sphere_chart::V3;
+use eternal_tide_engine::sphere_ico::{self as ico, IcoPlan, IcoWorld};
+use eternal_tide_engine::sphere_plan::{self as plan, Frame, Motif, Plan};
+use eternal_tide_engine::sphere_sierpinski::{Carpet, Color, Gasket, LEVEL_ROWS, MOTIF, hole_srgb};
+use eternal_tide_engine::sphere_world::World;
 use serde_json::Value;
 use std::collections::BTreeMap;
 

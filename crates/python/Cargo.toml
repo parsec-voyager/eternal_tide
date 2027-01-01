@@ -1,6 +1,6 @@
 [package]
-name = "eternal_return_core_python"
-description = "Python binding of the Eternal Tide Core, imported as eternal_return_core._native (for Blender)."
+name = "eternal_tide_core_python"
+description = "Python binding of the Eternal Tide Core, imported as eternal_tide_core._native (for Blender)."
 version.workspace = true
 license.workspace = true
 edition.workspace = true
@@ -8,7 +8,7 @@ rust-version.workspace = true
 publish = false
 
 [lib]
-# maturin's module-name is `eternal_return_core._native`, so the shared library must be called `_native`.
+# maturin's module-name is `eternal_tide_core._native`, so the shared library must be called `_native`.
 name = "_native"
 crate-type = ["cdylib"]
 # Everything testable lives in the core crate; a test binary here would need to embed and link libpython.
@@ -16,11 +16,11 @@ test = false
 doctest = false
 
 [dependencies]
-eternal_return_core = { path = "../core" }
-eternal_return_earth = { path = "../earth" }
-eternal_return_engine = { path = "../engine" }
-eternal_return_flight = { path = "../flight" }
-eternal_return_surface = { path = "../surface" }
+eternal_tide_core = { path = "../core" }
+eternal_tide_earth = { path = "../earth" }
+eternal_tide_engine = { path = "../engine" }
+eternal_tide_flight = { path = "../flight" }
+eternal_tide_surface = { path = "../surface" }
 # (float_roundtrip: a map's numbers come over as text, and are to be the ones Blender has to the last digit)
 serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
 # Whole numbers of any size come in as Python ints and go to the engine as dashu's

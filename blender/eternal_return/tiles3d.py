@@ -61,7 +61,7 @@ DEEPEST_UNIT = 0.002
 GOOGLE = "google"
 # Where the Google Maps Platform key is read from: this environment variable, else this file (a line, the key alone)
 KEY_ENV = "GOOGLE_MAPS_API_KEY"
-KEY_FILE = "~/.config/eternal_return/google_maps_key"
+KEY_FILE = "~/.config/eternal_tide/google_maps_key"
 
 # Seconds a draw spends making the GPU's batches and textures of tiles come in
 LOAD_BUDGET = 0.002

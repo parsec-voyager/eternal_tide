@@ -84,7 +84,7 @@ pub fn load(data: &Value) -> Result<Option<FramesMap>, String> {
         _ => None,
     };
     let list = field(frames, "pieces")?;
-    let pieces: Vec<Piece> = eternal_return_surface::shape::pieces(list)?;
+    let pieces: Vec<Piece> = eternal_tide_surface::shape::pieces(list)?;
     let colors: Vec<Vec<[f32; 4]>> = list
         .as_array()
         .into_iter()

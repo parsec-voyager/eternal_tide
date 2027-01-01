@@ -4,7 +4,7 @@
 //! scene's default config applied as a click and a let-go apply them. The Godot host's readers themselves can't run
 //! without Godot; this holds the files to what the spec says those readers require.
 
-use eternal_return_flight::scene::{Live, configs};
+use eternal_tide_flight::scene::{Live, configs};
 use serde_json::Value;
 
 /// A JSON type the spec names for a field

@@ -2,8 +2,8 @@
 //! where it was, in the bigger of its two sizes, and by how much its size changed. Till 29 December 2026 only by how
 //! far: one 40 levels straight down or up counted for flown.
 
-use eternal_return_core::features::Pose;
-use eternal_return_flight::drone::{DRONE_HEIGHT, jumped};
+use eternal_tide_core::features::Pose;
+use eternal_tide_flight::drone::{DRONE_HEIGHT, jumped};
 
 fn pose(position: [f64; 3], scale: f64) -> Pose {
     Pose { position, orientation: [1.0, 0.0, 0.0, 0.0], frame: [1.0, 0.0, 0.0, 0.0], scale }

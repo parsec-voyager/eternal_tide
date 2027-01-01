@@ -4,9 +4,9 @@
 //! panel held the raw sticks and read them anew each frame by the settings being changed, and a control held as it
 //! opened went on (a lens clip pushed out to 23 billion units).
 
-use eternal_return_core::features::Target;
-use eternal_return_flight::drone::Drone;
-use eternal_return_flight::scene::{Live, configs};
+use eternal_tide_core::features::Target;
+use eternal_tide_flight::drone::Drone;
+use eternal_tide_flight::scene::{Live, configs};
 use serde_json::Value;
 
 /// The monkey map's scene (vectors/flight: its export)

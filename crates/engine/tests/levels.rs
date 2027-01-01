@@ -13,11 +13,11 @@ mod common;
 #[path = "common/sub_map.rs"]
 mod sub_map;
 
-use eternal_return_engine::below::{Below, World, below};
-use eternal_return_engine::chart::Chart;
-use eternal_return_engine::keep::MAX_TILES;
-use eternal_return_engine::kept::{Identity, Kept};
-use eternal_return_engine::levels::{FAR_AT_ONCE, FAR_FEW, FAR_REACH, Here, KEPT_FAR, Levels, Map, Taken};
+use eternal_tide_engine::below::{Below, World, below};
+use eternal_tide_engine::chart::Chart;
+use eternal_tide_engine::keep::MAX_TILES;
+use eternal_tide_engine::kept::{Identity, Kept};
+use eternal_tide_engine::levels::{FAR_AT_ONCE, FAR_FEW, FAR_REACH, Here, KEPT_FAR, Levels, Map, Taken};
 use serde_json::Value;
 use std::cell::Cell;
 use std::collections::BTreeMap;
@@ -225,7 +225,7 @@ fn replay_run(number: usize, run: &Value, window_tolerance: f64) -> (Counts, Hel
             assert_eq!(worlds[w].0, op["levels"].as_i64().unwrap(), "{what}: the world's levels");
             Here { text: texts[w], world: &worlds[w].1, levels: worlds[w].0 }
         };
-        let same = |level: &eternal_return_engine::kept::Kept, wanted: &Value| {
+        let same = |level: &eternal_tide_engine::kept::Kept, wanted: &Value| {
             let (world, row) = summary_of(wanted);
             let got = summary(level);
             held.capped.set(held.capped.get() || got.1 == MAX_TILES);
@@ -343,7 +343,7 @@ fn replay_run(number: usize, run: &Value, window_tolerance: f64) -> (Counts, Hel
                     if wanted < cap { wanted } else { cap }
                 };
                 let here = here(op);
-                if here.levels >= eternal_return_engine::keep::FLOAT_N {
+                if here.levels >= eternal_tide_engine::keep::FLOAT_N {
                     deep += 1
                 } else {
                     shallow += 1
@@ -479,7 +479,7 @@ fn two_builds_cut_a_level_once() {
     assert!(Arc::ptr_eq(&store.get(d).unwrap(), &store.kept(&of, &here, d, center, window).unwrap().unwrap()));
     // A level that isn't there, and a world that isn't one
     assert!(store.tiles(&of, &here, -1, center, window, 0.0).is_err());
-    let lost = eternal_return_engine::kept::Kept::of(
+    let lost = eternal_tide_engine::kept::Kept::of(
         0,
         "nowhere",
         center,
@@ -536,15 +536,15 @@ fn far_levels_are_trimmed_and_cut_again_the_same() {
     let after = store.all();
     assert_eq!(after.len(), before.len());
     // A level's tiles within a window of the point, as what they are however they were cut
-    let kept_world = eternal_return_engine::keep::World::of(&world, &chart, levels).unwrap();
-    let under = eternal_return_engine::tick::Under {
+    let kept_world = eternal_tide_engine::keep::World::of(&world, &chart, levels).unwrap();
+    let under = eternal_tide_engine::tick::Under {
         face: point_below.face,
         base: (&point_below.base.0, &point_below.base.1),
         d: point_below.d,
         height: point_below.height,
         foot: point_below.foot,
     };
-    let seen = eternal_return_engine::centers::own(&map.faces, &kept_world, &under).unwrap().seen;
+    let seen = eternal_tide_engine::centers::own(&map.faces, &kept_world, &under).unwrap().seen;
     let within = |level: &Kept, window: f64| -> Vec<Identity> {
         let mut near = level.clone();
         near.keep_near(map.rule, &chart, None, &map.faces, &kept_world, &seen, window, center).unwrap();
@@ -552,7 +552,7 @@ fn far_levels_are_trimmed_and_cut_again_the_same() {
     };
     let holds = |all: &[Identity], some: &[Identity]| some.iter().all(|tile| all.binary_search(tile).is_ok());
     let far = finest - KEPT_FAR;
-    let reach = eternal_return_engine::rule_giants::inside_reach(map.rule);
+    let reach = eternal_tide_engine::rule_giants::inside_reach(map.rule);
     let mut trimmed = 0;
     for (&d, was) in &before {
         let now = &after[&d];

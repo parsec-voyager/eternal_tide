@@ -3,8 +3,8 @@
 
 mod common;
 
-use eternal_return_engine::keep::Placed;
-use eternal_return_engine::tiling::split_near_flat;
+use eternal_tide_engine::keep::Placed;
+use eternal_tide_engine::tiling::split_near_flat;
 use serde_json::Value;
 
 fn vectors(name: &str) -> Vec<Value> {
@@ -70,7 +70,7 @@ mod numbers {
     use super::{float, floats, same};
     use dashu::integer::{IBig, UBig};
     use dashu::rational::RBig;
-    use eternal_return_engine::numbers::*;
+    use eternal_tide_engine::numbers::*;
     use serde_json::Value;
 
     fn cases(name: &str) -> Vec<Value> {
@@ -241,8 +241,8 @@ mod chart_bilinear {
     use super::{float, floats, same, vectors};
     use dashu::integer::{IBig, UBig};
     use dashu::rational::RBig;
-    use eternal_return_engine::chart::{Bilinear, V3};
-    use eternal_return_engine::numbers::Q5;
+    use eternal_tide_engine::chart::{Bilinear, V3};
+    use eternal_tide_engine::numbers::Q5;
     use serde_json::Value;
 
     fn big(value: &Value) -> IBig {
@@ -410,7 +410,7 @@ mod chart_bilinear {
 
 mod patch_kernels {
     use super::{float, floats};
-    use eternal_return_engine::patch;
+    use eternal_tide_engine::patch;
     use serde_json::Value;
 
     fn cases(name: &str) -> Vec<Value> {
@@ -514,8 +514,8 @@ mod rules {
     use super::{float, floats, same};
     use dashu::integer::{IBig, UBig};
     use dashu::rational::RBig;
-    use eternal_return_engine::numbers::Q5;
-    use eternal_return_engine::rule::{Rule, Scaled, Tile};
+    use eternal_tide_engine::numbers::Q5;
+    use eternal_tide_engine::rule::{Rule, Scaled, Tile};
     use serde_json::Value;
 
     fn each(test: impl Fn(&str, &Rule, &Value)) {
@@ -666,8 +666,8 @@ mod rules {
 
 mod level_tiles {
     use super::vectors;
-    use eternal_return_engine::level::{Tiles, children};
-    use eternal_return_engine::rule::Rule;
+    use eternal_tide_engine::level::{Tiles, children};
+    use eternal_tide_engine::rule::Rule;
     use serde_json::Value;
 
     fn tiles(value: &Value) -> Tiles {
@@ -704,13 +704,13 @@ mod keep_near {
     use super::{float, floats, placed_at, same, vectors};
     use dashu::integer::{IBig, UBig};
     use dashu::rational::RBig;
-    use eternal_return_engine::chart::{Bilinear, Chart};
-    use eternal_return_engine::keep::{
+    use eternal_tide_engine::chart::{Bilinear, Chart};
+    use eternal_tide_engine::keep::{
         Center, Frames, Level, Placed, Root, World, exact_point_on, keep_near, place_roots, side_offsets,
     };
-    use eternal_return_engine::level::Tiles;
-    use eternal_return_engine::numbers::{ExactPoint, Q5};
-    use eternal_return_engine::rule::Rule;
+    use eternal_tide_engine::level::Tiles;
+    use eternal_tide_engine::numbers::{ExactPoint, Q5};
+    use eternal_tide_engine::rule::Rule;
     use serde_json::Value;
     use std::collections::BTreeMap;
 
@@ -919,7 +919,7 @@ mod keep_near {
                     entry[0]
                 );
             }
-            if world.n < eternal_return_engine::keep::FLOAT_N {
+            if world.n < eternal_tide_engine::keep::FLOAT_N {
                 shallow += 1
             } else {
                 deep += 1
@@ -938,11 +938,11 @@ mod keep_near {
 mod lattice_near {
     use super::keep_near::{big, element, ints, surface_of};
     use super::{float, floats, same, vectors};
-    use eternal_return_engine::keep::{Level, Placed, Root, World};
-    use eternal_return_engine::level::Tiles;
-    use eternal_return_engine::near::{Girih, Mesh, Near, Rhombs, lattice_near};
-    use eternal_return_engine::numbers::ExactPoint;
-    use eternal_return_engine::rule::Rule;
+    use eternal_tide_engine::keep::{Level, Placed, Root, World};
+    use eternal_tide_engine::level::Tiles;
+    use eternal_tide_engine::near::{Girih, Mesh, Near, Rhombs, lattice_near};
+    use eternal_tide_engine::numbers::ExactPoint;
+    use eternal_tide_engine::rule::Rule;
     use serde_json::Value;
     use std::collections::{BTreeMap, HashMap};
 
@@ -1055,7 +1055,7 @@ mod lattice_near {
                 };
                 let found = lattice_near(
                     rule,
-                    &eternal_return_engine::chart::Chart::Flat(&chart),
+                    &eternal_tide_engine::chart::Chart::Flat(&chart),
                     &frames,
                     &mesh_of(&case["mesh"], true),
                     &world,
@@ -1087,7 +1087,7 @@ mod lattice_near {
                     };
                     let found = lattice_near(
                         rule,
-                        &eternal_return_engine::chart::Chart::Flat(&chart),
+                        &eternal_tide_engine::chart::Chart::Flat(&chart),
                         &frames,
                         &mesh_of(&case["mesh"], false),
                         &world,
@@ -1107,7 +1107,7 @@ mod lattice_near {
                 girih += 1
             }
             glued += (mesh["kind"] == "girih" && !mesh["crossing"].as_array().unwrap().is_empty()) as usize;
-            deep += (world.n >= eternal_return_engine::keep::FLOAT_N) as usize;
+            deep += (world.n >= eternal_tide_engine::keep::FLOAT_N) as usize;
         }
         assert!(
             rhombs >= 3 && girih >= 4 && glued >= 1 && slow >= 1 && deep >= 4,
@@ -1123,10 +1123,10 @@ mod smooth_chart {
     use super::{float, floats, ints, vectors};
     use dashu::integer::{IBig, UBig};
     use dashu::rational::RBig;
-    use eternal_return_engine::numbers::Q5;
-    use eternal_return_engine::smooth::{Kind, Need, Number, Patch, Sides, Smooth, Stop};
-    use eternal_return_engine::subdivide::Control;
-    use eternal_return_engine::weights::Weights;
+    use eternal_tide_engine::numbers::Q5;
+    use eternal_tide_engine::smooth::{Kind, Need, Number, Patch, Sides, Smooth, Stop};
+    use eternal_tide_engine::subdivide::Control;
+    use eternal_tide_engine::weights::Weights;
     use serde_json::Value;
 
     fn fraction(value: &Value) -> RBig {
@@ -1436,7 +1436,7 @@ mod smooth_chart {
         let cases = vectors("smooth.json");
         let mut chart = chart_of(&cases[0]);
         let faces = chart.len();
-        chart.off_corners = Some(eternal_return_engine::smooth::OffCorners {
+        chart.off_corners = Some(eternal_tide_engine::smooth::OffCorners {
             corner: vec![[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]; faces],
             middle: vec![[0.5, 0.5]; faces],
             nudge: vec![[0.125, 0.0, 0.0, 0.0]; faces],
@@ -1536,7 +1536,7 @@ mod smooth_chart {
 mod level_bars {
     use super::keep_near::surface_of;
     use super::{float, floats, ints, vectors};
-    use eternal_return_engine::bars::{self, Bars, Chart, Level, Measures, Tables, Tiles, View};
+    use eternal_tide_engine::bars::{self, Bars, Chart, Level, Measures, Tables, Tiles, View};
     use serde_json::Value;
 
     struct Owned {
@@ -1867,7 +1867,7 @@ mod giant_pieces {
     use super::{float, floats, ints, vectors};
     use dashu::integer::{IBig, UBig};
     use dashu::rational::RBig;
-    use eternal_return_engine::pieces::{self, Cameras, Given, Kind, Prism, Shape};
+    use eternal_tide_engine::pieces::{self, Cameras, Given, Kind, Prism, Shape};
     use serde_json::Value;
 
     fn big(value: &Value) -> IBig {
@@ -2000,10 +2000,10 @@ mod faces_near {
     use super::{float, floats};
     use dashu::integer::IBig;
     use dashu::rational::RBig;
-    use eternal_return_engine::below;
-    use eternal_return_engine::chart::Chart;
-    use eternal_return_engine::faces::Faces;
-    use eternal_return_engine::keep::World;
+    use eternal_tide_engine::below;
+    use eternal_tide_engine::chart::Chart;
+    use eternal_tide_engine::faces::Faces;
+    use eternal_tide_engine::keep::World;
     use serde_json::Value;
 
     pub(super) fn block(name: &str) -> Vec<Value> {
@@ -2099,12 +2099,12 @@ mod centers_seen {
     use super::{float, floats};
     use dashu::integer::{IBig, UBig};
     use dashu::rational::RBig;
-    use eternal_return_engine::centers::{centers, side_t, side_uv};
-    use eternal_return_engine::chart::Chart;
-    use eternal_return_engine::faces::Faces;
-    use eternal_return_engine::mesh::Mesh;
-    use eternal_return_engine::numbers::quotient;
-    use eternal_return_engine::tick::Under;
+    use eternal_tide_engine::centers::{centers, side_t, side_uv};
+    use eternal_tide_engine::chart::Chart;
+    use eternal_tide_engine::faces::Faces;
+    use eternal_tide_engine::mesh::Mesh;
+    use eternal_tide_engine::numbers::quotient;
+    use eternal_tide_engine::tick::Under;
 
     fn as_float(x: &RBig) -> f64 {
         quotient(x.numerator(), &IBig::from(x.denominator().clone()))
@@ -2227,13 +2227,13 @@ mod centers_seen {
 mod kept_near {
     use super::keep_near::{big, element, ints, q5, surface_of};
     use super::{float, floats, placed_at, same, vectors};
-    use eternal_return_engine::chart::Chart;
-    use eternal_return_engine::faces::Faces;
-    use eternal_return_engine::keep::{Center, Root, World};
-    use eternal_return_engine::kept::{COEF_LIMIT, Kept};
-    use eternal_return_engine::level::Tiles;
-    use eternal_return_engine::numbers::ExactPoint;
-    use eternal_return_engine::rule::Rule;
+    use eternal_tide_engine::chart::Chart;
+    use eternal_tide_engine::faces::Faces;
+    use eternal_tide_engine::keep::{Center, Root, World};
+    use eternal_tide_engine::kept::{COEF_LIMIT, Kept};
+    use eternal_tide_engine::level::Tiles;
+    use eternal_tide_engine::numbers::ExactPoint;
+    use eternal_tide_engine::rule::Rule;
     use std::collections::BTreeMap;
 
     #[test]

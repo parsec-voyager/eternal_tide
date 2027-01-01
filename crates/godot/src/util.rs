@@ -4,7 +4,7 @@
 //! polygon's normal and an ArrayMesh from arrays.
 
 use super::*;
-pub(crate) use eternal_return_surface::world_text;
+pub(crate) use eternal_tide_surface::world_text;
 
 /// A map's color (linear, as all of them are: the levels' tables) for a vec4 uniform: as a
 /// Vector4, which Godot passes as it is. A Color set on a vec4 uniform it takes as sRGB and makes linear, source_color

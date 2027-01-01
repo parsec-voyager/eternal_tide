@@ -1,10 +1,10 @@
-//! The Godot host's side of the drone (eternal_return_flight::drone: the drone as the core flies it, shared with
+//! The Godot host's side of the drone (eternal_tide_flight::drone: the drone as the core flies it, shared with
 //! Blender's add-on): Godot's axes and Basis, its clock for the readouts, the HUD's dictionary, and the gdext class.
 
 use crate::map::Flight;
-use eternal_return_core::rates::FlightMode;
-use eternal_return_engine::chart::V3;
-pub use eternal_return_flight::drone::*;
+use eternal_tide_core::rates::FlightMode;
+use eternal_tide_engine::chart::V3;
+pub use eternal_tide_flight::drone::*;
 use godot::prelude::*;
 
 /// What the Godot host adds to the drone: its camera as a Basis in Godot's axes, and the readouts with Godot's clock
@@ -278,7 +278,7 @@ macro_rules! flight_funcs {
                 self.following = false;
                 let velocity = self.drone.velocity();
                 self.drone.set_velocity([0.0; 3]);
-                self.fly_frame(&[], &std::collections::BTreeMap::new(), eternal_return_core::features::STEP);
+                self.fly_frame(&[], &std::collections::BTreeMap::new(), eternal_tide_core::features::STEP);
                 self.drone.set_velocity(velocity);
                 self.drone.owe_step();
             }
@@ -311,7 +311,7 @@ macro_rules! flight_funcs {
             #[func]
             fn click_pressed(&self, raw: f64) -> bool {
                 let Ok(f) = self.live.flight.as_ref() else { return false };
-                eternal_return_core::features::control_position(
+                eternal_tide_core::features::control_position(
                     raw,
                     f.click_invert,
                     true,

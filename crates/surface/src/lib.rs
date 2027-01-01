@@ -22,26 +22,26 @@ pub mod sphere;
 
 use dashu::integer::{IBig, UBig};
 use dashu::rational::RBig;
-use eternal_return_engine::bars::Bars;
-use eternal_return_engine::below::{Below, Search, World};
-use eternal_return_engine::cell_floor::BuildConstants;
-use eternal_return_engine::chart::{Bilinear, Chart, V3};
-use eternal_return_engine::faces::Faces;
-use eternal_return_engine::inside::{Bars as Pieces, CellMotif};
-use eternal_return_engine::keep::Frames;
-use eternal_return_engine::levels;
-use eternal_return_engine::mesh::{Key, Mesh};
-use eternal_return_engine::motif::rule_motifs;
-use eternal_return_engine::near;
-use eternal_return_engine::numbers::{Element, Q5, quotient};
-use eternal_return_engine::rule::{Rule, Tile};
-use eternal_return_engine::settle::Tunables;
-use eternal_return_engine::smooth::{Giver, Need, Smooth, Stop};
-use eternal_return_engine::sub_floor::Drawing;
-use eternal_return_engine::sub_pieces::{self, Labels};
-use eternal_return_engine::supply::Supplier;
-use eternal_return_engine::tick::Pinched;
-use eternal_return_engine::turns::{Turn, Turns};
+use eternal_tide_engine::bars::Bars;
+use eternal_tide_engine::below::{Below, Search, World};
+use eternal_tide_engine::cell_floor::BuildConstants;
+use eternal_tide_engine::chart::{Bilinear, Chart, V3};
+use eternal_tide_engine::faces::Faces;
+use eternal_tide_engine::inside::{Bars as Pieces, CellMotif};
+use eternal_tide_engine::keep::Frames;
+use eternal_tide_engine::levels;
+use eternal_tide_engine::mesh::{Key, Mesh};
+use eternal_tide_engine::motif::rule_motifs;
+use eternal_tide_engine::near;
+use eternal_tide_engine::numbers::{Element, Q5, quotient};
+use eternal_tide_engine::rule::{Rule, Tile};
+use eternal_tide_engine::settle::Tunables;
+use eternal_tide_engine::smooth::{Giver, Need, Smooth, Stop};
+use eternal_tide_engine::sub_floor::Drawing;
+use eternal_tide_engine::sub_pieces::{self, Labels};
+use eternal_tide_engine::supply::Supplier;
+use eternal_tide_engine::tick::Pinched;
+use eternal_tide_engine::turns::{Turn, Turns};
 use serde_json::Value;
 use std::cell::Cell;
 use std::collections::{BTreeMap, VecDeque};
@@ -311,7 +311,7 @@ const PLACES_UNASKED: u64 = 64;
 /// asks for one world's again and again
 const SURFACE_WORLDS: usize = 4;
 
-/// What works out a smooth map's chart's trees from the mesh (eternal_return_engine::supply) as points are asked of the
+/// What works out a smooth map's chart's trees from the mesh (eternal_tide_engine::supply) as points are asked of the
 /// chart, for one question at a time, the frame's the next whenever it has one
 #[derive(Debug)]
 struct Gives(Turns<Supplier>);

@@ -4,7 +4,7 @@
 
 use crate::FRESH;
 use crate::frames;
-use eternal_return_engine::sphere_pieces::GLOBAL_POINTS;
+use eternal_tide_engine::sphere_pieces::GLOBAL_POINTS;
 use serde_json::{Value, json};
 
 /// The finest levels fade in in this many steps: each step writes every corner's color again and sends the mesh to the

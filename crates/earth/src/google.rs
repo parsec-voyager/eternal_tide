@@ -95,7 +95,7 @@ pub fn check(key: String) -> Receiver<&'static str> {
         let agent: ureq::Agent = ureq::Agent::config_builder()
             .timeout_global(Some(Duration::from_secs(TIMEOUT)))
             .http_status_as_error(false)
-            .user_agent("eternal_return")
+            .user_agent("eternal_tide")
             .build()
             .into();
         // (an error's text may have the address in it, and the key in that: it's told by no more than a word)

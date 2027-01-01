@@ -1,8 +1,8 @@
 //! Objects that lie exactly on another that looks like them, triangle on triangle: copies left where they were made. One
 //! scene has an object of 49,152 triangles 29 times, and with it drawn once it looks as it did.
 
-use eternal_return_engine::chart::V3;
-use eternal_return_engine::closest::Triangles;
+use eternal_tide_engine::chart::V3;
+use eternal_tide_engine::closest::Triangles;
 use std::collections::BTreeSet;
 
 /// How far apart, in an object's size, a corner of it and its copy's may be

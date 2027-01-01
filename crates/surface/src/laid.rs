@@ -1,7 +1,7 @@
 //! Polygons laid out as a mesh is written: each with its own corners, the arrays Blender keeps,
 //! worked out where they were built, so the host's own thread only copies them in.
 
-use eternal_return_engine::tiling::face_topology;
+use eternal_tide_engine::tiling::face_topology;
 
 /// A mesh's arrays: its vertices (three numbers each, from its middle), each face corner's vertex, each face's first
 /// corner, the edges (two vertices each), each face corner's edge, and what each vertex's color is looked up by (a

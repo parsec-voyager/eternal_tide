@@ -1,11 +1,11 @@
-//! The 3D frames' builds due in a tick ([`eternal_return_engine::frames`]) on a few levels worked out by hand: one
+//! The 3D frames' builds due in a tick ([`eternal_tide_engine::frames`]) on a few levels worked out by hand: one
 //! never built, one built early, one the drone has moved on from, one it hasn't; and asks recorded in flight on every
 //! kind of map with frames, with the add-on's own answers (vectors/engine/frames.json).
 
 mod common;
 
-use eternal_return_engine::frames::{Built, EASE, Level, Rolled, Tick, Tunables, due, eased};
-use eternal_return_engine::own_reach::Clear;
+use eternal_tide_engine::frames::{Built, EASE, Level, Rolled, Tick, Tunables, due, eased};
+use eternal_tide_engine::own_reach::Clear;
 
 fn tunables() -> Tunables {
     Tunables { ink: 1.0, refresh: 0.001, view_reach: 8.0, urgency_time: 1.0, lead_most: 1.0, loops_stale: 9 }

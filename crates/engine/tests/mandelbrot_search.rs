@@ -7,7 +7,7 @@
 mod common;
 
 use dashu::integer::IBig;
-use eternal_return_engine::mandelbrot::{
+use eternal_tide_engine::mandelbrot::{
     Fixed, Handover, ORBIT_STEPS, Orbit, References, SEARCH_CANDIDATES, SEARCH_STEPS, Search,
 };
 use serde_json::Value;

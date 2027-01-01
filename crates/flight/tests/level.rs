@@ -2,10 +2,10 @@
 //! flies and however its camera sits on it. Hands off the view stays where it is, and tipped by the sticks it comes back.
 //! After the Easy controls, the view they're handed over with.
 
-use eternal_return_core::features::{Target, dot, length};
-use eternal_return_flight::V3;
-use eternal_return_flight::drone::Drone;
-use eternal_return_flight::scene::{Live, configs};
+use eternal_tide_core::features::{Target, dot, length};
+use eternal_tide_flight::V3;
+use eternal_tide_flight::drone::Drone;
+use eternal_tide_flight::scene::{Live, configs};
 use serde_json::Value;
 
 const DT: f64 = 1.0 / 60.0;

@@ -476,7 +476,7 @@ def test_every_crates_tests_run():
     for crate in workspace["members"]:
         if os.path.isdir(os.path.join(root, crate, "tests")):
             assert crate in workspace["default-members"], f"{crate}'s tests aren't run: Cargo.toml's default-members"
-            name = "eternal_return_" + os.path.basename(crate)
+            name = "eternal_tide_" + os.path.basename(crate)
             assert f"-p {name}" in checked, f"{crate}'s tests aren't checked for other systems: tools/check_systems.sh"
 
 

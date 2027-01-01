@@ -8,8 +8,8 @@
 #   tools/desktop_build.sh windows /tmp/out darb_torus_smooth_frames monkey_penrose_smooth plane_penrose_frames
 # Of the Earth maps only google_earth: it's locked till the player puts in a Google key of their own (docs/google-key.md).
 #
-# The extension is the one in godot/bin/ (windows: eternal_return_godot.dll, linux: libeternal_return_godot.so, mac:
-# libeternal_return_godot.dylib), refused if it's built from other Rust code than this checkout's: the build goes out
+# The extension is the one in godot/bin/ (windows: eternal_tide_godot.dll, linux: libeternal_tide_godot.so, mac:
+# libeternal_tide_godot.dylib), refused if it's built from other Rust code than this checkout's: the build goes out
 # under this commit's name. GitHub builds the first two on main and wherever game.yml is started by hand: `gh run
 # download <run> -n extension-windows-x64 -D godot/bin` (and -n extension-linux-x64), and the Mac's too:
 # `tools/mac_builds.sh fetch`. Any system's Godot makes any of the builds, with its own extension in godot/bin/ too:
@@ -26,9 +26,9 @@ mkdir -p "$2"
 out=$(cd "$2" && pwd)
 shift 2
 case $system in
-  windows) preset=Windows program=eternal_tide.exe library=eternal_return_godot.dll ;;
-  linux) preset=Linux program=eternal_tide.x86_64 library=libeternal_return_godot.so ;;
-  mac) preset=Mac program="Eternal Tide Drone Sim.app" library=libeternal_return_godot.dylib ;;
+  windows) preset=Windows program=eternal_tide.exe library=eternal_tide_godot.dll ;;
+  linux) preset=Linux program=eternal_tide.x86_64 library=libeternal_tide_godot.so ;;
+  mac) preset=Mac program="Eternal Tide Drone Sim.app" library=libeternal_tide_godot.dylib ;;
   *) usage ;;
 esac
 need_extension $library

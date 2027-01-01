@@ -98,16 +98,16 @@ use crate::low_pass::{self, AutoResolution};
 use crate::map::{Live, Selection, Sky, configs, field, floats};
 use crate::planet::{self, Planet};
 use crate::util::Uniforms;
-use eternal_return_core::features::{Surroundings, Target};
-use eternal_return_engine::chart::V3;
-use eternal_return_engine::motion::Motion;
-use eternal_return_engine::numbers::ldexp;
-use eternal_return_engine::planet::{GRID, Handoff, Key, fitting, planet_rows, view_tiles};
-use eternal_return_engine::settle::Tunables;
-use eternal_return_engine::sphere_ico::{self as ico, IcoPlan, IcoStars, IcoWorld};
-use eternal_return_engine::sphere_plan::{CubeStars, Frame, MAX_LEVELS, Plan, clamp32, level_buffer, sphere_rows};
-use eternal_return_engine::sphere_sierpinski::{self as sierpinski, Carpet, Gasket, LEVEL_ROWS};
-use eternal_return_engine::sphere_world::{self as sphere, World};
+use eternal_tide_core::features::{Surroundings, Target};
+use eternal_tide_engine::chart::V3;
+use eternal_tide_engine::motion::Motion;
+use eternal_tide_engine::numbers::ldexp;
+use eternal_tide_engine::planet::{GRID, Handoff, Key, fitting, planet_rows, view_tiles};
+use eternal_tide_engine::settle::Tunables;
+use eternal_tide_engine::sphere_ico::{self as ico, IcoPlan, IcoStars, IcoWorld};
+use eternal_tide_engine::sphere_plan::{CubeStars, Frame, MAX_LEVELS, Plan, clamp32, level_buffer, sphere_rows};
+use eternal_tide_engine::sphere_sierpinski::{self as sierpinski, Carpet, Gasket, LEVEL_ROWS};
+use eternal_tide_engine::sphere_world::{self as sphere, World};
 use godot::classes::camera_3d::KeepAspect;
 use godot::classes::geometry_instance_3d::ShadowCastingSetting;
 use godot::classes::sub_viewport::UpdateMode;
@@ -640,7 +640,7 @@ impl ErSphere {
             // coarsest is 1)
             frames_map.first = frames_map.first.max(1);
             // (a giant level's beams bent as the instanced levels' are: map.rs's)
-            frames_map.giant.shape.bend = Some(eternal_return_engine::pieces::Bend::Curve);
+            frames_map.giant.shape.bend = Some(eternal_tide_engine::pieces::Bend::Curve);
             frames_map.lines = crate::edges::own();
             let tunables = crate::map::tunables(field(&data, "constants")?)?;
             let mut root = Node3D::new_alloc();

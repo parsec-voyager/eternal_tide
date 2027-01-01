@@ -4,12 +4,12 @@
 //! every question; what was worked out for the last one is kept here.
 
 use super::*;
-use eternal_return_engine::chart::V3;
-use eternal_return_engine::copies::cells::{Cell, Shape, Whole};
-use eternal_return_engine::copies::digits::copies_map;
-use eternal_return_engine::copies::{Ask, Flown, Place, Rules, pick};
-use eternal_return_engine::surface::Surface;
-use eternal_return_surface::pool::{self, Outcome, pool};
+use eternal_tide_engine::chart::V3;
+use eternal_tide_engine::copies::cells::{Cell, Shape, Whole};
+use eternal_tide_engine::copies::digits::copies_map;
+use eternal_tide_engine::copies::{Ask, Flown, Place, Rules, pick};
+use eternal_tide_engine::surface::Surface;
+use eternal_tide_surface::pool::{self, Outcome, pool};
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::types::PyList;
 use serde_json::Value;
@@ -83,7 +83,7 @@ fn over_0(value: f64, name: &str) -> PyResult<f64> {
 /// A map made of copies of itself, from its file's text (JSON: a `.copies.json`'s `rules`, `center` and `unit`; or an
 /// endless digit fractal's, `kind` "fractal", read as one). ValueError for one that can't be flown, or that has solids of
 /// its own: only the game draws those.
-#[pyclass(frozen, module = "eternal_return_core._native")]
+#[pyclass(frozen, module = "eternal_tide_core._native")]
 pub(crate) struct CopiesMap {
     rules: Arc<Rules>,
     /// The kinds with a whole shape

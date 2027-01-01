@@ -5,8 +5,8 @@
 
 use dashu::integer::{IBig, UBig};
 use dashu::rational::RBig;
-use eternal_return_engine::subdivide::Control;
-use eternal_return_engine::supply::Supplier;
+use eternal_tide_engine::subdivide::Control;
+use eternal_tide_engine::supply::Supplier;
 use serde_json::Value;
 use std::collections::HashMap;
 
@@ -262,7 +262,7 @@ fn the_supplier_gives_what_the_add_on_gave() {
 /// the add-on's answers, within what the recording allows (its slack, and 1e-9 of a value's own size)
 #[test]
 fn a_chart_from_the_mesh_alone_answers_as_the_add_on() {
-    use eternal_return_engine::smooth::Stop;
+    use eternal_tide_engine::smooth::Stop;
     let text =
         std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../vectors/engine/smooth.json")).unwrap();
     let data: Value = serde_json::from_str(&text).unwrap();
@@ -341,8 +341,8 @@ fn a_chart_from_the_mesh_alone_answers_as_the_add_on() {
 /// answers, fractions to the last digit
 #[test]
 fn exact_questions_of_a_chart_from_the_mesh_alone() {
-    use eternal_return_engine::numbers::Q5;
-    use eternal_return_engine::smooth::{Smooth, Stop};
+    use eternal_tide_engine::numbers::Q5;
+    use eternal_tide_engine::smooth::{Smooth, Stop};
     use std::cell::RefCell;
     let text =
         std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../vectors/engine/smooth.json")).unwrap();
@@ -465,7 +465,7 @@ fn exact_questions_of_a_chart_from_the_mesh_alone() {
 /// itself to 2^45 cells across.
 #[test]
 fn frames_as_the_add_on() {
-    use eternal_return_engine::smooth::{Smooth, Stop};
+    use eternal_tide_engine::smooth::{Smooth, Stop};
     let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../vectors/engine/smooth_frame.json"))
         .unwrap();
     let data: Value = serde_json::from_str(&text).unwrap();

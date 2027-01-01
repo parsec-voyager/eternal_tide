@@ -5,9 +5,9 @@
 //! for a worker thread to give it back, often longer than the call took.
 
 use super::*;
-use eternal_return_engine::{planet, sphere_chart as sphere, sphere_ico, sphere_plan, sphere_sierpinski};
-use eternal_return_surface::on_globe;
-use eternal_return_surface::sphere::{Globe, Sphere};
+use eternal_tide_engine::{planet, sphere_chart as sphere, sphere_ico, sphere_plan, sphere_sierpinski};
+use eternal_tide_surface::on_globe;
+use eternal_tide_surface::sphere::{Globe, Sphere};
 use std::collections::HashSet;
 use std::sync::MutexGuard;
 
@@ -251,7 +251,7 @@ pub(crate) fn sphere_defines<'py>(py: Python<'py>, layout: &str, motif: &str) ->
     out.set_item("LAT_GUARD", planet::LAT_GUARD)?;
     let is_ico = match layout {
         sphere_ico::LAYOUT => true,
-        eternal_return_engine::sphere_world::LAYOUT => false,
+        eternal_tide_engine::sphere_world::LAYOUT => false,
         _ => return Err(PyValueError::new_err(format!("no sphere's layout: {layout:?}"))),
     };
     let walls = if is_ico {

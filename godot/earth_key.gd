@@ -334,7 +334,7 @@ func there(on: VBoxContainer) -> void:
 	var device := "in this headset" if alone() else "on this computer"
 	var ending: String = ClassDB.class_call_static("ErGoogleKey", "ending")
 	on.add_child(menu.words("Your key", 27, menu.PAPER))
-	on.add_child(menu.words({"kept": "It's saved %s, and ends in %s.", "configured": "It's %s, in the file ~/.config/eternal_return/google_maps_key, and ends in %s.",
+	on.add_child(menu.words({"kept": "It's saved %s, and ends in %s.", "configured": "It's %s, in the file ~/.config/eternal_tide/google_maps_key, and ends in %s.",
 		"environment": "It's %s, in GOOGLE_MAPS_API_KEY, and ends in %s."}[at] % [device, ending], 20, menu.PAPER, true))
 	if said != "":
 		say(on, WORDS[said])

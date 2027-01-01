@@ -2,9 +2,9 @@
 //! second than its log has states): through every state, a dive's height kept for its size, an orbit's over a globe,
 //! across a world's change and a scene's loops and wraps, and as it was flown.
 
-use eternal_return_core::features::Target;
-use eternal_return_flight::drone::{Drone, Placing, flight_state, scene_jump, state_between};
-use eternal_return_flight::scene::{Live, configs};
+use eternal_tide_core::features::Target;
+use eternal_tide_flight::drone::{Drone, Placing, flight_state, scene_jump, state_between};
+use eternal_tide_flight::scene::{Live, configs};
 use serde_json::{Value, json};
 
 const DT: f64 = 1.0 / 60.0;

@@ -6,7 +6,7 @@
 //! and what's between is shaded from the one to the other, where the faces themselves are smaller than a pixel.
 
 use crate::edges::even;
-use eternal_return_engine::hash::{Map, map_with};
+use eternal_tide_engine::hash::{Map, map_with};
 use godot::builtin::Vector3;
 
 /// Corners at one place whose faces look this near one way are one, looking the way they do on average (the cosine

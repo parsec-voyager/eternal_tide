@@ -17,6 +17,9 @@ if [[ -n $1 ]]; then
   gh release download $1 --repo parsec-voyager/eternal_tide --pattern '*.whl' --dir $wheels --clobber && \
   ls $wheels
 else
+  # (an older wheel left in target/wheels would be copied in place of the one just built)
+  echo "the engine's wheel is eternal_tide_core now, and the add-on still asks for eternal_return_core: TODO.md, \"The internal names\""
+  exit 1
   cd $core && .venv/bin/maturin build --release -i $py --out target/wheels && \
   cp target/wheels/eternal_return_core-*-cp311-abi3-macosx_11_0_arm64.whl $wheels/ && ls $wheels
 fi

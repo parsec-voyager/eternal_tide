@@ -10,7 +10,7 @@
 #          new ones. Kept by GitHub for 14 days. Needs gh signed in. It fails, and changes nothing, if GitHub has none of
 #          it (a pull request's are made when they're asked for: `gh workflow run mac_builds.yml --ref <branch>`, 6
 #          minutes), or if the checkout's Rust code has changes of its own: then build them here, `cargo build --release
-#          -p eternal_return_godot` and `cargo nextest run --cargo-profile quick`.
+#          -p eternal_tide_godot` and `cargo nextest run --cargo-profile quick`.
 #   test   on the Mac: the Rust tests fetched, run (brew install cargo-nextest). What follows is nextest's: a test's name,
 #          `--no-capture`, ...
 #   find   GitHub's number for those of this Rust code, or a failure; name: what they're called there.
@@ -20,7 +20,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 what=${1:?build, fetch, test, find or name}
 shift
-library=libeternal_return_godot.dylib
+library=libeternal_tide_godot.dylib
 tests=mac-tests.tar.zst
 # What they're made from: the crates, the versions of what they use, and this script
 code=(crates Cargo.toml Cargo.lock tools/mac_builds.sh)
@@ -82,7 +82,7 @@ SH
     chmod +x "$own/cc" "$own/ar"
     export SDKROOT=$own/sdk CC_aarch64_apple_darwin=$own/cc AR_aarch64_apple_darwin=$own/ar CARGO_TARGET_DIR=$PWD/target
     export CARGO_TARGET_AARCH64_APPLE_DARWIN_RUSTFLAGS="-C linker=rust-lld -C linker-flavor=ld64.lld -C llvm-args=-disable-fp-call-folding"
-    cargo build --release -p eternal_return_godot --target aarch64-apple-darwin
+    cargo build --release -p eternal_tide_godot --target aarch64-apple-darwin
     cp "target/aarch64-apple-darwin/release/$library" "$own/"
     ln -sfn "$PWD" "$folder"
     cargo-nextest nextest archive --cargo-profile quick --target aarch64-apple-darwin \

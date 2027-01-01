@@ -1,10 +1,10 @@
-//! The 3D frames' pieces laid out ([`eternal_return_engine::layout`]) where the answer is known: a flat grid's posts
+//! The 3D frames' pieces laid out ([`eternal_tide_engine::layout`]) where the answer is known: a flat grid's posts
 //! upright and square, its beams along their edges standing on their posts; a post stretched to a floor that falls
 //! away; a beam whose ends' normals are folded back; a post with no first neighbor. (On real lattices it's held
 //! against the add-on's own numpy on recorded maps: its tools/checks/lay_out.py.)
 
-use eternal_return_engine::chart::V3;
-use eternal_return_engine::layout::{Solids, edge_frame, foot_stretch, lay_out, perpendicular};
+use eternal_tide_engine::chart::V3;
+use eternal_tide_engine::layout::{Solids, edge_frame, foot_stretch, lay_out, perpendicular};
 
 const SOLIDS: Solids = Solids { vertex_top: 2.0, vertex_low: -0.25, vertex_plan: 0.5, edge_top: 1.5, meet: 0.75 };
 

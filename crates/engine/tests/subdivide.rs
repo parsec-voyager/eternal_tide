@@ -4,8 +4,8 @@
 
 use dashu::integer::{IBig, UBig};
 use dashu::rational::RBig;
-use eternal_return_engine::subdivide::{Control, LocalMesh};
-use eternal_return_engine::weights::Weights;
+use eternal_tide_engine::subdivide::{Control, LocalMesh};
+use eternal_tide_engine::weights::Weights;
 use serde_json::Value;
 use std::collections::{BTreeSet, HashMap};
 
@@ -142,7 +142,7 @@ fn splits_match_the_add_on() {
 /// The schemes' regular patches against the ones the add-on gives the core's smooth chart (smooth.json's cases)
 #[test]
 fn patches_match_the_add_on() {
-    use eternal_return_engine::subdivide::{catmull_clark_patch, loop_patch};
+    use eternal_tide_engine::subdivide::{catmull_clark_patch, loop_patch};
     let text =
         std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../vectors/engine/smooth.json")).unwrap();
     let data: Value = serde_json::from_str(&text).unwrap();
@@ -174,7 +174,7 @@ fn patches_match_the_add_on() {
     assert!(checked >= 4);
 }
 
-fn key_of(sides: usize, k: &Value) -> eternal_return_engine::subdivide::ShapeKey {
+fn key_of(sides: usize, k: &Value) -> eternal_tide_engine::subdivide::ShapeKey {
     let loops =
         k["loops"].as_array().unwrap().iter().map(|l| l.as_array().unwrap().iter().map(index).collect()).collect();
     let valence = k["valence"].as_array().unwrap().iter().map(index).collect();
@@ -195,7 +195,7 @@ fn rows_close(name: &str, got: &Weights, want: &Value) {
 }
 
 /// A shape against the recorded one, and its children's down the levels recorded
-fn shape_matches(name: &str, sides: usize, shape: &eternal_return_engine::subdivide::Shape, want: &Value) -> usize {
+fn shape_matches(name: &str, sides: usize, shape: &eternal_tide_engine::subdivide::Shape, want: &Value) -> usize {
     assert_eq!(shape.key, key_of(sides, &want["key"]), "{name}: the shape's key");
     assert_eq!(shape.n, index(&want["n"]), "{name}: the shape's vertices");
     let control: Option<Vec<usize>> = want["control"].as_array().map(|c| c.iter().map(index).collect());
@@ -208,7 +208,7 @@ fn shape_matches(name: &str, sides: usize, shape: &eternal_return_engine::subdiv
         assert_eq!(key, &key_of(sides, &told["key"]), "{name}: child {c}'s key");
         rows_close(&format!("{name}: child {c}'s matrix"), matrix, &told["matrix"]);
         if !told["shape"].is_null() {
-            let below = eternal_return_engine::subdivide::Shape::new(key.clone());
+            let below = eternal_tide_engine::subdivide::Shape::new(key.clone());
             checked += shape_matches(&format!("{name}, child {c}"), sides, &below, &told["shape"]);
         }
     }
@@ -217,7 +217,7 @@ fn shape_matches(name: &str, sides: usize, shape: &eternal_return_engine::subdiv
 
 #[test]
 fn shapes_match_the_add_on() {
-    use eternal_return_engine::subdivide::{Shape, canonical};
+    use eternal_tide_engine::subdivide::{Shape, canonical};
     let text =
         std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../vectors/engine/subdivide.json")).unwrap();
     let data: Value = serde_json::from_str(&text).unwrap();
@@ -241,8 +241,8 @@ fn shapes_match_the_add_on() {
 /// has there, exactly. On sheets of quads, of triangles and of both, their points anywhere.
 #[test]
 fn a_piece_on_an_open_edge_is_its_polynomial() {
-    use eternal_return_engine::smooth::Kind;
-    use eternal_return_engine::subdivide::{SchemePatch, catmull_clark_patch, loop_patch};
+    use eternal_tide_engine::smooth::Kind;
+    use eternal_tide_engine::subdivide::{SchemePatch, catmull_clark_patch, loop_patch};
     const N: usize = 6;
     let at = |i: usize, j: usize| j * (N + 1) + i;
     let (quads, triangles) = (catmull_clark_patch(), loop_patch().unwrap());

@@ -1,4 +1,4 @@
-//! A giant level's pieces on a mesh's lattice ([`eternal_return_engine::giant`]) on a flat unit cube, a level of one
+//! A giant level's pieces on a mesh's lattice ([`eternal_tide_engine::giant`]) on a flat unit cube, a level of one
 //! cell a face (its lattice points the cube's corners): a vertex piece on a corner and its three neighbors, and an edge
 //! piece along a side, with what they stand on worked out by hand as the add-on's piece_stand() does (the corners'
 //! offsets, the mean of three faces' normals, the corner's slope and so the piece's stretch, the edge's ends' scales,
@@ -9,12 +9,12 @@ mod common;
 
 use dashu::integer::IBig;
 use dashu::rational::RBig;
-use eternal_return_engine::below::World;
-use eternal_return_engine::chart::{Bilinear, Chart, V3};
-use eternal_return_engine::giant::{Asked, giant_level};
-use eternal_return_engine::layout::{Solids, foot_stretch};
-use eternal_return_engine::mesh::{Key, Mesh};
-use eternal_return_engine::pieces::{self, Cameras, Given, Kind, Prism, Shape};
+use eternal_tide_engine::below::World;
+use eternal_tide_engine::chart::{Bilinear, Chart, V3};
+use eternal_tide_engine::giant::{Asked, giant_level};
+use eternal_tide_engine::layout::{Solids, foot_stretch};
+use eternal_tide_engine::mesh::{Key, Mesh};
+use eternal_tide_engine::pieces::{self, Cameras, Given, Kind, Prism, Shape};
 use serde_json::Value;
 
 fn cube() -> (Vec<V3>, Vec<Vec<usize>>) {

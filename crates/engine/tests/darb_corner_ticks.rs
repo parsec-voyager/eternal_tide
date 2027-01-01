@@ -12,7 +12,7 @@ mod sub_map;
 
 use dashu::base::BitTest;
 use dashu::integer::IBig;
-use eternal_return_engine::below::{World, below};
+use eternal_tide_engine::below::{World, below};
 
 #[test]
 fn ticks_near_a_corner_past_corner_bits() {
@@ -256,8 +256,8 @@ fn a_flight_across_a_vertex() {
                     for (tick, (g, i, j)) in path.iter().enumerate() {
                         let world = World::new(n.clone(), map.rho, *g, i.clone(), j.clone());
                         let (u, v) = (
-                            eternal_return_engine::numbers::quotient(i, &n),
-                            eternal_return_engine::numbers::quotient(j, &n),
+                            eternal_tide_engine::numbers::quotient(i, &n),
+                            eternal_tide_engine::numbers::quotient(j, &n),
                         );
                         let Ok(normal) = map.asked(|| chart.normal(*g, u, v)) else { continue };
                         let l = norm(normal);

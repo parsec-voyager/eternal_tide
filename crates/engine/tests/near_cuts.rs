@@ -12,14 +12,14 @@ mod sub_map;
 
 use dashu::integer::IBig;
 use dashu::rational::RBig;
-use eternal_return_engine::below::{Below, World, below, below_from, elsewhere};
-use eternal_return_engine::chart::{Chart, V3};
-use eternal_return_engine::keep::{Center, FLOAT_N, place_from_root};
-use eternal_return_engine::kept::{In, Kept};
-use eternal_return_engine::levels::{Here, Map, centers_for, cut_levels};
-use eternal_return_engine::numbers::quotient;
-use eternal_return_engine::sub_ground::Children;
-use eternal_return_engine::tick::{Shrink, Under, surface_tile};
+use eternal_tide_engine::below::{Below, World, below, below_from, elsewhere};
+use eternal_tide_engine::chart::{Chart, V3};
+use eternal_tide_engine::keep::{Center, FLOAT_N, place_from_root};
+use eternal_tide_engine::kept::{In, Kept};
+use eternal_tide_engine::levels::{Here, Map, centers_for, cut_levels};
+use eternal_tide_engine::numbers::quotient;
+use eternal_tide_engine::sub_ground::Children;
+use eternal_tide_engine::tick::{Shrink, Under, surface_tile};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use sub_map::{SubMap, sub_map};
@@ -92,7 +92,7 @@ fn corners_of(map: &SubMap, round: &BTreeMap<usize, usize>, sides: usize) -> Vec
 /// How far from `center` the nearest point of each of a level's tiles that's on its face is, by its points on the chart
 fn nearest(map: &SubMap, level: &mut Kept, world: &World, levels: i64, center: V3) -> Vec<f64> {
     let (rule, chart) = (map.rule, map.chart());
-    let world = eternal_return_engine::keep::World::of(world, &chart, levels).unwrap();
+    let world = eternal_tide_engine::keep::World::of(world, &chart, levels).unwrap();
     let params = map.asked(|| level.face_params(rule, &chart, &map.faces, &world)).unwrap();
     let sides = map.faces.frames.clip.then(|| level.face_sides(rule, &map.faces).unwrap());
     let tiles = &level.tiles;
@@ -484,7 +484,7 @@ fn right_by_corners<const N: usize>(
                 let (x, y) = map.faces.ideal_exact(g, &u, &v).unwrap();
                 points.push((g, Center { x, y, extra: 0.0 }, place.map(|x| map.rho * x), apart));
             }
-            let exact = eternal_return_engine::keep::World::of(&world, &chart, levels).unwrap();
+            let exact = eternal_tide_engine::keep::World::of(&world, &chart, levels).unwrap();
             // ... and near the map's top, as the near ground's rungs are cut: each by the children of the one above,
             // their parents' rings carried down from it
             let mut levels_cut: Vec<(i64, &str, Kept)> =
@@ -559,7 +559,7 @@ fn a_level_of_every_face_is_trimmed_by_the_faces_near_alone() {
             let of = map_of(map, &chart);
             let within = In { text: "here", levels, rho: map.rho };
             let here = Here { text: "here", world: &world, levels };
-            let place = map.asked(|| eternal_return_engine::keep::World::of(&world, &chart, levels)).unwrap();
+            let place = map.asked(|| eternal_tide_engine::keep::World::of(&world, &chart, levels)).unwrap();
             let side = map.rho * (halvings as f64).exp2() * map.corner_edges[map.mesh.face_corners(face)[0]];
             for window in [30.0, 0.1 * side] {
                 let what = format!("{off:e} off a corner of {sides} of face {face}, {halvings} halvings, {window}");

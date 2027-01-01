@@ -4,8 +4,8 @@
 
 use super::flat::{self, Facets};
 use super::{closed, parts};
-use eternal_return_engine::hash::Map;
-use eternal_return_engine::supply::side_by_side;
+use eternal_tide_engine::hash::Map;
+use eternal_tide_engine::supply::side_by_side;
 use godot::classes::mesh::{ArrayType, PrimitiveType};
 use godot::classes::{ArrayMesh, ImporterMesh, WorkerThreadPool};
 use godot::prelude::*;

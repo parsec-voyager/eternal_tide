@@ -1,15 +1,15 @@
 //! A level's cells by a smooth map's corners of few faces, where steps shrink toward the corner: a grid of as many of
 //! them as reach the window by the face's own stretch stops short of it there. Here every cell round a corner is looked
-//! at one by one, and those in the window are to be among what the walk finds ([`eternal_return_engine::cells`]).
+//! at one by one, and those in the window are to be among what the walk finds ([`eternal_tide_engine::cells`]).
 
 mod common;
 
 use common::{Mesh, V3, cells, cube, fan, icosahedron, length, less, made, octahedron};
 use dashu::integer::IBig;
-use eternal_return_engine::below::World;
-use eternal_return_engine::cells::{self, Ask, DOWN, SQUARE, UP};
-use eternal_return_engine::mesh::Key;
-use eternal_return_surface::Surface;
+use eternal_tide_engine::below::World;
+use eternal_tide_engine::cells::{self, Ask, DOWN, SQUARE, UP};
+use eternal_tide_engine::mesh::Key;
+use eternal_tide_surface::Surface;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// So many cells from the corner each way are looked at

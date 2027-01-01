@@ -1,8 +1,8 @@
 //! Places a host has marked in the map (ErSurfaceMap.mark_places(), the first lesson's gates), carried from world to
 //! world as the drone is, however deep it dives past them or far off it flies.
 
-use eternal_return_engine::chart::V3;
-use eternal_return_flight::drone::FAR;
+use eternal_tide_engine::chart::V3;
+use eternal_tide_flight::drone::FAR;
 
 /// A marked place and a radius, each `e^log` of these units of the map's: in a dive the units shrink with the drone and
 /// what's left behind grows out of a float's range (about 1,000 worlds down), so past LARGE its size goes into the log

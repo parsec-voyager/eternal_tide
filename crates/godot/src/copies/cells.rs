@@ -5,8 +5,8 @@
 use super::batch::{FLOATS, axes};
 use super::mesh::{Level, made};
 use crate::march_low::shader;
-use eternal_return_engine::copies::Rules;
-use eternal_return_engine::copies::cells::{CORNERS, Cell, Shape, Whole};
+use eternal_tide_engine::copies::Rules;
+use eternal_tide_engine::copies::cells::{CORNERS, Cell, Shape, Whole};
 use godot::classes::{Shader, ShaderMaterial};
 use godot::prelude::*;
 

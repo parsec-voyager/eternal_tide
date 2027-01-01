@@ -1,4 +1,4 @@
-//! sphere_giants.json: the cube sphere map's giant frames levels ([`eternal_return_engine::sphere_giants`]) against the
+//! sphere_giants.json: the cube sphere map's giant frames levels ([`eternal_tide_engine::sphere_giants`]) against the
 //! add-on's own (record_engine_sphere_giants.py, see spec/vectors.md: parts_sphere.add_levels(), parts.exact_piece()
 //! and parts.exact_build() on worlds from the globe down past 2^1024, the drone at its height and far below it, and by
 //! the wall of a coarse level's post, so that pieces are worked out exactly as well as in floats): the pieces' measures
@@ -9,13 +9,13 @@
 mod common;
 
 use dashu::integer::IBig;
-use eternal_return_engine::mesh::Key;
-use eternal_return_engine::mesh_giants::GiantShape;
-use eternal_return_engine::solids::Piece;
-use eternal_return_engine::sphere_giants::{self as giants, Faces};
-use eternal_return_engine::sphere_pieces::{self as sp, Cube, LazyPlacer};
-use eternal_return_engine::sphere_plan::Below;
-use eternal_return_engine::sphere_world::World;
+use eternal_tide_engine::mesh::Key;
+use eternal_tide_engine::mesh_giants::GiantShape;
+use eternal_tide_engine::solids::Piece;
+use eternal_tide_engine::sphere_giants::{self as giants, Faces};
+use eternal_tide_engine::sphere_pieces::{self as sp, Cube, LazyPlacer};
+use eternal_tide_engine::sphere_plan::Below;
+use eternal_tide_engine::sphere_world::World;
 use serde_json::Value;
 
 /// How far a corner may be off, as a share of the drone's height: the add-on's own accuracy for a piece worked out in

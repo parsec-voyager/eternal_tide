@@ -1,11 +1,11 @@
 //! The properties listed at the end of `spec/physics.md`, plus a few rate-curve facts from `spec/rates.md`.
 //! The golden vectors pin the behavior down at the recorded points; these check the laws between them.
 
-use eternal_return_core::physics::{
+use eternal_tide_core::physics::{
     Commands, DroneParams, DroneState, Quat, Vec3, apply_drag, euler_xyz, quat_from_euler_xyz, quat_multiply,
     rotation_matrix, step,
 };
-use eternal_return_core::rates::{
+use eternal_tide_core::rates::{
     FlightMode, StickSettings, Sticks, actual_rate, flight_mode_params, sticks_to_commands,
 };
 

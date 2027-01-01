@@ -63,7 +63,7 @@ pub(crate) fn wait_for_all() {
 /// Whether all of them ended by then
 fn wait_until(then: Instant) -> bool {
     loop {
-        let theirs = [eternal_return_engine::threads::take_left(), eternal_return_earth::threads::take_left()];
+        let theirs = [eternal_tide_engine::threads::take_left(), eternal_tide_earth::threads::take_left()];
         theirs.into_iter().flatten().for_each(let_go);
         let Some(thread) = left().pop() else { return true };
         while !thread.is_over() {

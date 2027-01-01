@@ -4,7 +4,7 @@
 # ones each time.
 #
 # One that fails says its seed in the log and on the run's own page: `DIVES="1 on from <seed>" cargo test --release
-# -p eternal_return_surface --test random_dives` makes it again anywhere (PLACES and random_places for a place), for as
+# -p eternal_tide_surface --test random_dives` makes it again anywhere (PLACES and random_places for a place), for as
 # long as those files aren't changed. GitHub mails a failed night to whoever last changed the hour below.
 # By hand, new ones again (before a release, say): gh workflow run dives.yml [--ref <branch>]
 # With seeds of one's own: -f dives="5000 on from 100000" -f places="20000 on from 100000" ("0" for none)
@@ -47,7 +47,7 @@ jobs:
           toolchain: stable
 
       - name: Build
-        run: cargo test --release --no-run -p eternal_return_surface --test random_dives --test random_places
+        run: cargo test --release --no-run -p eternal_tide_surface --test random_dives --test random_places
 
       # (a run's own seeds, by its number: the same ones if it's run again. From so far on none by hand has been there)
       - name: Which ones
@@ -65,12 +65,12 @@ jobs:
 
       - name: Dive
         run: |
-          cargo test --release -p eternal_return_surface --test random_dives -- --nocapture 2>&1 | tee dives.txt
+          cargo test --release -p eternal_tide_surface --test random_dives -- --nocapture 2>&1 | tee dives.txt
 
       - name: Places
         if: ${{ !cancelled() }}
         run: |
-          cargo test --release -p eternal_return_surface --test random_places -- --nocapture 2>&1 | tee places.txt
+          cargo test --release -p eternal_tide_surface --test random_places -- --nocapture 2>&1 | tee places.txt
 
       - name: What failed
         if: ${{ !cancelled() }}
@@ -78,7 +78,7 @@ jobs:
           tell() { # <what they are> <the name to ask by> <what was asked for> <the test> <its log>
             local failed again
             failed=$(grep -E '^seed [0-9]+: ' "$5" 2>/dev/null | sort -u || true)
-            again="$2=\"1 on from <seed>\" cargo test --release -p eternal_return_surface --test $4"
+            again="$2=\"1 on from <seed>\" cargo test --release -p eternal_tide_surface --test $4"
             if [[ -n $failed ]]; then
               echo "### $(wc -l <<< "$failed") of the $1 failed ($3)"
               printf 'One of them again: `%s`\n\n```\n%s\n```\n' "$again" "$(cut -c1-1000 <<< "$failed" | head -100)"

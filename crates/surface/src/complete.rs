@@ -22,15 +22,15 @@ use crate::polygons::{self, CornerTiles};
 use crate::{SmoothChart, constants, field, floats, ints, number, triples};
 use dashu::integer::IBig;
 use dashu::rational::RBig;
-use eternal_return_engine::chart::{Bilinear, V3};
-use eternal_return_engine::faces::Faces;
-use eternal_return_engine::motif::{self, CELLS, Motif, Piece};
-use eternal_return_engine::numbers::{Element, Q5, numpy_sum};
-use eternal_return_engine::rule::{Rule, Tile};
-use eternal_return_engine::smooth::{COARSE_DEPTH, Stop};
-use eternal_return_engine::sub_pieces::Labels;
-use eternal_return_engine::supply::Supplier;
-use eternal_return_engine::supply_fit::Fit;
+use eternal_tide_engine::chart::{Bilinear, V3};
+use eternal_tide_engine::faces::Faces;
+use eternal_tide_engine::motif::{self, CELLS, Motif, Piece};
+use eternal_tide_engine::numbers::{Element, Q5, numpy_sum};
+use eternal_tide_engine::rule::{Rule, Tile};
+use eternal_tide_engine::smooth::{COARSE_DEPTH, Stop};
+use eternal_tide_engine::sub_pieces::Labels;
+use eternal_tide_engine::supply::Supplier;
+use eternal_tide_engine::supply_fit::Fit;
 use serde_json::{Map, Value, json};
 
 /// The smooth charts a mesh can have: which one is by its faces' sides, all quads, all triangles or both

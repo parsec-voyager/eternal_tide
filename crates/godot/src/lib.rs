@@ -57,15 +57,15 @@ use built_levels::*;
 use crate::drone::GodotDrone;
 use dashu::integer::IBig;
 use drone::{DRONE_HEIGHT, Drone, godot_axes, map_axes, overrides};
-use eternal_return_core::features::{Surroundings, Target};
-use eternal_return_engine::below::{Below, World, below, below_from, cell_place, nearest_point_exact};
-use eternal_return_engine::cell_floor::{self, BuildAsk, Finished, Ticked};
-use eternal_return_engine::chart::{Chart, V3};
-use eternal_return_engine::levels::{Here, Levels};
-use eternal_return_engine::motion::Motion;
-use eternal_return_engine::settle::{self, Action};
-use eternal_return_engine::sub_tick::{SubFloor, SubMap};
-use eternal_return_engine::tick;
+use eternal_tide_core::features::{Surroundings, Target};
+use eternal_tide_engine::below::{Below, World, below, below_from, cell_place, nearest_point_exact};
+use eternal_tide_engine::cell_floor::{self, BuildAsk, Finished, Ticked};
+use eternal_tide_engine::chart::{Chart, V3};
+use eternal_tide_engine::levels::{Here, Levels};
+use eternal_tide_engine::motion::Motion;
+use eternal_tide_engine::settle::{self, Action};
+use eternal_tide_engine::sub_tick::{SubFloor, SubMap};
+use eternal_tide_engine::tick;
 use godot::classes::mesh::{ArrayType, PrimitiveType};
 use godot::classes::{ArrayMesh, INode3D, MeshInstance3D, Node3D, Shader, ShaderMaterial, XrServer};
 use godot::init::InitStage;
@@ -84,10 +84,10 @@ use workers::{Asked, Job, Workers};
 #[unsafe(no_mangle)]
 pub static BUILT_FROM: &str = concat!("eternal_tide_code=", env!("ETERNAL_TIDE_CODE"), ";");
 
-struct EternalReturn;
+struct EternalTide;
 
 #[gdextension]
-unsafe impl ExtensionLibrary for EternalReturn {
+unsafe impl ExtensionLibrary for EternalTide {
     /// At Godot's first stage, before its controller driver starts: SDL told not to read controllers through Apple's
     /// Game Controller framework (MFi), which since macOS 27 hides a radio in USB joystick mode (an EdgeTX
     /// RadioMaster): the add-on's controls.py sets the same hint. Unless the environment says otherwise.
@@ -1169,11 +1169,11 @@ impl ErSurfaceMap {
         let normal = match found.normal {
             Some(normal) => Some(normal),
             None => {
-                let u = (eternal_return_engine::numbers::quotient(&found.base.0, &world.n)
-                    + found.d[0] * eternal_return_engine::numbers::quotient(&IBig::ONE, &world.n))
+                let u = (eternal_tide_engine::numbers::quotient(&found.base.0, &world.n)
+                    + found.d[0] * eternal_tide_engine::numbers::quotient(&IBig::ONE, &world.n))
                 .clamp(0.0, 1.0);
-                let v = (eternal_return_engine::numbers::quotient(&found.base.1, &world.n)
-                    + found.d[1] * eternal_return_engine::numbers::quotient(&IBig::ONE, &world.n))
+                let v = (eternal_tide_engine::numbers::quotient(&found.base.1, &world.n)
+                    + found.d[1] * eternal_tide_engine::numbers::quotient(&IBig::ONE, &world.n))
                 .clamp(0.0, 1.0);
                 map.asked(|| chart.normal(found.face, u, v)).ok()
             }
@@ -2101,7 +2101,7 @@ impl ErSurfaceMap {
         levels: i64,
         new: World,
         carry_drone: bool,
-    ) -> Result<Option<(V3, f64)>, eternal_return_engine::smooth::Stop> {
+    ) -> Result<Option<(V3, f64)>, eternal_tide_engine::smooth::Stop> {
         let placed = match self.world.clone() {
             Some(world) => map.asked(|| new.place_of(chart, &world, map.k, levels, self.levels)).map(Some),
             None => Ok(None),

@@ -2,10 +2,10 @@
 //! the view about the camera's own right, the drone flying on, as the add-on's rig does; a flight starts with the scene's
 //! view at any tilt, the drone under it; and a follower sees the pilot's.
 
-use eternal_return_core::features::{Target, dot, length};
-use eternal_return_flight::V3;
-use eternal_return_flight::drone::{Drone, blend_states};
-use eternal_return_flight::scene::{Live, configs};
+use eternal_tide_core::features::{Target, dot, length};
+use eternal_tide_flight::V3;
+use eternal_tide_flight::drone::{Drone, blend_states};
+use eternal_tide_flight::scene::{Live, configs};
 use serde_json::{Value, json};
 use std::f64::consts::FRAC_PI_2;
 
@@ -109,7 +109,7 @@ fn a_flight_starts_with_the_scenes_view_at_any_tilt() {
                     assert!(off < 1e-9, "{map}, {mode}: a flight at tilt {to} starts {off} rad off the scene's view");
                     // (and the drone under it: its thrust the tilt under straight ahead)
                     let q = drone.pose.orientation;
-                    let thrust = eternal_return_core::features::rotate(q, [0.0, 0.0, 1.0]);
+                    let thrust = eternal_tide_core::features::rotate(q, [0.0, 0.0, 1.0]);
                     let under = dot(thrust, view[1]).atan2(dot(thrust, view[2]));
                     assert!(
                         (under - (came_with - to)).abs() < 1e-6,

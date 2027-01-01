@@ -3,9 +3,9 @@
 mod common;
 
 use common::{Mesh, cells, cube, fan, made, prism, regular, sheet};
-use eternal_return_surface::floor::Look;
-use eternal_return_surface::flown::{Ask, Flown, Tick};
-use eternal_return_surface::laid::Laid;
+use eternal_tide_surface::floor::Look;
+use eternal_tide_surface::flown::{Ask, Flown, Tick};
+use eternal_tide_surface::laid::Laid;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Instant;

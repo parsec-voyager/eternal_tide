@@ -3,8 +3,8 @@
 //! and sigma_hi, the bend, each face's ball). The cases' meshes are the add-on's tools/checks/chart_points.py's, made
 //! again here, and the torus's quads cut into triangles.
 
-use eternal_return_engine::smooth::Stop;
-use eternal_return_engine::supply::Supplier;
+use eternal_tide_engine::smooth::Stop;
+use eternal_tide_engine::supply::Supplier;
 use serde_json::Value;
 
 type Mesh = (Vec<[f64; 3]>, Vec<Vec<usize>>);

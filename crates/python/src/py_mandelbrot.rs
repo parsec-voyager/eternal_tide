@@ -3,10 +3,10 @@
 //! offset from, with its search and its skip-ahead tables.
 
 use super::*;
-use eternal_return_engine::mandelbrot::{
+use eternal_tide_engine::mandelbrot::{
     CENTER_MARGIN, Drawing, Fixed, Mapping, ORBIT_STEPS, Orbit, Skips, frexp, needed_bits, skip_tables,
 };
-use eternal_return_engine::numbers::ldexp;
+use eternal_tide_engine::numbers::ldexp;
 
 /// The most bits a center is taken with, and the furthest its scale's exponent from 0: a zoom of 1e30000
 const MOST_BITS: i64 = 100_000;
@@ -44,7 +44,7 @@ fn point(value: &Bound<'_, PyAny>, name: &str) -> PyResult<[f64; 2]> {
 /// Where a floor is in the complex plane, exactly: c at map point p is center + units * (p - anchor). As the map's
 /// object keeps it: the center's text ("re im bits": (re + i im) / 2^bits, in hex), the anchor (x, y) and the units'
 /// text ("mantissa exponent"). ValueError for texts that aren't one.
-#[pyclass(frozen, module = "eternal_return_core._native")]
+#[pyclass(frozen, module = "eternal_tide_core._native")]
 pub(crate) struct MandelbrotPlace {
     mapping: Mapping,
 }
@@ -124,7 +124,7 @@ impl MandelbrotPlace {
 
 /// A floor's reference orbit, kept near the point below the drone from frame to frame. What takes long of it (a
 /// reference for a dive quicker than its searches, skip-ahead tables) is worked out on threads of its own.
-#[pyclass(frozen, module = "eternal_return_core._native")]
+#[pyclass(frozen, module = "eternal_tide_core._native")]
 pub(crate) struct MandelbrotOrbit {
     held: Mutex<Held>,
 }
