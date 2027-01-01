@@ -10,6 +10,7 @@
 
 #![forbid(unsafe_code)]
 
+mod ahead;
 pub mod features;
 pub mod physics;
 pub mod rates;

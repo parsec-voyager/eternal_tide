@@ -143,6 +143,10 @@ def draw_scaling_tools(body, context):
     row = options.row()
     row.active = not control_settings.auto_scale_max_at_start
     row.prop(control_settings, "auto_scale_max_distance", text="Max Distance")
+    if flight.core_flight.native(flight.core_flight.AHEAD_FIRST) is not None:
+        options.prop(control_settings, "auto_scale_ahead_first", text="Ahead First")
+        if control_settings.auto_scale_ahead_first:
+            options.prop(control_settings, "auto_scale_side_smoothing", text="Side Smoothing")
     options.prop(control_settings, "auto_scale_split_axes", text="Split Axes")
     if control_settings.auto_scale_split_axes:
         axes = feature_options(options, True)

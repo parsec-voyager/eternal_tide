@@ -16,6 +16,7 @@
 //! where a self-similar scene loops at them; a float32 host (Blender's) needs them held, looping or not, or its drone's
 //! matrix rounds to a scale of 0 (the flight crate's Live::set_hold_limits() passes them on for it).
 
+use crate::ahead::{Step, feel};
 use crate::physics::{
     Commands, DroneParams, DroneState, Quat, Vec3, quat_from_euler_xyz, quat_multiply, rotation_matrix, step,
 };
@@ -81,6 +82,18 @@ const STILL_AHEAD: f64 = 1.5;
 const BUMP_TOLD: f64 = 0.99;
 /// How near the distance a drone is too big for its place at counts as it: auto scale has it there to rounding
 const CLOSE_SAME: f64 = 1e-9;
+
+/// Side Smoothing where nothing says (Settings::auto_scale_side_smoothing: heights)
+pub const SIDE_SMOOTHING: f64 = 12.0;
+/// With Ahead First, what's beside the drone comes no nearer than so many of its clip starts (or than it's too big for its
+/// place at, and this share more: Surroundings::close()), or than auto scale would have it where that's nearer: nearer
+/// than that it's as quick for it as for what's ahead
+const BESIDE: f64 = 2.0;
+const BESIDE_CLOSE: f64 = 1.05;
+/// Ahead First switched off, the drone is as big as auto scale would have it again within so many heights flown (e-fold:
+/// ahead.rs), and then, this near it, all of the way
+const PAID_IN: f64 = 1.0;
+const PAID: f64 = 1e-3;
 
 /// The drone's pose: where its camera is (world or map units), the drone's orientation (the physics', in the world's
 /// axes), the physics' frame (the add-on's Drone object's rotation: auto leveling levels to its Z, gravity pulls along
@@ -181,6 +194,10 @@ pub struct Settings {
     /// Max Distance From the Start: the cap is the distance auto scale first measured in the flight (where the drone
     /// started), carried as the world is relabeled and kept when another object is selected, in place of the number
     pub auto_scale_max_at_start: bool,
+    /// Ahead First: what the drone flies straight at changes its size at once, what's beside it slowly, over so many heights
+    /// flown (a height: as far off as auto scale would have a drone of its size): ahead.rs
+    pub auto_scale_ahead_first: bool,
+    pub auto_scale_side_smoothing: f64,
     pub auto_scale_axes: Option<SplitAxes>,
     pub bounded: bool,
     pub default_clip_start: f64,
@@ -227,6 +244,12 @@ pub struct Target {
 pub trait Surroundings {
     /// The selected object measured from p (None: nothing selected)
     fn measure(&mut self, p: Vec3) -> Option<Target>;
+
+    /// measure() from a place the drone isn't at (Ahead First's look along its way), for a host that keeps something of where
+    /// it measured from last
+    fn look(&mut self, p: Vec3) -> Option<Target> {
+        self.measure(p)
+    }
 
     /// Whether the straight move from a to b crosses the selected object's surface (stop at surface, with the Mesh
     /// setting or on a surface map): the signed distances of a and b from it if so
@@ -389,6 +412,9 @@ pub struct Features {
     /// What the reference was measured by (auto scale's Mesh and Split Axes): by another, it's taken anew
     measured_by: (bool, Option<SplitAxes>),
     remainder: f64,
+    /// How many times its size auto scale would have the drone, Ahead First having made it less of it (or more) till now
+    /// (1: in step)
+    eased: f64,
     /// How much loops and the host's rescales have relabeled the world since auto scale's reference was taken: Max
     /// Distance is measured there
     carry: f64,
@@ -580,6 +606,7 @@ impl Features {
             stopped: None,
             measured_by: (false, None),
             remainder: 1.0,
+            eased: 1.0,
             carry: 1.0,
             start: None,
             selection: None,
@@ -634,7 +661,7 @@ impl Features {
     pub fn resume(&mut self, from: &Features, s: f64) {
         (self.selection, self.measured_by) = (from.selection, from.measured_by);
         (self.start, self.carry) = (from.start.map(|d| d * s), from.carry * s);
-        (self.remainder, self.near_start) = (from.remainder, from.near_start);
+        (self.remainder, self.eased, self.near_start) = (from.remainder, from.eased, from.near_start);
         (self.close, self.least, self.within) = (from.close, from.least.map(|d| d * s), from.within);
         self.stopped = None;
         self.relabel = from.relabel - s.log2();
@@ -783,6 +810,7 @@ impl Features {
                 (drone.velocity, self.velocity_before) = ([0.0; 3], [0.0; 3]);
                 (self.reference, self.remainder, self.carry, self.surface_start, self.aim) =
                     (None, 1.0, 1.0, None, None);
+                self.eased = 1.0;
                 (self.tidal, self.pull) = (None, None);
                 (self.close, self.least, self.within) = (false, None, false);
                 frame.distance = None;
@@ -890,6 +918,8 @@ impl Features {
         if self.stop_at_surface(pose, &target, settings, world) {
             target = world.measure(pose.position)?;
         }
+        // (the step's flight, for Ahead First)
+        let mut way = sub(pose.position, start);
         if settings.tidal_lock {
             self.tidal_lock(pose, drone, &target, settings);
         }
@@ -915,6 +945,7 @@ impl Features {
                     self.carry *= after / before;
                     self.start = self.start.map(|d| d * after / before);
                     self.least = self.least.map(|d| d * after / before);
+                    way = times(way, after / before);
                 }
                 self.looped = false;
             }
@@ -947,7 +978,7 @@ impl Features {
             (self.reference, self.remainder, self.carry) = (None, 1.0, 1.0);
         }
         if settings.auto_scale {
-            self.auto_scale(pose, distance, controls, settings, looping);
+            self.auto_scale(pose, (way, &target, distance), controls, settings, looping, world);
             if let Some((fits, left)) = near.filter(|&(fits, _)| fits < 1.0) {
                 // (and the size auto scale isn't to take it under is no more: settle() has the one it is now)
                 self.scale_about(pose, fits, None, true, false, looping, settings);
@@ -955,7 +986,7 @@ impl Features {
                 self.ahead = left.filter(|_| distance > 0.0).map(|left| left / distance);
                 // Nor does it owe auto scale the way it flew with the zoom held: it's in step already. (Owed too, it was
                 // shrunk by all of it once more as the zoom was let go, 10^41 times in one step, out in a forest.)
-                (self.reference, self.zoomed_apart) = (Some(distance), 1.0);
+                (self.reference, self.zoomed_apart, self.eased) = (Some(distance), 1.0, 1.0);
             }
         } else {
             // Turned back on, auto scale starts over from the distance then
@@ -1703,14 +1734,16 @@ impl Features {
     /// Auto scale: the drone's scale kept in step with its distance from what it measures to, since the selection
     /// (the reference); nothing while the zoom control is held. A drone on it as it's selected (ON_SURFACE) keeps its size
     /// out to LEAST_START, as if it had started that far off: in step from the first distance over 0, one taking off
-    /// from exactly on a surface was millions of times its size a third of a second later
+    /// from exactly on a surface was millions of times its size a third of a second later. With Ahead First it's ahead_first()
+    /// that says how much of that it's scaled by, for the way it flew this step
     fn auto_scale(
         &mut self,
         pose: &mut Pose,
-        distance: f64,
+        (way, target, distance): (Vec3, &Target, f64),
         controls: &Controls,
         settings: &Settings,
         looping: Option<Vec3>,
+        world: &mut dyn Surroundings,
     ) {
         let Some(reference) = self.reference else {
             // The flight's first distance: Max Distance From the Start's (LEAST_START from on it: capped at next to
@@ -1722,6 +1755,7 @@ impl Features {
             self.near_start = (distance < ON_SURFACE * pose.scale).then_some(1.0);
             self.zoomed_apart = 1.0;
             self.remainder = 1.0;
+            self.eased = 1.0;
             self.carry = 1.0;
             return;
         };
@@ -1730,7 +1764,11 @@ impl Features {
         }
         // (Within a clip start of what it measures to, it goes on in step too: the user grows the drone past there by hand,
         // the object inside the clip start, and it used to be shrunk back to it, the scale control held at it)
-        if distance == reference || distance == 0.0 {
+        // (taking off from a surface, and too big for its place, it's as without Ahead First; switched off, that lasts till
+        // the drone's in step again)
+        let eases =
+            (settings.auto_scale_ahead_first || self.eased != 1.0) && self.near_start.is_none() && self.least.is_none();
+        if (distance == reference && !(eases && way != [0.0; 3])) || distance == 0.0 {
             return;
         }
         if reference == 0.0 {
@@ -1765,14 +1803,71 @@ impl Features {
         };
         if most > 0.0 {
             (old, new) = (old.min(most), new.min(most));
-            if old == new {
+            if old == new && !eases {
                 self.reference = Some(distance);
                 return;
             }
         }
-        let held = self.scale_about(pose, new / old * self.remainder, None, true, false, looping, settings);
+        let factor =
+            if eases { self.ahead_first(pose, way, target, (old, new), distance, settings, world) } else { new / old };
+        let held = self.scale_about(pose, factor * self.remainder, None, true, false, looping, settings);
         self.remainder = self.owed(held, settings);
         self.reference = Some(distance);
+    }
+
+    /// Ahead First (ahead.rs): how many times its size a step's flight (way) makes the drone, where auto scale would have it
+    /// new / old times that, and keeps what it's short of auto scale's size (eased). Switched off, it's auto scale's, and
+    /// what it's short of it paid back within about a height flown.
+    #[allow(clippy::too_many_arguments)]
+    fn ahead_first(
+        &mut self,
+        pose: &Pose,
+        way: Vec3,
+        target: &Target,
+        (old, new): (f64, f64),
+        distance: f64,
+        settings: &Settings,
+        world: &mut dyn Surroundings,
+    ) -> f64 {
+        let flown = length(way);
+        // (by more than it flew: what it measures to moved, or is drawn finer now, or a zoom was let go. At once, all of that,
+        // but for what it's ahead of it already: bigger than auto scale had it beside something, it grew by all of a zoom's
+        // flight once more, past Max Distance's size. And not clamp(), which panics where there's no number between the
+        // two: owed())
+        let by_flight = new.max(old - flown).min(old + flown);
+        let by_itself = new / by_flight;
+        let eased = self.eased * by_itself;
+        let moved = if by_itself > 1.0 { eased.min(by_itself).max(1.0) } else { eased.max(by_itself).min(1.0) };
+        self.eased = eased / moved;
+        let change = by_flight / old;
+        let owed = self.eased * change;
+        let height = old * by_itself / self.eased;
+        let size = if !(flown > 0.0) {
+            1.0
+        } else if settings.auto_scale_ahead_first {
+            let fixed = target.fixed(settings.auto_scale_mesh);
+            let ahead = feel(distance / height, |t| {
+                let p = add(pose.position, times(way, t * height / flown));
+                let off = |target: &Target| self.distance(&Pose { position: p, ..*pose }, target, settings);
+                // (nothing measured there: it's on the surface, or in it)
+                (if fixed { off(target) } else { world.look(p).as_ref().map_or(0.0, off) }) / height
+            });
+            let away = ((distance - self.reference.unwrap_or(distance)) / flown).clamp(0.0, 1.0);
+            let smoothing = settings.auto_scale_side_smoothing.max(1.0);
+            let size = Step { flown: flown / height, ahead, away, change, owed, smoothing }.size();
+            let keep = BESIDE * settings.default_clip_start;
+            let keep = world.close().map_or(keep, |close| keep.max(BESIDE_CLOSE * close)) * pose.scale;
+            size.min((distance / keep).max(change.min(1.0)).max(owed))
+        } else {
+            let paid = -(-flown / height / PAID_IN).exp_m1();
+            if self.eased.ln().abs() * (1.0 - paid) < PAID { owed } else { change * self.eased.powf(paid) }
+        };
+        self.eased = owed / size;
+        if !(self.eased.is_finite() && self.eased > 0.0) {
+            self.eased = 1.0;
+            return new / old;
+        }
+        moved * size
     }
 
     /// Lens clip: the clip start moved by the control (Bounded: only as far as a little short of what auto scale
