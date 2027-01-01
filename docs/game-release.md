@@ -30,6 +30,9 @@ releases beside it (tags `vX.Y.Z`, the add-on's wheels) are another matter: AGEN
    MAPS=~/workspaces/eternal_tide/godot/maps tools/game_release.sh <run> <out folder> <map> ...
    ```
 
+   A map the repo has itself (`vectors/maps/`) is given by its path there: the owner's folder may have it no longer, or
+   under another name (The Pyramid's, 1 January 2027).
+
    It takes the engine's libraries from that run, makes the four files, looks into each for the maps named and no others,
    the licenses and no key, flies the Mac's on every map, by the autopilot and as a player does (from the start menu, by
    keys and a radio's sticks: `godot/tests/flown_by_hand.gd`; the Earth isn't flown there, but has to be locked, and the
