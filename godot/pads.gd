@@ -12,6 +12,21 @@ static var flyers: Array[int] = []
 ## gamepad]; empty: none connected, whatever is; null: the real ones. Their axes and buttons are moved by events of theirs
 ## (Input.parse_input_event()): a radio flown where there's none, and with one on the desk too
 static var made = null
+## Each joypad's axes as they were in the last frame it was there: pad -> [its name, the frame, its axes, when (ms)]
+static var last := {}
+## The joypads announced again and not heard from since: pad -> [its axes as they were, as Godot had them when it came
+## back (at 0, but for one whose event was still under way), the frame it came back in]. Android announces every controller
+## again each time one of the headset's own apps changes (every quarter of an hour, in the middle of a flight): gone and
+## back at once, every axis at 0 till its next event, which brings them all, and none comes while the sticks are still.
+## Read as they stood, a radio's throttle was off and the switch its click is on let go of what was selected (the user's
+## flights, 28 December 2026 to 1 January 2027). Its buttons aren't held so: one let go meanwhile is never told of
+static var again := {}
+## Those of them heard from in the last frame: an axis whose event is still under way is as it was for that frame more
+static var heard := {}
+const AXES := 10
+## No joypad last seen longer ago is only announced again (ms): one pulled out and plugged in while the app slept, no
+## frame between, is a new one
+const AWAY := 1000
 
 
 ## The joypads connected (read-only). Asked some ten times a frame: looked through once a frame, and again as soon as
@@ -30,7 +45,44 @@ static func connected() -> Array[int]:
 			pads.append(pad)
 	pads.make_read_only()
 	flyers = pads
+	for pad in pads:
+		look(pad, frame)
 	return flyers
+
+
+static func look(pad: int, frame: int) -> void:
+	if heard.erase(pad):
+		again.erase(pad)
+	elif again.has(pad) and raw(pad) != again[pad][1]:
+		heard[pad] = true
+	last[pad] = [name_of(pad), frame, range(AXES).map(func(a: int) -> float: return axis(pad, a)), Time.get_ticks_msec()]
+
+
+static func raw(pad: int) -> Array:
+	return range(AXES).map(func(a: int) -> float: return Input.get_joy_axis(pad, a))
+
+
+## A joypad has come (Godot's joy_connection_changed): whether it's one announced again, there till the last frame or the
+## one before
+static func back(pad: int) -> bool:
+	var was: Array = last.get(pad, ["", 0, [], 0])
+	heard.erase(pad)
+	again.erase(pad)
+	if was[0] != name_of(pad) or Engine.get_process_frames() - was[1] > 2 or Time.get_ticks_msec() - was[3] > AWAY:
+		return false
+	again[pad] = [was[2], raw(pad), Engine.get_process_frames()]
+	return true
+
+
+## Whether it was announced again in this frame: its buttons read as let go, whatever's held
+static func just_back(pad: int) -> bool:
+	return again.has(pad) and again[pad][2] == Engine.get_process_frames()
+
+
+## A joypad's axis as Godot has it, or as it was till one announced again is heard from
+static func axis(pad: int, a: int) -> float:
+	var value := Input.get_joy_axis(pad, a)
+	return again[pad][0][a] if value == 0.0 and a < AXES and again.has(pad) else value
 
 
 static func name_of(pad: int) -> String:
@@ -68,8 +120,7 @@ static func first(gamepads: bool) -> int:
 ## side: its axes go left x, left y, right x, right y, down positive, where a radio's go right x, right y, left y,
 ## left x.
 static func gimbals(pad: int) -> Array:
-	return [Input.get_joy_axis(pad, JOY_AXIS_RIGHT_X), -Input.get_joy_axis(pad, JOY_AXIS_RIGHT_Y),
-		-Input.get_joy_axis(pad, JOY_AXIS_LEFT_Y), Input.get_joy_axis(pad, JOY_AXIS_LEFT_X)]
+	return [axis(pad, JOY_AXIS_RIGHT_X), -axis(pad, JOY_AXIS_RIGHT_Y), -axis(pad, JOY_AXIS_LEFT_Y), axis(pad, JOY_AXIS_LEFT_X)]
 
 
 ## Each joypad's axes' least and most as Android has them, by Godot's axis index (pad -> [its name, [[least, most],
@@ -86,7 +137,7 @@ const ASK_AGAIN := 1000
 ## on it never read below its rest, so Lens Clip only went one way), and those are stretched here. Only a joystick
 ## Godot has no gamepad layout for: a gamepad's triggers are 0 to 1 on both, at rest at 0.
 static func position(pad: int, a: int) -> float:
-	var value := Input.get_joy_axis(pad, a)
+	var value := axis(pad, a)
 	if (OS.get_name() != "Android" and android == null) or is_gamepad(pad):
 		return value
 	var of := ranges_of(pad)
