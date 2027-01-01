@@ -12,12 +12,16 @@ front, -y, unless given), and how far north is turned from the shape's up there.
 (100 km). A mesh with a triangle of no area (a point on another's edge, as joins and decimation leave them) is refused,
 and nothing is written if the result isn't to be used: with a triangle turned over, or ground more than --most times its
 size on Earth (100), as a broken mesh has it, or one with a long thin limb: next to nothing of the Earth lands on that.
+--even: for a shape with such limbs, its angles given up as far as it takes to keep the sizes near the Earth's; the
+higher the number, the more the sizes count against the angles (0.2 for tools/raptor.py's). --pull: a point of the mesh
+drawn to a latitude and longitude, as often as one likes, with --even only; --turn is then just where it starts from.
 
 How: a dipole solved for on the surface with the cotangent Laplacian (Haker et al. 2000) and wrapped onto the sphere;
 the side about each pole solved again from its rim, by turns, since the dipole squeezes one pole to nothing; then the
 sphere moved onto itself by the Moebius map that puts the surface's area evenly about its center, so no part of the shape
 gets nearly all the Earth. That keeps angles; the scale is what's left over, and it's printed: how many times its size on
-Earth the ground is, least to most.
+Earth the ground is, least to most. With --even it's only the start: the surface is spread over the sphere by its area
+(spread()), then moved till its angles and its sizes together are as near the Earth's as they get (evened()).
 
 Needs numpy, scipy, libigl, and triangle for --flat (pip).
 """
@@ -30,9 +34,12 @@ import igl
 import numpy as np
 import scipy.sparse as sparse
 from scipy.ndimage import gaussian_filter
+from scipy.sparse.csgraph import connected_components
 from scipy.sparse.linalg import splu
 
 EARTH = 6371008.8
+# How hard --pull draws, against the angles' and the sizes' sum
+PULL = 1000.0
 
 
 def cotangents(points, faces):
@@ -144,6 +151,155 @@ def wrapped(points, faces):
     return ways, turned.sum()
 
 
+def sides(faces):
+    return np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]])
+
+
+def halves(faces, above):
+    """The faces split in two, each half in one piece, without holes, and its rim meeting itself nowhere: `above`, tidied"""
+    edges = np.sort(sides(faces), 1)
+    order = np.lexsort((edges[:, 1], edges[:, 0]))
+    own = np.tile(np.arange(len(faces)), 3)[order]
+    one, other, edges = own[::2], own[1::2], edges[order[::2]]
+    for _ in range(100):
+        before = above.copy()
+        for side in (True, False):
+            same = (above[one] == side) & (above[other] == side)
+            links = sparse.coo_matrix((np.ones(same.sum()), (one[same], other[same])), shape=(len(faces),) * 2)
+            piece = connected_components(links, directed=False)[1]
+            above[(above == side) & (piece != np.bincount(piece[above == side]).argmax())] = not side
+        met = np.bincount(edges[above[one] != above[other]].ravel(), minlength=faces.max() + 1)
+        above[np.isin(faces, np.flatnonzero(met > 2)).any(1)] = True
+        if (above == before).all():
+            return above
+    sys.exit("the mesh: it can't be cut in two")
+
+
+def spread(points, faces, ways):
+    """The ways moved so that each place has about as much of the Earth as of the shape, and few triangles turned over:
+    evened()'s start, as from an angle-keeping map's (a thin limb's end a millionth of its size there) it gets nowhere.
+    Each half of the sphere by itself, as a net of springs in a disk, which folds nowhere (Tutte), the springs made
+    weaker by turns where the surface is squeezed (Yoshizawa et al. 2004)"""
+    above, out = halves(faces, ways[faces].sum(1)[:, 2] > 0), np.zeros_like(ways)
+    turns = None
+    for side, sign in ((True, 1), (False, -1)):
+        ids, mine = np.unique(faces[above == side], return_inverse=True)
+        mine, count, own = mine.reshape(-1, 3), len(ids), points[ids]
+        one_way = sides(mine)
+        rim = one_way[~np.isin(one_way @ [count, 1], one_way @ [1, count])]
+        following, ring = dict(rim.tolist()), [rim[0, 0]]
+        while len(ring) < len(rim):
+            ring.append(following[ring[-1]])
+        ring = np.array(ring)
+        if turns is None:
+            long = np.linalg.norm(own[np.roll(ring, -1)] - own[ring], axis=1)
+            turns = np.zeros(len(points))
+            turns[ids[ring]] = 2 * np.pi * (np.cumsum(long) - long) / long.sum()
+        z = np.zeros(count, complex)
+        z[ring] = np.exp(1j * sign * turns[ids[ring]])
+        inner = np.setdiff1d(np.arange(count), ring)
+        links = np.unique(np.concatenate([one_way, one_way[:, ::-1]]), axis=0)
+        pull, (weights, whole) = np.ones(len(links)), areas(own, mine)
+        for _ in range(16):
+            pull /= np.bincount(links[:, 0], pull, count)[links[:, 0]]
+            net = sparse.identity(count) - sparse.coo_matrix((pull, links.T), shape=(count, count)).tocsr()
+            factors, held = splu(net[inner][:, inner].tocsc()), -(net[inner][:, ring] @ z[ring])
+            z[inner] = factors.solve(held.real) + 1j * factors.solve(held.imag)
+            a, b, c = z[mine].T
+            squeezed = 0.5 * np.log(whole / np.maximum(((b - a).conj() * (c - a)).imag, 1e-300))
+            squeezed = np.bincount(mine.ravel(), np.repeat(whole * squeezed, 3), count) / (3 * weights)
+            pull *= np.exp(-0.5 * np.clip(squeezed[links[:, 1]] - np.median(squeezed), -4, 4))
+        # (the disk onto half the sphere, areas kept)
+        far = np.minimum(np.abs(z), 1)
+        flat = z * np.sqrt(2 - far**2)
+        out[ids] = np.stack([flat.real, sign * flat.imag, sign * (1 - far**2)], 1)
+    return out
+
+
+def evened(points, faces, ways, even, pulls):
+    """The ways moved till no small move makes the sum over the surface less of how far from keeping its angles each
+    place is (half its longest stretch over its shortest and back) and `even` times how far from the Earth's own size
+    (half its area over that on Earth and back). pulls: points of the shape, and the ways they're drawn to.
+    Newton's steps, each face's sum made convex: it is, in how its corners and its area move. Triangles turned over count
+    as ones with next to no area, less and less of it while there are any (Garanzha et al. 2021)."""
+    size = 1 / np.sqrt(areas(points, faces)[1].sum() / (4 * np.pi))
+    points = points * size
+    corners, (weights, whole) = points[faces], areas(points, faces)
+    count, spring, aim = len(points), np.zeros(len(points)), np.zeros_like(points)
+    for place, way in pulls:
+        near = ((points - points[np.argmin(((points - size * place) ** 2).sum(1))]) ** 2).sum(1) < 0.1**2
+        spring[near], aim[near] = PULL * weights[near], way
+    # A face's stretches squared and summed: this form of its corners
+    form = np.zeros((len(faces), 3, 3))
+    for k, i, j in ((0, 1, 2), (1, 2, 0), (2, 0, 1)):
+        across = ((corners[:, i] - corners[:, k]) * (corners[:, j] - corners[:, k])).sum(1) / (4 * whole**2)
+        form[:, [i, j], [i, j]] += across[:, None]
+        form[:, [i, j], [j, i]] -= across[:, None]
+
+    def measured(ways, soft):
+        at = ways[faces]
+        stretches = np.einsum("fij,fik,fjk->f", form, at, at)
+        area = (at[:, 0] * np.cross(at[:, 1] - at[:, 0], at[:, 2] - at[:, 0])).sum(1) / (2 * whole)
+        kept = 0.5 * (area + np.hypot(area, soft)) if soft else area
+        if kept.min() <= 0:
+            return np.inf, at, stretches, area, kept
+        total = (whole * (stretches / kept + even * (kept + 1 / kept))).sum() / 2
+        return total + (spring * ((ways - aim) ** 2).sum(1)).sum() / 2, at, stretches, area, kept
+
+    index = (2 * faces[:, :, None] + np.arange(2)).reshape(-1, 6)
+    places = np.repeat(index, 6, 1).ravel(), np.tile(index, 6).ravel()
+    for _ in range(100):
+        least = measured(ways, 1.0)[3].min()
+        soft = 0.0 if least > 0 else 2 * max(-least, 1e-4)
+        total, at, stretches, area, kept = measured(ways, soft)
+        side = np.cross(ways, np.where(np.abs(ways[:, :1]) < 0.6, [[1.0, 0, 0]], [[0, 1.0, 0]]))
+        side /= np.linalg.norm(side, axis=1)[:, None]
+        axes = np.stack([side, np.cross(ways, side)], 1)
+        mine = axes[faces]
+        by_stretch = 2 * np.einsum("fcak,fcj,fjk->fca", mine, form, at).reshape(-1, 6)
+        over = np.stack([np.cross(at[:, 1], at[:, 2]), np.cross(at[:, 2], at[:, 0]), np.cross(at[:, 0], at[:, 1])], 1)
+        by_area = np.einsum("fcak,fck->fca", mine, over).reshape(-1, 6) / (2 * whole)[:, None]
+        if soft:
+            by_area *= (0.5 * (1 + area / np.hypot(area, soft)))[:, None]
+        slope = whole[:, None] * (by_stretch / kept[:, None]
+                                  + (even - (stretches + even) / kept**2)[:, None] * by_area) / 2
+        slope = np.bincount(index.ravel(), slope.ravel(), 2 * count)
+        slope += (spring[:, None] * np.einsum("nak,nk->na", axes, ways - aim)).ravel()
+        mixed = by_stretch[:, :, None] * by_area[:, None, :]
+        bend = np.einsum("fij,fiak,fjbk->fiajb", form, mine, mine).reshape(-1, 6, 6) / kept[:, None, None]
+        bend += ((stretches + even) / kept**3)[:, None, None] * by_area[:, :, None] * by_area[:, None, :]
+        bend -= 0.5 * (mixed + mixed.transpose(0, 2, 1)) / kept[:, None, None] ** 2
+        bend = sparse.coo_matrix(((whole[:, None, None] * bend).ravel(), places), shape=(2 * count,) * 2).tocsr()
+        bend += sparse.diags(np.repeat(spring, 2))
+        unit = sparse.diags(1 / np.sqrt(bend.diagonal()))
+        step = -(unit @ solve(unit @ bend @ unit + 1e-9 * sparse.identity(2 * count), unit @ slope).real)
+        far = 1.0
+        while True:
+            moved = ways + far * np.einsum("na,nak->nk", step.reshape(-1, 2), axes)
+            moved /= np.linalg.norm(moved, axis=1)[:, None]
+            less = total - measured(moved, soft)[0]
+            if less > -1e-4 * far * (slope @ step) or far < 1e-6:
+                break
+            far *= 0.6
+        if less > 0:
+            ways = moved
+        if not soft and less < 1e-5 * total:
+            break
+    ratio, turned = stretch(points, faces, ways)
+    order = np.argsort(ratio)
+    share = np.cumsum(whole[order]) / whole.sum()
+    half, most = (ratio[order][np.searchsorted(share, q)] for q in (0.5, 0.95))
+    print(f"evened: longest over shortest stretch {half:.1f} and {most:.1f} at 50 and 95% of the shape's area, "
+          f"{turned.sum()} faces turned over")
+    return ways, turned.sum()
+
+
+def outward(lat, lon):
+    """The way from the Earth's center to a latitude and longitude (degrees)"""
+    lat, lon = np.radians([lat, lon])
+    return np.array([np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon), np.sin(lat)])
+
+
 def turned(points, ways, front, place):
     """The ways turned so that the point nearest `front` is at place's latitude and longitude, the shape's up there
     turned from north by its roll (degrees)"""
@@ -153,8 +309,7 @@ def turned(points, ways, front, place):
     x = ways[at]
     up = slope[2] - x * (slope[2] @ x)
     up /= np.linalg.norm(up)
-    lat, lon, roll = np.radians(place)
-    out = np.array([np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon), np.sin(lat)])
+    out, (lat, lon, roll) = outward(*place[:2]), np.radians(place)
     north = np.array([-np.sin(lat) * np.cos(lon), -np.sin(lat) * np.sin(lon), np.cos(lat)])
     north = north * np.cos(roll) + np.cross(north, out) * np.sin(roll)
     was = np.stack([x, up, np.cross(x, up)], 1)
@@ -223,6 +378,32 @@ def ups(points, faces, own, normals):
     return up, creased
 
 
+def write(path, ways, points, up, scale, creased, faces, voxel, flat=False):
+    """The file the engine reads: a mesh of the shape's (meters, about its middle), for each point the way there from the
+    Earth's center, the way up, the ground's scale and whether it's on a sharp edge (only a shape with flat faces has
+    them), its triangles, and the air's field, `voxel` km coarse"""
+    # The air's field: each voxel's distance off the shape (km), and the ground's scale nearest it (octaves), blurred:
+    # out from an edge the nearest ground changes at once from one face's to the next's, and the glow was streaked
+    step = voxel * 1e3
+    low = points.min(0) - 1.2e6
+    sizes = np.ceil((points.max(0) + 1.2e6 - low) / step).astype(int) + 1
+    grid = np.stack(np.meshgrid(*[low[k] + step * np.arange(sizes[k]) for k in range(3)], indexing="ij"), -1)
+    far, face, nearest = [np.asarray(x) for x in igl.signed_distance(
+        grid.reshape(-1, 3), points, faces, sign_type=igl.SIGNED_DISTANCE_TYPE_FAST_WINDING_NUMBER)[:3]]
+    around = faces[face]
+    share = 1 / np.maximum(np.linalg.norm(nearest[:, None] - points[around], axis=2), 1.0)
+    octaves = (np.log2(scale)[around] * share).sum(1) / share.sum(1)
+    octaves = gaussian_filter(octaves.reshape(sizes), 2.0, mode="nearest").ravel()
+    field = np.stack([far.ravel() / 1e3, octaves], 1).astype("<f2").reshape(*sizes, 2).transpose(2, 1, 0, 3)
+
+    with open(path, "wb") as out:
+        out.write(b"ETSHAPE1" + struct.pack("<4I", len(points), len(faces), int(flat), 0))
+        out.write(struct.pack("<3I", *sizes) + struct.pack("<4d", *low, step))
+        for array, kind in ((ways, "<f8"), (points, "<f8"), (up, "<f4"), (scale, "<f4"), (creased, "u1"),
+                            (faces, "<u4"), (field, "<f2")):
+            out.write(np.ascontiguousarray(array).astype(kind).tobytes())
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("mesh")
@@ -230,9 +411,13 @@ def main():
     parser.add_argument("--flat", action="store_true")
     parser.add_argument("--turn", default="0,0,0")
     parser.add_argument("--front")
+    parser.add_argument("--even", type=float, default=0.0)
+    parser.add_argument("--pull", action="append", default=[])
     parser.add_argument("--voxel", type=float, default=100.0)
     parser.add_argument("--most", type=float, default=100.0)
     options = parser.parse_args()
+    if options.pull and not options.even:
+        parser.error("--pull: only with --even")
     numbers = lambda text: np.array([float(x) for x in text.split(",")])  # noqa: E731
 
     points, _, _, faces, _, _ = igl.readOBJ(options.mesh)
@@ -266,7 +451,15 @@ def main():
     print(f"{len(points)} points, {len(faces)} triangles")
     ways, over = wrapped(points, faces)
     front = numbers(options.front) / drawn if options.front else points[np.argmin(points[:, 1])]
+    if options.even:
+        ways = spread(points, faces, ways)
     ways = turned(points, ways, front, numbers(options.turn))
+    if options.even:
+        pulls = [(p[:3] / drawn, outward(*p[3:])) for p in map(numbers, options.pull)]
+        ways, over = evened(points, faces, ways, options.even, pulls)
+        if not pulls:
+            # (nothing held it: it may have turned on the way)
+            ways = turned(points, ways, front, numbers(options.turn))
 
     # The shape's area the Earth's, its middle the origin; and each point's scale, its faces' area over theirs on Earth
     weights, _ = areas(points, faces)
@@ -280,26 +473,7 @@ def main():
                  "the mesh have thin triangles or a thin limb?")
     up, creased = ups(points, faces, own, normals)
 
-    # The air's field: each voxel's distance off the shape (km), and the ground's scale nearest it (octaves), blurred:
-    # out from an edge the nearest ground changes at once from one face's to the next's, and the glow was streaked
-    step = options.voxel * 1e3
-    low = points.min(0) - 1.2e6
-    sizes = np.ceil((points.max(0) + 1.2e6 - low) / step).astype(int) + 1
-    grid = np.stack(np.meshgrid(*[low[k] + step * np.arange(sizes[k]) for k in range(3)], indexing="ij"), -1)
-    far, face, nearest = [np.asarray(x) for x in igl.signed_distance(
-        grid.reshape(-1, 3), points, faces, sign_type=igl.SIGNED_DISTANCE_TYPE_FAST_WINDING_NUMBER)[:3]]
-    around = faces[face]
-    share = 1 / np.maximum(np.linalg.norm(nearest[:, None] - points[around], axis=2), 1.0)
-    octaves = (np.log2(scale)[around] * share).sum(1) / share.sum(1)
-    octaves = gaussian_filter(octaves.reshape(sizes), 2.0, mode="nearest").ravel()
-    field = np.stack([far.ravel() / 1e3, octaves], 1).astype("<f2").reshape(*sizes, 2).transpose(2, 1, 0, 3)
-
-    with open(options.out, "wb") as out:
-        out.write(b"ETSHAPE1" + struct.pack("<4I", len(points), len(faces), int(options.flat), 0))
-        out.write(struct.pack("<3I", *sizes) + struct.pack("<4d", *low, step))
-        for array, kind in ((ways, "<f8"), (points, "<f8"), (up, "<f4"), (scale, "<f4"), (creased, "u1"),
-                            (faces, "<u4"), (field, "<f2")):
-            out.write(np.ascontiguousarray(array).astype(kind).tobytes())
+    write(options.out, ways, points, up, scale, creased, faces, options.voxel, options.flat)
     order = np.argsort(scale)
     whole = np.cumsum(weights[order]) / weights.sum()
     at = [scale[order][np.searchsorted(whole, q)] for q in (0.05, 0.5, 0.95)]
@@ -307,4 +481,5 @@ def main():
           f"shape's area, {scale.max():.2f} at most; size {np.ptp(points, axis=0).round(-3) / 1e3} km")
 
 
-main()
+if __name__ == "__main__":
+    main()
