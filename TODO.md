@@ -871,12 +871,16 @@ walls, copies lying in one place): 0.35 to 0.80 now. Left:
   edges. The order they're drawn in, by size or nearness, changes nothing, so a patch for that is dropped.
 - The one at 63: its outlines now have coarser levels of their own (a flat shape's own wait till its shading may go
   smooth, which a black line doesn't need): 1.51 million triangles sent for 2.08 and 0.56 in the bins for 0.80, 125
-  pixels of 22 million changed, 86 MB more of graphics memory. Some 2 ms, so 70 frames a second or so, to look at in the
-  headset when it's next flown. In 12 other big scenes 0 to 11% fewer triangles, at most 590 pixels of 15 million changed.
+  pixels of 22 million changed, 86 MB more of graphics memory. In 12 other big scenes 0 to 11% fewer triangles, at most
+  590 pixels of 15 million changed. Flown in the headset with it (1 January, 6efb29d, 36 to 41 degrees), the test's dive
+  went another way and was held where there's twice as much to draw: 52 to 54 frames a second, 18.3 to 19.0 ms, and 72
+  with far coarser levels. By the cloud, at both places and looking any way round, the mend sends 30 to 36% fewer
+  triangles where there are many (1.65 million for 2.35 where it was held before, 2.95 for some 4.4 there), so without
+  it that place would be slower yet. Coarser ones from nearer by show. The test dives the same way each time now.
 - The other two are fine lattices (36 of 49,152 faces, a net of 983,040) that lose a third to a half of their area at the
   first coarser level: fewer triangles would change how they look from afar, the user's to say.
 Origin: there since the maps are (found by the first headset flights of them, 27 December 2026).
-Last checked: 2027-01-01, 77f4ed9, in the headset, as above; the outlines' mend on it in the cloud.
+Last checked: 2027-01-01, 6efb29d in the headset (the one at 63), 77f4ed9 (the other two), as above.
 
 ### [~] What's outside the view not drawn: the frames and the floor's built levels done, to look at in the headset
 
@@ -1780,8 +1784,9 @@ Last checked: 22 December.
   both had a GPU work at fewer pixels at once. The dive on the Mac, frames a second: 103 before the arcs, 51 with them,
   83 with both sorts in one shader, 102 now, its longest frame 16 ms for 44. Held still at 1.0, close up 9.7 ms a frame
   as with the arcs alone, deep down 12.6 for 16.8, whole as before. At 18 views, 13 of them on that dive, the sort a
-  view took was the faster each time. Left: the headset's three views at automatic resolution; deep down, where it had
-  become 9% coarser with the arcs, a view goes by the short steps again.
+  view took was the faster each time. In the headset (the same day, 38 to 41 °C, cooler than the last time), by automatic
+  resolution at 72 fps, pixels across an eye: close up 380 for 345, whole 788 to 800 for 718 to 758, deep down 268 to
+  280 for 245. The first second of a view is still uneven, its longest frame 104 ms.
 - A heavy view that follows a light one has a long frame or two there, 101 to 313 ms at 1.0, each once: the headset draws it
   at the light one's size, three times the pixels, till its system has shrunk it a second or two later (its log's
   `SF=0.89` with `App=291ms`, then `SF=0.50`). That's the bulb's long frame; the sponge's 101 to 116 ms look like two such
