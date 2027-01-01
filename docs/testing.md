@@ -1404,3 +1404,8 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   would have been in their list again, and without it six tests had no map to fly -> lent for the run and taken back, a
   stopped run's too (`tools/regress_verdicts.sh`, whose first try of it passed with the maps left there: it looked for
   words that were there either way).
+- 1-1 the map was gone from the view for two seconds in the user's flight of 28 December: in a fast climb with the drone
+  grown by hand to some 15 times what its height makes it, the world came up a level a frame at the most and was left
+  behind, the drone's height 10^60 of its units and more (a dive takes as many levels as it needs). The tests' climbs go
+  at a set pace, the scale stick at rest, and the review of 26 December had taken it for a thing of drones thousands of
+  times too big -> `deep_climb.gd`, and `a_climb_takes_the_world_up_as_far_as_the_height_asks` (crates/godot/src/lib.rs).
