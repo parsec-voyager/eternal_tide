@@ -42,12 +42,14 @@ use eternal_tide_engine::march::arcs::{SHORT, Tried};
 use eternal_tide_engine::march::shader::{Pass, Sort};
 use eternal_tide_engine::march::steps::{self, Formula, Step};
 use eternal_tide_engine::march::waves::{self, Waves};
-use eternal_tide_engine::march::{Kind, SHELLS, Seen, View, bulb, folds, shader};
+use eternal_tide_engine::march::{Kind, SHELLS, Seen, View, bulb, cubes, folds, shader};
 use eternal_tide_engine::place::{Place, Wide};
 use eternal_tide_engine::surface::Surface;
 use godot::classes::geometry_instance_3d::ShadowCastingSetting;
+use godot::classes::image::Format;
 use godot::classes::{
-    INode3D, MeshInstance3D, Node3D, QuadMesh, RenderingServer, Shader, ShaderMaterial, SubViewport, Viewport,
+    INode3D, Image, ImageTexture, MeshInstance3D, Node3D, QuadMesh, RenderingServer, Shader, ShaderMaterial,
+    SubViewport, Viewport,
 };
 use godot::prelude::*;
 use serde_json::Value;
@@ -110,6 +112,22 @@ fn step_of(step: &Value) -> Result<Step, String> {
 fn vectors(rows: impl Iterator<Item = [f64; 4]>) -> Variant {
     let rows: Vec<Vector4> = rows.map(|r| Vector4::new(r[0] as f32, r[1] as f32, r[2] as f32, r[3] as f32)).collect();
     PackedVector4Array::from(rows.as_slice()).to_variant()
+}
+
+/// What a tube's states' cells hold, as march_cubes.gdshaderinc has it: a row a state, a byte a cell
+fn cells_picture() -> Result<Gd<ImageTexture>, String> {
+    let rules = cubes::Rules::hilbert();
+    let bytes: Vec<u8> = rules
+        .cells
+        .iter()
+        .flatten()
+        .map(|cell| cell.map_or(Ok(0), |state| u8::try_from(state + 1)))
+        .collect::<Result<_, _>>()
+        .map_err(|e| format!("too many states: {e}"))?;
+    let (across, down) = (rules.cells[0].len() as i32, rules.cells.len() as i32);
+    let image = Image::create_from_data(across, down, false, Format::R8, &PackedByteArray::from(bytes.as_slice()));
+    ImageTexture::create_from_image(&image.ok_or("the tube's cells: no picture")?)
+        .ok_or("the tube's cells: no texture".into())
 }
 
 /// A quad for a shader that puts it over the whole view, behind whatever else is see-through
@@ -308,6 +326,9 @@ impl ErMarch {
             [linear.r as f64, linear.g as f64, linear.b as f64, 1.0]
         });
         material.set_shader_parameter("palette", &vectors(colors));
+        if self.kind == Kind::Cubes {
+            material.set_shader_parameter("cells", &cells_picture()?.to_variant());
+        }
         let drawn = over_view("march", &mut material);
         self.base_mut().add_child(&drawn);
         self.material = Some(material);
@@ -351,6 +372,7 @@ impl ErMarch {
             Kind::Bulb => "march_bulb",
             Kind::Folds => "march_folds",
             Kind::Waves(_) => "march_waves",
+            Kind::Cubes => "march_cubes",
             Kind::Steps(formula) => {
                 let mut shader = Shader::new_gd();
                 shader.set_code(&shader::write(formula, pass, sort));
@@ -372,9 +394,12 @@ impl ErMarch {
         let shaders = sorts.iter().map(|&sort| Ok([self.shader(Pass::Low, sort)?, self.shader(Pass::First, sort)?]));
         let mut low = Low::new(&shaders.collect::<Result<Vec<_>, String>>()?);
         if let Some(material) = self.material.as_ref() {
-            let palette = material.get_shader_parameter("palette");
-            for drawing in &mut low.drawings {
-                drawing.picture.set_shader_parameter("palette", &palette);
+            // (and what a tube's cells hold, which its first pass goes by too)
+            let given = ["palette", "cells"].map(|name| (name, material.get_shader_parameter(name)));
+            for drawing in low.drawings.iter_mut().flat_map(|drawing| drawing.both()) {
+                for (name, value) in given.iter().filter(|(_, value)| !value.is_nil()) {
+                    drawing.set_shader_parameter(*name, value);
+                }
             }
         }
         self.base_mut().add_child(low.viewport());
@@ -568,6 +593,23 @@ impl ErMarch {
                 let [x, y, z] = view.top.unwrap_or_default().map(|x| x as f32);
                 let within = if view.top.is_some() { view.waves.within as f32 } else { 0.0 };
                 set("middle", Vector4::new(x, y, z, within).to_variant());
+            }
+            View::Cubes(view) => {
+                let view = view.drawn();
+                let rows = view.balls.iter().flat_map(|ball| {
+                    let row = |v: V3, more: f64| [v[0], v[1], v[2], more];
+                    let level = ball.level.rem_euclid(4) as f64;
+                    [row(ball.between, ball.side), row(ball.low, level), row(ball.high, ball.whole as u8 as f64)]
+                });
+                set("rows", vectors(rows));
+                let bits = |gaps: [bool; 3]| (0..3).map(|a| (gaps[a] as i32) << a).sum::<i32>() as f64;
+                set(
+                    "shells",
+                    vectors(view.balls.iter().map(|ball| [bits(ball.gaps[0]), bits(ball.gaps[1]), 0.0, 0.0])),
+                );
+                set("starts", vectors(view.balls.iter().flat_map(|ball| ball.starts.map(|[x, y, z]| [x, y, z, 0.0]))));
+                let states = view.balls.iter().flat_map(|ball| ball.states);
+                set("states", states.collect::<PackedInt32Array>().to_variant());
             }
             View::Steps(view) => {
                 set("most_short", if by == 0 { SHORT as i32 } else { 0 }.to_variant());

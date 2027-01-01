@@ -6,6 +6,7 @@ use dashu::integer::IBig;
 use eternal_tide_engine::chart::V3;
 use eternal_tide_engine::mandelbrot::to_float;
 use eternal_tide_engine::march::arcs::Tried;
+use eternal_tide_engine::march::cubes::{self, CELLS, LANES, PARTS, Rules, SMALLER};
 use eternal_tide_engine::march::shader::Sort;
 use eternal_tide_engine::march::steps::{self, Formula, Next, Step};
 use eternal_tide_engine::march::waves::Waves;
@@ -67,6 +68,7 @@ fn dive(kind: &Kind, depths: &[f64], random: &mut Random, mut each: impl FnMut(&
         Kind::Steps(formula) if formula.within > 5.0 => ["7.3", "2.2", "4.1"],
         Kind::Steps(_) => ["2.3", "1.2", "1.7"],
         Kind::Waves(_) => ["7.1", "5.2", "4.3"],
+        Kind::Cubes => ["1.5", "0.4", "0.2"],
     };
     let mut place = Place::new(start, 0.01).unwrap();
     let mut left = depths.iter();
@@ -1202,4 +1204,178 @@ fn nested_waves_are_never_told_too_far() {
             assert!(told > 20 && left < 0.05 * told as f64, "{left} left of {told}");
         });
     }
+}
+
+/// The tube's pieces so many levels down, in order along it: where each starts and how big it is, in parts of parts
+fn pieces(rules: &Rules, levels: u32) -> Vec<([i64; 3], [i64; 3])> {
+    // (a piece told as a cube from start, its side all of it, of which a plate has only its second layer)
+    let mut all = vec![([0i64; 3], [false; 3], 0u16)];
+    let mut side = PARTS * (PARTS * SMALLER).pow(levels);
+    for _ in 0..levels {
+        let part = side / PARTS;
+        all = all
+            .into_iter()
+            .flat_map(|(start, gap, state)| {
+                let table = &rules.cells[state as usize];
+                (0..CELLS.pow(3)).filter_map(move |k| {
+                    let cell = [k % CELLS, k / CELLS % CELLS, k / CELLS / CELLS].map(|x| x as i64);
+                    let state = table[cubes::place_of(cell)]?;
+                    assert!((0..3).all(|a| !gap[a] || (1..=3).contains(&cell[a])), "a plate's piece out of it");
+                    let gaps = cell.map(|x| x % 2 == 1);
+                    assert!(gaps.iter().filter(|x| **x).count() < 2);
+                    let own = std::array::from_fn(|a| {
+                        let from = start[a] + part * (LANES * (cell[a] / 2) + (LANES - 1) * (cell[a] % 2));
+                        from - if gaps[a] { (LANES - 1) * (side / SMALLER) / PARTS } else { 0 }
+                    });
+                    Some((own, gaps, state))
+                })
+            })
+            .collect();
+        side /= SMALLER;
+    }
+    let part = side / PARTS;
+    all.into_iter()
+        .map(|(start, gap, _)| {
+            (
+                std::array::from_fn(|a| start[a] + if gap[a] { (LANES - 1) * part } else { 0 }),
+                gap.map(|gap| part * if gap { LANES + 1 } else { PARTS }),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn the_tube_is_one_that_touches_itself_nowhere() {
+    let rules = Rules::hilbert();
+    println!("{} states", rules.cells.len());
+    for levels in 1..=2 {
+        let all = pieces(rules, levels);
+        // Each piece's far faces against the near faces there
+        let mut near: std::collections::HashMap<(usize, i64), Vec<usize>> = Default::default();
+        for (k, (from, _)) in all.iter().enumerate() {
+            for a in 0..3 {
+                near.entry((a, from[a])).or_default().push(k);
+            }
+        }
+        let mut beside = vec![Vec::new(); all.len()];
+        let mut edges = Vec::new();
+        for (k, (from, size)) in all.iter().enumerate() {
+            for a in 0..3 {
+                for other in near.get(&(a, from[a] + size[a])).into_iter().flatten() {
+                    let (its, its_size) = &all[*other];
+                    let over = |b: usize| (from[b] + size[b]).min(its[b] + its_size[b]) - from[b].max(its[b]);
+                    let (b, c) = ((a + 1) % 3, (a + 2) % 3);
+                    if over(b) > 0 && over(c) > 0 {
+                        // (and by all of their sides)
+                        assert_eq!([over(b), over(c)], [size[b].min(size[c]); 2]);
+                        beside[k].push(*other);
+                        beside[*other].push(k);
+                    } else if over(b) == 0 && over(c) > 0 || over(c) == 0 && over(b) > 0 {
+                        edges.push((k, *other));
+                    } else {
+                        assert!(over(b) < 0 || over(c) < 0, "two meet at a corner");
+                    }
+                }
+            }
+        }
+        let ends: Vec<usize> = (0..all.len()).filter(|k| beside[*k].len() == 1).collect();
+        assert_eq!(ends.len(), 2, "{levels} levels: {} ends", ends.len());
+        // (two meet at an edge where the tube bends: the plates on a cube's faces, side by side)
+        assert!(edges.iter().all(|(a, b)| beside[*a].iter().any(|k| beside[*b].contains(k))), "two meet at an edge");
+        let (mut at, mut before, mut count) = (ends[0], usize::MAX, 1);
+        while let Some(next) = beside[at].iter().find(|k| **k != before) {
+            assert!(beside[at].len() <= 2);
+            (before, at, count) = (at, *next, count + 1);
+        }
+        assert_eq!((at, count), (ends[1], all.len()), "{levels} levels");
+    }
+}
+
+/// Whether a point is in the tube told down so many levels, its place in each level's cube worked out in whole numbers;
+/// else the level that it's cut out at (0: outside)
+fn tube_exactly(place: &Place, p: V3, levels: i64) -> Option<i64> {
+    let bits = place.bits as usize;
+    let one = IBig::ONE << bits;
+    let mut at = place.at(p).map(|x| ((x + &one) * IBig::from(PARTS)) >> 1);
+    if at.iter().any(|x| *x < IBig::ZERO || *x >= IBig::from(PARTS) << bits) {
+        return Some(0);
+    }
+    let mut state = 0;
+    for level in 0..levels {
+        let cell = at.each_ref().map(|x| {
+            let part = i64::try_from(x >> bits).unwrap();
+            2 * (part / LANES) + part % LANES / (LANES - 1)
+        });
+        match Rules::hilbert().cells[state as usize][cubes::place_of(cell)] {
+            None => return Some(level + 1),
+            Some(next) => state = next,
+        }
+        at = std::array::from_fn(|a| {
+            let (lane, gap) = (cell[a] / 2, cell[a] % 2);
+            &at[a] * IBig::from(SMALLER) - (IBig::from(SMALLER * LANES * lane + gap * LANES * (LANES - 1)) << bits)
+        });
+    }
+    None
+}
+
+fn check_cubes(place: &Place, view: &View, points: usize, random: &mut Random) -> usize {
+    let View::Cubes(view) = view else { unreachable!() };
+    let deep = decades(place);
+    let drawn = view.drawn();
+    let (mut steps, mut same, mut rays) = (0, 0, 0);
+    for _ in 0..points {
+        let p = random.point();
+        let r = length(p);
+        let finest = 0.3 * PIXEL * r;
+        // (as many levels as it's told down to)
+        let ball = &view.balls[shell_of(REACH, r)];
+        let (mut levels, mut side) = (ball.level, ball.side);
+        while side / PARTS as f64 >= 2.0 * finest {
+            (levels, side) = (levels + 1, side / SMALLER as f64);
+        }
+        let cut = tube_exactly(place, p, levels);
+        let far = view.distance(p, finest);
+        assert_eq!(far > 0.0, cut.is_some(), "1e-{deep:.0}: {far} off at {p:?}, cut at {cut:?}");
+        let way = random.way();
+        let on = view.along(p, way, 0.0, finest);
+        assert_eq!(on.is_some(), cut.is_some(), "1e-{deep:.0}: {on:?} along at {p:?}, cut at {cut:?}");
+        let Some(on) = on else { continue };
+        // No way on is in it sooner, nor is anything nearer than the nearest
+        for _ in 0..4 {
+            let clear =
+                tube_exactly(place, std::array::from_fn(|k| p[k] + way[k] * on.min(REACH) * random.float()), levels);
+            assert!(clear.is_some(), "1e-{deep:.0}: something within {on} along {way:?} of {p:?}");
+            let beside = random.way();
+            let by = far.min(REACH) * 0.9999 * random.float().cbrt();
+            let clear = tube_exactly(place, std::array::from_fn(|k| p[k] + beside[k] * by), levels);
+            assert!(clear.is_some(), "1e-{deep:.0}: something within {far} of {p:?}");
+        }
+        if far < 0.3 * REACH {
+            // (the nearest point's told down to gaps a thousandth as wide as it's far: in the tube told down so far)
+            let (far, way) = view.measure(p, finest).unwrap();
+            let there = std::array::from_fn(|k| p[k] + way[k] * far * (1.0 + 1e-6));
+            let few = ((PARTS as f64 * finest.max(1e-3 * far) * 2.0 / ball.side).ln() / -(SMALLER as f64).ln()).floor();
+            let cut = tube_exactly(place, there, levels.min(ball.level + few as i64));
+            assert!(cut.is_none(), "1e-{deep:.0}: {far} from {p:?} along {way:?} is open, cut at {cut:?}");
+        }
+        // A ray from the camera, as a GPU has it
+        let (met, took) = view.met([0.0; 3], way, PIXEL, REACH);
+        let (told, _) = drawn.met([0.0f32; 3], way.map(|x| x as f32), PIXEL, REACH);
+        same += match (met, told) {
+            (Some(met), Some(told)) => ((met - told).abs() < 2.0 * PIXEL * met) as usize,
+            (met, told) => (met.is_some() == told.is_some()) as usize,
+        };
+        (steps, rays) = (steps + took, rays + 1);
+    }
+    assert!(same as f64 >= 0.97 * rays as f64, "1e-{deep:.0}: {same} of {rays} rays alike in float32");
+    steps
+}
+
+#[test]
+fn the_tube_keeps_its_digits_however_deep() {
+    let mut random = Random(2718281828);
+    dive(&Kind::Cubes, &[0.5, 1.0, 7.0, 15.0, 40.0, 100.0, 250.0], &mut random, |place, view, random| {
+        let steps = check_cubes(place, view, 200, random);
+        println!("1e-{:.0}: {} steps a ray", decades(place), steps as f64 / 200.0);
+    });
 }
