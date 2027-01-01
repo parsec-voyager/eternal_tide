@@ -1163,8 +1163,6 @@ headset. How to see each again, and what was looked into and dropped: the projec
 - Read only, can't happen on today's maps: a supertile mesh still drawn can be let go of the cache and made again
   (`crates/godot/src/meshes.rs:76` goes by when it was last asked for, and `sub_patches.rs` asks only when a batch is
   written again). It takes over 32 MB of them; the most seen was 5 MB. Origin: 4dadf6a.
-- `crates/godot/src/lib.rs:1573`: `release()` was put in the middle of `meets()`'s comment, which now heads the wrong
-  function. Origin: bed2158.
 
 The line numbers below are as of 17 to 19 December: nearly every file they name has changed since (looked at 20
 December), so each finding is found again in the code before it's checked.
@@ -1240,11 +1238,19 @@ Tests and comments:
 
 ### [ ] Cosmetics, if seen
 
-Cosmetics, if seen: beam ends on uneven meshes, speckled crossings far away, strapwork bends on arbitrary meshes.
-On a folded shape's top levels, 1 of 1,000 random places (`random_places.rs`, seed 1336) has a level's cut near the foot
-laid some 10 map units aside on a face beside the drone's, its bars short by that: where the foot is on that face is told
-by one model of all of it. Found 31 December 2026, on 90e3f53 with that day's mends, by `look()`'s check of a cut's box,
-which since then only looks at levels whose tiles are under a millionth of a face. Not looked at in the game.
+- Speckles far away where thin bars cross: levels finer than a pixel. What would mend it changes the look, the user's to
+  say. In the cloud's pictures, which have no anti-aliasing, and not judged in the headset.
+  Origin: on this list since before 20 December, no more told.
+- On a folded shape's top levels, 1 of 1,000 random places (`random_places.rs`, seeds 1336 and 3166) has a level's cut near
+  the foot laid some 10 to 20 map units aside on a face beside the drone's, its bars short by that. The cut goes round
+  where the face's model has the foot (`foot_on()`): there the model is one of all of the face, and the steps to the foot
+  on it may end past the face's side, by another low of it. Steps on the surface itself from there mended the first and
+  not the second, which begins in a corner they don't leave: that takes a grid of points first. Put aside: it's 30
+  microseconds or so for each such cut, of which there may be a thousand in one frame. Found by `look()`'s check of a cut's
+  box, which only looks at levels whose tiles are under a millionth of a face. Not seen in the game.
+  Origin: found 31 December 2026, on 90e3f53 with that day's mends; there since the near cuts are.
+Last checked: 2026-12-31, main 4979dca with that day's mends, in the cloud. Beams' ends on uneven meshes and strapwork's
+bends on arbitrary ones, on this list till then, look right on a monkey's flat faces with both (8 pictures): taken off.
 
 ### [~] The shaders' guards against dividing by 0: their cost in the headset
 
