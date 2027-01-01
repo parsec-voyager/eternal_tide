@@ -798,7 +798,7 @@ func devices_page() -> void:
 	for device in Pads.connected():
 		there["gamepad" if Pads.is_gamepad(device) else "joypad"] = true
 		for axis in range(8):
-			rested[[device, axis]] = Input.get_joy_axis(device, axis)
+			rested[[device, axis]] = Pads.axis(device, axis)
 	var likely := "gamepad" if there.has("gamepad") else ("quest" if headset else "keyboard")
 	if not main.ui.first_start:
 		likely = main.ui.app("fly_with")
