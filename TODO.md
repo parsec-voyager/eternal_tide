@@ -308,6 +308,11 @@ Two kinds were still the tick's own till 1 January 2027: level 0 as a dive first
 down the smooth Darb torus, 906 faces in one tick: no coarser level tells what it will need), and a climb's near the
 top. Cut ahead too: the slowest tick of that torus's dive 8 ms for 28 in the cloud, of its climb's last 24 levels 5 for
 18, the flat one's 5 for 12 and 9 for 14, the smooth Penrose monkey's as before; the same pictures at 13 stops.
+And since the thread came in a drone that leveled out had its rungs cut far too wide: each holds the foot's way to
+where it comes to at the next level, which sinking a thousandth of its height a second is a thousand heights on. Low
+over the smooth Penrose monkey every tick took 6 ms for 0.5 from then on, and the next dive's 14 on average, 45 at most.
+No further than 8 of the next level's units since (1 January, in the cloud: 0.5, and 3.6 and 20 in that dive; a fast
+flight that sinks a little 7 at most for 57, the dives and climbs above as before). To do: this on the Mac.
 Rung cuts near the top again from 24 December to the 25th (#131, not in 0.34.1): the slopes at a smooth map's corners
 exact since, each face with its root at a corner had the first pieces of its exact tree worked out in the tick, and the
 smooth Darb torus's coarsest level has 334. Its ten-minute soak in the headset: 121, 85 and 69 ms for 43 at most in

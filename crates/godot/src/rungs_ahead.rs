@@ -18,6 +18,7 @@
 //! the ticks that cut them took 17 ms in the cloud (1 January 2027), and the next slowest 4.
 
 use crate::map::Map;
+use crate::sub_patches::norm;
 use dashu::integer::IBig;
 use eternal_tide_engine::below::{World, below_from};
 use eternal_tide_engine::chart::V3;
@@ -170,6 +171,24 @@ fn cut(job: &Job, each: &mut dyn FnMut(i64, Made) -> bool) {
     }
 }
 
+/// The place a dive comes to is taken to be no further from the foot than so many units of the level that comes in next
+/// (dives at 45 degrees and steeper come to within them)
+const WAY_MOST: f64 = 8.0;
+
+/// Where a dive comes to (`landing`), or as far that way from the foot as the rungs are cut for (WAY_MOST; `unit`: the
+/// next level's, map units).
+///
+/// A level's rung cut ahead holds the foot's whole way to there. A drone that levels out sinks a thousandth of its height
+/// a second, and comes to the next level a thousand heights on: over the smooth Penrose monkey the rungs of every level
+/// were cut up to a thousand units wide, 60,000 tiles for some hundreds, and as they held wherever the drone went, the
+/// tick drew from them for the rest of the flight (6 ms a tick for half a one, 14 and up to 45 in the next dive, in the
+/// cloud, 1 January 2027).
+pub fn no_further(foot: V3, landing: V3, unit: f64) -> V3 {
+    let way = [0, 1, 2].map(|a| landing[a] - foot[a]);
+    let share = WAY_MOST * unit / norm(way);
+    if share < 1.0 { [0, 1, 2].map(|a| foot[a] + share * way[a]) } else { landing }
+}
+
 /// What the tick asks of its rungs as it dives: each level's window (in the level's own units: `asked`, a level's place
 /// under the finest one asked for), the widest it has been lately, the finest, the foot, where the point below comes to
 /// and the rule's loop factor (its log)
@@ -201,6 +220,22 @@ pub type Waiting = BTreeMap<i64, (Made, Arc<World>, i64)>;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A drone that levels out comes to the next level a thousand heights on: its rungs are cut for the way's first
+    /// WAY_MOST units. A dive that comes to nearer than that has the place itself, and so has one straight down (no way
+    /// at all).
+    #[test]
+    fn a_drone_that_levels_out_has_its_rungs_cut_for_no_more_than_the_ways_start() {
+        let (foot, unit) = ([1.0, 2.0, 0.0], 0.5);
+        for far in [4.1, 50.0, 3.0e3, 1.0e12] {
+            let to = no_further(foot, [1.0 + 0.6 * far, 2.0 - 0.8 * far, 0.0], unit);
+            assert!((to[0] - 3.4).abs() < 1e-9 && (to[1] + 1.2).abs() < 1e-9 && to[2] == 0.0, "{far}: {to:?}");
+        }
+        for near in [0.0, 0.1, 3.9] {
+            let landing = [1.0 + 0.6 * near, 2.0 - 0.8 * near, 0.0];
+            assert_eq!(no_further(foot, landing, unit), landing);
+        }
+    }
 
     /// A dive of factor 2 a level toward (1, 0, 0) from (3, 0, 0): a level further down it's half as far off, and each
     /// level is asked for as the one coarser is now

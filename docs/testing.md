@@ -1381,3 +1381,6 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   tick of a flight shows it, and `sub_floor_flight` lets a tick take 50 ms ->
   `level_0_is_cut_ahead_as_wide_as_the_dive_will_ask` (crates/godot/src/sub_patches.rs) holds what's cut ahead to what
   the ticks on the way ask.
+- 1-1 each tick took 6 ms for half a one after a drone had leveled out low over the smooth Penrose monkey: the tiles
+  cut ahead of it reached a thousand heights. Every test flight dives or climbs all the way, and none levels out ->
+  `a_drone_that_levels_out_has_its_rungs_cut_for_no_more_than_the_ways_start` (crates/godot/src/rungs_ahead.rs).
