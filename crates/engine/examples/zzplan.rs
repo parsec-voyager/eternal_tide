@@ -28,7 +28,7 @@ fn main() {
             let t = |k: i32| half * (2.0 * (k as f64 + 0.5) / n as f64 - 1.0);
             let (u, v) = if one { (f(8), f(9)) } else { (t(i), t(j)) };
             let way = norm([0, 1, 2].map(|k| look[k] + u * right[k] + v * up[k]));
-            let Some(far) = flown.seen([0.0; 3], way, 1e-9, 1e5) else { continue };
+            let Some(far) = flown.seen([0.0; 3], way, if a.len() == 9 { 1e-5 } else { 1e-9 }, 1e5) else { continue };
             let (mut least, mut sum) = (1.0f64, 0.0);
             for k in 1..=levels * 2 {
                 let left = 0.5f64.powf(0.5 * k as f64);
@@ -42,14 +42,21 @@ fn main() {
                 // counts at a thin over the candidates: zzplan map look half n levels thin
                 let mut counts: Vec<(usize, f64, usize)> = vec![];
                 let mut took = 0.0f64;
-                for (i, (_, _, _, _, far, way)) in all.iter().enumerate().filter(|(i, _)| i % 40 == 0) {
+                for (i, (_, _, _, _, far, way)) in all.iter().enumerate().filter(|(i, _)| i % 3 == 0) {
                     for k in [0, 3, 6, 9, 14] {
                         let left = 0.5f64.powi(k);
                         let eye = way.map(|x| x * far * (1.0 - left));
                         let began = std::time::Instant::now();
                         let p = pick(
                             &rules,
-                            &Ask { place: place.clone(), eye, reach: 5e4, thin: f(8), least: 1e-3 * left },
+                            &Ask {
+                                place: place.clone(),
+                                eye,
+                                reach: 5e4,
+                                thin: f(8),
+                                least: 1e-3 * left,
+                                most: 800_000,
+                            },
                         );
                         took = took.max(began.elapsed().as_secs_f64());
                         counts.push((p.solids.len(), left, i));
@@ -89,7 +96,10 @@ fn main() {
             let left = 0.5f64.powf(0.25 * k as f64);
             let eye = way.map(|x| x * far * (1.0 - left));
             let began = std::time::Instant::now();
-            let p = pick(&rules, &Ask { place: place.clone(), eye, reach: 5e4, thin: 1.0 / f(10), least: 1e-2 * left });
+            let p = pick(
+                &rules,
+                &Ask { place: place.clone(), eye, reach: 5e4, thin: 1.0 / f(10), least: 1e-2 * left, most: 80_000 },
+            );
             println!(
                 "{k} left {left:.2e} near {:.2} solids {} pieces {} thin {:.2e} {:?}",
                 p.nearest / (far * left),

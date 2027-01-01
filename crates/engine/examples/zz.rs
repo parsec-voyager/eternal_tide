@@ -8,7 +8,7 @@ fn main() {
     let c = |k: usize| file["center"][k].as_str().unwrap().to_string();
     let place = Place::new(&rules, [&c(0), &c(1), &c(2)], file["unit"].as_f64().unwrap()).unwrap();
     for thin in [4e-3, 3e-3, 2e-3, 1.5e-3] {
-        let ask = Ask { place: place.clone(), eye: [0.0; 3], reach: 5e4, thin, least: 1e-2 };
+        let ask = Ask { place: place.clone(), eye: [0.0; 3], reach: 5e4, thin, least: 1e-2, most: 120_000 };
         let began = std::time::Instant::now();
         let picked = pick(&rules, &ask);
         let took = began.elapsed();
