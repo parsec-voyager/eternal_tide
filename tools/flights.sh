@@ -1,9 +1,11 @@
 #!/bin/zsh
 # flights.sh [pull|list|report [<flight>]|replay <flight> [mac|quest] [<out>] [<most seconds>] [<speed>]|movie <flight>
-# [<out.mp4>]]: the flights the app logged (main.gd's flight log: every flight flown, the last 12 kept, in the app's
-# user://flights), looked at, flown again and made into movies.
-#   pull              the headset's flights copied to flights/quest/ here, the Mac app's own to flights/mac/ (flights/
-#                     is not in git: a flight is where and how its pilot flew)
+# [<out.mp4>]]: the flights the app logged (main.gd's flight log: every flight flown, the last 100 kept and 1 GB at
+# most, in the app's user://flights), looked at, flown again and made into movies.
+#   pull              the headset's flights copied to flights/quest/ here, the Mac app's own to flights/mac/, but for
+#                     those that are there already; what has gone from the headset stays here (flights/ is not in git:
+#                     a flight is where and how its pilot flew). Done each time the headset has been used for something
+#                     (quest_hold.sh off does it), so no flight is lost
 #   list              those copied, each with its summary line
 #   report [<flight>] a flight's report (tools/flight_report.py; the newest pulled if none is named; more after it
 #                     goes to the report: --all, --around HH:MM:SS)
@@ -39,15 +41,44 @@ own_log() {
     [[ $name == *_${1:r}.jsonl ]] && (( ! ${before[(Ie)$name]} )) && { print -r -- $name; return }
   done
 }
+# A file's bytes, 0 if there's none
+bytes() { zstat +size $1 2>/dev/null || print 0 }
 case $what in
   pull)
+    zmodload -F zsh/stat b:zstat
     mkdir -p $root/flights/quest $root/flights/mac
-    for f in $($A shell "run-as $P ls files/flights 2>/dev/null" | tr -d '\r'); do
-      [[ $f == *.jsonl ]] || continue
-      $A exec-out run-as $P cat files/flights/$f > $root/flights/quest/$f
+    there=0 copied=0 cut=0
+    # (a log only grows: one as long here as there is the same one, and one copied while it was still flown is copied
+    # again. A copy counts only once it's whole: one the cable cut short used to take the place of a good one)
+    if [[ $($A get-state 2>/dev/null) == device ]]; then
+      for line in ${(f)"$($A shell "run-as $P sh -c 'wc -c files/flights/*.jsonl'" | tr -d '\r')"}; do
+        read -r size f <<< $line
+        [[ $f == *.jsonl ]] || continue
+        there=$(( there + 1 ))
+        to=$root/flights/quest/${f:t}
+        (( $(bytes $to) == size )) && continue
+        $A exec-out "run-as $P cat ${(qq)f}" > $to.part
+        if (( $(bytes $to.part) >= size )); then
+          mv $to.part $to
+          copied=$(( copied + 1 ))
+          print -r -- "$(bytes $to) quest/${f:t}"
+        else
+          rm $to.part
+          cut=$(( cut + 1 ))
+        fi
+      done
+      print "flights.sh: $copied of the headset's $there flights were new, now in $root/flights/quest"
+    else
+      print -u2 "flights.sh: adb doesn't reach the headset (off the Mac's cable, or asleep?): none of its flights copied"
+    fi
+    for f in "$mac"/*.jsonl(N); do
+      to=$root/flights/mac/${f:t}
+      (( $(bytes $to) == $(bytes $f) )) || { cp -p $f $to && print -r -- "$(bytes $to) mac/${f:t}" }
     done
-    for f in "$mac"/*.jsonl(N); do cp -p $f $root/flights/mac/; done
-    ls -la $root/flights/quest $root/flights/mac | awk 'NF > 8 {print $5, $9}'
+    if (( cut )); then
+      print -u2 "flights.sh: $cut of the headset's flights didn't come over whole: pull again"
+      exit 1
+    fi
     ;;
   list)
     for f in $(ls -t $root/flights/*/*.jsonl 2>/dev/null); do python3 $here/flight_report.py $f | head -3; done

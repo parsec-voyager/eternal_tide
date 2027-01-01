@@ -197,9 +197,10 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
 - **Anything at all:** `tools/regress.sh <out> mac` (the verdict tests the batteries don't fly; `quest` in the
   headset, `standin` in the made-up one). A test passes only if it says PASS and the game then closes by itself: a crash
   or a hang after it is a FAIL, and so is a name that isn't in the list.
-- **The runners themselves** (`regress.sh`, `regress_ci.sh`, `godot_test.sh`, `soak.sh`, `flights.sh replay`):
-  `tools/regress_verdicts.sh`, 15 seconds on Linux or a Mac: a made-up Godot that passes, fails, crashes, hangs or says nothing, and what each has to
-  come out as. GitHub runs it before the game's tests.
+- **The runners themselves** (`regress.sh`, `regress_ci.sh`, `godot_test.sh`, `soak.sh`, `flights.sh replay` and
+  `pull`): `tools/regress_verdicts.sh`, 15 seconds on Linux or a Mac: a made-up Godot that passes, fails, crashes, hangs
+  or says nothing, and what each has to come out as; and a made-up headset with flights to copy. GitHub runs it before
+  the game's tests.
 - **What keeps the game from flying** (a map that can't be opened, a radio or gamepad that isn't there) and Esc:
   `tests/cant_fly.gd`, with no controller connected; `--shots=<folder>` for a picture of each line it says.
 - **Orbit, zoom, or the pose drawn between two steps:** `tests/orbit_height.gd` on a sphere map: the height held as the
@@ -435,20 +436,21 @@ right after.
 ## The flight recorder
 
 The game logs every flight to `user://flights/<when>_<map>.jsonl`, from the pilot's first touch of a control in it (a
-map only looked at has none); the last 12 are kept. It records the drone's state 10 times a second (what
-`--replay-state` follows) and, each second, fps, the longest frame and where its time went (tick parts, the flight's
-step, process, render and GPU ms), the process's memory (`process_mb`), triangles and draw calls, and the map's stats
-line. Since 28 December 2026 also the two sticks as the HUD's gimbals show them, at each frame (up to 100 a second),
-whichever controller flies (Quest, gamepad or radio; the keyboard alone has none), the panel open or not: the `"k"` lines,
+map only looked at has none); the last 100 are kept, and no more than 1 GB of them: the oldest goes first. It records
+the drone's state 10 times a second (what `--replay-state` follows) and, each second, fps, the longest frame and where
+its time went (tick parts, the flight's step, process, render and GPU ms), the process's memory (`process_mb`),
+triangles and draw calls, and the map's stats line. Since 28 December 2026 also the two sticks as the HUD's gimbals
+show them, at each frame (up to 100 a second), whichever controller flies (Quest, gamepad or radio; the keyboard alone has none), the panel open or not: the `"k"` lines,
 main.gd's `flight_log` says how they read. That's 42 to 62 MB an hour, some 7 of them the sticks'. Past 64 MB the states
 and sticks come half as often, past 128 a quarter, so a game left running doesn't fill the disk. A log from before has no
 sticks, and replays the same. In the endless rooms a state says only what's new of the walls crossed since the line before
 (`crates/godot/src/rooms/told.rs`); fly.gd's replay reads it back whole.
 
 - `tools/flights.sh pull` copies the headset's flights (it must be awake) to `flights/quest/` and the Mac's to
-  `flights/mac/` (git-ignored); `list`; `report [<flight>]` (`tools/flight_report.py`: `--all`, or `--around
-  HH:MM:SS`, a screenshot's clock time, for the ten seconds either side); `replay <flight> mac|quest [out]` (one that
-  isn't followed to its end says REPLAY FAIL, and why).
+  `flights/mac/` (git-ignored), those that aren't there yet: nothing takes them away there. `tools/quest_hold.sh off`
+  does it too, so the flights are copied each time the headset has been used for a test; `list`; `report [<flight>]`
+  (`tools/flight_report.py`: `--all`, or `--around HH:MM:SS`, a screenshot's clock time, for the ten seconds either
+  side); `replay <flight> mac|quest [out]` (one that isn't followed to its end says REPLAY FAIL, and why).
 - Pictures at moments of a replay: `--test=res://tests/replay_shots.gd --at=<s,...> --shots=<folder>`.
 - What the map swaps under a still view: `--window --spectator --no-link --replay-state=<a flight> --replay-from=0
   --replay-hold=<s> --test=res://tests/hold_swaps.gd --shots=<folder> --only=floor --build-slow=4` flies a recorded

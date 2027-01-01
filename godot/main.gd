@@ -175,9 +175,9 @@ var testing := false
 var recorded := 0.0
 var record_flushed := 0.0
 ## The flight log: every flight flown (not a test's, nor a spectator's) written to user://flights/<when>_<map>.jsonl,
-## the last FLIGHTS_KEPT of them kept, so what the user sees in a flight can be looked at afterwards and flown again
-## (tools/flights.sh pulls a headset's and reports each second; fly.gd's --replay-state follows one). A test's
-## --flight-log writes one too. Lines: {"h":...} once (the map, the app's settings as flown, the device);
+## the last FLIGHTS_KEPT of them kept (flights_room at most), so what the user sees in a flight can be looked at
+## afterwards and flown again (tools/flights.sh pulls a headset's and reports each second; fly.gd's --replay-state
+## follows one). A test's --flight-log writes one too. Lines: {"h":...} once (the map, the app's settings as flown, the device);
 ## {"t":<s>,"state":<the map's flight_state()>} every FLIGHT_STATE s, as --record-state's (the replay reads these);
 ## {"o":<s>,"own":<own_line(): the view, the head's turn>} beside each; {"k":<s>,"with":<what the panel's Fly With
 ## says>,"sticks":[<ms since k>,<right x>,<right y>,<left y>,<left x>, ...]} with them, where a controller with sticks
@@ -187,7 +187,7 @@ var record_flushed := 0.0
 ## renderer has compiled>,"stats":<the map's stats()>}. Until 10 December 2026 nothing of a flight was kept: the
 ## user's reports of a frame rate or of frames not keeping up on one map had nothing to be held against, and the
 ## tests' own dives flew clean.
-const FLIGHTS_KEPT := 12
+const FLIGHTS_KEPT := 100
 const FLIGHT_STATE := 0.1
 ## The sticks' least time apart (s): every frame's at 60 to 90 a second, so a gimbal drawn from the log moves as the
 ## pilot's did (at the states' nine a second a flick of the stick falls between two)
@@ -201,6 +201,11 @@ var flight_full := 1 << 26
 const FLIGHT_WHOLE := 100
 ## Where the flights are kept (a test's own: its flights would let go of the pilot's)
 var flights := "user://flights"
+## The most the flights take, the one being flown among them (bytes: 100 of five minutes are half of it). A test's smaller
+var flights_room := 1_000_000_000
+## The flights from before the one being flown, the oldest first ([file, bytes]), and the bytes of them all
+var flights_before := []
+var flights_size := 0
 var flight_log: FileAccess
 var flight_flown := 0.0
 var flight_state_at := -1.0
@@ -955,7 +960,7 @@ func fit_map(node: Node3D) -> void:
 ## (begin_flight_log()), so an app left idle (a test's plain restart of it, the headset on a table) logs no flight and
 ## pushes none out. (Not when the drone first moves: auto scale sizes it at once on its own.) Each flight's own first
 ## touch: a map only looked at logs none either. (Once a control had been touched every map shown after it had a log, and
-## stepping through 12 of them with N let go of all the pilot's flights kept.)
+## stepping through as many as are kept with N let go of all the pilot's flights.)
 func start_flight_log() -> void:
 	# (the last flight's held second written as it is, its late readings or not)
 	write_held(true)
@@ -981,10 +986,9 @@ func start_flight_log() -> void:
 	flight_most = [0.0, 0.0, 0.0, 0.0]
 
 
-## The flight's file made, the oldest let go past FLIGHTS_KEPT. (Not for a test's own log, --flight-log's, which its
-## runner takes away again: each one made with 12 kept let go of the pilot's oldest flight, pulled or not, the review
-## of 18 December 2026.) None is let go before the new one's there, and where it can't be made (a folder that can't be
-## written in) this flight has none: it was tried again every frame, an old one let go each time
+## The flight's file made, the oldest let go (let_go_flights()). None is let go before the new one's there, and where it
+## can't be made (a folder that can't be written in) this flight has none: it was tried again every frame, an old one
+## let go each time
 func begin_flight_log() -> void:
 	DirAccess.make_dir_recursive_absolute(flights)
 	var kept: Array = Array(DirAccess.get_files_at(flights)).filter(func(f): return f.ends_with(".jsonl"))
@@ -1002,9 +1006,22 @@ func begin_flight_log() -> void:
 		push_warning("this flight isn't logged: %s (%s)" % [path, error_string(FileAccess.get_open_error())])
 		return
 	kept.sort()
-	while kept.size() >= FLIGHTS_KEPT and not Args.user().has("--flight-log"):
-		DirAccess.remove_absolute(flights.path_join(kept.pop_front()))
+	flights_before = kept.map(func(f: String) -> Array: return [f, FileAccess.get_size(flights.path_join(f))])
+	flights_size = flights_before.reduce(func(sum: int, f: Array) -> int: return sum + f[1], 0)
+	let_go_flights()
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
+
+
+## The oldest flights let go past FLIGHTS_KEPT or flights_room, as a flight begins and each second as its log grows. (Not
+## for a test's own log, --flight-log's, which its runner takes away again: each one made let go of the pilot's oldest
+## flight, pulled or not, the review of 18 December 2026.)
+func let_go_flights() -> void:
+	if Args.user().has("--flight-log"):
+		return
+	while not flights_before.is_empty() and (flights_before.size() >= FLIGHTS_KEPT or flights_size + flight_log.get_position() > flights_room):
+		var oldest: Array = flights_before.pop_front()
+		flights_size -= oldest[1]
+		DirAccess.remove_absolute(flights.path_join(oldest[0]))
 
 
 ## The frame written to the flight's log: its state every FLIGHT_STATE s and its sticks every frame (less often in a big
@@ -1116,6 +1133,7 @@ func log_flight(delta: float) -> void:
 				"tick_ms": null if is_nan(flight_sums[2]) else flight_sums[2] / maxi(flight_frames, 1)},
 			"stats": String(map.stats()) if map.has_method("stats") else ""}
 		write_held(false)
+		let_go_flights()
 		flight_second = flight_flown
 		flight_frames = 0
 		flight_worst = 0.0
