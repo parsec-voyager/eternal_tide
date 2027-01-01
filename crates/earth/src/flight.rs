@@ -252,6 +252,15 @@ impl Ground {
         Some(d)
     }
 
+    /// How far a point the drone isn't at is from the ground (meters): from the nearest of it, or with by_surface off, or no
+    /// tile under it, over the valley level; 0 under it. What's been measured where the drone is stays
+    pub fn look(&mut self, tiles: &mut Tileset, point: V3, by_surface: bool) -> f64 {
+        let kept = (self.nearest, self.last);
+        let far = if by_surface { self.surface_distance(tiles, point) } else { None };
+        (self.nearest, self.last) = kept;
+        far.unwrap_or_else(|| self.over_base(point)).max(0.0)
+    }
+
     /// How far the ground is from a point at least (meters), by the nearest ground measured last if it's fresh: its
     /// distance less how far the point is from where it was measured. None with no fresh measure. A step shorter than
     /// this can't reach the ground (what crossing()'s step along the tiles is spared).
@@ -283,10 +292,14 @@ impl Ground {
         (if floor > 0.0 { floor } else { LEAST }) * self.globe.scale(point)
     }
 
+    /// How far a point is over the valley level (meters; negative under it)
+    fn over_base(&self, point: V3) -> f64 {
+        self.globe.up_and_height(point).1 - self.base.map_or_else(|| self.lowest(point), |b| b.base)
+    }
+
     /// How far a point is over the valley level, at least least(): the height auto scale measures
     pub fn base_height(&self, point: V3) -> f64 {
-        let base = self.base.map_or_else(|| self.lowest(point), |b| b.base);
-        (self.globe.up_and_height(point).1 - base).max(self.least(point))
+        self.over_base(point).max(self.least(point))
     }
 
     /// The lowest ground (meters over the ellipsoid) of the loaded tiles straight down from points around point, on

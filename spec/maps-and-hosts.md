@@ -75,7 +75,8 @@ controller axis index as text ("none" or anything unparsable: unmapped) for `thr
 `click` and the feature controls `brake`, `camera`, `lens_clip`, `orbit`, `scale`, `zoom`; each feature control's
 `<c>_invert`, `<c>_centered`, `<c>_deadzone` (percent, default 10), `<c>_factor` (default 1); `click_deadzone`
 (default 10); `auto_scale_max_distance` (default 0: none); `auto_scale_max_at_start` (default true);
-`scale_lens_clip_with_camera` (default true); `orbit_axes` (`selected_obj_axes`, `world_axes`, else drone axes);
+`auto_scale_ahead_first` (default false) and `auto_scale_side_smoothing` (heights flown, default 12), the pilot's own: no
+scaling config sets them; `scale_lens_clip_with_camera` (default true); `orbit_axes` (`selected_obj_axes`, `world_axes`, else drone axes);
 `wrap_range`, `wrap_range_{x,y,z}` (default (-10, 10)); `{wrap,auto_scale,tidal_lock}_rotation` (XYZ Euler, rad,
 default 0); `wrap_pivot` (scene units, default origin; on only with `wrap_custom_pivot`); `selected_obj` (a pinned
 selection, empty: none); `drone_hud.{ring, crosshairs, gimbals, gimbal_values, deadzones, translucent, orbit_pivot}`
@@ -403,6 +404,7 @@ frame (`py_drone.rs:PyDrone::frame`).
 | Method | Answers | Default |
 |---|---|---|
 | `measure(p) -> Option<Target>` | the selected object as seen from p; None: nothing selected | required |
+| `look(p) -> Option<Target>` | `measure` from a place the drone isn't at (Ahead First's look along its way, up to 12 a step), for a host that keeps where it measured from last, or has a cheaper way good to a few percent of the drone's height; None: on the surface, or in it | `measure(p)` |
 | `crossing(a, b) -> Option<(f64, f64)>` | whether the straight move a to b crosses the selected object's surface: the signed distances of a and b from it | None |
 | `floor(p) -> Option<(point, nearest)>` | the host's own floor, selected or not: the nearest surface point and how near the drone may come to it (a float32 host's precision) | None |
 
@@ -418,7 +420,7 @@ too (Rust).
 
 Godot's surface map answers `measure` with the point below (`lib.rs:MapAround`: `surface_only`, `selection` 1, its
 origin the mesh's center, the point below past float32's range) and `crossing` from the drawn surface's rays and the
-point below's heights.
+point below's heights. Its `look` goes by the drawn surface's nearest point while that's near enough the chart's own.
 
 ### Out: the pose and what to draw
 

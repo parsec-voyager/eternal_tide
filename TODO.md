@@ -1319,6 +1319,14 @@ the joined session before a release: Google's Earth in the real one near the gro
 of tiles it should: up to a third more than before there, never more than there were from 100 m up) and that far ranges
 don't shimmer against each other.
 
+### [~] Ahead First: a steadier size in a crowd
+
+Auto Scale's Ahead First (1 January 2027, the user's wish and pick; off by default): what the drone flies straight at
+changes its size at once, what it flies past slowly (spec/features.md, step 9). Left: the user's verdict, flown on the
+Sierpinski at the sun, over the Earth and on a torus; then whether it's on by default, and what Side Smoothing is best
+(12: 2 swings of the size where there were 14 in the same 16 s; 40: none). Google's own tiles and the headset's
+frames with it on haven't been timed: a look ahead is a measure more or two a step, 0.05 to 0.15 ms a frame in the cloud.
+
 ### [ ] The Earth's scaling beyond the nearest surface
 
 The Earth's scaling, beyond the nearest surface. Two wishes: in a city, sized by altitude, so skimming along
@@ -1328,9 +1336,8 @@ but with the mountains' scale felt when skipping off their tops. Ideas, none bui
   tiles' coarser levels), so a building or a summit passed is too small to count, and what's flown at and stayed
   on resolves as the drone shrinks onto it. One setting: how many drone sizes across a feature must be to count
   (0: the nearest surface). About a day; could serve every map.
-- Slow to shrink, quick to grow: the nearest surface, with the drone's shrinking limited in its own time, so a
-  pass by a wall or over a summit is too brief to shrink it. About an hour, on every map; skimming one long wall
-  would still shrink it in the end. A cheap first try of the idea above.
+- Ahead First (above) may be enough: in a made-up city and over made-up mountains the swings were gone. (Slow to shrink
+  and quick to grow, the idea here before it, flew through things and came to a wall far too big.)
 - Sideways counts less: the nearest surface with level distances stretched, so walls beside the drone look
   further than the ground below. Fixes the city, not a summit.
 
@@ -1822,11 +1829,15 @@ Last checked: 22 December.
   as with the arcs alone, deep down 12.6 for 16.8, whole as before. At 18 views, 13 of them on that dive, the sort a
   view took was the faster each time. In the headset (the same day, 38 to 41 °C, cooler than the last time), by automatic
   resolution at 72 fps, pixels across an eye: close up 380 for 345, whole 788 to 800 for 718 to 758, deep down 268 to
-  280 for 245. The first second of a view is still uneven, its longest frame 104 ms.
-- A heavy view that follows a light one has a long frame or two there, 101 to 313 ms at 1.0, each once: the headset draws it
-  at the light one's size, three times the pixels, till its system has shrunk it a second or two later (its log's
-  `SF=0.89` with `App=291ms`, then `SF=0.50`). That's the bulb's long frame; the sponge's 101 to 116 ms look like two such
-  in a row, not made sure of. At 0.5 it should be a fifth of that. Nothing done about it.
+  280 for 245.
+- A solid fractal opens in the headset without a stutter (1 January 2027, `march_share.rs`, `march_low.rs`, `tests/xr_open.gd`).
+  Its first frame had every pixel of both eyes marched, as its smaller picture wasn't drawn yet (the Mandelbox: 80 ms
+  whole, 168 close up, 315 deep down), and it then began at the map's own share, 611 pixels across an eye where 270 to
+  380 fit, for the half second till that was told. Now it's held unseen, as the surface maps are, while it's felt for how
+  many pixels fit, under half a second, and its first frame has nothing of it. Seen whole it starts
+  sharper than it did, close up softer, near what it comes to. To be timed in the headset (`march_time.gd --open=3
+  --maps=mandelbox,mandelbox_near,mandelbox_deep,menger`): before it, 20 to 23 frames were missed in a row close up and
+  deep down.
 - The sponge's big walls no longer turn gray for a frame (25 December, seen by the user in the headset with a large
   drone). A wall's color is that of the level that cut the space before it, and for a space bigger than the view that was
   told by where the point lies across a cube some 100,000 drone units wide, where a float32 can't tell a point half a
@@ -1995,6 +2006,7 @@ them). The user will bring it up when the work gets there (21 December).
 ## Waiting on a verdict
 
 The user's to say or to try (each written out in its item above):
+- Auto Scale's Ahead First, flown at the sun in the Sierpinski and on other maps: on by default or not, and its slider.
 - The smooth Darb torus's dives flown in the headset: the rung cuts' frames, 140 ms at worst the night before, 43 at
   most in the soak (465529d, bc7d2ce, b97f548; the headset's main thread item).
 - The smooth Darb torus flown in a slow dive: the strap piece under the drone no longer gone at some 40 s (32188f0,

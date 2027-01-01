@@ -46,6 +46,7 @@ deselect_through      | mac   | 300 | @beside @pc=beside --map=res://maps/sphere
 drone_shift           | mac   | 120 | @beside @pc=no --map=res://maps/torus_strapwork.json
 fast_at_what_you_see  | mac   | 240 | @beside @pc=beside --map=res://maps/torus_strapwork.json --thrusts=100 --grid=3
 fast_approach_surface | mac   | 240 | @beside @pc=beside @test=fast_approach --map=res://maps/torus_strapwork.json
+fast_approach_ahead   | mac   | 240 | @beside @pc=beside @test=fast_approach --ahead-first --map=res://maps/torus_strapwork.json
 fog_lens_clip         | mac   | 180 | @beside @pc=beside --map=res://maps/torus_strapwork.json
 free_through          | mac   | 120 | @pc=beside --map=res://maps/knot_smooth.json --maps=torus_penrose,plane_2x2_strapwork
 fog_match             | mac   | 400 | @beside @pc=slow --map=res://maps/torus_strapwork.json
@@ -132,6 +133,7 @@ grown_dive_box        | mac   | 200 | @pc=beside @test=grown_dive --map=@made:ma
 grown_dive_mandelbrot | mac   | 120 | @pc=beside @test=grown_dive --map=res://maps/mandelbrot.mandelbrot.json
 grown_dive_cells      | mac   | 200 | @pc=beside @fps=60 @test=grown_dive --map=@made:cantor.copies.json
 grown_dive_tetra      | mac   | 200 | @pc=beside @fps=60 @test=grown_dive --map=res://maps/sierpinski.fractal.json
+ahead_first           | mac   | 120 | @pc=beside --map=res://maps/sierpinski.fractal.json
 march_click           | mac   | 200 | @pc=headless --map=@made:menger.march.json
 select_inside         | mac   | 200 | @pc=beside @fps=60 --map=@made:mandelbulb.march.json
 select_inside_box     | mac   | 200 | @pc=beside @fps=60 @test=select_inside --map=@made:mandelbox.march.json --seed=11 --inside=0
@@ -277,5 +279,7 @@ xr_throttle           | quest | 120 | @standin --map=res://maps/torus_strapwork.
 xr_velocity           | quest | 120 | @standin --map=res://maps/torus_strapwork.json
 xr_worlds             | quest | 600 | @standin @standin=--slow --tiles=synthetic
 xr_yoyo               | quest | 200 | --map=res://maps/monkey_smooth.json
+# (a solid fractal as it opens; the headset's app holds none of the maps made here)
+xr_open               | standin | 90 | --map=@made:mandelbox.march.json
 # (a PC's headset, only a made-up one so far: its hands are moved by the test, its floor kept light for the processor)
 pc_headset            | standin | 60 | --vr --menu --map=res://maps/plane_2x2_strapwork.json --detail=30 --pieces-most=3 --reach-most=4

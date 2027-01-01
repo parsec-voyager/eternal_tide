@@ -188,6 +188,25 @@
     "default": true
    },
    {
+    "id": "auto_scale_ahead_first",
+    "kind": "bool",
+    "name": "Ahead First",
+    "description": "What the drone flies straight at changes its size at once, and what it flies past only slowly, so flying through a crowd of things its size stays steadier. It passes them nearer and quicker then",
+    "default": false
+   },
+   {
+    "id": "auto_scale_side_smoothing",
+    "kind": "float",
+    "name": "Side Smoothing",
+    "description": "With Ahead First, how far the drone flies before its size has caught up most of the way with what's beside it or behind, in heights: one height is as far as it keeps from a surface it flies straight at. More is steadier",
+    "default": 12.0,
+    "min": 1.0,
+    "max": 100.0,
+    "soft_min": 3.0,
+    "soft_max": 60.0,
+    "precision": 1
+   },
+   {
     "id": "auto_scale_split_axes",
     "kind": "bool",
     "name": "Auto Scale Split Axes",
