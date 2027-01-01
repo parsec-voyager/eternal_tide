@@ -553,6 +553,11 @@ impl Arc {
         (times(less(way, times(self.axis, there.high)), self.circle), radius * self.circle)
     }
 
+    /// Where the middle of its circle is from the eye (map units and axes)
+    pub fn middle(&self) -> V3 {
+        less(self.ball(0.0).0, times(self.out, self.circle))
+    }
+
     /// A point of its skin from the eye (map units and axes), so far on from the place and so far round from where the
     /// ring of it there is nearest the eye: the shader's too
     pub fn skin(&self, turn: f64, round: f64) -> V3 {

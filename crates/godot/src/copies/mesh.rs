@@ -3,7 +3,8 @@
 //! across the side (-1 to 1, outline to outline) and along it (0 to 1), and 0; or of a ball at an end, which way from
 //! the middle of what's seen of it, and 2 (the first end's) or 4 (the second's) more than how far out to its outline. A
 //! small cone's (nearly all of a tree in view) are copies_twig.gdshader's, a thin one's copies_line.gdshader's. A
-//! disk's corners are of its two faces and its round edge (disk_placed()), a box's of its sides (copies_block.gdshader).
+//! disk's corners are of its two faces and its round edge (disk_placed()), a box's of its sides (copies_block.gdshader), a
+//! bend's of its skin (copies_bend.gdshader).
 
 use super::batch::{FLOATS, Instances};
 use super::cut::{CUTS, Cut};
@@ -18,7 +19,7 @@ use std::f64::consts::TAU;
 
 /// What a level's drawn as, a material each, in the order they're drawn: what's likely nearest first, as a GPU works
 /// out no pixel that's behind what's there already. What the eye may be inside of; the big cones; the small ones; the
-/// thinnest; the boxes; the disks; those thinner than a pixel; and the biggest disks, which are the ground, behind all
+/// thinnest; the boxes; the bends; the disks; those thinner than a pixel; and the biggest disks, which are the ground, behind all
 /// that stands on it
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Look {
@@ -27,17 +28,19 @@ pub(super) enum Look {
     Twig,
     Line,
     Block,
+    Bend,
     Disk,
     Leaf,
     Ground,
 }
 /// Their shaders
-pub(super) const SHADERS: [&str; 8] = [
+pub(super) const SHADERS: [&str; 9] = [
     "copies_inside",
     "copies",
     "copies_twig",
     "copies_line",
     "copies_block",
+    "copies_bend",
     "copies_disk",
     "copies_leaf",
     "copies_disk",
@@ -55,6 +58,7 @@ pub(super) fn look_of(level: usize) -> Look {
         Cut::Disk { .. } => Look::Ground,
         Cut::Inside { .. } | Cut::InsideDisk { .. } => Look::Inside,
         Cut::Block { .. } | Cut::InsideBlock { .. } => Look::Block,
+        Cut::Bend { .. } | Cut::RoundBend { .. } => Look::Bend,
     }
 }
 
@@ -73,6 +77,8 @@ fn mesh(level: usize) -> Gd<ArrayMesh> {
         Cut::InsideDisk { ways, rows, bands } => disk(ways, rows, bands, true),
         Cut::Block { sides, rows } => block(0..sides, rows),
         Cut::InsideBlock { rows } => block(3..9, rows),
+        Cut::Bend { pieces, ways } => bend(pieces, ways, 0.0),
+        Cut::RoundBend { pieces, ways } => bend(pieces, ways, 1.0),
     }
 }
 
@@ -174,6 +180,19 @@ fn disk(ways: usize, rows: usize, bands: usize, inside: bool) -> Gd<ArrayMesh> {
             let quad = if part == 1 { [a, b + 1, b, a, a + 1, b + 1] } else { [a, b, b + 1, a, b + 1, a + 1] };
             indices.extend(quad);
         }
+    }
+    made(corners, indices)
+}
+
+/// A bend's skin, as copies_bend.gdshader has it, its parts round marked so that it's told which it is (1: all of it)
+fn bend(pieces: usize, ways: usize, round: f32) -> Gd<ArrayMesh> {
+    let (mut corners, mut indices) = (Vec::<Vector3>::new(), Vec::<i32>::new());
+    for (piece, way) in (0..=pieces).flat_map(|piece| (0..=ways).map(move |way| (piece, way))) {
+        corners.push(Vector3::new(2.0 * share(way, ways) - 1.0, share(piece, pieces), round));
+    }
+    for (piece, way) in (0..pieces).flat_map(|piece| (0..ways).map(move |way| (piece, way))) {
+        let [a, b] = [piece, piece + 1].map(|piece| (piece * (ways + 1) + way) as i32);
+        indices.extend([a, a + 1, b, a + 1, b + 1, b]);
     }
     made(corners, indices)
 }

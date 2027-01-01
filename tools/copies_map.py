@@ -18,6 +18,8 @@ shape is one of:
 - "pythagoras": the Pythagoras tree with cubes for its squares: on a cube's top two smaller ones stand as the squares on
   a right triangle's short sides do, the smaller turned a quarter round, to one side and the other by turns, and so on
   for ever, each size in the next of a wheel of colors. The first cube is the biggest.
+- "horned": the Alexander horned sphere (tools/horned_sphere.py): a ball whose two horns reach for each other, split in
+  two before they meet, and the two pairs likewise, and so on for ever, each size in the next of four colors.
 - "cantor": the Cantor cubes, a cube's eight corners each a third its size and made of its own eight, without a biggest:
   a kind with a whole shape and no solids. (The add-on's digit fractals, this one and the Sierpinski tetrahedron, need
   no making: a .fractal.json is read as one.)
@@ -38,6 +40,7 @@ import math
 import random
 from decimal import Decimal, getcontext
 
+from horned_sphere import horned
 from march_map import look
 
 
@@ -573,6 +576,7 @@ SHAPES = {
     "odd": (odd, 4, ["1.1", "-2.9", "1.3"], [-1.0, 2.9, -0.3]),
     "forest": (forest, 1, ["3.9", "-3.6", "10.1"], [-3.9, 3.6, -4.6]),
     "pythagoras": (pythagoras, 1, ["-1.5", "-8.5", "3.2"], [0.0, 8.5, -0.9]),
+    "horned": (horned, 1, ["1.5", "-5.4", "2.6"], [-1.5, 5.4, -1.35]),
     "cantor": (cantor, 1, ["0.03", "-0.02", "0.01"], [0.7, 0.6, 0.35]),
 }
 

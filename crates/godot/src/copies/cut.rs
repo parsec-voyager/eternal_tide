@@ -1,5 +1,5 @@
 //! How a copies map's solids are cut into triangles: the levels of detail there are ([`CUTS`]), and which of them a
-//! solid takes as it's seen ([`cone_level()`], [`disk_level()`], [`block_level()`]). It's their number a headset has no time for: 4 to 6
+//! solid takes as it's seen ([`cone_level()`], [`disk_level()`], [`block_level()`], [`bend_level()`]). It's their number a headset has no time for: 4 to 6
 //! thousandths of a second a frame for a million of them, however little each one's corners take to work out (The
 //! Forest, 25 December 2026). So a solid has those its size asks for, only where something of it shows.
 //!
@@ -11,6 +11,7 @@ use eternal_tide_engine::chart::V3;
 #[cfg(test)]
 use eternal_tide_engine::copies::Form;
 use eternal_tide_engine::copies::Shown;
+use eternal_tide_engine::copies::bend::Arc;
 use std::array::from_fn;
 use std::f64::consts::PI;
 use std::sync::LazyLock;
@@ -62,6 +63,10 @@ pub(super) enum Cut {
     Block { sides: usize, rows: usize },
     /// One the eye may be inside of: all of it
     InsideBlock { rows: usize },
+    /// A bend (copies_bend.gdshader) in so many pieces along, each as far round as it's seen in so many ways
+    Bend { pieces: usize, ways: usize },
+    /// The same all the way round, for one the eye may be inside of or looks at the point of
+    RoundBend { pieces: usize, ways: usize },
 }
 
 use Cut::*;
@@ -121,8 +126,20 @@ pub(super) const CUTS: [Cut; LEVELS] = [
     Block { sides: 3, rows: 1 },
     Block { sides: 3, rows: 8 },
     InsideBlock { rows: 8 },
+    Bend { pieces: 5, ways: 2 },
+    Bend { pieces: 8, ways: 3 },
+    Bend { pieces: 12, ways: 4 },
+    Bend { pieces: 16, ways: 6 },
+    Bend { pieces: 24, ways: 8 },
+    Bend { pieces: 36, ways: 12 },
+    Bend { pieces: 52, ways: 18 },
+    Bend { pieces: 80, ways: 26 },
+    Bend { pieces: 160, ways: 48 },
+    RoundBend { pieces: 16, ways: 16 },
+    RoundBend { pieces: 40, ways: 36 },
+    RoundBend { pieces: 160, ways: 112 },
 ];
-pub(super) const LEVELS: usize = 52;
+pub(super) const LEVELS: usize = 64;
 /// How thick (pixels) the round edge of a disk may be for each of its bands squared: half a pixel off where half of the
 /// way round it is seen
 const EDGE: f64 = 0.8;
@@ -141,6 +158,7 @@ impl Cut {
             InsideDisk { ways, rows, bands } => 2 * ways * (2 * rows + bands),
             Block { sides, rows } => 2 * sides * rows * rows,
             InsideBlock { rows } => 12 * rows * rows,
+            Bend { pieces, ways } | RoundBend { pieces, ways } => 2 * pieces * ways,
         }
     }
 }
@@ -200,6 +218,40 @@ pub(super) fn block_level(shown: &Shown, half: V3, nearer: f64, seen: &Seen) -> 
     let longest = half.into_iter().fold(0.0, f64::max);
     let wall = longest * seen.pixels > LARGE;
     (first(|cut| matches!(*cut, Block { sides: own, rows } if if wall { rows > 1 } else { own == sides })), from)
+}
+
+/// How far off its arc a bend's outline is at the most (pixels), cut in straight pieces
+const ARC: f64 = 0.3;
+/// A bend that's seen this much of the way round or more somewhere, from over its thin end, is drawn all the way round
+const ROUND: f64 = 0.8;
+/// At how many places of it that's looked for
+const PLACES: usize = 24;
+
+/// The level of detail for a bend, the eye going so far at the most while the pick is drawn
+pub(super) fn bend_level(arc: &Arc, nearer: f64, seen: &Seen) -> usize {
+    let most = arc.ends.map(|end| arc.thick + arc.lean * end).into_iter().fold(0.0, f64::max);
+    let turn = arc.ends[1] - arc.ends[0];
+    // (off by its radius times the square of half a piece's angle, halved; and its skin, as a cone's)
+    let pieces = turn * ((1.0 + most) * arc.circle * seen.pixels / (8.0 * ARC)).sqrt();
+    let thick = most * arc.circle * seen.pixels;
+    let ways = PI * (thick / CONE).sqrt();
+    let off = nearer / arc.circle;
+    let straight = (1.0 - arc.lean * arc.lean).sqrt();
+    let point = || {
+        (0..=PLACES).any(|k| {
+            let [above, far] = arc.seen(arc.ends[0] + turn * k as f64 / PLACES as f64);
+            // (the cosine of how far round that is seen)
+            above > -off && 1.0 - (above + off) / (straight * (far - off).max(1e-30)) < (ROUND * PI).cos()
+        })
+    };
+    let round = seen.inside || point();
+    first(|cut| match *cut {
+        Bend { pieces: own, ways: there } => !round && (own == 160 || own as f64 >= pieces && there as f64 >= ways),
+        RoundBend { pieces: own, ways: there } => {
+            round && (own == 160 || !seen.inside && own as f64 >= pieces && there as f64 >= 2.0 * ways)
+        }
+        _ => false,
+    })
 }
 
 fn dot(a: V3, b: V3) -> f64 {
