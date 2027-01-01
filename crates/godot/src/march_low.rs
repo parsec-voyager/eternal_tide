@@ -129,13 +129,26 @@ pub(crate) fn shader(path: &str) -> Result<Gd<Shader>, String> {
 /// The pixels across and down that share a ray of the first pass (march_blocks.gdshaderinc's)
 const BLOCK: i32 = 4;
 
-/// The pass: its viewport, a child of the map's node, and the material the fractal is drawn into it with (the fractal's
-/// own uniforms are march.rs's to set); and the first pass's
+/// The materials a fractal is drawn into its picture with, and its first pass into that one's (the fractal's own uniforms
+/// are march.rs's to set)
+pub(crate) struct Drawing {
+    pub(crate) picture: Gd<ShaderMaterial>,
+    pub(crate) first: Gd<ShaderMaterial>,
+}
+
+impl Drawing {
+    pub(crate) fn both(&mut self) -> [&mut Gd<ShaderMaterial>; 2] {
+        [&mut self.picture, &mut self.first]
+    }
+}
+
+/// The pass: its viewport, a child of the map's node, and the first pass's; and the drawings there are to choose from,
+/// each frame by one of them. The others are there with it on no pixel at all: a shader is compiled for the GPU as it's
+/// first drawn, which would be a long frame in the middle of a flight.
 pub(crate) struct Low {
     viewport: Gd<SubViewport>,
-    pub(crate) material: Gd<ShaderMaterial>,
     first: Gd<SubViewport>,
-    pub(crate) first_material: Gd<ShaderMaterial>,
+    pub(crate) drawings: Vec<Drawing>,
     /// The picture's size when the last frame was drawn with the pass on (None: off then). It's shown once it has been
     /// drawn at the size it is.
     drawn: Option<Vector2i>,
@@ -147,37 +160,45 @@ pub(crate) struct Low {
     held: Option<f64>,
 }
 
-/// A viewport that a shader fills, not yet drawn
-fn filled(name: &str, shader: &Gd<Shader>) -> (Gd<SubViewport>, Gd<ShaderMaterial>) {
-    let mut material = ShaderMaterial::new_gd();
-    material.set_shader(shader);
+/// A viewport not yet drawn, to be filled by shaders
+fn empty(name: &str) -> Gd<SubViewport> {
     let mut viewport = SubViewport::new_alloc();
     viewport.set_name(name);
     viewport.set_disable_3d(true);
     viewport.set_use_hdr_2d(true);
     viewport.set_size(Vector2i::new(2, 2));
     viewport.set_update_mode(UpdateMode::DISABLED);
+    viewport
+}
+
+/// What a shader fills it with
+fn filling(viewport: &mut Gd<SubViewport>, shader: &Gd<Shader>) -> Gd<ShaderMaterial> {
+    let mut material = ShaderMaterial::new_gd();
+    material.set_shader(shader);
     // (far bigger than its picture can be: the shader keeps it to the part that's drawn, from the very frame it changes)
     let mut cover = ColorRect::new_alloc();
     cover.set_material(&material);
     cover.set_size(Vector2::splat(65536.0));
     viewport.add_child(&cover);
-    (viewport, material)
+    material
 }
 
 impl Low {
     /// The pass drawn with a shader (march_bulb_low.gdshader's kind), and the first one with its own
-    /// (march_bulb_first.gdshader's), not yet on
-    pub(crate) fn new(shader: &Gd<Shader>, first_shader: &Gd<Shader>) -> Low {
-        let (mut viewport, mut material) = filled("low", shader);
-        let (first, first_material) = filled("first", first_shader);
+    /// (march_bulb_first.gdshader's), for each drawing; not yet on
+    pub(crate) fn new(shaders: &[[Gd<Shader>; 2]]) -> Low {
+        let (mut viewport, mut first) = (empty("low"), empty("first"));
+        let drawn = first.get_texture().to_variant();
+        let drawings = shaders.iter().map(|[shader, first_shader]| {
+            let mut picture = filling(&mut viewport, shader);
+            picture.set_shader_parameter("first", &drawn);
+            Drawing { picture, first: filling(&mut first, first_shader) }
+        });
+        let drawings = drawings.collect();
         viewport.add_child(&first);
-        if let Some(drawn) = first.get_texture() {
-            material.set_shader_parameter("first", &drawn.to_variant());
-        }
         let held = crate::user_args().iter().find_map(|x| x.strip_prefix("--bend=")?.parse::<f64>().ok());
         let (eyes, each) = (Vec::new(), Vector2i::ZERO);
-        Low { viewport, material, first, first_material, drawn: None, eyes, bend: 0.0, each, held }
+        Low { viewport, first, drawings, drawn: None, eyes, bend: 0.0, each, held }
     }
 
     /// Whether the picture's fourth number is kept as the shader wrote it (Godot reads a picture's that isn't see-through
@@ -197,14 +218,14 @@ impl Low {
 
     /// The frame about to be drawn: the pass aimed where the view's eyes look, at a share of the pixels it's drawn in,
     /// across and down (most: the most that share can come to; view: what the map's node is drawn in; about: where the
-    /// drone's camera is drawn), and the materials that show the picture or march in its stead (march_eyes.gdshaderinc)
-    /// told where it is.
+    /// drone's camera is drawn), by one of the drawings, and the materials that show the picture or march in its stead
+    /// (march_eyes.gdshaderinc) told where it is.
     pub(crate) fn aim(
         &mut self,
         view: &Gd<Viewport>,
         about: Vector3,
-        share: f64,
-        most: f64,
+        [share, most]: [f64; 2],
+        by: usize,
         shown_by: &mut [&mut Gd<ShaderMaterial>],
     ) {
         let Some(Seen { eyes, pixels, part, bend }) = seen(view, about) else {
@@ -256,17 +277,20 @@ impl Low {
             }
         }
         let rows = PackedVector4Array::from(rows.as_slice()).to_variant();
-        let used = Vector2::new((count * each.x) as f32, each.y as f32).to_variant();
-        let tell = |material: &mut Gd<ShaderMaterial>, count: i32| {
+        let used = Vector2::new((count * each.x) as f32, each.y as f32);
+        let tell = |material: &mut Gd<ShaderMaterial>, count: i32, used: Vector2| {
             material.set_shader_parameter("eyes", &rows);
             material.set_shader_parameter("bend", &bend.to_variant());
-            material.set_shader_parameter("picture_used", &used);
+            material.set_shader_parameter("picture_used", &used.to_variant());
             material.set_shader_parameter("picture_eyes", &count.to_variant());
         };
-        tell(&mut self.first_material, count);
-        tell(&mut self.material, count);
+        for (k, drawing) in self.drawings.iter_mut().enumerate() {
+            for material in drawing.both() {
+                tell(material, count, if k == by { used } else { Vector2::ZERO });
+            }
+        }
         for material in shown_by {
-            tell(material, if ready { count } else { 0 });
+            tell(material, if ready { count } else { 0 }, used);
         }
         (self.eyes, self.bend, self.each) = (eyes, bend, each);
     }

@@ -11,6 +11,7 @@
 float met_at(vec3 from, vec3 along, float pixel, float start, out int steps) {
 	float far = start;
 	steps = 0;
+#ifndef ONLY_ARCS
 #ifdef ARCS
 	// (by balls first where the engine has found them the cheaper, then by arcs what's left: a ray along a wall)
 	int most = most_short;
@@ -43,6 +44,9 @@ float met_at(vec3 from, vec3 along, float pixel, float start, out int steps) {
 	}
 	// (the last of those steps went no further than it was clear)
 	far += clear_before - went;
+#endif
+#endif
+#ifdef ARCS
 	Along kept = none_kept();
 	for (; far < reach && steps < MOST_STEPS; steps++) {
 		float fine = NEARER * pixel * far;

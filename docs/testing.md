@@ -1376,6 +1376,14 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   `a_view_takes_the_cheaper_steps` (crates/engine/tests/march.rs) holds a close view to long steps and an open one of a
   dive to short ones, and march_box_dense the long steps' picture to the engine's numbers. The time itself only the Mac
   and the headset tell (`march_time.gd`).
+- 1-1 that mend left the dive a fifth short of what it had been: one shader held both sorts of steps, and a GPU works at
+  fewer pixels at once the more numbers the dearest part of a shader holds. Steps were counted in the cloud, not those
+  -> `a_list_writes_its_own_shader` (crates/engine/tests/march.rs): each sort's shader has nothing of the other's. What
+  registers a shader takes, the Mac's GPU's compiler tells in the cloud ([quest.md](quest.md)); no test asks it.
+- 1-1 a Mandelbox of a scale under 0 lost parts of its edges, seen from outside (found in a review; no map has one): the
+  cube that its distance is told by moves against the point there, and the tests compared that distance to a slower
+  working out of the same rule -> `a_mandelbox_is_told_no_further_than_it_is_from_outside`
+  (crates/engine/tests/march.rs).
 - 1-1 each dive over the smooth Darb torus with frames dropped a frame ten halvings down: its coarsest level was cut on
   906 faces in the one tick that first asked for it near the drone, where every finer one is cut ahead. Only the slowest
   tick of a flight shows it, and `sub_floor_flight` lets a tick take 50 ms ->

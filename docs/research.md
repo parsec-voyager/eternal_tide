@@ -76,9 +76,15 @@ its exact form, the form for small offsets, its derivative and its shader are ma
   past it a ray crosses a crease every little way, and half the steps cost twice the time: the Mac drew a dive at half
   its frame rate. No count of short steps before the long ones was good at both. Which of the two is cheaper is much
   the same all over a view, though (choosing for each group of pixels would save 10 to 20% more), so one ray a frame is
-  tried both ways, and the last 64 tell: over 88 views, 71 of them from random dives, that came to 2% over the best
-  choice each time by the Mac's compiler and 7% by the headset's. Each ends a little differently short of the surface,
-  so as a view goes over from one to the other its light changes by as much as from moving an eighth of a pixel.
+  tried both ways, and the last 64 tell: over 63 views, 46 of them from random dives, that came to 1 to 2% over the
+  best choice each time by either compiler, and on the Mac itself it was the faster one at 18 views of 18. Each ends a
+  little differently short of the surface, so as a view goes over from one to the other its light changes by as much as
+  from moving an eighth of a pixel.
+- A shader for each (the same day): a GPU gives every pixel the registers that the dearest part of its shader needs,
+  whether the pixel comes there or not, and works at as many pixels at once as it has room for. By the Mac's compiler
+  the short steps take 103 and leave room for 1,024, the long ones 161 and 576; with both in one shader the short ones'
+  views paid for the long ones too, a fifth of the dive's frame rate. A uniform that says which to take doesn't help,
+  nor a constant: the other's code has to be out of the text.
 - Coloring that shifts little as the drone nears: a quarter of the palette for each round a point spends in the ball
   fold's inner radius. Seen from 4 times nearer, colors move by 0.7 of what they vary by over a view; by where the orbit
   is round an axis, 1.3.

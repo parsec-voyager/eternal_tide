@@ -5,7 +5,8 @@ use dashu::base::{SquareRoot, UnsignedAbs};
 use dashu::integer::IBig;
 use eternal_tide_engine::chart::V3;
 use eternal_tide_engine::mandelbrot::to_float;
-use eternal_tide_engine::march::arcs::{SHORT, Tried};
+use eternal_tide_engine::march::arcs::Tried;
+use eternal_tide_engine::march::shader::Sort;
 use eternal_tide_engine::march::steps::{self, Formula, Next, Step};
 use eternal_tide_engine::march::{Kind, Place, SHELLS, View, Wide, bulb, folds, shader, shell_of};
 use eternal_tide_engine::surface::{Surface, TOUCH};
@@ -474,7 +475,8 @@ fn check_box(place: &Place, view: &steps::View, scale: f64, points: usize, rando
                 // (its rounds by offsets don't ask whether it's gone)
                 let alone = round + 1 >= view.skipped + view.orbit.len() || stretched.float() * finest > formula.plain;
                 if alone && past > steps::CLEAR {
-                    exact = steps::CAREFUL * Wide::new(past / stretched.value, -stretched.exponent).float();
+                    let moved = Wide::new(stretched.float() + (-share).max(0.0) * unit, 0);
+                    exact = steps::CAREFUL * Wide::new(past / moved.value, -moved.exponent).float();
                     break;
                 }
             }
@@ -608,6 +610,23 @@ fn the_mandelbox_keeps_its_digits_on_the_planes_every_round_folds_at() {
     assert!(rough < ROUGH, "{rough} points over a pixel off");
 }
 
+#[test]
+fn a_mandelbox_is_told_no_further_than_it_is_from_outside() {
+    let mut random = Random(41);
+    for scale in [2.0, 3.0, -1.5, -2.0] {
+        let Kind::Steps(formula) = mandelbox(scale) else { unreachable!() };
+        for _ in 0..500 {
+            let out = 10.0_f64.powf(0.5 + random.float());
+            let at = random.way().map(|x| format!("{:.9}", out * x));
+            let place = Place::new([&at[0], &at[1], &at[2]], 1.0).unwrap();
+            let view = steps::View::new(&formula, &place, [0.0; 3], 1.0, REACH);
+            // (its middle, the origin, is in it)
+            let told = view.distance([0.0_f64; 3], 1e-9);
+            assert!(told <= out, "scale {scale}: {told} of {out} at {at:?}");
+        }
+    }
+}
+
 /// The Menger sponge as a list: mirrored into one corner of the cube (its sides, then their order, then the hole's), and
 /// that corner's cube made as big as the whole
 fn sponge_steps() -> Formula {
@@ -685,17 +704,21 @@ fn a_list_too_slow_to_follow_is_refused() {
 fn a_list_writes_its_own_shader() {
     // Only the operations it has, the shared parts by their files; each name told before it's used
     for formula in [Formula::mandelbox(2.0, 0.5), Formula::mandelbulb(8), sponge_steps()] {
-        let text = shader::write(&formula, shader::Pass::Main);
+        let text = shader::write(&formula, shader::Pass::Main, Sort::Either);
         for (node, _) in formula.math.ops.iter().enumerate() {
             assert_eq!(text.matches(&format!("float n{node} = ")).count(), 2, "n{node}");
         }
         assert!(!text.contains("NaN") && !text.contains("inf") && text.contains("march_steps.gdshaderinc"));
         // (and the same into a smaller picture first, but for how it's drawn)
-        let low = shader::write(&formula, shader::Pass::Low);
+        let low = shader::write(&formula, shader::Pass::Low, Sort::Either);
         assert!(low.starts_with("shader_type canvas_item;") && low.contains("march_low.gdshaderinc"));
-        let first = shader::write(&formula, shader::Pass::First);
+        let first = shader::write(&formula, shader::Pass::First, Sort::Arcs);
         assert!(first.starts_with("shader_type canvas_item;") && first.contains("march_first.gdshaderinc"));
         assert_eq!(low.lines().skip(2).filter(|&line| !text.contains(line)).count(), 1);
+        // (by one sort of steps alone: nothing of the other's, which would take room in the GPU from its rays)
+        let [balls, arcs] = [Sort::Balls, Sort::Arcs].map(|sort| shader::write(&formula, shader::Pass::Low, sort));
+        assert!(["Folds", "march_near", "march_arcs", "most_short"].iter().all(|of| !balls.contains(of)));
+        assert!(arcs.contains("#define ONLY_ARCS") == formula.cube.is_some() && !arcs.contains("most_short"));
         let layout = shader::Layout::new(&formula);
         let place = Place::new(["0.3", "1.1", "0.7"], 1e-3).unwrap();
         let view = steps::View::new(&Arc::new(formula), &place, [0.0; 3], 1.0, REACH);
@@ -919,7 +942,7 @@ fn a_view_takes_the_cheaper_steps() {
         5.960464477539063e-11,
         [0.195885, 0.336574, -0.921058],
     );
-    for ((center, unit, look), most) in [(close, 0), (open, SHORT)] {
+    for ((center, unit, look), arcs) in [(close, true), (open, false)] {
         let view = View::new(&mandelbox(2.0), &Place::new(center, unit).unwrap(), [0.0; 3], 1.0, 10000.0);
         let across = [look[1], -look[0], 0.0].map(|x| x / f64::hypot(look[0], look[1]));
         let up = [0, 1, 2].map(|k| {
@@ -932,9 +955,9 @@ fn a_view_takes_the_cheaper_steps() {
             let [x, y] = tried.place().map(|at| 2.0 * at - 1.0);
             let way = [0, 1, 2].map(|k| look[k] + 1.78 * x * across[k] + y * up[k]);
             tried.frame(&view, way.map(|v| v / length(way)), 1.0 / 180.0, 10000.0);
-            told.push(tried.short());
+            told.push(tried.arcs());
         }
-        assert!(told[63..].iter().all(|&short| short == most), "{center:?}: {told:?}");
+        assert!(told[63..].iter().all(|&by| by == arcs), "{center:?}: {told:?}");
     }
 }
 

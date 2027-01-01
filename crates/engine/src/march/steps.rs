@@ -752,6 +752,13 @@ impl Cube {
         let [x, y, w]: [T; 3] = std::array::from_fn(|k| (z[k] - T::of(self.share) * c[k]).abs());
         x.most(y).most(w) - T::of(self.half)
     }
+
+    /// How far its middle moves, as the point does, against the orbit's first rounds: with a scale under 0, whose
+    /// fractal a ray from outside would go past the edges of without it. (With one over 0 it moves with them, or by a
+    /// third of a later round's at most, which [`CAREFUL`] has room for.)
+    pub(super) fn against(&self) -> f64 {
+        (-self.share).max(0.0)
+    }
 }
 
 /// How far out of its cube an orbit's distance is told: nearer to it another of its numbers may yet leave by more
@@ -1201,7 +1208,7 @@ impl View {
             if let Some(cube) = &formula.cube {
                 let past = cube.past(z, c);
                 if past > T::of(CLEAR) {
-                    return T::of(CAREFUL) * past.over(stretched);
+                    return T::of(CAREFUL) * past.over(stretched + T::of(cube.against() * self.unit));
                 }
             } else if gone(z) {
                 let r = dot(z, z).sqrt();

@@ -38,8 +38,8 @@ use crate::sphere::passes::{headset, headset_refresh};
 use crate::xr_region::drawn_part;
 use eternal_tide_engine::chart::V3;
 use eternal_tide_engine::mandelbrot::shifted;
-use eternal_tide_engine::march::arcs::Tried;
-use eternal_tide_engine::march::shader::Pass;
+use eternal_tide_engine::march::arcs::{SHORT, Tried};
+use eternal_tide_engine::march::shader::{Pass, Sort};
 use eternal_tide_engine::march::steps::{self, Formula, Step};
 use eternal_tide_engine::march::{Kind, SHELLS, Seen, View, bulb, folds, shader};
 use eternal_tide_engine::place::{Place, Wide};
@@ -130,7 +130,9 @@ fn fit_lines(low: &mut Low, picture: &mut Gd<ShaderMaterial>, lined: bool) -> Re
         "res://march_picture.gdshader"
     })?);
     low.hold_alpha(lined);
-    low.material.set_shader_parameter("lined", &lined.to_variant());
+    for drawing in &mut low.drawings {
+        drawing.picture.set_shader_parameter("lined", &lined.to_variant());
+    }
     Ok(())
 }
 
@@ -168,9 +170,9 @@ struct ErMarch {
     /// Followed this frame to take another node's place (carried()): the smaller picture is drawn before it's shown, or
     /// its first frame there would have every pixel of the view marched
     brought: bool,
-    /// Which of its two sorts of steps a list's rays take (try_ray()), or a test's: the most of them by balls
+    /// Which of its two sorts of steps a list's rays take (try_ray()), or a test's: whether by arcs
     tried: Tried,
-    short: Option<i32>,
+    held: Option<bool>,
     /// Whether the fractal is selected, and the configs a click and letting go of it apply
     selected: Selection,
     live: Live,
@@ -208,7 +210,7 @@ impl INode3D for ErMarch {
             unpictured: false,
             brought: false,
             tried: Tried::default(),
-            short: None,
+            held: None,
             selected: Selection::new(&Value::Null),
             live: Live::none(),
             host_clip_start: None,
@@ -291,7 +293,7 @@ impl ErMarch {
         self.drone.set_host_clip_start(self.host_clip_start);
         (self.place, self.seen) = (Some(place), Some(first));
         let mut material = ShaderMaterial::new_gd();
-        material.set_shader(&self.shader(Pass::Main)?);
+        material.set_shader(&self.shader(Pass::Main, Sort::Either)?);
         let own = data.get("palette").and_then(Value::as_array);
         let colors = (0..4).map(|k| {
             let color = own.and_then(|colors| colors.get(k)).map(|c| [0, 1, 2].map(|i| c[i].as_f64().unwrap_or(0.0)));
@@ -337,14 +339,14 @@ impl ErMarch {
     }
 
     /// The fractal's shader that marches over the view, into a smaller picture or for that one's first pass: a list of
-    /// steps' own is written out of it
-    fn shader(&self, pass: Pass) -> Result<Gd<Shader>, String> {
+    /// steps' own is written out of it, for one sort of steps along a ray or both
+    fn shader(&self, pass: Pass, sort: Sort) -> Result<Gd<Shader>, String> {
         let name = match &self.kind {
             Kind::Bulb => "march_bulb",
             Kind::Folds => "march_folds",
             Kind::Steps(formula) => {
                 let mut shader = Shader::new_gd();
-                shader.set_code(&shader::write(formula, pass));
+                shader.set_code(&shader::write(formula, pass, sort));
                 return Ok(shader);
             }
         };
@@ -358,9 +360,15 @@ impl ErMarch {
 
     /// The smaller picture and what lays it over the view, made when they're first asked for
     fn make_low(&mut self) -> Result<(), String> {
-        let mut low = Low::new(&self.shader(Pass::Low)?, &self.shader(Pass::First)?);
+        // (a drawing for each sort of steps there is, by balls first: by())
+        let sorts = if self.sorted() { &[Sort::Balls, Sort::Arcs][..] } else { &[Sort::Balls] };
+        let shaders = sorts.iter().map(|&sort| Ok([self.shader(Pass::Low, sort)?, self.shader(Pass::First, sort)?]));
+        let mut low = Low::new(&shaders.collect::<Result<Vec<_>, String>>()?);
         if let Some(material) = self.material.as_ref() {
-            low.material.set_shader_parameter("palette", &material.get_shader_parameter("palette"));
+            let palette = material.get_shader_parameter("palette");
+            for drawing in &mut low.drawings {
+                drawing.picture.set_shader_parameter("palette", &palette);
+            }
         }
         self.base_mut().add_child(low.viewport());
         // (in a headset the GPU's time tells how big the picture may be: share())
@@ -430,14 +438,25 @@ impl ErMarch {
         }
         let view = self.base().get_viewport().filter(|_| wanted);
         let (share, most) = view.as_ref().map_or((1.0, 1.0), |view| self.share(view));
+        let by = self.by();
         let (Some((low, picture)), Some(material)) = (self.low.as_mut(), self.material.as_mut()) else { return };
         match view {
             Some(view) => {
                 picture.set_shader_parameter("drawn_from", &about.to_variant());
-                low.aim(&view, about, share, most, &mut [material, picture]);
+                low.aim(&view, about, [share, most], by, &mut [material, picture]);
             }
             None => low.stop(&mut [material, picture]),
         }
+    }
+
+    /// Whether its rays have two sorts of steps: a list's that folds at a box and a ball
+    fn sorted(&self) -> bool {
+        matches!(&self.kind, Kind::Steps(formula) if formula.cube.is_some())
+    }
+
+    /// The smaller picture's drawing (make_low()) that the frame is drawn by: 0 by balls, 1 by arcs
+    fn by(&self) -> usize {
+        (self.sorted() && self.held.unwrap_or(self.tried.arcs())) as usize
     }
 
     /// A ray of the view about to be drawn tried by both sorts of steps, to tell which of them the picture's take
@@ -451,11 +470,6 @@ impl ErMarch {
         self.tried.frame(&seen.view, way, pixel, reach);
     }
 
-    /// The most steps of a list's ray by balls, before those by arcs
-    fn most_short(&self) -> i32 {
-        self.short.unwrap_or(self.tried.short() as i32)
-    }
-
     /// The frame about to be drawn: the fractal worked out for it and handed to the shaders
     fn draw(&mut self) {
         self.look();
@@ -464,9 +478,9 @@ impl ErMarch {
         let from = self.base().get_global_transform().origin;
         self.aim_low(from);
         let reach = self.drone.shown_clip().1;
-        let most_short = self.most_short();
+        let by = self.by();
         let (Some(seen), Some(material)) = (self.seen.as_ref(), self.material.as_mut()) else { return };
-        let mut low = self.low.as_mut().map(|(low, _)| [&mut low.material, &mut low.first_material]);
+        let mut low = self.low.as_mut().map(|(low, _)| low.drawings[by].both());
         let mut set = |name: &str, value: Variant| {
             material.set_shader_parameter(name, &value);
             for low in low.iter_mut().flatten() {
@@ -528,7 +542,7 @@ impl ErMarch {
                 set("from_first", (view.skipped == 0).to_variant());
             }
             View::Steps(view) => {
-                set("most_short", most_short.to_variant());
+                set("most_short", if by == 0 { SHORT as i32 } else { 0 }.to_variant());
                 let layout = shader::Layout::new(&view.formula);
                 let mut numbers = shader::numbers(view, &layout);
                 numbers.orbit.resize(layout.stride() * steps::MOST_KEPT, [0.0; 4]);
@@ -622,16 +636,19 @@ impl ErMarch {
     /// of a smaller picture laid over the view, 3 how far its rays are from the view's own, 4 its eyes' places
     #[func]
     fn set_show(&mut self, what: i32) {
-        let low = self.low.as_mut().map(|(low, picture)| [&mut low.material, picture]);
-        for material in self.material.iter_mut().chain(low.into_iter().flatten()) {
+        let mut materials: Vec<_> = self.material.iter_mut().collect();
+        if let Some((low, picture)) = self.low.as_mut() {
+            materials.extend(low.drawings.iter_mut().map(|drawing| &mut drawing.picture).chain([picture]));
+        }
+        for material in materials {
             material.set_shader_parameter("show", &what.to_variant());
         }
     }
 
-    /// A test's: the most steps of a list's ray by balls before those by arcs (0: none; under 0: as the view has it)
+    /// A test's: a list's rays go by balls (0), by arcs (1) or by whichever the view has (under 0)
     #[func]
-    fn set_short(&mut self, most: i32) {
-        self.short = (most >= 0).then_some(most);
+    fn set_by(&mut self, by: i32) {
+        self.held = (by >= 0).then_some(by > 0);
     }
 
     /// The panel's Cavity or Outlines switched on or off (main.gd's lines_on(): never in a headset)
@@ -732,10 +749,10 @@ impl ErMarch {
                 self.depth(),
                 self.resolution(),
                 if self.auto.is_some() { " auto" } else { "" },
-                match self.most_short() {
-                    _ if !matches!(self.kind, Kind::Steps(_)) => "",
-                    0 => ", long steps",
-                    _ => ", short steps",
+                match self.by() {
+                    _ if !self.sorted() => "",
+                    0 => ", by balls",
+                    _ => ", by arcs",
                 },
                 self.loops,
                 self.height(),

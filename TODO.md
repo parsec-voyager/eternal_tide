@@ -303,16 +303,19 @@ Mac (24 December, without these shallow ones), 32 heights a second, frames a sec
 109 and 96, 97 on the monkey, 119, 119 and 114, 113 on the smooth Darb torus, 102, 98 and 98, 84 on the plane; no pop in
 16 slow dives. The ten-minute soak beside main's: SOAK FAIL both, 57 and 96 frames over 60 ms, memory level. Its longest
 were rung cuts near the top (seven of its long frames, to 148 ms), which these mend: ten minutes in the cloud (with
-pull request 49's mend on too), seconds with over 15 ms of them 59 to 1. To do: the shallow ones on the Mac.
+pull request 49's mend on too), seconds with over 15 ms of them 59 to 1.
 Two kinds were still the tick's own till 1 January 2027: level 0 as a dive first has it cut near the foot (ten halvings
 down the smooth Darb torus, 906 faces in one tick: no coarser level tells what it will need), and a climb's near the
 top. Cut ahead too: the slowest tick of that torus's dive 8 ms for 28 in the cloud, of its climb's last 24 levels 5 for
-18, the flat one's 5 for 12 and 9 for 14, the smooth Penrose monkey's as before; the same pictures at 13 stops.
+18, the flat one's 5 for 12 and 9 for 14, the smooth Penrose monkey's as before; the same pictures at 13 stops. On the
+Mac (the same day) the smooth torus has no tick over 12 ms left, its dives 8 at most for 22 and its climbs 12 for 17;
+the flat one's dives 5 for 17, its climbs 13 for 27, one tick.
 And since the thread came in a drone that leveled out had its rungs cut far too wide: each holds the foot's way to
 where it comes to at the next level, which sinking a thousandth of its height a second is a thousand heights on. Low
 over the smooth Penrose monkey every tick took 6 ms for 0.5 from then on, and the next dive's 14 on average, 45 at most.
 No further than 8 of the next level's units since (1 January, in the cloud: 0.5, and 3.6 and 20 in that dive; a fast
-flight that sinks a little 7 at most for 57, the dives and climbs above as before). To do: this on the Mac.
+flight that sinks a little 7 at most for 57, the dives and climbs above as before). On the Mac 1.0 ms a tick after
+leveling out at 5 or 3 for 3.0 to 6.8, and 2.7 in the next dive for 7.9.
 Rung cuts near the top again from 24 December to the 25th (#131, not in 0.34.1): the slopes at a smooth map's corners
 exact since, each face with its root at a corner had the first pieces of its exact tree worked out in the tick, and the
 smooth Darb torus's coarsest level has 334. Its ten-minute soak in the headset: 121, 85 and 69 ms for 43 at most in
@@ -1773,10 +1776,12 @@ Last checked: 22 December.
   276 before, the rest at 69 or more.
 - On the Mac that halved the frame rate of a fast dive (found 31 December): steps by arcs are dear, and far from a wall
   they save too few. Now each view takes the sort of steps that's the cheaper there, told by a ray a frame tried both
-  ways (1 January 2027, `march::arcs::Tried`, docs/research.md). By a model of the Mac's GPU a dive's views take half
-  the work they did, as before the arcs, and those close to a wall keep what the arcs gained. Deep down, where the
-  headset had become 9% coarser with the arcs, it goes back to the short steps too. To be timed on both: the Mac's
-  dive, and the headset's three views at automatic resolution.
+  ways (1 January 2027, `march::arcs::Tried`, docs/research.md), and each sort has a shader of its own: one that held
+  both had a GPU work at fewer pixels at once. The dive on the Mac, frames a second: 103 before the arcs, 51 with them,
+  83 with both sorts in one shader, 102 now, its longest frame 16 ms for 44. Held still at 1.0, close up 9.7 ms a frame
+  as with the arcs alone, deep down 12.6 for 16.8, whole as before. At 18 views, 13 of them on that dive, the sort a
+  view took was the faster each time. Left: the headset's three views at automatic resolution; deep down, where it had
+  become 9% coarser with the arcs, a view goes by the short steps again.
 - A heavy view that follows a light one has a long frame or two there, 101 to 313 ms at 1.0, each once: the headset draws it
   at the light one's size, three times the pixels, till its system has shrunk it a second or two later (its log's
   `SF=0.89` with `App=291ms`, then `SF=0.50`). That's the bulb's long frame; the sponge's 101 to 116 ms look like two such

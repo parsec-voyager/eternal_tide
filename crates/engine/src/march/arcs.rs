@@ -16,7 +16,7 @@
 //! that view took 1.7 steps instead of 13.9.
 //!
 //! Such a step is dear, though, and looking far past edge after edge of the fractal a ray needs as many of them as it has
-//! creases to cross: there its rays go by balls first ([`Tried`]).
+//! creases to cross: there its rays go by balls ([`Tried`]).
 //!
 //! The shader's own is march_arcs.gdshaderinc, the same line by line.
 
@@ -299,10 +299,16 @@ impl steps::View {
     }
 }
 
-/// How many steps a ray takes by balls in a view where they're the cheaper, before it goes on by arcs
+/// How many steps a ray takes by balls in a view where they're the cheaper, if its shader holds both sorts
+/// ([`super::shader::Sort::Either`]), before it goes on by arcs
 pub const SHORT: usize = 64;
-/// A view's rays go by arcs alone once those take the second of these times fewer steps, till they take the first again
-const FEWER: [f64; 2] = [2.7, 3.3];
+/// The most it takes by balls alone: the shaders' own MOST_STEPS (march_head.gdshaderinc)
+const MOST: usize = 160;
+/// A view's rays go by arcs once those take the second of these times fewer steps, till they take the first again. (Over 63
+/// views, 46 of them from random dives, 1 January 2027, that came to 1 to 2% over the cheaper of the two each time by the
+/// Mac's compiler and the headset's, whether what a shader by arcs holds makes each of its instructions a third dearer or
+/// not at all.)
+const FEWER: [f64; 2] = [3.2, 3.8];
 /// How many rays tell, and from how many on
 const TRIED: usize = 64;
 const FIRST: usize = 8;
@@ -331,7 +337,7 @@ impl Tried {
     pub fn frame(&mut self, view: &super::View, way: V3, pixel: f64, reach: f64) {
         let super::View::Steps(steps) = view else { return };
         let Some(cube) = &steps.formula.cube else { return };
-        let balls = surface::met_in(view, [0.0; 3], way, pixel, reach, SHORT).1;
+        let balls = surface::met_in(view, [0.0; 3], way, pixel, reach, MOST).1;
         let took = [balls, steps.met_by(cube, [0.0; 3], way, pixel, reach).1];
         match self.steps.get_mut(self.count % TRIED) {
             Some(old) => *old = took,
@@ -342,8 +348,8 @@ impl Tried {
         self.arcs = self.count >= FIRST && balls > FEWER[!self.arcs as usize] * arcs;
     }
 
-    /// How many steps by balls the view's rays take at most, before they go by arcs
-    pub fn short(&self) -> usize {
-        if self.arcs { 0 } else { SHORT }
+    /// Whether the view's rays had better go by arcs
+    pub fn arcs(&self) -> bool {
+        self.arcs
     }
 }
