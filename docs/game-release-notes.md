@@ -21,6 +21,8 @@ The worlds are the same nine. What's changed is what went wrong:
 
 - **Radio in the headset:** about every quarter of an hour the Quest announces a connected radio all over again, and the game took that for your switches and throttle being let go. What you had picked was let go of in the middle of a flight. Now it stays picked, and the throttle stays where you have it.
 - **Picking near the horizon:** on The Globe, The Mandelbrot Set and Earth, a click just under the horizon counted as one at the sky. The world was let go of, and you stopped shrinking as you came closer. Now it picks the world.
+- **A fast climb with a grown drone:** on The Knot and The Plain, with the drone made some 15 times bigger than usual by hand, the world could be gone for seconds on the way up from a deep dive. It stays in view now.
+- **High over The Knot:** the further out you climbed, the harder the game had to work to find the ground below you, which could cost a Quest some of its frames. It takes a sixth of the time now.
 - **Follow a Pilot:** the pilot's head turned, and the view switched, a moment before the drone was where it happened. They go together now. And when the connection was gone for a few seconds of a dive, the ground was missing or wrong for half a second after it came back.
 - **What Earth may cost:** the limit on starts of Earth in 24 hours didn't hold with a full disk, or with two copies of the game open. Now a start that can't be written down isn't made, and the key's page says why.
 - **Your Google key:** leaving its page right after opening it could hold the picture still for up to a second, in the headset too.
