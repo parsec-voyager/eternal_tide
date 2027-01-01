@@ -26,9 +26,9 @@ def fresh_scene():
     """An empty scene with the drone in it"""
     # (not read_factory_settings(): it deletes the add-ons' libraries, AGENTS.md)
     bpy.ops.wm.read_homefile(use_factory_startup=True)
-    import eternal_return
+    import eternal_tide
     if not hasattr(bpy.types.Scene, "control_settings"):
-        eternal_return.register()
+        eternal_tide.register()
     for obj in list(bpy.data.objects):
         bpy.data.objects.remove(obj)
     bpy.ops.er.add_to_scene()
@@ -61,7 +61,7 @@ def save(*path):
 
 def make_sphere():
     """The globe, a meter across, the drone 3 m off it"""
-    from eternal_return import designs, tiling
+    from eternal_tide import designs, tiling
     scene = fresh_scene()
     obj = bpy.data.objects.new("Sphere", None)
     scene.collection.objects.link(obj)
@@ -88,7 +88,7 @@ def make_torus():
 def make_plane():
     """An endless plane, one square face with nothing on its floor, 200 levels under the top made up for it and off its
     middle: the map's center, its mesh's origin, is some 1e60 units from the drone"""
-    from eternal_return import designs, surface
+    from eternal_tide import designs, surface
     scene = fresh_scene()
     mesh = bpy.data.meshes.new("Plane Source")
     mesh.from_pydata([(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (1.0, 1.0, 0.0), (0.0, 1.0, 0.0)], [], [(0, 1, 2, 3)])
@@ -107,7 +107,7 @@ def make_plane():
 
 
 def make_mandelbrot():
-    from eternal_return import designs, mandelbrot
+    from eternal_tide import designs, mandelbrot
     scene = fresh_scene()
     bpy.ops.mesh.primitive_plane_add(size=20000.0)
     floor = bpy.context.active_object

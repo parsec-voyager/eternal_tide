@@ -169,7 +169,7 @@ Gotchas:
 
 ## The core's flight
 
-The core's flight (`crates/flight`, the same as Godot's) flies the drone through `eternal_return/core_flight.py`, once a
+The core's flight (`crates/flight`, the same as Godot's) flies the drone through `eternal_tide/core_flight.py`, once a
 frame (not per tick: 100 Hz ticks against 60 Hz frames juddered). A map's loops and recenters are the add-on's own
 decisions, the core's drone moved through `flight.rig_moved()`. It needs core 0.35.0 (`NEEDED`), which
 turns the camera by Camera Tilt. The add-on had a flight of its own until December 2026; its last commit is `OWN_FLIGHT`
@@ -197,7 +197,7 @@ in `tools/core_flight_check.py`.
   15).
 - With no Mac, on Linux: `pip install bpy` (5.2, Python 3.13) and `pysdl2-dll`, a `blender` script that reads Blender's
   command line and runs it on the `bpy` module, and `BLENDER=<it> CORE_REPO=<this repo, its binding built into
-  python/eternal_return_core> FEATURES_SCENE=<a cube named Target, as the engine's tools/record_reference_features.py
+  python/eternal_tide_core> FEATURES_SCENE=<a cube named Target, as the engine's tools/record_reference_features.py
   has it> TEST_MAPS=<a folder tools/make_test_maps.py filled>`. All 46 scenarios fly in about a minute, split in four.
 - The core was also flown in the shadow of the add-on's own flight, tick by tick, before it took over (the engine's
   `tools/core_shadow_probe.py` and `core_shadow_all.py`, gone since: `spec/vectors.md` says where such scripts are).
@@ -221,7 +221,7 @@ in `tools/core_flight_check.py`.
 ## The Earth's frame rate in Blender
 
 The tiles are streamed, selected and measured by the core (`EarthTiles`, the engine's `crates/earth`, which has
-the tuning); `eternal_return/tiles3d.py` draws them. What the tuning found (November 2026, on the fanless M1 Air, with
+the tuning); `eternal_tide/tiles3d.py` draws them. What the tuning found (November 2026, on the fanless M1 Air, with
 the loader and the selection in Python still):
 
 - Free flight from place to place, not a dive, is the test: a dive streams little. Downtown Tokyo at 40 to 600 m

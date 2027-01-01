@@ -56,7 +56,7 @@ camera = np.array(bpy.data.objects["Drone_Camera"].matrix_world.translation)
 # rounded edges (a text's thin letters: 3% of its size), and lines aimed at the mesh's faces passed over the surface
 # and flew on out of the map, the drone growing forever
 package = types.ModuleType("er_plan")
-package.__path__ = [os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "eternal_return")]
+package.__path__ = [os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "eternal_tide")]
 sys.modules["er_plan"] = package
 flown = importlib.import_module("er_plan.surface").flown_of(obj)
 

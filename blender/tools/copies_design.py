@@ -149,7 +149,7 @@ def check(name, data):
     its words for one it won't open. (A copy as big as what it's in, for one: exported without a word, and then an empty
     sky, till 25 December 2026.) Where there's no core to ask, or one from before 0.35.0, a line says that it wasn't."""
     try:
-        from eternal_return_core import _native as core
+        from eternal_tide_core import _native as core
         ask = core.copies_problem
     except (ImportError, AttributeError):
         print("EXPORT: not held against the game's own rules, which takes the add-on with core 0.35.0 or later: if the "

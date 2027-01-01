@@ -33,7 +33,7 @@ import types
 import bpy
 import numpy as np
 
-REPO = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "eternal_return")
+REPO = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "eternal_tide")
 package = types.ModuleType("er_checks")
 package.__path__ = [REPO]
 sys.modules["er_checks"] = package

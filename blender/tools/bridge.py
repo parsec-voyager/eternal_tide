@@ -1,5 +1,5 @@
 """Changes made in the user's own open Blender, from any agent's shell: each one named undo step, with a picture of the
-3D view after it. The add-on's side, and how the two talk, is eternal_return/bridge.py; the rules for agents are in
+3D view after it. The add-on's side, and how the two talk, is eternal_tide/bridge.py; the rules for agents are in
 docs/bridge.md. Needs only Python 3.9, no Blender of its own.
 
     python3 tools/bridge.py status
@@ -33,7 +33,7 @@ import secrets
 import sys
 import time
 
-# The same as eternal_return/bridge.py's
+# The same as eternal_tide/bridge.py's
 FOLDER = os.environ.get("ETERNAL_TIDE_BRIDGE") or os.path.join(os.path.expanduser("~"), ".eternal_tide", "bridge")
 STATUS_WAIT = 5.0
 LOOK_EVERY = 0.1

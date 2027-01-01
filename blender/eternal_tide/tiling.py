@@ -5,9 +5,9 @@ engine's, as it laid them out (write_laid()), or faces given here (write_mesh())
 
 import numpy as np
 
-# The engine in Rust (the eternal_return_core wheel's): the add-on ships the wheel it needs, so every function it calls
+# The engine in Rust (the eternal_tide_core wheel's): the add-on ships the wheel it needs, so every function it calls
 # is there
-from eternal_return_core import _native
+from eternal_tide_core import _native
 
 
 def solid_faces(polygon, axes="xy", low=0.0, high=1.0, open_faces=()):

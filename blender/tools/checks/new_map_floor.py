@@ -1,6 +1,6 @@
 """A map made by Tile Selected Object: is its floor drawn where the shape was, before the drone has moved? 10 s:
 
-    Blender -b --factory-startup --addons bl_ext.user_default.eternal_return --python tools/checks/new_map_floor.py
+    Blender -b --factory-startup --addons bl_ext.user_default.eternal_tide --python tools/checks/new_map_floor.py
 
 (the add-on installed by tools/install_test.sh <profile>, Blender run with BLENDER_USER_RESOURCES=<profile>). A torus
 and a monkey, each seen from its middle and from 28 away. The floor and each level's bars are pushed apart from the

@@ -1,7 +1,7 @@
-"""The maps made of copies (eternal_return/copies.py: the Sierpinski tetrahedron, the Cantor Cubes) as Blender draws
+"""The maps made of copies (eternal_tide/copies.py: the Sierpinski tetrahedron, the Cantor Cubes) as Blender draws
 them, against what they should be. Half a minute:
 
-    Blender -b --factory-startup --addons bl_ext.user_default.eternal_return --python-exit-code 1 \\
+    Blender -b --factory-startup --addons bl_ext.user_default.eternal_tide --python-exit-code 1 \\
         --python tools/checks/copies_drawn.py [-- --out <folder> --size 480x270]
 
 (the add-on installed by tools/install_test.sh <profile>, Blender run with BLENDER_USER_RESOURCES=<profile>; with
@@ -42,7 +42,7 @@ TOLD = (1.0, 3.0)
 WHOLE = 24.0
 SUN = (0.9, 0.35, 0.3)
 
-addon = "bl_ext.user_default.eternal_return."
+addon = "bl_ext.user_default.eternal_tide."
 copies, copies_look = (importlib.import_module(addon + name) for name in ("copies", "copies_look"))
 
 

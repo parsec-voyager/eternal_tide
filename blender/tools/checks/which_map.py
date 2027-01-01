@@ -23,7 +23,7 @@ import bpy
 import numpy as np
 
 copies, mandelbrot, sphere = (next(found for key, found in sys.modules.items()
-                                   if key.endswith("eternal_return." + name))
+                                   if key.endswith("eternal_tide." + name))
                               for name in ("copies", "mandelbrot", "sphere"))
 MAPS = os.path.join(os.path.dirname(os.path.abspath(__file__)), *[os.pardir] * 3, "vectors", "maps")
 CAMERA = (2.0, 0.3, 0.2)

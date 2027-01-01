@@ -1555,7 +1555,7 @@ def config_json(loop=False, loop_factor=10.0, wrap=False, wrap_split_axes=False,
                 wrap_pivot=None, auto_scale=False, auto_scale_mesh=False, auto_scale_split_axes=False,
                 auto_scale_axes=(True, True, True), auto_scale_rotation=(0.0, 0.0, 0.0), min_scale=0.000001,
                 max_scale=33000000.0):
-    """A full scaling config, laid out like eternal_return/default_config.json."""
+    """A full scaling config, laid out like eternal_tide/default_config.json."""
     b = lambda value: "true" if value else "false"
     pivot = "null" if wrap_pivot is None else json_vector(wrap_pivot)
     return f"""{{

@@ -15,7 +15,7 @@ And two for one test alone (godot/tests/, floor_by_a_tip), without their frames:
     python3.13 tools/curved_maps.py [out folder, vectors/maps; the last two's too then]
 
 No Blender but its Python package: pip install bpy==5.2.0 PySDL2, and the core's wheel (blender/tools/fetch_wheels.sh
-puts it in blender/eternal_return/wheels/). The sky, the fog and the clip are flat Penrose's.
+puts it in blender/eternal_tide/wheels/). The sky, the fog and the clip are flat Penrose's.
 """
 
 import json
@@ -35,9 +35,9 @@ def fresh_scene():
     """An empty scene with the drone in it"""
     # (not read_factory_settings(): it deletes the add-ons' libraries, blender/AGENTS.md)
     bpy.ops.wm.read_homefile(use_factory_startup=True)
-    import eternal_return
+    import eternal_tide
     if not hasattr(bpy.types.Scene, "control_settings"):
-        eternal_return.register()
+        eternal_tide.register()
     for obj in list(bpy.data.objects):
         bpy.data.objects.remove(obj)
     bpy.ops.er.add_to_scene()

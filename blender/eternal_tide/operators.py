@@ -57,7 +57,7 @@ class FlightOptions(bpy.types.PropertyGroup):
 SCENE_GROUPS = {"drone_rig": DroneRig, "flight_options": FlightOptions}
 
 
-class EternalReturnPreferences(bpy.types.AddonPreferences):
+class EternalTidePreferences(bpy.types.AddonPreferences):
     """The controls' settings as Store Controls last kept them, for Load Controls to give any scene"""
     bl_idname = __package__
     __annotations__ = {name: bpy.props.PointerProperty(type=controls.SCENE_GROUPS[name]) for name in STORED_GROUPS}

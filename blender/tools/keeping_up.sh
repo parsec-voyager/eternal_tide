@@ -7,7 +7,7 @@
 #
 #     tools/keeping_up.sh <out dir> [<map.blend> ...]          (no maps: DEFAULT_MAPS, every kind)
 #     MODES="dive glide" DIVE=18 BACK=12 MEMORY=7000 tools/keeping_up.sh ...
-#     CORE=<folder> tools/keeping_up.sh ...      (flown with an eternal_return_core wheel unpacked there, not the installed one)
+#     CORE=<folder> tools/keeping_up.sh ...      (flown with an eternal_tide_core wheel unpacked there, not the installed one)
 #
 # A 0.0% run counts only once its loops are checked (the drone may have flown off the map): every line has its loops.
 

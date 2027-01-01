@@ -70,7 +70,7 @@ def run_in_blender():
     edit_path, out, save = args[0], args[1], "--save" in args
     report = {"file": bpy.data.filepath, "changes": [], "errors": [], "saved": False, "cameras_moved": {}}
     try:
-        base = next((name for name in sys.modules if name.startswith("bl_ext.") and name.endswith(".eternal_return")),
+        base = next((name for name in sys.modules if name.startswith("bl_ext.") and name.endswith(".eternal_tide")),
                     None)
         if base is None:
             raise RuntimeError("the Eternal Tide add-on isn't enabled in this Blender profile")

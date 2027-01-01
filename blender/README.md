@@ -10,12 +10,12 @@ It began as a fork of Globglob's (Arthur Blaquart) DroneCam add-on and has since
 
 ### Install
 
-Eternal Tide needs Blender 5.2 or later, on macOS (Apple silicon), Windows (x64) or Linux (x64), and a game controller: an RC radio that connects over USB as a joystick (like a RadioMaster on EdgeTX), or a gamepad (Xbox and others), read through SDL. There's no release to download at the moment, so build it from a clone of this repository:
+Eternal Tide needs Blender 5.2 or later, on macOS (Apple silicon), Windows (x64) or Linux (x64), and a game controller: an RC radio that connects over USB as a joystick (like a RadioMaster on EdgeTX), or a gamepad (Xbox and others), read through SDL. There's no release to download at the moment, so build it from a clone of this repository, in its folder `blender`:
 
-- On macOS, `eternal_return/install.sh` builds it and installs it into Blender.
+- On macOS, `eternal_tide/install.sh` builds it and installs it into Blender.
 - On Linux, `BLENDER=/path/to/blender tools/build_release.sh` (it needs zsh) builds one zip per platform into `dist/`. In Blender, use Edit > Preferences > Get Extensions > Install from Disk with yours. The scripts don't run on Windows, but the Windows zip they make installs there the same way.
 
-The Eternal Tide tab is then in the 3D viewport's sidebar (N). To update, install it again the same way; if the tab then asks for it, restart Blender. The core's wheels come from this repository's `v*` [releases](https://github.com/parsec-voyager/eternal_tide/releases) (`tools/update_core_wheel.sh <tag>`).
+The Eternal Tide tab is then in the 3D viewport's sidebar (N). To update, install it again the same way; if the tab then asks for it, restart Blender. One installed before January 2027 is another add-on to Blender, by its old internal name: remove it first, in Get Extensions, and restart. The core's wheels come from this repository's `v*` [releases](https://github.com/parsec-voyager/eternal_tide/releases) (`tools/update_core_wheel.sh <tag>`).
 
 ### Physics
 

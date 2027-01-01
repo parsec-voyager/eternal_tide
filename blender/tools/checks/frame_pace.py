@@ -13,7 +13,7 @@ import sys
 
 import bpy
 
-auto_resolution = next(found for key, found in sys.modules.items() if key.endswith("eternal_return.auto_resolution"))
+auto_resolution = next(found for key, found in sys.modules.items() if key.endswith("eternal_tide.auto_resolution"))
 bpy.ops.wm.read_homefile(use_factory_startup=True)
 
 

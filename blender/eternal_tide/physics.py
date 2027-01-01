@@ -1,8 +1,8 @@
-"""The drone's physics on the rig, and recorded flights replayed, by the Eternal Tide core (the eternal_return_core
+"""The drone's physics on the rig, and recorded flights replayed, by the Eternal Tide core (the eternal_tide_core
 wheel).
 
 The core's physics is one pure function, step(state, commands, params, dt), in float64: gravity, the turn for the step,
-thrust, drag, the move, and the ground, in the Drone object's space (see eternal_return_core's spec/physics.md, and its
+thrust, drag, the move, and the ground, in the Drone object's space (see eternal_tide_core's spec/physics.md, and its
 reference flights in vectors/, which it flies to float32 precision). Its flight (core_flight.py) steps it inside the
 core; here, a recording's replay does. rig.py builds the drone.
 
@@ -33,7 +33,7 @@ import numpy as np
 from bpy_extras import anim_utils
 
 try:
-    import eternal_return_core as core
+    import eternal_tide_core as core
 except ImportError:
     # Not shipped for this platform (the wheel is macOS arm64 only so far): no flights
     core = None

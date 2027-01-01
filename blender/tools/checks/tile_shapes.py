@@ -34,7 +34,7 @@ import numpy as np
 from mathutils import Euler, Vector
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-PACKAGE = "eternal_return"
+PACKAGE = "eternal_tide"
 COUNTS = (50, 100, 140, 150, 200, 250, 350, 380, 480, 500, 1000)
 SECONDS = 60
 

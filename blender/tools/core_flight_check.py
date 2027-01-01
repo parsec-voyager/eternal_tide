@@ -1,5 +1,5 @@
 """The drone's flight by the core (core_flight.py), checked: the core's recorded features scenarios
-(eternal_return_core's tools/record_reference_features.py: scale, zoom, lens clip, loop, orbit, auto scale, tidal lock,
+(eternal_tide_core's tools/record_reference_features.py: scale, zoom, lens clip, loop, orbit, auto scale, tidal lock,
 on the features scene's cube) flown through this repo's flight harness (tools/probes/core_flight.py logs them), the rig
 Blender draws against the core's pose. Some are flown again with Camera Tilt changed mid-flight (TILTED:
 tools/probes/tilt_change.py), some longer with other settings (LONGER: the scale held at its least without a loop), and

@@ -51,8 +51,8 @@ from fractions import Fraction
 
 import numpy as np
 
-# The engine in Rust (the eternal_return_core wheel's, which the add-on ships)
-from eternal_return_core import _native
+# The engine in Rust (the eternal_tide_core wheel's, which the add-on ships)
+from eternal_tide_core import _native
 
 from . import loops
 from . import map_objects

@@ -54,7 +54,7 @@ def turned(on, name):
 
 def check_restart(name):
     """The add-on turned on over an older core, then over its own again"""
-    native = sys.modules["eternal_return_core"]._native
+    native = sys.modules["eternal_tide_core"]._native
     version = native.__version__
     turned(False, name)
     native.__version__ = "0.1.0"
@@ -93,7 +93,7 @@ def check_export():
             sys.argv = arguments
 
 
-names = [name for name in bpy.context.preferences.addons.keys() if name.endswith("eternal_return")]
+names = [name for name in bpy.context.preferences.addons.keys() if name.endswith("eternal_tide")]
 assert names, f"the add-on isn't enabled: {list(bpy.context.preferences.addons.keys())}"
 name = names[0]
 check(True)

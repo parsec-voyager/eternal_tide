@@ -8,7 +8,7 @@ Keep Drone at Origin), is
     c = center + units * (p - anchor)
 
 Where the floor is in the complex plane is kept exactly, like a sphere map's anchor (see sphere.py), by the core
-(eternal_return_core's MandelbrotPlace): center in fixed point, with as many bits as the zoom needs, anchor a point of
+(eternal_tide_core's MandelbrotPlace): center in fixed point, with as many bits as the zoom needs, anchor a point of
 the floor near the drone, and units (complex units per meter) as a mantissa and an exponent. Every loop the drone makes,
 about whatever point, scales the floor's mapping by the loop factor about the same point (loop(), from
 ER_OT_Fly.loop_scale()): the set isn't self-similar, so only that keeps the view the same through a loop. The anchor
@@ -63,8 +63,8 @@ import numpy as np
 from gpu_extras.batch import batch_for_shader
 from mathutils import Vector
 
-# The engine in Rust (the eternal_return_core wheel's, which the add-on ships)
-from eternal_return_core import _native
+# The engine in Rust (the eternal_tide_core wheel's, which the add-on ships)
+from eternal_tide_core import _native
 
 try:
     from . import auto_resolution

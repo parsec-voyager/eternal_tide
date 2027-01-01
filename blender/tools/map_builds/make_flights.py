@@ -18,7 +18,7 @@ from fractions import Fraction
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__)))))    # the repo
-from eternal_return import copies  # noqa: E402
+from eternal_tide import copies  # noqa: E402
 
 args = sys.argv[sys.argv.index("--") + 1:]
 name, shape, out_dir = args[:3]

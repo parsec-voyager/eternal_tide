@@ -5,7 +5,7 @@
 # after a loop) can come in a third of the flights or fewer, so one flight a side misses it and a mean hides it.
 #
 #     tools/missing_pairs.sh <out dir> <base tree> <changed tree> <map.blend> <plan.json>
-#     RUNS=8 SPIKE=10 CORE=<folder> tools/missing_pairs.sh ...   (CORE: an eternal_return_core unpacked there, both sides)
+#     RUNS=8 SPIKE=10 CORE=<folder> tools/missing_pairs.sh ...   (CORE: an eternal_tide_core unpacked there, both sides)
 #     BASE_CORE=<folder> CORE=<folder> tools/missing_pairs.sh ...  (the base on one core, the change on another: a change
 #                                                                    to the core and the add-on, against the core shipped)
 #

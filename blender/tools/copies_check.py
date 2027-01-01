@@ -409,10 +409,10 @@ def check_asked():
         asked.append(json.loads(text))
         return "a copy too big" if len(asked) == 2 else None
 
-    core = types.ModuleType("eternal_return_core")
+    core = types.ModuleType("eternal_tide_core")
     core._native = types.SimpleNamespace(copies_problem=problem)
-    before = sys.modules.get("eternal_return_core")
-    sys.modules["eternal_return_core"] = core
+    before = sys.modules.get("eternal_tide_core")
+    sys.modules["eternal_tide_core"] = core
     try:
         copies_design.check("a tree", {"rules": 1})
         try:
@@ -425,9 +425,9 @@ def check_asked():
         del core._native.copies_problem
         copies_design.check("a tree", {"rules": 3})
     finally:
-        del sys.modules["eternal_return_core"]
+        del sys.modules["eternal_tide_core"]
         if before is not None:
-            sys.modules["eternal_return_core"] = before
+            sys.modules["eternal_tide_core"] = before
     assert asked == [{"rules": 1}, {"rules": 2}], asked
     print("  refused by the game's own rules, where the core's there to ask")
 

@@ -79,7 +79,7 @@ jobs:
           echo "BLENDER=$HOME/blender/blender" >> "$GITHUB_ENV"
           echo "BLENDER_USER_RESOURCES=$RUNNER_TEMP/profile" >> "$GITHUB_ENV"
           export BLENDER="$HOME/blender/blender" BLENDER_USER_RESOURCES="$RUNNER_TEMP/profile"
-          "$BLENDER" -b --factory-startup --command extension build --source-dir eternal_return --output-filepath "$RUNNER_TEMP/er.zip"
+          "$BLENDER" -b --factory-startup --command extension build --source-dir eternal_tide --output-filepath "$RUNNER_TEMP/er.zip"
           "$BLENDER" -b --command extension install-file -r user_default --enable "$RUNNER_TEMP/er.zip"
 
       # (a run's own seeds, by its number: the same ones if it's run again. From so far on none by hand has been there)

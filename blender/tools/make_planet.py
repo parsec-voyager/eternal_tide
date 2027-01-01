@@ -1,4 +1,4 @@
-"""Make a planet for sphere maps' "planet" setting (eternal_return/planet.py draws it): a tile pyramid of an
+"""Make a planet for sphere maps' "planet" setting (eternal_tide/planet.py draws it): a tile pyramid of an
 equirectangular image of a whole planet, from a single image or a grid of equal images covering it (NASA's Blue Marble
 Next Generation comes as 4 x 2 of 21600 x 21600, A1..D2).
 

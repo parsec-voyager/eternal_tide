@@ -21,7 +21,7 @@ from mathutils import Matrix, Vector
 
 
 def module(name):
-    return next(found for key, found in sys.modules.items() if key.endswith("eternal_return." + name))
+    return next(found for key, found in sys.modules.items() if key.endswith("eternal_tide." + name))
 
 
 def tiled(name, x):

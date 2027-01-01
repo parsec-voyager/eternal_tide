@@ -1880,17 +1880,6 @@ tool) and renewed by the watch once a minute. All of it seen only against a stan
 Origin: the hold's first version, whose only own end was the 8 hours.
 Last checked: 2026-12-24, on 2ccf9c8: 29 cases against the stand-in, with two shells.
 
-### [~] The internal names
-
-The engine's are Eternal Tide's since 0.36.0: the crates, the Python module and its wheel (`eternal_tide_core`), the
-Godot extension, and the Google key's folder (`~/.config/eternal_tide/`). Left, once 0.36.0 is released with every
-platform's wheel: the add-on's id and folder (`eternal_return`), which take that wheel. To Blender a new id is a new
-extension, whose preferences start fresh, so the user's are carried over. Until then `blender/tools/update_core_wheel.sh`
-builds no wheel of the checkout's: the add-on asks for it by the old name.
-
-Kept on purpose: the operators (`er.fly`), the panels and the keys a map's file holds, and the template,
-`eternal_return.blend`: new names would cost the user's shortcuts and some 60 maps a conversion, for what nobody sees.
-
 ### [ ] A 72 to 90 Hz budget as a formal target
 
 ### [~] PC VR confirmed

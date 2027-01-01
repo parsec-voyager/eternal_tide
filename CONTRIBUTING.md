@@ -55,14 +55,14 @@ Maps are made in Blender with the [Eternal Tide add-on](blender/). You need Blen
 
 ```
 cd blender
-eternal_return/install.sh
+eternal_tide/install.sh
 ```
 
 That script is for a Mac. On Linux, run what it runs, where `blender` is Blender's program:
 
 ```
 zsh tools/fetch_wheels.sh
-blender -b --factory-startup --command extension build --source-dir eternal_return --output-filepath eternal_tide.zip
+blender -b --factory-startup --command extension build --source-dir eternal_tide --output-filepath eternal_tide.zip
 blender -b --command extension install-file -r user_default --enable eternal_tide.zip
 ```
 
