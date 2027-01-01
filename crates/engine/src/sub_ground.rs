@@ -16,6 +16,7 @@
 
 use crate::below::Below;
 use crate::chart::{Chart, V3};
+use crate::faces::balls_near;
 use crate::ground::{Cutter, Near};
 use crate::keep;
 use crate::kept::{Identity, In, Kept, places};
@@ -843,6 +844,23 @@ fn within_parent(parent: &Kept, level: &mut Kept, foot: V3) {
         level.full = parent.full && held < level.window;
         level.window = crate::settle::py_min(level.window, held);
     }
+}
+
+/// Whether each of the map's faces comes within `reach` of a point (today's map units), by the ball round it: none that
+/// does is left out
+pub fn faces_within(map: &levels::Map, here: &Here, point: V3, reach: f64) -> Result<Vec<bool>, Stop> {
+    let world = keep::World::of(here.world, map.chart, here.levels)?;
+    let (middle, radius) = map.balls();
+    // (deep down the sight is less than a float tells on the mesh: a face by the point is never further than that. Of the
+    // mesh's own size and not the world's, which is past a float's range from 1,024 halvings down)
+    let size = |(at, ball): (&V3, &f64)| at[0].abs() + at[1].abs() + at[2].abs() + ball;
+    let told = 1e-12 * middle.iter().zip(radius).map(size).fold(0.0, f64::max);
+    let wide: Vec<f64> = radius.iter().map(|ball| ball + told).collect();
+    let mut within = vec![false; map.mesh.len()];
+    for f in balls_near(middle, &wide, &world, point, reach) {
+        within[f as usize] = true;
+    }
+    Ok(within)
 }
 
 /// A level (today's world's) made a rung: each face's root moved among its tiles ([`ROOT_NEAR`]), placed, and the

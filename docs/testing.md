@@ -1367,3 +1367,7 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   a cut, from 24 to 300 halvings down, and it lacks no tile the exact cut has. The smooth Darb torus with frames, which no
   test of these flies, had the same, twice as long -> `a_smooth_maps_coarse_rung_is_cut_by_floats` (the same file): no
   point of the surface in the window is bare.
+- 1-1 near the top of a climb over the Darb torus with frames three ticks in a row took 18 to 29 ms on the Mac: a rung cut
+  wider brought hundreds of faces more, and each had its bars cut in that tick, all of them past the sight. Nothing told
+  which faces are in sight -> `every_face_within_reach_is_told` (crates/engine/tests/rung_cuts.rs) holds the list they're
+  left out by: no face with a point within reach is missing. How long a tick takes, only `sub_floor_flight` says.
