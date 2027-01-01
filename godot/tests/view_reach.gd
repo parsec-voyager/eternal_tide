@@ -13,7 +13,13 @@ extends Node
 ## far ahead each level goes on (frames_drawn()'s "stands"), frame by frame. On, a level is nearer than off's mean at
 ## NEARER of its frames at the most, and what comes at its far edge at once is BATCH cells or less on average: built out
 ## ahead and drawn whole, up to 12 cells came at once, and just before that it stood nearer than with the switch off (seen
-## by the user in the headset, 25 December 2026). VIEW REACH PASS, or FAIL.
+## by the user in the headset, 25 December 2026).
+##
+## With --opened, at a screen's settings (none of the above), in place of all that: the map opened with the switch off,
+## then on, and left alone. Once its frames have settled each level stands as far out as with it off, SHORT cells aside. A
+## level built out ahead while the budget still held a fresh map's first builds short, and not wanted ahead any more once
+## they had landed, stayed at the edge of the one before till the drone moved: 9 cells of its 32 (1 January 2027, seen by
+## pictures of one view that weren't the same). VIEW REACH PASS, or FAIL.
 
 const Args := preload("res://args.gd")
 const LOWER := 8
@@ -28,6 +34,7 @@ const NEARER := 0.05
 const BATCH := 2.0
 ## An edge that has come this much further between two frames (cells) has had a batch
 const CAME := 0.25
+const SHORT := 3.0
 
 var main: Node
 var ahead_most := 0.0
@@ -38,7 +45,7 @@ func _ready() -> void:
 	for argument in Args.user():
 		if argument.begins_with("--pieces-ahead="):
 			ahead_most = 1000.0 * float(argument.trim_prefix("--pieces-ahead="))
-	run.call_deferred()
+	(just_opened if Args.user().has("--opened") else run).call_deferred()
 
 
 ## The frames once they've settled: the pieces, the levels' least reach (cells, of those not kept whole), the budget's
@@ -61,6 +68,33 @@ func settled() -> Dictionary:
 					reach = minf(reach, level["radius"])
 			return {"pieces": pieces, "reach": reach, "share": float(drawn["reach_share"]), "settled": now - steady >= 1000}
 	return {}
+
+
+## How far out each level stands once the map's opened again, with the switch on or off, and settled (cells)
+func opened(on: bool) -> Dictionary:
+	main.ui.change("app", "view_reach", on)
+	main.load_map(main.map_path)
+	await get_tree().process_frame
+	while main.load_hold >= 0.0:
+		await get_tree().process_frame
+	await settled()
+	var edges := {}
+	var drawn: Dictionary = JSON.parse_string(String(main.map.frames_drawn()))
+	for level in drawn["shown"]:
+		if level["stands"][0] != null:
+			edges[int(level["level"])] = float(level["stands"][0])
+	return edges
+
+
+func just_opened() -> void:
+	main.camera.set_process(false)
+	main.gamepad.set_process(false)
+	var without := await opened(false)
+	var with := await opened(true)
+	print("VIEW REACH just opened: levels %s cells out, %s with it on" % [without, with])
+	var short := without.keys().filter(func(level): return with.get(level, 0.0) < without[level] - SHORT)
+	print("VIEW REACH PASS" if short.is_empty() and not without.is_empty() else "VIEW REACH FAIL: levels %s stand short" % [short])
+	get_tree().quit()
 
 
 ## GLIDE seconds along the surface: each level's far edge ahead, frame by frame (cells)
