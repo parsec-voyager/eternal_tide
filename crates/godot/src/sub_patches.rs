@@ -246,6 +246,37 @@ mod tests {
         }
     }
 
+    /// A dive's level 0 cut ahead (near_on()) is as wide as any tick on the way asks for it once it's cut near the foot
+    /// (box_reach() of the sight then), and not asked for while none does. It was cut in the tick that first asked, 906
+    /// faces of it on the smooth Darb torus (1 January 2027).
+    #[test]
+    fn level_0_is_cut_ahead_as_wide_as_the_dive_will_ask() {
+        for (tile, log_loop, whole_tiles) in
+            [(0.9, 2f64.ln(), true), (0.7, 1.618f64.ln(), false), (1.3, 5f64.ln(), true)]
+        {
+            let least = SUPER_LEAST * tile;
+            for across in [0.3, 0.9, 1.1, 1.9, 3.7, 6.0, 40.0].map(|x| x * least) {
+                for s in 1..=12 {
+                    // The ticks from the level before to this one, and what the near ones among them ask
+                    let asks: Vec<f64> = (0..=100)
+                        .map(|k| across * (-((s - 1) as f64 + k as f64 / 100.0) * log_loop).exp())
+                        .filter(|&x| x < least)
+                        .map(|x| box_reach(x, 1.0, tile, whole_tiles).1)
+                        .collect();
+                    let ahead = near_on(across, s, log_loop, tile, whole_tiles);
+                    let widest = asks.iter().copied().fold(0.0, f64::max);
+                    match ahead {
+                        Some(ahead) => {
+                            assert!(ahead >= widest - 1e-12 && widest > 0.0, "{across}, {s} on: {ahead} for {widest}");
+                            assert!(ahead <= 1.05 * widest.max(box_reach(0.95 * least, 1.0, tile, whole_tiles).1));
+                        }
+                        None => assert!(asks.is_empty(), "{across}, {s} on: {widest} asked and not cut"),
+                    }
+                }
+            }
+        }
+    }
+
     /// Every floor shader's look into its table of 24 colors is held within it: a fragment the rasterizer works out
     /// but doesn't show (a huge triangle's edge) carries any COLOR, and past the table the software renderer read
     /// off the end of it and the game fell (signal 11 over plane_2x2_triangles and plane_penrose_frames, the bug hunt
@@ -674,6 +705,18 @@ fn box_reach(across: f64, stretch: f64, tile: f64, whole_tiles: bool) -> (f64, f
     (half * stretch.min(STRETCH_MOST), out_to)
 }
 
+/// How far out a level's rung is needed (level units) as a dive comes to its next levels, `s` of them on, the sight
+/// `across` of its units now: [`box_reach`] where it's cut near the foot by then, at its widest since the level before
+/// (the sight shrinks by `log_loop` a level); None while the sight is still [`SUPER_LEAST`] of its tiles.
+///
+/// Every level but the first is asked for as the one coarser was before it, so what it will need is known. Level 0 was
+/// only told as it was cut, the sight's whole width at once: on the smooth Darb torus 906 faces of it in one tick of each
+/// dive, ten halvings down (25 ms in the cloud, 1 January 2027).
+fn near_on(across: f64, s: i64, log_loop: f64, tile: f64, whole_tiles: bool) -> Option<f64> {
+    let (on, least) = (|s: i64| across * (-s as f64 * log_loop).exp(), SUPER_LEAST * tile);
+    (on(s) < least).then(|| box_reach(on(s - 1).min(least), 1.0, tile, whole_tiles).1)
+}
+
 /// How far round a point (its own world's map units) a level has every tile
 fn tiles_out_to(level: &Kept, point: V3) -> f64 {
     if level.full {
@@ -968,15 +1011,21 @@ impl SubPatches {
         let (rule, hi) = (floor.rule, self.finest);
         // (a level passed, or far below where the drone is now since it turned: not waited for)
         self.waiting.retain(|&d, _| (hi - self.asked.len() as i64..=hi + 2 * AHEAD_MOST).contains(&d));
-        let landing = landing.filter(|_| !self.ahead_off && descent < 0.0 && !self.asked.is_empty());
+        // (a climb's only near the top, where a level's rung is the map's faces by the hundred: round where the foot is)
+        let (dives, climbs) = (descent < 0.0, descent > 0.0 && here.levels < keep::FLOAT_N);
+        let landing = if climbs { Some(foot) } else { landing.filter(|_| dives) };
+        let landing = landing.filter(|_| !self.ahead_off && !self.asked.is_empty());
         let (Some(landing), false) = (landing, self.ahead.as_ref().is_some_and(|ahead| ahead.busy)) else { return };
-        let pace = -descent / rule.log_loop;
+        let pace = descent.abs() / rule.log_loop;
         let course = Course { asked: self.asks.clone(), finest: hi, foot, landing, log_loop: rule.log_loop };
         let most = (((AHEAD_TIMES * self.ahead_took + AHEAD_MORE) * pace).ceil() as i64).clamp(1, AHEAD_MOST);
         let lo = hi + 1 - course.asked.len() as i64;
+        // (the finest to cut: in a climb no finer one comes)
+        let finest = if dives { hi + most } else { hi };
         let units: BTreeMap<i64, f64> =
-            (lo - 1..=hi + most).map(|d| (d, self.unit(rule, here.world.rho, here.levels, d))).collect();
-        let past = past_window(rule, &map.chart());
+            (lo - 1..=finest).map(|d| (d, self.unit(rule, here.world.rho, here.levels, d))).collect();
+        let chart = map.chart();
+        let past = past_window(rule, &chart);
         let past = |d: i64| past * units[&(d - 1)];
         // Each level's kept tiles where they are in today's map
         let holds = |held: &(Arc<Kept>, V3, f64), round: V3, window: f64| held.0.covers(held.1, held.2, round, window);
@@ -995,12 +1044,21 @@ impl SubPatches {
         let mut cuts: Vec<Cut> = Vec::new();
         let mut under: Option<(V3, f64)> = None;
         // (level 0 too, near the top: it's cut again wider for each level that comes in there)
-        for d in (if lo == 0 && here.levels < keep::FLOAT_N { 0 } else { lo + 1 }..=hi + most).rev() {
+        let tile = rule.radii.iter().copied().fold(0.0, f64::max);
+        let whole_tiles = keep::fixes_corners(&chart);
+        for d in (if lo == 0 && here.levels < keep::FLOAT_N { 0 } else { lo + 1 }..=finest).rev() {
             let u = units[&d];
             // (the drone is somewhere between a level and the next now, so where it comes to s levels on it asks for
             // from up to a level sooner, its foot further from where it's going)
             let ask = |s: i64| {
-                let window = course.window_at(d, s).map(|w| w * u);
+                let asked = course.window_at(d, if dives { s } else { -s });
+                // (level 0 has no coarser one to tell that it's about to be cut near the foot)
+                let near = if dives && d == 0 {
+                    near_on(self.sight_last.0 / u, s, rule.log_loop, tile, whole_tiles)
+                } else {
+                    None
+                };
+                let window = asked.into_iter().chain(near).reduce(f64::max).map(|w| w * u);
                 window.map(|w| [(course.foot_at(s as f64 - 1.0), w), (course.foot_at(s as f64), w)])
             };
             let asks: Vec<(V3, f64)> = (1..=most).filter_map(ask).flatten().collect();

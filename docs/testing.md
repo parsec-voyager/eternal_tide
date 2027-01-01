@@ -1376,3 +1376,8 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   `a_view_takes_the_cheaper_steps` (crates/engine/tests/march.rs) holds a close view to long steps and an open one of a
   dive to short ones, and march_box_dense the long steps' picture to the engine's numbers. The time itself only the Mac
   and the headset tell (`march_time.gd`).
+- 1-1 each dive over the smooth Darb torus with frames dropped a frame ten halvings down: its coarsest level was cut on
+  906 faces in the one tick that first asked for it near the drone, where every finer one is cut ahead. Only the slowest
+  tick of a flight shows it, and `sub_floor_flight` lets a tick take 50 ms ->
+  `level_0_is_cut_ahead_as_wide_as_the_dive_will_ask` (crates/godot/src/sub_patches.rs) holds what's cut ahead to what
+  the ticks on the way ask.
