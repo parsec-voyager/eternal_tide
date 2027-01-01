@@ -257,6 +257,7 @@ impl crate::drone::Reloaded for ErMarch {
         self.base_mut().set_scale(scale);
         self.brought = true;
         self.auto = from.auto.clone().filter(|_| self.auto_resolution);
+        self.tried = from.tried.clone();
         Ok(state)
     }
 }
