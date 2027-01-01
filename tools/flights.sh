@@ -1,11 +1,12 @@
 #!/bin/zsh
-# flights.sh [pull|list|report [<flight>]|replay <flight> [mac|quest] [<out>] [<most seconds>] [<speed>]|movie <flight>
+# flights.sh [pull [quest]|list|report [<flight>]|replay <flight> [mac|quest] [<out>] [<most seconds>] [<speed>]|movie <flight>
 # [<out.mp4>]]: the flights the app logged (main.gd's flight log: every flight flown, the last 100 kept and 1 GB at
 # most, in the app's user://flights), looked at, flown again and made into movies.
 #   pull              the headset's flights copied to flights/quest/ here, the Mac app's own to flights/mac/, but for
 #                     those that are there already; what has gone from the headset stays here (flights/ is not in git:
 #                     a flight is where and how its pilot flew). Done each time the headset has been used for something
-#                     (quest_hold.sh off does it), so no flight is lost
+#                     (quest_hold.sh off does it), so no flight is lost. With quest the headset's alone: the Mac's have
+#                     the log of a test that's flying there among them
 #   list              those copied, each with its summary line
 #   report [<flight>] a flight's report (tools/flight_report.py; the newest pulled if none is named; more after it
 #                     goes to the report: --all, --around HH:MM:SS)
@@ -71,7 +72,7 @@ case $what in
     else
       print -u2 "flights.sh: adb doesn't reach the headset (off the Mac's cable, or asleep?): none of its flights copied"
     fi
-    for f in "$mac"/*.jsonl(N); do
+    [[ ${1:-} == quest ]] || for f in "$mac"/*.jsonl(N); do
       to=$root/flights/mac/${f:t}
       (( $(bytes $to) == $(bytes $f) )) || { cp -p $f $to && print -r -- "$(bytes $to) mac/${f:t}" }
     done

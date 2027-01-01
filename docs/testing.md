@@ -448,7 +448,7 @@ sticks, and replays the same. In the endless rooms a state says only what's new 
 
 - `tools/flights.sh pull` copies the headset's flights (it must be awake) to `flights/quest/` and the Mac's to
   `flights/mac/` (git-ignored), those that aren't there yet: nothing takes them away there. `tools/quest_hold.sh off`
-  does it too, so the flights are copied each time the headset has been used for a test; `list`; `report [<flight>]`
+  does it too (`pull quest`, the headset's alone), so the flights are copied each time the headset has been used for a test; `list`; `report [<flight>]`
   (`tools/flight_report.py`: `--all`, or `--around HH:MM:SS`, a screenshot's clock time, for the ten seconds either
   side); `replay <flight> mac|quest [out]` (one that isn't followed to its end says REPLAY FAIL, and why).
 - Pictures at moments of a replay: `--test=res://tests/replay_shots.gd --at=<s,...> --shots=<folder>`.

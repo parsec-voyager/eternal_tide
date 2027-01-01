@@ -207,6 +207,7 @@ case $what in
   shell|exec-out)
     said="$(cd $ER_HEADSET && sh -c "run_as() { shift; \"\$@\"; }; ${*/run-as/run_as}"; print x)"
     said=${said%x}
+    [[ $what == exec-out && -e $ER_HEADSET/slow ]] && sleep 20
     [[ $what == exec-out && -e $ER_HEADSET/cable_out ]] && said=${said[1,20]}
     print -rn -- $said ;;
 esac
@@ -235,8 +236,22 @@ so "one that's cut short leaves the copy there was, and says so" "$said, $(tail 
 rm $headset/cable_out $headset/calls
 HOME=$out/home $tools/quest_hold.sh off test > /dev/null 2>&1
 so "a test's own hold that ends copies nothing" "$(grep -c exec-out $headset/calls)" "0"
+print "a test's own, still flying" > $flights/20270106.jsonl
 HOME=$out/home $tools/quest_hold.sh off > /dev/null 2>&1
 so "a session's that ends copies first, then lets go" "$(grep -oE 'exec-out|automation_disable' $headset/calls | xargs), $(tail -n 1 $on_mac/quest/20270102.jsonl)" "automation_disable exec-out automation_disable, further"
+so "and none of the Mac's, where a test may be flying" "$(ls $on_mac/mac/20270106.jsonl 2> /dev/null)"
+rm $flights/20270106.jsonl $headset/calls
+print "once more" >> $headset/files/flights/20270102.jsonl
+touch $headset/slow
+HOME=$out/home $tools/quest_hold.sh off > $out/stopped.txt 2>&1 &
+stopping=$!
+for k in {1..50}; do grep -qs exec-out $headset/calls && break; sleep 0.1; done
+kill $stopping; wait $stopping
+so "one that's stopped as it copies lets go at once all the same" "$(grep -oE 'exec-out|automation_disable' $headset/calls | xargs), $(<$out/stopped.txt), $(tail -n 1 $on_mac/quest/20270102.jsonl)" "exec-out automation_disable" "hold off" ", further"
+rm $headset/slow
+touch $headset/cable_out
+so "and one whose copying is cut short says so, and lets go" "$(HOME=$out/home $tools/quest_hold.sh off 2>&1)" "not all of the pilot's new flights are on the Mac" "hold off"
+rm $headset/cable_out
 touch $headset/away; print "a newer one" > $flights/20270105.jsonl
 pull
 so "with no headset there the Mac's are copied still" "$said" "adb doesn't reach the headset" "mac/20270105.jsonl" "exit 0"

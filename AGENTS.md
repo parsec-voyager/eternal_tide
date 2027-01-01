@@ -259,7 +259,7 @@ What to run for each kind of change, how the tests run, and every gap they've ha
   safety stop comes.
 - Every job that connects to the headset copies the pilot's new flights to the Mac (the user's yes, 1 January 2027: the
   headset keeps their last 100, the Mac all of them). `tools/quest_hold.sh off` does it; a job without a hold (an
-  install, a look at its log) runs `tools/flights.sh pull` once it's done, never while a test is timed.
+  install, a look at its log) runs `tools/flights.sh pull quest` once it's done, never while a test is timed.
 - No drastic adb moves (reconnects, kill-server, tcpip, reboots, force-stops, installs) while another agent is using
   it: read-only adb (status, dumpsys, getprop, `logcat -d`) is fine; offer the drastic test for a quiet moment.
 - Building, installing, testing and measuring in the headset: [docs/quest.md](docs/quest.md). The extension for
