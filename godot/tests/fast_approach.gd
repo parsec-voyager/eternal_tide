@@ -16,6 +16,7 @@ extends Node
 ## (a finer tile come in over it). A surface's nearest point swung more
 ## than LOST off the thrust axis (a fractal's, finer levels drawn nearer as it dives) ends the trial too: "lost it".
 ## --dive-for=<s>: the thrust held that long (DIVE by default); --tilt-after=<s>: straight at it till then, the tilt after;
+## --ahead-first: with auto scale's Ahead First;
 ## --tilt=<degrees>: the thrust aimed that far off the way to what auto scale measures to, toward a fixed heading
 ## across it (an Earth's ground ahead, a slope rising into the flight: auto scale measures straight down there),
 ## --thrusts= (newtons, default 30,100,300,1000), --fps= (frame rates, default 60,20), --starts= (far,near), --trace,
@@ -254,6 +255,7 @@ func trial(mesh: Variant, start: String, fps: float, thrust: float) -> void:
 			map = main.map
 			await wait_frames(3)
 	setting("auto_scale", true)
+	setting("auto_scale_ahead_first", "--ahead-first" in Args.user())
 	setting("horizon", true)
 	if mesh != null:
 		setting("auto_scale_mesh", mesh)

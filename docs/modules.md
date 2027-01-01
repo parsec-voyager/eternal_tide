@@ -11,7 +11,8 @@ parent, `use super::*` in the child, `pub(super)` on what crosses).
   ([spec/physics.md](../spec/physics.md)).
 - `rates.rs`: sticks to commands, thrust and rotation rates ([spec/rates.md](../spec/rates.md)).
 - `features.rs`: the flight features (brake, auto scale, scale and zoom, lens clip, stop at surface, tidal lock,
-  gravity, orbit, wrap, loop, the HUD's readouts; [spec/features.md](../spec/features.md)).
+  gravity, orbit, wrap, loop, the HUD's readouts; [spec/features.md](../spec/features.md)). `ahead.rs`: auto scale's
+  Ahead First, what's ahead of the drone and what a step makes of its size.
 
 ## crates/flight (the flight both hosts share)
 

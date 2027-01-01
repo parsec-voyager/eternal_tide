@@ -108,6 +108,10 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   ground of a sphere, the Mandelbrot floor or the Earth, a hair under the horizon: `tests/click_horizon.gd`.
   A test that dives at random has to pass with other random numbers too: another system's last digits make it another
   dive.
+- **Auto Scale's Ahead First (`crates/core/src/ahead.rs`):** the core's tests by name (`cargo test -p eternal_tide_core
+  ahead_first`); the same flight through the Sierpinski with it off and on, how often the size swings and what a frame's
+  steps cost, `tests/ahead_first.gd` (any fractal map); straight and slanted dives at any map's surface with it on,
+  `tests/fast_approach.gd --ahead-first`.
 - **The maps made of copies (`copies.rs`), and what's shared by every fractal (`place.rs`, `surface.rs`):** the
   engine's tests, `--test copies` (places against fractions and whole numbers, the search against every piece looked
   at, and that nothing drawn moves or changes on the way in) and `--test march`. The random ones run one seed; after a
@@ -1417,6 +1421,10 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   would have been in their list again, and without it six tests had no map to fly -> lent for the run and taken back, a
   stopped run's too (`tools/regress_verdicts.sh`, whose first try of it passed with the maps left there: it looked for
   words that were there either way).
+- 1-1 climbing out past the top of the smooth Darb torus fell to 54 frames a second in the headset: from high over a map
+  the search for the point below looked at nearly all of its faces, for a week. The climb test ends where it began,
+  low over the map, where few faces are near -> `few_faces_are_looked_at_from_high_over_a_torus`
+  (crates/surface/tests/nearest_fold.rs) counts them out to 2.5 times a torus's size.
 - 1-1 the map was gone from the view for two seconds in the user's flight of 28 December: in a fast climb with the drone
   grown by hand to some 15 times what its height makes it, the world came up a level a frame at the most and was left
   behind, the drone's height 10^60 of its units and more (a dive takes as many levels as it needs). The tests' climbs go

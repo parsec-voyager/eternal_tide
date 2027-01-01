@@ -1,8 +1,8 @@
 //! The drone's flight features ([`eternal_tide_core::features`]), each on its own, by hand.
 
 use eternal_tide_core::features::{
-    Controls, Features, LEAST_START, ON_SURFACE, OrbitAxes, Pose, READ_STEPS, STEP, Settings, SplitAxes, Surroundings,
-    Target, Wrap, control_position, convert_control,
+    Controls, Features, LEAST_START, ON_SURFACE, OrbitAxes, Pose, READ_STEPS, SIDE_SMOOTHING, STEP, Settings,
+    SplitAxes, Surroundings, Target, Wrap, control_position, convert_control,
 };
 use eternal_tide_core::{Commands, DroneParams, DroneState};
 
@@ -14,6 +14,8 @@ fn settings() -> Settings {
         auto_scale_mesh: false,
         auto_scale_max_distance: 0.0,
         auto_scale_max_at_start: false,
+        auto_scale_ahead_first: false,
+        auto_scale_side_smoothing: SIDE_SMOOTHING,
         auto_scale_axes: None,
         bounded: false,
         default_clip_start: 0.5,
@@ -1939,5 +1941,295 @@ fn zoomed_about_a_globes_center_the_drone_stays_over_the_ground() {
             }
         }
         assert!((p.scale / left - 1.0).abs() < 1e-6 && left > 0.3 * size, "{height} {size}: {p:?}, was {left}");
+    }
+}
+
+/// Balls (center, radius) and walls facing +X (where), as a host measures a surface; what's asked of it counted
+#[derive(Clone, Default)]
+struct Things {
+    balls: Vec<([f64; 3], f64)>,
+    walls: Vec<f64>,
+    measured: u32,
+    looked: u32,
+}
+
+impl Things {
+    fn nearest(&self, p: [f64; 3]) -> Target {
+        let of_ball = |&(c, r): &([f64; 3], f64)| [0, 1, 2].map(|k| c[k] + (p[k] - c[k]) * r / distance(p, c));
+        let points = self.balls.iter().map(of_ball).chain(self.walls.iter().map(|&x| [x, p[1], p[2]]));
+        let nearest = points.min_by(|&a, &b| distance(a, p).total_cmp(&distance(b, p)));
+        Target { origin: [0.0; 3], nearest, surface_only: true, rotation: NO_TURN, selection: 1 }
+    }
+
+    fn inside(&self, p: [f64; 3]) -> bool {
+        self.balls.iter().any(|&(c, r)| distance(p, c) <= r) || self.walls.iter().any(|&x| p[0] <= x)
+    }
+}
+
+impl Surroundings for Things {
+    fn measure(&mut self, p: [f64; 3]) -> Option<Target> {
+        self.measured += 1;
+        Some(self.nearest(p))
+    }
+
+    /// None in one, as a solid's host has it
+    fn look(&mut self, p: [f64; 3]) -> Option<Target> {
+        self.looked += 1;
+        (!self.inside(p)).then(|| self.nearest(p))
+    }
+
+    fn crossing(&mut self, a: [f64; 3], b: [f64; 3]) -> Option<(f64, f64)> {
+        if distance(a, self.nearest(a).nearest?) > distance(a, b) {
+            return None;
+        }
+        let met = (1..=1000).find(|&k| self.inside([0, 1, 2].map(|i| a[i] + (b[i] - a[i]) * k as f64 / 1000.0)))?;
+        let met = (met - 1) as f64 / 1000.0;
+        Some((met * distance(a, b), (1.0 - met) * distance(a, b)))
+    }
+}
+
+/// Auto scale to the surface with Ahead First (on), flown with no air
+fn to_surface(on: bool) -> Settings {
+    Settings { auto_scale: true, auto_scale_mesh: true, auto_scale_ahead_first: on, ..vacuum() }
+}
+
+/// A drone coasting from a place at a velocity (its own meters a second), 8 of its meters from what's nearest: its pose
+/// at each step
+fn coasted(world: &mut Things, s: &Settings, from: [f64; 3], velocity: [f64; 3], steps: usize) -> Vec<Pose> {
+    let scale = distance(from, world.nearest(from).nearest.unwrap()) / 8.0;
+    let (mut f, mut p) = (Features::new(0.5 * scale, 1e4 * scale), Pose { position: from, scale, ..pose() });
+    let mut d = DroneState { velocity, ..DroneState::default() };
+    (0..steps)
+        .map(|_| {
+            f.frame(&mut p, &mut d, &controls(), s, STEP, world);
+            p
+        })
+        .collect()
+}
+
+/// How often the drone's size is halved, or doubled, before it goes the other way
+fn swings(poses: &[Pose]) -> usize {
+    let (mut turns, mut way, mut low, mut high) = (0, 0, poses[0].scale, poses[0].scale);
+    for p in poses {
+        (low, high) = (low.min(p.scale), high.max(p.scale));
+        if way <= 0 && p.scale >= 2.0 * low {
+            (turns, way, high) = (turns + 1, 1, p.scale);
+        } else if way >= 0 && p.scale <= high / 2.0 {
+            (turns, way, low) = (turns + 1, -1, p.scale);
+        }
+    }
+    turns
+}
+
+#[test]
+fn ahead_first_a_straight_dive_and_a_climb_straight_out_are_as_without_it() {
+    for (velocity, steps) in [(-16.0, 400), (-160.0, 60), (16.0, 300)] {
+        let mut wall = Things { walls: vec![0.0], ..Things::default() };
+        let [as_ever, ahead] =
+            [false, true].map(|on| coasted(&mut wall, &to_surface(on), [8.0, 0.0, 0.0], [velocity, 0.0, 0.0], steps));
+        for (a, b) in as_ever.iter().zip(&ahead) {
+            // (as many of its own meters from the wall: 8, or what the first step left of them)
+            let off = (b.position[0] / b.scale) / (a.position[0] / a.scale);
+            assert!((off - 1.0).abs() < 0.12, "at {velocity} m/s: {off} times as far off, {b:?}, without it {a:?}");
+        }
+        let (a, b) = (as_ever[steps - 1].scale.ln(), ahead[steps - 1].scale.ln());
+        assert!((b / a - 1.0).abs() < 0.05, "at {velocity} m/s the size e^{b}, without it e^{a}");
+    }
+}
+
+#[test]
+fn ahead_first_what_the_drone_flies_past_hardly_changes_its_size() {
+    // Along a row of balls 3 off its way, every 60, toward a wall far on
+    let row = Things {
+        balls: (0..20).map(|k| ([-60.0 * k as f64, 4.0, 0.0], 1.0)).collect(),
+        walls: vec![-1e5],
+        ..Things::default()
+    };
+    let flown = |on, smoothing| {
+        let s = Settings { auto_scale_side_smoothing: smoothing, ..to_surface(on) };
+        coasted(&mut row.clone(), &s, [30.0, 0.0, 0.0], [-16.0, 0.0, 0.0], 3000)
+    };
+    let (as_ever, ahead, slowest) = (flown(false, 12.0), flown(true, 12.0), flown(true, 60.0));
+    assert!(swings(&as_ever) >= 10, "{}", swings(&as_ever));
+    let small = |poses: &[Pose]| poses.iter().map(|p| p.scale).fold(f64::INFINITY, f64::min);
+    let big = |poses: &[Pose]| poses.iter().map(|p| p.scale).fold(0.0, f64::max);
+    assert!(swings(&ahead) <= 2 && swings(&slowest) <= 1, "{} and {}", swings(&ahead), swings(&slowest));
+    assert!(big(&ahead) / small(&ahead) < big(&as_ever) / small(&as_ever) / 2.0);
+    let later = |poses: &[Pose]| big(&poses[1500..]) / small(&poses[1500..]);
+    assert!(later(&slowest) < 1.0 + 0.5 * (later(&ahead) - 1.0), "{} and {}", later(&slowest), later(&ahead));
+    // And it isn't nearer anything than two clip starts
+    for p in &ahead {
+        let off = distance(p.position, row.nearest(p.position).nearest.unwrap()) / p.scale;
+        assert!(off > 0.99, "{off} m: {p:?}");
+    }
+}
+
+#[test]
+fn ahead_first_turned_at_a_wall_it_passed_the_drone_is_small_enough_before_it_gets_there() {
+    // Grown between two rows, then turned straight at something near: slow and fast, it never gets through it, and comes
+    // as near as without
+    for speed in [5.0, 50.0, 500.0] {
+        let mut world = Things { walls: vec![0.0], ..Things::default() };
+        let s = to_surface(true);
+        let (mut f, mut p) = (Features::new(0.5, 1e4), Pose { position: [8.0, 0.0, 0.0], ..pose() });
+        let mut d = DroneState { velocity: [0.0, speed, 0.0], ..DroneState::default() };
+        f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut world);
+        // (beside a thing that's come up as near as it lets it)
+        world.walls = vec![p.position[0] - 1.1 * p.scale];
+        f.resume(&f.clone(), 1.0);
+        f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut world);
+        d.velocity = [-speed, 0.0, 0.0];
+        let wall = world.walls[0];
+        for step in 0..600 {
+            f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut world);
+            assert!(p.position[0] > wall && p.scale > 0.0, "at {speed} m/s, step {step}: {p:?}");
+        }
+        let off = (p.position[0] - wall) / p.scale;
+        assert!(speed < 50.0 || (0.9..1.3).contains(&off), "at {speed} m/s: {off} m");
+    }
+}
+
+#[test]
+fn ahead_first_switched_off_the_drones_soon_as_big_as_without_it() {
+    // Past a ball it's bigger than auto scale would have it; switched off there, it's in step within a few heights, with no
+    // jump, and for good: 8 of its meters from what's nearest
+    let mut world = Things { balls: vec![([0.0, 4.0, 0.0], 1.0)], walls: vec![-1e5], ..Things::default() };
+    let (on, off) = (to_surface(true), to_surface(false));
+    let (mut f, mut p) = (Features::new(0.5, 1e4), Pose { position: [40.0, 0.0, 0.0], scale: 4.9, ..pose() });
+    let mut d = DroneState { velocity: [-16.0, 0.0, 0.0], ..DroneState::default() };
+    let meters = |p: &Pose, world: &Things| distance(p.position, world.nearest(p.position).nearest.unwrap()) / p.scale;
+    f.frame(&mut p, &mut d, &controls(), &off, STEP, &mut world);
+    let kept = meters(&p, &world);
+    while p.position[0] > 0.0 {
+        f.frame(&mut p, &mut d, &controls(), &on, STEP, &mut world);
+    }
+    assert!(meters(&p, &world) < kept / 2.0, "{}", meters(&p, &world));
+    let mut before = p.scale;
+    for step in 0..400 {
+        f.frame(&mut p, &mut d, &controls(), &off, STEP, &mut world);
+        assert!((p.scale / before).ln().abs() < 0.15, "step {step}: {} times", p.scale / before);
+        before = p.scale;
+    }
+    assert!(near(meters(&p, &world), kept), "{} m, {kept} before", meters(&p, &world));
+}
+
+#[test]
+fn ahead_first_what_moves_by_itself_changes_the_drones_size_at_once() {
+    // As without it: still, or flying past
+    let s = Settings { auto_scale: true, auto_scale_ahead_first: true, ..vacuum() };
+    assert_eq!(sizes_at(&mut Features::new(0.1, 1e4), &s, &[10.0, 5.0, 40.0]), [1.0, 0.5, 4.0]);
+    let mut p = Pose { position: [0.0; 3], ..pose() };
+    let mut d = DroneState { velocity: [0.0, 1.0, 0.0], ..DroneState::default() };
+    let mut f = Features::new(0.1, 1e4);
+    for x in [10.0, 5.0, 40.0] {
+        f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut sel(x, 1));
+        assert!((p.scale / (x / 10.0) - 1.0).abs() < 0.01, "{x} off: {p:?}");
+    }
+}
+
+#[test]
+fn ahead_first_what_it_is_ahead_of_auto_scale_already_isnt_added_to_a_things_move() {
+    // Past a ball, bigger than auto scale would have it, which then goes: no bigger than the far wall has it, nor than it
+    // started at with Max Distance From the Start
+    let mut world = Things { balls: vec![([0.0, 4.0, 0.0], 1.0)], walls: vec![-100.0], ..Things::default() };
+    let s = Settings { auto_scale_max_at_start: true, ..to_surface(true) };
+    let (mut f, mut p) = (Features::new(0.5, 1e4), Pose { position: [40.0, 0.0, 0.0], scale: 4.9, ..pose() });
+    let mut d = DroneState { velocity: [-16.0, 0.0, 0.0], ..DroneState::default() };
+    while p.position[0] > 0.0 {
+        f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut world);
+    }
+    let in_step =
+        4.9 * 3.0 / world.clone().nearest([40.0, 0.0, 0.0]).nearest.map_or(0.0, |n| distance(n, [40.0, 0.0, 0.0]));
+    assert!(p.scale > 1.5 * in_step && p.scale < 4.9, "{p:?}, in step {in_step}");
+    world.balls.clear();
+    f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut world);
+    assert!((p.scale / 4.9 - 1.0).abs() < 0.02, "{p:?}");
+}
+
+#[test]
+fn ahead_first_a_step_of_many_heights_makes_the_drone_no_smaller_than_whats_ahead_needs() {
+    // 4 heights a step, along a wall, to a ball 0.9 heights off: 0.9 times its size, not e^-4
+    let world = Things { balls: vec![([8.0, 72.2, 0.0], 1.0)], walls: vec![0.0], ..Things::default() };
+    let flown = |on| coasted(&mut world.clone(), &to_surface(on), [8.0, 0.0, 0.0], [0.0, 3200.0, 0.0], 2);
+    let (as_ever, ahead) = (flown(false)[1].scale, flown(true)[1].scale);
+    assert!((as_ever - 0.9).abs() < 0.01 && (ahead / as_ever - 1.0).abs() < 0.05, "{ahead}, without it {as_ever}");
+}
+
+#[test]
+fn ahead_first_goes_on_through_the_hosts_rescales_and_the_limits_loops() {
+    // The same flight past balls, its units made 4 times bigger halfway; and looped at the scale's limits, the world's
+    // balls about one place
+    let world = Things { balls: vec![([0.0, 4.0, 0.0], 1.0), ([-60.0, 4.0, 0.0], 1.0)], ..Things::default() };
+    let s = to_surface(true);
+    let start = || {
+        let p = Pose { position: [40.0, 0.0, 0.0], scale: 4.0, ..pose() };
+        (Features::new(0.5, 1e4), p, DroneState { velocity: [-16.0, 0.0, 0.0], ..DroneState::default() })
+    };
+    let (mut f, mut p, mut d) = start();
+    let (mut g, mut q, mut e) = start();
+    let (mut here, mut there) = (world.clone(), world);
+    for step in 0..400 {
+        if step == 150 {
+            g.rescale(4.0, [7.0, 0.0, 0.0]);
+            let moved = |x: [f64; 3]| [7.0 + 4.0 * x[0], 4.0 * x[1], 4.0 * x[2]];
+            (q.position, q.scale) = (moved(q.position), 4.0 * q.scale);
+            there.balls.iter_mut().for_each(|(c, r)| (*c, *r) = (moved(*c), 4.0 * *r));
+        }
+        f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut here);
+        g.frame(&mut q, &mut e, &controls(), &s, STEP, &mut there);
+        let by = if step < 150 { 1.0 } else { 4.0 };
+        assert!((q.scale / p.scale / by - 1.0).abs() < 1e-9, "step {step}: {q:?}, {p:?}");
+    }
+    let looping = Settings { min_scale: 0.01, max_scale: 1.0, loop_factor: Some(100.0), ..s };
+    let (mut f, mut p) = (Features::new(0.5, 1e4), Pose { position: [8.0, 0.0, 0.0], ..pose() });
+    let mut d = DroneState { velocity: [-16.0, 0.0, 0.0], ..DroneState::default() };
+    let mut wall = Things { walls: vec![0.0], ..Things::default() };
+    for step in 0..1000 {
+        f.frame(&mut p, &mut d, &controls(), &looping, STEP, &mut wall);
+        let off = p.position[0] / p.scale;
+        assert!((off / 8.0 - 1.0).abs() < 0.05 && (0.01..=1.0).contains(&p.scale), "step {step}: {off} m, {p:?}");
+    }
+    assert!(f.jumps >= 3, "{}", f.jumps);
+}
+
+#[test]
+fn ahead_first_the_host_is_asked_of_the_way_ahead_apart_and_seldom() {
+    // Once a step where the drone is, as without it; ahead, a dozen times at most, half that as a rule
+    let mut world = Things { balls: vec![([0.0, 4.0, 0.0], 1.0), ([-60.0, 1.0, 0.0], 2.0)], ..Things::default() };
+    coasted(&mut world, &to_surface(true), [20.0, 0.0, 0.0], [-16.0, 0.0, 0.0], 300);
+    assert!(world.measured == 300 && (100..1800).contains(&world.looked), "{} looks", world.looked);
+    let looked = world.looked;
+    coasted(&mut world, &to_surface(false), [20.0, 0.0, 0.0], [-16.0, 0.0, 0.0], 300);
+    assert_eq!(world.looked, looked);
+}
+
+#[test]
+fn ahead_first_the_drone_grown_by_hand_beside_a_wall_stays_so() {
+    // Flown along a wall 8 m off, grown by hand till it's 0.5 m off it: nearer than Ahead First lets it grow by itself, and
+    // it's left there
+    let mut wall = Things { walls: vec![0.0], ..Things::default() };
+    let s = to_surface(true);
+    let (mut f, mut p) = (Features::new(0.5, 1e4), Pose { position: [8.0, 0.0, 0.0], ..pose() });
+    let mut d = DroneState { velocity: [0.0, 4.0, 0.0], ..DroneState::default() };
+    while p.scale < 16.0 {
+        f.frame(&mut p, &mut d, &Controls { scale: 8.0, ..controls() }, &s, STEP, &mut wall);
+    }
+    let grown = p.scale;
+    for _ in 0..500 {
+        f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut wall);
+    }
+    assert!((p.scale / grown - 1.0).abs() < 1e-6, "{grown} times as big by hand, then {}", p.scale);
+}
+
+#[test]
+fn ahead_first_lengths_past_the_numbers_range_are_no_panic() {
+    let s = Settings { auto_scale: true, auto_scale_ahead_first: true, ..vacuum() };
+    for scale in [1e160, 1e300, 1e-300] {
+        let (mut f, mut p) = (Features::new(0.1, 1e4), Pose { position: [10.0 * scale, 0.0, 0.0], scale, ..pose() });
+        let mut d = DroneState { velocity: [1e9, 1e9, 0.0], ..DroneState::default() };
+        for _ in 0..20 {
+            f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut sel(0.0, 1));
+            assert!(p.scale.is_finite() && p.scale > 0.0, "{p:?}");
+        }
     }
 }
