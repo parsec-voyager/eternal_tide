@@ -421,7 +421,7 @@ def check_asked():
             assert "a tree: not exported" in str(error) and "a copy too big" in str(error), error
         else:
             raise AssertionError("a map the game can't open: not refused")
-        # (a core from before 0.35.0 can't say)
+        # (a core with no such function can't say)
         del core._native.copies_problem
         copies_design.check("a tree", {"rules": 3})
     finally:

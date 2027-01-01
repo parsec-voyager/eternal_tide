@@ -147,12 +147,12 @@ def kinds_from(home):
 def check(name, data):
     """A map to be exported (export_map.py's, whole) held against the very rules the game reads one by: SystemExit with
     its words for one it won't open. (A copy as big as what it's in, for one: exported without a word, and then an empty
-    sky, till 25 December 2026.) Where there's no core to ask, or one from before 0.35.0, a line says that it wasn't."""
+    sky, till 25 December 2026.) Where there's no core to ask, a line says that it wasn't."""
     try:
         from eternal_tide_core import _native as core
         ask = core.copies_problem
     except (ImportError, AttributeError):
-        print("EXPORT: not held against the game's own rules, which takes the add-on with core 0.35.0 or later: if the "
+        print("EXPORT: not held against the game's own rules, which takes the add-on's own core: if the "
               "game can't open the map, it says why over the view")
         return
     problem = ask(json.dumps(data))
