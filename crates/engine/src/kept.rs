@@ -347,6 +347,7 @@ impl Kept {
         &mut self,
         rule: &Rule,
         chart: &Chart,
+        mesh: &Mesh,
         faces: &Faces,
         world: &keep::World,
         window: f64,
@@ -359,9 +360,9 @@ impl Kept {
             rel: &self.rel,
             roots: std::mem::take(&mut self.roots),
         };
-        let found = keep::keep_near_by_floats(rule, chart, &faces.frames, world, &mut level, window, center);
+        let found = keep::keep_near_by_floats(rule, chart, mesh, &faces.frames, world, &mut level, window, center);
         self.roots = level.roots;
-        self.keep_found(rule, &found?, center, COEF_LIMIT)
+        self.keep_found(rule, &found?, center, if keep::fixes_corners(chart) { COEF_LIMIT_FIXED } else { COEF_LIMIT })
     }
 
     /// Only the tiles found near `center` kept, as [`Kept::keep_near`] says

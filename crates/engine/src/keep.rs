@@ -868,6 +868,15 @@ pub(crate) fn child_brim(rule: &Rule) -> f64 {
     (widest + rule.child_reach) / (rule.loop_factor - 1.0)
 }
 
+/// How far a tile of face f and what's split from it reach at most from any point of the face, on a chart with the
+/// vertex fix (its level's units, by the face's greatest stretch), `small` of which a unit is of the face's parameters:
+/// what [`kept_near`] goes by, of the kind that reaches furthest wherever on the face it is
+pub(crate) fn farthest(rule: &Rule, mesh: &Mesh, f: usize, small: f64) -> f64 {
+    // (any point: the whole face is within 2 of its first corner)
+    let reach = |r: f64| r * mesh.growth(f, [[0.0, 1.0]; 2], 2.0, small * r);
+    rule.radii.iter().map(|radius| reach(radius + child_brim(rule))).fold(0.0, f64::max)
+}
+
 /// The least and the most a step in each point's face's frame moves it (mesh units)
 pub(crate) fn stretches(
     chart: &Chart,
@@ -942,20 +951,21 @@ pub(crate) fn by_floats(world: &World, out: f64, tile: f64, window: f64) -> bool
 }
 
 /// [`keep_near`] as a shallow world does it, in a deep one: for a level whose tiles are big enough there
-/// ([`by_floats`]), on a flat chart. Each tile's place is told by floats of the mesh's own coordinates, its face's root
+/// ([`by_floats`]). Each tile's place is told by floats of the mesh's own coordinates, its face's root
 /// not placed exactly for it: a climb's first level 0, all of a torus's 1,980 faces looked at, took 55 ms of the Mac's
 /// tick that way, 20 to 30 microseconds a face.
 pub(crate) fn keep_near_by_floats(
     rule: &Rule,
     chart: &Chart,
+    mesh: &Mesh,
     frames: &Frames,
     world: &World,
     level: &mut Level,
     window: f64,
     center: V3,
 ) -> Result<Kept, Stop> {
-    let none = BTreeMap::new();
-    kept_near(rule, chart, frames, world, level, &none, window, center, None, None, true).map(|(kept, _)| kept)
+    let (none, fixed) = (BTreeMap::new(), fixes_corners(chart).then_some(mesh));
+    kept_near(rule, chart, frames, world, level, &none, window, center, None, fixed, true).map(|(kept, _)| kept)
 }
 
 /// Whether a chart is one with the vertex fix: the game's smooth ones (the add-on's are held to its own Python's, tile

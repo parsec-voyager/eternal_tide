@@ -18,6 +18,7 @@ use eternal_tide_engine::keep::{self, FLOAT_N};
 use eternal_tide_engine::kept::{In, Kept};
 use eternal_tide_engine::levels::{Here, Levels, Map, cut_levels};
 use eternal_tide_engine::motif::LevelBars;
+use eternal_tide_engine::numbers::{int_float, quotient};
 use eternal_tide_engine::sub_ground::{self, Children, ROOT_NEAR, Rung, ZeroPlaces};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -819,6 +820,133 @@ fn a_fine_rung_by_the_meshs_origin_is_cut_exactly() {
     }
     println!("{cuts} cuts by the origin, {same} tiles the same");
     assert!(cuts == 24 && same > 500, "{cuts} cuts, {same} tiles the same");
+}
+
+/// A level's tiles of each face, each as its middle, how far its corners are from that and the corners (in the face's
+/// frame, the level's units)
+type Outlines = BTreeMap<i64, Vec<([f64; 2], f64, Vec<[f64; 2]>)>>;
+
+fn outlines(map: &SubMap, level: &Kept) -> Outlines {
+    let (rule, tiles) = (map.rule, &level.tiles);
+    let roots: BTreeMap<i64, (f64, f64)> = level.roots.iter().map(|(&f, r)| (f, rule.ring.xy_float(&r.tau))).collect();
+    let mut out = Outlines::new();
+    for t in 0..tiles.len() {
+        let (kind, root) = (tiles.kind[t] as usize, roots[&tiles.face[t]]);
+        let turn = rule.orient[tiles.rot[t] as usize][tiles.mirror[t] as usize];
+        let from = [root.0 + level.rel[t][0], root.1 + level.rel[t][1]];
+        let place = |(x, y): (f64, f64)| [0, 1].map(|a| from[a] + turn[a][0] * x + turn[a][1] * y);
+        let corners = rule.prototile[kind].iter().map(|at| place(rule.ring.xy_float(at))).collect();
+        let middle = place((rule.middles[kind][0], rule.middles[kind][1]));
+        out.entry(tiles.face[t]).or_default().push((middle, rule.radii[kind], corners));
+    }
+    out
+}
+
+/// Whether a point is on one of a face's tiles, or as good as on it
+fn on_a_tile(tiles: &[([f64; 2], f64, Vec<[f64; 2]>)], p: [f64; 2]) -> bool {
+    const NEAR: f64 = 1e-3;
+    tiles.iter().filter(|(at, reach, _)| (at[0] - p[0]).hypot(at[1] - p[1]) <= reach + NEAR).any(|(_, _, corners)| {
+        let corner = |k: usize| [0, 1].map(|a| corners[k % corners.len()][a] - p[a]);
+        // (its sides crossed on the way out along x, or one of them by the point: a tile isn't always convex)
+        let sides = || (0..corners.len()).map(|k| (corner(k), corner(k + 1)));
+        let crossed = sides().filter(|(a, b)| (a[1] > 0.0) != (b[1] > 0.0));
+        let crossed = crossed.filter(|(a, b)| a[0] - a[1] * (b[0] - a[0]) / (b[1] - a[1]) > 0.0).count();
+        crossed % 2 == 1
+            || sides().any(|(a, b)| {
+                let way = [b[0] - a[0], b[1] - a[1]];
+                let t = -(a[0] * way[0] + a[1] * way[1]) / (way[0].powi(2) + way[1].powi(2));
+                (a[0] + t.clamp(0.0, 1.0) * way[0]).hypot(a[1] + t.clamp(0.0, 1.0) * way[1]) < NEAR
+            })
+    })
+}
+
+/// How many points of a smooth map's surface within a window round `foot` were looked at, each held to be on a tile of a
+/// level: a grid on every face that near, and points about as close together as the level's tiles where the drone is
+fn held_to_surface(map: &SubMap, world: &World, level: &Kept, (foot, window): ([f64; 3], f64), what: &str) -> usize {
+    let (chart, frames) = (map.chart(), &map.faces.frames);
+    let unit = map.rho * int_float(&world.n);
+    let anchor = world.anchor_point(&chart).unwrap().float(&IBig::ONE);
+    let middle = [0, 1, 2].map(|a| anchor[a] + foot[a] / unit);
+    let small = map.rule.shrink_float(level.d, 0);
+    let apart = |a: [f64; 3], b: [f64; 3]| (a[0] - b[0]).hypot(a[1] - b[1]).hypot(a[2] - b[2]);
+    let tiles = outlines(map, level);
+    let reached = |&f: &usize| apart(map.search.middle[f], middle) - map.search.radius[f] <= window / unit;
+    let faces: Vec<usize> = (0..map.mesh.len()).filter(reached).collect();
+    let across = if faces.len() > 100 { 5 } else { 20 };
+    let mut looked = 0;
+    for f in faces {
+        let triangle = map.mesh.sides(f) == 3;
+        let mut at: Vec<[f64; 2]> = Vec::new();
+        for i in 0..=across {
+            at.extend((0..=across).map(|j| [i, j].map(|k| k as f64 / across as f64)));
+        }
+        if f == world.face {
+            let (u, v) = (quotient(&world.u, &world.n), quotient(&world.v, &world.n));
+            for i in -20..=20 {
+                at.extend((-20..=20).map(|j| [u + 0.35 * small * i as f64, v + 0.35 * small * j as f64]));
+            }
+        }
+        at.retain(|&[u, v]| u >= 0.0 && v >= 0.0 && u <= 1.0 && v <= 1.0 && (!triangle || u + v <= 1.0));
+        let (us, vs): (Vec<f64>, Vec<f64>) = at.iter().map(|at| (at[0], at[1])).unzip();
+        let places = map.asked(|| chart.points(&vec![f as i64; at.len()], &us, &vs)).unwrap();
+        for (&[u, v], place) in at.iter().zip(places) {
+            if apart(place, middle) < window / unit * (1.0 - 1e-6) {
+                let p = [(u + frames.ev_x[f] * v) / small, frames.ev_y[f] * v / small];
+                assert!(
+                    tiles.get(&(f as i64)).is_some_and(|tiles| on_a_tile(tiles, p)),
+                    "{what}: no tile at {u}, {v} of face {f}"
+                );
+                looked += 1;
+            }
+        }
+    }
+    looked
+}
+
+/// A smooth map's level 0 too (on the smooth Darb torus 109 ms of one tick at 33 halvings), and shallow the levels split
+/// from it, of which only the tiles of faces whose own can come into the window are split: no point of the surface in
+/// the window is bare, by whatever corner of its face the drone is
+#[test]
+fn a_smooth_maps_coarse_rung_is_cut_by_floats() {
+    let mut map = sub_map("darb_torus_smooth");
+    map.smooth.as_mut().unwrap().chart.vertex_fix = true;
+    let (chart, rule) = (map.chart(), map.rule);
+    let of = map_of(&map, &chart);
+    let (mut cuts, mut looked) = (0, 0);
+    // (face 594's first corner has fourteen faces round it)
+    let places =
+        [(594, (1, 2)), (594, (311, 402)), (1000, (3, 420)), (41, (400, 300)), (1650, (900, 50)), (43, (2, 1))];
+    for (k, (face, at)) in places.into_iter().enumerate() {
+        for levels in [[8, 33, 300], [FLOAT_N - 1, FLOAT_N, 39]][k % 2] {
+            let world = world_at(&map, levels, face, at);
+            let here = Here { text: "deep", world: &world, levels };
+            let under = map.asked(|| below(&map.mesh, &chart, &map.search, &world, [0.0; 3], None)).unwrap();
+            let unit = |d: i64| map.rho * rule.shrink_float(d, levels);
+            let mut parent: Option<Arc<Kept>> = None;
+            for d in 0..if levels < FLOAT_N { 3 } else { 1 } {
+                // (a level 0 and a level 1 as wide as the mesh, as a dive leaves them)
+                for &tiles in if d < 2 { &[0.3, 2.4, 9.0, 1e3][..] } else { &[0.3, 2.4, 9.0] } {
+                    let window = tiles * unit(d) * 30.0;
+                    let what = format!("face {face}, {levels} halvings, level {d} for {tiles} of its tiles");
+                    let cut =
+                        map.asked(|| sub_ground::cut_level(&of, &here, &under, parent.clone(), d, window, under.foot));
+                    let cut = cut.unwrap();
+                    assert!(cut.roots.values().all(|root| levels < FLOAT_N || root.placed.is_none()), "{what}: exact");
+                    let covers = cut.covers([0.0; 3], 1.0, under.foot, window * (1.0 - 1e-9));
+                    assert!(covers || tiles > 9.0, "{what}: {:e} covered of {window:e}", cut.window);
+                    (cuts, looked) = (
+                        cuts + 1,
+                        looked + held_to_surface(&map, &world, &cut, (under.foot, cut.window.min(window)), &what),
+                    );
+                    if tiles > 9.0 {
+                        parent = Some(Arc::new(cut));
+                    }
+                }
+            }
+        }
+    }
+    println!("{cuts} coarse cuts of a smooth map, {looked} points of its surface in their windows");
+    assert!(cuts == 114 && looked > 100_000, "{cuts} cuts, {looked} points");
 }
 
 /// A face of a rung with no tile near a box (sub_ground::tiles_near(): the host neither measures nor cuts those) has
