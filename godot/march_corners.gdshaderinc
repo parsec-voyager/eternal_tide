@@ -63,7 +63,8 @@ void fragment() {
 			light = light_from(from, along, pixel, far, normal);
 		}
 	}
-	COLOR = vec4(show == 5 ? vec3(edge ? 1.0 : 0.0) : light, 1.0);
+	// (a test's: 3 and 4 as march_low.gdshaderinc's, 5 where a ray was marched)
+	COLOR = vec4(show == 3 ? along : show == 4 ? eyes[4 * eye + 3].xyz : show == 5 ? vec3(edge ? 1.0 : 0.0) : light, 1.0);
 #if CURRENT_RENDERER == RENDERER_FORWARD_PLUS
 	if (lined) {
 		if (edge) {

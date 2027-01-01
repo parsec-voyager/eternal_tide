@@ -174,13 +174,14 @@ pub(crate) struct Low {
     viewport: Gd<SubViewport>,
     first: Gd<SubViewport>,
     /// For a fractal whose edges are smoothed: how far its rays go, drawn between the first pass and the picture, and the
-    /// corners, drawn last (each the parent of what's drawn before it); and whether they are now
+    /// corners, drawn last (each the parent of what's drawn before it)
     smooth: Option<Smooth<Gd<SubViewport>>>,
-    smoothed: bool,
     pub(crate) drawings: Vec<Drawing>,
     /// The picture's size when the last frame was drawn with the pass on (None: off then). It's shown once it has been
     /// drawn at the size it is.
     drawn: Option<Vector2i>,
+    /// Not shown yet, of a view that opens: a headset's is drawn unseen till it can be (main.gd's draw_unseen())
+    opens: bool,
     /// The eyes last aimed at and their pictures, how far those are bent, and the pixels each is drawn in
     eyes: Vec<(Eye, Window)>,
     bend: f64,
@@ -244,7 +245,7 @@ impl Low {
         }
         let held = crate::user_args().iter().find_map(|x| x.strip_prefix("--bend=")?.parse::<f64>().ok());
         let (eyes, each) = (Vec::new(), Vector2i::ZERO);
-        Low { viewport, first, smooth, smoothed: true, drawings, drawn: None, eyes, bend: 0.0, each, held }
+        Low { viewport, first, smooth, drawings, drawn: None, opens: true, eyes, bend: 0.0, each, held }
     }
 
     /// Whether the picture's fourth number is kept as the shader wrote it (Godot reads a picture's that isn't see-through
@@ -253,6 +254,15 @@ impl Low {
         for viewport in [&mut self.viewport].into_iter().chain(self.smooth.as_mut().map(|smooth| &mut smooth.corners)) {
             viewport.set_transparent_background(on);
         }
+    }
+
+    pub(crate) fn opens(&self) -> bool {
+        self.opens
+    }
+
+    /// Whether the last frame was drawn with the pass on
+    pub(crate) fn on(&self) -> bool {
+        self.drawn.is_some()
     }
 
     /// The picture's
@@ -277,30 +287,25 @@ impl Low {
         all.map(|viewport| viewport.get_viewport_rid())
     }
 
-    /// Whether the picture's edges are smoothed, where it has the corners for it
-    pub(crate) fn smooth(&mut self, on: bool) {
-        if std::mem::replace(&mut self.smoothed, on) != on
-            && self.drawn.is_some()
-            && let Some(Smooth { corners, .. }) = self.smooth.as_mut()
-        {
-            corners.set_update_mode(if on { UpdateMode::ALWAYS } else { UpdateMode::DISABLED });
-        }
-    }
-
     /// The frame about to be drawn: the pass aimed where the view's eyes look, at a share of the pixels it's drawn in,
     /// across and down (most: the most that share can come to; view: what the map's node is drawn in; about: where the
-    /// drone's camera is drawn), by one of the drawings, and the materials that show the picture or march in its stead
-    /// (march_eyes.gdshaderinc) told where it is.
+    /// drone's camera is drawn), by one of the drawings, and the materials that show the picture (laid) or march in its
+    /// stead (march_eyes.gdshaderinc) told where it is.
+    ///
+    /// Till it's been drawn at its size, for a frame, the view is marched in its stead, every pixel of it. But not as it
+    /// opens in a headset: with two eyes, all of each and no first pass, that one frame took it 80 to 315 ms (the
+    /// Mandelbox, 1 January 2027), and nobody sees that nothing of the fractal is in it.
     pub(crate) fn aim(
         &mut self,
         view: &Gd<Viewport>,
         about: Vector3,
         [share, most]: [f64; 2],
         by: usize,
-        shown_by: &mut [&mut Gd<ShaderMaterial>],
+        marched: &mut Gd<ShaderMaterial>,
+        laid: &mut Gd<ShaderMaterial>,
     ) {
         let Some(Seen { eyes, pixels, part, bend }) = seen(view, about) else {
-            return self.stop(shown_by);
+            return self.stop(&mut [marched, laid]);
         };
         let bend = self.held.unwrap_or(bend);
         let mut eyes: Vec<(Eye, Window)> = eyes
@@ -327,14 +332,12 @@ impl Low {
             let blocks = |pixels: i32| (pixels + BLOCK - 1) / BLOCK;
             self.first.set_size(Vector2i::new(count * blocks(most.x), blocks(most.y)));
             self.viewport.set_size(size);
-            for viewport in [&mut self.first, &mut self.viewport] {
+            for viewport in self.smooth.iter_mut().flat_map(|smooth| [&mut smooth.far, &mut smooth.corners]) {
+                viewport.set_size(size);
                 viewport.set_update_mode(UpdateMode::ALWAYS);
             }
-            if let Some(Smooth { far, corners }) = self.smooth.as_mut() {
-                far.set_size(size);
-                far.set_update_mode(UpdateMode::ALWAYS);
-                corners.set_size(size);
-                corners.set_update_mode(if self.smoothed { UpdateMode::ALWAYS } else { UpdateMode::DISABLED });
+            for viewport in [&mut self.first, &mut self.viewport] {
+                viewport.set_update_mode(UpdateMode::ALWAYS);
             }
         }
         self.drawn = Some(size);
@@ -366,10 +369,10 @@ impl Low {
                 tell(material, count, if k == by { used } else { Vector2::ZERO });
             }
         }
-        for material in shown_by {
-            tell(material, if ready { count } else { 0 }, used);
-            material.set_shader_parameter("smoothed", &(self.smoothed && self.smooth.is_some()).to_variant());
-        }
+        let bare = self.opens && headset().is_some();
+        tell(marched, if ready || bare { count } else { 0 }, used);
+        tell(laid, if ready { count } else { 0 }, used);
+        self.opens &= !ready;
         (self.eyes, self.bend, self.each) = (eyes, bend, each);
     }
 

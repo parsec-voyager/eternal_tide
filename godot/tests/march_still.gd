@@ -8,9 +8,9 @@ extends Node
 ## of the three made 255)? Printed for each place, and the pictures kept: far, near, and laid, the first one's colors
 ## where the one from nearer has them. PASS if of all the places' points the middle is no more than MOVED off, and no
 ## more than RECOLORED from its color.
-## --unsmoothed: without the rays that smooth the picture's edges (godot/march_corners.gdshaderinc). With them a hole a
-## pixel or two across from afar has some of the wall's color beside it, and from nearer all its own: the sponge seen whole
-## fails (41 of 255; 3 without), and nowhere else. What the rays themselves show is what's held still here.
+## --smooth-edges: with the rays that smooth the edges (godot/march_corners.gdshaderinc). A hole a pixel or two across from
+## afar then has some of the wall's color beside it, and from nearer all its own: the sponge seen whole fails (41 of 255;
+## 3 without), and nowhere else.
 
 const Args := preload("res://args.gd")
 const NEARER := 4.0
@@ -79,8 +79,7 @@ func check() -> void:
 	main = get_parent()
 	map = main.map
 	map.set_frozen(true)
-	if Args.user().has("--unsmoothed"):
-		map.set_smoothed(false)
+	map.set_smoothed(Args.user().has("--smooth-edges"))
 	main.show_text(false)
 	main.ui.visible = false
 	if main.hud != null:

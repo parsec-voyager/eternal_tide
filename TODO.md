@@ -1807,11 +1807,15 @@ Last checked: 22 December.
   as with the arcs alone, deep down 12.6 for 16.8, whole as before. At 18 views, 13 of them on that dive, the sort a
   view took was the faster each time. In the headset (the same day, 38 to 41 °C, cooler than the last time), by automatic
   resolution at 72 fps, pixels across an eye: close up 380 for 345, whole 788 to 800 for 718 to 758, deep down 268 to
-  280 for 245. The first second of a view is still uneven, its longest frame 104 ms.
-- A heavy view that follows a light one has a long frame or two there, 101 to 313 ms at 1.0, each once: the headset draws it
-  at the light one's size, three times the pixels, till its system has shrunk it a second or two later (its log's
-  `SF=0.89` with `App=291ms`, then `SF=0.50`). That's the bulb's long frame; the sponge's 101 to 116 ms look like two such
-  in a row, not made sure of. At 0.5 it should be a fifth of that. Nothing done about it.
+  280 for 245.
+- A solid fractal opens in the headset without a stutter (1 January 2027, `march_share.rs`, `march_low.rs`, `tests/xr_open.gd`).
+  Its first frame had every pixel of both eyes marched, as its smaller picture wasn't drawn yet (the Mandelbox: 80 ms
+  whole, 168 close up, 315 deep down), and it then began at the map's own share, 611 pixels across an eye where 270 to
+  380 fit, for the half second till that was told. Now it's held unseen, as the surface maps are, while it's felt for how
+  many pixels fit, under half a second, and its first frame has nothing of it. Seen whole it starts
+  sharper than it did, close up softer, near what it comes to. To be timed in the headset (`march_time.gd --open=3
+  --maps=mandelbox,mandelbox_near,mandelbox_deep,menger`): before it, 20 to 23 frames were missed in a row close up and
+  deep down.
 - The sponge's big walls no longer turn gray for a frame (25 December, seen by the user in the headset with a large
   drone). A wall's color is that of the level that cut the space before it, and for a space bigger than the view that was
   told by where the point lies across a cube some 100,000 drone units wide, where a float32 can't tell a point half a
@@ -1826,15 +1830,18 @@ Last checked: 22 December.
   to the pixel, it got grain from them.
 - The sponge and the bulb stay on their own code: as lists they look the same and go as deep, but cost about 2 to 3 times
   the frame (`march.rs`). An equation typed in could come later, on the same arithmetic (docs/research.md).
-- The sponge's and the bulb's edges smoothed (1 January 2027, a trial that waits for the user's yes to the look;
-  `march_corners.gdshaderinc`): one ray more at each corner between four pixels where the picture has an edge, and the
-  lines of the panel's Cavity laid over the view without steps. As the view turns slowly it crawls 14 to 29% less in
+- The sponge's and the bulb's edges smoothed, by the panel's Smooth Edges (the user's pick from pictures, 1 January
+  2027; `march_corners.gdshaderinc`): one ray more at each corner between four pixels where the picture has an edge, and
+  the lines of the panel's Cavity laid over the view without steps. As the view turns slowly it crawls 14 to 29% less in
   four views (what's off a picture of 16 rays a pixel and changes from frame to frame). It costs some 40 to 50% of the
-  picture's own marching, simulated, not timed on a Mac or in the headset: `march_time.gd` with and without
-  `--unsmoothed`. Seen whole from afar, the sponge's holes of a pixel or two take on some of the wall's color beside
-  them, and get all their own from nearer (`march_still.gd`, which passes with `--unsmoothed`). Worse: a filter over the
-  finished picture, which leaves the crawling; each ray blended by how near it passes an edge, ragged on the bulb; the
-  same work in more pixels, which takes 3 to 7% of the crawling away.
+  picture's own marching, simulated, not timed: so it's off till it has been. Off, its passes and shaders aren't there.
+  Seen whole from afar, the sponge's holes of a pixel or two take on some of the wall's color beside them, and get all
+  their own from nearer. Worse: a filter over the finished picture, which leaves the crawling; each ray blended by how
+  near it passes an edge, ragged on the bulb; the same work in more pixels, which takes 3 to 7% of the crawling away.
+- To do: Smooth Edges timed on the Mac and in the headset, with the next release's session: `march_time.gd` on
+  menger_edge, menger_deep, mandelbulb_near and mandelbulb_deep, with and without `--smooth-edges`. On by default
+  (`ui_layout.json`) where it costs what was forecast or less: on the Mac close to the bulb some 31 ms a frame to 41, at
+  an edge of the sponge 15 to 18, in the headset 15% fewer pixels each way at the same rate.
 - To do if it goes on: its depth written, for anything drawn among it. In some places deep down the bulb is told over 100
   times nearer than what's seen of it (the estimate's own waves, 25 December), so auto scale makes the drone small there
   and it's slow to get on.

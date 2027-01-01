@@ -90,12 +90,16 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   --test march`: every distance against whole numbers, to 250 decades down, at corners, edges and creases too), and the
   picture against the engine by `tests/march_check.gd` with `--drone`, on a few maps `tools/march_map.py` starts deep
   (`--center`, `--unit`), at `--resolution=1` and `0.5`. That nothing on one moves, swells or changes color as the drone
-  nears it: `tests/march_still.gd` with `--drone --resolution=1`, the same maps. In a headset: `tests/xr_march.gd` (each
+  nears it: `tests/march_still.gd` with `--drone --resolution=1`, the same maps. That the panel's Smooth Edges brings the
+  view nearer to one drawn in all its pixels, and switched off leaves it as it was: `tests/march_smooth.gd`. In a headset,
+  with and without `--smooth-edges`: `tests/xr_march.gd` (each
   eye drawn at every resolution, its pixels along their own rays), first by `tools/stand_in_headset.sh` with `--size=3
   --region=0.7 --bend=0.67`. What they cost a frame (the trees too: `--maps=fork.copies`): `tests/march_time.gd`, which
   tells the pixels each time was for. Automatic resolution in a headset (`march_share.rs`): its rule on a made-up
   headset (`cargo test -p eternal_tide_godot march_share`), the picture there in both eyes all along while the
-  share changes (`tests/xr_march_auto.gd` on the stand-in), and the real one's rate by `march_time.gd --auto`. The lens
+  share changes (`tests/xr_march_auto.gd` on the stand-in), and the real one's rate by `march_time.gd --auto`. How one
+  opens there, unseen till it's known how much of it fits: `tests/xr_open.gd` on the stand-in, and the real one's late
+  frames by `march_time.gd --open=3`. The lens
   clip held out near them (the drone stays where it is), and over a sphere, the Mandelbrot floor and in the rooms:
   `tests/fractal_lens_clip.gd`. The drone grown 200 times too big for where it is, on the same maps: still while it
   grows, through a hole it's aimed along, flown on all the way at the wall it's pushed at with Auto Scale on and
@@ -1404,3 +1408,12 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   would have been in their list again, and without it six tests had no map to fly -> lent for the run and taken back, a
   stopped run's too (`tools/regress_verdicts.sh`, whose first try of it passed with the maps left there: it looked for
   words that were there either way).
+- 1-1 the first frame of every solid fractal opened in the headset had every pixel of both eyes marched, 80 to 315 ms of
+  the Mandelbox, then half a second at up to five times the pixels that fit: in the logs it was taken for the headset's
+  own doing, and the tests looked at pictures of a view long open -> `xr_open.gd` holds the GPU's time of each frame from
+  the load on, and that it's all unseen; `a_view_opens_at_what_fits` (crates/godot/src/march_share.rs) the pixels it
+  opens at.
+- 1-1 a map's first frame seen faced the world's own way, not the flight's: the camera flies nothing that's held, and was
+  turned only in the frame after (found in a review; every held map's since 21 December) -> `xr_open.gd` holds the way
+  it faces from its first frame drawn unseen on. It also looks at the map the app itself opens on, which is loaded before
+  there's a headset's node: each test had loaded its own.

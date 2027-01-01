@@ -17,9 +17,9 @@
 //!
 //! What a pixel costs is the same at any depth, and too much for every pixel of a big screen: the map's "resolution"
 //! (or a run's --resolution=<share>) has the fractal drawn at a share of the view's pixels across and down, in a picture
-//! of its own that's laid over the view (march_low.rs), on a headset as on a screen. In a headset that's only where it
-//! starts: the share follows what the headset can keep up with (march_share.rs), unless the map's "auto_resolution" is
-//! off or the share is a run's.
+//! of its own that's laid over the view (march_low.rs), on a headset as on a screen. In a headset the share is what the
+//! headset can keep up with (march_share.rs), felt for as the map opens, unless the map's "auto_resolution" is off or the
+//! share is a run's.
 //!
 //! The fractal is selected as a surface map's is (map::Selection): a click whose ray meets it selects it, one at the sky
 //! lets go of it; let go, nothing is measured and the drone flies free at its size, through it too.
@@ -124,11 +124,9 @@ fn over_view(name: &str, material: &mut Gd<ShaderMaterial>) -> Gd<MeshInstance3D
 /// The smaller picture holding what the panel's Cavity and Outlines go by as well, and laid over the view as a solid
 /// thing they find it by, or neither (march_lined.gdshaderinc)
 fn fit_lines(low: &mut Low, picture: &mut Gd<ShaderMaterial>, lined: bool) -> Result<(), String> {
-    picture.set_shader(&march_low::shader(if lined {
-        "res://march_solid.gdshader"
-    } else {
-        "res://march_picture.gdshader"
-    })?);
+    let laid = if lined { "solid" } else { "picture" };
+    let smooth = if low.corners().is_some() { "_smooth" } else { "" };
+    picture.set_shader(&march_low::shader(&format!("res://march_{laid}{smooth}.gdshader"))?);
     low.hold_alpha(lined);
     for drawing in &mut low.drawings {
         for material in drawing.colored() {
@@ -167,7 +165,7 @@ struct ErMarch {
     /// The panel's Cavity or Outlines is on (lines.gd): they go by the way each pixel's surface faces, which only the
     /// picture it's drawn into first can hold
     lined: bool,
-    /// Its picture's edges are smoothed (march_corners.gdshaderinc)
+    /// The panel's Smooth Edges is on: its picture's are smoothed (march_corners.gdshaderinc)
     smoothed: bool,
     /// That picture couldn't be made: it's marched over the view itself
     unpictured: bool,
@@ -211,7 +209,7 @@ impl INode3D for ErMarch {
             auto: None,
             low: None,
             lined: false,
-            smoothed: true,
+            smoothed: false,
             unpictured: false,
             brought: false,
             tried: Tried::default(),
@@ -359,23 +357,34 @@ impl ErMarch {
             Pass::Main => "",
             Pass::Low => "_low",
             Pass::First => "_first",
-            Pass::Far => "_far",
-            Pass::Corners => "_corners",
         };
         march_low::shader(&format!("res://{name}{of}.gdshader"))
+    }
+
+    /// What the shaders are called that smooth its picture's edges, if they're to be. (Not a list of steps': the Mandelbox
+    /// is the heaviest of them, and rough down to the pixel)
+    fn smooth(&self) -> Option<&'static str> {
+        match self.kind {
+            Kind::Bulb => Some("march_bulb"),
+            Kind::Folds => Some("march_folds"),
+            Kind::Steps(_) => None,
+        }
+        .filter(|_| self.smoothed)
     }
 
     /// The smaller picture and what lays it over the view, made when they're first asked for
     fn make_low(&mut self) -> Result<(), String> {
         // (a drawing for each sort of steps there is, by balls first: by())
         let sorts = if self.sorted() { &[Sort::Balls, Sort::Arcs][..] } else { &[Sort::Balls] };
-        // (not a list of steps': the Mandelbox is the heaviest of them, and rough down to the pixel)
-        let smoothed = !matches!(self.kind, Kind::Steps(_));
         let shaders = sorts.iter().map(|&sort| {
-            let of = |pass: Pass| self.shader(pass, sort);
-            let smooth =
-                if smoothed { Some(Smooth { far: of(Pass::Far)?, corners: of(Pass::Corners)? }) } else { None };
-            Ok(Shaders { picture: of(Pass::Low)?, first: of(Pass::First)?, smooth })
+            let (picture, first) = (self.shader(Pass::Low, sort)?, self.shader(Pass::First, sort)?);
+            let Some(name) = self.smooth() else { return Ok(Shaders { picture, first, smooth: None }) };
+            let of = |pass: &str| march_low::shader(&format!("res://{name}_{pass}.gdshader"));
+            Ok(Shaders {
+                picture: of("lit")?,
+                first,
+                smooth: Some(Smooth { far: of("far")?, corners: of("corners")? }),
+            })
         });
         let mut low = Low::new(&shaders.collect::<Result<Vec<_>, String>>()?);
         if let Some(material) = self.material.as_ref() {
@@ -422,14 +431,17 @@ impl ErMarch {
         let views = [view.get_viewport_rid()].into_iter().chain(low.viewports());
         let time = |view| RenderingServer::singleton().viewport_get_measured_render_time_gpu(view);
         let now = Instant::now();
-        let (share, last) = self.auto.get_or_insert_with(|| (Share::new(self.resolution), now));
+        let first = if low.opens() { Share::new } else { Share::of };
+        let (share, last) = self.auto.get_or_insert_with(|| (first(self.resolution), now));
         let [across, down] = drawn_part(xr.get_render_target_size());
-        share.frame(Told {
-            after: (now - *last).as_secs_f64(),
-            refresh: 1.0 / headset_refresh(),
-            part: across.min(down),
-            busy: 1.0e-3 * views.map(time).sum::<f64>(),
-        });
+        if low.on() {
+            share.frame(Told {
+                after: (now - *last).as_secs_f64(),
+                refresh: 1.0 / headset_refresh(),
+                part: across.min(down),
+                busy: 1.0e-3 * views.map(time).sum::<f64>(),
+            });
+        }
         *last = now;
         (share.now(), 1.0)
     }
@@ -461,8 +473,7 @@ impl ErMarch {
         match view {
             Some(view) => {
                 picture.set_shader_parameter("drawn_from", &about.to_variant());
-                low.smooth(self.smoothed);
-                low.aim(&view, about, [share, most], by, &mut [material, picture]);
+                low.aim(&view, about, [share, most], by, material, picture);
             }
             None => low.stop(&mut [material, picture]),
         }
@@ -694,10 +705,27 @@ impl ErMarch {
         (self.resolution, self.auto_resolution, self.auto) = (share, false, None);
     }
 
-    /// A test's: whether its picture's edges are smoothed
+    /// Whether the view has just opened in a headset and how much of it can be drawn is still being felt for (Share's):
+    /// it's drawn unseen meanwhile (main.gd)
+    #[func]
+    fn settling(&self) -> bool {
+        let felt = self.auto_resolution && self.pictured() && headset().is_some();
+        felt && self.auto.as_ref().is_none_or(|(share, _)| share.opening())
+    }
+
+    /// The panel's Smooth Edges switched on or off: the picture is made anew for it, as each way has passes and shaders of
+    /// its own (off, none of it is in them: a GPU pays for a shader's every part, drawn or not)
     #[func]
     fn set_smoothed(&mut self, on: bool) {
-        self.smoothed = on;
+        if std::mem::replace(&mut self.smoothed, on) == on || matches!(self.kind, Kind::Steps(_)) {
+            return;
+        }
+        let Some((mut low, mut picture)) = self.low.take() else { return };
+        low.stop(&mut self.material.iter_mut().chain([&mut picture]).collect::<Vec<_>>());
+        for mut node in [low.root().clone().upcast::<Node>(), self.base().get_node_as("picture")] {
+            self.base_mut().remove_child(&node);
+            node.queue_free();
+        }
     }
 
     /// A test's: whether the share follows, from where it is, what a headset can keep up with

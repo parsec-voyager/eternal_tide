@@ -12,7 +12,8 @@ extends Node
 ##
 ## --region=<share>: the part of the picture the view is drawn in, across and down, as a headset's system asks for it
 ## (docs/quest.md, "Dynamic resolution"; the Quest's does by itself). --size=<times>: the eyes' pixels, times the
-## headset's own. --out=<folder>: the eyes' pictures, <map>_<share>_<left or right>.png.
+## headset's own. --out=<folder>: the eyes' pictures, <map>_<share>_<left or right>.png. --smooth-edges: with the panel's
+## Smooth Edges, whose rays between the pixels (march_corners.gdshaderinc) are measured as the picture's own are.
 
 const Args := preload("res://args.gd")
 const EyePictures := preload("res://tests/eye_pictures.gd")
@@ -97,6 +98,7 @@ func keep(picture: Image, path: String) -> void:
 
 func check(name: String, out: String) -> void:
 	main.map.set_frozen(true)
+	main.map.set_smoothed(Args.user().has("--smooth-edges"))
 	# (a map's first frames may be long ones, its shaders being made: its picture's taken once they're over)
 	await frames(SETTLE)
 	await get_tree().create_timer(SHOT).timeout
