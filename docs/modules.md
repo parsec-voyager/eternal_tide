@@ -137,7 +137,8 @@ Surface maps (`ErSurfaceMap`):
 - `map.rs`: a map file as the add-on's `tools/export_map.py` writes it, loaded.
 - `patches.rs`: a cells map's floor levels drawn with no builds, and every floor level's draw order, kept from frame to
   frame (`Ranks`). `sub_patches.rs`: a substitution map's.
-  `rungs_ahead.rs`: the thread that cuts a dive's next levels' tiles for it (`--rungs-ahead=0`: none).
+  `rungs_ahead.rs`: the thread that cuts a dive's next levels' tiles for it, and a climb's near the top
+  (`--rungs-ahead=0`: none).
 - `built_levels.rs`: the floor's built levels, uploaded as they land. `floor_view.rs`: their pieces outside
   the view blanked (laid by `mesh_data.rs`'s `finish_pieces()` as they're built). `workers.rs`: the floor's build threads.
 - `plain.rs`: the map's own surfaces under every floor level. `rays.rs`: rays against a surface's triangles.

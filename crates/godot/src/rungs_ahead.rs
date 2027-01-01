@@ -12,6 +12,10 @@
 //! what's asked, and cuts its own where it doesn't (a drone that turned, a cut late). A shallow world's are cut from their
 //! parent's children, placed here and given with the rung, for the tick's next cuts of the level from the same tiles
 //! (SubPatches::cut_from_placed()).
+//!
+//! A climb's are cut ahead too near the top (fewer than FLOAT_N levels down), each level asked for as the one finer is
+//! now, round where the foot is: a coarse level's rung is the map's faces by the hundred there. Over the smooth Darb torus
+//! the ticks that cut them took 17 ms in the cloud (1 January 2027), and the next slowest 4.
 
 use crate::map::Map;
 use dashu::integer::IBig;
@@ -184,7 +188,8 @@ impl Course {
         [0, 1, 2].map(|a| self.landing[a] + left * (self.foot[a] - self.landing[a]))
     }
 
-    /// The window level d is asked for s levels further down (its own units; None: not asked for then)
+    /// The window level d is asked for s levels further down, or up where s is negative (its own units; None: not asked
+    /// for then)
     pub fn window_at(&self, d: i64, s: i64) -> Option<f64> {
         usize::try_from(self.finest + s - d).ok().and_then(|under| self.asked.get(under)).copied()
     }
@@ -216,5 +221,10 @@ mod tests {
         assert_eq!([41, 40, 39, 38, 37].map(|d| course.window_at(d, 0)), [None, Some(2.0), Some(3.0), Some(5.0), None]);
         // Two levels on: 42 the finest, 40 as wide as 38 is now, 39 passed
         assert_eq!([43, 42, 41, 40, 39].map(|d| course.window_at(d, 2)), [None, Some(2.0), Some(3.0), Some(5.0), None]);
+        // A climb, one level up: 39 the finest, and each as wide as the one finer is now
+        assert_eq!(
+            [40, 39, 38, 37, 36].map(|d| course.window_at(d, -1)),
+            [None, Some(2.0), Some(3.0), Some(5.0), None]
+        );
     }
 }
