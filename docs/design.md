@@ -80,6 +80,12 @@ i just see the frames").
 - **Auto scale's cap** (Max Distance; From the Start, on by default): From the Start caps auto scale at the flight's
   first measured distance, which is what's selected when the flight starts (Blender files often start with nothing
   selected; Godot's exports select the map). [spec/features.md](../spec/features.md) has the rules.
+- **Auto Scale's Ahead First** (off by default, the pilot's own on every map): what the drone flies straight at changes
+  its size at once, what it flies past slowly. The user's, 1 January 2027: a steady Scale Speed looks best, and flown at
+  the sun through the Sierpinski the drone shrank and grew for all it passed. Tried on that flight before it was built:
+  the size eased in time falls behind in a dive and runs away; slow to shrink and quick to grow flies through things;
+  distances weighted by direction alone swing more, since the drone grows back at once after each thing. What it costs:
+  things go by nearer (1.5 of the drone's meters, not 8) and a slanted dive is up to twice as quick.
 
 ## The HUD and the panel
 

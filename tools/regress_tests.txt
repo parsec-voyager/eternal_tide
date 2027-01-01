@@ -46,6 +46,7 @@ deselect_through      | mac   | 300 | @beside @pc=beside --map=res://maps/sphere
 drone_shift           | mac   | 120 | @beside @pc=no --map=res://maps/torus_strapwork.json
 fast_at_what_you_see  | mac   | 240 | @beside @pc=beside --map=res://maps/torus_strapwork.json --thrusts=100 --grid=3
 fast_approach_surface | mac   | 240 | @beside @pc=beside @test=fast_approach --map=res://maps/torus_strapwork.json
+fast_approach_ahead   | mac   | 240 | @beside @pc=beside @test=fast_approach --ahead-first --map=res://maps/torus_strapwork.json
 fog_lens_clip         | mac   | 180 | @beside @pc=beside --map=res://maps/torus_strapwork.json
 free_through          | mac   | 120 | @pc=beside --map=res://maps/knot_smooth.json --maps=torus_penrose,plane_2x2_strapwork
 fog_match             | mac   | 400 | @beside @pc=slow --map=res://maps/torus_strapwork.json
@@ -59,6 +60,8 @@ ground_near_edge      | mac   | 120 | @beside @pc --map=res://maps/plane_penrose
 grown_view            | mac   | 180 | @beside @pc=beside --map=res://maps/torus_strapwork.json
 floor_in_dives        | mac   | 180 | @pc=beside --map=res://maps/knot_smooth.json --maps=torus_penrose,monkey_penrose_smooth --small=torus_penrose @public=--maps=torus_penrose
 floor_by_a_tip        | mac   | 120 | @pc=beside @test=floor_in_dives --map=res://tests/tip_strapwork.json --maps=tests/tip_penrose --parts=2:4,6:5,-6:4
+deep_climb            | mac   | 120 | @pc=headless @fps=60 --map=res://maps/plane_2x2_strapwork.json --surface-every=0
+deep_climb_torus      | mac   | 120 | @pc=headless @fps=60 @test=deep_climb --map=res://maps/torus_cells.json --surface-every=0
 level_off             | mac   | 300 | @pc=slow @res=1280x720 --window --map=res://maps/monkey_triangles_smooth.json
 late_pipelines        | mac   | 240 | @pc=slow @res=640x360 --window --map=res://maps/knot_smooth.json
 level_off_knot        | mac   | 300 | @pc=slow @test=level_off @res=1280x720 --window --map=res://maps/knot_smooth.json
@@ -115,6 +118,9 @@ march_menger          | mac   | 200 | @pc @test=march_check --map=@made:menger.m
 march_bulb            | mac   | 200 | @pc @test=march_check --map=@made:mandelbulb.march.json --drone
 march_box             | mac   | 200 | @pc @test=march_check --map=@made:mandelbox.march.json --drone
 march_box_dense       | mac   | 200 | @pc @test=march_check --map=@made:mandelbox_dense.march.json --drone --by=1
+march_canyons         | mac   | 200 | @pc @test=march_check --map=@made:painted_canyons.march.json --drone
+march_skyscrapers     | mac   | 200 | @pc @test=march_check --map=@made:skyscrapers.march.json --drone
+march_cliffs          | mac   | 200 | @pc @test=march_check --map=@made:slate_cliffs.march.json --drone
 march_lines           | mac   | 200 | @pc @test=blender_lines --map=@made:mandelbulb_near.march.json --rounds=1
 march_lens_clip       | mac   | 200 | @pc=headless @test=fractal_lens_clip --map=@made:menger.march.json
 point_sponge          | mac   | 200 | @pc=headless @test=point_drone --map=@made:menger_in.march.json
@@ -127,11 +133,13 @@ grown_dive_box        | mac   | 200 | @pc=beside @test=grown_dive --map=@made:ma
 grown_dive_mandelbrot | mac   | 120 | @pc=beside @test=grown_dive --map=res://maps/mandelbrot.mandelbrot.json
 grown_dive_cells      | mac   | 200 | @pc=beside @fps=60 @test=grown_dive --map=@made:cantor.copies.json
 grown_dive_tetra      | mac   | 200 | @pc=beside @fps=60 @test=grown_dive --map=res://maps/sierpinski.fractal.json
+ahead_first           | mac   | 120 | @pc=beside --map=res://maps/sierpinski.fractal.json
 march_click           | mac   | 200 | @pc=headless --map=@made:menger.march.json
 select_inside         | mac   | 200 | @pc=beside @fps=60 --map=@made:mandelbulb.march.json
 select_inside_box     | mac   | 200 | @pc=beside @fps=60 @test=select_inside --map=@made:mandelbox.march.json --seed=11 --inside=0
 march_click_bulb      | mac   | 200 | @pc=headless @test=march_click --map=@made:mandelbulb.march.json
 march_click_box       | mac   | 200 | @pc=headless @test=march_click --map=@made:mandelbox.march.json
+march_click_cliffs    | mac   | 200 | @pc=headless @test=march_click --map=@made:slate_cliffs.march.json
 copies_fork           | mac   | 200 | @pc @test=march_check --map=@made:fork_near.copies.json --drone
 copies_fork_deep      | mac   | 200 | @pc @test=march_check --map=@made:fork_deep.copies.json --drone
 copies_fork_inside    | mac   | 200 | @pc @test=march_check --map=@made:fork_inside.copies.json --drone
@@ -267,5 +275,7 @@ xr_throttle           | quest | 120 | @standin --map=res://maps/torus_strapwork.
 xr_velocity           | quest | 120 | @standin --map=res://maps/torus_strapwork.json
 xr_worlds             | quest | 600 | @standin @standin=--slow --tiles=synthetic
 xr_yoyo               | quest | 200 | --map=res://maps/monkey_smooth.json
+# (a solid fractal as it opens; the headset's app holds none of the maps made here)
+xr_open               | standin | 90 | --map=@made:mandelbox.march.json
 # (a PC's headset, only a made-up one so far: its hands are moved by the test, its floor kept light for the processor)
 pc_headset            | standin | 60 | --vr --menu --map=res://maps/plane_2x2_strapwork.json --detail=30 --pieces-most=3 --reach-most=4
