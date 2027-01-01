@@ -1665,6 +1665,18 @@ Last checked: 24 December.
   frame of 22 ms. If more is ever wanted, it's in the thinnest twigs and leaves: without them the crown is drawn at 75%
   in place of 54%, while with a single color for every pixel it's 55%. That would be fewer leaves, 34 a branch in place
   of 55, 27 in a tuft in place of 34 and smaller trees in the tufts, which changes the look.
+- The Pythagoras tree (1 January 2027, the user's yes to three new maps and, of pictures and a film, to its look: "one
+  whole tree", over one that climbs forever): cubes that branch in pairs, curling into spirals
+  ([docs/maps.md](docs/maps.md), "The Pythagoras tree"). In the game's list (`vectors/maps/pythagoras.copies.json`). A
+  third kind of solid for it, a box: as the engine has it `copies/block.rs`; drawn with the sides alone that face the
+  eye, or up to three pixels wide as two triangles square to it, which took the triangles to under half. Its sides that
+  lie in other solids aren't drawn.
+- It has as much detail at every size as there's room for in a view, so in the thick of it there's more than is drawn:
+  how wide the finest cube is that's drawn goes from two pixels to three and a half there, smoothly (`Ask::most` in
+  `copies/shown.rs`; it was a step of a half, in any map of copies). All round the drone, at the headset's pixels,
+  230,000 triangles typically in its thick and 270,000 at most, where the forest has 420,000 by the same count and holds
+  72 frames a second. On the Mac's window 380,000 and 400,000, the forest 830,000 at most. Left: timed in the headset
+  and on the Mac, and both eyes there; so far they're drawn in the cloud alone.
 - Nothing in a tree moves or changes shape as the drone comes nearer, only new twigs come in: flown at made-up trees
   step by step, everything drawn before is still there, where it was.
 - The two old maps, Cantor Cubes and Sierpinski, are on it too (`copies/cells.rs`, `copies_cells.gdshaderinc`; the same

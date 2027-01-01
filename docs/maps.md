@@ -118,6 +118,18 @@ Made by a script, not in Blender:
 and settings are taken), and kept there; copied into `godot/maps/` like any other. How it's drawn and what it takes:
 [TODO.md](../TODO.md), "A general fractal engine".
 
+## The Pythagoras tree
+
+`pythagoras`: the Pythagoras tree in three dimensions, cubes for its squares. On every cube stand two smaller ones, as the
+squares on a right triangle's two short sides do: one 0.87 its size, leaning 30 degrees one way, and one half its size,
+leaning 60 the other. The bigger ones, each on the last, curl into a spiral, twelve to a turn. In the plane that's all
+there is to it; here the smaller cube is turned a quarter round too, to one side and at the next step to the other, so
+every arm curls its own way out of the last one's plane. A cube goes on down into the one it's on, which fills the
+triangle between the three. Its color is by its size, one of 20 round the wheel, each as light to the eye as the next, so
+a spiral flown into goes through all of them. The first cube is the biggest: the tree stands alone in the sky.
+
+Made by `tools/copies_map.py vectors/maps/plane_2x2_strapwork.json pythagoras vectors/maps/pythagoras.copies.json`.
+
 ## The small curved maps
 
 `torus_cells`, `torus_penrose`, `knobs` and `knobs_triangles` (`vectors/maps/`) are for the tests, on machines that

@@ -1,8 +1,8 @@
 //! What of a copies map is drawn, picked on a thread of its own (the engine's copies::pick()) and laid out as the
 //! levels of detail's MultiMeshes take it: a solid an instance, its transform and custom data the numbers
 //! copies.gdshaderinc works its corners out from, or, for one that's small beside how far off it is, the fewer that
-//! copies_small.gdshaderinc does, or a box's (copies_block.gdshader). A batch is good for any eye near the one it was picked for, so the
-//! thread is asked for the next one while the last is still whole, and the frame never waits for it.
+//! copies_small.gdshaderinc does, or a box's (copies_block.gdshader). A batch is good for any eye near the one it was
+//! picked for, so the thread is asked for the next one while the last is still whole, and the frame never waits for it.
 
 use super::cells::{self, whole_kinds};
 use super::cut::{LEVELS, Seen, block_level, cone_level, disk_level};

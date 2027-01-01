@@ -141,10 +141,14 @@ copies_forest_ground  | mac   | 200 | @pc @test=march_check --map=@made:forest_g
 copies_forest_lace    | mac   | 200 | @pc @test=march_check --map=@made:forest_lace.copies.json --drone --past=0.005
 copies_forest_puzzle  | mac   | 200 | @pc @test=march_check --map=@made:forest_puzzle.copies.json --drone --past=0.004
 copies_forest_dragon  | mac   | 200 | @pc @test=march_check --map=@made:forest_dragon.copies.json --drone
+copies_boxes          | mac   | 200 | @pc @test=march_check --map=@made:pythagoras.copies.json --drone
+copies_boxes_deep     | mac   | 200 | @pc @test=march_check --map=@made:pythagoras_deep.copies.json --drone
+copies_boxes_still    | mac   | 200 | @pc @res=640x360 @test=march_still --map=@made:pythagoras_deep.copies.json --drone --resolution=1
 copies_lines          | mac   | 200 | @pc @test=blender_lines --map=@made:forest_in.copies.json --rounds=1
 copies_view           | mac   | 300 | @pc @res=640x480 --map=@made:forest_in.copies.json --drone
 copies_flight         | mac   | 300 | @pc --map=res://maps/fork.copies.json --loops=3
 copies_flight_forest  | mac   | 300 | @pc @test=copies_flight --map=@made:forest.copies.json --loops=2
+copies_flight_boxes   | mac   | 300 | @pc @res=480x270 @test=copies_flight --map=@made:pythagoras.copies.json --loops=3 --specks=0.002
 copies_climb          | mac   | 300 | @pc=beside --map=@made:climb.copies.json
 copies_climb_odd      | mac   | 300 | @pc=beside @test=copies_climb --map=@made:odd.copies.json
 copies_lens_clip      | mac   | 200 | @pc=headless @test=fractal_lens_clip --map=@made:forest.copies.json
