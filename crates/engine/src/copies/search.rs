@@ -21,6 +21,11 @@ const SMALL: f64 = 0.005;
 const MOST: usize = 100_000;
 /// The most steps in finding where a line meets one solid: a handful, but where it all but grazes it
 const MEETING: usize = 60;
+/// The same for a bend, which a line may pass the near side of and meet farther on
+const TRACING: usize = 500;
+/// A line this near a bend's wall, as a share of how thick it is there, and as far from where it meets it, sees it as a
+/// flat one
+const FLAT: f64 = 0.01;
 
 /// Something to look at next, by how near it can be at the least
 struct Due(f64, u32);
@@ -226,14 +231,14 @@ impl Near {
             if line.leaves_out(limb.wide(), 1.0, limb.away(by).0) {
                 continue;
             }
-            let met = line.meets(
-                line.from,
-                || limb.past(by),
-                |t| {
-                    let (away, out) = limb.away(add(by, times(line.way, t)));
-                    (away, dot(out, line.way))
-                },
-            );
+            let away = |t: f64| {
+                let (away, out) = limb.away(add(by, times(line.way, t)));
+                (away, dot(out, line.way))
+            };
+            let met = match limb.thick() {
+                Some(thick) => line.traces(line.from, thick, away),
+                None => line.meets(line.from, || limb.past(by), away),
+            };
             first = first.min(met.unwrap_or(f64::INFINITY));
         }
         let mut queue = Queue::new();
@@ -268,14 +273,14 @@ impl Near {
                 if line.leaves_out(solid.wide(), size, solid.away(x).0) {
                     continue;
                 }
-                let met = line.meets(
-                    t,
-                    || size * solid.past(x),
-                    |t| {
-                        let (away, out) = solid.away(add(x, times(way, t / size)));
-                        (away * size, dot(out, way))
-                    },
-                );
+                let away = |t: f64| {
+                    let (away, out) = solid.away(add(x, times(way, t / size)));
+                    (away * size, dot(out, way))
+                };
+                let met = match solid.thick() {
+                    Some(thick) => line.traces(t, thick * size, away),
+                    None => line.meets(t, || size * solid.past(x), away),
+                };
                 first = first.min(met.unwrap_or(f64::INFINITY));
             }
             for (which, spot) in kind.spots.iter().enumerate() {
@@ -327,7 +332,7 @@ impl Line {
     }
 
     /// Where it comes within reach of a solid's wall from t on, away(t) being how far out from it the line is there and
-    /// how that changes along it, past() how far along none of the solid is left. A solid is convex, so it bends up
+    /// how that changes along it, past() how far along none of the solid is left. It's a convex one, so it bends up
     /// from any tangent: Newton's steps come to the first such place from this side
     fn meets(&self, mut t: f64, past: impl Fn() -> f64, away: impl Fn(f64) -> (f64, f64)) -> Option<f64> {
         if away(t).0 < -(self.within[0] + self.within[1] * t) {
@@ -370,6 +375,54 @@ impl Line {
             }
             let next = (t - left / slope).max(from);
             if !(next < t) {
+                break;
+            }
+            t = next;
+        }
+        Some(t)
+    }
+
+    /// The same for a solid that isn't convex, a bend thick at the least: no wall is nearer than it's told, so as far on
+    /// as that is clear, again and again, and the last of the way by Newton's steps
+    fn traces(&self, mut t: f64, thick: f64, away: impl Fn(f64) -> (f64, f64)) -> Option<f64> {
+        let within = |t: f64| self.within[0] + self.within[1] * t;
+        // (from in it, as leaves(): to where it comes within reach of the wall. One that isn't begun in it is in it by
+        // rounding alone: meets())
+        let inside = away(t).0 < -within(t);
+        if inside && !(away(0.0).0 < 0.0) {
+            return Some(t);
+        }
+        let left = |t: f64| {
+            let (away, slope) = away(t);
+            let way = if inside { -1.0 } else { 1.0 };
+            (way * away - within(t), way * slope - self.within[1])
+        };
+        for _ in 0..TRACING {
+            let (clear, slope) = left(t);
+            if clear <= 1e-9 * within(t) {
+                return Some(t);
+            }
+            let ahead = -clear / slope;
+            if slope < 0.0 && clear < FLAT * thick && ahead < FLAT * thick {
+                let mut met = t + ahead;
+                for _ in 0..MEETING {
+                    let (clear, slope) = left(met);
+                    let next = met - clear / slope;
+                    if !(slope < 0.0 && (next - t).abs() < 2.0 * FLAT * thick) || next == met {
+                        break;
+                    }
+                    met = next;
+                }
+                // (one that only comes near it there goes on past it)
+                if left(met).0 <= 1e-9 * (within(met) + thick) {
+                    return (met <= self.to).then_some(met.max(t));
+                }
+            }
+            let next = t + clear / (1.0 + self.within[1]);
+            if next > self.to {
+                return None;
+            }
+            if next <= t {
                 break;
             }
             t = next;

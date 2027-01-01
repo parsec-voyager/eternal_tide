@@ -13,6 +13,8 @@ use std::f64::consts::PI;
 /// this share of its radius
 const POINTS: usize = 256;
 const SPREAD: f64 = 0.1;
+/// An end of a bend standing out by this share of its radius or less isn't drawn
+const SEAMLESS: f64 = 1.0e-3;
 /// Two balls are one if they differ by less than this share of their radius
 const SAME: f64 = 1.0e-9;
 
@@ -25,20 +27,40 @@ pub(super) struct Bare {
     pub hidden: [[bool; 2]; 3],
 }
 
-/// Another solid, as the piece has it whose solid is looked at: one of its own, or of what holds it, at a spot there;
-/// and whether that has the same ball at an end and leaves it to the one that's looked at
+/// Another solid, as the piece has it whose solid is looked at, and whether that has the same ball at an end and leaves
+/// it to the one that's looked at
 struct Other<'a> {
     solid: &'a Solid,
-    held_at: Option<&'a Spot>,
+    from: From<'a>,
     same: bool,
+}
+
+/// Whose it is: the piece's own; or of what holds that, at a spot there; or of what it holds itself, at one of its own
+#[derive(Clone, Copy)]
+enum From<'a> {
+    Own,
+    Above(&'a Spot),
+    Below(&'a Spot),
 }
 
 impl Other<'_> {
     /// How far a point of the piece is from it (under 0 in it)
     fn away(&self, x: V3) -> f64 {
-        match self.held_at {
-            None => self.solid.away(x).0,
-            Some(spot) => self.solid.away(spot.out_floats(x)).0 / spot.scale,
+        self.from.told(x, |x| self.solid.away(x).0)
+    }
+
+    fn off_side(&self, x: V3) -> f64 {
+        self.from.told(x, |x| self.solid.off_side(x))
+    }
+}
+
+impl From<'_> {
+    /// How far a point of the piece is from something, as whose that is tells it
+    fn told(&self, x: V3, away: impl Fn(V3) -> f64) -> f64 {
+        match self {
+            From::Own => away(x),
+            From::Above(spot) => away(spot.out_floats(x)) / spot.scale,
+            From::Below(spot) => away(spot.inward_floats(x)) * spot.scale,
         }
     }
 }
@@ -48,8 +70,23 @@ impl Solid {
         [(self.from, self.radii[0]), (self.to, self.radii[1])]
     }
 
+    /// Of an end, the way out past it, and how much of a unit vector along that one has that goes out of the ball there
+    /// where it goes over into the side (None: it has no side)
+    fn past_end(&self, end: usize) -> Option<(V3, f64)> {
+        let out = if end == 0 { -1.0 } else { 1.0 };
+        if let Some(bend) = &self.bend {
+            let (sine, cosine) = [0.0, bend.turn][end].sin_cos();
+            let ahead = less(times(bend.ahead, cosine), times(bend.start, sine));
+            return (!bend.ring).then(|| (times(ahead, out), -out * bend.thicker / bend.circle));
+        }
+        self.lean.map(|(sine, _)| (times(self.axis, out), out * sine))
+    }
+
     /// How far x is from its side alone, without the balls at its ends (under 0 in it)
     fn off_side(&self, x: V3) -> f64 {
+        if let Some(bend) = &self.bend {
+            return bend.off_side(x);
+        }
         let Some((sine, cosine)) = self.lean else { return f64::INFINITY };
         let out = less(x, self.from);
         let up = dot(out, self.axis);
@@ -63,7 +100,10 @@ impl Solid {
 
 /// How far an end stands out of some solids
 fn out_of(solid: &Solid, end: usize, others: &[Other]) -> f64 {
-    let Some((sine, _)) = solid.lean else { return f64::INFINITY };
+    if solid.bend.as_ref().is_some_and(|bend| bend.ring) {
+        return 0.0;
+    }
+    let Some((past, least)) = solid.past_end(end) else { return f64::INFINITY };
     let (center, radius) = solid.ends()[end];
     let mut about: Vec<&Other> = Vec::new();
     for other in others {
@@ -79,22 +119,26 @@ fn out_of(solid: &Solid, end: usize, others: &[Other]) -> f64 {
         return 2.0 * radius;
     }
     // The part of the ball that isn't the side's: past where it goes over into that, all round the axis
-    let [low, high] = if end == 0 { [-1.0, sine] } else { [sine, 1.0] };
-    let one = across(solid.axis);
+    let one = across(past);
     let two = [0, 1, 2].map(|k| {
         let [i, j] = [(k + 1) % 3, (k + 2) % 3];
-        solid.axis[i] * one[j] - solid.axis[j] * one[i]
+        past[i] * one[j] - past[j] * one[i]
     });
     let golden = PI * (3.0 - 5.0f64.sqrt());
     let stands = (0..POINTS).map(|k| {
-        let up = low + (high - low) * (k as f64 + 0.5) / POINTS as f64;
+        let up = least + (1.0 - least) * (k as f64 + 0.5) / POINTS as f64;
         let (aside, (sin, cos)) = ((1.0 - up * up).max(0.0).sqrt(), (golden * k as f64).sin_cos());
-        let way = add(times(solid.axis, up), add(times(one, aside * cos), times(two, aside * sin)));
+        let way = add(times(past, up), add(times(one, aside * cos), times(two, aside * sin)));
         let x = add(center, times(way, radius));
-        let away = |other: &&Other| if other.same { other.solid.off_side(x) } else { other.away(x) };
+        let away = |other: &&Other| if other.same { other.off_side(x) } else { other.away(x) };
         about.iter().map(away).fold(f64::INFINITY, f64::min)
     });
-    (stands.fold(f64::NEG_INFINITY, f64::max) + SPREAD * radius).clamp(0.0, 2.0 * radius)
+    let stands = stands.fold(f64::NEG_INFINITY, f64::max);
+    // (a bend's goes on into the next one's without a seam: what stands out between two points then is next to nothing)
+    if solid.bend.is_some() && stands <= SEAMLESS * radius {
+        return 0.0;
+    }
+    (stands + SPREAD * radius).clamp(0.0, 2.0 * radius)
 }
 
 /// Whether two solids' ends are one ball
@@ -119,21 +163,42 @@ fn hidden(half: V3, middle: V3, others: &[Other]) -> [[bool; 2]; 3] {
     [0, 1, 2].map(|k| [1.0, -1.0].map(|way| within(k, way)))
 }
 
-/// What shows of each solid of a kind, held at a spot of a holder if it's that
-fn bare(kind: &Kind, holder: Option<(&Kind, &Spot)>) -> Vec<Bare> {
-    let (above, held_at): (&[Solid], _) = holder.map_or((&[], None), |(kind, spot)| (&kind.solids, Some(spot)));
+/// What shows of each solid of one of some kinds, held at a spot of a holder if it's that
+fn bare(kinds: &[Kind], kind: usize, holder: Option<(&Kind, &Spot)>) -> Vec<Bare> {
+    let kind = &kinds[kind];
     let others = |k: usize, same: &dyn Fn(usize, &Solid) -> bool| -> Vec<Other> {
         let own = kind.solids.iter().enumerate().filter(|(j, _)| *j != k);
-        let own = own.map(|(j, solid)| Other { solid, held_at: None, same: same(j, solid) });
-        own.chain(above.iter().map(|solid| Other { solid, held_at, same: false })).collect()
+        let own = own.map(|(j, solid)| Other { solid, from: From::Own, same: same(j, solid) });
+        let above = holder.iter().flat_map(|(kind, spot)| {
+            kind.solids.iter().map(|solid| Other { solid, from: From::Above(spot), same: false })
+        });
+        own.chain(above).collect()
+    };
+    // What goes on from a bend's end: the solids of a copy there, if it's always the same one's
+    let below = |ball: (V3, f64)| {
+        let spots = kind.spots.iter().filter(|spot| spot.kinds.len() == 1);
+        spots.flat_map(move |spot| {
+            kinds[spot.kinds[0]].solids.iter().map(move |solid| {
+                let there = |(center, radius): (V3, f64)| (spot.out_floats(center), spot.scale * radius);
+                let same = solid.lean.is_some() || solid.bend.is_some();
+                let same = same && solid.ends().into_iter().any(|end| same_ball(ball, there(end)));
+                Other { solid, from: From::Below(spot), same }
+            })
+        })
     };
     let end = |k: usize, solid: &Solid, end: usize| {
         let ball = solid.ends()[end];
         // (of solids that share a ball the first has it: where it stands out of their sides)
         let shared = |j: usize, other: &Solid| {
-            k < j && other.form == Form::Cone && other.ends().iter().any(|&other| same_ball(ball, other))
+            k < j
+                && matches!(other.form, Form::Cone | Form::Bend(_))
+                && other.ends().iter().any(|&other| same_ball(ball, other))
         };
-        out_of(solid, end, &others(k, &shared))
+        let mut others = others(k, &shared);
+        if solid.bend.is_some() {
+            others.extend(below(ball));
+        }
+        out_of(solid, end, &others)
     };
     let solids = kind.solids.iter().enumerate();
     solids
@@ -149,13 +214,13 @@ fn bare(kind: &Kind, holder: Option<(&Kind, &Spot)>) -> Vec<Bare> {
 impl Rules {
     /// Worked out for every kind, alone and at every spot that holds it
     pub(super) fn settle_ends(&mut self) {
-        let own: Vec<Vec<Bare>> = self.kinds.iter().map(|kind| bare(kind, None)).collect();
+        let own: Vec<Vec<Bare>> = (0..self.kinds.len()).map(|kind| bare(&self.kinds, kind, None)).collect();
         let held: Vec<Vec<Vec<Vec<Bare>>>> = self
             .kinds
             .iter()
             .map(|holder| {
                 let at = |spot: &Spot| {
-                    spot.kinds.iter().map(|&kind| bare(&self.kinds[kind], Some((holder, spot)))).collect()
+                    spot.kinds.iter().map(|&kind| bare(&self.kinds, kind, Some((holder, spot)))).collect()
                 };
                 holder.spots.iter().map(at).collect()
             })

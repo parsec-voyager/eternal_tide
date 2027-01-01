@@ -9,6 +9,7 @@
 //! from any eye within [`Picked::slack`] of the one asked for, and the host leaves out what's too thin from where the
 //! eye is by then, by [`Shown::distance`]. A click's ray leaves out the same ([`super::Flown::seen`]).
 
+use super::bend::Arc;
 use super::block::Block;
 use super::cells::{CUT, Cell, MOST_CELLS, MOST_CUT};
 use super::disk::Disk;
@@ -18,6 +19,7 @@ use super::place::Place;
 use super::rules::{Form, Kind, Rules, Solid, across};
 use super::{M3, add, dot, less, product, times, turned};
 use crate::chart::V3;
+use std::f64::consts::TAU;
 
 /// How far the eye may go before what was picked for it may lack something, as a share of how far the surface is
 const SLACK: f64 = 0.5;
@@ -47,7 +49,11 @@ pub struct Ask {
 /// goes on into a ball at each end. Or a disk: away is how far the eye is above the face the axis points out of, along
 /// how far it is short of where that ends and the round edge begins and how far from that, as if it were a whole ring,
 /// and radii how far out the disk goes and half how thick it is. Or a box: out, axis and the way across both (out x
-/// axis) each point straight out of one of its sides, and away and along are how far the eye is above those three
+/// axis) each point straight out of one of its sides, and away and along are how far the eye is above those three. Or a
+/// bend ([`Shown::arc`]), told from a place on its middle line: out is from its circle's middle to there, axis the
+/// circle's, away how far the eye is above its skin there, along how far it is along the line from where that's nearest
+/// and the circle's radius, sine how much thicker a unit along the line is, and radii how thick it is there and at most;
+/// a ball at an end that shows is a solid of its own
 #[derive(Clone, Copy, Debug)]
 pub struct Shown {
     pub form: Form,
@@ -83,6 +89,7 @@ impl Shown {
             Form::Cone => (),
             Form::Disk => return self.disk().away().0,
             Form::Block(half) => return self.block(half).away().0,
+            Form::Bend(round) => return self.arc(round).distance(),
         }
         // (a ball's tangent to the side where that starts: off it by so much out and so much along)
         let ball = |radius: f64, along: f64| {
@@ -152,6 +159,42 @@ impl Shown {
         }
     }
 
+    /// A bend as it's told from that place, round being its form's
+    pub fn arc(&self, [way, back, on]: [f64; 3]) -> Arc {
+        let circle = self.along[1];
+        Arc {
+            out: self.out,
+            axis: self.axis,
+            circle,
+            thick: self.radii[0] / circle,
+            lean: self.sine,
+            above: self.away / circle,
+            along: self.along[0] / circle,
+            way,
+            ends: [back, on],
+            ring: on - back >= (1.0 - 1e-12) * TAU,
+        }
+    }
+
+    fn of_arc(arc: &Arc, color: u32, mark: u32) -> Shown {
+        let Arc { out, axis, circle, thick, lean, above, along, way, ends: [back, on], .. } = *arc;
+        let most = thick + (lean * back).max(lean * on);
+        Shown {
+            form: Form::Bend([way, back, on]),
+            out,
+            axis,
+            away: above * circle,
+            curve: 1.0 / circle,
+            sine: lean,
+            along: [along * circle, circle],
+            radii: [thick * circle, most * circle],
+            bare: [0.0; 2],
+            hidden: [[false; 2]; 3],
+            color,
+            mark,
+        }
+    }
+
     /// Whether it's drawn from an eye that has gone by at the most since
     fn drawn(&self, ask: &Ask, by: f64) -> bool {
         let far = self.distance() - by;
@@ -168,6 +211,9 @@ impl Solid {
             let block = Block { out, above, half: times(half, size), ..own };
             return Shown::of_block(&block, self.radii.map(|x| x * size), self.color.unwrap_or(color), mark);
         }
+        if let Some(bend) = &self.bend {
+            return Shown::of_arc(&bend.arc(x).placed(turn, size), self.color.unwrap_or(color), mark);
+        }
         let own = self.shown_there(x, color, mark);
         Shown {
             out: turned(*turn, own.out),
@@ -179,6 +225,15 @@ impl Solid {
             bare: bare.ends.map(|x| x * size),
             ..own
         }
+    }
+
+    /// The balls at a bend's ends that show, as solids of their own
+    fn end_balls(&self, bare: Bare) -> impl Iterator<Item = (Solid, Bare)> + '_ {
+        let ends = self.bend.as_ref().map_or([(self.from, 0.0); 2], |bend| bend.ends());
+        (0..2).filter(move |&end| self.bend.is_some() && bare.ends[end] > 0.0).map(move |end| {
+            let (center, radius) = ends[end];
+            (Solid::ball(center, radius, self.color), Bare { ends: [bare.ends[end]; 2], ..bare })
+        })
     }
 
     /// The same of a cone or a disk, in the piece's units and axes
@@ -215,8 +270,8 @@ impl Solid {
 }
 
 impl Limb {
-    /// As the eye has it, all of it that's within reach
-    fn shown(&self, reach: f64) -> Shown {
+    /// As the eye has it, all of it that's within reach: a solid, and those of its ends that are others
+    fn shown(&self, reach: f64) -> impl Iterator<Item = Shown> + use<> {
         let limb = self.wall(reach, ROUND_DRAWN);
         let radii = limb.radii.map(|r| r.min(FLAT));
         let ball = |end: usize| {
@@ -236,8 +291,9 @@ impl Limb {
                 mark: limb.mark,
             }
         };
-        match &limb.told {
+        let own = match &limb.told {
             Told::Disk(disk) => Shown::of_disk(disk, radii, limb.color, limb.mark),
+            Told::Bend(arc) => Shown::of_arc(arc, limb.color, limb.mark),
             Told::Block(block) => Shown::of_block(block, radii, limb.color, limb.mark),
             // (past an end, with the side out of reach, the ball there is all there is: told by the side, however far it
             // is, the wall right by the eye was the difference of two such lengths. 26 December 2026)
@@ -258,7 +314,10 @@ impl Limb {
                 mark: limb.mark,
             },
             Told::Cone(None) => ball(0),
-        }
+        };
+        let ends =
+            [0, 1].map(|end| (matches!(limb.told, Told::Bend(_)) && limb.bare.ends[end] > 0.0).then(|| ball(end)));
+        std::iter::once(own).chain(ends.into_iter().flatten())
     }
 }
 
@@ -310,7 +369,7 @@ impl Near {
     /// The solids for an ask, no surface being nearer than least: whether that's all of them (MOST)
     fn pick(&self, rules: &Rules, ask: &Ask, least: f64, cut: f64, picked: &mut Picked) -> bool {
         let slack = picked.slack;
-        let limbs = self.limbs.iter().map(|limb| limb.shown(self.reach));
+        let limbs = self.limbs.iter().flat_map(|limb| limb.shown(self.reach));
         picked.solids.extend(limbs.filter(|shown| shown.drawn(ask, slack)));
         // Whether any of a kind's ball may be drawn, one a unit of which is so big: none of it is nearer than its side.
         // (What's of a kind with a whole shape is there as far down as that's seen into)
@@ -336,10 +395,14 @@ impl Near {
                 continue;
             }
             for (solid, &bare) in kind.solids.iter().zip(rules.bare(name.kind, above)) {
-                let shown = solid.shown(x, (size, &turn), bare, color, name.mark());
-                if shown.drawn(ask, slack) {
-                    picked.solids.push(shown);
-                }
+                let mut add = |solid: &Solid, bare: Bare| {
+                    let shown = solid.shown(x, (size, &turn), bare, color, name.mark());
+                    if shown.drawn(ask, slack) {
+                        picked.solids.push(shown);
+                    }
+                };
+                add(solid, bare);
+                solid.end_balls(bare).for_each(|(ball, bare)| add(&ball, bare));
             }
             if picked.solids.len() > MOST || picked.cells.len() > MOST_CELLS || picked.pieces > MOST_PIECES {
                 return false;
@@ -373,6 +436,7 @@ impl Shown {
                 let [away, one, two] = self.block(half).moved(by).above;
                 return Shown { away, along: [one, two], ..*self };
             }
+            Form::Bend(round) => return Shown::of_arc(&self.arc(round).moved(by), self.color, self.mark),
         }
         let cosine = (1.0 - self.sine * self.sine).sqrt();
         let up = dot(by, self.axis);

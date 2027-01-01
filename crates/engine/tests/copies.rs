@@ -5,6 +5,7 @@ use dashu::base::{BitTest, DivRemEuclid, SquareRoot, UnsignedAbs};
 use dashu::integer::IBig;
 use dashu::rational::RBig;
 use eternal_tide_engine::chart::V3;
+use eternal_tide_engine::copies::bend::Bend;
 use eternal_tide_engine::copies::cells::{Cell, PLAIN_WALL, Shape};
 use eternal_tide_engine::copies::digits::copies_map;
 use eternal_tide_engine::copies::{Address, Ask, Flown, Form, M3, Place, Rules, Shown, Solid, pick};
@@ -105,6 +106,20 @@ fn tree(scales: &[f64], endless: bool, seed: u64) -> Value {
 
 const NINE: [f64; 9] = [0.4, 0.375, 0.35, 0.325, 0.3, 0.275, 0.25, 0.225, 0.2];
 
+/// A horn round a part of a circle, or a ring
+fn bend(random: &mut Random) -> Value {
+    let (circle, out, other) = (random.between(0.1, 0.5), random.way(), random.way());
+    let middle = random.way().map(|x| 0.4 * x);
+    let inward = (0..3).map(|k| out[k] * other[k]).sum::<f64>();
+    let radii = [0; 2].map(|_| circle * random.between(0.05, 0.6));
+    // (not a half of a circle: away_exactly() halves the angle between the two ends' ways)
+    let degrees = [random.between(40.0, 170.0), random.between(190.0, 340.0), 360.0][random.below(3)];
+    json!({
+        "bend": middle, "axis": along(other, out, -inward), "from": along(middle, out, circle), "degrees": degrees,
+        "radii": if degrees == 360.0 { [radii[0]; 2] } else { radii },
+    })
+}
+
 /// A map of a few kinds with whatever solids and copies, over and through one another
 fn jumble(random: &mut Random, endless: bool) -> Rules {
     loop {
@@ -114,6 +129,9 @@ fn jumble(random: &mut Random, endless: bool) -> Rules {
         for (k, name) in names.iter().enumerate().take(count) {
             let solids = (0..random.below(3) + (k == 0) as usize).map(|_| {
                 let sort = random.float();
+                if sort > 0.85 {
+                    return bend(random);
+                }
                 if sort < 0.2 {
                     // (a cube, a tower or a slab)
                     let size = random.between(0.05, 0.3);
@@ -443,6 +461,9 @@ fn away_exactly(solid: &Solid, at: &Point) -> f64 {
         let far = if deep > IBig::ZERO { IBig::from(square.unsigned_abs().sqrt()) } else { deep };
         return at.unit.under(&far, at.bits);
     }
+    if let Some(bend) = &solid.bend {
+        return at.unit.under(&bend_exactly(bend, &at.center, bits, fixed), at.bits);
+    }
     let mut first = fixed(solid.radii[0]);
     if solid.form == Form::Disk {
         let product = |a: &[IBig; 3], b: &[IBig; 3]| (0..3).map(|k| &a[k] * &b[k]).sum::<IBig>();
@@ -470,6 +491,89 @@ fn away_exactly(solid: &Solid, at: &Point) -> f64 {
     }
     let radius = first - ((&narrower * &low) >> bits);
     at.unit.under(&(ball(&low).0 - radius), at.bits)
+}
+
+/// The same for a bend: of the balls along its arc, each where the angle between two before it is halved
+fn bend_exactly(bend: &Bend, x: &[IBig; 3], bits: usize, fixed: impl Fn(f64) -> IBig) -> IBig {
+    type Way = [IBig; 2];
+    let product = |a: &[IBig; 3], b: &[IBig; 3]| (0..3).map(|k| &a[k] * &b[k]).sum::<IBig>();
+    let size = |square: IBig| IBig::from(square.unsigned_abs().sqrt());
+    let unit = |v: [IBig; 3]| {
+        let long = size(product(&v, &v));
+        v.map(|x| (x << bits) / &long)
+    };
+    // The circle's axes, and the point by them
+    let middle = bend.middle.map(&fixed);
+    let from = bend.from.map(&fixed);
+    let start: [IBig; 3] = std::array::from_fn(|k| &from[k] - &middle[k]);
+    let circle = size(product(&start, &start));
+    let start = unit(start);
+    let axis = bend.across.map(&fixed);
+    let on = product(&axis, &start) >> bits;
+    let axis = unit(std::array::from_fn(|k| &axis[k] - ((&on * &start[k]) >> bits)));
+    let ahead: [IBig; 3] = std::array::from_fn(|k| {
+        let (i, j) = ((k + 1) % 3, (k + 2) % 3);
+        (&axis[i] * &start[j] - &axis[j] * &start[i]) >> bits
+    });
+    let x: [IBig; 3] = std::array::from_fn(|k| &x[k] - &middle[k]);
+    let [a, b, high] = [&start, &ahead, &axis].map(|way| product(&x, way) >> bits);
+    let one = IBig::ONE << bits;
+    let [first, last] = bend.radii.map(&fixed);
+    let off = |(share, way): &(IBig, Way)| {
+        let (out, up) = (&a - ((&circle * &way[0]) >> bits), &b - ((&circle * &way[1]) >> bits));
+        size(&out * &out + &up * &up + &high * &high) - &first - (((&last - &first) * share) >> bits)
+    };
+    let long = |way: Way| {
+        let long = size(&way[0] * &way[0] + &way[1] * &way[1]);
+        way.map(|x| (x << bits) / &long)
+    };
+    let between = |a: &(IBig, Way), b: &(IBig, Way)| ((&a.0 + &b.0) >> 1, long([&a.1[0] + &b.1[0], &a.1[1] + &b.1[1]]));
+    // Some places along it (the angle from its start to its end may be over half a circle)
+    let end = if bend.ring { [one.clone(), IBig::ZERO] } else { long(bend.end.map(&fixed)) };
+    let turned = |way: &Way| [-&way[1], way[0].clone()];
+    let (begin, end) = ((IBig::ZERO, [one.clone(), IBig::ZERO]), (one.clone(), end));
+    let half = if bend.ring { [-&one, IBig::ZERO] } else { between(&begin, &end).1 };
+    let half = if !bend.ring && bend.turn > std::f64::consts::PI { half.map(|x| -x) } else { half };
+    let mut places = vec![begin, (&one >> 1usize, half), end];
+    if bend.ring {
+        let quarter = turned(&places[0].1);
+        places.insert(1, (&one >> 2usize, quarter.clone()));
+        places.insert(3, ((&one * 3) >> 2usize, quarter.map(|x| -x)));
+    }
+    for _ in 0..6 {
+        let more: Vec<_> = places.windows(2).map(|two| between(&two[0], &two[1])).collect();
+        places = places
+            .iter()
+            .cloned()
+            .zip(more.into_iter().map(Some).chain([None]))
+            .flat_map(|(a, b)| [Some(a), b])
+            .flatten()
+            .collect();
+    }
+    // Round the nearest of them, closer and closer: how far off it is changes by the square of how near that is
+    let nearest = (0..places.len()).min_by_key(|&k| off(&places[k])).unwrap();
+    let last = places.len() - 1;
+    let about = |k: usize| if bend.ring { k % last } else { k.min(last) };
+    let mut three = [about((nearest + last - 1) * (bend.ring || nearest > 0) as usize), nearest, about(nearest + 1)];
+    if !bend.ring {
+        three[0] = nearest.saturating_sub(1);
+    }
+    let mut three = three.map(|k| places[k].clone());
+    let mut best = off(&three[1]);
+    for _ in 0..bits / 2 + 16 {
+        let sides = [between(&three[0], &three[1]), between(&three[1], &three[2])];
+        let [low, high] = sides.each_ref().map(&off);
+        if low < best && low <= high {
+            three = [three[0].clone(), sides[0].clone(), three[1].clone()];
+            best = low;
+        } else if high < best {
+            three = [three[1].clone(), sides[1].clone(), three[2].clone()];
+            best = high;
+        } else {
+            three = [sides[0].clone(), three[1].clone(), sides[1].clone()];
+        }
+    }
+    best
 }
 
 /// A thing met when every piece is looked at: a solid of a piece at a place of the home piece's, or the ball of one
@@ -747,6 +851,18 @@ fn a_wall_is_where_it_is_however_deep() {
         ("leaf", json!({ "disk": [0.1, 0.0, 0.0], "axis": [0.3, 0.1, 1.0], "radii": [0.5, 0.02] })),
         ("ground", json!({ "disk": [0.0, 0.0, -20.0], "axis": [0.0, 0.0, 1.0], "radii": [4000.0, 20.0] })),
         ("tower", json!({ "box": [0.1, 0.0, 0.3], "half": [0.2, 0.15, 0.6] })),
+        (
+            "horn",
+            json!({ "bend": [0.1, 0.0, 0.2], "axis": [0.0, 0.3, 1.0], "from": [0.9, 0.0, 0.2], "degrees": 130, "radii": [0.2, 0.05] }),
+        ),
+        (
+            "hook",
+            json!({ "bend": [0.0, 0.0, 0.0], "axis": [0.0, 1.0, 0.0], "from": [0.5, 0.0, 0.1], "degrees": 250, "radii": [0.01, 0.15] }),
+        ),
+        (
+            "ring",
+            json!({ "bend": [0.1, 0.2, 0.0], "axis": [1.0, 0.0, 0.0], "from": [0.1, 0.7, 0.0], "degrees": 360, "radii": [0.1, 0.1] }),
+        ),
     ];
     for (name, solid) in solids {
         let map = json!({ "kinds": { "one": { "solids": [solid] } }, "home": "one", "endless": false, "seed": 1 });
@@ -756,7 +872,7 @@ fn a_wall_is_where_it_is_however_deep() {
             // (some ways off its ends, its sides, its faces and its edge alike)
             let kind = &rules.kinds[rules.home];
             let one = &kind.solids[0];
-            let wide = if one.form == Form::Cone { 0.3 } else { one.radii[0] };
+            let wide = if matches!(one.form, Form::Cone | Form::Bend(_)) { 0.3 } else { one.radii[0] };
             let out = [random.way(), [random.way(), one.axis][dive % 2]].map(|v| v.map(|x| x * wide * random.float()));
             let from = [one.from, one.to][dive / 4];
             let mut flown = flown(&rules, along(along(from, out[0], 1.0), out[1], 1.0), 1.0);
@@ -782,7 +898,8 @@ fn a_wall_is_where_it_is_however_deep() {
                     let ask =
                         Ask { place: flown.place().clone(), eye: [0.0; 3], reach: 1e3 * far, thin: 1e-3, least: 0.0 };
                     let picked = pick(&rules, &ask).solids;
-                    assert_eq!(picked.len(), 1, "{where_}: drawn");
+                    // (and a bend's two ends)
+                    assert!(picked.len() == 1 || one.bend.is_some() && picked.len() <= 3, "{where_}: drawn");
                     // (as a GPU is told it, in float32)
                     let short = |x: f64| x as f32 as f64;
                     let shown = Shown {
@@ -793,10 +910,10 @@ fn a_wall_is_where_it_is_however_deep() {
                         sine: short(picked[0].sine),
                         along: picked[0].along.map(short),
                         radii: picked[0].radii.map(short),
-                        form: if let Form::Block(half) = picked[0].form {
-                            Form::Block(half.map(short))
-                        } else {
-                            picked[0].form
+                        form: match picked[0].form {
+                            Form::Block(half) => Form::Block(half.map(short)),
+                            Form::Bend(round) => Form::Bend(round.map(short)),
+                            form => form,
                         },
                         ..picked[0]
                     };
@@ -1039,6 +1156,7 @@ fn from_the_middle_of_a_branch_and_from_its_joints_too() {
             let axis = match solid.form {
                 Form::Cone => less(solid.to, solid.from),
                 Form::Disk => solid.axis.map(|x| x * solid.radii[1]),
+                Form::Bend(_) => less(solid.to, solid.from),
                 Form::Block(half) => half.map(|x| if random.float() < 0.5 { x } else { 0.0 }),
             };
             for share in [0.0, 1.0, 0.5, 0.25, -0.5, 1.5, 2.0] {
@@ -1362,6 +1480,13 @@ fn a_map_that_cannot_be_flown_is_refused_by_name() {
     };
     let at = |key: &str| format!("{copy}/{key}");
     refused(&at("scale"), json!([0.3, 0.3, 0.2]), &["branch", "b1", "stretched"]);
+    let bend = |degrees: f64, radii: [f64; 2], axis: V3| json!([{ "bend": [0, 0, 0], "axis": axis, "from": [1, 0, 0], "degrees": degrees, "radii": radii }]);
+    let (solids, up) = ("/kinds/branch/solids", [0.0, 0.0, 1.0]);
+    refused(solids, bend(90.0, [1.2, 0.1], up), &["branch", "thinner"]);
+    refused(solids, bend(400.0, [0.1; 2], up), &["branch", "400 degrees"]);
+    refused(solids, bend(360.0, [0.1, 0.2], up), &["branch", "ring"]);
+    refused(solids, bend(3.0, [0.1, 0.2], up), &["branch", "too short"]);
+    refused(solids, bend(90.0, [0.1; 2], [0.1, 0.0, 1.0]), &["branch", "axis"]);
     refused(&at("scale"), json!(0), &["branch", "b1", "scale"]);
     refused(&at("scale"), json!(-0.3), &["branch", "b1", "scale"]);
     refused(&at("scale"), json!("half"), &["branch", "b1", "scale"]);
@@ -1719,6 +1844,9 @@ fn point_of(shown: &Shown, random: &mut Random) -> Option<V3> {
         let (ways, above) = three_ways(shown);
         return Some((0..3).fold([0.0; 3], |sum, k| along(sum, ways[k], at[k] - above[k])));
     }
+    if let Form::Bend(round) = shown.form {
+        return Some(shown.arc(round).skin(random.between(round[1], round[2]), turn));
+    }
     if shown.form == Form::Cone {
         let side = shown.along[0] + shown.along[1];
         return (side > 0.0).then(|| shown.side(turn, random.float() * side - shown.along[0]));
@@ -1734,7 +1862,7 @@ fn point_of(shown: &Shown, random: &mut Random) -> Option<V3> {
 
 #[test]
 fn what_is_drawn_is_every_solid_a_pixel_thick() {
-    let mut points = [0; 3];
+    let mut points = [0; 4];
     for seed in seeds(121) {
         let mut random = Random(seed);
         for map in 0..60 {
@@ -1770,6 +1898,9 @@ fn what_is_drawn_is_every_solid_a_pixel_thick() {
                     Thing::Ball(..) => None,
                 });
                 let says = format!("seed {seed}, map {map}, moved {k}");
+                // (a bend's ends that show are solids of their own)
+                let bends: Vec<&Shown> = moved.iter().filter(|s| matches!(s.form, Form::Bend(_))).collect();
+                let drawn: Vec<&Shown> = drawn.into_iter().filter(|s| !an_end_of(s, &bends)).collect();
                 alike(drawn.iter().map(|s| s.distance()).collect(), exact.collect(), &says);
                 // Any point of a side is on it: on the solid it's of, so none is nearer another than inside it
                 for shown in drawn.iter().take(100) {
@@ -1777,6 +1908,10 @@ fn what_is_drawn_is_every_solid_a_pixel_thick() {
                     let Some(point) = point_of(shown, &mut random) else { continue };
                     let on = shown.moved(point).distance();
                     let size = shown.radii[0].max(shown.radii[1]) + side + shown.distance().abs();
+                    // (a bend that gets thicker may go on round in itself)
+                    if matches!(shown.form, Form::Bend(_)) && on < -1e-8 * size {
+                        continue;
+                    }
                     assert!(on.abs() < 1e-8 * size, "{says}: {on} off a side {size} big");
                     let there = nearest(&all, along(seen_from, point, unit)) / unit;
                     assert!(there < 1e-8 * size, "{says}: a side's point {there} from everything");
@@ -1784,17 +1919,40 @@ fn what_is_drawn_is_every_solid_a_pixel_thick() {
                         Form::Cone => 0,
                         Form::Disk => 1,
                         Form::Block(_) => 2,
+                        Form::Bend(_) => 3,
                     }] += 1;
                 }
             }
         }
     }
-    assert!(points[0] > 100 && points[1] > 20 && points[2] > 10, "{points:?} on branches, disks and boxes");
+    assert!(points[0] > 100 && points[1..].iter().all(|&n| n > 10), "{points:?} on branches, disks, boxes and bends");
+}
+
+/// Whether a solid that's drawn is the ball at an end of one of some bends
+fn an_end_of(shown: &Shown, bends: &[&Shown]) -> bool {
+    let ball = shown.form == Form::Cone && shown.along[0] + shown.along[1] == 0.0;
+    ball && bends.iter().any(|bend| {
+        let hair = 1e-7 * (bend.along[1] + length(middle(bend, 0)));
+        (0..2).any(|k| {
+            length(less(middle(bend, k), middle(shown, 0))) < hair && (radius(bend, k) - shown.radii[0]).abs() < hair
+        })
+    })
+}
+
+/// How big the ball at an end of a solid is (a disk's and a box's: how big it is)
+fn radius(shown: &Shown, end: usize) -> f64 {
+    let Form::Bend(round) = shown.form else { return shown.radii[end] };
+    let arc = shown.arc(round);
+    arc.ball(arc.ends[end]).1
 }
 
 /// Where the middle of the ball at an end of a solid is from the eye (of a disk: a point of its axis either side of it,
 /// as far as it goes out; of a box: its middle, and its corner that's nearest the eye)
 fn middle(shown: &Shown, end: usize) -> V3 {
+    if let Form::Bend(round) = shown.form {
+        let arc = shown.arc(round);
+        return arc.ball(arc.ends[end]).0;
+    }
     if let Form::Block(half) = shown.form {
         let (ways, above) = three_ways(shown);
         let back = |k: usize| above[k] + if end == 0 { half[k] } else { 0.0 };
@@ -1834,24 +1992,30 @@ fn an_end_that_shows_is_told_to_stand_out() {
             let map_of = flown(&rules, p, 1.0);
             let ask = Ask { place: map_of.place().clone(), eye: [0.0; 3], reach: 1e3, thin: 0.01, least: 0.0 };
             let solids = pick(&rules, &ask).solids;
-            let ends = |shown: &Shown| if shown.form == Form::Cone { 0..2 } else { 0..0 };
+            let ends = |shown: &Shown| if matches!(shown.form, Form::Cone | Form::Bend(_)) { 0..2 } else { 0..0 };
             for shown in &solids {
                 for end in ends(shown) {
-                    hidden += (shown.bare[end] == 0.0) as i32;
+                    // (a bend's ends that show are solids of their own, told to stand out)
+                    let arc = if let Form::Bend(round) = shown.form { Some(shown.arc(round)) } else { None };
+                    hidden += (shown.bare[end] == 0.0 && arc.is_none()) as i32;
+                    let (axis, sine) = arc.map_or((shown.axis, shown.sine), |arc| {
+                        let (sine, cosine) = arc.ends[end].sin_cos();
+                        (along(arc.ahead().map(|x| x * cosine), arc.out, -sine), -arc.lean)
+                    });
                     // (some way out that isn't the side's)
                     let way = random.way();
-                    let up: f64 = (0..3).map(|k| way[k] * shown.axis[k]).sum();
-                    let at = along(middle(shown, end), way, shown.radii[end]);
-                    let past = if end == 0 { up <= shown.sine } else { up >= shown.sine };
+                    let up: f64 = (0..3).map(|k| way[k] * axis[k]).sum();
+                    let at = along(middle(shown, end), way, radius(shown, end));
+                    let past = if end == 0 { up <= sine } else { up >= sine } && arc.is_none_or(|arc| !arc.ring);
                     let slack = 1e-9 * (1.0 + length(at));
                     // (what hides one no pixel wide may be too thin to be there)
-                    let seen = 2.0 * shown.radii[end] >= ask.thin * length(at);
+                    let seen = 2.0 * radius(shown, end) >= ask.thin * length(at);
                     if !past || !seen || solids.iter().any(|other| other.moved(at).distance() < -slack) {
                         continue;
                     }
                     shows += 1;
                     let told = solids.iter().any(|other| {
-                        let same = |end| (length(less(at, middle(other, end))) - other.radii[end]).abs() <= slack;
+                        let same = |end| (length(less(at, middle(other, end))) - radius(other, end)).abs() <= slack;
                         ends(other).any(|end| other.bare[end] > 0.0 && same(end))
                     });
                     assert!(told, "seed {seed}, map {map}: {at:?} shows, at an end of {shown:?}");
@@ -1883,6 +2047,32 @@ fn a_twigs_foot_is_in_its_branch_and_its_tip_is_bare() {
     assert!(lower.bare[1] > 0.0 && lower.bare[1] < 0.3 * 0.08, "{:?}", lower.bare);
     assert_eq!(upper.bare, [0.0, 2.0 * 0.04]);
     assert_eq!(twig.bare, [0.0, 2.0 * 0.01]);
+}
+
+#[test]
+fn a_bend_goes_on_into_the_next_without_a_ball_between() {
+    // An S of two bends, thinner by the same share of a length all along, which goes on into the same half as big
+    let half = std::f64::consts::SQRT_2;
+    let (first, second) = (std::f64::consts::PI, std::f64::consts::PI);
+    let radius = |far: f64| 0.2 - 0.1 * far / (first + second);
+    let radii = [radius(0.0), radius(first), radius(first + second)];
+    let map = |scale: f64| {
+        json!({ "home": "wave", "endless": false, "seed": 0, "kinds": { "wave": { "solids": [
+            { "bend": [1, 0, 0], "axis": [0, 1, 0], "from": [0, 0, 0], "degrees": 180, "radii": [radii[0], radii[1]] },
+            { "bend": [3, 0, 0], "axis": [0, -1, 0], "from": [2, 0, 0], "degrees": 180, "radii": [radii[1], radii[2]] },
+        ], "copies": [{ "id": "next", "kind": "wave", "position": [4, 0, 0], "turn": [1, 0, 0, 0], "scale": scale }] } } })
+    };
+    let drawn = |scale: f64| {
+        let rules = Arc::new(Rules::from_settings(&map(scale)).unwrap());
+        let place = flown(&rules, [3.0, 9.0 * half, 2.0], 1.0).place().clone();
+        pick(&rules, &Ask { place, eye: [0.0; 3], reach: 100.0, thin: 2e-3, least: 0.0 }).solids
+    };
+    let balls = |solids: &[Shown]| solids.iter().filter(|s| s.form == Form::Cone).count();
+    // (the ball where it all begins)
+    let solids = drawn(0.5);
+    assert!(solids.len() > 6 && balls(&solids) == 1, "{} solids, {} balls", solids.len(), balls(&solids));
+    // (a copy whose start is thinner than the end it goes on from leaves a rim, and that end's ball shows)
+    assert!(balls(&drawn(0.4)) > 2);
 }
 
 /// Flown at a surface step by step, each view picked anew: whatever was drawn still is, where it was and shaped as it
@@ -1919,7 +2109,7 @@ fn on_the_way_in_nothing_drawn_moves_or_changes() {
                         let far = a.distance().abs();
                         let size = a.radii[0].max(a.radii[1]) + far + a.along[0].abs() + a.along[1].abs();
                         let near = |k: usize| {
-                            (a.radii[k] - b.radii[k]).abs() < 1e-9 * a.radii[k]
+                            (radius(a, k) - radius(b, k)).abs() < 1e-9 * a.radii[0].max(a.radii[1])
                                 && length(less(middle(a, k), middle(b, k))) < 1e-7 * size
                         };
                         // (a giant near one of its ends alone is told as the ball there, or as a flat wall, till its side

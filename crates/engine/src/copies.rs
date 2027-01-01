@@ -24,6 +24,7 @@
 //! piece's copies are held back by the part of its ball not yet eased in, so the distance never jumps as they come.
 
 mod address;
+pub mod bend;
 mod block;
 pub mod cells;
 pub mod digits;
