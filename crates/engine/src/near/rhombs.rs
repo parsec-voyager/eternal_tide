@@ -61,7 +61,8 @@ pub(super) fn rhombs_near(
     rule: &Rule,
     mesh: &Rhombs,
     level: &Level,
-    source: &Source,
+    ctx: &Ctx,
+    params: &BTreeMap<i64, Placed>,
     rows: &[usize],
 ) -> Result<Near, Stop> {
     let tiles = level.tiles;
@@ -78,7 +79,7 @@ pub(super) fn rhombs_near(
             rel.push([0, 1, 2, 3].map(|j| own[j].wrapping_add(corner[j])));
         }
     }
-    let copies = Copies::new(rule, level, source, fu, rel)?;
+    let copies = Copies::new(rule, level, ctx, params, fu, rel)?;
     let total = copies.face.len();
     // Which corners are on a face's side, exactly: Im(zeta^a rel) at the side's target
     let length = rule.power(level.d);

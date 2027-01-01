@@ -79,7 +79,8 @@ flight made.
 - A whole number of any size is a decimal string; a fraction is `[numerator, denominator]`.
 - Two results are the same when their bits are, or when they're equal (a zero of either sign).
 
-`split_near.json`: `cases` is a list of calls of `tiling::split_near`.
+`split_near.json`: `cases` is a list of calls of `tiling::split_near_flat`. The polygons given and the pieces are padded to
+one width each (`width`, `out_width`), as the Python had them: past a polygon's own corners (`counts`, `out_counts`), zeros.
 `bars.json`: `cases` is a list of calls of `bars::level_bars` (plain levels, and coarse ones cut to their box) on maps with flat charts, each a recorded floor build cut
 down to the tiles nearest the camera. The polygons are held as sets (each of the Python's is one of the engine's),
 their corners to a billionth of their size: numpy sums a tile's products in another order than a loop does.
@@ -87,8 +88,6 @@ their corners to a billionth of their size: numpy sums a tile's products in anot
 build cut down to the first few, the camera in floats or exactly. The faces are held as sets (each of the Python's is
 one of the engine's, from the same piece of the shape), their corners to a billionth of the window: the Python's sums
 run in another order than the engine's.
-`clip.json`: `cases` is a list of calls of `tiling::clip_half_planes`, on polygons made by the script (two, three and
-five coordinates, padding that isn't a number, corners on the plane, offsets at infinity). To the bit.
 `chart_bilinear.json`: `cases` is a list of meshes, each with what the chart makes of it and calls of its methods.
 All to the bit except `nearest`: the Python solves its least squares with LAPACK, so the nearest point is held to
 1e-9 of the face's size (and the sides it's past, exactly).

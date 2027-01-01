@@ -43,11 +43,6 @@ pub struct Records {
 }
 
 impl Records {
-    /// Level d drawn (with an object or not), built in the world of that text
-    pub fn set_drawn(&mut self, d: i64, has_object: bool, world: impl Into<WorldText>, built: Built) {
-        self.drawn.insert(d, (has_object, world.into(), built));
-    }
-
     /// Level d drawn no more
     pub fn forget_drawn(&mut self, d: i64) {
         self.drawn.remove(&d);

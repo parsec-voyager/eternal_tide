@@ -38,6 +38,9 @@ The price is at the clip end: a layer pushed by p reaches it at 1 / (1 + p) of i
 (about 4%), ends that much before the strips over it do.
 
 Everything here works in cell units and numpy arrays; the map turns them into meshes.
+
+No script of this folder uses it any more (the add-on draws its endless planes itself, surface.py); scripts kept beside
+their maps do (build_darb_static.py).
 """
 import math
 
@@ -248,7 +251,7 @@ def push_location_expression(position, axis, push):
 
 
 def triangle_pieces(shear, inset, frame, frame_core, medial, medial_core, cut):
-    """The triangle floor's motif (build_point_line_plane.py --triangles, and the surface maps' --motif triangles) as
+    """The triangle floor's motif (the surface maps' --motif triangles) as
     flat pieces in the cell [0, 1] x [0, 1], which shear makes a rhomb of two equilateral triangles, up (0, 0),
     (1, 0), (0, 1) and down (1, 0), (1, 1), (0, 1): drawn in the world's shape and taken back through shear's inverse,
     so its bands are as wide every way. Each triangle has a gold frame inset in from its sides (half width frame, its
@@ -332,7 +335,7 @@ def triangle_pieces(shear, inset, frame, frame_core, medial, medial_core, cut):
 
 
 def strapwork_pieces(inset, frame, frame_core, diamond, diamond_core, cut):
-    """The strapwork floor's motif (build_point_line_plane.py --strapwork, and the surface maps' --motif strapwork) as
+    """The strapwork floor's motif (the surface maps' --motif strapwork) as
     flat pieces in the cell [0, 1] x [0, 1]: the gold frame inset in from the cell's edges (half width frame, core
     frame_core), the four sides of the diamond through the edges' midpoints within it (half width diamond, core
     diamond_core), cut short of the frame by cut, and the interlaced crossings of the diamonds' lines in the gutters at

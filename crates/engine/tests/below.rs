@@ -160,7 +160,8 @@ fn records_placed_in_todays_map() {
     };
     let mut records = Records::default();
     let mut places = eternal_return_engine::below::Places::default();
-    records.set_drawn(3, true, b, built([2.0, 4.0, 0.0], Some([0.0, 0.0, 2.0])));
+    records.set_ready(3, b, built([2.0, 4.0, 0.0], Some([0.0, 0.0, 2.0])));
+    assert!(records.write(3, 0.5));
     records.set_ready(4, a, built([1.0, 1.0, 1.0], None));
     let (_, here) = World::from_text(a, 1.5, 2, &mesh).unwrap();
     let (drawn, ready) = records.placed(&mut places, &mesh, &flat, 2, a, &here).unwrap();
@@ -184,7 +185,7 @@ fn records_placed_in_todays_map() {
     records.forget_drawn(3);
     assert_eq!(records.counts(), (0, 1));
     // A world's text the mesh can't place: an error, not a record dropped
-    records.set_drawn(5, false, "nonsense", built([0.0; 3], None));
+    records.set_ready(5, "nonsense", built([0.0; 3], None));
     assert!(records.placed(&mut places, &mesh, &flat, 2, b, &there).is_err());
 }
 

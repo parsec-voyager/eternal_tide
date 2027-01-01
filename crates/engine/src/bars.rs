@@ -268,8 +268,7 @@ impl Frame {
 /// across each rises toward the camera, and the camera's height over each along its normal (map units)
 type Measured = (Vec<Frame>, Vec<f64>, Vec<f64>, Vec<f64>);
 
-/// A convex polygon of level units cut to `normal . p <= offset` (tiling::clip_half_planes's arithmetic), its corners
-/// `out`'s.
+/// A convex polygon of level units cut to `normal . p <= offset`, its corners `out`'s.
 fn clip(polygon: &[[f64; 2]], normal: [f64; 2], offset: f64, out: &mut Vec<[f64; 2]>) {
     let past = |p: &[f64; 2]| 0.0 + p[0] * normal[0] + p[1] * normal[1] - offset;
     out.clear();

@@ -17,9 +17,9 @@
 //! home face, so a level built again round another point turns no post. Places, normals and slopes are floats, from
 //! the copy that holds the corner.
 
-use crate::chart::{Bilinear, Chart, V3};
+use crate::chart::{Chart, V3};
 use crate::hash::{Map, map_with};
-use crate::keep::{BadLevel, Ctx, Frames, Level, Placed, World, bad_of, points_of, sides_from};
+use crate::keep::{Ctx, Frames, Level, Placed, World, points_of, sides_from};
 use crate::numbers::{Element, ring_im, ring_re2};
 use crate::rule::Rule;
 use crate::smooth::Stop;
@@ -165,34 +165,20 @@ struct Copies {
     normal: Vec<V3>,
 }
 
-/// Where the copies' places and normals come from: the map's chart here (a flat one), or given (a smooth chart's,
-/// worked out by whoever has it: every copy's, in the copies' order).
-enum Source<'a> {
-    Chart(&'a Ctx<'a>, &'a BTreeMap<i64, Placed>),
-    Given(&'a [V3], &'a [V3]),
-}
-
 impl Copies {
-    fn new(rule: &Rule, level: &Level, source: &Source, face: Vec<i64>, rel: Vec<[i64; 4]>) -> Result<Copies, Stop> {
+    fn new(
+        rule: &Rule,
+        level: &Level,
+        ctx: &Ctx,
+        params: &BTreeMap<i64, Placed>,
+        face: Vec<i64>,
+        rel: Vec<[i64; 4]>,
+    ) -> Result<Copies, Stop> {
         let (bx, by) = (rule.basis_x, rule.basis_y);
         let dot = |c: &[i64; 4], b: &[f64; 4]| {
             c[0] as f64 * b[0] + c[1] as f64 * b[1] + c[2] as f64 * b[2] + c[3] as f64 * b[3]
         };
         let ideal: Vec<[f64; 2]> = rel.iter().map(|c| [dot(c, &bx), dot(c, &by)]).collect();
-        let (ctx, params) = match source {
-            Source::Chart(ctx, params) => (ctx, params),
-            Source::Given(places, normals) => {
-                if places.len() != face.len() || normals.len() != face.len() {
-                    return Err(Stop::Bad(format!(
-                        "{} corners' copies, {} places and {} normals given",
-                        face.len(),
-                        places.len(),
-                        normals.len()
-                    )));
-                }
-                return Ok(Copies { face, rel, ideal, place: places.to_vec(), normal: normals.to_vec() });
-            }
-        };
         // A corner is three or four tiles' copies of one ring point from one face's root, so one place and one
         // normal: each worked out once, for the first of its copies (every copy's own were three times the chart's
         // work, a smooth chart's tree walks the most of it), and handed to them all
@@ -418,89 +404,10 @@ pub fn lattice_near(
         });
     }
     let level = &*level;
-    let source = Source::Chart(&ctx, &params);
     let mut near = match mesh {
-        Mesh::Rhombs(mesh) => rhombs_near(rule, mesh, level, &source, &rows)?,
-        Mesh::Girih(mesh) => pieces_near(rule, frames, mesh, level, &source, &rows)?,
+        Mesh::Rhombs(mesh) => rhombs_near(rule, mesh, level, &ctx, &params, &rows)?,
+        Mesh::Girih(mesh) => pieces_near(rule, frames, mesh, level, &ctx, &params, &rows)?,
     };
     (near.placed, near.within) = (placed, within);
     Ok(near)
-}
-
-/// The places and normals of the copies of the tiles `rows` of a level as the map's flat chart has them, in the
-/// order [`lattice_given`] takes them: what a map with another kind of chart works out its own way.
-pub fn copies_placed(
-    rule: &Rule,
-    chart: &Bilinear,
-    frames: &Frames,
-    mesh: &Mesh,
-    world: &World,
-    level: &mut Level,
-    rows: &[usize],
-) -> Result<(Vec<V3>, Vec<V3>), BadLevel> {
-    let tiles = level.tiles;
-    tiles.validate(rule).map_err(|error| BadLevel(error.0))?;
-    if let Some(bad) =
-        tiles.face.iter().find(|&&f| f < 0 || f as usize >= chart.len() || f as usize >= frames.ev_y.len())
-    {
-        return Err(BadLevel(format!("face {bad} of {}", chart.len())));
-    }
-    let flat = Chart::Flat(chart);
-    let ctx = Ctx::new(rule, &flat, frames, world, level.d);
-    let mut params = BTreeMap::new();
-    let mut faces = tiles.face.clone();
-    faces.sort_unstable();
-    faces.dedup();
-    for &f in &faces {
-        params.insert(f, ctx.place_root(level, f, &mut Vec::new()).map_err(bad_of)?);
-    }
-    let n = rule.ring.n as usize;
-    let mut face = Vec::new();
-    let mut rel = Vec::new();
-    for &t in rows {
-        if t >= tiles.len() {
-            return Err(BadLevel(format!("tile {t} of {}", tiles.len())));
-        }
-        let pose = (tiles.kind[t] as usize * n + tiles.rot[t] as usize) * 2 + tiles.mirror[t] as usize;
-        let corners: Vec<[i64; 4]> = match mesh {
-            Mesh::Rhombs(mesh) => mesh.corners.get(pose).map(|c| c.to_vec()),
-            Mesh::Girih(mesh) => mesh.corners.get(pose).cloned(),
-        }
-        .ok_or_else(|| BadLevel("a tile the mesh's table hasn't".into()))?;
-        for corner in corners {
-            face.push(tiles.face[t]);
-            rel.push([0, 1, 2, 3].map(|j| tiles.coef[4 * t + j].wrapping_add(corner[j])));
-        }
-    }
-    let copies = Copies::new(rule, level, &Source::Chart(&ctx, &params), face, rel).map_err(bad_of)?;
-    Ok((copies.place, copies.normal))
-}
-
-/// [`lattice_near`]'s corners and edges of the tiles `rows` of a level, their copies' places and normals given
-/// (every corner of every one of those tiles, in the tiles' order: three a half rhomb, a girih mesh's `width` a
-/// tile, the padding too): for a map whose chart isn't worked out here (a smooth one). The level's `rel` isn't
-/// looked at, and no root is placed.
-pub fn lattice_given(
-    rule: &Rule,
-    frames: &Frames,
-    mesh: &Mesh,
-    level: &Level,
-    rows: &[usize],
-    places: &[V3],
-    normals: &[V3],
-) -> Result<Near, BadLevel> {
-    let tiles = level.tiles;
-    tiles.validate(rule).map_err(|error| BadLevel(error.0))?;
-    if let Some(row) = rows.iter().find(|&&t| t >= tiles.len()) {
-        return Err(BadLevel(format!("tile {row} of {}", tiles.len())));
-    }
-    if let Some(bad) = tiles.face.iter().find(|&&f| f < 0 || f as usize >= frames.ev_y.len()) {
-        return Err(BadLevel(format!("face {bad} of {}", frames.ev_y.len())));
-    }
-    let source = Source::Given(places, normals);
-    match mesh {
-        Mesh::Rhombs(mesh) => rhombs_near(rule, mesh, level, &source, rows),
-        Mesh::Girih(mesh) => pieces_near(rule, frames, mesh, level, &source, rows),
-    }
-    .map_err(bad_of)
 }
