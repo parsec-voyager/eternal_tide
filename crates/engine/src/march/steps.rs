@@ -880,6 +880,10 @@ pub const SETTLED: f64 = 1.00001;
 /// infinity just past the mark, to half.
 pub const MARKED: f64 = 0.5;
 
+/// So far off the ball it's all in, a share of how far that goes, a fractal whose orbits settle is told by that ball alone.
+/// (Where they settle says nothing of how far off a place is whose orbit ends where the far ones all do.)
+pub const OUTSIDE: f64 = 0.5;
+
 impl Settling {
     pub fn new(steps: &[Step], mirrors: &[Step], marks: Vec<V3>) -> Settling {
         let mut math = Math::default();
@@ -1071,7 +1075,7 @@ impl Formula {
     /// Steps that only mirror and turn balls inside out ([`Settling`]), a round of them leaving a point settled if it
     /// turned none; within: how far from the middle their fractal goes, if it ends
     pub fn group(steps: &[Step], within: Option<f64>, settling: Settling) -> Result<Formula, String> {
-        let keeps = |s: &Step| matches!(s, Step::Mirror(..) | Step::Turn(_) | Step::Shift(_) | Step::Rooms(_));
+        let keeps = |s: &Step| matches!(s, Step::Mirror(..) | Step::Shift(_) | Step::Rooms(_));
         if !steps.iter().all(|s| keeps(s) || matches!(s, Step::Ball(..))) {
             return Err(String::from("steps that settle, with one that's neither a mirror nor a ball"));
         }
@@ -1090,11 +1094,14 @@ impl Formula {
 
     /// The distance told by an orbit of c settled at z, stretched so far
     fn marked<T: Real>(&self, z: [T; 3], c: [T; 3], stretched: T, unit: f64, made: &mut Vec<T>) -> T {
+        // (from outside no nearer than the ball it's all in; and from far outside no further)
+        let past = dot(c, c).sqrt() - T::of(1.001 * self.within);
+        if past > T::of(OUTSIDE * self.within) {
+            return past.over(T::of(unit));
+        }
         let near = self.settling.as_ref().expect("it settles").nearest(z, made);
         let by = (T::of(MARKED) * near * self.far_out(z)).over(stretched);
-        // (from outside no nearer than the ball it's all in)
-        let past = dot(c, c).sqrt() - T::of(1.001 * self.within);
-        by.most(past.over(T::of(unit)))
+        if past > T::of(0.0) { by.most(past.over(T::of(unit))) } else { by }
     }
 
     /// How many times further the fractal is than where a point settled says, if that's far out of one that ends: the
@@ -1102,6 +1109,15 @@ impl Formula {
     /// Apollonian gasket's sort none was told to be further than 0.9 of what it is.)
     fn far_out<T: Real>(&self, z: [T; 3]) -> T {
         (T::of(0.5) * dot(z, z).sqrt().over(T::of(self.within))).most(T::of(1.0))
+    }
+
+    /// How far on along each axis it's the same again, of endless rooms: a place many rooms away is as well told by the
+    /// floats of the one like it about the middle, which have more digits for it
+    fn period(&self) -> Option<f64> {
+        match self.steps.first() {
+            Some(Step::Rooms(side)) if !self.adds && self.within == FAR => Some(4.0 * side),
+            _ => None,
+        }
     }
 
     /// How much of a pixel a ray of it stops off, over 1 (the shaders' NEARER)
@@ -1265,7 +1281,12 @@ impl Made {
 impl View {
     /// The fractal about the map point eye, a view unit being size map units, as far as reach view units
     pub fn new(formula: &Arc<Formula>, place: &Place, eye: V3, size: f64, reach: f64) -> View {
-        let c = place.at(eye);
+        let mut c = place.at(eye);
+        if let Some(period) = formula.period() {
+            let (whole, power) = float_parts(period);
+            let period = shifted(&whole, power + place.bits);
+            c = c.map(|x| IBig::from(x.rem_euclid(&period)));
+        }
         let unit = place.unit.times(size);
         let math = &formula.math;
         let fixed = math.fixed(place.bits, formula.stretch);
@@ -1529,10 +1550,11 @@ impl View {
                 let size = length(way);
                 return (size > 0.0).then(|| (formula.left(r, size), way.map(|x| -x / size)));
             }
-            match round.filter(|_| index + 1 < self.orbit.len()) {
-                Some(round) => {
+            match round.zip(self.orbit.get(index + 1)) {
+                Some((round, next)) => {
                     formula.math.apart(round, d, own, &mut made);
                     d = formula.out.map(|node| made[node]);
+                    z = plus([next.at[0], next.at[1], next.at[2]], d);
                     for (value, at) in made.iter_mut().zip(&round.at) {
                         *value += at;
                     }
@@ -1545,7 +1567,6 @@ impl View {
             formula.math.along(&made, &turn, &unit3, &mut along);
             turn = formula.out.map(|node| along[node]);
             if formula.settles(made[formula.stretch]) {
-                let z = formula.out.map(|node| made[node]);
                 let way = formula.settling.as_ref()?.back(z, turn, bend);
                 let size = length(way);
                 return (size > 0.0).then(|| (size, way.map(|x| x / size)));

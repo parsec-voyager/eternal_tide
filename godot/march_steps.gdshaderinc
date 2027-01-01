@@ -45,11 +45,12 @@ Went went_on(Went went, vec3 p, float fine) {
 		float its;
 		round_from(went.i, went.d, own, by, its);
 		went.stretched = went.stretched * by + GROWN * unit;
-		went.tone += its;
 		went.i++;
+		// (one that has settled stays as it is, its color too)
 		if (SETTLES && by <= SETTLED) {
 			break;
 		}
+		went.tone += its;
 	}
 	return went;
 }
@@ -85,8 +86,13 @@ float step_out(Went went, vec3 z, vec3 p, float fine, bool soon) {
 		round_plain(z, c, by, its);
 		stretched = stretched * by + GROWN * unit;
 		if (SETTLES && by <= SETTLED) {
-			// (from outside no nearer than the ball it's all in)
-			return max(settled_at(z) / stretched, (length(c) - 1.001 * WITHIN) / unit);
+			// (from outside no nearer than the ball it's all in; and from far outside no further)
+			float past = length(c) - 1.001 * WITHIN;
+			if (past > OUTSIDE * WITHIN) {
+				return past / unit;
+			}
+			float off = settled_at(z) / stretched;
+			return past > 0.0 ? max(off, past / unit) : off;
 		}
 	}
 	return 0.0;
@@ -134,11 +140,11 @@ vec3 surface(vec3 p, float pixel, out vec3 normal) {
 		float by;
 		float its;
 		round_plain(z, at_camera + unit * p, by, its);
-		tone += seen * its;
-		stretched = stretched * by + GROWN * unit;
 		if (SETTLES && by <= SETTLED) {
 			break;
 		}
+		tone += seen * its;
+		stretched = stretched * by + GROWN * unit;
 	}
 	return palette_at(tone);
 }

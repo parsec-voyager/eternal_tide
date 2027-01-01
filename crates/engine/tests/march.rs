@@ -775,8 +775,11 @@ fn check_listed(place: &Place, view: &steps::View, points: usize, random: &mut R
             if round >= first {
                 stretched = stretched.times(by);
                 if formula.settling.is_some() && by == 1.0 {
-                    exact = settled_exactly(formula, floats(&z)) / stretched.float();
-                    exact = exact.max((length(floats(&c)) - 1.001 * formula.within) / place.unit.float());
+                    let past = length(floats(&c)) - 1.001 * formula.within;
+                    exact = past / place.unit.float();
+                    if past <= steps::OUTSIDE * formula.within {
+                        exact = exact.max(settled_exactly(formula, floats(&z)) / stretched.float());
+                    }
                     break;
                 }
             }
@@ -887,8 +890,10 @@ fn a_maps_own_steps_tell_no_more_than_their_fractal_is_off() {
             let place = Place::new(p.map(|x| format!("{x:.15}")).each_ref().map(|x| x.as_str()), 1e-3).unwrap();
             steps::View::new(&formula, &place, [0.0; 3], 1.0, REACH)
         };
-        for _ in 0..400 {
-            let p = random.way().map(|x| x * wide * random.float().cbrt());
+        for k in 0..600 {
+            // (and some from far outside)
+            let far = if k % 3 == 0 && !halls { 10.0f64.powf(random.float()) } else { random.float().cbrt() };
+            let p = random.way().map(|x| x * wide * far);
             let view = seen(p);
             let told = 1e-3 * view.distance([0.0; 3], 1e-9);
             let near = points.iter().map(|q| length([0, 1, 2].map(|k| q[k] - p[k]))).fold(f64::INFINITY, f64::min);
@@ -909,6 +914,36 @@ fn a_maps_own_steps_tell_no_more_than_their_fractal_is_off() {
         let middle = shares[shares.len() / 2];
         println!("{name}: {} places, told {middle:.2} of what it is in the middle, {most:.2} at most", shares.len());
         assert!(shares.len() > 50 && most < 1.0 + 1e-6 && middle > 0.4, "{name}: {middle:.2}, {most:.2}");
+    }
+}
+
+/// Where orbits settle, a point off the camera is told the same surface as a camera there is, whether it settles sooner
+/// or later than the camera's own; and a room far along endless rooms is as fine as the first
+#[test]
+fn a_surface_orbits_settle_by_is_told_the_same_from_anywhere() {
+    for name in ["apollonian_gasket", "kleinian_halls"] {
+        let (mut random, formula) = (Random(2718), Arc::new(listed(name)));
+        let kind = Kind::Steps(formula.clone());
+        let new = |place: &Place, eye: V3| steps::View::new(&formula, place, eye, 1.0, REACH);
+        dive(&kind, &[1.0, 3.0, 9.0, 30.0], &mut random, |place, view, random| {
+            let View::Steps(view) = view else { unreachable!() };
+            let (far, _) = view.measure([0.0; 3]).expect("a surface");
+            for _ in 0..50 {
+                let p = random.way().map(|x| x * far * random.float());
+                let (told, there) = (view.measure(p).unwrap(), new(place, p).measure([0.0; 3]).unwrap());
+                // (two that are as near may take turns)
+                let off = (told.0 - there.0).abs() / far;
+                assert!(off < 1e-6, "{name}, 1e-{:.0}: {} for {} at {p:?}", decades(place), told.0, there.0);
+            }
+        });
+    }
+    let formula = Arc::new(listed("kleinian_halls"));
+    let mut random = Random(161803);
+    let [one, other] = [1.15, 40001.15].map(|x| Place::new([&format!("{x}"), "1.1", "1.05"], 1e-3).unwrap());
+    let [one, other] = [one, other].map(|place| steps::View::new(&formula, &place, [0.0; 3], 1.0, REACH));
+    for _ in 0..1000 {
+        let p = random.point().map(|x| x as f32);
+        assert_eq!(one.distance(p, 1e-3), other.distance(p, 1e-3), "{p:?}");
     }
 }
 
@@ -945,6 +980,10 @@ fn a_map_file_that_makes_no_sense_is_refused() {
         (r#"["grown", 3]"#, r#"["inside"]"#),
         (r#"["grown", 3]"#, r#"[]"#),
         (r#""settles""#, r#""settled""#),
+        (r#""marks""#, r#""steps": [["scale", 2]], "marks""#),
+        (r#""marks""#, r#""steps": "mirrors", "marks""#),
+        (r#"["rooms", 1]"#, r#"["turn", 0, -1, 0, 1, 0, 0, 0, 0, 1]"#),
+        (r#""coloring""#, r#""within": -1, "coloring""#),
     ] {
         assert!(good.contains(from) && of(&good.replace(from, to)).is_err(), "{to}");
     }

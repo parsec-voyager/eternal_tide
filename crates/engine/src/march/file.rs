@@ -10,6 +10,9 @@ pub fn formula_of(name: &str, data: &Value) -> Result<Formula, String> {
     let number = |key: &str| data.get(key).and_then(Value::as_f64);
     let steps = steps_of(data)?.ok_or_else(|| format!("a fractal {name:?} without steps"))?;
     let within = number("within").filter(|w| *w > 0.0);
+    if data.get("within").is_some() && within.is_none() {
+        return Err(format!("\"within\" {}", data["within"]));
+    }
     let mut formula = if let Some(settling) = data.get("settles") {
         Formula::group(&steps, within, settling_of(&steps, settling)?)?
     } else {
@@ -23,8 +26,8 @@ pub fn formula_of(name: &str, data: &Value) -> Result<Formula, String> {
 }
 
 fn steps_of(data: &Value) -> Result<Option<Vec<Step>>, String> {
-    let list = data.get("steps").and_then(Value::as_array);
-    list.map(|list| list.iter().map(step_of).collect()).transpose()
+    let Some(steps) = data.get("steps") else { return Ok(None) };
+    steps.as_array().ok_or_else(|| format!("steps {steps}"))?.iter().map(step_of).collect::<Result<_, _>>().map(Some)
 }
 
 /// A step: ["box", 1], ["ball", 0.5, 1], ["mirror", x, y, z, offset], ["turn", its nine numbers, a row at a time],
@@ -63,7 +66,11 @@ fn settling_of(steps: &[Step], settling: &Value) -> Result<Settling, String> {
     let marks = settling.get("marks").and_then(Value::as_array);
     let marks = marks.and_then(|marks| marks.iter().map(mark).collect::<Option<Vec<V3>>>());
     let marks = marks.ok_or("steps that settle without marks of three numbers each")?;
-    Ok(Settling::new(steps, &steps_of(settling)?.unwrap_or_default(), marks))
+    let mirrors = steps_of(settling)?.unwrap_or_default();
+    if let Some(other) = mirrors.iter().find(|step| !matches!(step, Step::Mirror(..))) {
+        return Err(format!("steps for where others settle, with one that's no mirror ({other:?})"));
+    }
+    Ok(Settling::new(steps, &mirrors, marks))
 }
 
 /// How it's colored ([`Tone`]): ["inside", radius], ["grown", by] or ["around"]
