@@ -1388,6 +1388,11 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   cube that its distance is told by moves against the point there, and the tests compared that distance to a slower
   working out of the same rule -> `a_mandelbox_is_told_no_further_than_it_is_from_outside`
   (crates/engine/tests/march.rs).
+- 1-1 by a face far longer than it's wide a near cut's bars ended before the sight the narrow way, and it was cut four
+  times the sight the other: the tests held where a cut's tiles are, never how far out it goes in the map ->
+  `a_near_cuts_square_is_as_wide_in_the_map_both_ways` (crates/engine/src/ground.rs). Its first version came out empty
+  where a face's sides meet at under 5 degrees, which no test's map has (a review's find) ->
+  `a_near_cut_by_a_sharp_corner_has_all_its_bars` (the same file) holds the cut to its whole area from 0 to 180 degrees.
 - 1-1 each dive over the smooth Darb torus with frames dropped a frame ten halvings down: its coarsest level was cut on
   906 faces in the one tick that first asked for it near the drone, where every finer one is cut ahead. Only the slowest
   tick of a flight shows it, and `sub_floor_flight` lets a tick take 50 ms ->

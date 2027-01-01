@@ -1182,11 +1182,14 @@ Last checked: 2026-12-31, main 90e3f53b with that mend on it, in the cloud, in t
 Each face's tiles are seen as far off as their own size says, in Blender's floors and 3D frames (`OwnReach`) and in the
 game's (the third review's bugs 97, 101, 116 and 117), and a level has no more pieces than so many in either
 (`MOST_CELLS` and `MOST_POINTS` in the engine, `budget_cut()` in the game). Left, small:
-- The game's floor over a face over 5 times narrower than its tiles are told by: a near cut's box is at most 4 times the
-  sight wide (`STRETCH_MOST`, sub_patches.rs), so its bars end a little before the view does. A wider box by a wide face
-  is a mesh too big to make in a frame. A way: a box as wide on each of the face's two ways as that way asks.
+- The game's floor over a face some 4 times as long as it's wide or more: the levels of many tiles in sight, drawn as
+  patches (a cells map) or supertiles (a rule's), go as many of the level's own units out both ways, so its bars end
+  sooner the narrow way: over faces 10 to 1, where a bar is some 18 pixels wide, and 9% of the picture is other than the
+  whole floor's, made with `--built-floor` (14% over a bevel's strips, 60 to 1; 8% on a rule's maps). The whole floor is
+  twice the triangles there, and on the strips eight times. The coarse levels, cut near the foot, go as far as the sight
+  both ways. A way: as many cells as now, out to the same distance on the map.
 Origin: there since maps are made from any mesh; found by the third whole review and its mends, 28 December 2026.
-Last checked: 2026-12-31, main 4979dca, read in the code, not flown.
+Last checked: 2027-01-01, main 89a7ded with the near cuts' mend, pictures of made-up maps in the cloud.
 
 ### [ ] The code reviews of 17 and 18 December: their findings (read-only reviewers; each to check before fixing)
 
