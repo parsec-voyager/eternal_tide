@@ -95,8 +95,8 @@ Recommended:
 In the app's own folder in the headset, gone when it's removed:
 - `profile.json`, the settings (and `profile.json.last`, as they were a session before; `profile.lock`, empty), and a picture of each map
   flown;
-- `flights/`, the last 12 flights: how the drone flew and the head was turned, how long each frame took, the headset's
-  model;
+- `flights/`, the last 100 flights, 1 GB at most: how the drone flew and the head was turned, how long each frame took,
+  the headset's model;
 - `controllers.txt` and `radio_panel.txt`: the names of the gamepads and radios connected, and how a radio's sticks read.
 
 Godot's log isn't kept there (its default on Android).
