@@ -8,6 +8,7 @@ use eternal_tide_engine::mandelbrot::to_float;
 use eternal_tide_engine::march::arcs::Tried;
 use eternal_tide_engine::march::shader::Sort;
 use eternal_tide_engine::march::steps::{self, Formula, Next, Step};
+use eternal_tide_engine::march::waves::Waves;
 use eternal_tide_engine::march::{Kind, Place, SHELLS, View, Wide, bulb, folds, shader, shell_of};
 use eternal_tide_engine::surface::{Surface, TOUCH};
 use std::sync::Arc;
@@ -65,6 +66,7 @@ fn dive(kind: &Kind, depths: &[f64], random: &mut Random, mut each: impl FnMut(&
         Kind::Folds => ["1.5", "0.4", "0.2"],
         Kind::Steps(formula) if formula.within > 5.0 => ["7.3", "2.2", "4.1"],
         Kind::Steps(_) => ["2.3", "1.2", "1.7"],
+        Kind::Waves(_) => ["7.1", "5.2", "4.3"],
     };
     let mut place = Place::new(start, 0.01).unwrap();
     let mut left = depths.iter();
@@ -1035,5 +1037,169 @@ fn a_place_is_the_same_after_any_scaling() {
         let off =
             to_float(&(&place.center[k] - (&before.center[k] >> (before.bits - place.bits) as usize)), place.bits);
         assert!(off.abs() < 1e-25, "{off:e} off along {k}");
+    }
+}
+
+/// Nested waves of a made-up kind, or the map's (6 times smaller each)
+fn nested(random: &mut Random, own: bool) -> Kind {
+    let waves = if own {
+        Waves::new(6, 1.15, 0.5, 6.0)
+    } else {
+        let ratio = 4 + (12.0 * random.float()) as i64;
+        Waves::new(ratio, 0.6 + 0.6 * random.float(), 0.1 + 0.8 * random.float(), 2.0 + 20.0 * random.float())
+    };
+    Kind::Waves(Arc::new(waves.unwrap()))
+}
+
+/// How far over the nested waves' walls a point is (its distance but for how sure that is, view units), each size of cave
+/// worked out in whole numbers and joined to the bigger ones, so many sizes; and the shares of its color
+fn waves_exactly(waves: &Waves, place: &Place, p: V3, sizes: i64) -> (f64, [f64; 4]) {
+    let bits = place.bits as usize;
+    let one = IBig::ONE << bits;
+    let fixed = |x: f64| IBig::from((x * (1u64 << 60) as f64) as i128) << (bits - 60);
+    let times = |a: &IBig, b: &IBig| (a * b) >> bits;
+    // (a sine of a number of quarter periods: a cubic in each half period)
+    let sine = |x: &IBig| {
+        let at = x + &one;
+        let at = &at - ((&at >> (bits + 2)) << (bits + 2));
+        let along = &at - &one;
+        let along = if along > one { &one * IBig::from(2) - along } else { along };
+        (&along * IBig::from(3) - times(&times(&along, &along), &along)) / IBig::from(2)
+    };
+    let size = |x: &IBig| if *x < IBig::ZERO { -x } else { x.clone() };
+    let [wall, steep, soft, _] = waves.numbers().map(fixed);
+    let mut q = place.at(p);
+    let square = q.iter().map(|x| x * x).fold(IBig::ZERO, |sum, x| sum + x);
+    let mut over = IBig::from(square.unsigned_abs().sqrt()) - fixed(waves.within);
+    let mut scale = place.unit;
+    let mut color = [0.25; 4];
+    for n in 0..sizes {
+        if n > 0 {
+            q = q.map(|x| x * IBig::from(waves.ratio));
+            over *= IBig::from(waves.ratio);
+            scale = scale.times(waves.ratio as f64);
+        }
+        let s = q.each_ref().map(sine);
+        let c = q.each_ref().map(|x| sine(&(x + &one)));
+        let value = times(&s[0], &c[1]) + times(&s[1], &c[2]) + times(&s[2], &c[0]);
+        let own = times(&(size(&value) - &wall), &steep);
+        let apart = to_float(&(&own - &over), place.bits) / waves.soft;
+        let share = (0.5 + 0.5 * apart).clamp(0.0, 1.0);
+        let less = (&soft - size(&(&own - &over))).max(IBig::ZERO);
+        over = own.max(over) + &less * &less / (&soft * IBig::from(4));
+        let which = (2 * n + (value < IBig::ZERO) as i64).rem_euclid(4) as usize;
+        color = std::array::from_fn(|k| color[k] * (1.0 - share) + if k == which { share } else { 0.0 });
+    }
+    (scale.under(&over, place.bits), color)
+}
+
+fn check_waves(place: &Place, view: &View, points: usize, random: &mut Random) {
+    let View::Waves(view) = view else { unreachable!() };
+    let waves = &*view.waves;
+    let sure = waves.numbers()[3];
+    let deep = decades(place);
+    let drawn = view.drawn();
+    let mut open = 0;
+    for _ in 0..points {
+        let p = random.point();
+        let r = length(p);
+        let finest = 0.3 * PIXEL * r;
+        // (as many sizes as are told apart)
+        let mut sizes = view.size + view.phases.len() as i64;
+        while sizes > 0 && finest * view.scale * (waves.ratio as f64).powi((sizes - 1 - view.size) as i32) > 1.0 {
+            sizes -= 1;
+        }
+        let (over, color) = waves_exactly(waves, place, p, sizes);
+        let exact = sure * over;
+        let size = r.max(exact.abs());
+        // (a wall far bigger than its ball is told to the second order)
+        let off = (view.distance(p, finest) - exact).abs() / size;
+        if off > 0.05 * PIXEL {
+            let b = &view.balls[shell_of(REACH, r)];
+            eprintln!(
+                "{:?} r {r} size {} scale {} nph {} first {} ball {:?} at {} exact {} sizes {} wall-only {} {}",
+                waves,
+                view.size,
+                view.scale,
+                view.phases.len(),
+                b.first,
+                b.radius,
+                view.distance(p, finest),
+                exact,
+                sizes,
+                b.wall.told(p) * sure,
+                waves_exactly(waves, place, p, view.size + b.first as i64).0 * sure
+            );
+            for n in view.size..sizes {
+                eprintln!("{n} {:?}", waves_exactly(waves, place, p, n + 1));
+            }
+        }
+        assert!(off < 0.05 * PIXEL, "1e-{deep:.0}: float64 {off:.1e} off at {p:?}");
+        let told = drawn.distance(p.map(|x| x as f32), finest) as f64;
+        let off = (told - exact).abs() / size;
+        assert!(told.is_finite(), "1e-{deep:.0}: float32 {told} at {p:?}");
+        assert!(off < 0.1 * PIXEL || told.min(exact) > 10.0 * REACH, "1e-{deep:.0}: float32 {off:.1e} off at {p:?}");
+        if exact.abs() > 10.0 * REACH {
+            continue;
+        }
+        open += (exact > 0.0) as usize;
+        let (_, slope, _, its) = view.told(p, finest);
+        let apart = (0..4).map(|k| (its[k] - color[k]).abs()).fold(0.0, f64::max);
+        assert!(apart < 2e-2, "1e-{deep:.0}: colored {its:?}, exactly {color:?} at {p:?}");
+        // Its slope is how it changes
+        let h = 1e-5 * finest.max(1e-4 * r);
+        for k in 0..3 {
+            let beside = |by: f64| view.told(std::array::from_fn(|i| p[i] + if i == k { by } else { 0.0 }), finest).0;
+            let by = (beside(h) - beside(-h)) / (2.0 * h);
+            // (but at a ball's edge, or where a size stops counting)
+            let jump = (beside(h) - 2.0 * beside(0.0) + beside(-h)).abs() / h;
+            assert!((by - slope[k]).abs() < 2e-2 || jump > 1e-3, "1e-{deep:.0}: slope {slope:?}, {by} along {k}");
+        }
+    }
+    assert!(open > points / 20, "1e-{deep:.0}: {open} of {points} points in the open");
+}
+
+#[test]
+fn nested_waves_keep_their_digits_however_deep() {
+    let mut random = Random(5772156649);
+    for round in 0..4 {
+        let kind = nested(&mut random, round == 0);
+        dive(&kind, &[0.5, 1.0, 7.0, 40.0, 100.0, 250.0], &mut random, |place, view, random| {
+            check_waves(place, view, 100, random);
+        });
+    }
+}
+
+#[test]
+fn nested_waves_are_never_told_too_far() {
+    // No point within its distance of another is in a wall, and what's measured is near a wall
+    let mut random = Random(1414213562);
+    for round in 0..4 {
+        let kind = nested(&mut random, round == 0);
+        dive(&kind, &[0.5, 3.0, 20.0, 90.0], &mut random, |_, view, random| {
+            let View::Waves(waves) = view else { unreachable!() };
+            let (mut told, mut left) = (0, 0.0);
+            for _ in 0..300 {
+                let p = random.point();
+                let finest = 0.3 * PIXEL * length(p);
+                let sure = waves.distance(p, finest);
+                if sure <= 0.0 || sure > REACH {
+                    continue;
+                }
+                for _ in 0..40 {
+                    let way = random.way();
+                    let to: V3 = std::array::from_fn(|k| p[k] + way[k] * sure * 0.999);
+                    assert!(waves.distance(to, finest) > -2.0 * finest, "in a wall {sure} from {p:?}");
+                }
+                // (one way after another on to the wall)
+                let mut to = p;
+                for _ in 0..6 {
+                    let Some((far, way)) = view.measure(to, finest) else { break };
+                    to = std::array::from_fn(|k| to[k] + way[k] * far);
+                }
+                (told, left) = (told + 1, left + waves.distance(to, finest).max(0.0) / sure);
+            }
+            assert!(told > 20 && left < 0.05 * told as f64, "{left} left of {told}");
+        });
     }
 }

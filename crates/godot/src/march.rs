@@ -41,6 +41,7 @@ use eternal_tide_engine::mandelbrot::shifted;
 use eternal_tide_engine::march::arcs::{SHORT, Tried};
 use eternal_tide_engine::march::shader::{Pass, Sort};
 use eternal_tide_engine::march::steps::{self, Formula, Step};
+use eternal_tide_engine::march::waves::{self, Waves};
 use eternal_tide_engine::march::{Kind, SHELLS, Seen, View, bulb, folds, shader};
 use eternal_tide_engine::place::{Place, Wide};
 use eternal_tide_engine::surface::Surface;
@@ -70,6 +71,11 @@ fn kind_of(name: &str, data: &Value) -> Result<Kind, String> {
             return Err(format!("a Mandelbox of scale {scale}, inner radius {inner}"));
         }
         return Ok(Kind::Steps(Arc::new(Formula::mandelbox(scale, inner))));
+    }
+    if name == "gyroid" {
+        let (ratio, wall) = (number("ratio").unwrap_or(6.0), number("wall").unwrap_or(1.15));
+        let (soft, within) = (number("soft").unwrap_or(0.5), number("within").unwrap_or(6.0));
+        return Ok(Kind::Waves(Arc::new(Waves::new(ratio as i64, wall, soft, within)?)));
     }
     let list =
         data.get("steps").and_then(Value::as_array).ok_or_else(|| format!("a fractal {name:?} without steps"))?;
@@ -344,6 +350,7 @@ impl ErMarch {
         let name = match &self.kind {
             Kind::Bulb => "march_bulb",
             Kind::Folds => "march_folds",
+            Kind::Waves(_) => "march_waves",
             Kind::Steps(formula) => {
                 let mut shader = Shader::new_gd();
                 shader.set_code(&shader::write(formula, pass, sort));
@@ -540,6 +547,27 @@ impl ErMarch {
                 set("at_camera", Vector3::new(x, y, z).to_variant());
                 set("unit", (view.unit as f32).to_variant());
                 set("from_first", (view.skipped == 0).to_variant());
+            }
+            View::Waves(view) => {
+                let view = view.drawn();
+                let rows = view.balls.iter().flat_map(|ball| {
+                    let b = &ball.wall.by;
+                    [[b[0], b[1], b[2], ball.wall.at], [b[3], b[4], b[5], ball.first as f64], [b[6], b[7], b[8], 0.0]]
+                });
+                set("rows", vectors(rows));
+                set("shells", vectors(view.balls.iter().map(|ball| ball.color)));
+                let [x, y, z, w] = view.waves.numbers().map(|x| x as f32);
+                set("wave", Vector4::new(x, y, z, w).to_variant());
+                let mut phases: Vec<[f64; 4]> = (view.phases.iter().enumerate())
+                    .map(|(k, [x, y, z])| [x + 1.0, y + 1.0, z + 1.0, view.scale_of(k)])
+                    .collect();
+                phases.resize(waves::MOST_SIZES, [0.0; 4]);
+                set("phases", vectors(phases.into_iter()));
+                set("sizes", (view.phases.len() as i32).to_variant());
+                set("first_color", ((2 * view.size).rem_euclid(4) as i32).to_variant());
+                let [x, y, z] = view.top.unwrap_or_default().map(|x| x as f32);
+                let within = if view.top.is_some() { view.waves.within as f32 } else { 0.0 };
+                set("middle", Vector4::new(x, y, z, within).to_variant());
             }
             View::Steps(view) => {
                 set("most_short", if by == 0 { SHORT as i32 } else { 0 }.to_variant());
