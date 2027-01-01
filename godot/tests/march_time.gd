@@ -18,7 +18,7 @@ extends Node
 ## --open=<times>: only how each map opens, loaded anew so often, a line each: how long it's held unseen, then its first
 ## OPENED seconds seen: the frames later than main.gd's STEADY_LATE and the longest, the pixels and the share as it's
 ## shown and after.
-## --smooth-edges: with the rays that smooth the edges (godot/march_corners.gdshaderinc), as the panel\'s Smooth Edges; else
+## --smooth-edges: with the rays that smooth the edges (godot/march_corners.gdshaderinc), as the panel's Smooth Edges; else
 ## without them, whatever the panel says.
 ## --fly=<seconds>: nothing held still, each map dived into for so long (fly.gd's autopilot, --dive=<heights a second>),
 ## a line a second.
