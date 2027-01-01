@@ -7,7 +7,7 @@ use dashu::rational::RBig;
 use eternal_tide_engine::chart::V3;
 use eternal_tide_engine::copies::cells::{Cell, PLAIN_WALL, Shape};
 use eternal_tide_engine::copies::digits::copies_map;
-use eternal_tide_engine::copies::{Address, Ask, Flown, M3, Place, Rules, Shown, Solid, pick};
+use eternal_tide_engine::copies::{Address, Ask, Flown, Form, M3, Place, Rules, Shown, Solid, pick};
 use eternal_tide_engine::march::{self, Seen};
 use eternal_tide_engine::numbers::{float_rational, quotient};
 use eternal_tide_engine::place::{Place as Point, Wide};
@@ -113,7 +113,14 @@ fn jumble(random: &mut Random, endless: bool) -> Rules {
         let mut kinds = serde_json::Map::new();
         for (k, name) in names.iter().enumerate().take(count) {
             let solids = (0..random.below(3) + (k == 0) as usize).map(|_| {
-                if random.float() < 0.25 {
+                let sort = random.float();
+                if sort < 0.2 {
+                    // (a cube, a tower or a slab)
+                    let size = random.between(0.05, 0.3);
+                    let half = [0; 3].map(|_| size * random.between(0.1, 1.0));
+                    return json!({ "box": random.way().map(|x| 0.5 * x), "half": half });
+                }
+                if sort < 0.4 {
                     let radius = random.between(0.05, 0.5);
                     let thick = radius * random.between(0.02, 1.0);
                     return json!({
@@ -428,8 +435,16 @@ fn away_exactly(solid: &Solid, at: &Point) -> f64 {
     let mut axis: [IBig; 3] = std::array::from_fn(|k| fixed(solid.to[k]) - fixed(solid.from[k]));
     let mut narrower = fixed(solid.radii[0]) - fixed(solid.radii[1]);
     let from: [IBig; 3] = std::array::from_fn(|k| &at.center[k] - fixed(solid.from[k]));
+    if let Form::Block(half) = solid.form {
+        // (out of it by so much each way; in it, as far as its nearest side)
+        let past: [IBig; 3] = std::array::from_fn(|k| IBig::from(from[k].clone().unsigned_abs()) - fixed(half[k]));
+        let square = past.iter().filter(|x| **x > IBig::ZERO).map(|x| x * x).sum::<IBig>();
+        let deep = past.into_iter().max().unwrap();
+        let far = if deep > IBig::ZERO { IBig::from(square.unsigned_abs().sqrt()) } else { deep };
+        return at.unit.under(&far, at.bits);
+    }
     let mut first = fixed(solid.radii[0]);
-    if solid.flat {
+    if solid.form == Form::Disk {
         let product = |a: &[IBig; 3], b: &[IBig; 3]| (0..3).map(|k| &a[k] * &b[k]).sum::<IBig>();
         let across = solid.axis.map(fixed);
         let (up, long) = (product(&from, &across), product(&across, &across));
@@ -731,6 +746,7 @@ fn a_wall_is_where_it_is_however_deep() {
         ("thorn", cone([0.0; 3], [0.0, 0.1, 0.8], [0.1, 0.0])),
         ("leaf", json!({ "disk": [0.1, 0.0, 0.0], "axis": [0.3, 0.1, 1.0], "radii": [0.5, 0.02] })),
         ("ground", json!({ "disk": [0.0, 0.0, -20.0], "axis": [0.0, 0.0, 1.0], "radii": [4000.0, 20.0] })),
+        ("tower", json!({ "box": [0.1, 0.0, 0.3], "half": [0.2, 0.15, 0.6] })),
     ];
     for (name, solid) in solids {
         let map = json!({ "kinds": { "one": { "solids": [solid] } }, "home": "one", "endless": false, "seed": 1 });
@@ -740,7 +756,7 @@ fn a_wall_is_where_it_is_however_deep() {
             // (some ways off its ends, its sides, its faces and its edge alike)
             let kind = &rules.kinds[rules.home];
             let one = &kind.solids[0];
-            let wide = if one.flat { one.radii[0] } else { 0.3 };
+            let wide = if one.form == Form::Cone { 0.3 } else { one.radii[0] };
             let out = [random.way(), [random.way(), one.axis][dive % 2]].map(|v| v.map(|x| x * wide * random.float()));
             let from = [one.from, one.to][dive / 4];
             let mut flown = flown(&rules, along(along(from, out[0], 1.0), out[1], 1.0), 1.0);
@@ -777,6 +793,11 @@ fn a_wall_is_where_it_is_however_deep() {
                         sine: short(picked[0].sine),
                         along: picked[0].along.map(short),
                         radii: picked[0].radii.map(short),
+                        form: if let Form::Block(half) = picked[0].form {
+                            Form::Block(half.map(short))
+                        } else {
+                            picked[0].form
+                        },
                         ..picked[0]
                     };
                     for _ in 0..2 {
@@ -1015,7 +1036,11 @@ fn from_the_middle_of_a_branch_and_from_its_joints_too() {
             let flown = perch(&rules, 0, down, &mut random);
             let kind = flown.place().piece().piece().kind(&rules);
             let Some(solid) = kind.solids.first() else { continue };
-            let axis = if solid.flat { solid.axis.map(|x| x * solid.radii[1]) } else { less(solid.to, solid.from) };
+            let axis = match solid.form {
+                Form::Cone => less(solid.to, solid.from),
+                Form::Disk => solid.axis.map(|x| x * solid.radii[1]),
+                Form::Block(half) => half.map(|x| if random.float() < 0.5 { x } else { 0.0 }),
+            };
             for share in [0.0, 1.0, 0.5, 0.25, -0.5, 1.5, 2.0] {
                 let eye = along(solid.from, axis, share);
                 let mut state = flown.place().state(&rules);
@@ -1474,7 +1499,15 @@ fn every_kinds_ball_holds_all_that_grows_from_it() {
             let mut furthest = 0.0f64;
             for thing in every(&rules, 0.03 * home.radius) {
                 if let Thing::Solid(solid, at, turn, size) = thing {
-                    for (end, radius) in [(solid.from, solid.radii[0]), (solid.to, solid.radii[1])] {
+                    let corner = |n: usize, half: V3| {
+                        let at = |k: usize| solid.from[k] + if n >> k & 1 > 0 { half[k] } else { -half[k] };
+                        (std::array::from_fn(at), 0.0)
+                    };
+                    let ends = match solid.form {
+                        Form::Block(half) => (0..8).map(|n| corner(n, half)).collect(),
+                        _ => vec![(solid.from, solid.radii[0]), (solid.to, solid.radii[1])],
+                    };
+                    for (end, radius) in ends {
                         let end = along(at, turned(&turn, end), size);
                         furthest = furthest.max(length(less(end, home.center)) + radius * size);
                     }
@@ -1669,10 +1702,24 @@ fn alike(mut told: Vec<f64>, mut exact: Vec<f64>, says: &str) {
     }
 }
 
+/// The ways out of three of a box's sides, and how far the eye is above each
+fn three_ways(shown: &Shown) -> (M3, V3) {
+    let (a, b) = (shown.out, shown.axis);
+    let across = std::array::from_fn(|k| a[(k + 1) % 3] * b[(k + 2) % 3] - a[(k + 2) % 3] * b[(k + 1) % 3]);
+    ([a, b, across], [shown.away, shown.along[0], shown.along[1]])
+}
+
 /// Some point of a solid's side, or of a disk's face or round edge, from the eye, as the shader has it
 fn point_of(shown: &Shown, random: &mut Random) -> Option<V3> {
     let turn = random.between(-3.2, 3.2);
-    if !shown.flat {
+    if let Form::Block(half) = shown.form {
+        // (one of its sides, and how far along it)
+        let (which, mut at) = (random.below(6), half.map(|x| x * random.between(-2.0, 0.0)));
+        at[which % 3] = if which < 3 { 0.0 } else { -2.0 * half[which % 3] };
+        let (ways, above) = three_ways(shown);
+        return Some((0..3).fold([0.0; 3], |sum, k| along(sum, ways[k], at[k] - above[k])));
+    }
+    if shown.form == Form::Cone {
         let side = shown.along[0] + shown.along[1];
         return (side > 0.0).then(|| shown.side(turn, random.float() * side - shown.along[0]));
     }
@@ -1687,7 +1734,7 @@ fn point_of(shown: &Shown, random: &mut Random) -> Option<V3> {
 
 #[test]
 fn what_is_drawn_is_every_solid_a_pixel_thick() {
-    let mut points = [0; 2];
+    let mut points = [0; 3];
     for seed in seeds(121) {
         let mut random = Random(seed);
         for map in 0..60 {
@@ -1726,25 +1773,34 @@ fn what_is_drawn_is_every_solid_a_pixel_thick() {
                 alike(drawn.iter().map(|s| s.distance()).collect(), exact.collect(), &says);
                 // Any point of a side is on it: on the solid it's of, so none is nearer another than inside it
                 for shown in drawn.iter().take(100) {
-                    let side = if shown.flat { 0.0 } else { shown.along[0] + shown.along[1] };
+                    let side = if shown.form == Form::Cone { shown.along[0] + shown.along[1] } else { 0.0 };
                     let Some(point) = point_of(shown, &mut random) else { continue };
                     let on = shown.moved(point).distance();
                     let size = shown.radii[0].max(shown.radii[1]) + side + shown.distance().abs();
                     assert!(on.abs() < 1e-8 * size, "{says}: {on} off a side {size} big");
                     let there = nearest(&all, along(seen_from, point, unit)) / unit;
                     assert!(there < 1e-8 * size, "{says}: a side's point {there} from everything");
-                    points[shown.flat as usize] += 1;
+                    points[match shown.form {
+                        Form::Cone => 0,
+                        Form::Disk => 1,
+                        Form::Block(_) => 2,
+                    }] += 1;
                 }
             }
         }
     }
-    assert!(points[0] > 100 && points[1] > 20, "{points:?} on branches and disks");
+    assert!(points[0] > 100 && points[1] > 20 && points[2] > 10, "{points:?} on branches, disks and boxes");
 }
 
 /// Where the middle of the ball at an end of a solid is from the eye (of a disk: a point of its axis either side of it,
-/// as far as it goes out)
+/// as far as it goes out; of a box: its middle, and its corner that's nearest the eye)
 fn middle(shown: &Shown, end: usize) -> V3 {
-    if shown.flat {
+    if let Form::Block(half) = shown.form {
+        let (ways, above) = three_ways(shown);
+        let back = |k: usize| above[k] + if end == 0 { half[k] } else { 0.0 };
+        return (0..3).fold([0.0; 3], |sum, k| along(sum, ways[k], -back(k)));
+    }
+    if shown.form == Form::Disk {
         let far = shown.radii[0] - shown.radii[1] - shown.along[0];
         let up = shown.away + shown.radii[1];
         // (which way its axis points: the same whichever side the eye's on)
@@ -1778,7 +1834,7 @@ fn an_end_that_shows_is_told_to_stand_out() {
             let map_of = flown(&rules, p, 1.0);
             let ask = Ask { place: map_of.place().clone(), eye: [0.0; 3], reach: 1e3, thin: 0.01, least: 0.0 };
             let solids = pick(&rules, &ask).solids;
-            let ends = |shown: &Shown| if shown.flat { 0..0 } else { 0..2 };
+            let ends = |shown: &Shown| if shown.form == Form::Cone { 0..2 } else { 0..0 };
             for shown in &solids {
                 for end in ends(shown) {
                     hidden += (shown.bare[end] == 0.0) as i32;
@@ -1868,7 +1924,7 @@ fn on_the_way_in_nothing_drawn_moves_or_changes() {
                         };
                         // (a giant near one of its ends alone is told as the ball there, or as a flat wall, till its side
                         // comes within reach: as far from everywhere all about)
-                        let form = |s: &Shown| (s.flat, s.along[0] + s.along[1] == 0.0);
+                        let form = |s: &Shown| (s.form == Form::Cone, s.along[0] + s.along[1] == 0.0);
                         let all_about = || {
                             (0..6)
                                 .map(|k| std::array::from_fn(|i| [0.5, -0.5][k % 2] * reach * f64::from(i == k / 2)))
@@ -1876,7 +1932,9 @@ fn on_the_way_in_nothing_drawn_moves_or_changes() {
                                     (a.moved(p).distance() - b.moved(p).distance()).abs() < 1e-7 * (far + reach)
                                 })
                         };
-                        let shaped = near(0) && near(1) || form(a) != form(b) && all_about();
+                        // (a box is told by its corner nearest the eye, which another may be by now)
+                        let boxes = matches!((a.form, b.form), (Form::Block(_), Form::Block(_))) && near(0);
+                        let shaped = near(0) && near(1) || (boxes || form(a) != form(b)) && all_about();
                         shaped && (far - b.distance().abs()).abs() < 1e-7 * far && a.color == b.color
                     };
                     for s in before.iter().filter(|s| seen(s)) {

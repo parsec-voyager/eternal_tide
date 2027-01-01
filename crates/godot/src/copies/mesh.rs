@@ -3,7 +3,7 @@
 //! across the side (-1 to 1, outline to outline) and along it (0 to 1), and 0; or of a ball at an end, which way from
 //! the middle of what's seen of it, and 2 (the first end's) or 4 (the second's) more than how far out to its outline. A
 //! small cone's (nearly all of a tree in view) are copies_twig.gdshader's, a thin one's copies_line.gdshader's. A
-//! disk's corners are of its two faces and its round edge (disk_placed()).
+//! disk's corners are of its two faces and its round edge (disk_placed()), a box's of its sides (copies_block.gdshader).
 
 use super::batch::{FLOATS, Instances};
 use super::cut::{CUTS, Cut};
@@ -18,21 +18,30 @@ use std::f64::consts::TAU;
 
 /// What a level's drawn as, a material each, in the order they're drawn: what's likely nearest first, as a GPU works
 /// out no pixel that's behind what's there already. What the eye may be inside of; the big cones; the small ones; the
-/// thinnest; the disks; those thinner than a pixel; and the biggest disks, which are the ground, behind all that stands
-/// on it
+/// thinnest; the boxes; the disks; those thinner than a pixel; and the biggest disks, which are the ground, behind all
+/// that stands on it
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Look {
     Inside,
     Cone,
     Twig,
     Line,
+    Block,
     Disk,
     Leaf,
     Ground,
 }
 /// Their shaders
-pub(super) const SHADERS: [&str; 7] =
-    ["copies_inside", "copies", "copies_twig", "copies_line", "copies_disk", "copies_leaf", "copies_disk"];
+pub(super) const SHADERS: [&str; 8] = [
+    "copies_inside",
+    "copies",
+    "copies_twig",
+    "copies_line",
+    "copies_block",
+    "copies_disk",
+    "copies_leaf",
+    "copies_disk",
+];
 /// A disk of a level for this many pixels or more is the ground
 const GROUND: f64 = 400.0;
 
@@ -45,6 +54,7 @@ pub(super) fn look_of(level: usize) -> Look {
         Cut::Disk { pixels, .. } if pixels < GROUND => Look::Disk,
         Cut::Disk { .. } => Look::Ground,
         Cut::Inside { .. } | Cut::InsideDisk { .. } => Look::Inside,
+        Cut::Block { .. } | Cut::InsideBlock { .. } => Look::Block,
     }
 }
 
@@ -61,6 +71,8 @@ fn mesh(level: usize) -> Gd<ArrayMesh> {
         Cut::Leaf { sides, .. } => leaf(sides),
         Cut::Disk { ways, rows, bands, .. } => disk(ways, rows, bands, false),
         Cut::InsideDisk { ways, rows, bands } => disk(ways, rows, bands, true),
+        Cut::Block { sides, rows } => block(0..sides, rows),
+        Cut::InsideBlock { rows } => block(3..9, rows),
     }
 }
 
@@ -161,6 +173,22 @@ fn disk(ways: usize, rows: usize, bands: usize, inside: bool) -> Gd<ArrayMesh> {
             // (round the eye the ways of a face go clockwise from above; the edge goes up and to the right)
             let quad = if part == 1 { [a, b + 1, b, a, a + 1, b + 1] } else { [a, b, b + 1, a, b + 1, a + 1] };
             indices.extend(quad);
+        }
+    }
+    made(corners, indices)
+}
+
+/// Some sides of a box, as copies_block.gdshader numbers them, each in so many rows both ways
+fn block(sides: std::ops::Range<usize>, rows: usize) -> Gd<ArrayMesh> {
+    let (mut corners, mut indices) = (Vec::<Vector3>::new(), Vec::<i32>::new());
+    for side in sides {
+        let base = corners.len();
+        for (row, k) in (0..=rows).flat_map(|row| (0..=rows).map(move |k| (row, k))) {
+            corners.push(Vector3::new(share(k, rows), share(row, rows), side as f32));
+        }
+        for (row, k) in (0..rows).flat_map(|row| (0..rows).map(move |k| (row, k))) {
+            let [a, b] = [row, row + 1].map(|row| (base + row * (rows + 1) + k) as i32);
+            indices.extend([a, a + 1, b + 1, a, b + 1, b]);
         }
     }
     made(corners, indices)

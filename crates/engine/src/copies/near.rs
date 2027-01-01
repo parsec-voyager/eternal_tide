@@ -5,11 +5,12 @@
 //! how far they may be off, only tell what's surely out of reach.
 
 use super::address::{Name, Piece};
+use super::block::Block;
 use super::disk::Disk;
 use super::ends::Bare;
 use super::place::Place;
-use super::rules::{Kind, Rules, Spot, across, wide};
-use super::{M3, add, dot, length, less, times, turned};
+use super::rules::{Form, Kind, Rules, Spot, across};
+use super::{M3, add, columns, dot, length, less, times, turned};
 use crate::chart::V3;
 use crate::mandelbrot::{float_parts, shifted, to_float};
 use crate::numbers::quotient;
@@ -61,17 +62,26 @@ pub(super) struct Twig {
 /// difference, whatever the solid's size
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Limb {
+    /// (a disk's and a box's: the ball about it)
     pub ends: [Round; 2],
-    pub side: Option<Side>,
-    pub disk: Option<Disk>,
+    pub told: Told,
     pub radii: [f64; 2],
-    /// How far its ends stand out of the solids about them (ends.rs)
+    /// What of it shows from outside the solids about it (ends.rs)
     pub bare: Bare,
     /// The radius of its piece's ball
     pub piece: f64,
     pub color: u32,
     /// Its piece's (Name::mark())
     pub mark: u32,
+}
+
+/// What's between its ends
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Told {
+    /// A cone's side (None: one end holds the other, and that's all there is)
+    Cone(Option<Side>),
+    Disk(Disk),
+    Block(Block),
 }
 
 /// How far a point is from a center (or an axis), told by the way out from it at the eye and 1 over how far that is
@@ -112,7 +122,7 @@ fn root(x: &IBig) -> IBig {
 }
 
 impl Limb {
-    /// Of a kind's solid, how far its ends stand out (Rules::bare()) told for all of them, from its piece's place of the
+    /// Of a kind's solid, what shows of each (Rules::bare()) told for all of them, from its piece's place of the
     /// eye: in fixed point, rounded to floats at the end
     fn new(kind: &Kind, which: usize, bare: &[Bare], eye: &Point, turn: M3, reach: f64, looks: [u32; 2]) -> Limb {
         Limb::rounded(kind, which, bare, eye, turn, reach, looks).wall(reach, ROUND)
@@ -122,7 +132,8 @@ impl Limb {
         let (solid, bare, [color, mark]) = (&kind.solids[which], bare[which], looks);
         // (past a float's range it's endless)
         let units = |x: f64| Wide::new(x, 0).over(eye.unit).float();
-        let (bits, [radii, bare]) = (eye.bits, [solid.radii, bare].map(|two| two.map(units)));
+        let (bits, radii) = (eye.bits, solid.radii.map(units));
+        let bare = Bare { ends: bare.ends.map(units), ..bare };
         let piece = units(kind.radius);
         let fixed = |x: f64| {
             let (mantissa, power) = float_parts(x);
@@ -142,6 +153,17 @@ impl Limb {
             (round(&w, &long, &(&long - fixed(radius)), [1.0, 0.0, 0.0]), w)
         };
         let (from, w) = end(solid.from, solid.radii[0]);
+        if let Form::Block(half) = solid.form {
+            let (out, low) = (columns(&turn), w.each_ref().map(|x| *x < IBig::ZERO));
+            let along = |k: usize| if low[k] { -&w[k] } else { w[k].clone() };
+            let block = Block {
+                out: std::array::from_fn(|k| times(out[k], if low[k] { -1.0 } else { 1.0 })),
+                above: std::array::from_fn(|k| float(&(along(k) - fixed(half[k])))),
+                half: half.map(units),
+                hidden: Block::from_nearer(bare.hidden, low),
+            };
+            return Limb { ends: [from; 2], told: Told::Block(block), radii, bare, piece, color, mark };
+        }
         // How far the eye is along an axis so long, and the way out from that and how far
         let beside = |axis: &[IBig; 3], long: &IBig| {
             let up = sum(&w, axis) / long;
@@ -149,7 +171,7 @@ impl Limb {
             let far = root(&sum(&aside, &aside));
             (up, aside, far)
         };
-        if solid.flat {
+        if solid.form == Form::Disk {
             let axis = solid.axis.map(fixed);
             let (up, aside, far) = beside(&axis, &root(&sum(&axis, &axis)));
             let back = up < IBig::ZERO;
@@ -169,7 +191,7 @@ impl Limb {
                 ring,
                 thick: radii[1],
             };
-            let limb = Limb { ends: [from; 2], side: None, disk: Some(disk), radii, bare, piece, color, mark };
+            let limb = Limb { ends: [from; 2], told: Told::Disk(disk), radii, bare, piece, color, mark };
             if past > IBig::ZERO && limb.round() > ROUND * reach {
                 // (which way out of its edge that is: no float may hold how far past it and up it is)
                 let out = add(times(round.out, quotient(&past, &long)), times(axis, quotient(&up, &long)));
@@ -178,7 +200,7 @@ impl Limb {
             return limb;
         }
         if solid.lean.is_none() {
-            return Limb { ends: [from; 2], side: None, disk: None, radii, bare, piece, color, mark };
+            return Limb { ends: [from; 2], told: Told::Cone(None), radii, bare, piece, color, mark };
         }
         let (to, _) = end(solid.to, solid.radii[1]);
         let (narrow, wide) = (fixed(solid.radii[1]), fixed(solid.radii[0]));
@@ -191,35 +213,27 @@ impl Limb {
         let along = product(&up, &cosine) - product(&far, &sine);
         let rest = product(&long, &cosine) - &along;
         let axis = turned(turn, solid.axis);
-        Limb {
-            ends: [from, to],
-            side: Some(Side {
-                round: round(&aside, &far, &away, across(axis)),
-                axis,
-                lean: (to_float(&sine, bits), to_float(&cosine, bits)),
-                along: [float(&along), float(&rest)],
-            }),
-            disk: None,
-            radii,
-            bare,
-            piece,
-            color,
-            mark,
-        }
+        let side = Side {
+            round: round(&aside, &far, &away, across(axis)),
+            axis,
+            lean: (to_float(&sine, bits), to_float(&cosine, bits)),
+            along: [float(&along), float(&rest)],
+        };
+        Limb { ends: [from, to], told: Told::Cone(Some(side)), radii, bare, piece, color, mark }
     }
 
     /// How round it is where it's nearest the eye: as a ball or a pipe of what radius (map units, endless past a float's
     /// range). It's nowhere much rounder close by: a cone's side goes over into a ball at least as big as it's thick there
+    /// (0: a box's sides are flat as they are, and its edges sharp at any size)
     fn round(&self) -> f64 {
-        if self.disk.is_some() {
-            return self.radii[1];
-        }
-        match &self.side {
-            Some(side) if side.along[0] > 0.0 && side.along[1] > 0.0 => {
+        match &self.told {
+            Told::Cone(Some(side)) if side.along[0] > 0.0 && side.along[1] > 0.0 => {
                 (1.0 / side.round.curve - side.round.away * side.lean.1).abs()
             }
-            Some(side) if side.along[0] > 0.0 => self.radii[1],
-            _ => self.radii[0],
+            Told::Cone(Some(side)) if side.along[0] > 0.0 => self.radii[1],
+            Told::Cone(_) => self.radii[0],
+            Told::Disk(_) => self.radii[1],
+            Told::Block(_) => 0.0,
         }
     }
 
@@ -241,11 +255,16 @@ impl Limb {
         let thick = WALL * reach;
         let ring = thick.hypot(above + thick) - thick;
         let disk = Disk { out: across(axis), axis, above, curve: 1.0 / thick, past: -thick, ring, thick };
-        Limb { side: None, disk: Some(disk), radii: [3.0 * thick, thick], ..self }
+        Limb { told: Told::Disk(disk), radii: [3.0 * thick, thick], ..self }
     }
 
     pub fn wide(&self) -> f64 {
-        wide(self.radii, self.disk.is_some())
+        match &self.told {
+            Told::Cone(_) => Form::Cone,
+            Told::Disk(_) => Form::Disk,
+            Told::Block(block) => Form::Block(block.half),
+        }
+        .wide(self.radii)
     }
 
     /// How far off none of it is left, from a point by from the eye
@@ -260,10 +279,12 @@ impl Limb {
 
     /// How far a point by from the eye is from its side (under 0 inside), and the way straight out from it there
     pub fn away(&self, by: V3) -> (f64, V3) {
-        if let Some(disk) = &self.disk {
-            return disk.moved(by).away();
-        }
-        let Some(side) = &self.side else { return self.ends[0].away(by) };
+        let side = match &self.told {
+            Told::Cone(Some(side)) => side,
+            Told::Cone(None) => return self.ends[0].away(by),
+            Told::Disk(disk) => return disk.moved(by).away(),
+            Told::Block(block) => return block.moved(by).away(),
+        };
         let (sine, cosine) = side.lean;
         let up = dot(by, side.axis);
         let (more, out) = side.round.more(less(by, times(side.axis, up)));

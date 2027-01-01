@@ -9,13 +9,14 @@
 //! from any eye within [`Picked::slack`] of the one asked for, and the host leaves out what's too thin from where the
 //! eye is by then, by [`Shown::distance`]. A click's ray leaves out the same ([`super::Flown::seen`]).
 
+use super::block::Block;
 use super::cells::{CUT, Cell, MOST_CELLS, MOST_CUT};
 use super::disk::Disk;
 use super::ends::Bare;
-use super::near::{Limb, Near, ROUND_DRAWN, Twig};
+use super::near::{Limb, Near, ROUND_DRAWN, Told, Twig};
 use super::place::Place;
-use super::rules::{Kind, Rules, Solid, across, wide};
-use super::{add, dot, less, product, times, turned};
+use super::rules::{Form, Kind, Rules, Solid, across};
+use super::{M3, add, dot, less, product, times, turned};
 use crate::chart::V3;
 
 /// How far the eye may go before what was picked for it may lack something, as a share of how far the surface is
@@ -43,12 +44,13 @@ pub struct Ask {
 }
 
 /// A solid as an eye has it, in map units and axes: its side is a line leaning toward the axis, turned round it, which
-/// goes on into a ball at each end. Or a disk (flat): away is how far the eye is above the face the axis points out of,
-/// along how far it is short of where that ends and the round edge begins and how far from that, as if it were a whole
-/// ring, and radii how far out the disk goes and half how thick it is
+/// goes on into a ball at each end. Or a disk: away is how far the eye is above the face the axis points out of, along
+/// how far it is short of where that ends and the round edge begins and how far from that, as if it were a whole ring,
+/// and radii how far out the disk goes and half how thick it is. Or a box: out, axis and the way across both (out x
+/// axis) each point straight out of one of its sides, and away and along are how far the eye is above those three
 #[derive(Clone, Copy, Debug)]
 pub struct Shown {
-    pub flat: bool,
+    pub form: Form,
     /// The way straight out from the axis to the eye, and the axis' own from the first end to the second: unit vectors
     /// at right angles
     pub out: V3,
@@ -65,6 +67,9 @@ pub struct Shown {
     /// How far the ball at each end stands out of the other solids of its piece and the one that holds that (0: it's
     /// in them, and nobody outside sees it; ends.rs)
     pub bare: [f64; 2],
+    /// Of a box, whether the side each of its three ways points out of lies wholly in another of those solids, and the
+    /// side across from it: nobody outside sees such a one either
+    pub hidden: [[bool; 2]; 3],
     /// 0xRRGGBB, sRGB
     pub color: u32,
     /// Which piece it's of: a number of the piece's own, of 24 bits, whatever eye it's picked for
@@ -74,8 +79,10 @@ pub struct Shown {
 impl Shown {
     /// How far the eye is from it (0 or less: inside)
     pub fn distance(&self) -> f64 {
-        if self.flat {
-            return self.disk().away().0;
+        match self.form {
+            Form::Cone => (),
+            Form::Disk => return self.disk().away().0,
+            Form::Block(half) => return self.block(half).away().0,
         }
         // (a ball's tangent to the side where that starts: off it by so much out and so much along)
         let ball = |radius: f64, along: f64| {
@@ -93,7 +100,7 @@ impl Shown {
 
     /// Half as wide as it's seen to be: what's under a pixel isn't drawn
     pub fn wide(&self) -> f64 {
-        wide(self.radii, self.flat)
+        self.form.wide(self.radii)
     }
 
     fn disk(&self) -> Disk {
@@ -104,7 +111,7 @@ impl Shown {
 
     fn of_disk(disk: &Disk, radii: [f64; 2], color: u32, mark: u32) -> Shown {
         Shown {
-            flat: true,
+            form: Form::Disk,
             out: disk.out,
             axis: disk.axis,
             away: disk.above,
@@ -113,6 +120,33 @@ impl Shown {
             along: [-disk.past, disk.ring],
             radii,
             bare: [0.0; 2],
+            hidden: [[false; 2]; 3],
+            color,
+            mark,
+        }
+    }
+
+    fn block(&self, half: V3) -> Block {
+        let out = [self.out, self.axis, cross(self.out, self.axis)];
+        Block { out, above: [self.away, self.along[0], self.along[1]], half, hidden: self.hidden }
+    }
+
+    fn of_block(block: &Block, radii: [f64; 2], color: u32, mark: u32) -> Shown {
+        let Block { out, above, half, hidden } = block;
+        // (the third way is told by the first two: those the other way round if it's against them, in a mirrored piece or
+        // by which sides the eye's nearer)
+        let [a, b, c] = if dot(cross(out[0], out[1]), out[2]) > 0.0 { [0, 1, 2] } else { [1, 0, 2] };
+        Shown {
+            form: Form::Block([half[a], half[b], half[c]]),
+            out: out[a],
+            axis: out[b],
+            away: above[a],
+            curve: 0.0,
+            sine: 0.0,
+            along: [above[b], above[c]],
+            radii,
+            bare: [0.0; 2],
+            hidden: [hidden[a], hidden[b], hidden[c]],
             color,
             mark,
         }
@@ -126,9 +160,30 @@ impl Shown {
 }
 
 impl Solid {
-    /// As a point x of its piece has it, in the piece's units and axes
-    fn shown(&self, x: V3, bare: Bare, color: u32, mark: u32) -> Shown {
-        if self.flat {
+    /// As a point x of its piece has it, a unit of the piece so many map units and turned so
+    fn shown(&self, x: V3, (size, turn): (f64, &M3), bare: Bare, color: u32, mark: u32) -> Shown {
+        if let Form::Block(half) = self.form {
+            let own = Block::new(less(x, self.from), half, bare.hidden);
+            let (out, above) = (own.out.map(|way| turned(*turn, way)), times(own.above, size));
+            let block = Block { out, above, half: times(half, size), ..own };
+            return Shown::of_block(&block, self.radii.map(|x| x * size), self.color.unwrap_or(color), mark);
+        }
+        let own = self.shown_there(x, color, mark);
+        Shown {
+            out: turned(*turn, own.out),
+            axis: turned(*turn, own.axis),
+            away: own.away * size,
+            curve: own.curve / size,
+            along: own.along.map(|x| x * size),
+            radii: own.radii.map(|x| x * size),
+            bare: bare.ends.map(|x| x * size),
+            ..own
+        }
+    }
+
+    /// The same of a cone or a disk, in the piece's units and axes
+    fn shown_there(&self, x: V3, color: u32, mark: u32) -> Shown {
+        if self.form == Form::Disk {
             return Shown::of_disk(&Disk::new(self, x), self.radii, self.color.unwrap_or(color), mark);
         }
         let from = less(x, self.from);
@@ -143,7 +198,7 @@ impl Solid {
         let out = if aside > 0.0 { times(round, 1.0 / aside) } else { across(axis) };
         let along = if self.lean.is_some() { up * cosine - aside * sine } else { 0.0 };
         Shown {
-            flat: false,
+            form: Form::Cone,
             out,
             axis,
             away: aside * cosine + up * sine - self.radii[0],
@@ -151,7 +206,8 @@ impl Solid {
             sine,
             along: [along, self.length * cosine - along],
             radii: self.radii,
-            bare,
+            bare: [0.0; 2],
+            hidden: [[false; 2]; 3],
             color: self.color.unwrap_or(color),
             mark,
         }
@@ -163,13 +219,10 @@ impl Limb {
     fn shown(&self, reach: f64) -> Shown {
         let limb = self.wall(reach, ROUND_DRAWN);
         let radii = limb.radii.map(|r| r.min(FLAT));
-        if let Some(disk) = &limb.disk {
-            return Shown::of_disk(disk, radii, limb.color, limb.mark);
-        }
         let ball = |end: usize| {
             let (out, axis) = (limb.ends[end].out, across(limb.ends[end].out));
             Shown {
-                flat: false,
+                form: Form::Cone,
                 out,
                 axis,
                 away: limb.ends[end].away,
@@ -177,18 +230,21 @@ impl Limb {
                 sine: 0.0,
                 along: [0.0; 2],
                 radii: [radii[end]; 2],
-                bare: [limb.bare[end]; 2],
+                bare: [limb.bare.ends[end]; 2],
+                hidden: [[false; 2]; 3],
                 color: limb.color,
                 mark: limb.mark,
             }
         };
-        match &limb.side {
+        match &limb.told {
+            Told::Disk(disk) => Shown::of_disk(disk, radii, limb.color, limb.mark),
+            Told::Block(block) => Shown::of_block(block, radii, limb.color, limb.mark),
             // (past an end, with the side out of reach, the ball there is all there is: told by the side, however far it
             // is, the wall right by the eye was the difference of two such lengths. 26 December 2026)
-            Some(side) if side.along[0] < -reach => ball(0),
-            Some(side) if side.along[1] < -reach => ball(1),
-            Some(side) => Shown {
-                flat: false,
+            Told::Cone(Some(side)) if side.along[0] < -reach => ball(0),
+            Told::Cone(Some(side)) if side.along[1] < -reach => ball(1),
+            Told::Cone(Some(side)) => Shown {
+                form: Form::Cone,
                 out: side.round.out,
                 axis: side.axis,
                 away: side.round.away,
@@ -196,11 +252,12 @@ impl Limb {
                 sine: side.lean.0,
                 along: side.along,
                 radii,
-                bare: limb.bare,
+                bare: limb.bare.ends,
+                hidden: [[false; 2]; 3],
                 color: limb.color,
                 mark: limb.mark,
             },
-            None => ball(0),
+            Told::Cone(None) => ball(0),
         }
     }
 }
@@ -279,17 +336,7 @@ impl Near {
                 continue;
             }
             for (solid, &bare) in kind.solids.iter().zip(rules.bare(name.kind, above)) {
-                let own = solid.shown(x, bare, color, name.mark());
-                let shown = Shown {
-                    out: turned(turn, own.out),
-                    axis: turned(turn, own.axis),
-                    away: own.away * size,
-                    curve: own.curve / size,
-                    along: own.along.map(|x| x * size),
-                    radii: own.radii.map(|x| x * size),
-                    bare: own.bare.map(|x| x * size),
-                    ..own
-                };
+                let shown = solid.shown(x, (size, &turn), bare, color, name.mark());
                 if shown.drawn(ask, slack) {
                     picked.solids.push(shown);
                 }
@@ -319,8 +366,13 @@ impl Near {
 impl Shown {
     /// As an eye has it that's by further on, everything else as it was: what the host's shader does with it
     pub fn moved(&self, by: V3) -> Shown {
-        if self.flat {
-            return Shown::of_disk(&self.disk().moved(by), self.radii, self.color, self.mark);
+        match self.form {
+            Form::Cone => (),
+            Form::Disk => return Shown::of_disk(&self.disk().moved(by), self.radii, self.color, self.mark),
+            Form::Block(half) => {
+                let [away, one, two] = self.block(half).moved(by).above;
+                return Shown { away, along: [one, two], ..*self };
+            }
         }
         let cosine = (1.0 - self.sine * self.sine).sqrt();
         let up = dot(by, self.axis);

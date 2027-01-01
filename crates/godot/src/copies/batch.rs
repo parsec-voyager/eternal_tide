@@ -1,18 +1,18 @@
 //! What of a copies map is drawn, picked on a thread of its own (the engine's copies::pick()) and laid out as the
 //! levels of detail's MultiMeshes take it: a solid an instance, its transform and custom data the numbers
 //! copies.gdshaderinc works its corners out from, or, for one that's small beside how far off it is, the fewer that
-//! copies_small.gdshaderinc does. A batch is good for any eye near the one it was picked for, so the
+//! copies_small.gdshaderinc does, or a box's (copies_block.gdshader). A batch is good for any eye near the one it was picked for, so the
 //! thread is asked for the next one while the last is still whole, and the frame never waits for it.
 
 use super::cells::{self, whole_kinds};
-use super::cut::{LEVELS, Seen, cone_level, disk_level};
+use super::cut::{LEVELS, Seen, block_level, cone_level, disk_level};
 use super::mesh::{Look, look_of};
 use super::view::{Aim, BANDS, Ends};
 use crate::panic_message;
 use crate::workers::slowed;
 use eternal_tide_engine::chart::V3;
 use eternal_tide_engine::copies::cells::Cell;
-use eternal_tide_engine::copies::{Ask, Rules, Shown, pick};
+use eternal_tide_engine::copies::{Ask, Form, Rules, Shown, pick};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, LazyLock};
@@ -86,6 +86,10 @@ fn sum(a: V3, times: f64, b: V3, more: f64) -> V3 {
     [0, 1, 2].map(|k| a[k] * times + b[k] * more)
 }
 
+fn cross(a: V3, b: V3) -> V3 {
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
+
 /// How much light each of an sRGB color's 256 steps is, of 65535
 static LIGHT: LazyLock<[u32; 256]> = LazyLock::new(|| {
     std::array::from_fn(|step| {
@@ -102,11 +106,16 @@ fn light(color: u32) -> [f32; 2] {
 }
 
 /// The two balls a solid is what's between of: each one's middle from the eye, and its radius. A disk's is one, all
-/// round it
+/// round it, and a box's
 fn balls(shown: &Shown) -> [(V3, f64); 2] {
     let (out, axis, along, [first, second]) = (shown.out, shown.axis, shown.along, shown.radii);
-    if shown.flat {
-        return [(sum(out, along[0] - (first - second), axis, -shown.away - second), first); 2];
+    match shown.form {
+        Form::Cone => (),
+        Form::Disk => return [(sum(out, along[0] - (first - second), axis, -shown.away - second), first); 2],
+        Form::Block(half) => {
+            let level = sum(out, -shown.away - half[0], axis, -along[0] - half[1]);
+            return [(sum(level, 1.0, cross(out, axis), -along[1] - half[2]), first); 2];
+        }
     }
     let sine = shown.sine;
     let cosine = (1.0 - sine * sine).max(0.0).sqrt();
@@ -121,24 +130,46 @@ fn small(shown: &Shown, balls: &[(V3, f64); 2], rows: usize, size: f64) -> [f32;
     let place = |v: V3| axes(v.map(|x| x / size));
     let [(from, _), (to, _)] = *balls;
     let (axis, [first, second]) = (axes(shown.axis), shown.radii);
-    let columns = if shown.flat {
+    let columns = if shown.form == Form::Disk {
         [place(from), axis, [((first - second) / size) as f32, (second / size) as f32, 0.0], [0.0; 3]]
     } else {
         [place(from), place(to), axis, [(first / size) as f32, (second / size) as f32, shown.sine as f32]]
     };
     let mut floats = [0.0; FLOATS];
-    for (column, numbers) in columns.iter().enumerate() {
-        for (row, number) in numbers.iter().enumerate() {
-            floats[4 * row + column] = *number;
-        }
-    }
+    fill(&mut floats, columns);
     floats[12..14].copy_from_slice(&light(shown.color));
     (floats[14], floats[15]) = (rows as f32, shown.mark as f32);
     floats
 }
 
+fn fill(floats: &mut [f32; FLOATS], columns: [[f32; 3]; 4]) {
+    for (column, numbers) in columns.iter().enumerate() {
+        for (row, number) in numbers.iter().enumerate() {
+            floats[4 * row + column] = *number;
+        }
+    }
+}
+
+/// A length in units of so many map units
+fn units(x: f64, size: f64) -> f32 {
+    (x / size).clamp(-ENDLESS, ENDLESS) as f32
+}
+
+/// The numbers of a box (copies_block.gdshader), its three ways begun from this one: the last has the fewest sides to
+/// draw
+fn block(shown: &Shown, half: V3, from: usize, size: f64) -> [f32; FLOATS] {
+    let ways = [shown.out, shown.axis, cross(shown.out, shown.axis)];
+    let above = [shown.away, shown.along[0], shown.along[1]];
+    let turned = |numbers: V3| [0, 1, 2].map(|k| units(numbers[(from + k) % 3], size));
+    let mut floats = [0.0; FLOATS];
+    fill(&mut floats, [axes(ways[from]), axes(ways[(from + 1) % 3]), turned(above), turned(half)]);
+    floats[12..14].copy_from_slice(&light(shown.color));
+    floats[15] = shown.mark as f32;
+    floats
+}
+
 fn instance(shown: &Shown, size: f64) -> [f32; FLOATS] {
-    let length = |x: f64| (x / size).clamp(-ENDLESS, ENDLESS) as f32;
+    let length = |x: f64| units(x, size);
     let (out, axis) = (axes(shown.out), axes(shown.axis));
     let curve = (shown.curve * size).clamp(1.0 / ENDLESS, ENDLESS) as f32;
     let told = [
@@ -150,7 +181,8 @@ fn instance(shown: &Shown, size: f64) -> [f32; FLOATS] {
         floats[4 * k..4 * k + 4].copy_from_slice(&[out[k], axis[k], told[0][k], told[1][k]]);
     }
     // (24 bits: a float holds them all)
-    (floats[12], floats[13], floats[14]) = (length(shown.radii[1]), shown.color as f32, shown.flat as u8 as f32);
+    (floats[12], floats[13], floats[14]) =
+        (length(shown.radii[1]), shown.color as f32, (shown.form == Form::Disk) as u8 as f32);
     floats[15] = shown.mark as f32;
     floats
 }
@@ -180,11 +212,19 @@ impl Batch {
             let seen =
                 Seen { far, pixels: 1.0 / (far * picked.thin), turn: (nearer / far).min(0.5), inside, inside_any };
             let balls = balls(shown);
-            let (level, rows) =
-                if shown.flat { (disk_level(shown, &seen), 0) } else { cone_level(shown, &balls, &seen) };
-            let told = match look_of(level) {
-                Look::Twig | Look::Line | Look::Leaf => small(shown, &balls, rows, order.size),
-                _ => instance(shown, order.size),
+            let (level, told) = match shown.form {
+                Form::Block(half) => {
+                    let (level, from) = block_level(shown, half, nearer, &seen);
+                    (level, block(shown, half, from, order.size))
+                }
+                form => {
+                    let (level, rows) = match form {
+                        Form::Disk => (disk_level(shown, &seen), 0),
+                        _ => cone_level(shown, &balls, &seen),
+                    };
+                    let is_small = matches!(look_of(level), Look::Twig | Look::Line | Look::Leaf);
+                    (level, if is_small { small(shown, &balls, rows, order.size) } else { instance(shown, order.size) })
+                }
             };
             instances[level].add(band, &told);
         }

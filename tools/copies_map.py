@@ -15,6 +15,9 @@ shape is one of:
   and a bent one that ends in four of odd angles and sizes.
 - "forest": plants on a round island, one of a kind: a Queen Anne's lace in the middle, and a pine, an oak, a poplar and
   a maple round it. The forest has an edge; every plant in it goes on for ever.
+- "pythagoras": the Pythagoras tree with cubes for its squares: on a cube's top two smaller ones stand as the squares on
+  a right triangle's short sides do, the smaller turned a quarter round, to one side and the other by turns, and so on
+  for ever, each size in the next of a wheel of colors. The first cube is the biggest.
 - "cantor": the Cantor cubes, a cube's eight corners each a third its size and made of its own eight, without a biggest:
   a kind with a whole shape and no solids. (The add-on's digit fractals, this one and the Sierpinski tetrahedron, need
   no making: a .fractal.json is read as one.)
@@ -29,6 +32,7 @@ down:
 """
 
 import argparse
+import colorsys
 import json
 import math
 import random
@@ -487,6 +491,37 @@ def forest(seed):
     return {"kinds": kinds, "home": "forest", "endless": False, "seed": seed}
 
 
+# How steep the Pythagoras tree's triangle is (degrees: the bigger cube cos 30 of the one it's on, the smaller half), and
+# how many colors its wheel has (even: a generation's small cubes turn the other way than the next one's)
+STEEP, WHEEL = 30.0, 20
+
+
+def pythagoras(seed):
+    """A cube with two smaller ones on top, a kind a color. A cube goes on down into the one it's on, as far as the
+    triangle between the two is high at its side, so nothing shows the sky under it"""
+    c, s = math.cos(math.radians(STEEP)), math.sin(math.radians(STEEP))
+    under = s / c
+    tops = [
+        ("big", [-0.5 + c * c / 2, 0.0, 1.0 + c * s / 2], -STEEP, c),
+        ("small", [-0.5 + c * c + s * s / 2, 0.0, 1.0 + c * s / 2], 90.0 - STEEP, s),
+    ]
+    kinds = {}
+    for k in range(WHEEL):
+        red, green, blue = colorsys.hsv_to_rgb(k / WHEEL, 0.62, 0.95)
+        copies = [{
+            "id": name, "kind": f"cube{(k + 1) % WHEEL}", "position": [round(x, 15) for x in at], "scale": round(size, 15),
+            "turn": then(turn(Z, 0.0 if name == "big" else 90.0 * (-1) ** k), turn(Y, lean)),
+        } for name, at, lean, size in tops]
+        kinds[f"cube{k}"] = {
+            "solids": [{
+                "box": [0.0, 0.0, round((1.0 - under) / 2, 15)], "half": [0.5, 0.5, round((1.0 + under) / 2, 15)],
+                "color": [round(x**2.2, 3) for x in (red, green, blue)],
+            }],
+            "copies": copies,
+        }
+    return {"kinds": kinds, "home": "cube0", "endless": False, "seed": seed}
+
+
 def cantor(seed):
     # (a color a face, the low and the high along x, y and z; and a shade a corner)
     faces = [[0.55, 0.30, 0.12], [0.93, 0.62, 0.20], [0.20, 0.22, 0.52], [0.30, 0.62, 0.92], [0.42, 0.10, 0.30],
@@ -537,6 +572,7 @@ SHAPES = {
     "climb": (climb, 2, ["1.1", "-2.9", "1.3"], [-1.0, 2.9, -0.3]),
     "odd": (odd, 4, ["1.1", "-2.9", "1.3"], [-1.0, 2.9, -0.3]),
     "forest": (forest, 1, ["3.9", "-3.6", "10.1"], [-3.9, 3.6, -4.6]),
+    "pythagoras": (pythagoras, 1, ["-1.5", "-8.5", "3.2"], [0.0, 8.5, -0.9]),
     "cantor": (cantor, 1, ["0.03", "-0.02", "0.01"], [0.7, 0.6, 0.35]),
 }
 

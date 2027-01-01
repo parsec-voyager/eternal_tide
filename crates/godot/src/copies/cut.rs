@@ -1,5 +1,5 @@
 //! How a copies map's solids are cut into triangles: the levels of detail there are ([`CUTS`]), and which of them a
-//! solid takes as it's seen ([`cone_level()`], [`disk_level()`]). It's their number a headset has no time for: 4 to 6
+//! solid takes as it's seen ([`cone_level()`], [`disk_level()`], [`block_level()`]). It's their number a headset has no time for: 4 to 6
 //! thousandths of a second a frame for a million of them, however little each one's corners take to work out (The
 //! Forest, 25 December 2026). So a solid has those its size asks for, only where something of it shows.
 //!
@@ -8,6 +8,8 @@
 //! (copies_twig.gdshader), so neither its pieces nor a change of level are seen.
 
 use eternal_tide_engine::chart::V3;
+#[cfg(test)]
+use eternal_tide_engine::copies::Form;
 use eternal_tide_engine::copies::Shown;
 use std::array::from_fn;
 use std::f64::consts::PI;
@@ -56,6 +58,10 @@ pub(super) enum Cut {
     Disk { pixels: f64, ways: usize, rows: usize, bands: usize },
     /// The same for one the eye may be inside of: with its other face
     InsideDisk { ways: usize, rows: usize, bands: usize },
+    /// A box of so many sides to be seen, each in so many rows both ways (for a wall's corners, as a big cone's)
+    Block { sides: usize, rows: usize },
+    /// One the eye may be inside of: all of it
+    InsideBlock { rows: usize },
 }
 
 use Cut::*;
@@ -110,8 +116,13 @@ pub(super) const CUTS: [Cut; LEVELS] = [
     Disk { pixels: 2000.0, ways: 96, rows: 2, bands: 16 },
     Disk { pixels: FOREVER, ways: 96, rows: 8, bands: 20 },
     InsideDisk { ways: 128, rows: 8, bands: 48 },
+    Block { sides: 1, rows: 1 },
+    Block { sides: 2, rows: 1 },
+    Block { sides: 3, rows: 1 },
+    Block { sides: 3, rows: 8 },
+    InsideBlock { rows: 8 },
 ];
-pub(super) const LEVELS: usize = 47;
+pub(super) const LEVELS: usize = 52;
 /// How thick (pixels) the round edge of a disk may be for each of its bands squared: half a pixel off where half of the
 /// way round it is seen
 const EDGE: f64 = 0.8;
@@ -128,6 +139,8 @@ impl Cut {
             Leaf { sides, .. } => sides - 2,
             Disk { ways, rows, bands, .. } => 2 * ways * (rows + bands),
             InsideDisk { ways, rows, bands } => 2 * ways * (2 * rows + bands),
+            Block { sides, rows } => 2 * sides * rows * rows,
+            InsideBlock { rows } => 12 * rows * rows,
         }
     }
 }
@@ -160,6 +173,33 @@ pub(super) fn disk_level(shown: &Shown, seen: &Seen) -> usize {
         }
         _ => false,
     })
+}
+
+/// The level of detail for a box half so long, the eye going so far at the most while the pick is drawn, and which of its
+/// three ways the shader begins from: so that those with no side to be seen come last, and aren't drawn
+pub(super) fn block_level(shown: &Shown, half: V3, nearer: f64, seen: &Seen) -> (usize, usize) {
+    if seen.inside {
+        return (first(|cut| matches!(cut, InsideBlock { .. })), 0);
+    }
+    let above = [shown.away, shown.along[0], shown.along[1]];
+    // (one that the eye isn't above, or that lies in another solid)
+    let shows = from_fn(|way| {
+        let sides = [above[way], -above[way] - 2.0 * half[way]];
+        let shows = |side: usize| sides[side] > -nearer && (seen.inside_any || !shown.hidden[way][side]);
+        shows(0) || shows(1)
+    });
+    let (sides, from) = match shows {
+        [true, true, true] | [false, false, false] => (3, 0),
+        [true, true, false] => (2, 0),
+        [false, true, true] => (2, 1),
+        [true, false, true] => (2, 2),
+        [true, false, false] => (1, 0),
+        [false, true, false] => (1, 1),
+        [false, false, true] => (1, 2),
+    };
+    let longest = half.into_iter().fold(0.0, f64::max);
+    let wall = longest * seen.pixels > LARGE;
+    (first(|cut| matches!(*cut, Block { sides: own, rows } if if wall { rows > 1 } else { own == sides })), from)
 }
 
 fn dot(a: V3, b: V3) -> f64 {
@@ -264,7 +304,7 @@ mod tests {
         // (the eye's as far along the side as it's out of the axis and along that)
         let along = 0.5 * long * cosine - far * sine;
         let shown = Shown {
-            flat: false,
+            form: Form::Cone,
             out,
             axis,
             away: far * cosine + 0.5 * long * sine - radii[0],
@@ -273,12 +313,49 @@ mod tests {
             along: [along, long * cosine - along],
             radii,
             bare,
+            hidden: [[false; 2]; 3],
             color: 0,
             mark: 0,
         };
         let seen = Seen { far, pixels: 1.0, turn: 0.0, inside: false, inside_any: false };
         let (level, rows) = cone_level(&shown, &balls, &seen);
         (CUTS[level], rows)
+    }
+
+    #[test]
+    fn a_box_is_drawn_by_the_sides_that_show() {
+        let box_at = |above: V3, hidden: [[bool; 2]; 3]| Shown {
+            form: Form::Block([1.0; 3]),
+            out: [1.0, 0.0, 0.0],
+            axis: [0.0, 1.0, 0.0],
+            away: above[0],
+            curve: 0.0,
+            sine: 0.0,
+            along: [above[1], above[2]],
+            radii: [3f64.sqrt(); 2],
+            bare: [0.0; 2],
+            hidden,
+            color: 0,
+            mark: 0,
+        };
+        let level = |above: V3, hidden, inside_any| {
+            let seen = Seen { far: 100.0, pixels: 1.0, turn: 0.0, inside: false, inside_any };
+            let (level, from) = block_level(&box_at(above, hidden), [1.0; 3], 0.1, &seen);
+            let Block { sides, .. } = CUTS[level] else { panic!("a box drawn as another solid") };
+            // (the ways drawn, whichever it begins from)
+            (0..sides).map(|k| (from + k) % 3).fold([false; 3], |mut ways, way| {
+                ways[way] = true;
+                ways
+            })
+        };
+        // (the third side here is the one at the far end, and the eye's between the two across the second way)
+        let (above, none) = ([5.0, -1.0, -9.0], [[false; 2]; 3]);
+        assert_eq!(level(above, none, false), [true, false, true]);
+        assert_eq!(level([5.0, -0.05, -9.0], none, false), [true; 3]);
+        assert_eq!(level(above, [[false; 2], [false; 2], [false, true]], false), [true, false, false]);
+        assert_eq!(level(above, [[false; 2], [false; 2], [true, false]], false), [true, false, true]);
+        assert_eq!(level([-1.0, -1.0, 7.0], [[true; 2], [true; 2], [false; 2]], false), [false, false, true]);
+        assert_eq!(level(above, [[true; 2]; 3], true), [true, false, true]);
     }
 
     #[test]
