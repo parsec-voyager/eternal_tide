@@ -12,7 +12,8 @@
 //! Each frame, right before it's drawn, the engine works out the fractal about the drone's camera (View::new(): some
 //! 10 to 100 microseconds to 60 decades down, a list's up to a few milliseconds) in the drawn world's units, and the
 //! shader marches by it. The next frame's flight measures by the same View: what auto scale, tidal lock and the horizon
-//! go by is the surface drawn.
+//! go by is the surface drawn. The Mandelbox's has two sorts of steps along a ray, and a ray of the view tried both ways
+//! each frame, some 70 microseconds, says which it takes (the engine's march::arcs::Tried).
 //!
 //! What a pixel costs is the same at any depth, and too much for every pixel of a big screen: the map's "resolution"
 //! (or a run's --resolution=<share>) has the fractal drawn at a share of the view's pixels across and down, in a picture
@@ -37,6 +38,7 @@ use crate::sphere::passes::{headset, headset_refresh};
 use crate::xr_region::drawn_part;
 use eternal_tide_engine::chart::V3;
 use eternal_tide_engine::mandelbrot::shifted;
+use eternal_tide_engine::march::arcs::Tried;
 use eternal_tide_engine::march::shader::Pass;
 use eternal_tide_engine::march::steps::{self, Formula, Step};
 use eternal_tide_engine::march::{Kind, SHELLS, Seen, View, bulb, folds, shader};
@@ -166,6 +168,9 @@ struct ErMarch {
     /// Followed this frame to take another node's place (carried()): the smaller picture is drawn before it's shown, or
     /// its first frame there would have every pixel of the view marched
     brought: bool,
+    /// Which of its two sorts of steps a list's rays take (try_ray()), or a test's: the most of them by balls
+    tried: Tried,
+    short: Option<i32>,
     /// Whether the fractal is selected, and the configs a click and letting go of it apply
     selected: Selection,
     live: Live,
@@ -202,6 +207,8 @@ impl INode3D for ErMarch {
             lined: false,
             unpictured: false,
             brought: false,
+            tried: Tried::default(),
+            short: None,
             selected: Selection::new(&Value::Null),
             live: Live::none(),
             host_clip_start: None,
@@ -250,6 +257,7 @@ impl crate::drone::Reloaded for ErMarch {
         self.base_mut().set_scale(scale);
         self.brought = true;
         self.auto = from.auto.clone().filter(|_| self.auto_resolution);
+        self.tried = from.tried.clone();
         Ok(state)
     }
 }
@@ -432,13 +440,31 @@ impl ErMarch {
         }
     }
 
+    /// A ray of the view about to be drawn tried by both sorts of steps, to tell which of them the picture's take
+    fn try_ray(&mut self) {
+        let Some(seen) = self.seen.as_ref().filter(|seen| matches!(seen.view, View::Steps(_))) else { return };
+        let Some(view) = self.base().get_viewport() else { return };
+        let Some(camera) = view.get_camera_3d() else { return };
+        let [x, y] = self.tried.place().map(|x| x as f32);
+        let way = map_axes(camera.project_ray_normal(view.get_visible_rect().size * Vector2::new(x, y)));
+        let (pixel, reach) = (pixel(&self.base()) / self.resolution(), self.drone.shown_clip().1 / seen.size);
+        self.tried.frame(&seen.view, way, pixel, reach);
+    }
+
+    /// The most steps of a list's ray by balls, before those by arcs
+    fn most_short(&self) -> i32 {
+        self.short.unwrap_or(self.tried.short() as i32)
+    }
+
     /// The frame about to be drawn: the fractal worked out for it and handed to the shaders
     fn draw(&mut self) {
         self.look();
+        self.try_ray();
         self.drawn = true;
         let from = self.base().get_global_transform().origin;
         self.aim_low(from);
         let reach = self.drone.shown_clip().1;
+        let most_short = self.most_short();
         let (Some(seen), Some(material)) = (self.seen.as_ref(), self.material.as_mut()) else { return };
         let mut low = self.low.as_mut().map(|(low, _)| [&mut low.material, &mut low.first_material]);
         let mut set = |name: &str, value: Variant| {
@@ -502,6 +528,7 @@ impl ErMarch {
                 set("from_first", (view.skipped == 0).to_variant());
             }
             View::Steps(view) => {
+                set("most_short", most_short.to_variant());
                 let layout = shader::Layout::new(&view.formula);
                 let mut numbers = shader::numbers(view, &layout);
                 numbers.orbit.resize(layout.stride() * steps::MOST_KEPT, [0.0; 4]);
@@ -601,6 +628,12 @@ impl ErMarch {
         }
     }
 
+    /// A test's: the most steps of a list's ray by balls before those by arcs (0: none; under 0: as the view has it)
+    #[func]
+    fn set_short(&mut self, most: i32) {
+        self.short = (most >= 0).then_some(most);
+    }
+
     /// The panel's Cavity or Outlines switched on or off (main.gd's lines_on(): never in a headset)
     #[func]
     fn set_lined(&mut self, on: bool) {
@@ -694,11 +727,16 @@ impl ErMarch {
         let mean = if self.views > 0 { self.view_time[2] / self.views as f64 } else { 0.0 };
         GString::from(
             format!(
-                "1e{:.1} down, {bits} bits, resolution {:.2}{}, {} loops, distance {:.3e}, drone x{:.3e}, view {:.0} us (mean \
+                "1e{:.1} down, {bits} bits, resolution {:.2}{}{}, {} loops, distance {:.3e}, drone x{:.3e}, view {:.0} us (mean \
                  {:.0}, most {:.0})",
                 self.depth(),
                 self.resolution(),
                 if self.auto.is_some() { " auto" } else { "" },
+                match self.most_short() {
+                    _ if !matches!(self.kind, Kind::Steps(_)) => "",
+                    0 => ", long steps",
+                    _ => ", short steps",
+                },
                 self.loops,
                 self.height(),
                 self.drone.pose.scale,

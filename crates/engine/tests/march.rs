@@ -5,6 +5,7 @@ use dashu::base::{SquareRoot, UnsignedAbs};
 use dashu::integer::IBig;
 use eternal_tide_engine::chart::V3;
 use eternal_tide_engine::mandelbrot::to_float;
+use eternal_tide_engine::march::arcs::{SHORT, Tried};
 use eternal_tide_engine::march::steps::{self, Formula, Next, Step};
 use eternal_tide_engine::march::{Kind, Place, SHELLS, View, Wide, bulb, folds, shader, shell_of};
 use eternal_tide_engine::surface::{Surface, TOUCH};
@@ -903,6 +904,37 @@ fn a_long_step_passes_nothing() {
         println!("scale {scale}: {all:?}");
         // (how far off it is, is told as up to 4 times nearer than it is)
         assert!(all.steps > 10000 && all.by_arc < 0.95 && all.by_ball * 10000 < all.steps, "scale {scale}: {all:?}");
+    }
+}
+
+/// A view's rays take the sort of steps that's the cheaper for a GPU there (march::arcs::Tried), and one that holds still
+/// keeps to what it has come to. Both views are of 1 January 2027, when steps by arcs took the Mac's GPU twice as long in the
+/// second as those by balls, and a third less in the first.
+#[test]
+fn a_view_takes_the_cheaper_steps() {
+    // (the place and its unit, and the way the view looks)
+    let close = (["-6.0000637111614", "0.1224944984653", "-1.2878204587716"], 1.345e-6, [0.40454, 0.887132, -0.222135]);
+    let open = (
+        ["5.9999999956185254238183", "-5.9999588028241250816850", "1.0000274473757357976694"],
+        5.960464477539063e-11,
+        [0.195885, 0.336574, -0.921058],
+    );
+    for ((center, unit, look), most) in [(close, 0), (open, SHORT)] {
+        let view = View::new(&mandelbox(2.0), &Place::new(center, unit).unwrap(), [0.0; 3], 1.0, 10000.0);
+        let across = [look[1], -look[0], 0.0].map(|x| x / f64::hypot(look[0], look[1]));
+        let up = [0, 1, 2].map(|k| {
+            let (a, b) = ((k + 1) % 3, (k + 2) % 3);
+            across[a] * look[b] - across[b] * look[a]
+        });
+        let mut tried = Tried::default();
+        let mut told = Vec::new();
+        for _ in 0..256 {
+            let [x, y] = tried.place().map(|at| 2.0 * at - 1.0);
+            let way = [0, 1, 2].map(|k| look[k] + 1.78 * x * across[k] + y * up[k]);
+            tried.frame(&view, way.map(|v| v / length(way)), 1.0 / 180.0, 10000.0);
+            told.push(tried.short());
+        }
+        assert!(told[63..].iter().all(|&short| short == most), "{center:?}: {told:?}");
     }
 }
 

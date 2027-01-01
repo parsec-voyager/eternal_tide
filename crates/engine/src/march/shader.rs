@@ -299,6 +299,8 @@ pub fn write(formula: &Formula, pass: Pass) -> String {
     if cube.is_some() {
         text += "#include \"res://march_near.gdshaderinc\"\n";
         text += "#include \"res://march_arcs.gdshaderinc\"\n";
+        text += "// How many steps of a ray go by balls before it goes by arcs (the engine's march::arcs::Tried)\n\
+                 uniform int most_short = 0;\n";
     }
     writeln!(text, "#include \"res://{}.gdshaderinc\"", pass.include()).unwrap();
     text

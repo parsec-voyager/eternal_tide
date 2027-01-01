@@ -187,5 +187,13 @@ short round of its own, not saved up for here.
   Qualcomm's own compiler, so it says which of two is the cheaper and why, not what a frame takes: the Mandelbox close up
   came to under half the cycles by it, and to 0.7 of the time in the headset. Next time it was right where software
   drawing wasn't: the Mandelbox deep down 15% dearer by it and a quarter cheaper in software, 10% dearer in the headset.
+- **The Mac's GPU's compiler, likewise** (1 January 2027): Mesa's Honeykrisp compiles for the M1 on a Linux machine
+  (`-Dvulkan-drivers=asahi -Dtools=drm-shim`, run with its `libasahi_noop_drm_shim.so` preloaded,
+  `HK_I_WANT_A_BROKEN_VULKAN_DRIVER=1` and `AGX_MESA_DEBUG=shaders,shaderdb`), the whole game on it, and prints each
+  shader's machine code: a loop's instructions, its registers, how many threads they leave room for. Its stand-in for
+  the kernel's driver (`asahi_noop.c`) wants a range of addresses, the counts of cores and two more calls answered
+  first. With the rounds each ray takes, those of 8 by 4 pixels waiting for each other, it gave the Mandelbox's dive
+  2.1 to 2.4 times the work it had been before its long steps, and the Mac had measured half the frame rate. Apple's
+  own compiler is another, so it's for comparing two shaders.
 - The headset's settings change its frame rates (antialiasing above all): compare fps only between runs with the
   same settings ([testing.md](testing.md)).

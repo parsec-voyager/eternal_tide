@@ -75,6 +75,8 @@ make_map() {
   case $like in
     menger|mandelbulb|mandelbox|climb|odd|forest|cantor) ;;
     menger_in) start=(--center 0.03 -0.05 0.02 --look 0 1 0) ;;   # in the hole through it, looking along it
+    mandelbox_dense) start=(--center -6.0000637111614 0.1224944984653 -1.2878204587716 --unit 1.3448289834251356e-6 \
+      --look 0.40454 0.887132 -0.222135) ;;
     mandelbulb_near) start=(--center 0.319454997 -0.743952795 0.465205755 --unit 5.5e-7 --look -0.421 0.713 -0.560) ;;
     fork_near) start=($close) ;;
     fork_deep) start=($close --down $(repeat 200 print straight leaning mirrored)) ;;   # 240 decades down a branch

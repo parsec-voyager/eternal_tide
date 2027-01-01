@@ -70,6 +70,15 @@ its exact form, the form for small offsets, its derivative and its shader are ma
   holds up to its creases, so stepping by the whole told distance let 1 ray in 2,000 past an edge; by the smaller ball a
   bound gives, 1 in 30,000 (1 in 5,000 before). `march/arcs.rs` has the arithmetic. It's for the lists that fold at a box
   and a ball with a scale over 1; the sponge has no need of it, the Mandelbulb's powers bend a line into no arc.
+- Long steps or short ones (1 January 2027): a step by arcs is dear. By the compilers for the Mac's and the headset's
+  GPUs (docs/quest.md) a round of it takes 5 times what one of a step by the ball does, and a GPU's rays wait for the
+  slowest of their group. Close to the fractal it takes a third of the steps or fewer and wins; looking far along or
+  past it a ray crosses a crease every little way, and half the steps cost twice the time: the Mac drew a dive at half
+  its frame rate. No count of short steps before the long ones was good at both. Which of the two is cheaper is much
+  the same all over a view, though (choosing for each group of pixels would save 10 to 20% more), so one ray a frame is
+  tried both ways, and the last 64 tell: over 88 views, 71 of them from random dives, that came to 2% over the best
+  choice each time by the Mac's compiler and 7% by the headset's. Each ends a little differently short of the surface,
+  so as a view goes over from one to the other its light changes by as much as from moving an eighth of a pixel.
 - Coloring that shifts little as the drone nears: a quarter of the palette for each round a point spends in the ball
   fold's inner radius. Seen from 4 times nearer, colors move by 0.7 of what they vary by over a view; by where the orbit
   is round an axis, 1.3.
