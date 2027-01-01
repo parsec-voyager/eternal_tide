@@ -388,9 +388,14 @@ impl<'a> Others<'a> {
         reach: f64,
     ) -> Result<Others<'a>, Stop> {
         let mut others = Others::round(mesh, chart, search, world, p, reach)?;
-        let (reach, s) = (others.reach, others.s);
-        let mut near = faces_within(search, world, chart, p, reach)?;
-        search.far.spare(s, reach * others.to_mesh, &mut near);
+        let (reach, s) = (others.reach * others.to_mesh, others.s);
+        // (only those whose balls come within the reach itself, not within the cube round it that faces_within() takes,
+        // whose corners are 1.7 times as far: from high over a map that was most of its faces, 1,800 of the smooth Darb
+        // torus's 1,980 where 70 come near enough, each looked at 4 to 10 times a frame. A climb over its top fell to 54
+        // frames a second in the headset (the user's flight of 1 January 2027))
+        let most = reach + FLAT_TELLS * (1.0 + norm(s));
+        let mut near: Vec<usize> = (0..mesh.len()).filter(|&g| !(ball_from(search, g, s) > most)).collect();
+        search.far.spare(s, reach, &mut near);
         near.sort_by(|&g, &h| ball_from(search, g, s).total_cmp(&ball_from(search, h, s)));
         others.near = near.into_iter().map(|g| (g, None)).collect();
         others.beside = vec![false; mesh.len()];

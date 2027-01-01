@@ -74,6 +74,81 @@ fn nothing_is_nearer_high_over_a_bent_map() {
     assert!(wrong.is_empty(), "{} of 1600:\n{}", wrong.len(), wrong.join("\n"));
 }
 
+/// A torus round the z axis, 1 from its middle to its tube's and the tube `thin` thick, of so many triangles
+fn torus(round: usize, about: usize, thin: f64) -> Mesh {
+    let at = |i: usize, j: usize| {
+        let [a, b] = [(i, round), (j, about)].map(|(x, of)| std::f64::consts::TAU * x as f64 / of as f64);
+        let out = 1.0 + thin * b.cos();
+        [out * a.cos(), out * a.sin(), thin * b.sin()]
+    };
+    let corner = |i: usize, j: usize| (i % round) * about + j % about;
+    let points = (0..round).flat_map(|i| (0..about).map(move |j| at(i, j))).collect();
+    let halves = |i: usize, j: usize| {
+        let [a, b, c, d] = [corner(i, j), corner(i + 1, j), corner(i + 1, j + 1), corner(i, j + 1)];
+        [vec![a, b, c], vec![a, c, d]]
+    };
+    (points, (0..round).flat_map(|i| (0..about).flat_map(move |j| halves(i, j))).collect())
+}
+
+/// A climb out over the top of a torus of 1,980 faces, a turn far out and a dive back in, as the user flew the smooth Darb
+/// torus in the headset (1 January 2027: 54 frames a second there, a frame of 53 ms, 46 of them in steps of this search).
+/// For each of the 4 to 10 times a frame asks for the point below it looked at every face within 1.7 times the height,
+/// 1,800 of them; only those that come as near as that point may have a nearer one, and none of those is left out
+#[test]
+fn few_faces_are_looked_at_from_high_over_a_torus() {
+    const GRID: usize = 6;
+    for (name, chart) in [("smooth", "loop"), ("flat", "bilinear")] {
+        let map = made(cells(&torus(45, 22, 0.4), chart, "0 0 0 0 0", 2));
+        let (chart, faces) = (map.chart(), map.mesh.len());
+        assert_eq!(faces, 1980);
+        let (_, world) = World::from_text(&map.text, map.rho, map.k, &map.mesh).unwrap();
+        let anchor = map.points(&[0], &[0.0], &[0.0]).unwrap()[0];
+        let spots: Vec<(i64, [f64; 2])> = (0..faces as i64)
+            .flat_map(|f| {
+                let of = move |i: usize, j: usize| (f, [i, j].map(|x| x as f64 / GRID as f64));
+                (0..=GRID).flat_map(move |i| (0..=GRID - i).map(move |j| of(i, j)))
+            })
+            .collect();
+        let on: Vec<i64> = spots.iter().map(|spot| spot.0).collect();
+        let [u, v] = [0, 1].map(|a| spots.iter().map(|spot| spot.1[a]).collect::<Vec<f64>>());
+        let surface = map.points(&on, &u, &v).unwrap();
+        let (mut most, mut start) = (0, None);
+        for step in 0..=60 {
+            // (up from the tube's top, over to the far side and down to it again)
+            let along = step as f64 / 60.0;
+            let up = 0.02 + 2.5 * (std::f64::consts::PI * along).sin();
+            let a = 2.5 * along;
+            let at = [1.2 * a.cos(), 1.2 * a.sin(), 0.35 + up];
+            let p = less(at, anchor).map(|x| x * map.rho);
+            let under = found(&map, &world, p, start.take());
+            let height = under.height.abs() * map.rho;
+            let looked = |reach: f64| {
+                // (each face to look at is asked for first, as one come to; a copy knows nothing of the looks before,
+                // which spare it some)
+                let (looked, search) = (std::cell::RefCell::new(vec![false; faces]), map.search.clone());
+                let mut others = map.asked(|| Others::new(&map.mesh, &chart, &search, &world, p, reach)).unwrap();
+                let _ = others.next(&|f| {
+                    looked.borrow_mut()[f] = true;
+                    true
+                });
+                looked.into_inner()
+            };
+            // (as far as the point below looks for a nearer one)
+            most = most.max(looked(0.95 * height).iter().filter(|&&x| x).count());
+            // (and a little further than that point, where there are some)
+            let reach = 1.1 * height + 0.05 * map.rho;
+            let further = looked(reach);
+            let within = spots.iter().zip(&surface).filter(|(_, x)| length(less(**x, at)) * map.rho <= reach);
+            let within: Vec<usize> = within.map(|((f, _), _)| *f as usize).collect();
+            assert!(!within.is_empty());
+            let missed = within.iter().find(|&&f| !further[f]);
+            assert!(missed.is_none(), "{name}, step {step}: face {missed:?} comes within {reach} and isn't looked at");
+            start = Some((under.face, under.base.0, under.base.1));
+        }
+        assert!(most < faces / 8, "{name}: {most} of {faces} faces looked at for one point below");
+    }
+}
+
 /// High over long faces that bend gently, about where they bend round, a face may come near the drone twice: in its
 /// inside and by a side, or by two of its sides. The search stepped from the nearest of a grid's points alone and ended
 /// in the wrong one: up to 12% too far (31 December 2026, found by random dives: 1 of 21,000; here 17 of 32,000)
