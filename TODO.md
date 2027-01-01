@@ -1018,17 +1018,20 @@ smooth monkey 0.9 and 1.2, the knot 0.9 and 1.1: present, as 20 December's. 2026
 it, in the cloud: as above. 2027-01-01, 77f4ed9 in the headset, a 30 s dive each: the Penrose monkey 0.5 and 1.2 s behind,
 the Penrose plane 0.2 both, 71.6 to 71.9 frames a second, no second under 69.5.
 
-### [ ] Stutter at the top of the smooth Darb torus with frames, climbing out and turning back in
+### [~] Stutter at the top of the smooth Darb torus with frames, climbing out and turning back in
 
-The user's headset flight of 1 January 2027 (15:06, 6efb29d, 42 degrees): 72 frames a second from n 10 down, but climbing
-out past the map's top 54 and then 66 frames a second, the headset's own count of late pictures 28 and 8 in the two
-seconds after (19 in a row). The longest frame 53 ms, 46 of them the flight's own steps (`fly`: the point below asked for
-10 times in the last of them, `fly_calls`). Turning back in, the frames behind 1 s, and 0.8 more at the next top a minute
-later (their builds 640 and 1,030 ms: "The frames behind a fast dive in the headset"); rung cuts of 23 to 30 ms there
-("The headset's main thread in fast dives"). No test flies it: `xr_yoyo.gd` climbs back to the height it started from and
-fails only frames over 60 ms, and nothing reads the headset's count of late pictures (`VrApi`'s `Stale` in its log).
-Origin: found by the user's flight, 1 January 2027; whether an older build does it too: to bisect.
-Last checked: 2027-01-01, 6efb29d, in the headset: as above.
+The user's headset flight of 1 January 2027 (15:06, 6efb29d, 42 degrees): climbing out past the map's top, 54 and then 66
+frames a second for 72, the longest frame 53 ms, 46 of them the flight's own steps, which asked for the point below 10
+times. Mended the same day: each asking looked at every face within 1.7 times the height, 1,800 of the map's 1,980,
+where 70 come near enough to matter. Over that flight's own path on the Mac an asking took 1.03 ms and 5.4 at most, now
+0.27 and 1.2 (`few_faces_are_looked_at_from_high_over_a_torus`).
+Left: to be seen in the headset (the next joined session: that climb again, by hand or by a test). There were 23 to 30 ms
+rung cuts at the top too ("The headset's main thread in fast dives"), and the frames 1 s behind turning back in, their
+builds 640 and 1,030 ms ("The frames behind a fast dive in the headset"). No test flies it there: `xr_yoyo.gd` climbs back
+to the height it started from and fails only frames over 60 ms, and nothing reads the headset's count of late pictures
+(`VrApi`'s `Stale` in its log).
+Origin: regression from b5a4a28 (25 December 2026), which has the point below look at the map's other folds.
+Last checked: 2027-01-01, on the Mac: as above. In the headset 6efb29d, before it was mended.
 
 ### [ ] Two long frames on the smooth UV sphere with strapwork, the chart's points worked out in the frame
 
@@ -1316,6 +1319,14 @@ the joined session before a release: Google's Earth in the real one near the gro
 of tiles it should: up to a third more than before there, never more than there were from 100 m up) and that far ranges
 don't shimmer against each other.
 
+### [~] Ahead First: a steadier size in a crowd
+
+Auto Scale's Ahead First (1 January 2027, the user's wish and pick; off by default): what the drone flies straight at
+changes its size at once, what it flies past slowly (spec/features.md, step 9). Left: the user's verdict, flown on the
+Sierpinski at the sun, over the Earth and on a torus; then whether it's on by default, and what Side Smoothing is best
+(12: 2 swings of the size where there were 14 in the same 16 s; 40: none). Google's own tiles and the headset's
+frames with it on haven't been timed: a look ahead is a measure more or two a step, 0.05 to 0.15 ms a frame in the cloud.
+
 ### [ ] The Earth's scaling beyond the nearest surface
 
 The Earth's scaling, beyond the nearest surface. Two wishes: in a city, sized by altitude, so skimming along
@@ -1325,9 +1336,8 @@ but with the mountains' scale felt when skipping off their tops. Ideas, none bui
   tiles' coarser levels), so a building or a summit passed is too small to count, and what's flown at and stayed
   on resolves as the drone shrinks onto it. One setting: how many drone sizes across a feature must be to count
   (0: the nearest surface). About a day; could serve every map.
-- Slow to shrink, quick to grow: the nearest surface, with the drone's shrinking limited in its own time, so a
-  pass by a wall or over a summit is too brief to shrink it. About an hour, on every map; skimming one long wall
-  would still shrink it in the end. A cheap first try of the idea above.
+- Ahead First (above) may be enough: in a made-up city and over made-up mountains the swings were gone. (Slow to shrink
+  and quick to grow, the idea here before it, flew through things and came to a wall far too big.)
 - Sideways counts less: the nearest surface with level distances stretched, so walls beside the drone look
   further than the ground below. Fixes the city, not a summit.
 
@@ -1811,11 +1821,15 @@ Last checked: 22 December.
   as with the arcs alone, deep down 12.6 for 16.8, whole as before. At 18 views, 13 of them on that dive, the sort a
   view took was the faster each time. In the headset (the same day, 38 to 41 °C, cooler than the last time), by automatic
   resolution at 72 fps, pixels across an eye: close up 380 for 345, whole 788 to 800 for 718 to 758, deep down 268 to
-  280 for 245. The first second of a view is still uneven, its longest frame 104 ms.
-- A heavy view that follows a light one has a long frame or two there, 101 to 313 ms at 1.0, each once: the headset draws it
-  at the light one's size, three times the pixels, till its system has shrunk it a second or two later (its log's
-  `SF=0.89` with `App=291ms`, then `SF=0.50`). That's the bulb's long frame; the sponge's 101 to 116 ms look like two such
-  in a row, not made sure of. At 0.5 it should be a fifth of that. Nothing done about it.
+  280 for 245.
+- A solid fractal opens in the headset without a stutter (1 January 2027, `march_share.rs`, `march_low.rs`, `tests/xr_open.gd`).
+  Its first frame had every pixel of both eyes marched, as its smaller picture wasn't drawn yet (the Mandelbox: 80 ms
+  whole, 168 close up, 315 deep down), and it then began at the map's own share, 611 pixels across an eye where 270 to
+  380 fit, for the half second till that was told. Now it's held unseen, as the surface maps are, while it's felt for how
+  many pixels fit, under half a second, and its first frame has nothing of it. Seen whole it starts
+  sharper than it did, close up softer, near what it comes to. To be timed in the headset (`march_time.gd --open=3
+  --maps=mandelbox,mandelbox_near,mandelbox_deep,menger`): before it, 20 to 23 frames were missed in a row close up and
+  deep down.
 - The sponge's big walls no longer turn gray for a frame (25 December, seen by the user in the headset with a large
   drone). A wall's color is that of the level that cut the space before it, and for a space bigger than the view that was
   told by where the point lies across a cube some 100,000 drone units wide, where a float32 can't tell a point half a
@@ -1830,6 +1844,12 @@ Last checked: 22 December.
   to the pixel, it got grain from them.
 - The sponge and the bulb stay on their own code: as lists they look the same and go as deep, but cost about 2 to 3 times
   the frame (`march.rs`). An equation typed in could come later, on the same arithmetic (docs/research.md).
+- Three versions of the Mandelbox, the user's picks from a sheet of twelve (1 January 2027): `painted_canyons`,
+  `skyscrapers` and `slate_cliffs` (`tools/march_map.py`), lists of steps with no code of their own. In the cloud the
+  picture agrees with the engine from outside, close up and 30 decades down, by both sorts of steps, and nothing moves or
+  changes color as the drone nears. In software drawing at 640 by 360, close up, a frame takes some twice the Mandelbox's
+  45 ms: 87, 83 and 107. To do: their times in the headset and on the Mac. If Slate Cliffs is too coarse there, the turn
+  taught to the Mandelbox's own faster ways (`steps.rs`'s `Cube`), which know a box, a ball, a scale and nothing else.
 - To do if it goes on: the picture's edges smoothed (each pixel is one ray, so they crawl); its depth written, for
   anything drawn among it. In some places deep down the bulb is told over 100 times nearer than what's seen of it (the
   estimate's own waves, 25 December), so auto scale makes the drone small there and it's slow to get on.
@@ -1978,6 +1998,7 @@ them). The user will bring it up when the work gets there (21 December).
 ## Waiting on a verdict
 
 The user's to say or to try (each written out in its item above):
+- Auto Scale's Ahead First, flown at the sun in the Sierpinski and on other maps: on by default or not, and its slider.
 - The smooth Darb torus's dives flown in the headset: the rung cuts' frames, 140 ms at worst the night before, 43 at
   most in the soak (465529d, bc7d2ce, b97f548; the headset's main thread item).
 - The smooth Darb torus flown in a slow dive: the strap piece under the drone no longer gone at some 40 s (32188f0,

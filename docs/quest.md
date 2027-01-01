@@ -103,9 +103,10 @@ short round of its own, not saved up for here.
   42.9 (monkey_triangles_smooth). The system picks the drawn size by GPU load: 88% each way at light load, 50% at the
   least (VrApi's `SF=`), so a view too heavy at "full resolution" has a quarter of its pixels. Godot doesn't tell
   scripts the size: `xr_region.rs` reads it. It follows the load a second or two late: a heavy view right after a
-  light one is drawn at the light one's size at first, three times the pixels (one frame of 313 ms, the solid
-  fractals'). A new map comes after black, the lightest there is, so it's drawn unseen, in black, till its frames come
-  in time (main.gd's `draw_unseen()`; `--seen-at-once`: not). A GPU saving may show as a sharper picture before it
+  light one is drawn at the light one's size at first, three times the pixels. A new map comes after black, the lightest
+  there is, so it's drawn unseen, in black, till its frames come in time (main.gd's `draw_unseen()`; `--seen-at-once`:
+  not). A solid fractal is felt meanwhile for how many pixels fit, by the GPU's time at ever more of them
+  (`march_share.rs`): the system tells only a second or two later. A GPU saving may show as a sharper picture before it
   shows as fps. Shaders: see [pitfalls.md](pitfalls.md) (never place anything by `SCREEN_UV` in the headset).
 - A viewport drawn with `UPDATE_ONCE` into an OpenXR composition layer gets a new static swapchain each draw: use
   `draw_now()` (`UPDATE_ALWAYS` one frame, then `DISABLED`) for anything redrawn often.

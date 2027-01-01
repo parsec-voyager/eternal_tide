@@ -17,9 +17,9 @@
 //!
 //! What a pixel costs is the same at any depth, and too much for every pixel of a big screen: the map's "resolution"
 //! (or a run's --resolution=<share>) has the fractal drawn at a share of the view's pixels across and down, in a picture
-//! of its own that's laid over the view (march_low.rs), on a headset as on a screen. In a headset that's only where it
-//! starts: the share follows what the headset can keep up with (march_share.rs), unless the map's "auto_resolution" is
-//! off or the share is a run's.
+//! of its own that's laid over the view (march_low.rs), on a headset as on a screen. In a headset the share is what the
+//! headset can keep up with (march_share.rs), felt for as the map opens, unless the map's "auto_resolution" is off or the
+//! share is a run's.
 //!
 //! The fractal is selected as a surface map's is (map::Selection): a click whose ray meets it selects it, one at the sky
 //! lets go of it; let go, nothing is measured and the drone flies free at its size, through it too.
@@ -378,14 +378,17 @@ impl ErMarch {
         let views = [view.get_viewport_rid()].into_iter().chain(low.viewports());
         let time = |view| RenderingServer::singleton().viewport_get_measured_render_time_gpu(view);
         let now = Instant::now();
-        let (share, last) = self.auto.get_or_insert_with(|| (Share::new(self.resolution), now));
+        let first = if low.opens() { Share::new } else { Share::of };
+        let (share, last) = self.auto.get_or_insert_with(|| (first(self.resolution), now));
         let [across, down] = drawn_part(xr.get_render_target_size());
-        share.frame(Told {
-            after: (now - *last).as_secs_f64(),
-            refresh: 1.0 / headset_refresh(),
-            part: across.min(down),
-            busy: 1.0e-3 * views.map(time).sum::<f64>(),
-        });
+        if low.on() {
+            share.frame(Told {
+                after: (now - *last).as_secs_f64(),
+                refresh: 1.0 / headset_refresh(),
+                part: across.min(down),
+                busy: 1.0e-3 * views.map(time).sum::<f64>(),
+            });
+        }
         *last = now;
         (share.now(), 1.0)
     }
@@ -417,7 +420,7 @@ impl ErMarch {
         match view {
             Some(view) => {
                 picture.set_shader_parameter("drawn_from", &about.to_variant());
-                low.aim(&view, about, [share, most], by, &mut [material, picture]);
+                low.aim(&view, about, [share, most], by, material, picture);
             }
             None => low.stop(&mut [material, picture]),
         }
@@ -647,6 +650,14 @@ impl ErMarch {
     #[func]
     fn set_resolution(&mut self, share: f64) {
         (self.resolution, self.auto_resolution, self.auto) = (share, false, None);
+    }
+
+    /// Whether the view has just opened in a headset and how much of it can be drawn is still being felt for (Share's):
+    /// it's drawn unseen meanwhile (main.gd)
+    #[func]
+    fn settling(&self) -> bool {
+        let felt = self.auto_resolution && self.pictured() && headset().is_some();
+        felt && self.auto.as_ref().is_none_or(|(share, _)| share.opening())
     }
 
     /// A test's: whether the share follows, from where it is, what a headset can keep up with
