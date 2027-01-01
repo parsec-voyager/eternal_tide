@@ -1295,6 +1295,14 @@ the joined session before a release: Google's Earth in the real one near the gro
 of tiles it should: up to a third more than before there, never more than there were from 100 m up) and that far ranges
 don't shimmer against each other.
 
+### [~] Ahead First: a steadier size in a crowd
+
+Auto Scale's Ahead First (1 January 2027, the user's wish and pick; off by default): what the drone flies straight at
+changes its size at once, what it flies past slowly (spec/features.md, step 9). Left: the user's verdict, flown on the
+Sierpinski at the sun, over the Earth and on a torus; then whether it's on by default, and what Side Smoothing is best
+(12: 2 swings of the size where there were 14 in the same 16 s; 40: none). Google's own tiles and the headset's
+frames with it on haven't been timed: a look ahead is a measure more or two a step, 0.05 to 0.15 ms a frame in the cloud.
+
 ### [ ] The Earth's scaling beyond the nearest surface
 
 The Earth's scaling, beyond the nearest surface. Two wishes: in a city, sized by altitude, so skimming along
@@ -1304,9 +1312,8 @@ but with the mountains' scale felt when skipping off their tops. Ideas, none bui
   tiles' coarser levels), so a building or a summit passed is too small to count, and what's flown at and stayed
   on resolves as the drone shrinks onto it. One setting: how many drone sizes across a feature must be to count
   (0: the nearest surface). About a day; could serve every map.
-- Slow to shrink, quick to grow: the nearest surface, with the drone's shrinking limited in its own time, so a
-  pass by a wall or over a summit is too brief to shrink it. About an hour, on every map; skimming one long wall
-  would still shrink it in the end. A cheap first try of the idea above.
+- Ahead First (above) may be enough: in a made-up city and over made-up mountains the swings were gone. (Slow to shrink
+  and quick to grow, the idea here before it, flew through things and came to a wall far too big.)
 - Sideways counts less: the nearest surface with level distances stretched, so walls beside the drone look
   further than the ground below. Fixes the city, not a summit.
 
@@ -1953,6 +1960,7 @@ them). The user will bring it up when the work gets there (21 December).
 ## Waiting on a verdict
 
 The user's to say or to try (each written out in its item above):
+- Auto Scale's Ahead First, flown at the sun in the Sierpinski and on other maps: on by default or not, and its slider.
 - The smooth Darb torus's dives flown in the headset: the rung cuts' frames, 140 ms at worst the night before, 43 at
   most in the soak (465529d, bc7d2ce, b97f548; the headset's main thread item).
 - The smooth Darb torus flown in a slow dive: the strap piece under the drone no longer gone at some 40 s (32188f0,

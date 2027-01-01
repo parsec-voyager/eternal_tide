@@ -7,7 +7,7 @@
 
 use crate::V3;
 use eternal_tide_core::Quat;
-use eternal_tide_core::features::{OrbitAxes, SplitAxes, Wrap, turn_by};
+use eternal_tide_core::features::{OrbitAxes, SIDE_SMOOTHING, SplitAxes, Wrap, turn_by};
 use eternal_tide_core::physics::{quat_from_euler_xyz, quat_multiply};
 use eternal_tide_core::rates::{FlightMode, RotationAxes, StickAxes, StickSettings};
 use serde_json::Value;
@@ -86,6 +86,9 @@ pub struct Features {
     pub auto_scale_max_distance: f64,
     /// Max Distance From the Start (the add-on's default: on, for a map exported before it)
     pub auto_scale_max_at_start: bool,
+    /// Ahead First, and how slowly what's beside the drone counts then (heights flown): the pilot's own, in no scaling config
+    pub auto_scale_ahead_first: bool,
+    pub auto_scale_side_smoothing: f64,
     pub auto_scale_axes: Axes,
     pub bounded: bool,
     pub default_clip_start: f64,
@@ -663,6 +666,11 @@ pub fn flight_of(scene: &Value, rig: &Value, frame: &Configs) -> Result<Flight, 
         auto_scale_mesh: flag(cs, "auto_scale_mesh"),
         auto_scale_max_distance: cs.get("auto_scale_max_distance").and_then(|x| x.as_f64()).unwrap_or(0.0),
         auto_scale_max_at_start: on_unless("auto_scale_max_at_start"),
+        auto_scale_ahead_first: flag(cs, "auto_scale_ahead_first"),
+        auto_scale_side_smoothing: cs
+            .get("auto_scale_side_smoothing")
+            .and_then(|x| x.as_f64())
+            .unwrap_or(SIDE_SMOOTHING),
         auto_scale_axes: split("auto_scale"),
         bounded: flag(cs, "bounded"),
         default_clip_start: number(cs, "default_clip_start")?,

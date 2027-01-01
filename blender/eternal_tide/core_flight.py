@@ -82,12 +82,15 @@ SETTINGS_EVERY = 6
 # limits held on a map
 NEEDED = (0, 36)
 
+# The first core that flies with Auto Scale's Ahead First: the panel has it from then on
+AHEAD_FIRST = (0, 37)
 
-def native():
-    """The core's binding with the flight in it (Scene, Drone), or None if the installed core is older than NEEDED"""
+
+def native(least=NEEDED):
+    """The core's binding with the flight in it (Scene, Drone), or None if the installed core is older than least"""
     module = NATIVE if NATIVE is not None else getattr(physics.core, "_native", None)
     version = getattr(module, "__version__", "0.0")
-    return module if tuple(int(part) for part in version.split(".")[:2]) >= NEEDED else None
+    return module if tuple(int(part) for part in version.split(".")[:2]) >= least else None
 
 
 def is_map(selected):
