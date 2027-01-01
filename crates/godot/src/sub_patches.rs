@@ -43,7 +43,7 @@
 use crate::map::Map;
 use crate::mesh_data::{MeshBuilder, MeshData};
 use crate::patches::{NEAR_COARSE, NEAR_REACH, Ordered, Ranks, Today, sized};
-use crate::rungs_ahead::{Ahead, Course, Cut, Job, Waiting};
+use crate::rungs_ahead::{Ahead, Course, Cut, Job, Waiting, no_further};
 use crate::workers::Lane;
 use eternal_tide_engine::below::{Below, World};
 use eternal_tide_engine::chart::{Chart, V3};
@@ -649,7 +649,7 @@ fn blocks(rows: &BTreeMap<(i64, i64), Row>, key: BatchKey) -> impl Iterator<Item
     level.filter_map(move |(_, row)| row.blocks.get(&key).map(Vec::as_slice))
 }
 
-fn norm(a: V3) -> f64 {
+pub(crate) fn norm(a: V3) -> f64 {
     (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt()
 }
 
@@ -1017,6 +1017,7 @@ impl SubPatches {
         let landing = landing.filter(|_| !self.ahead_off && !self.asked.is_empty());
         let (Some(landing), false) = (landing, self.ahead.as_ref().is_some_and(|ahead| ahead.busy)) else { return };
         let pace = descent.abs() / rule.log_loop;
+        let landing = no_further(foot, landing, self.unit(rule, here.world.rho, here.levels, hi + 1));
         let course = Course { asked: self.asks.clone(), finest: hi, foot, landing, log_loop: rule.log_loop };
         let most = (((AHEAD_TIMES * self.ahead_took + AHEAD_MORE) * pace).ceil() as i64).clamp(1, AHEAD_MOST);
         let lo = hi + 1 - course.asked.len() as i64;
