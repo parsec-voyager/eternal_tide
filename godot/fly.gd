@@ -122,7 +122,7 @@ var replay_fly := -1.0
 
 func _ready() -> void:
 	own_lens = [keep_aspect, fov]
-	Input.joy_connection_changed.connect(gone)
+	Input.joy_connection_changed.connect(came)
 	for argument in Args.user():
 		if argument.begins_with("--autopilot"):
 			autopilot = float(argument.trim_prefix("--autopilot=")) if "=" in argument else 20.0
@@ -251,8 +251,9 @@ func _input(event: InputEvent) -> void:
 		reported[Vector2i(event.device, event.axis)] = true
 
 
-func gone(device: int, connected: bool) -> void:
-	if not connected:
+## A joypad plugged in has reported nothing yet; one only announced again is as it was (Pads.again)
+func came(device: int, connected: bool) -> void:
+	if connected and not Pads.back(device):
 		for key in reported.keys():
 			if key.x == device:
 				reported.erase(key)
@@ -278,7 +279,7 @@ func _notification(what: int) -> void:
 func axis(device: int, a: int) -> float:
 	var key := Vector2i(device, a)
 	if not reported.has(key):
-		if Input.get_joy_axis(device, a) == 0.0:
+		if Pads.axis(device, a) == 0.0:
 			return NAN
 		reported[key] = true
 	return Pads.position(device, a)
@@ -515,7 +516,7 @@ func _process(delta: float) -> void:
 			get_tree().quit()
 	else:
 		move.x = Input.get_axis("ui_left", "ui_right") + float(Input.is_key_pressed(KEY_D)) - float(Input.is_key_pressed(KEY_A))
-		var stick := func(a: JoyAxis) -> float: return Input.get_joy_axis(Pads.gamepad(), a) if Pads.gamepad() >= 0 else 0.0
+		var stick := func(a: JoyAxis) -> float: return Pads.axis(Pads.gamepad(), a) if Pads.gamepad() >= 0 else 0.0
 		move.z = float(Input.is_key_pressed(KEY_S)) - float(Input.is_key_pressed(KEY_W)) + stick.call(JOY_AXIS_LEFT_Y)
 		move.x += stick.call(JOY_AXIS_LEFT_X)
 		move.y = float(Input.is_key_pressed(KEY_E)) - float(Input.is_key_pressed(KEY_Q)) + stick.call(JOY_AXIS_TRIGGER_RIGHT) - stick.call(JOY_AXIS_TRIGGER_LEFT)
