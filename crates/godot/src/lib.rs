@@ -1824,12 +1824,6 @@ impl ErSurfaceMap {
 }
 
 impl ErSurfaceMap {
-    /// Whether a ray from the camera along way (a unit vector, the map's axes) meets the surface within the clip end:
-    /// tried against the map's own surface as it's drawn (its polygons, built about the camera: what's seen is what's
-    /// clicked). It was sphere traced by the point below's height, which on a body with hollows isn't how far the
-    /// surface is: on the monkey a third of the rays over the view were wrong (most met the sky), and on a smooth
-    /// chart a step landed just past the surface and ran on inside (the user couldn't select the monkey, 6 December
-    /// 2026; tests/click_what_you_see.gd). Before the first surface is built, traced that way still.
     /// The map let go as Auto Deselect lets go of it: the scene's default config applied
     fn release(&mut self, map: &Map) {
         (self.selected, self.released) = (false, true);
@@ -1838,6 +1832,12 @@ impl ErSurfaceMap {
         }
     }
 
+    /// Whether a ray from the camera along way (a unit vector, the map's axes) meets the surface within the clip end:
+    /// tried against the map's own surface as it's drawn (its polygons, built about the camera: what's seen is what's
+    /// clicked). It was sphere traced by the point below's height, which on a body with hollows isn't how far the
+    /// surface is: on the monkey a third of the rays over the view were wrong (most met the sky), and on a smooth
+    /// chart a step landed just past the surface and ran on inside (the user couldn't select the monkey, 6 December
+    /// 2026; tests/click_what_you_see.gd). Before the first surface is built, traced that way still.
     fn meets(&self, way: V3) -> bool {
         let from = self.drone.shown().position;
         let reach = self.drone.features.clip_end;
