@@ -47,6 +47,7 @@ use crate::rungs_ahead::{Ahead, Course, Cut, Job, Waiting, no_further};
 use crate::workers::Lane;
 use eternal_tide_engine::below::{Below, World};
 use eternal_tide_engine::chart::{Chart, V3};
+use eternal_tide_engine::ground::Square;
 use eternal_tide_engine::keep;
 use eternal_tide_engine::kept::{In, Kept};
 use eternal_tide_engine::levels::{self, Here, Levels};
@@ -222,9 +223,8 @@ mod tests {
         }
     }
 
-    /// Squeezed faces make a level's radius and its box wider, in the faces' own units, and not what its rung is cut out
-    /// to, a way in the map: it was up to 4 times too wide, 16 times the tiles (26 December 2026). And that's never short
-    /// of the sight.
+    /// Squeezed faces make a level's radius wider, in the faces' own units, and not what its rung is cut out to, a way in
+    /// the map: it was up to 4 times too wide, 16 times the tiles (26 December 2026). And that's never short of the sight.
     #[test]
     fn a_rung_is_cut_no_wider_where_faces_are_squeezed() {
         let (tile, full) = (0.9, 13.0);
@@ -233,15 +233,13 @@ mod tests {
             assert_eq!(plain.0, plain.1, "nothing squeezed: all it's drawn out to");
             assert!(plain.1 >= across.min(full), "short of the sight at {across}");
             for whole_tiles in [false, true] {
-                let boxed = box_reach(across, 1.0, tile, whole_tiles);
-                assert!(boxed.1 >= NEAR_REACH * across, "short of the sight and a quarter at {across}");
-                for stretch in [1.5, 4.0, 9.0] {
-                    let supers = supers_reach(across, stretch, tile, full);
-                    let near = box_reach(across, stretch, tile, whole_tiles);
-                    assert!(supers.0 >= plain.0 && near.0 > boxed.0, "drawn no further at {across}, stretch {stretch}");
-                    assert_eq!((supers.1, near.1), (plain.1, boxed.1), "cut wider at {across}, stretch {stretch}");
-                    assert!(near.0 <= STRETCH_MOST * boxed.0);
-                }
+                let boxed = box_reach(across, tile, whole_tiles);
+                assert!(boxed >= NEAR_REACH * across, "short of the sight and a quarter at {across}");
+            }
+            for stretch in [1.5, 4.0, 9.0] {
+                let supers = supers_reach(across, stretch, tile, full);
+                assert!(supers.0 >= plain.0, "drawn no further at {across}, stretch {stretch}");
+                assert_eq!(supers.1, plain.1, "cut wider at {across}, stretch {stretch}");
             }
         }
     }
@@ -261,14 +259,14 @@ mod tests {
                     let asks: Vec<f64> = (0..=100)
                         .map(|k| across * (-((s - 1) as f64 + k as f64 / 100.0) * log_loop).exp())
                         .filter(|&x| x < least)
-                        .map(|x| box_reach(x, 1.0, tile, whole_tiles).1)
+                        .map(|x| box_reach(x, tile, whole_tiles))
                         .collect();
                     let ahead = near_on(across, s, log_loop, tile, whole_tiles);
                     let widest = asks.iter().copied().fold(0.0, f64::max);
                     match ahead {
                         Some(ahead) => {
                             assert!(ahead >= widest - 1e-12 && widest > 0.0, "{across}, {s} on: {ahead} for {widest}");
-                            assert!(ahead <= 1.05 * widest.max(box_reach(0.95 * least, 1.0, tile, whole_tiles).1));
+                            assert!(ahead <= 1.05 * widest.max(box_reach(0.95 * least, tile, whole_tiles)));
                         }
                         None => assert!(asks.is_empty(), "{across}, {s} on: {widest} asked and not cut"),
                     }
@@ -653,7 +651,9 @@ pub(crate) fn norm(a: V3) -> f64 {
     (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt()
 }
 
-/// How many times smaller a level unit may be where the faces round the foot are squeezed, at most (stretch in tick())
+/// How many times smaller a level unit may be where the faces round the foot are squeezed, at most (stretch in tick()).
+/// And a near cut's box holds no more of its level than one so many times as wide as the sight asks (wider, a coarse
+/// level's cut was a mesh too big to make in a frame, 82 ms of the headset's climbing back up the smooth Penrose monkey)
 pub(crate) const STRETCH_MOST: f64 = 4.0;
 /// The near cuts cut again in a tick, as long as this (s) of cutting has gone into them (a new one always, but
 /// where its level's build is drawn, or on a cells map its patch: then the level's first cuts as well)
@@ -691,18 +691,15 @@ fn supers_reach(across: f64, stretch: f64, tile: f64, full: f64) -> (f64, f64) {
     ((across * stretch + tile).min(full), (across + tile).min(full))
 }
 
-/// The same of a level cut near the foot: half its box's side on a face, and how far off in the map its rung's tiles are
-/// needed. Where a rung keeps every tile any of which comes within its window (`whole_tiles`), that's the sight and a
+/// How far off in the map a level's tiles are needed where it's cut near the foot, the sight `across` of its units (level
+/// units). Where a rung keeps every tile any of which comes within its window (`whole_tiles`), that's the sight and a
 /// quarter, as far as the box is held to serve (past it nothing's seen, so its corners may be bare), and no less than a
 /// tile: without that a level far coarser than the sight was cut again for every half more of it as the drone climbed,
 /// 780 rungs in a flight over the smooth Darb torus for 143. Elsewhere, where a rung goes by the tiles' middles, out to
-/// the corner of a box no face squeezes, and a tile more. (The box no more than STRETCH_MOST times the sight and a
-/// quarter: wider, a coarse level's cut was a mesh too big to make in a frame, 82 ms of the headset's climbing back up
-/// the smooth Penrose monkey)
-fn box_reach(across: f64, stretch: f64, tile: f64, whole_tiles: bool) -> (f64, f64) {
+/// its box's corner, and a tile more.
+fn box_reach(across: f64, tile: f64, whole_tiles: bool) -> f64 {
     let half = NEAR_REACH * across;
-    let out_to = if whole_tiles { half.max(tile) } else { half * std::f64::consts::SQRT_2 + tile };
-    (half * stretch.min(STRETCH_MOST), out_to)
+    if whole_tiles { half.max(tile) } else { half * std::f64::consts::SQRT_2 + tile }
 }
 
 /// How far out a level's rung is needed (level units) as a dive comes to its next levels, `s` of them on, the sight
@@ -714,7 +711,7 @@ fn box_reach(across: f64, stretch: f64, tile: f64, whole_tiles: bool) -> (f64, f
 /// dive, ten halvings down (25 ms in the cloud, 1 January 2027).
 fn near_on(across: f64, s: i64, log_loop: f64, tile: f64, whole_tiles: bool) -> Option<f64> {
     let (on, least) = (|s: i64| across * (-s as f64 * log_loop).exp(), SUPER_LEAST * tile);
-    (on(s) < least).then(|| box_reach(on(s - 1).min(least), 1.0, tile, whole_tiles).1)
+    (on(s) < least).then(|| box_reach(on(s - 1).min(least), tile, whole_tiles))
 }
 
 /// How far round a point (its own world's map units) a level has every tile
@@ -1282,18 +1279,16 @@ impl SubPatches {
         };
         let unit =
             |d: i64| units.get(&d).copied().unwrap_or_else(|| here.world.rho * rule.shrink_float(d, here.levels));
-        // Each level's way and what it needs: supertiles from the rung j levels up out to its radius, or its bars
+        // Each level's way and what it needs: supertiles from the rung j levels up out to its radius, or (None) its bars
         // cut near the foot from its own rung, out to its box's corner
-        let mut ways: Vec<(i64, f64, bool, f64)> = Vec::new();
+        let mut ways: Vec<(i64, Option<f64>, f64)> = Vec::new();
         let mut needs: BTreeMap<i64, f64> = BTreeMap::new();
         // (a chart with the vertex fix: its rungs keep every tile that comes within their windows with any of what's split
         // from it, keep_near_placing())
         let whole_tiles = keep::fixes_corners(of.chart);
         // (and how many more of them the sight is across where the faces round the foot are squeezed: a torus's toward
         // its inner ring hold a level's tiles closer together than its unit says. Each face's narrowest way across,
-        // from the rung kept last tick, 1 where there's none yet, STRETCH_MOST at most. A box of the level's own units
-        // fell short of the sight there: its cut served no frame and was cut again every one, 38 a second in the
-        // smooth Darb torus's slow dive, and its bars ended within the view)
+        // from the rung kept last tick, 1 where there's none yet, STRETCH_MOST at most)
         let stretch = |r: i64| -> f64 {
             let Some(kept_rung) = self.rungs.get(&r) else { return 1.0 };
             let Some((_, scale)) = placed_in(today, &kept_rung.world, kept_rung.levels) else { return 1.0 };
@@ -1330,7 +1325,7 @@ impl SubPatches {
             if (whole || stays) && d >= j {
                 let (radius, out_to) = supers_reach(across, stretch(d - j), tile, full(d));
                 if whole {
-                    ways.push((d, radius, true, u));
+                    ways.push((d, Some(radius), u));
                 } else {
                     stay.insert(d, radius);
                 }
@@ -1339,10 +1334,9 @@ impl SubPatches {
                 *at = at.max(need);
             }
             if !whole {
-                let (half, out_to) = box_reach(across, stretch(d), tile, whole_tiles);
-                ways.push((d, half, false, u));
+                ways.push((d, None, u));
                 let at = needs.entry(d).or_insert(0.0);
-                *at = at.max(out_to * u);
+                *at = at.max(box_reach(across, tile, whole_tiles) * u);
             }
         }
         let spent_before = self.near_cuts.1;
@@ -1416,12 +1410,12 @@ impl SubPatches {
         let mut within: Option<Vec<bool>> = None;
         let mut covered = false;
         let mut ways = VecDeque::from(ways);
-        while let Some((d, radius, supers, u)) = ways.pop_front() {
+        while let Some((d, supers, u)) = ways.pop_front() {
             if covered {
                 out.unbuilt.insert(d);
                 continue;
             }
-            let from = if supers { d - j } else { d };
+            let from = if supers.is_some() { d - j } else { d };
             let Some(kept_rung) = self.rungs.get(&from).filter(|_| ready.contains(&from)) else {
                 if out.why.is_empty() {
                     out.why = format!(" ({d}: no rung at {from})");
@@ -1431,7 +1425,7 @@ impl SubPatches {
             let Some((offset, scale)) = placed_in(today, &kept_rung.world, kept_rung.levels) else { continue };
             // The foot in the rung's world
             let there = [0, 1, 2].map(|a| (foot[a] - offset[a]) / scale);
-            if supers {
+            if let Some(radius) = supers {
                 // Its pieces under the drone flat enough: the faces within a tile of the foot, a piece as wide as
                 // the motif's widest polygon (the level's units: the rung's over LAMBDA^j)
                 let by_foot = |face: &&RungFace| {
@@ -1481,9 +1475,13 @@ impl SubPatches {
             }
             // Cut near the foot on each of the rung's faces (kept while it serves: patches.rs's near()), if the surface
             // is flat enough out to the box's corner: by each cut's own model (sub_ground::local(), the surface at the
-            // foot to its second order), measured before it's cut (sub_ground::local_stray()) and kept with it
-            let corner = radius * std::f64::consts::SQRT_2;
-            let allowed = crate::PATCH_FLAT * flatness * (corner * u).max(near);
+            // foot to its second order), measured before it's cut (sub_ground::local_stray()) and kept with it. Its box is
+            // the sight and a quarter each way in the map (the rung's world's units), however the face's tiles are
+            // squeezed or drawn out there, and holds no more of them than one STRETCH_MOST times as wide where neither
+            let (reach, most) = (NEAR_REACH * sight / scale, STRETCH_MOST * NEAR_REACH * sight / u);
+            let allowed_to =
+                |reach: f64| crate::PATCH_FLAT * flatness * (std::f64::consts::SQRT_2 * reach * scale).max(near);
+            let allowed = allowed_to(reach);
             // (its cuts drawn last frame: those not used were let go in place())
             let was_near = self.is_near(d);
             // (and one that has no build yet stays as it was cut, however bent, as the supertiles do. So do those, cut
@@ -1493,7 +1491,7 @@ impl SubPatches {
             let bent = if was_near { HOLD * allowed } else { allowed };
             let limit = if stays { f64::INFINITY } else { bent };
             let mut stray = 0.0f64;
-            let mut fresh: Vec<((usize, i64), RungFace, [f64; 2], f64, f64)> = Vec::new();
+            let mut fresh: Vec<((usize, i64), RungFace, [f64; 2], f64, Square)> = Vec::new();
             // (each with where it is among the rung's: looked for by its number, a level 0 on all of a mesh's faces took
             // a walk of them all for each one cut)
             let mut faces: Vec<(usize, i64)> =
@@ -1605,9 +1603,16 @@ impl SubPatches {
                 };
                 let kept_rung = &self.rungs[&from];
                 let face = &kept_rung.rung.faces[k];
+                // (the most its box may be: as wide as it's ever cut where the face's tiles are their own size, and by the
+                // face's model, twice over for what that may be off. The cut's own model costs more to make than most
+                // faces have to cut)
+                let by_model = Square::on_map(&face.tangents_at(face.on_face(at)), reach, most).wider(2.0);
+                let boxes = [Square::plain(most), by_model];
                 // (none of its box on the face, or the face nowhere near the foot: nothing of the level there)
-                let widest = STRETCH_MOST * std::f64::consts::SQRT_2 * radius * u / scale;
-                if sub_ground::clear_of(face, at, there, widest) || !sub_ground::reaches(face, at, radius) {
+                let widest = STRETCH_MOST * std::f64::consts::SQRT_2 * reach;
+                if sub_ground::clear_of(face, at, there, widest)
+                    || !boxes.iter().any(|square| sub_ground::reaches(face, at, square))
+                {
                     if let Some(cut) = self.near.remove(&key) {
                         cut.free();
                     }
@@ -1618,8 +1623,7 @@ impl SubPatches {
                 // hundreds of the map's faces, nearly all are such: of the smooth Penrose monkey's 1,362 of two levels
                 // some 1,355, measured and cut in one tick of each dive, 14 of its 20 ms in the cloud, and placed every
                 // frame while kept, 25 December 2026)
-                let most = STRETCH_MOST * NEAR_REACH * sight / u;
-                if !sub_ground::tiles_near(rule, &kept_rung.rung, face, at, most) {
+                if !boxes.iter().any(|square| sub_ground::tiles_near(rule, &kept_rung.rung, face, at, square)) {
                     let cut = NearCut::bare(kept_rung, there, sight / scale, false);
                     if let Some(was) = self.near.insert(key, cut) {
                         was.free();
@@ -1631,28 +1635,18 @@ impl SubPatches {
                 // its normal the surface's at it: sub_ground::local())
                 let model =
                     sub_ground::local(of, &kept_rung.rung.level, face, at, (face.face == over).then_some(there))?;
-                // (the box the sight and a quarter by this cut's own model, the surface at the foot: the stretch
-                // above is the rung's faces' fitted frames', and where the surface at the foot is narrower the box
-                // fell short of the sight as it was cut: it served no frame and was cut again every one, 18,000 cuts
-                // a second climbing the smooth Penrose monkey, the ground 55 ms of the headset's frame, the user's
-                // flight of 14 December 2026. Its stray against what a box that wide may stray by, in this level's
-                // terms. The model is in the rung's world, the sight in today's: a rung cut some loops back, or ahead of
-                // the drone, had boxes up to STRETCH_MOST times as wide as the sight asks)
-                let own_radius = radius
-                    .max(NEAR_REACH * sight / (scale * narrowest(&model.frame)))
-                    .min(STRETCH_MOST * NEAR_REACH * sight / u);
-                let own_allowed = crate::PATCH_FLAT * flatness * (own_radius * std::f64::consts::SQRT_2 * u).max(near);
-                let own = sub_ground::local_stray(
-                    of,
-                    &kept_rung.rung.level,
-                    &model,
-                    at,
-                    own_radius * std::f64::consts::SQRT_2,
-                )? * allowed
-                    / own_allowed;
+                // (its box by this cut's own model, the surface at the foot: by the rung's faces' fitted frames it fell
+                // short of the sight where the surface at the foot is narrower, served no frame and was cut again every
+                // one, 18,000 cuts a second climbing the smooth Penrose monkey, the ground 55 ms of the headset's frame,
+                // the user's flight of 14 December 2026. Its stray against what a box that wide may stray by, in this
+                // level's terms)
+                let square = Square::on_map(&model.frame, reach, most);
+                let corners = square.wider(std::f64::consts::SQRT_2);
+                let own = sub_ground::local_stray(of, &kept_rung.rung.level, &model, at, &corners)? * allowed
+                    / allowed_to(square.reach());
                 stray = stray.max(scale * own);
                 self.near_cuts.1 += began.elapsed().as_secs_f64();
-                fresh.push(((k, f), model, at, own, own_radius));
+                fresh.push(((k, f), model, at, own, square));
                 // (past what it may stray by, the level isn't drawn so: its other faces neither measured nor cut. Each
                 // face cut before it was measured, a level ruled too bent cost every frame what drawing it would: the
                 // dive's start on the smooth Penrose monkey, a few coarse levels of 25 faces each ruled so frame after
@@ -1670,7 +1664,7 @@ impl SubPatches {
                 // coarse level of 7,000 bars was drawn by nothing for that long, 1.5 s into a dive of the smooth Penrose
                 // monkey, and by the builders' pace another: 25 December 2026)
                 if let Some(&radius) = stay.get(&d) {
-                    ways.push_front((d, radius, true, u));
+                    ways.push_front((d, Some(radius), u));
                 }
                 continue;
             }
@@ -1682,7 +1676,7 @@ impl SubPatches {
             // cut and mesh, all were made in the tick the level was first cut near: 200 to 374 on the Darb sphere, its
             // coarsest level on every dive of a yoyo, 26 to 43 ms of the headset's tick, 18 December 2026)
             let mut owed = 0;
-            for ((k, f), model, at, own, radius) in fresh {
+            for ((k, f), model, at, own, square) in fresh {
                 let key = (d, f);
                 if !self.near.contains_key(&key) && self.near_cuts.1 - spent_before > NEAR_RECUT_BUDGET && built(d) {
                     owed += 1;
@@ -1694,22 +1688,24 @@ impl SubPatches {
                 // (finer by the level's number, so levels cut in one tick don't wear out in one)
                 let fine_units = NEAR_FINE * near / (1u32 << d.rem_euclid(4)) as f64;
                 // (outlined where the drone is within its outlines' reach of a tile, as the supertiles and a build)
-                let reach = outlines(d).map_or(-1.0, |w| w / u);
+                let outlined = outlines(d).map_or(-1.0, |w| w / u);
                 let found = sub_ground::near(
                     rule,
                     &kept_rung.rung,
                     face,
                     floor.drawing.outlined(),
                     floor.drawing.cores(),
-                    reach,
+                    outlined,
                     height / u,
                     at,
-                    radius,
-                    fine_units / u,
+                    &square,
+                    fine_units / (scale * square.unit),
                 );
                 let Some(found) = found else {
-                    if let Some(cut) = self.near.remove(&key) {
-                        cut.free();
+                    // (its box just past the face, which the wider ones it was asked for by weren't)
+                    let cut = NearCut::bare(kept_rung, there, sight / scale, true);
+                    if let Some(was) = self.near.insert(key, cut) {
+                        was.free();
                     }
                     continue;
                 };
@@ -1740,9 +1736,8 @@ impl SubPatches {
                     levels,
                     asked: there,
                     sight: sight / scale,
-                    // (and no further than the rung has every tile: a box wider than that, on a face less squeezed
-                    // than the most, holds no bars past it)
-                    reach: (radius * narrowest(&model.frame)).min(tiles_out_to(&kept_rung.rung.level, there)),
+                    // (and no further than the rung has every tile)
+                    reach: square.reach().min(tiles_out_to(&kept_rung.rung.level, there)),
                     fine: fine_units / scale,
                     stray: own,
                     cover: found.cover,
@@ -1754,7 +1749,7 @@ impl SubPatches {
                         mesh: data.mesh(),
                         triangles: data.triangles(),
                         foot: on,
-                        outlined: reach >= 0.0,
+                        outlined: outlined >= 0.0,
                         node,
                         fresh: true,
                         model,
