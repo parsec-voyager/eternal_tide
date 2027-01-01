@@ -84,9 +84,21 @@ pub trait Surface {
 
 /// [`Surface::meets`], by balls: each step as far as nothing is nearer to where it starts
 pub fn met(surface: &(impl Surface + ?Sized), from: V3, way: V3, pixel: f64, far: f64) -> Option<f64> {
+    met_in(surface, from, way, pixel, far, MOST_STEPS).0
+}
+
+/// The same in so many steps at most, and in how many
+pub fn met_in(
+    surface: &(impl Surface + ?Sized),
+    from: V3,
+    way: V3,
+    pixel: f64,
+    far: f64,
+    most: usize,
+) -> (Option<f64>, usize) {
     let pixel = surface.nearer() * pixel;
     let (mut along, mut clear_before, mut went) = (0.0, 0.0, 0.0);
-    for _ in 0..MOST_STEPS {
+    for step in 1..=most {
         let clear = surface.stride([0, 1, 2].map(|k| from[k] + way[k] * along), FINE * pixel * along);
         if went > clear_before && clear + clear_before < went {
             along += clear_before - went;
@@ -94,13 +106,13 @@ pub fn met(surface: &(impl Surface + ?Sized), from: V3, way: V3, pixel: f64, far
             continue;
         }
         if clear < TOUCH * pixel * along {
-            return Some(along);
+            return (Some(along), step);
         }
         (went, clear_before) = (surface.relax() * clear, clear);
         along += went;
         if along > far {
-            return None;
+            return (None, step);
         }
     }
-    Some(along)
+    (Some(along), most)
 }

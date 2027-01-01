@@ -1760,8 +1760,14 @@ Last checked: 22 December.
   automatic resolution at 72 fps, pixels across an eye: close up 176 to some 345, off the least share at last; whole
   744 to 718 and 758; deep down 268 to 245, 9% fewer. Whole frames at a held 0.5: close up 22.9 ms to 13.9, with more
   pixels; deep down 14.2 to 15.7. Held at 1.0, which has no first pass there and which automatic resolution leaves
-  within a second, deep down took 45 ms and takes 88 (not looked into). A dive of 25 s: its first second at 66 fps,
-  begun at 318 pixels for 276 before, the rest at 69 or more. Not timed on a Mac.
+  within a second, deep down took 45 ms and takes 88. A dive of 25 s: its first second at 66 fps, begun at 318 pixels for
+  276 before, the rest at 69 or more.
+- On the Mac that halved the frame rate of a fast dive (found 31 December): steps by arcs are dear, and far from a wall
+  they save too few. Now each view takes the sort of steps that's the cheaper there, told by a ray a frame tried both
+  ways (1 January 2027, `march::arcs::Tried`, docs/research.md). By a model of the Mac's GPU a dive's views take half
+  the work they did, as before the arcs, and those close to a wall keep what the arcs gained. Deep down, where the
+  headset had become 9% coarser with the arcs, it goes back to the short steps too. To be timed on both: the Mac's
+  dive, and the headset's three views at automatic resolution.
 - A heavy view that follows a light one has a long frame or two there, 101 to 313 ms at 1.0, each once: the headset draws it
   at the light one's size, three times the pixels, till its system has shrunk it a second or two later (its log's
   `SF=0.89` with `App=291ms`, then `SF=0.50`). That's the bulb's long frame; the sponge's 101 to 116 ms look like two such

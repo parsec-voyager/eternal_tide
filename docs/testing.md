@@ -1371,3 +1371,8 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   wider brought hundreds of faces more, and each had its bars cut in that tick, all of them past the sight. Nothing told
   which faces are in sight -> `every_face_within_reach_is_told` (crates/engine/tests/rung_cuts.rs) holds the list they're
   left out by: no face with a point within reach is missing. How long a tick takes, only `sub_floor_flight` says.
+- 1-1 a dive on the Mandelbox had half its frame rate on the Mac from 25 December on: its faster steps were timed in
+  the headset alone, by views close to its walls, and no test says what a fractal's frame costs a GPU ->
+  `a_view_takes_the_cheaper_steps` (crates/engine/tests/march.rs) holds a close view to long steps and an open one of a
+  dive to short ones, and march_box_dense the long steps' picture to the engine's numbers. The time itself only the Mac
+  and the headset tell (`march_time.gd`).

@@ -232,7 +232,7 @@ impl Surface for View {
 
     fn meets(&self, from: V3, way: V3, pixel: f64, far: f64) -> Option<f64> {
         match self {
-            View::Steps(view) if let Some(cube) = &view.formula.cube => view.met_by(cube, from, way, pixel, far),
+            View::Steps(view) if let Some(cube) = &view.formula.cube => view.met_by(cube, from, way, pixel, far).0,
             _ => surface::met(self, from, way, pixel, far),
         }
     }

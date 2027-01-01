@@ -15,12 +15,15 @@
 //! too near the cube, or to the next crease, is a square root away: that's how far on it goes in one step. The rays of
 //! that view took 1.7 steps instead of 13.9.
 //!
+//! Such a step is dear, though, and looking far past edge after edge of the fractal a ray needs as many of them as it has
+//! creases to cross: there its rays go by balls first ([`Tried`]).
+//!
 //! The shader's own is march_arcs.gdshaderinc, the same line by line.
 
 use super::steps::{self, CAREFUL, CLEAR, Cube, MOST_AFTER};
 use super::{Real, SHELL_STEP, dot, length, plus, real3, shell_of};
 use crate::chart::V3;
-use crate::surface::{FINE, MOST_STEPS, TOUCH};
+use crate::surface::{self, FINE, MOST_STEPS, TOUCH};
 
 /// How many of the finest things told apart the creases of a round must be away for the ray's next step to go on from it,
 /// not from its first round
@@ -275,22 +278,72 @@ impl steps::View {
         Clear { off: none, ball: none, on: one.over(near) }
     }
 
-    /// Where a ray meets the fractal ([`crate::surface::Surface::meets`]), as the shader finds it
-    pub(super) fn met_by(&self, cube: &Cube, from: V3, way: V3, pixel: f64, most: f64) -> Option<f64> {
+    /// Where a ray meets the fractal ([`crate::surface::Surface::meets`]), as the shader finds it by these steps alone, and
+    /// in how many
+    pub(super) fn met_by(&self, cube: &Cube, from: V3, way: V3, pixel: f64, most: f64) -> (Option<f64>, usize) {
         let pixel = self.formula.nearer() * pixel;
         let (mut far, mut kept) = (0.0, None);
-        for _ in 0..MOST_STEPS {
+        for step in 1..=MOST_STEPS {
             let finest = pixel * far;
             let clear = self.clear_along(cube, [from, way], [far, TOUCH * pixel, FINE * finest], &mut kept);
             if clear.off < TOUCH * finest {
-                break;
+                return (Some(far), step);
             }
             // (just over a crease)
             far += clear.ball.max(clear.on + OVER * clear.off.min(finest));
             if far > most {
-                return None;
+                return (None, step);
             }
         }
-        Some(far)
+        (Some(far), MOST_STEPS)
+    }
+}
+
+/// How many steps a ray takes by balls in a view where they're the cheaper, before it goes on by arcs
+pub const SHORT: usize = 64;
+/// A view's rays go by arcs alone once those take the second of these times fewer steps, till they take the first again
+const FEWER: [f64; 2] = [2.7, 3.3];
+/// How many rays tell, and from how many on
+const TRIED: usize = 64;
+const FIRST: usize = 8;
+
+/// Whether a view's rays had better go by arcs alone. A step by arcs takes a GPU some three to five times as long as one
+/// by the ball (1 January 2027, by the compilers for the Mac's and the headset's: docs/research.md): close to the fractal
+/// it saves more than that, where the rays pass edge after edge of it, it doesn't, and a view is mostly the one or the
+/// other. So one of its rays a frame is tried both ways.
+#[derive(Clone, Debug, Default)]
+pub struct Tried {
+    /// How many so far, and the last TRIED ones' steps by balls and by arcs
+    count: usize,
+    steps: Vec<[usize; 2]>,
+    arcs: bool,
+}
+
+impl Tried {
+    /// Where in the view the frame's ray goes, across and down it (0 to 1): the same TRIED places over and over, spread
+    /// evenly, so a view that holds still is told the same by each round of them
+    pub fn place(&self) -> [f64; 2] {
+        // (by the plastic number: M. Roberts, "The Unreasonable Effectiveness of Quasirandom Sequences", 2018)
+        [0.754_877_666_246_692_7, 0.569_840_290_998_053_2].map(|x| (self.count % TRIED) as f64 * x % 1.0)
+    }
+
+    /// A frame's ray tried, from the view's camera along way, a pixel being so many radians, as far as reach
+    pub fn frame(&mut self, view: &super::View, way: V3, pixel: f64, reach: f64) {
+        let super::View::Steps(steps) = view else { return };
+        let Some(cube) = &steps.formula.cube else { return };
+        let balls = surface::met_in(view, [0.0; 3], way, pixel, reach, SHORT).1;
+        let took = [balls, steps.met_by(cube, [0.0; 3], way, pixel, reach).1];
+        match self.steps.get_mut(self.count % TRIED) {
+            Some(old) => *old = took,
+            None => self.steps.push(took),
+        }
+        self.count += 1;
+        let [balls, arcs] = [0, 1].map(|k| self.steps.iter().map(|took| took[k]).sum::<usize>() as f64);
+        self.arcs = self.count >= FIRST && balls > FEWER[!self.arcs as usize] * arcs;
+    }
+
+    /// How many steps by balls the view's rays take at most, before they go by arcs
+    pub fn short(&self) -> usize {
+        if self.arcs { 0 } else { SHORT }
     }
 }

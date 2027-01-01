@@ -12,20 +12,15 @@ float met_at(vec3 from, vec3 along, float pixel, float start, out int steps) {
 	float far = start;
 	steps = 0;
 #ifdef ARCS
-	Along kept = none_kept();
-	for (; far < reach && steps < MOST_STEPS; steps++) {
-		float fine = NEARER * pixel * far;
-		Clear clear = clear_along(from, along, far, TOUCH * NEARER * pixel, FINE * fine, kept);
-		if (clear.off < TOUCH * fine) {
-			break;
-		}
-		// (just over a crease)
-		far += max(clear.ball, clear.on + OVER * min(clear.off, fine));
-	}
+	// (by balls first where the engine has found them the cheaper, then by arcs what's left: a ray along a wall)
+	int most = most_short;
 #else
+	int most = MOST_STEPS;
+#endif
+	bool met = false;
 	float clear_before = 0.0;
 	float went = 0.0;
-	for (; far < reach && steps < MOST_STEPS; steps++) {
+	for (; far < reach && steps < most; steps++) {
 		float fine = NEARER * pixel * far;
 		float clear = step_from(from + far * along, FINE * fine);
 		if (went > clear_before && clear + clear_before < went) {
@@ -35,11 +30,28 @@ float met_at(vec3 from, vec3 along, float pixel, float start, out int steps) {
 			continue;
 		}
 		if (clear < TOUCH * fine) {
+			met = true;
 			break;
 		}
 		went = RELAX * clear;
 		clear_before = clear;
 		far += went;
+	}
+#ifdef ARCS
+	if (met || far >= reach) {
+		return far;
+	}
+	// (the last of those steps went no further than it was clear)
+	far += clear_before - went;
+	Along kept = none_kept();
+	for (; far < reach && steps < MOST_STEPS; steps++) {
+		float fine = NEARER * pixel * far;
+		Clear clear = clear_along(from, along, far, TOUCH * NEARER * pixel, FINE * fine, kept);
+		if (clear.off < TOUCH * fine) {
+			break;
+		}
+		// (just over a crease)
+		far += max(clear.ball, clear.on + OVER * min(clear.off, fine));
 	}
 #endif
 	return far;
