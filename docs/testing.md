@@ -163,7 +163,7 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   and a release, not for a pull request.
 - **What reads a keyboard, gamepad, radio or Quest controller (`helm.gd` says who flies), and the panel's own devices:**
   `tests/who_flies.gd` (devices plugged, pulled out and swapped, the panel opened and shut in between, a radio's
-  channels as Android gives them), and `tests/xr_handover.gd` in a made-up headset. `tests/joypads.gd` makes up a radio
+  channels as Android gives them, a controller announced again in flight), and `tests/xr_handover.gd` in a made-up headset. `tests/joypads.gd` makes up a radio
   or a gamepad for a test, down to the events Godot sends for a real one: none has to be plugged in, and one that is
   doesn't count.
 - **The panel's numbers and what it shows:** `tests/ui_typed.gd` types them; `tests/loop_shown.gd` holds the Loop and
@@ -1392,3 +1392,7 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 1-1 each tick took 6 ms for half a one after a drone had leveled out low over the smooth Penrose monkey: the tiles
   cut ahead of it reached a thousand heights. Every test flight dives or climbs all the way, and none levels out ->
   `a_drone_that_levels_out_has_its_rungs_cut_for_no_more_than_the_ways_start` (crates/godot/src/rungs_ahead.rs).
+- 1-1 an object selected with the radio's switch held on was deselected by itself, some 7 times in the user's flights of 28
+  December to 1 January: Android had announced the radio again, its axes at 0 till its next event. The tests pulled a radio
+  out and plugged it in at rest, never with its click or throttle on -> `who_flies.gd` has one announced again in flight
+  (`Joypads.announce()`).

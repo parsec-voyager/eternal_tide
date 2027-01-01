@@ -131,10 +131,10 @@ func read(pad: int) -> Dictionary:
 ## buttons
 func inputs(pad: int) -> Dictionary:
 	var out := {
-		"left_x": Input.get_joy_axis(pad, JOY_AXIS_LEFT_X), "left_y": -Input.get_joy_axis(pad, JOY_AXIS_LEFT_Y),
-		"right_x": Input.get_joy_axis(pad, JOY_AXIS_RIGHT_X), "right_y": -Input.get_joy_axis(pad, JOY_AXIS_RIGHT_Y),
-		"left_trigger": clampf(Input.get_joy_axis(pad, JOY_AXIS_TRIGGER_LEFT), 0.0, 1.0),
-		"right_trigger": clampf(Input.get_joy_axis(pad, JOY_AXIS_TRIGGER_RIGHT), 0.0, 1.0),
+		"left_x": Pads.axis(pad, JOY_AXIS_LEFT_X), "left_y": -Pads.axis(pad, JOY_AXIS_LEFT_Y),
+		"right_x": Pads.axis(pad, JOY_AXIS_RIGHT_X), "right_y": -Pads.axis(pad, JOY_AXIS_RIGHT_Y),
+		"left_trigger": clampf(Pads.axis(pad, JOY_AXIS_TRIGGER_LEFT), 0.0, 1.0),
+		"right_trigger": clampf(Pads.axis(pad, JOY_AXIS_TRIGGER_RIGHT), 0.0, 1.0),
 		"dpad_x": float(down(pad, JOY_BUTTON_DPAD_RIGHT)) - float(down(pad, JOY_BUTTON_DPAD_LEFT)),
 		"dpad_y": float(down(pad, JOY_BUTTON_DPAD_UP)) - float(down(pad, JOY_BUTTON_DPAD_DOWN)),
 	}
@@ -202,7 +202,8 @@ func radio_panel(sticks: Array, delta: float) -> void:
 	if way == "button" and radio.held(button):
 		radio_switch += delta
 	else:
-		if way == "button" and radio_switch >= RADIO_SWITCH and main.ui.is_open:
+		# (not one a radio announced again reads as let go, Pads.again)
+		if way == "button" and radio_switch >= RADIO_SWITCH and main.ui.is_open and not Pads.again.has(Pads.radio()):
 			main.toggle_panel()
 		radio_switch = 0.0
 	# The stick command, held long enough

@@ -3,8 +3,9 @@ extends Node
 ## plugged in (main.gd --test=res://tests/who_flies.gd --profile=<a test's own>, headless is fine): a radio pulled out and
 ## plugged in again; a radio beside a gamepad connected before it; a radio set up before it's there; the panel's switch
 ## and click of a radio; what flies on, and what doesn't, as the panel changes the map or the device; the menu worked by
-## either; the keys held as another window comes up; and a radio in the headset, where Android gives its Lens Clip
-## channel as 0 to 1. Prints each step and "WHO FLIES PASS" or FAIL.
+## either; the keys held as another window comes up; a radio in the headset, where Android gives its Lens Clip
+## channel as 0 to 1; and a controller announced again in flight, as Android does. Prints each step and "WHO FLIES PASS"
+## or FAIL.
 
 const Pads := preload("res://pads.gd")
 const Joypads := preload("res://tests/joypads.gd")
@@ -288,6 +289,8 @@ func run() -> void:
 	Joypads.move(RADIO, 7, -1.0)
 	await frames(5)
 
+	await announced_again(throttle)
+
 	# The menu, worked by either
 	main.menu.open()
 	await wait(0.4)
@@ -345,6 +348,64 @@ func run() -> void:
 	Joypads.real()
 	print("WHO FLIES %s" % ("PASS" if failures == 0 else "FAIL (%d)" % failures))
 	get_tree().quit()
+
+
+## A controller announced again in mid-flight (Joypads.announce()): what it held is held on, till it's heard from. (Every
+## quarter of an hour in the headset an app of its own has Android do so. The click's switch then read 0, as if let go, and
+## what was selected was lost: the user, 1 January 2027: "sometimes an object becomes deselected without me doing anything")
+func announced_again(throttle: int) -> void:
+	# (the radio alone, as in the headset)
+	Joypads.pull(GAMEPAD)
+	for gone in [0, 1]:
+		var how := "announced again" if gone == 0 else "announced again, gone for a frame"
+		await again()
+		await radio({throttle: 0.5, 7: 1.0})
+		await frames(5)
+		check("%s: selected before" % how, selected(), main.map.stats())
+		var least := speed()
+		await Joypads.announce(RADIO, gone)
+		var lost := 0
+		for i in range(40):
+			await frames(1)
+			lost += int(not selected())
+		check("%s, the click's switch on: what's selected stays so" % how, lost == 0, "%d of 40 frames without" % lost)
+		check("%s, the throttle on: it flies on" % how, main.camera.axis(RADIO, throttle) == 0.5 and speed() > least, [main.camera.axis(RADIO, throttle), least, speed()])
+		# (its next event brings every axis as it is now, a switch turned meanwhile too)
+		for a in range(8):
+			Joypads.move(RADIO, a, {throttle: 0.25}.get(a, REST[a]))
+		await frames(5)
+		check("%s, then heard from: its switches as they are" % how, not selected() and main.camera.axis(RADIO, throttle) == 0.25, [main.map.stats(), main.camera.axis(RADIO, throttle)])
+	await radio()
+
+	# The panel open by a switch of the radio's
+	ui.change("app", "radio_panel", "button")
+	ui.change("app", "radio_panel_button", 11)
+	await frames(3)
+	Joypads.press(RADIO, 11, true)
+	await wait(1.0)
+	check("the panel open by its switch", ui.is_open, ui.is_open)
+	await Joypads.announce(RADIO)
+	await frames(10)
+	check("announced again: it stays open", ui.is_open, ui.is_open)
+	await shut()
+	await radio()
+	ui.change("app", "radio_panel", "sticks")
+
+	# A gamepad's stick held
+	Joypads.plug(GAMEPAD, "Made-up gamepad", true)
+	ui.change("app", "fly_with", "gamepad")
+	Joypads.move(GAMEPAD, JOY_AXIS_RIGHT_X, 1.0)
+	await frames(3)
+	await Joypads.announce(GAMEPAD)
+	await frames(10)
+	check("a gamepad announced again: its stick held on", main.camera.shown_sticks[0] == 1.0, main.camera.shown_sticks)
+	Joypads.move(GAMEPAD, JOY_AXIS_RIGHT_X, 0.01)
+	await frames(3)
+	Joypads.move(GAMEPAD, JOY_AXIS_RIGHT_X, 0.0)
+	await frames(3)
+	check("and let go", main.camera.shown_sticks[0] == 0.0, main.camera.shown_sticks)
+	ui.change("app", "fly_with", "joypad")
+	await frames(3)
 
 
 ## How far the view ends, in the drone's own size: Lens Clip moves it
