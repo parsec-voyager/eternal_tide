@@ -162,6 +162,8 @@ struct ErMarch {
     auto_resolution: bool,
     auto: Option<(Share, Instant)>,
     low: Option<(Low, Gd<ShaderMaterial>)>,
+    /// The one before it and what lays that over the view, shown till this one has been drawn (set_smoothed())
+    before: Option<(Low, Gd<ShaderMaterial>, Gd<Node>)>,
     /// The panel's Cavity or Outlines is on (lines.gd): they go by the way each pixel's surface faces, which only the
     /// picture it's drawn into first can hold
     lined: bool,
@@ -208,6 +210,7 @@ impl INode3D for ErMarch {
             auto_resolution: true,
             auto: None,
             low: None,
+            before: None,
             lined: false,
             smoothed: false,
             unpictured: false,
@@ -464,7 +467,11 @@ impl ErMarch {
         {
             godot_error!("ErMarch: {error}");
             self.unpictured = true;
+            self.let_go(true);
             return;
+        }
+        if !wanted || self.low.as_ref().is_some_and(|(low, _)| low.on()) {
+            self.let_go(!wanted);
         }
         let view = self.base().get_viewport().filter(|_| wanted);
         let (share, most) = view.as_ref().map_or((1.0, 1.0), |view| self.share(view));
@@ -474,8 +481,26 @@ impl ErMarch {
             Some(view) => {
                 picture.set_shader_parameter("drawn_from", &about.to_variant());
                 low.aim(&view, about, [share, most], by, material, picture);
+                // (the last one to tell the view's own rays to stand aside)
+                if let Some((before, picture, _)) = self.before.as_mut() {
+                    picture.set_shader_parameter("drawn_from", &about.to_variant());
+                    before.aim(&view, about, [share, most], by, material, picture);
+                }
             }
             None => low.stop(&mut [material, picture]),
+        }
+    }
+
+    /// The smaller picture before this one let go of, if there's one still (bare: with nothing in its stead, so that the
+    /// view is marched)
+    fn let_go(&mut self, bare: bool) {
+        let Some((mut low, mut picture, laid)) = self.before.take() else { return };
+        if bare {
+            low.stop(&mut self.material.iter_mut().chain([&mut picture]).collect::<Vec<_>>());
+        }
+        for mut node in [low.root().clone().upcast(), laid] {
+            self.base_mut().remove_child(&node);
+            node.queue_free();
         }
     }
 
@@ -510,10 +535,11 @@ impl ErMarch {
         let reach = self.drone.shown_clip().1;
         let by = self.by();
         let (Some(seen), Some(material)) = (self.seen.as_ref(), self.material.as_mut()) else { return };
-        let mut low = self.low.as_mut().map(|(low, _)| low.drawings[by].all().collect::<Vec<_>>());
+        let lows = self.low.iter_mut().map(|(low, _)| low).chain(self.before.iter_mut().map(|(low, ..)| low));
+        let mut low: Vec<_> = lows.flat_map(|low| low.drawings[by].all()).collect();
         let mut set = |name: &str, value: Variant| {
             material.set_shader_parameter(name, &value);
-            for low in low.iter_mut().flatten() {
+            for low in &mut low {
                 low.set_shader_parameter(name, &value);
             }
         };
@@ -720,11 +746,19 @@ impl ErMarch {
         if std::mem::replace(&mut self.smoothed, on) == on || matches!(self.kind, Kind::Steps(_)) {
             return;
         }
-        let Some((mut low, mut picture)) = self.low.take() else { return };
-        low.stop(&mut self.material.iter_mut().chain([&mut picture]).collect::<Vec<_>>());
-        for mut node in [low.root().clone().upcast::<Node>(), self.base().get_node_as("picture")] {
-            self.base_mut().remove_child(&node);
-            node.queue_free();
+        let Some((low, picture)) = self.low.take() else { return };
+        let mut laid: Gd<Node> = self.base().get_node_as("picture");
+        laid.set_name("picture_before");
+        low.root().clone().set_name("before");
+        // (the one that's shown stays till the new one has been drawn: with neither, a headset's view would be bare for a
+        // frame, and a screen's marched in all its pixels)
+        let shown = low.on();
+        let other = self.before.take_if(|_| !shown);
+        self.let_go(false);
+        self.before = Some((low, picture, laid));
+        if other.is_some() {
+            self.let_go(false);
+            self.before = other;
         }
     }
 
