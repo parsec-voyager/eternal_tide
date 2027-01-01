@@ -32,7 +32,6 @@ down:
 """
 
 import argparse
-import colorsys
 import json
 import math
 import random
@@ -491,9 +490,23 @@ def forest(seed):
     return {"kinds": kinds, "home": "forest", "endless": False, "seed": seed}
 
 
+def evenly(hue, light=0.89, strong=0.12):
+    """The linear color of a hue (degrees), each as light and as strong to the eye as any other (Oklab's numbers)"""
+    a, b = strong * math.cos(math.radians(hue)), strong * math.sin(math.radians(hue))
+    x = (light + 0.3963377774 * a + 0.2158037573 * b) ** 3
+    y = (light - 0.1055613458 * a - 0.0638541728 * b) ** 3
+    z = (light - 0.0894841775 * a - 1.2914855480 * b) ** 3
+    return [round(min(max(part, 0.0), 1.0), 3) for part in (
+        4.0767416621 * x - 3.3077115913 * y + 0.2309699292 * z,
+        -1.2684380046 * x + 2.6097574011 * y - 0.3413193965 * z,
+        -0.0041960863 * x - 0.7034186147 * y + 1.7076147010 * z,
+    )]
+
+
 # How steep the Pythagoras tree's triangle is (degrees: the bigger cube cos 30 of the one it's on, the smaller half), and
-# how many colors its wheel has (even: a generation's small cubes turn the other way than the next one's)
-STEEP, WHEEL = 30.0, 20
+# how many colors its wheel has (even: a generation's small cubes turn the other way than the next one's) from its first
+# hue (degrees)
+STEEP, WHEEL, FIRST = 30.0, 20, 30.0
 
 
 def pythagoras(seed):
@@ -507,7 +520,6 @@ def pythagoras(seed):
     ]
     kinds = {}
     for k in range(WHEEL):
-        red, green, blue = colorsys.hsv_to_rgb(k / WHEEL, 0.62, 0.95)
         copies = [{
             "id": name, "kind": f"cube{(k + 1) % WHEEL}", "position": [round(x, 15) for x in at], "scale": round(size, 15),
             "turn": then(turn(Z, 0.0 if name == "big" else 90.0 * (-1) ** k), turn(Y, lean)),
@@ -515,7 +527,7 @@ def pythagoras(seed):
         kinds[f"cube{k}"] = {
             "solids": [{
                 "box": [0.0, 0.0, round((1.0 - under) / 2, 15)], "half": [0.5, 0.5, round((1.0 + under) / 2, 15)],
-                "color": [round(x**2.2, 3) for x in (red, green, blue)],
+                "color": evenly(FIRST + 360.0 * k / WHEEL),
             }],
             "copies": copies,
         }
@@ -572,7 +584,7 @@ SHAPES = {
     "climb": (climb, 2, ["1.1", "-2.9", "1.3"], [-1.0, 2.9, -0.3]),
     "odd": (odd, 4, ["1.1", "-2.9", "1.3"], [-1.0, 2.9, -0.3]),
     "forest": (forest, 1, ["3.9", "-3.6", "10.1"], [-3.9, 3.6, -4.6]),
-    "pythagoras": (pythagoras, 1, ["-1.5", "-8.5", "3.2"], [0.0, 8.5, -0.9]),
+    "pythagoras": (pythagoras, 1, ["-3.0", "3.2", "2.0"], [0.9, -3.4, -0.05]),
     "cantor": (cantor, 1, ["0.03", "-0.02", "0.01"], [0.7, 0.6, 0.35]),
 }
 

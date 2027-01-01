@@ -160,7 +160,7 @@ impl Limb {
                 out: std::array::from_fn(|k| times(out[k], if low[k] { -1.0 } else { 1.0 })),
                 above: std::array::from_fn(|k| float(&(along(k) - fixed(half[k])))),
                 half: half.map(units),
-                hidden: Block::from_nearer(bare.hidden, low),
+                shows: Block::from_nearer(bare.shows, low),
             };
             return Limb { ends: [from; 2], told: Told::Block(block), radii, bare, piece, color, mark };
         }

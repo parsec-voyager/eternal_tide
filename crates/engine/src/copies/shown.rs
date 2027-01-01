@@ -12,7 +12,7 @@
 use super::block::Block;
 use super::cells::{CUT, Cell, MOST_CELLS, MOST_CUT};
 use super::disk::Disk;
-use super::ends::Bare;
+use super::ends::{Bare, WHOLLY};
 use super::near::{Limb, Near, ROUND_DRAWN, Told, Twig};
 use super::place::Place;
 use super::rules::{Form, Kind, Rules, Solid, across};
@@ -67,9 +67,9 @@ pub struct Shown {
     /// How far the ball at each end stands out of the other solids of its piece and the one that holds that (0: it's
     /// in them, and nobody outside sees it; ends.rs)
     pub bare: [f64; 2],
-    /// Of a box, whether the side each of its three ways points out of lies wholly in another of those solids, and the
-    /// side across from it: nobody outside sees such a one either
-    pub hidden: [[bool; 2]; 3],
+    /// Of a box, how much shows of the side each of its three ways points out of, and of the one across from it: 0 if it
+    /// lies wholly in another of those solids, which nobody outside sees either, 1 to [`WHOLLY`] of as many parts if not
+    pub shows: [[u8; 2]; 3],
     /// 0xRRGGBB, sRGB
     pub color: u32,
     /// Which piece it's of: a number of the piece's own, of 24 bits, whatever eye it's picked for
@@ -120,7 +120,7 @@ impl Shown {
             along: [-disk.past, disk.ring],
             radii,
             bare: [0.0; 2],
-            hidden: [[false; 2]; 3],
+            shows: [[WHOLLY; 2]; 3],
             color,
             mark,
         }
@@ -128,11 +128,11 @@ impl Shown {
 
     fn block(&self, half: V3) -> Block {
         let out = [self.out, self.axis, cross(self.out, self.axis)];
-        Block { out, above: [self.away, self.along[0], self.along[1]], half, hidden: self.hidden }
+        Block { out, above: [self.away, self.along[0], self.along[1]], half, shows: self.shows }
     }
 
     fn of_block(block: &Block, radii: [f64; 2], color: u32, mark: u32) -> Shown {
-        let Block { out, above, half, hidden } = block;
+        let Block { out, above, half, shows } = block;
         // (the third way is told by the first two: those the other way round if it's against them, in a mirrored piece or
         // by which sides the eye's nearer)
         let [a, b, c] = if dot(cross(out[0], out[1]), out[2]) > 0.0 { [0, 1, 2] } else { [1, 0, 2] };
@@ -146,7 +146,7 @@ impl Shown {
             along: [above[b], above[c]],
             radii,
             bare: [0.0; 2],
-            hidden: [hidden[a], hidden[b], hidden[c]],
+            shows: [shows[a], shows[b], shows[c]],
             color,
             mark,
         }
@@ -163,7 +163,7 @@ impl Solid {
     /// As a point x of its piece has it, a unit of the piece so many map units and turned so
     fn shown(&self, x: V3, (size, turn): (f64, &M3), bare: Bare, color: u32, mark: u32) -> Shown {
         if let Form::Block(half) = self.form {
-            let own = Block::new(less(x, self.from), half, bare.hidden);
+            let own = Block::new(less(x, self.from), half, bare.shows);
             let (out, above) = (own.out.map(|way| turned(*turn, way)), times(own.above, size));
             let block = Block { out, above, half: times(half, size), ..own };
             return Shown::of_block(&block, self.radii.map(|x| x * size), self.color.unwrap_or(color), mark);
@@ -207,7 +207,7 @@ impl Solid {
             along: [along, self.length * cosine - along],
             radii: self.radii,
             bare: [0.0; 2],
-            hidden: [[false; 2]; 3],
+            shows: [[WHOLLY; 2]; 3],
             color: self.color.unwrap_or(color),
             mark,
         }
@@ -231,7 +231,7 @@ impl Limb {
                 along: [0.0; 2],
                 radii: [radii[end]; 2],
                 bare: [limb.bare.ends[end]; 2],
-                hidden: [[false; 2]; 3],
+                shows: [[WHOLLY; 2]; 3],
                 color: limb.color,
                 mark: limb.mark,
             }
@@ -253,7 +253,7 @@ impl Limb {
                 along: side.along,
                 radii,
                 bare: limb.bare.ends,
-                hidden: [[false; 2]; 3],
+                shows: [[WHOLLY; 2]; 3],
                 color: limb.color,
                 mark: limb.mark,
             },

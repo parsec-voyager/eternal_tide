@@ -8,9 +8,9 @@
 //! (copies_twig.gdshader), so neither its pieces nor a change of level are seen.
 
 use eternal_tide_engine::chart::V3;
-#[cfg(test)]
-use eternal_tide_engine::copies::Form;
 use eternal_tide_engine::copies::Shown;
+#[cfg(test)]
+use eternal_tide_engine::copies::{Form, WHOLLY};
 use std::array::from_fn;
 use std::f64::consts::PI;
 use std::sync::LazyLock;
@@ -29,6 +29,8 @@ const FINER: f64 = 30.0;
 const LEAST: f64 = 0.5;
 /// A twig up to so many pixels wide, half of it, is from outline to outline in one piece
 const THIN: f64 = 1.5;
+/// A box up to so many pixels wide is two triangles square to the eye
+const CHIP: f64 = 3.0;
 /// Past so many pixels, half of its width, or going on past the eye by more than so many times how far off it is, a
 /// cone is told by copies.gdshaderinc's numbers: a GPU's float32 and its own sines would show in the others
 const LARGE: f64 = 600.0;
@@ -58,6 +60,8 @@ pub(super) enum Cut {
     Disk { pixels: f64, ways: usize, rows: usize, bands: usize },
     /// The same for one the eye may be inside of: with its other face
     InsideDisk { ways: usize, rows: usize, bands: usize },
+    /// A box a few pixels wide, in two triangles (copies_chip.gdshader)
+    Chip,
     /// A box of so many sides to be seen, each in so many rows both ways (for a wall's corners, as a big cone's)
     Block { sides: usize, rows: usize },
     /// One the eye may be inside of: all of it
@@ -116,13 +120,14 @@ pub(super) const CUTS: [Cut; LEVELS] = [
     Disk { pixels: 2000.0, ways: 96, rows: 2, bands: 16 },
     Disk { pixels: FOREVER, ways: 96, rows: 8, bands: 20 },
     InsideDisk { ways: 128, rows: 8, bands: 48 },
+    Chip,
     Block { sides: 1, rows: 1 },
     Block { sides: 2, rows: 1 },
     Block { sides: 3, rows: 1 },
     Block { sides: 3, rows: 8 },
     InsideBlock { rows: 8 },
 ];
-pub(super) const LEVELS: usize = 52;
+pub(super) const LEVELS: usize = 53;
 /// How thick (pixels) the round edge of a disk may be for each of its bands squared: half a pixel off where half of the
 /// way round it is seen
 const EDGE: f64 = 0.8;
@@ -130,7 +135,7 @@ const EDGE: f64 = 0.8;
 impl Cut {
     pub fn triangles(&self) -> usize {
         match *self {
-            Line => 2,
+            Line | Chip => 2,
             Small { ways, rows } => 2 * ways + 2 * (ways - 1) * rows,
             Large { strips, rows, ends, wedges, rings } => {
                 2 * strips * rows + ends.iter().filter(|&&end| end).count() * wedges * (2 * rings - 1)
@@ -185,7 +190,7 @@ pub(super) fn block_level(shown: &Shown, half: V3, nearer: f64, seen: &Seen) -> 
     // (one that the eye isn't above, or that lies in another solid)
     let shows = from_fn(|way| {
         let sides = [above[way], -above[way] - 2.0 * half[way]];
-        let shows = |side: usize| sides[side] > -nearer && (seen.inside_any || !shown.hidden[way][side]);
+        let shows = |side: usize| sides[side] > -nearer && (seen.inside_any || shown.shows[way][side] > 0);
         shows(0) || shows(1)
     });
     let (sides, from) = match shows {
@@ -197,6 +202,10 @@ pub(super) fn block_level(shown: &Shown, half: V3, nearer: f64, seen: &Seen) -> 
         [false, true, false] => (1, 1),
         [false, false, true] => (1, 2),
     };
+    let [a, b, c] = half;
+    if sides > 1 && 2.0 * a.min(b).max(a.max(b).min(c)) * seen.pixels <= CHIP {
+        return (first(|cut| *cut == Chip), 0);
+    }
     let longest = half.into_iter().fold(0.0, f64::max);
     let wall = longest * seen.pixels > LARGE;
     (first(|cut| matches!(*cut, Block { sides: own, rows } if if wall { rows > 1 } else { own == sides })), from)
@@ -313,7 +322,7 @@ mod tests {
             along: [along, long * cosine - along],
             radii,
             bare,
-            hidden: [[false; 2]; 3],
+            shows: [[WHOLLY; 2]; 3],
             color: 0,
             mark: 0,
         };
@@ -334,12 +343,12 @@ mod tests {
             along: [above[1], above[2]],
             radii: [3f64.sqrt(); 2],
             bare: [0.0; 2],
-            hidden,
+            shows: hidden.map(|sides| sides.map(|hidden| if hidden { 0 } else { WHOLLY })),
             color: 0,
             mark: 0,
         };
         let level = |above: V3, hidden, inside_any| {
-            let seen = Seen { far: 100.0, pixels: 1.0, turn: 0.0, inside: false, inside_any };
+            let seen = Seen { far: 100.0, pixels: 10.0, turn: 0.0, inside: false, inside_any };
             let (level, from) = block_level(&box_at(above, hidden), [1.0; 3], 0.1, &seen);
             let Block { sides, .. } = CUTS[level] else { panic!("a box drawn as another solid") };
             // (the ways drawn, whichever it begins from)
@@ -356,6 +365,13 @@ mod tests {
         assert_eq!(level(above, [[false; 2], [false; 2], [true, false]], false), [true, false, true]);
         assert_eq!(level([-1.0, -1.0, 7.0], [[true; 2], [true; 2], [false; 2]], false), [false, false, true]);
         assert_eq!(level(above, [[true; 2]; 3], true), [true, false, true]);
+        // One a few pixels wide is two triangles, whatever shows of it
+        let wide = |pixels: f64| {
+            let seen = Seen { far: 100.0, pixels: 0.5 * pixels, turn: 0.0, inside: false, inside_any: false };
+            let (level, _) = block_level(&box_at([5.0, 5.0, 5.0], none), [1.0; 3], 0.1, &seen);
+            CUTS[level].triangles()
+        };
+        assert_eq!([2.9, 3.1].map(wide), [2, 6]);
     }
 
     #[test]

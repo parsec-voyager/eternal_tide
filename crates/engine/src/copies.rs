@@ -36,6 +36,7 @@ mod search;
 mod shown;
 
 pub use address::{Address, Piece};
+pub use ends::WHOLLY;
 pub use place::Place;
 pub use rules::{Form, Kind, Rules, Solid, Spot};
 pub use shown::{Ask, Picked, Shown, pick};

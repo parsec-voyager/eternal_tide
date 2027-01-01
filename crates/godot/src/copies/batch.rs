@@ -164,7 +164,9 @@ fn block(shown: &Shown, half: V3, from: usize, size: f64) -> [f32; FLOATS] {
     let mut floats = [0.0; FLOATS];
     fill(&mut floats, [axes(ways[from]), axes(ways[(from + 1) % 3]), turned(above), turned(half)]);
     floats[12..14].copy_from_slice(&light(shown.color));
-    floats[15] = shown.mark as f32;
+    // (how much of each side shows, four bits each)
+    let shows = (0..6).map(|side| (shown.shows[(from + side / 2) % 3][side % 2] as u32) << (4 * side)).sum::<u32>();
+    (floats[14], floats[15]) = (shows as f32, shown.mark as f32);
     floats
 }
 

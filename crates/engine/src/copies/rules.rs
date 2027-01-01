@@ -159,18 +159,21 @@ impl Solid {
     }
 }
 
+/// How many times as long as it's wide a box is a branch from
+const BRANCH: f64 = 6.0;
+
 impl Form {
     /// Half as wide as a solid of such radii is seen to be: a branch is as wide as it's thick, all along it. A disk
     /// counts for half of that: it's seen at a slant and no longer than it's wide, so it's as much of the view as a
-    /// branch a pixel wide once it's two across. A box twice as long as it's wide or more is a branch, a shorter one
-    /// counts for less, and a cube for half.
+    /// branch a pixel wide once it's two across. A box counts for less than its width if it isn't [`BRANCH`] times as
+    /// long, so that it covers as much as one a pixel wide that is: a cube is drawn from two and a half pixels on.
     pub fn wide(&self, radii: [f64; 2]) -> f64 {
         match *self {
             Form::Cone => radii[0].max(radii[1]),
             Form::Disk => 0.5 * radii[0],
             Form::Block([x, y, z]) => {
-                let longest = x.max(y).max(z);
-                x.min(y).max(x.max(y).min(z)).min(0.5 * longest)
+                let (longest, wide) = (x.max(y).max(z), x.min(y).max(x.max(y).min(z)));
+                wide.min((wide * longest / BRANCH).sqrt())
             }
         }
     }
