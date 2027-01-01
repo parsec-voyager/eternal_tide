@@ -25,7 +25,7 @@ The worlds are the same nine. What's changed is what went wrong:
 - **What Earth may cost:** the limit on starts of Earth in 24 hours didn't hold with a full disk, or with two copies of the game open. Now a start that can't be written down isn't made, and the key's page says why.
 - **Your Google key:** leaving its page right after opening it could hold the picture still for up to a second, in the headset too.
 - **Two copies of the game on one computer:** when both saved their settings at the same moment, one could lose what you had just changed.
-- **The files of your flights**, which help us when you report something: one begun within a second of the last took its place, and following a pilot wrote the pilot's flight into yours. Each has its own now. They also hold how you moved the sticks. They stay on your device, as before.
+- **The files of your flights**, which help us when you report something: one begun within a second of the last took its place, and following a pilot wrote the pilot's flight into yours. Each has its own now. They also hold how you moved the sticks, and the game keeps the last 100, not 12, in 1 GB at most. They stay on your device, as before.
 
 ## What hasn't been tried yet
 
