@@ -2,7 +2,8 @@
 # quest_hold.sh on [hours] | off | status: the headset held awake as if worn for a working session, so it never sleeps
 # and so never locks: unlocked once by the user, it stays unlocked on their head and on the table while their flights
 # and the tests take turns (putting it on or taking it off doesn't end the hold). A session's length is the user's:
-# told when 3 hours are up, they say whether to go on (`on` again) or stop (`off`). `off` as soon as the tests are done.
+# told when 3 hours are up, they say whether to go on (`on` again) or stop (`off`). `off` as soon as the tests are done:
+# it copies the pilot's new flights to the Mac first (flights.sh pull), the headset still awake and nothing being timed.
 # A forgotten hold ends by itself, watched from the headset (a shell there, its files /data/local/tmp/er_hold*), so
 # also with the Mac asleep or the cable out:
 #   30 minutes after the last test ended (quest_test.sh sets the time in er_hold.idle, never within its own limit)
@@ -99,8 +100,21 @@ WATCH
   ;;
 off)
   # (in one go: cut short after the watch is gone, the hold runs out by itself)
-  $A shell "$WATCH && kill -9 \$p; rm -f $F $F.pid $F.idle $F.ended; am broadcast -a com.oculus.vrpowermanager.automation_disable > /dev/null"
-  echo "hold off: the headset sleeps (and locks) after its own sleep timer"
+  let_go() {
+    $A shell "$WATCH && kill -9 \$p; rm -f $F $F.pid $F.idle $F.ended; am broadcast -a com.oculus.vrpowermanager.automation_disable > /dev/null"
+    echo "hold off: the headset sleeps (and locks) after its own sleep timer"
+  }
+  # (however the copying goes, the hold ends: stopped by a signal in the middle of it too, so it's waited for in the
+  # background, where a signal is heard at once)
+  trap let_go EXIT
+  trap 'kill $copying 2> /dev/null; exit 1' INT TERM HUP
+  # (`off test` is quest_test.sh's, whose test's own log may still be among the flights. And the headset's alone: a test
+  # flying on the Mac meanwhile has its log among the Mac's)
+  if [[ ${2:-} != test ]]; then
+    timeout 300 ${0:A:h}/flights.sh pull quest &
+    copying=$!
+    wait $copying || echo "quest_hold.sh: not all of the pilot's new flights are on the Mac: tools/flights.sh pull quest, with the headset awake" >&2
+  fi
   ;;
 busy) # (quest_test.sh's: a test of so many seconds at most starts, or 0, one has ended)
   (( $2 )) && charged "no test started"

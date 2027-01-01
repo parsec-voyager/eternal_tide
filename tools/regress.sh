@@ -70,10 +70,12 @@ record_flight() {
 # not godot/maps, which is what the pilot has to pick from
 make_map() {
   local to=$out/made/$1 like=${1%%.*} start=() close=(--center 0.25 -0.75 1.25 --look -0.311 0.932 -0.186)
+  local what=${like%%_*}   # the fractal: the map's name up to its first _, but for those below
   [[ -f $to ]] && return
   mkdir -p $out/made
   case $like in
     menger|mandelbulb|mandelbox|climb|odd|forest|pythagoras|cantor) ;;
+    painted_canyons|skyscrapers|slate_cliffs) what=$like ;;
     menger_in) start=(--center 0.03 -0.05 0.02 --look 0 1 0) ;;   # in the hole through it, looking along it
     mandelbox_dense) start=(--center -6.0000637111614 0.1224944984653 -1.2878204587716 --unit 1.3448289834251356e-6 \
       --look 0.40454 0.887132 -0.222135) ;;
@@ -90,7 +92,7 @@ make_map() {
     pythagoras_deep) start=(--center -2.2 0.8 1.2 --look 0.05 -1 0 --unit 0.0001 --down $(repeat 30 print big small big)) ;;   # 90 cubes up it
     *) print -u2 "regress.sh: no way to make $1"; return 1 ;;
   esac
-  python3 $here/${${1%.json}##*.}_map.py ${here:h}/vectors/maps/plane_2x2_strapwork.json ${like%%_*} $to $start
+  python3 $here/${${1%.json}##*.}_map.py ${here:h}/vectors/maps/plane_2x2_strapwork.json $what $to $start
 }
 rm -f $out/*.beside(N) $out/*.pid(N)
 # A flight in the background is stopped with this script (Ctrl-C, a timeout), or it goes on hidden under what's next
