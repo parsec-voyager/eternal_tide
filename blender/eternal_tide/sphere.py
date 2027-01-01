@@ -128,11 +128,6 @@ def motif_of(obj):
     return name if name in MOTIFS else DEFAULTS["motif"]
 
 
-# Whether the core's rays and plans from inside a sphere have its floor (after 0.35.0); by an older one a view from
-# inside is planned from as far over it, and a click there is on it (Floor.plan_for(), select_if_looking_at_it())
-FROM_INSIDE = math.isfinite(tiling._native.SphereWorld("0 1 0 0", 1.0).ray_hit((-0.5, 0.0, 0.0), (1.0, 0.0, 0.0)))
-
-
 def normal_of(world):
     """The anchor's way up, a unit vector (cube axes)"""
     return np.array(world.normal())
@@ -913,9 +908,6 @@ def make_shader(layout, motif, composite=False, write_depth=True, tiles=False):
     import gpu
     # The chart's, the fold's, the motif's and the planet's numbers, the core's own: it plans the levels with them
     numbers = tiling._native.sphere_defines(layout, motif)
-    # (a core before 0.35.0 has neither, and finds the planet's tiles as if they were these)
-    numbers.setdefault("LAT_GUARD", numbers["POLE_GUARD"])
-    numbers.setdefault("PAGE_APART", 0)
     table, most_levels = numbers.pop("SERIES_TABLE"), numbers.pop("MAX_LEVELS")
     vertices = numbers.pop("ICO_VERTICES", ())
     info = gpu.types.GPUShaderCreateInfo()
@@ -1144,9 +1136,6 @@ def ground_of(obj, floor=None):
 
 _grounds = {}        # map object's session_uid -> ground_of()'s
 
-# What the core's floor_move() takes after the point: nothing; in core 0.35.0 and before how far the lens clip reaches,
-# which its floor was a share of (a floor in meters is that share of a meter)
-FLOOR_REACH = () if hasattr(getattr(tiling._native, "EarthGround", None), "least") else (1.0,)
 # The most of the floor that's the lens clip's, a share of the drone's height over the valley level: auto scale grows the
 # drone as the floor lifts it, and the clip with it, so one that reached as far as the drone is high would lift it for ever
 FLOOR_MOST = 0.5
@@ -1248,8 +1237,8 @@ def surface_vector(obj, camera_world):
 
 
 def base_height(obj, world, p):
-    """How far map point p is over the valley level (follow_base()), in map units, at least "tiles_least" (10 meters in
-    core 0.35.0 and before): the height auto scale measures with 3D tiles (surface_vector())"""
+    """How far map point p is over the valley level (follow_base()), in map units, at least "tiles_least": the
+    height auto scale measures with 3D tiles (surface_vector())"""
     return ground_of(obj).base_height(meters_of(obj, world, p)) * map_scale(world)
 
 
@@ -1388,7 +1377,7 @@ def floor_move(obj, camera_world):
     if floor == 0.0:
         return None
     world = world_of(obj)
-    move = ground_of(obj, floor).floor_move(tiles_of(obj).core, meters_of(obj, world, p), *FLOOR_REACH)
+    move = ground_of(obj, floor).floor_move(tiles_of(obj).core, meters_of(obj, world, p))
     return None if move is None else world_vector(obj, np.array(move) * map_scale(world))
 
 
@@ -1556,9 +1545,6 @@ def select_if_looking_at_it(scene, camera, rig_names=("Drone", "Drone_Camera", "
         world = world_of(obj)
         c = lifted(world, map_point(obj, camera.matrix_world.translation), lift_of(obj))
         ahead = map_vector(obj, np.array(camera.matrix_world.to_3x3())[:, 2] * -1.0)
-        height = world.height(c)
-        if height < 0.0 and not FROM_INSIDE:
-            return -height / float(np.linalg.norm(ahead))
         return world.ray_hit(c, ahead)
 
     ahead = {obj: distance(obj) for obj in shown_spheres(scene)}
@@ -1621,8 +1607,6 @@ class Floor:
         of where it was made (the shader gets the camera's place every frame; the plan only says which levels to draw
         and how to scale them). camera and clip_end in map units."""
         height = world.height(camera)
-        if height < 0.0 and not FROM_INSIDE:
-            camera = np.asarray(camera) + 2.0 * height * np.array(world.down(camera))
         h = max(abs(height), 1e-300)
         step = h * PLAN_MOVE
         # (a globe's radius isn't in its world's text)

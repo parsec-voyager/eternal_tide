@@ -245,9 +245,7 @@ def settle(obj, camera, clip, start):
         # (only the fade in: older maps hold an [in, in, out, out] band, and nothing fades out now)
         look = (*(float(setting(obj, name)) for name in ("focal", "half_width", "outline", "radius", "min_bar_px")),
                 [float(px) for px in (setting(obj, "fade") or [])[:2]])
-    # (a core of 0.35.0 or before has no set_near(): it builds the levels nearer than the clip start too)
-    if hasattr(drawn.flown, "set_near"):
-        drawn.flown.set_near(clip[0])
+    drawn.flown.set_near(clip[0])
     mesh, place, answer = drawn.flown.tick(
         obj[surface.STATE], camera, clip[1], float(surface.setting(obj, "window")),
         float(surface.setting(obj, "floor_cells")), look, time.perf_counter(), start, background.enabled, BUILD_BUDGET)
