@@ -16,4 +16,4 @@ sierpinski.fractal            |    3416    4906       1 |
 sphere_cube_sierpinski.sphere |   22624   40088      41 |
 torus_cells                   |  105627  175348      87 |
 torus_penrose                 |  108470  279803     161 |
-made:scene                    |   32557   48417      14 |
+made:scene                    |   26998   42093      14 |
