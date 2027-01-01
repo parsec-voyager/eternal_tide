@@ -192,6 +192,13 @@ fn dives(height: f64, k: i64) -> i64 {
     if short.is_finite() { (short.ceil() as i64).clamp(1, MOST_DIVES) } else { MOST_DIVES }
 }
 
+/// How many levels a climb takes the world up for a height (map units) over LOW k^2: as many as bring it back under it.
+/// A drone grown big against its height climbs more than k times a tick (the dives' other way round).
+fn climbs(height: f64, k: i64) -> i64 {
+    let over = (height / (LOW * (k * k) as f64)).ln() / (k as f64).ln();
+    if over.is_finite() { (over.ceil() as i64).clamp(1, MOST_DIVES) } else { 1 }
+}
+
 /// A level's material: its colors (its table's, by the bars' codes its corners hold: patches.rs's coded()) shown by
 /// `shown` over the floor's, lit from both sides; the headset's fog in it (the Godot project's fog.gdshaderinc).
 ///
@@ -2066,10 +2073,11 @@ impl ErSurfaceMap {
     /// A loop or a recenter if the drone has left the world's comfort (the add-on's surface.loop() and recenter()):
     /// lower than LOW, a dive (the anchor's own point on the next finer lattice: everything in map units k times
     /// bigger), as many levels as it takes to come back over LOW (dives()); higher than LOW k^2, a climb (onto the
-    /// coarser lattice point under the drone first); further from the anchor than the map's recenter reach (so many
-    /// units, or heights), a recenter (onto the lattice point under it), a dive that far out onto the finer lattice
-    /// point under it at once. The camera is carried over as the new world places the old one (enter_world()). A
-    /// follower's world is its pilot's alone: it neither loops nor recenters on its own.
+    /// coarser lattice point under the drone first), as many as bring it back under that (climbs()); further from the
+    /// anchor than the map's recenter reach (so many units, or heights), a recenter (onto the lattice point under it),
+    /// a dive that far out onto the finer lattice point under it at once. The camera is carried over as the new world
+    /// places the old one (enter_world()). A follower's world is its pilot's alone: it neither loops nor recenters on
+    /// its own.
     fn keep_world(&mut self, map: &Map, chart: &Chart) {
         if self.following {
             return;
@@ -2081,7 +2089,7 @@ impl ErSurfaceMap {
         let level = if height < LOW {
             self.levels + dives(height, k)
         } else if height > LOW * (k * k) as f64 && self.levels > 0 {
-            self.levels - 1
+            (self.levels - climbs(height, k)).max(0)
         } else {
             self.levels
         };
@@ -2264,6 +2272,28 @@ impl ErSurfaceMap {
 
 #[cfg(all(test, unix))]
 mod tests {
+    use super::{LOW, MOST_DIVES, climbs};
+
+    /// A climb takes the world up as many levels as bring the height back under LOW k^2, and no more: one a frame left it
+    /// behind a drone grown big against its height (the user's flight of 28 December 2026, the map gone for two seconds)
+    #[test]
+    fn a_climb_takes_the_world_up_as_far_as_the_height_asks() {
+        for k in [2, 3, 5] {
+            let most = LOW * (k * k) as f64;
+            for height in [1.001, 1.9, 7.0, 1e3, 1e9] {
+                let up = climbs(most * height, k);
+                let left = height / (k as f64).powi(up as i32);
+                assert!(left <= 1.0 + 1e-9, "k {k}: {height} times too high, {up} levels up leave {left}");
+                assert!(
+                    up == 1 || left * k as f64 > 1.0 - 1e-9,
+                    "k {k}: {height} times too high, {up} levels are too many"
+                );
+            }
+            assert_eq!(climbs(f64::INFINITY, k), 1);
+            assert_eq!(climbs(f64::MAX, k), MOST_DIVES);
+        }
+    }
+
     /// The name of the code in the library (build.rs) is the one the build scripts work out for the checkout
     #[test]
     fn the_scripts_know_this_code_by_the_same_name() {

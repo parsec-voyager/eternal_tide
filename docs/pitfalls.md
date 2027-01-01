@@ -117,6 +117,12 @@ depth, then their children by name, for the map tick's callees. The headset's pr
 - **A Java object's methods named like Godot's own** (`get`, `set`, `call`, `connect`): Godot asks its own first, and
   goes on to Java's only if that one fails, so a Java list's `get(k)` works in a debug build and is always null in a
   release one. Ask Java by a name Godot hasn't (`pads.gd`'s `android_ranges()`).
+- **Android announces every controller again when one of the headset's own apps changes**, every quarter of an hour in the
+  middle of a flight (in its log: `InputReader: Reconfiguring input devices, changes=KEYBOARD_LAYOUTS`, then
+  `GodotInputHandler: === New Input Device`). Godot takes it as gone and back at once: its axes are at 0 till its next
+  event, and none comes while the sticks are still, for seconds. Read a joypad by `pads.gd`'s `axis()`, which has them as
+  they were till then, never by `Input.get_joy_axis()`. A button held through it reads as let go, and nothing tells of it
+  once it is.
 - **An equirect layer where the headset's program can't draw one** is a sphere Godot stands in the world, and the map's
   levels, drawn in the order of their materials' ranks, went over parts of it: `xr.gd`'s `stand()` puts it last. Monado
   21 says it draws them, and does it wrong for any but a whole sphere (its `equirect2.frag` leaves out the layer's

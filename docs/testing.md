@@ -167,7 +167,7 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   and a release, not for a pull request.
 - **What reads a keyboard, gamepad, radio or Quest controller (`helm.gd` says who flies), and the panel's own devices:**
   `tests/who_flies.gd` (devices plugged, pulled out and swapped, the panel opened and shut in between, a radio's
-  channels as Android gives them), and `tests/xr_handover.gd` in a made-up headset. `tests/joypads.gd` makes up a radio
+  channels as Android gives them, a controller announced again in flight), and `tests/xr_handover.gd` in a made-up headset. `tests/joypads.gd` makes up a radio
   or a gamepad for a test, down to the events Godot sends for a real one: none has to be plugged in, and one that is
   doesn't count.
 - **The panel's numbers and what it shows:** `tests/ui_typed.gd` types them; `tests/loop_shown.gd` holds the Loop and
@@ -201,9 +201,12 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
 - **Anything at all:** `tools/regress.sh <out> mac` (the verdict tests the batteries don't fly; `quest` in the
   headset, `standin` in the made-up one). A test passes only if it says PASS and the game then closes by itself: a crash
   or a hang after it is a FAIL, and so is a name that isn't in the list.
-- **The runners themselves** (`regress.sh`, `regress_ci.sh`, `godot_test.sh`, `soak.sh`, `flights.sh replay`):
-  `tools/regress_verdicts.sh`, 15 seconds on Linux or a Mac: a made-up Godot that passes, fails, crashes, hangs or says nothing, and what each has to
-  come out as. GitHub runs it before the game's tests.
+  This repo's own maps (`vectors/maps/`, and the sphere maps made from them) are lent to `godot/maps/` for the run where
+  it hasn't them, and taken back at its end, a stopped run's too: what was there stays. One run at a time in a checkout.
+- **The runners themselves** (`regress.sh`, `regress_ci.sh`, `godot_test.sh`, `soak.sh`, `flights.sh replay` and
+  `pull`): `tools/regress_verdicts.sh`, 15 seconds on Linux or a Mac: a made-up Godot that passes, fails, crashes, hangs
+  or says nothing, and what each has to come out as; and a made-up headset with flights to copy. GitHub runs it before
+  the game's tests. (Its crashes are kills on a Mac: each real one opened a window there, "Godot quit unexpectedly".)
 - **What keeps the game from flying** (a map that can't be opened, a radio or gamepad that isn't there) and Esc:
   `tests/cant_fly.gd`, with no controller connected; `--shots=<folder>` for a picture of each line it says.
 - **Orbit, zoom, or the pose drawn between two steps:** `tests/orbit_height.gd` on a sphere map: the height held as the
@@ -439,20 +442,21 @@ right after.
 ## The flight recorder
 
 The game logs every flight to `user://flights/<when>_<map>.jsonl`, from the pilot's first touch of a control in it (a
-map only looked at has none); the last 12 are kept. It records the drone's state 10 times a second (what
-`--replay-state` follows) and, each second, fps, the longest frame and where its time went (tick parts, the flight's
-step, process, render and GPU ms), the process's memory (`process_mb`), triangles and draw calls, and the map's stats
-line. Since 28 December 2026 also the two sticks as the HUD's gimbals show them, at each frame (up to 100 a second),
-whichever controller flies (Quest, gamepad or radio; the keyboard alone has none), the panel open or not: the `"k"` lines,
+map only looked at has none); the last 100 are kept, and no more than 1 GB of them: the oldest goes first. It records
+the drone's state 10 times a second (what `--replay-state` follows) and, each second, fps, the longest frame and where
+its time went (tick parts, the flight's step, process, render and GPU ms), the process's memory (`process_mb`),
+triangles and draw calls, and the map's stats line. Since 28 December 2026 also the two sticks as the HUD's gimbals
+show them, at each frame (up to 100 a second), whichever controller flies (Quest, gamepad or radio; the keyboard alone has none), the panel open or not: the `"k"` lines,
 main.gd's `flight_log` says how they read. That's 42 to 62 MB an hour, some 7 of them the sticks'. Past 64 MB the states
 and sticks come half as often, past 128 a quarter, so a game left running doesn't fill the disk. A log from before has no
 sticks, and replays the same. In the endless rooms a state says only what's new of the walls crossed since the line before
 (`crates/godot/src/rooms/told.rs`); fly.gd's replay reads it back whole.
 
 - `tools/flights.sh pull` copies the headset's flights (it must be awake) to `flights/quest/` and the Mac's to
-  `flights/mac/` (git-ignored); `list`; `report [<flight>]` (`tools/flight_report.py`: `--all`, or `--around
-  HH:MM:SS`, a screenshot's clock time, for the ten seconds either side); `replay <flight> mac|quest [out]` (one that
-  isn't followed to its end says REPLAY FAIL, and why).
+  `flights/mac/` (git-ignored), those that aren't there yet: nothing takes them away there. `tools/quest_hold.sh off`
+  does it too (`pull quest`, the headset's alone), so the flights are copied each time the headset has been used for a test; `list`; `report [<flight>]`
+  (`tools/flight_report.py`: `--all`, or `--around HH:MM:SS`, a screenshot's clock time, for the ten seconds either
+  side); `replay <flight> mac|quest [out]` (one that isn't followed to its end says REPLAY FAIL, and why).
 - Pictures at moments of a replay: `--test=res://tests/replay_shots.gd --at=<s,...> --shots=<folder>`.
 - What the map swaps under a still view: `--window --spectator --no-link --replay-state=<a flight> --replay-from=0
   --replay-hold=<s> --test=res://tests/hold_swaps.gd --shots=<folder> --only=floor --build-slow=4` flies a recorded
@@ -1396,3 +1400,16 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 1-1 each tick took 6 ms for half a one after a drone had leveled out low over the smooth Penrose monkey: the tiles
   cut ahead of it reached a thousand heights. Every test flight dives or climbs all the way, and none levels out ->
   `a_drone_that_levels_out_has_its_rungs_cut_for_no_more_than_the_ways_start` (crates/godot/src/rungs_ahead.rs).
+- 1-1 an object selected with the radio's switch held on was deselected by itself, some 7 times in the user's flights of 28
+  December to 1 January: Android had announced the radio again, its axes at 0 till its next event. The tests pulled a radio
+  out and plugged it in at rest, never with its click or throttle on -> `who_flies.gd` has one announced again in flight
+  (`Joypads.announce()`).
+- 1-1 a run of `tools/regress.sh` left the repo's maps in `godot/maps/`, so an old Sierpinski the user had taken out
+  would have been in their list again, and without it six tests had no map to fly -> lent for the run and taken back, a
+  stopped run's too (`tools/regress_verdicts.sh`, whose first try of it passed with the maps left there: it looked for
+  words that were there either way).
+- 1-1 the map was gone from the view for two seconds in the user's flight of 28 December: in a fast climb with the drone
+  grown by hand to some 15 times what its height makes it, the world came up a level a frame at the most and was left
+  behind, the drone's height 10^60 of its units and more (a dive takes as many levels as it needs). The tests' climbs go
+  at a set pace, the scale stick at rest, and the review of 26 December had taken it for a thing of drones thousands of
+  times too big -> `deep_climb.gd`, and `a_climb_takes_the_world_up_as_far_as_the_height_asks` (crates/godot/src/lib.rs).
