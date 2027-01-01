@@ -57,8 +57,8 @@ use view::{Aim, BANDS, TURN, band_of};
 const MARGIN: f64 = 0.25;
 /// A batch is picked for a view this many times as far as the camera's, which grows with the drone
 const FARTHER: f64 = 1.25;
-/// The most solids drawn all round: a standalone headset draws the Forest's 80,000 at 72 frames a second, and little more
-const MOST: usize = if cfg!(target_os = "android") { 80_000 } else { 120_000 };
+/// The most solids drawn all round
+const MOST: usize = 120_000;
 /// Past this many times as far as it's good for, a batch is another place's (a flight started over, a follower's pilot
 /// found): the next is picked before anything's drawn
 const ELSEWHERE: f64 = 64.0;

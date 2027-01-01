@@ -33,7 +33,7 @@ const FLAT: f64 = 1.0e30;
 /// What's asked for: the map as it is for an eye at a map point, as far as reach, thin being how many radians across
 /// what's drawn is at the least, and nothing nearer than least being seen (the camera's near plane). Of more solids than
 /// most the widest as the eye has them are drawn: how wide the last of them is goes smoothly from place to place, so that
-/// none comes and goes as the eye flies on
+/// no more than a few at a time go again as the eye flies on into more of them (none do on a map whose finest is enough)
 #[derive(Clone, Debug)]
 pub struct Ask {
     pub place: Place,
@@ -274,7 +274,7 @@ pub struct Picked {
     pub nearest: f64,
     /// How far the eye may go before something may be missing (map units)
     pub slack: f64,
-    /// How many radians across what's drawn is at the least: what was asked for, or more (Ask's most)
+    /// How many radians across what's drawn is at the least: what was asked for, or more (the map's finest, Ask's most)
     pub thin: f64,
     /// How many pieces were looked at
     pub pieces: usize,
@@ -286,7 +286,7 @@ pub fn pick(rules: &Rules, ask: &Ask) -> Picked {
     let near = Near::new(rules, &ask.place, ask.eye, (1.0 + SLACK) * ask.reach);
     let nearest = near.nearest(rules, ask.eye, 0.0, false).distance.clamp(0.0, ask.reach);
     let least = nearest.max(ask.least).min(ask.reach);
-    let (mut ask, mut cut) = (ask.clone(), CUT);
+    let (mut ask, mut cut) = (Ask { thin: ask.thin.max(rules.finest), ..ask.clone() }, CUT);
     loop {
         let mut picked = Picked {
             solids: Vec::new(),

@@ -1436,6 +1436,10 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   places at the Mac's window had too many: a few views picked by hand had shown none, and no test flew through one ->
   `a_map_too_dense_to_draw_is_drawn_coarser` (crates/engine/tests/copies.rs) holds how fine it is from one place to the
   next.
+- 1-1 even so some of the small cubes ahead went away again in a dive into the thick of the Pythagoras tree, in a big
+  window, up to one in nine at a step 6% nearer: the widest of too many are others as the drone flies on. Found by
+  counting what goes, which no picture had shown -> the tree's `finest`, and
+  `what_is_ahead_in_the_thick_of_the_tree_stays` (crates/engine/tests/copies.rs).
 - 1-1 a cube near the drone could lack a side for a moment in a fast flight, its inside to be seen: a side was left out
   if the eye wouldn't come to face it before the next pick, and a pick can be later than that. Found by a fresh reader
   of the change before it merged; the flight tests take their pictures from a drone that's held still ->
