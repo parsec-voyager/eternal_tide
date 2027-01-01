@@ -5,6 +5,10 @@
 //! (kept while it holds, taken from the last walk where it still does, placed in another world after a loop), and
 //! single answers. What's held: every answer worked out (which level, whether it found a bar and which kind, the
 //! clearance, in the Python's order: so which answers were kept and which asked again), and what each call returns.
+//! (Two rows are the engine's own answers: since 27 December 2026 a flat map's faces are looked for as far as any of
+//! its levels covers. The Penrose sphere's level of run 3, op 6 has six tiles more, past what it says it covers. On the
+//! Darb-i Imam torus level 0 has ten faces for one, and says it covers a quarter of the smallest one's tile, not of the
+//! drone's own face's: the last answer of run 4, op 7 holds that far, 0.66 of the Python's.)
 //!
 //! giants_smooth.json: the same script on the smooth monkey (a Penrose map on a subdivision surface: its chart made from
 //! the mesh by the supplier, and each call made again whole at a `Stop::Need` with the supplier's answer given, the

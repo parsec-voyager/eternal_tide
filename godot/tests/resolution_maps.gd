@@ -48,6 +48,8 @@ func changed(what: String) -> void:
 
 func run() -> void:
 	var first: String = main.map_path
+	# (off on a Mac unless the player puts it on)
+	main.ui.change("app", "auto_resolution", true)
 	while main.load_hold >= 0.0 or main.since_load < 2.0:
 		await get_tree().process_frame
 	check(drawn().size() > 0 and main.resolution.passes == drawn(), "a sphere: its %d pictures measured" % drawn().size())

@@ -15,6 +15,9 @@ const BIGGER := 1.25
 const LONGEST := 60.0
 ## The farthest from below the drone a level's middle may be (of the drone's height)
 const OFF := 0.01
+## 2^63, a float's sign among its bits: its tens and its ones
+const SIGN_TENS := 922337203685477580
+const SIGN_ONES := 8
 
 var main: Node
 var failures := 0
@@ -55,18 +58,25 @@ func at(state: Dictionary, k: float, aside: float) -> Dictionary:
 	return out
 
 
-## A float from its 64 bits
-func from_bits(bits) -> float:
+## A float from its 64 bits, a text of their number. (A number in JSON is a float to Godot: its last digits went, and a
+## negative float's, more than an int holds, was no number on an ARM chip and 0 on an Intel one, till 1 January 2027)
+func from_bits(bits: String) -> float:
+	# (the sign is the highest bit, 2^63, taken off by tens and ones: whole it's too big)
+	var tens := bits.left(-1).to_int()
+	var ones := bits.right(1).to_int()
+	var negative := tens > SIGN_TENS or (tens == SIGN_TENS and ones >= SIGN_ONES)
 	var bytes := PackedByteArray()
 	bytes.resize(8)
-	bytes.encode_s64(0, int(bits))
-	return bytes.decode_double(0)
+	bytes.encode_s64(0, (tens - SIGN_TENS) * 10 + ones - SIGN_ONES if negative else tens * 10 + ones)
+	return -bytes.decode_double(0) if negative else bytes.decode_double(0)
 
 
 ## How far the middle of the level drawn that's farthest off is from below the drone (of its height), and how many are
 ## drawn
 func farthest() -> Array:
-	var drawn: Dictionary = JSON.parse_string(main.map.levels_drawn())
+	# (the numbers in its lists, each a float's 64 bits, as texts: from_bits())
+	var listed := RegEx.create_from_string("(?<=[\\[,])(\\d+)(?=[,\\]])")
+	var drawn: Dictionary = JSON.parse_string(listed.sub(main.map.levels_drawn(), "\"$1\"", true))
 	var below: Array = drawn["camera"].map(from_bits)
 	var most := 0.0
 	var count := 0
