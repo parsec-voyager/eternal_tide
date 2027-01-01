@@ -356,14 +356,14 @@ func run() -> void:
 func announced_again(throttle: int) -> void:
 	# (the radio alone, as in the headset)
 	Joypads.pull(GAMEPAD)
-	for gone in [0, 1]:
-		var how := "announced again" if gone == 0 else "announced again, gone for a frame"
+	for way in [["announced again", 0, -1], ["announced again, gone for a frame", 1, -1], ["announced again, a stick's event under way", 0, throttle]]:
+		var how: String = way[0]
 		await again()
 		await radio({throttle: 0.5, 7: 1.0})
 		await frames(5)
 		check("%s: selected before" % how, selected(), main.map.stats())
 		var least := speed()
-		await Joypads.announce(RADIO, gone)
+		await Joypads.announce(RADIO, way[1], way[2])
 		var lost := 0
 		for i in range(40):
 			await frames(1)
@@ -375,6 +375,15 @@ func announced_again(throttle: int) -> void:
 			Joypads.move(RADIO, a, {throttle: 0.25}.get(a, REST[a]))
 		await frames(5)
 		check("%s, then heard from: its switches as they are" % how, not selected() and main.camera.axis(RADIO, throttle) == 0.25, [main.map.stats(), main.camera.axis(RADIO, throttle)])
+	# Pulled out and plugged in while the app sleeps (the headset taken off), no frame between: another flight's sticks
+	await again()
+	await radio({throttle: 0.5, 7: 1.0})
+	await frames(5)
+	Pads.last[RADIO][3] -= 5000
+	await Joypads.announce(RADIO)
+	check("plugged in again after a sleep: nothing's held", is_nan(main.camera.axis(RADIO, throttle)), main.camera.axis(RADIO, throttle))
+	await frames(5)
+	check("and what its click had selected is let go", not selected(), main.map.stats())
 	await radio()
 
 	# The panel open by a switch of the radio's
@@ -387,6 +396,13 @@ func announced_again(throttle: int) -> void:
 	await Joypads.announce(RADIO)
 	await frames(10)
 	check("announced again: it stays open", ui.is_open, ui.is_open)
+	await shut()
+	Joypads.press(RADIO, 11, true)
+	await wait(1.0)
+	check("open by it again, the sticks still since", ui.is_open and Pads.again.has(RADIO), [ui.is_open, Pads.again])
+	Joypads.press(RADIO, 11, false)
+	await frames(5)
+	check("and shut by it", not ui.is_open, ui.is_open)
 	await shut()
 	await radio()
 	ui.change("app", "radio_panel", "sticks")

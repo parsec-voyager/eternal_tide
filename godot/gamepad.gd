@@ -202,8 +202,8 @@ func radio_panel(sticks: Array, delta: float) -> void:
 	if way == "button" and radio.held(button):
 		radio_switch += delta
 	else:
-		# (not one a radio announced again reads as let go, Pads.again)
-		if way == "button" and radio_switch >= RADIO_SWITCH and main.ui.is_open and not Pads.again.has(Pads.radio()):
+		# (not one a radio announced again reads as let go: Pads.again)
+		if way == "button" and radio_switch >= RADIO_SWITCH and main.ui.is_open and not Pads.just_back(Pads.radio()):
 			main.toggle_panel()
 		radio_switch = 0.0
 	# The stick command, held long enough
