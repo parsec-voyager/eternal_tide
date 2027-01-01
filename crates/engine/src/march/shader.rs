@@ -13,6 +13,8 @@ enum Told {
     /// What an absolute value is taken of, as exactly as its distance from 0 is known
     Signed(Node),
     Clamp(Node, usize),
+    /// How far a wave's own is over its lower end, or under its upper
+    Wave(Node, usize),
 }
 
 /// How a round of the camera's orbit is handed to the shader: which numbers, in which order; the point itself is the vec4
@@ -59,6 +61,7 @@ impl Layout {
                 Op::Root(_) => ask(Told::At(node)),
                 Op::Abs(_) => ask(Told::Signed(node)),
                 Op::Clamp(..) => (0..3).for_each(|k| ask(Told::Clamp(node, k))),
+                Op::Wave(..) => (0..2).for_each(|k| ask(Told::Wave(node, k))),
                 _ => {}
             }
         }
@@ -79,6 +82,7 @@ impl Layout {
         let numbers = self.told.iter().map(|told| match *told {
             Told::At(node) => round.at[node],
             Told::Signed(node) => round.ends[node][0].float(),
+            Told::Wave(node, k) => round.ends[node][k].float(),
             Told::Clamp(node, k) => {
                 let Op::Clamp(_, low, high) = math.ops[node] else { unreachable!() };
                 round.clamp(node, high - low)[k]
@@ -168,6 +172,30 @@ impl Lines<'_> {
                     before = format!("\tfloat s{node} = n{a} + {off};\n");
                     format!("clamp(s{node}, {down}, {up})")
                 }
+                Op::Wave(a, low, high) => {
+                    // (steps::waved())
+                    let wide = number(high - low);
+                    let [over, under] = if plain {
+                        before = format!("\tfloat s{node} = n{a} - {};\n", number(low));
+                        [String::from("0.0"), wide.clone()]
+                    } else {
+                        let [over, under] = [0, 1].map(|k| self.layout.name(Told::Wave(node, k)));
+                        before = format!("\tfloat s{node} = min({over}, {under}) < 0.0 ? -n{a} : n{a};\n");
+                        [format!("abs({over})"), format!("abs({under})")]
+                    };
+                    writeln!(
+                        before,
+                        "\tfloat w{node} = max(min(s{node}, 2.0 * {under} - s{node}), -s{node} - 2.0 * {over});"
+                    )
+                    .unwrap();
+                    writeln!(before, "\tif (w{node} < -{over} || w{node} > {under}) {{").unwrap();
+                    writeln!(
+                        before,
+                        "\t\tw{node} = {wide} - abs(mod(s{node} + {over}, 2.0 * {wide}) - {wide}) - {over};\n\t}}"
+                    )
+                    .unwrap();
+                    format!("w{node}{}", if plain { format!(" + {}", number(low)) } else { String::new() })
+                }
             };
             writeln!(self.text, "{before}\tfloat n{node} = {value};").unwrap();
         }
@@ -196,6 +224,11 @@ fn round(formula: &Formula, layout: &Layout, plain: bool, cube: Option<&steps::C
             let at = if plain { String::from("d") } else { format!("(o{}.xyz + d)", layout.point) };
             format!("{} * {at}.x / max(length({at}), TINY)", number(AROUND))
         }
+        Tone::Inside(within) => {
+            let at = if plain { String::from("d") } else { format!("(o{}.xyz + d)", layout.point) };
+            format!("length({at}) < {} ? {} : 0.0", number(within), number(HELD))
+        }
+        Tone::Grown(by) => format!("by > {} ? {} : 0.0", number(by), number(HELD)),
     };
     let [x, y, z] = formula.out;
     let by = if plain { String::new() } else { format!("{} + ", layout.at(&formula.math, formula.stretch)) };
@@ -225,6 +258,23 @@ fn round(formula: &Formula, layout: &Layout, plain: bool, cube: Option<&steps::C
         end(3, 1),
         if plain { "" } else { "i, " },
     )
+}
+
+/// How far a settled point is from the nearest mark, as far out as it is ([`steps::Settling`])
+fn settled(formula: &Formula, layout: &Layout) -> String {
+    let head =
+        "float far_out(vec3 z) {\n\treturn max(1.0, 0.5 * length(z) / WITHIN);\n}\n\nfloat settled_at(vec3 d) {\n";
+    let Some(settling) = &formula.settling else { return format!("{head}\treturn 0.0;\n}}\n") };
+    let mut lines = Lines { math: &settling.math, layout, text: String::from(head) };
+    lines.write(true);
+    let mut text = lines.text;
+    let [x, y, z] = settling.out;
+    writeln!(text, "\tvec3 z = vec3(n{x}, n{y}, n{z});\n\tvec3 to;\n\tfloat near = 1e30;").unwrap();
+    for mark in &settling.marks {
+        let [x, y, z] = mark.map(number);
+        writeln!(text, "\tto = z - vec3({x}, {y}, {z});\n\tnear = min(near, dot(to, to));").unwrap();
+    }
+    text + "\treturn MARKED * sqrt(near) * far_out(d);\n}\n"
 }
 
 /// What a fractal's shader draws: over the view itself, into a picture of its own first, or that picture's first pass
@@ -274,6 +324,8 @@ pub fn write(formula: &Formula, pass: Pass, sort: Sort) -> String {
         ("NEARER", formula.nearer()),
         ("CLEAR", steps::CLEAR),
         ("CAREFUL", steps::CAREFUL),
+        ("SETTLED", steps::SETTLED),
+        ("MARKED", steps::MARKED),
         ("SHARE", cube.map_or(0.0, |cube| cube.share)),
         ("AGAINST", cube.map_or(0.0, |cube| cube.against())),
         ("HALF", cube.map_or(0.0, |cube| cube.half)),
@@ -289,6 +341,7 @@ pub fn write(formula: &Formula, pass: Pass, sort: Sort) -> String {
         writeln!(text, "const float {name} = {};", number(value)).unwrap();
     }
     writeln!(text, "const bool GROWS = {};\nconst bool CUBED = {};", formula.grows(), formula.cube.is_some()).unwrap();
+    writeln!(text, "const bool SETTLES = {};", formula.settling.is_some()).unwrap();
     writeln!(text, "const int MOST_AFTER = {MOST_AFTER};").unwrap();
     text += "// The camera's place in the fractal and how big the drawn world's unit is there; the rounds of its orbit handed\n\
              // over; and whether its first round is among them (a point far outside is told by the ball the fractal is in)\n\
@@ -309,6 +362,7 @@ pub fn write(formula: &Formula, pass: Pass, sort: Sort) -> String {
     }
     text += &round(formula, &layout, false, arcs);
     text += &round(formula, &layout, true, arcs);
+    text += &settled(formula, &layout);
     text += "#include \"res://march_steps.gdshaderinc\"\n";
     if arcs.is_some() {
         text += "#include \"res://march_near.gdshaderinc\"\n";

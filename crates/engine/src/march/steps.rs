@@ -16,7 +16,7 @@
 use super::{Place, Real, SHELL_STEP, SHELLS, Wide, dot, length, plus, real3, shell_of, stretches};
 use crate::chart::V3;
 use crate::mandelbrot::{float_parts, shifted, to_float};
-use dashu::base::{SquareRoot, UnsignedAbs};
+use dashu::base::{RemEuclid, SquareRoot, UnsignedAbs};
 use dashu::integer::IBig;
 use std::sync::Arc;
 
@@ -38,6 +38,15 @@ pub enum Op {
     Root(Node),
     Abs(Node),
     Clamp(Node, f64, f64),
+    /// Mirrored back at a lower and an upper end as often as it takes to be between them
+    Wave(Node, f64, f64),
+}
+
+/// How wide a wave is, and how far along its way there and back a number is
+fn wave_of(x: &IBig, low: &IBig, high: &IBig) -> (IBig, IBig) {
+    let wide = high - low;
+    let along = (x - low).rem_euclid(&wide * IBig::from(2));
+    (wide, IBig::from(along))
 }
 
 /// Arithmetic on a point, one operation after another
@@ -48,7 +57,8 @@ pub struct Math {
 
 /// What the camera's orbit is at one round of the steps, as an offset from it needs it: each operation's value, and how
 /// far its number is from where a fold turns it back (an absolute value's from 0, a clamp's over its lower end and under
-/// its upper): exactly worked out, as near a crease they're far smaller than the number, and than any float
+/// its upper, a wave's the same once it's folded, both under 0 if it goes the other way then): exactly worked out, as near
+/// a crease they're far smaller than the number, and than any float
 #[derive(Clone, Debug)]
 pub struct Round {
     pub at: Vec<f64>,
@@ -65,6 +75,23 @@ pub fn clamped([over, under]: [f64; 2], wide: f64) -> [f64; 3] {
     } else {
         [0.0, -over, under]
     }
+}
+
+/// How much a wave changes for a number that changes by d, the one it started from being so far over its lower end and
+/// under its upper ([`Round::ends`])
+pub fn waved<T: Real>([over, under]: [T; 2], wide: f64, d: T) -> T {
+    let back = over < T::of(0.0) || under < T::of(0.0);
+    let (d, over, under) = if back { (-d, -over, -under) } else { (d, over, under) };
+    // (past one end it comes back by as much)
+    let once = d.least(under + under - d).most(-(d + over + over));
+    if once <= under && once >= -over {
+        return once;
+    }
+    // (and past the next one too: as good as a float has it)
+    let wide = T::of(wide);
+    let turns = T::of(0.5) * (d + over).over(wide);
+    let along = (turns - turns.floor()) * (wide + wide);
+    wide - (along - wide).abs() - over
 }
 
 impl Round {
@@ -231,6 +258,10 @@ impl Math {
         self.put(Op::Clamp(a, low, high))
     }
 
+    pub fn wave(&mut self, a: Node, low: f64, high: f64) -> Node {
+        self.put(Op::Wave(a, low, high))
+    }
+
     pub fn most(&mut self, a: Node, b: Node) -> Node {
         let (sum, apart) = (self.add(a, b), self.sub(a, b));
         let apart = self.abs(apart);
@@ -253,7 +284,7 @@ impl Math {
         };
         let own = self.ops.iter().map(|op| match *op {
             Op::Of(x) | Op::Plus(_, x) => [fixed(x), IBig::ZERO],
-            Op::Clamp(_, low, high) => [fixed(low), fixed(high)],
+            Op::Clamp(_, low, high) | Op::Wave(_, low, high) => [fixed(low), fixed(high)],
             _ => [IBig::ZERO, IBig::ZERO],
         });
         let own = own.collect();
@@ -275,6 +306,7 @@ impl Math {
                 Op::Root(a) => (told[a], told[node]) = (true, true),
                 Op::Abs(a) => (told[a], told[node]) = (true, true),
                 Op::Clamp(a, ..) => told[a] = true,
+                Op::Wave(a, ..) => (told[a], told[node]) = (true, true),
                 _ => {}
             }
         }
@@ -309,6 +341,11 @@ impl Math {
                     let [low, high] = &fixed.own[node];
                     (&made[a]).clamp(low, high).clone()
                 }
+                Op::Wave(a, ..) => {
+                    let [low, high] = &fixed.own[node];
+                    let (wide, along) = wave_of(&made[a], low, high);
+                    if along > wide { high - (along - wide) } else { low + along }
+                }
             };
             made.push(value);
         }
@@ -323,6 +360,13 @@ impl Math {
             Op::Clamp(a, ..) => {
                 let [low, high] = &fixed.own[node];
                 [Wide::of(&(&made[a] - low), bits), Wide::of(&(high - &made[a]), bits)]
+            }
+            Op::Wave(a, ..) => {
+                let [low, high] = &fixed.own[node];
+                let (wide, along) = wave_of(&made[a], low, high);
+                let back = along > wide;
+                let ends = [&made[node] - low, high - &made[node]];
+                ends.map(|end| Wide::of(&if back { -end } else { end }, bits))
             }
             _ => [Wide { value: 0.0, exponent: 0 }; 2],
         });
@@ -348,6 +392,10 @@ impl Math {
                 Op::Root(a) => made[a].most(T::of(0.0)).sqrt(),
                 Op::Abs(a) => made[a].abs(),
                 Op::Clamp(a, low, high) => made[a].most(T::of(low)).least(T::of(high)),
+                Op::Wave(a, low, high) => {
+                    let x = made[a] - T::of(low);
+                    T::of(low) + waved([T::of(0.0), T::of(high - low)], high - low, x)
+                }
             };
             made.push(value);
         }
@@ -392,6 +440,7 @@ impl Math {
                     let [off, down, up] = round.clamp(node, high - low).map(T::of);
                     (made[a] + off).most(down).least(up)
                 }
+                Op::Wave(a, low, high) => waved(round.ends[node].map(|end| T::of(end.float())), high - low, made[a]),
             };
             made.push(value);
         }
@@ -420,6 +469,10 @@ impl Math {
                 Op::Abs(a) => made[a],
                 Op::Clamp(a, low, high) if at[a] < low || at[a] > high => made[a].map(|m| 0.0 * m),
                 Op::Clamp(a, ..) => made[a],
+                Op::Wave(a, low, high) => {
+                    let turns = 0.5 * (at[a] - low) / (high - low);
+                    if turns - turns.floor() > 0.5 { made[a].map(|m| -m) } else { made[a] }
+                }
             };
             made.push(value);
         }
@@ -530,6 +583,32 @@ impl Math {
                         Spread { by: [0.0, 0.0, 0.0, if above { up } else { down }], off: past + more }
                     }
                 }
+                Op::Wave(a, low, high) => {
+                    let ends = round.ends[node].map(far);
+                    let back = ends[0] < 0.0 || ends[1] < 0.0;
+                    let [over, under] = ends.map(f64::abs);
+                    // (as it goes once it's folded, and its two ends from there)
+                    let on = Spread { by: made[a].by.map(|m| if back { -m } else { m }), off: made[a].off };
+                    let mirrored = Spread { by: on.by.map(|m| -m), off: on.off };
+                    if most(&on) + on.by[3].abs() > (high - low) / units {
+                        return Went::Bent;
+                    }
+                    let (above, past) = match side(&on, over) {
+                        Ok(told) => told,
+                        Err(plane) => return Went::Cut(plane),
+                    };
+                    let (below, more) = match side(&mirrored, under) {
+                        Ok(told) => told,
+                        Err(plane) => return Went::Cut(plane.map(|x| -x)),
+                    };
+                    let mut by = if above && below { on.by } else { mirrored.by };
+                    if !above {
+                        by[3] -= 2.0 * over;
+                    } else if !below {
+                        by[3] += 2.0 * under;
+                    }
+                    Spread { by, off: on.off + 2.0 * (past + more) }
+                }
             };
             made.push(value);
         }
@@ -557,6 +636,9 @@ pub enum Step {
     Power(u32),
     /// The point the orbit started from added
     Add,
+    /// Each number mirrored back at the box's faces, this far out, as often as it takes: space folded up as it is between
+    /// mirrors that face each other, a room like every other
+    Rooms(f64),
 }
 
 impl Step {
@@ -658,6 +740,7 @@ impl Step {
                 (made, m.mul(stretch, by))
             }
             Step::Add => (std::array::from_fn(|k| m.add(z[k], c[k])), stretch),
+            Step::Rooms(side) => (z.map(|x| m.wave(x, -side, side)), stretch),
         }
     }
 }
@@ -691,6 +774,11 @@ pub enum Tone {
     Held(Node),
     /// Where the point is round the pole, even all the way round it (the bulb's: [`super::bulb::tone`])
     Around,
+    /// A quarter where the point is within this of the middle, else nothing: the walls of a hole through what's made of
+    /// copies of itself, and of the holes in those, each a new color
+    Inside(f64),
+    /// A quarter where the round stretches by more than this, else nothing
+    Grown(f64),
 }
 
 /// How much of the palette's round each is worth
@@ -770,6 +858,52 @@ pub const CAREFUL: f64 = 0.9;
 /// How much of a pixel off a ray then stops, over what it does by the ball: as near the fractal itself, by the middle one
 const NEARER: f64 = 1.2;
 
+/// For steps that only mirror a point and turn balls inside out: a round that does neither leaves it where it is, and every
+/// round after that, so its orbit settles. What the steps leave as it is over and over, their fractal, is then as far from
+/// it as from the nearest of some marks: points of the fractal by the region where orbits settle, so many that the nearest
+/// is no more than some percent further than the fractal is. (No orbit but the fractal's own goes on and on, and none
+/// leaves: how far the point was is told by where it settled, as such steps turn a small ball into a ball.)
+#[derive(Clone, Debug, PartialEq)]
+pub struct Settling {
+    /// Further mirrors that leave the fractal as it is, for a point that has settled: fewer marks do then
+    pub math: Math,
+    pub out: [Node; 3],
+    pub marks: Vec<V3>,
+}
+
+/// A round that stretches by no more than this has done nothing (in floats: one by the rim of a ball turned inside out)
+pub const SETTLED: f64 = 1.00001;
+/// The share of the marks' distance that a ray may go. The steps to where a point settled, done backwards, bring the
+/// fractal nearer than their stretch there says by what it changes on the way to it: at worst, with the point they take to
+/// infinity just past the mark, to half.
+pub const MARKED: f64 = 0.5;
+
+impl Settling {
+    pub fn new(mirrors: &[Step], marks: Vec<V3>) -> Settling {
+        let mut math = Math::default();
+        let c = [0, 1, 2].map(|k| math.put(Op::Z(k)));
+        let (mut z, mut stretch) = (c, math.of(1.0));
+        for step in mirrors {
+            (z, stretch) = step.write(&mut math, z, c, stretch);
+        }
+        Settling { math, out: z, marks }
+    }
+
+    /// How far a settled point z is from the nearest mark, and the way there from it mirrored
+    fn nearest<T: Real>(&self, z: [T; 3], made: &mut Vec<T>) -> (T, [T; 3]) {
+        self.math.plainly(z, z, made);
+        let z = self.out.map(|node| made[node]);
+        let to = |mark: &V3| -> [T; 3] { std::array::from_fn(|k| T::of(mark[k]) - z[k]) };
+        let mut ways = self.marks.iter().map(|mark| (dot(to(mark), to(mark)), to(mark)));
+        let first = ways.next().expect("marks");
+        let (square, way) = ways.fold(first, |a, b| if b.0 < a.0 { b } else { a });
+        (square.sqrt(), way)
+    }
+}
+
+/// Further out than anything settles
+const FAR: f64 = 1.0e9;
+
 /// A list of steps has at most MOST_STEPS, and powers of MOST_POWER in all; and one that scales, by SLOWEST or more a round:
 /// the camera's orbit is followed for as many rounds a bit of its place as it takes to stretch by two (patience), each
 /// kept, and at 1.000001 those of a place on the surface were more than there's memory for
@@ -802,6 +936,8 @@ pub struct Formula {
     /// stretches by more than that on average, and inside it the orbit may settle and never stretch at all
     pub patience: f64,
     pub tone: Tone,
+    /// For steps whose orbits settle
+    pub settling: Option<Settling>,
 }
 
 /// The power a list raises a point far out to, and how much it scales it
@@ -849,7 +985,59 @@ impl Formula {
         let steps = steps.to_vec();
         let told = if power > 1.0 { 1.0 } else { TOLD * bailout };
         let plain = if power == 1.0 && scaled > 1.0 { PLAIN } else { told };
-        Formula { steps, math, out: z, stretch, adds, power, bailout, within, cube, told, plain, patience, tone }
+        let settling = None;
+        Formula {
+            steps,
+            math,
+            out: z,
+            stretch,
+            adds,
+            power,
+            bailout,
+            within,
+            cube,
+            told,
+            plain,
+            patience,
+            tone,
+            settling,
+        }
+    }
+
+    /// Steps that only mirror and turn balls inside out ([`Settling`]), a round of them leaving a point settled if it
+    /// turned none; within: how far from the middle their fractal goes, if it ends
+    pub fn group(steps: &[Step], within: Option<f64>, settling: Settling) -> Result<Formula, String> {
+        let keeps = |s: &Step| matches!(s, Step::Mirror(..) | Step::Turn(_) | Step::Shift(_) | Step::Rooms(_));
+        if !steps.iter().all(|s| keeps(s) || matches!(s, Step::Ball(..))) {
+            return Err(String::from("steps that settle, with one that's neither a mirror nor a ball"));
+        }
+        if settling.marks.is_empty() {
+            return Err(String::from("steps that settle without marks"));
+        }
+        let formula = Formula::from_file(steps, FAR, within.unwrap_or(FAR))?;
+        // (every round stretches, but some by little: where a few mirrors and a ball meet)
+        Ok(Formula { told: 1.0, plain: PLAIN, patience: 6.0, settling: Some(settling), ..formula })
+    }
+
+    /// Whether a round that stretched by so much left its point settled
+    fn settles<T: Real>(&self, by: T) -> bool {
+        self.settling.is_some() && by <= T::of(SETTLED)
+    }
+
+    /// The distance told by an orbit of c settled at z, stretched so far; and the way there from it mirrored
+    fn marked<T: Real>(&self, z: [T; 3], c: [T; 3], stretched: T, unit: f64, made: &mut Vec<T>) -> (T, [T; 3]) {
+        let (near, way) = self.settling.as_ref().expect("it settles").nearest(z, made);
+        let by = (T::of(MARKED) * near * self.far_out(z)).over(stretched);
+        // (from outside no nearer than the ball it's all in)
+        let past = dot(c, c).sqrt() - T::of(1.001 * self.within);
+        (by.most(past.over(T::of(unit))), way)
+    }
+
+    /// How many times further the fractal is than where a point settled says, if that's far out of one that ends: the
+    /// point was by one that the steps take to infinity, where they stretch without end. (Of 12,000 points about the
+    /// Apollonian gasket's sort none was told to be further than 0.9 of what it is.)
+    fn far_out<T: Real>(&self, z: [T; 3]) -> T {
+        (T::of(0.5) * dot(z, z).sqrt().over(T::of(self.within))).most(T::of(1.0))
     }
 
     /// How much of a pixel a ray of it stops off, over 1 (the shaders' NEARER)
@@ -882,6 +1070,8 @@ impl Formula {
                 let r = length([round.at[0], round.at[1], round.at[2]]);
                 if r > 0.0 { AROUND * round.at[0] / r } else { 0.0 }
             }
+            Tone::Grown(by) => HELD * (round.at[self.stretch] > by) as u8 as f64,
+            Tone::Inside(within) => HELD * (length([round.at[0], round.at[1], round.at[2]]) < within) as u8 as f64,
         }
     }
 
@@ -1029,7 +1219,8 @@ impl View {
         loop {
             let made = math.exactly(&z, &c, &fixed);
             let round = math.round(&made, &fixed);
-            let out = length([round.at[0], round.at[1], round.at[2]]) > formula.bailout;
+            let out = length([round.at[0], round.at[1], round.at[2]]) > formula.bailout
+                || formula.settling.is_some() && round.at[formula.stretch] == 1.0;
             let mut going: Vec<Way> = Vec::new();
             let tired = rounds as f64 > formula.patience * place.bits as f64;
             let mut last = out || tired;
@@ -1197,9 +1388,13 @@ impl View {
         {
             let round = &self.orbit[i];
             formula.math.apart(round, d, own, &mut made);
-            stretched = stretched * (T::of(round.at[formula.stretch]) + made[formula.stretch]) + grown;
+            let by = T::of(round.at[formula.stretch]) + made[formula.stretch];
+            stretched = stretched * by + grown;
             d = formula.out.map(|node| made[node]);
             i += 1;
+            if formula.settles(by) {
+                break;
+            }
         }
         // Then plainly
         let mut z = plus(orbit(i), d);
@@ -1218,12 +1413,17 @@ impl View {
                     T::of(formula.left(r.float(), stretched.float()))
                 };
             }
-            if stretched * finest > T::of(formula.told) {
+            let far = if formula.settling.is_some() { formula.far_out(z) } else { T::of(1.0) };
+            if stretched * finest > T::of(formula.told) * far * far {
                 break;
             }
             formula.math.plainly(z, c, &mut made);
-            stretched = stretched * made[formula.stretch] + grown;
+            let by = made[formula.stretch];
+            stretched = stretched * by + grown;
             z = formula.out.map(|node| made[node]);
+            if formula.settles(by) {
+                return formula.marked(z, c, stretched, self.unit, &mut made).0;
+            }
         }
         T::of(0.0)
     }
@@ -1271,6 +1471,17 @@ impl View {
             }
             formula.math.along(&made, &turn, &unit3, &mut along);
             turn = formula.out.map(|node| along[node]);
+            if formula.settles(made[formula.stretch]) {
+                let (math, out) = formula.settling.as_ref().map(|s| (&s.math, s.out))?;
+                let z = formula.out.map(|node| made[node]);
+                let stretched = stretches(&turn).0;
+                let (near, to) = formula.marked(z, c, stretched, self.unit, &mut made);
+                math.along(&made, &turn, &turn, &mut along);
+                let turn = out.map(|node| along[node]);
+                let way: V3 = std::array::from_fn(|k| (0..3).map(|row| turn[row][k] * to[row]).sum());
+                let size = length(way);
+                return (size > 0.0).then(|| (near, way.map(|x| x / size)));
+            }
         }
         None
     }

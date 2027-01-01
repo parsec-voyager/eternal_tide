@@ -40,8 +40,8 @@ use eternal_tide_engine::chart::V3;
 use eternal_tide_engine::mandelbrot::shifted;
 use eternal_tide_engine::march::arcs::{SHORT, Tried};
 use eternal_tide_engine::march::shader::{Pass, Sort};
-use eternal_tide_engine::march::steps::{self, Formula, Step};
-use eternal_tide_engine::march::{Kind, SHELLS, Seen, View, bulb, folds, shader};
+use eternal_tide_engine::march::steps::{self, Formula};
+use eternal_tide_engine::march::{Kind, SHELLS, Seen, View, bulb, file, folds, shader};
 use eternal_tide_engine::place::{Place, Wide};
 use eternal_tide_engine::surface::Surface;
 use godot::classes::geometry_instance_3d::ShadowCastingSetting;
@@ -71,33 +71,7 @@ fn kind_of(name: &str, data: &Value) -> Result<Kind, String> {
         }
         return Ok(Kind::Steps(Arc::new(Formula::mandelbox(scale, inner))));
     }
-    let list =
-        data.get("steps").and_then(Value::as_array).ok_or_else(|| format!("a fractal {name:?} without steps"))?;
-    let steps = list.iter().map(step_of).collect::<Result<Vec<Step>, String>>()?;
-    let within = number("within").filter(|w| *w > 0.0).ok_or("steps without how far the fractal goes (\"within\")")?;
-    let bailout = number("bailout").unwrap_or(3.0 * within);
-    Ok(Kind::Steps(Arc::new(Formula::from_file(&steps, bailout, within)?)))
-}
-
-/// A step as a map file has it: ["box", 1], ["ball", 0.5, 1], ["mirror", x, y, z, offset], ["turn", its nine numbers, a
-/// row at a time], ["scale", 2], ["shift", x, y, z], ["power", 8], ["add"]
-fn step_of(step: &Value) -> Result<Step, String> {
-    let wrong = || format!("a step {step}");
-    let list = step.as_array().ok_or_else(wrong)?;
-    let name = list.first().and_then(Value::as_str).ok_or_else(wrong)?;
-    let n = list[1..].iter().map(|x| x.as_f64().filter(|x| x.is_finite())).collect::<Option<Vec<f64>>>();
-    let n = n.ok_or_else(wrong)?;
-    Ok(match (name, n.as_slice()) {
-        ("box", &[side]) => Step::Box(side),
-        ("ball", &[inner, outer]) if 0.0 < inner && inner < outer => Step::Ball(inner, outer),
-        ("mirror", &[x, y, z, offset]) if [x, y, z] != [0.0; 3] => Step::Mirror([x, y, z], offset),
-        ("turn", &[a, b, c, d, e, f, g, h, i]) => Step::Turn([[a, b, c], [d, e, f], [g, h, i]]),
-        ("scale", &[by]) if by != 0.0 => Step::Scale(by),
-        ("shift", &[x, y, z]) => Step::Shift([x, y, z]),
-        ("power", &[n]) if n.fract() == 0.0 && (2.0..=16.0).contains(&n) => Step::Power(n as u32),
-        ("add", []) => Step::Add,
-        _ => return Err(wrong()),
-    })
+    Ok(Kind::Steps(Arc::new(file::formula_of(name, data)?)))
 }
 
 /// Rows of numbers as a shader's vec4s

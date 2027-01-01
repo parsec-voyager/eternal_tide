@@ -8,7 +8,7 @@ where the drone starts in it, and the flight's settings, the latter taken from a
 
 fractal is "menger" (the Menger sponge, its whole cube from -1 to 1), "mandelbulb" (power 8, within 1.25 of the origin)
 or "mandelbox" (--scale 2: from -6 to 6 each way; -1.5, from -2 to 2, is the other well-known one; --inner is its ball
-fold's inner radius). A map point p is at center + unit p in it: the center three decimal strings, exact to their last digit, so a
+fold's inner radius), or one of march_shapes.py's (which needs numpy for two of them). A map point p is at center + unit p in it: the center three decimal strings, exact to their last digit, so a
 map can start any number of digits down (--center x y z --unit u, a digit of the center for each of the unit's and a
 few more). The drone starts at the center, looking along --look with --up over it (z up), sized for how far the surface
 is. resolution is the share of the view's pixels drawn, across and down (1: every one; in a headset where it starts); palette, if given in the file,
@@ -19,11 +19,18 @@ import argparse
 import json
 import math
 
-# Where each starts: outside, a corner of the cube or the bulb's side ahead
+from march_shapes import SHAPES
+
+# Where each starts: outside, a corner of the cube or the bulb's side ahead (but for the halls, which have no outside)
 STARTS = {
     "menger": (["1.63", "-2.71", "1.42"], [-1.63, 2.71, -1.42]),
     "mandelbulb": (["1.31", "-1.97", "0.83"], [-1.31, 1.97, -0.83]),
     "mandelbox": (["7.9", "-13.1", "6.3"], [-7.9, 13.1, -6.3]),
+    "truncated_octahedron": (["2.1", "-3.5", "1.8"], [-2.1, 3.5, -1.8]),
+    "dodecahedron_flake": (["1.63", "-2.71", "1.42"], [-1.63, 2.71, -1.42]),
+    "apollonian_gasket": (["0.82", "-1.37", "0.71"], [-0.82, 1.37, -0.71]),
+    # (in one of the halls)
+    "kleinian_halls": (["1.15", "1.1", "1.05"], [-1.0, -0.35, -0.3]),
 }
 
 
@@ -77,6 +84,8 @@ def main():
     }
     if a.fractal == "mandelbox":
         data.update(scale=a.scale, inner=a.inner)
+    if a.fractal in SHAPES:
+        data.update(SHAPES[a.fractal]())
     with open(a.out, "w") as file:
         json.dump(data, file, indent=1)
 
