@@ -186,6 +186,21 @@ class ScalingSettings:
         default=True
     )
 
+    auto_scale_ahead_first: bpy.props.BoolProperty(
+        name="Ahead First",
+        description="What the drone flies straight at changes its size at once, and what it flies past only slowly, so "
+                    "flying through a crowd of things its size stays steadier. It passes them nearer and quicker then",
+        default=False
+    )
+
+    auto_scale_side_smoothing: bpy.props.FloatProperty(
+        name="Side Smoothing",
+        description="With Ahead First, how far the drone flies before its size has caught up most of the way with "
+                    "what's beside it or behind, in heights: one height is as far as it keeps from a surface it flies "
+                    "straight at. More is steadier",
+        default=12.0, min=1.0, max=100.0, soft_min=3.0, soft_max=60.0, precision=1
+    )
+
     auto_scale_split_axes: bpy.props.BoolProperty(
         name="Auto Scale Split Axes",
         description="Split the auto scale distance into separate distances for each axis.",

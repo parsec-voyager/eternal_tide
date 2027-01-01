@@ -104,6 +104,10 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   ground of a sphere, the Mandelbrot floor or the Earth, a hair under the horizon: `tests/click_horizon.gd`.
   A test that dives at random has to pass with other random numbers too: another system's last digits make it another
   dive.
+- **Auto Scale's Ahead First (`crates/core/src/ahead.rs`):** the core's tests by name (`cargo test -p eternal_tide_core
+  ahead_first`); the same flight through the Sierpinski with it off and on, how often the size swings and what a frame's
+  steps cost, `tests/ahead_first.gd` (any fractal map); straight and slanted dives at any map's surface with it on,
+  `tests/fast_approach.gd --ahead-first`.
 - **The maps made of copies (`copies.rs`), and what's shared by every fractal (`place.rs`, `surface.rs`):** the
   engine's tests, `--test copies` (places against fractions and whole numbers, the search against every piece looked
   at, and that nothing drawn moves or changes on the way in) and `--test march`. The random ones run one seed; after a

@@ -1916,7 +1916,13 @@ impl ErSurfaceMap {
         let Ok(flight) = self.live.flight.as_ref() else { return };
         let drawn =
             self.plain.rays.as_ref().filter(|shown| shown.scale > 0.0).map(|s| (s.rays.clone(), s.base, s.scale));
-        let mut around = MapAround { map: &map, chart, world: &world, start, center, selected: self.selected, drawn };
+        let fine = drawn.as_ref().is_some_and(|(_, base, _)| {
+            let at = self.drone.pose.position;
+            let far = (0..3).map(|a| (at[a] - base[a]).powi(2)).sum::<f64>().sqrt();
+            SURFACE_OFF * far < FINE * self.height
+        });
+        let selected = self.selected;
+        let mut around = MapAround { map: &map, chart, world: &world, start, center, selected, drawn, fine };
         self.drone.features.approach_most = self.pace.rate(map.k as f64);
         self.drone.frame(flight, &flight.features, axes, &|name: &str| keys.get(name).copied(), dt, &mut around);
     }
@@ -1934,7 +1940,13 @@ struct MapAround<'a> {
     /// The map's own surface as it's drawn, for rays: its polygons, and where its base is and how many times bigger
     /// its units are in the world now
     drawn: Option<(Arc<rays::Rays>, V3, f64)>,
+    /// Whether that's near enough the chart's own to tell how far the ground ahead is (FINE): look()
+    fine: bool,
 }
+
+/// The surface as drawn is near enough the chart's own for look() where it's off it by less than this share of the
+/// drone's height
+const FINE: f64 = 0.1;
 
 impl MapAround<'_> {
     fn below(&self, p: V3) -> Option<Below> {
@@ -1967,6 +1979,23 @@ impl Surroundings for MapAround<'_> {
         let found = self.below(p)?;
         let rho = self.map.rho;
         let point = [rho * found.foot[0], rho * found.foot[1], rho * found.foot[2]];
+        Some(Target {
+            origin: self.center.unwrap_or(point),
+            nearest: Some(point),
+            surface_only: true,
+            rotation: [1.0, 0.0, 0.0, 0.0],
+            selection: 1,
+        })
+    }
+
+    /// (from a place ahead, the nearest point of the surface as it's drawn: a few microseconds, where the point below took a
+    /// tenth of a millisecond, and up to a whole one high over a map of many faces, several times a step)
+    fn look(&mut self, p: V3) -> Option<Target> {
+        let near = self.drawn.as_ref().filter(|_| self.fine && self.selected).and_then(|(rays, base, scale)| {
+            let (_, point) = rays.nearest([0, 1, 2].map(|x| (p[x] - base[x]) / scale), f64::INFINITY)?;
+            Some([0, 1, 2].map(|x| base[x] + scale * point[x]))
+        });
+        let Some(point) = near else { return self.measure(p) };
         Some(Target {
             origin: self.center.unwrap_or(point),
             nearest: Some(point),
