@@ -37,7 +37,7 @@ import sys
 import numpy as np
 from mathutils import Matrix, Vector
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # user_settings.py
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # user_settings.py, through a link to this script too
 ARGS = sys.argv[sys.argv.index("--") + 1:]
 OUTPUT_PATH = os.path.abspath(ARGS[0])
 OUTPUT_DIR = os.path.dirname(OUTPUT_PATH)
