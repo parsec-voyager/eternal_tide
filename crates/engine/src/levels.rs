@@ -96,10 +96,16 @@ impl Map<'_> {
     /// here and there (at one place in a thousand of the smooth Penrose monkey), and a map opened there, 3 to 23
     /// halvings deep, had no tiles of the drone's own face: no ground at all (26 December 2026).
     pub(crate) fn faces_near(&self, world: &keep::World, center: V3, window: f64) -> Vec<i64> {
+        let (middle, radius) = self.balls();
+        balls_near(middle, radius, world, center, window)
+    }
+
+    /// The ball round each face that [`Map::faces_near`] goes by, its middle and its radius (the mesh's units)
+    pub(crate) fn balls(&self) -> (&[V3], &[f64]) {
         if keep::fixes_corners(self.chart) {
-            return balls_near(&self.search.middle, &self.search.radius, world, center, window);
+            return (&self.search.middle, &self.search.radius);
         }
-        self.faces.near(world, center, window)
+        (&self.faces.middle, &self.faces.radius)
     }
 
     /// The faces any of whose level `k` tiles may come within `window` of `center` in a world of `levels` halvings that

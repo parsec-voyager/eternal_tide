@@ -949,6 +949,49 @@ fn a_smooth_maps_coarse_rung_is_cut_by_floats() {
     assert!(cuts == 114 && looked > 100_000, "{cuts} cuts, {looked} points");
 }
 
+/// The faces that come within a reach of a point (sub_ground::faces_within(): the host cuts a level near the foot on no
+/// other): every face with a point of its own there is one, however deep, and those well past it aren't
+#[test]
+fn every_face_within_reach_is_told() {
+    let (mut inside, mut out) = (0, 0);
+    for name in ["sphere_penrose", "darb_torus", "darb_torus_smooth"] {
+        let mut map = sub_map(name);
+        if let Some(smooth) = map.smooth.as_mut() {
+            smooth.chart.vertex_fix = true;
+        }
+        let (chart, count) = (map.chart(), map.mesh.len());
+        let of = map_of(&map, &chart);
+        for (k, levels) in [0, 5, 13, 23, 33, 300, 1023, 1024, 1100].into_iter().enumerate() {
+            let world = world_at(&map, levels, (977 * k + 5) % count, [(311, 402), (3, 420), (2, 5)][k % 3]);
+            let here = Here { text: "deep", world: &world, levels };
+            let deep = map.asked(|| keep::World::of(&world, &chart, levels)).unwrap();
+            let (unit, anchor) = (map.rho * int_float(&world.n), deep.anchor.float(&IBig::ONE));
+            // (a few points of each face, and its corners)
+            let at = [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [0.3, 0.3], [0.5, 0.5], [0.1, 0.8]];
+            let faces: Vec<i64> = (0..count as i64).flat_map(|f| [f; 6]).collect();
+            let [us, vs] = [0, 1].map(|a| (0..count).flat_map(|_| at.map(|at| at[a])).collect::<Vec<f64>>());
+            let places = map.asked_ahead(|| chart.points(&faces, &us, &vs)).unwrap();
+            let size = map.faces.radius[0] * unit;
+            // (from 1,024 halvings down the mesh is past a float's range, and only a sight's own reach is asked for)
+            let asks = [(0.5 * size, [0.0; 3]), (3.0 * size, [0.2 * size, 0.0, -0.3 * size]), (10.0, [0.0; 3])];
+            for (reach, foot) in asks.into_iter().filter(|(reach, _)| reach.is_finite()) {
+                let within = map.asked(|| sub_ground::faces_within(&of, &here, foot, reach)).unwrap();
+                assert!(within[world.face] || foot != [0.0; 3], "{name}, {levels} halvings: not the drone's own face");
+                for (f, place) in faces.iter().zip(&places) {
+                    let way: [f64; 3] = std::array::from_fn(|a| unit * (place[a] - anchor[a]) - foot[a]);
+                    let off = way[0].hypot(way[1]).hypot(way[2]);
+                    let f = *f as usize;
+                    assert!(within[f] || off > reach, "{name}, {levels} halvings: face {f}, {off:e} off of {reach:e}");
+                    inside += usize::from(off <= reach);
+                }
+                out += within.iter().filter(|within| !**within).count();
+            }
+        }
+    }
+    println!("{inside} points within reach on faces told, {out} faces told out of it");
+    assert!(inside > 2000 && out > 50_000, "{inside} points within reach, {out} faces out of it");
+}
+
 /// A face of a rung with no tile near a box (sub_ground::tiles_near(): the host neither measures nor cuts those) has
 /// none of the level's tiles in it nor in any smaller one: no point of a tile, and near() cuts nothing of tiles covered
 /// whole

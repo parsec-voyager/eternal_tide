@@ -433,6 +433,24 @@ struct NearBars {
 }
 
 impl NearCut {
+    /// A face's with no bar in sight, the foot and the sight in the rung's world: it serves as far as one that couldn't
+    /// reach the sight, that sight and a quarter. `cover`: whether it leaves the level's others to hold the view
+    fn bare(rung: &KeptRung, asked: V3, sight: f64, cover: bool) -> NearCut {
+        NearCut {
+            bars: None,
+            world: rung.world.clone(),
+            levels: rung.levels,
+            asked,
+            reach: 0.0,
+            sight,
+            fine: 0.0,
+            stray: 0.0,
+            cover,
+            used: false,
+            waiting: false,
+        }
+    }
+
     /// Its node, taken from it
     fn node(self) -> Option<(Gd<MeshInstance3D>, Ordered)> {
         self.bars.and_then(|bars| bars.node)
@@ -1335,6 +1353,8 @@ impl SubPatches {
             }
             Ok(most)
         };
+        // (which faces come as near as a near cut serves, asked once a tick, when one's first cut)
+        let mut within: Option<Vec<bool>> = None;
         let mut covered = false;
         let mut ways = VecDeque::from(ways);
         while let Some((d, radius, supers, u)) = ways.pop_front() {
@@ -1491,6 +1511,21 @@ impl SubPatches {
                     continue;
                 }
                 self.recut[why] += 1;
+                // (a face past the sight and a quarter has nothing of the level in sight, nor will while a cut made now
+                // would serve. A rung has them out to three sights and more: a climb over the Darb torus, whose level 0
+                // is a handful of tiles to the sight, had 670 of them cut in the one tick a wider rung came, none of
+                // them in sight, 29 ms of the Mac's tick, 1 January 2027)
+                let within = match &within {
+                    Some(within) => within,
+                    None => within.insert(sub_ground::faces_within(of, here, foot, NEAR_REACH * sight)?),
+                };
+                if !within[f as usize] {
+                    let cut = NearCut::bare(&self.rungs[&from], there, sight / scale, true);
+                    if let Some(was) = self.near.insert(key, cut) {
+                        was.free();
+                    }
+                    continue;
+                }
                 // (its place on the face is by the face's model: one still owed is fitted first, FIT_BUDGET)
                 if let Some((owed, reach)) = self.fits_owed.get_mut(&from)
                     && owed.contains(&f)
@@ -1526,21 +1561,7 @@ impl SubPatches {
                 // frame while kept, 25 December 2026)
                 let most = STRETCH_MOST * NEAR_REACH * sight / u;
                 if !sub_ground::tiles_near(rule, &kept_rung.rung, face, at, most) {
-                    let (world, levels) = (kept_rung.world.clone(), kept_rung.levels);
-                    let cut = NearCut {
-                        bars: None,
-                        world,
-                        levels,
-                        asked: there,
-                        // (as far as one that couldn't reach the sight serves: that sight and a quarter)
-                        reach: 0.0,
-                        sight: sight / scale,
-                        fine: 0.0,
-                        stray: 0.0,
-                        cover: false,
-                        used: false,
-                        waiting: false,
-                    };
+                    let cut = NearCut::bare(kept_rung, there, sight / scale, false);
                     if let Some(was) = self.near.insert(key, cut) {
                         was.free();
                     }
