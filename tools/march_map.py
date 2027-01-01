@@ -8,11 +8,11 @@ where the drone starts in it, and the flight's settings, the latter taken from a
 
 fractal is "menger" (the Menger sponge, its whole cube from -1 to 1), "mandelbulb" (power 8, within 1.25 of the origin)
 or "mandelbox" (--scale 2: from -6 to 6 each way; -1.5, from -2 to 2, is the other well-known one; --inner is its ball
-fold's inner radius), or one of march_shapes.py's (which needs numpy for two of them). A map point p is at center + unit p in it: the center three decimal strings, exact to their last digit, so a
-map can start any number of digits down (--center x y z --unit u, a digit of the center for each of the unit's and a
-few more). The drone starts at the center, looking along --look with --up over it (z up), sized for how far the surface
-is. resolution is the share of the view's pixels drawn, across and down (1: every one; in a headset where it starts); palette, if given in the file,
-four colors (sRGB, 0 to 1).
+fold's inner radius), or one of march_shapes.py's (two of which need numpy). A map point p is at center + unit p in it:
+the center three decimal strings, exact to their last digit, so a map can start any number of digits down (--center x y z
+--unit u, a digit of the center for each of the unit's and a few more). The drone starts at the center, looking along
+--look with --up over it (z up), sized for how far the surface is. resolution is the share of the view's pixels drawn,
+across and down (1: every one; in a headset where it starts); palette, if given in the file, four colors (sRGB, 0 to 1).
 """
 
 import argparse

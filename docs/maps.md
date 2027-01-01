@@ -118,6 +118,25 @@ Made by a script, not in Blender:
 and settings are taken), and kept there; copied into `godot/maps/` like any other. How it's drawn and what it takes:
 [TODO.md](../TODO.md), "A general fractal engine".
 
+## The flakes, the gasket and the halls
+
+Solid fractals drawn a ray a pixel, as the Menger sponge is, their looks the user's pick of 1 January 2027
+(`vectors/maps/`, made by `tools/march_map.py vectors/maps/plane_2x2_strapwork.json <name>
+vectors/maps/<name>.march.json`; each shape's numbers and why in `tools/march_shapes.py`, where they come from in
+[research.md](research.md)):
+
+- `truncated_octahedron`: 24 copies, one in each corner, each a third of the whole. At a quarter, where they just touch,
+  it's a net too thin to fly at; at a third they overlap, its faces are walls with star-shaped holes, and there's a
+  room in the middle.
+- `dodecahedron_flake`: 20 copies, one in each corner, which just touch: open, with a big way in through each face.
+- `apollonian_gasket`: balls packed till nothing's left between them. In the true one every ball touches its neighbors
+  in a point and is closed, with nothing to fly through. So here each two that would touch cross at pi / 7 instead: a
+  round window between them, at every size. Less and the windows are slits, more and little is left of the balls.
+- `kleinian_halls`: rooms without end, each corner's ball turning space inside out: vaults with round windows, each
+  into a smaller hall. It has no outside, and no sky but the fog's.
+
+Nothing on them fades in or moves as the drone nears. They keep their forms at any depth.
+
 ## The small curved maps
 
 `torus_cells`, `torus_penrose`, `knobs` and `knobs_triangles` (`vectors/maps/`) are for the tests, on machines that

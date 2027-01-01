@@ -1799,6 +1799,10 @@ Last checked: 22 December.
   pixels; deep down 14.2 to 15.7. Held at 1.0, which has no first pass there and which automatic resolution leaves
   within a second, deep down took 45 ms and takes 88. A dive of 25 s: its first second at 66 fps, begun at 318 pixels for
   276 before, the rest at 69 or more.
+- Four more, lists of steps in their maps' files (1 January 2027; docs/maps.md, "The flakes, the gasket and the halls"):
+  the truncated octahedron's and the dodecahedron's flakes, the Apollonian gasket with windows, and the Kleinian halls,
+  which are in the start menu. The picture against the engine, clicks, a drone far too big, and dives 40 to 120 decades
+  down are tested in the cloud. Not timed yet on the Mac or in the headset.
 - On the Mac that halved the frame rate of a fast dive (found 31 December): steps by arcs are dear, and far from a wall
   they save too few. Now each view takes the sort of steps that's the cheaper there, told by a ray a frame tried both
   ways (1 January 2027, `march::arcs::Tried`, docs/research.md), and each sort has a shader of its own: one that held

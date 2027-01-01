@@ -883,15 +883,26 @@ fn a_maps_own_steps_tell_no_more_than_their_fractal_is_off() {
         let wide = if halls { 1.5 } else { 1.1 * formula.within };
         let formula = Arc::new(formula);
         let (mut shares, mut most) = (Vec::new(), 0.0f64);
+        let seen = |p: V3| {
+            let place = Place::new(p.map(|x| format!("{x:.15}")).each_ref().map(|x| x.as_str()), 1e-3).unwrap();
+            steps::View::new(&formula, &place, [0.0; 3], 1.0, REACH)
+        };
         for _ in 0..400 {
             let p = random.way().map(|x| x * wide * random.float().cbrt());
-            let place = Place::new(p.map(|x| format!("{x:.15}")).each_ref().map(|x| x.as_str()), 1e-3).unwrap();
-            let told = 1e-3 * steps::View::new(&formula, &place, [0.0; 3], 1.0, REACH).distance([0.0; 3], 1e-9);
+            let view = seen(p);
+            let told = 1e-3 * view.distance([0.0; 3], 1e-9);
             let near = points.iter().map(|q| length([0, 1, 2].map(|k| q[k] - p[k]))).fold(f64::INFINITY, f64::min);
             // (so many points leave gaps between them)
             if near > 0.1 * formula.within.min(1.0) {
                 most = most.max(told / near);
                 shares.push(told / near);
+                // Where orbits settle, the nearest point of it is told, and it's there
+                if let Some((far, way)) = view.measure([0.0; 3]).filter(|_| formula.settling.is_some()) {
+                    let share = 1e-3 * far / near;
+                    let at = seen([0, 1, 2].map(|k| p[k] + 1e-3 * far * way[k]));
+                    let off = at.distance([0.0; 3], 1e-9) / far;
+                    assert!(share < 1.02 && off < 1e-4, "{name}: {share:.3}, {off:.1e}");
+                }
             }
         }
         shares.sort_by(f64::total_cmp);

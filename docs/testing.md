@@ -90,7 +90,10 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   --test march`: every distance against whole numbers, to 250 decades down, at corners, edges and creases too), and the
   picture against the engine by `tests/march_check.gd` with `--drone`, on a few maps `tools/march_map.py` starts deep
   (`--center`, `--unit`), at `--resolution=1` and `0.5`. That nothing on one moves, swells or changes color as the drone
-  nears it: `tests/march_still.gd` with `--drone --resolution=1`, the same maps. In a headset: `tests/xr_march.gd` (each
+  nears it: `tests/march_still.gd` with `--drone --resolution=1`, the same maps (not the dodecahedron's flake nor the
+  gasket, whose every hole has a color of its own from the size it's first seen at: there FAIL by
+  color alone is as it should be).
+  In a headset: `tests/xr_march.gd` (each
   eye drawn at every resolution, its pixels along their own rays), first by `tools/stand_in_headset.sh` with `--size=3
   --region=0.7 --bend=0.67`. What they cost a frame (the trees too: `--maps=fork.copies`): `tests/march_time.gd`, which
   tells the pixels each time was for. Automatic resolution in a headset (`march_share.rs`): its rule on a made-up

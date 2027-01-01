@@ -869,6 +869,8 @@ pub struct Settling {
     pub math: Math,
     pub out: [Node; 3],
     pub marks: Vec<V3>,
+    /// All the marks that one of these may be the image of, from anywhere that settles to it
+    around: Vec<V3>,
 }
 
 /// A round that stretches by no more than this has done nothing (in floats: one by the rim of a ball turned inside out)
@@ -879,30 +881,92 @@ pub const SETTLED: f64 = 1.00001;
 pub const MARKED: f64 = 0.5;
 
 impl Settling {
-    pub fn new(mirrors: &[Step], marks: Vec<V3>) -> Settling {
+    pub fn new(steps: &[Step], mirrors: &[Step], marks: Vec<V3>) -> Settling {
         let mut math = Math::default();
         let c = [0, 1, 2].map(|k| math.put(Op::Z(k)));
         let (mut z, mut stretch) = (c, math.of(1.0));
         for step in mirrors {
             (z, stretch) = step.write(&mut math, z, c, stretch);
         }
-        Settling { math, out: z, marks }
+        // (all that the further mirrors make of them, then what one of the steps' own makes of those)
+        let (mut around, mut known) = (Vec::new(), std::collections::HashSet::new());
+        let mut new = |point: &V3| length(*point) < FAR && known.insert(point.map(|x| (1e6 * x).round() as i64));
+        let mut next = marks.clone();
+        while let Some(point) = next.pop().filter(|_| around.len() < MOST_AROUND) {
+            if new(&point) {
+                around.push(point);
+                next.extend(mirrored(mirrors, point));
+            }
+        }
+        let beyond: Vec<V3> = around.iter().flat_map(|&point| mirrored(steps, point)).filter(new).collect();
+        around.extend(beyond);
+        Settling { math, out: z, marks, around }
     }
 
-    /// How far a settled point z is from the nearest mark, and the way there from it mirrored
-    fn nearest<T: Real>(&self, z: [T; 3], made: &mut Vec<T>) -> (T, [T; 3]) {
+    /// How far a settled point z is from the nearest mark
+    fn nearest<T: Real>(&self, z: [T; 3], made: &mut Vec<T>) -> T {
         self.math.plainly(z, z, made);
         let z = self.out.map(|node| made[node]);
-        let to = |mark: &V3| -> [T; 3] { std::array::from_fn(|k| T::of(mark[k]) - z[k]) };
-        let mut ways = self.marks.iter().map(|mark| (dot(to(mark), to(mark)), to(mark)));
-        let first = ways.next().expect("marks");
-        let (square, way) = ways.fold(first, |a, b| if b.0 < a.0 { b } else { a });
-        (square.sqrt(), way)
+        let square = |mark: &V3| {
+            let to: [T; 3] = std::array::from_fn(|k| T::of(mark[k]) - z[k]);
+            dot(to, to)
+        };
+        self.marks.iter().map(square).reduce(|a, b| if b < a { b } else { a }).expect("marks").sqrt()
+    }
+
+    /// The nearest mark as it is before the steps, from a point there that they settled at z: turn is what they make of a
+    /// small way there, and bend half what the logarithm of how much they stretch changes by along each axis. (Mirrors and
+    /// balls turned inside out, one after the other, come to a turn, a scaling and one such ball, which these three tell
+    /// whole: what's here is no approximation, however far the mark.)
+    fn back(&self, z: V3, turn: [V3; 3], bend: V3) -> V3 {
+        let stretched = stretches(&turn).0;
+        let turned = turn.map(|row| dot(row, bend) / (stretched * stretched));
+        let square = dot(turned, turned);
+        let to = |mark: &V3| -> V3 { [mark[0] - z[0], mark[1] - z[1], mark[2] - z[2]] };
+        // (how far each is there, squared and stretched)
+        let far = |to: V3| dot(to, to) / (1.0 + 2.0 * dot(turned, to) + square * dot(to, to));
+        let (_, to) = self
+            .around
+            .iter()
+            .map(|mark| (far(to(mark)), to(mark)))
+            .fold((f64::INFINITY, [0.0; 3]), |a, b| if b.0 < a.0 { b } else { a });
+        let way: V3 = std::array::from_fn(|k| (0..3).map(|row| turn[row][k] / stretched * to[row]).sum());
+        let way = way.map(|x| x / stretched);
+        let by = 1.0 + 2.0 * dot(turned, to) + square * dot(to, to);
+        [0, 1, 2].map(|k| (way[k] + bend[k] * dot(way, way)) / by)
     }
 }
 
 /// Further out than anything settles
 const FAR: f64 = 1.0e9;
+/// More marks than any mirrors that come back to where they began make of some (a map file's might not)
+const MOST_AROUND: usize = 1 << 13;
+
+/// A point in each of the mirrors that steps fold by, and turned inside out in each of their balls
+fn mirrored(steps: &[Step], point: V3) -> impl Iterator<Item = V3> {
+    let (mut all, mut center) = (Vec::new(), [0.0; 3]);
+    for step in steps {
+        let from: V3 = std::array::from_fn(|k| point[k] - center[k]);
+        let mut put = |off: V3| all.push([0, 1, 2].map(|k| center[k] + off[k]));
+        match *step {
+            Step::Mirror(way, offset) => {
+                let past = 2.0 * (dot(way, from) + offset) / dot(way, way);
+                put([0, 1, 2].map(|k| from[k] - past * way[k]));
+            }
+            Step::Ball(_, outer) => put(from.map(|x| x * outer * outer / dot(from, from))),
+            Step::Rooms(side) => {
+                for (k, wall) in (0..3).flat_map(|k| [(k, side), (k, -side)]) {
+                    let mut off = from;
+                    off[k] = 2.0 * wall - off[k];
+                    put(off);
+                }
+            }
+            Step::Shift(by) => center = std::array::from_fn(|k| center[k] - by[k]),
+            _ => {}
+        }
+    }
+    all.into_iter()
+}
 
 /// A list of steps has at most MOST_STEPS, and powers of MOST_POWER in all; and one that scales, by SLOWEST or more a round:
 /// the camera's orbit is followed for as many rounds a bit of its place as it takes to stretch by two (patience), each
@@ -1024,13 +1088,13 @@ impl Formula {
         self.settling.is_some() && by <= T::of(SETTLED)
     }
 
-    /// The distance told by an orbit of c settled at z, stretched so far; and the way there from it mirrored
-    fn marked<T: Real>(&self, z: [T; 3], c: [T; 3], stretched: T, unit: f64, made: &mut Vec<T>) -> (T, [T; 3]) {
-        let (near, way) = self.settling.as_ref().expect("it settles").nearest(z, made);
+    /// The distance told by an orbit of c settled at z, stretched so far
+    fn marked<T: Real>(&self, z: [T; 3], c: [T; 3], stretched: T, unit: f64, made: &mut Vec<T>) -> T {
+        let near = self.settling.as_ref().expect("it settles").nearest(z, made);
         let by = (T::of(MARKED) * near * self.far_out(z)).over(stretched);
         // (from outside no nearer than the ball it's all in)
         let past = dot(c, c).sqrt() - T::of(1.001 * self.within);
-        (by.most(past.over(T::of(unit))), way)
+        by.most(past.over(T::of(unit)))
     }
 
     /// How many times further the fractal is than where a point settled says, if that's far out of one that ends: the
@@ -1346,11 +1410,15 @@ impl View {
         Next::Start(self.starts.len() - 1)
     }
 
-    /// Where the view point p starts, and its offset there; told: each cut it's told by, and how far over that it
-    /// is
-    pub(super) fn starting<T: Real>(&self, p: [T; 3], mut told: impl FnMut(&[f64; 4], T)) -> (&Start, [T; 3]) {
+    /// Where the view point p starts that its ball's shell leads to, and its offset there; told: each cut it's told by,
+    /// and how far over that it is
+    pub(super) fn starting<T: Real>(
+        &self,
+        mut next: Next,
+        p: [T; 3],
+        mut told: impl FnMut(&[f64; 4], T),
+    ) -> (&Start, [T; 3]) {
         let along = |row: [f64; 4]| dot(real3([row[0], row[1], row[2]]), p) + T::of(row[3]);
-        let mut next = self.shells[shell_of(self.radius, length(p.map(T::float)))];
         loop {
             match next {
                 Next::Split(at) => {
@@ -1365,7 +1433,7 @@ impl View {
     }
 
     pub fn at_start<T: Real>(&self, p: [T; 3]) -> (&Start, [T; 3]) {
-        self.starting(p, |_, _| {})
+        self.starting(self.shells[shell_of(self.radius, length(p.map(T::float)))], p, |_, _| {})
     }
 
     /// How far a ray may go from the view point p without passing the fractal, about (view units; 0 inside it, and where
@@ -1422,17 +1490,22 @@ impl View {
             stretched = stretched * by + grown;
             z = formula.out.map(|node| made[node]);
             if formula.settles(by) {
-                return formula.marked(z, c, stretched, self.unit, &mut made).0;
+                return formula.marked(z, c, stretched, self.unit, &mut made);
             }
         }
         T::of(0.0)
     }
 
     /// How far the view point p is from the fractal and the way there (view units; None: inside it), by how far and which
-    /// way p would have to move for its orbit's end to come back to the origin's side
+    /// way p would have to move for its orbit's end to come back to the origin's side (or, where orbits settle, to the
+    /// nearest mark)
     pub fn measure(&self, p: V3) -> Option<(f64, V3)> {
         let formula = &self.formula;
-        let (start, mut d) = self.at_start(p);
+        // (the small balls leave out what the rounds they skip bend, by which the marks are brought back: begun as the
+        // largest is)
+        let shell = if formula.settling.is_some() { 0 } else { shell_of(self.radius, length(p)) };
+        let (start, mut d) = self.starting(self.shells[shell], p, |_, _| {});
+        let mut bend = [0.0; 3];
         let mut turn = start.turn.map(|row| [row[0], row[1], row[2]]);
         let own = p.map(|x| x * self.unit);
         let mut unit3 = [[0.0; 3]; 3];
@@ -1442,7 +1515,7 @@ impl View {
         let c = plus(self.at, own);
         let mut z = [0.0; 3];
         let (mut made, mut along): (Vec<f64>, Vec<V3>) = (Vec::new(), Vec::new());
-        for index in (start.round..).take(MOST_KEPT + MOST_AFTER) {
+        for index in (start.round..).take(2 * MOST_KEPT + MOST_AFTER) {
             let round = self.orbit.get(index);
             if let Some(round) = round {
                 z = plus([round.at[0], round.at[1], round.at[2]], d);
@@ -1472,16 +1545,13 @@ impl View {
             formula.math.along(&made, &turn, &unit3, &mut along);
             turn = formula.out.map(|node| along[node]);
             if formula.settles(made[formula.stretch]) {
-                let (math, out) = formula.settling.as_ref().map(|s| (&s.math, s.out))?;
                 let z = formula.out.map(|node| made[node]);
-                let stretched = stretches(&turn).0;
-                let (near, to) = formula.marked(z, c, stretched, self.unit, &mut made);
-                math.along(&made, &turn, &turn, &mut along);
-                let turn = out.map(|node| along[node]);
-                let way: V3 = std::array::from_fn(|k| (0..3).map(|row| turn[row][k] * to[row]).sum());
+                let way = formula.settling.as_ref()?.back(z, turn, bend);
                 let size = length(way);
-                return (size > 0.0).then(|| (near, way.map(|x| x / size)));
+                return (size > 0.0).then(|| (size, way.map(|x| x / size)));
             }
+            let by = made[formula.stretch];
+            bend = [0, 1, 2].map(|k| bend[k] + 0.5 * along[formula.stretch][k] / by);
         }
         None
     }

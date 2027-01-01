@@ -11,7 +11,7 @@ pub fn formula_of(name: &str, data: &Value) -> Result<Formula, String> {
     let steps = steps_of(data)?.ok_or_else(|| format!("a fractal {name:?} without steps"))?;
     let within = number("within").filter(|w| *w > 0.0);
     let mut formula = if let Some(settling) = data.get("settles") {
-        Formula::group(&steps, within, settling_of(settling)?)?
+        Formula::group(&steps, within, settling_of(&steps, settling)?)?
     } else {
         let within = within.ok_or("steps without how far the fractal goes (\"within\")")?;
         Formula::from_file(&steps, number("bailout").unwrap_or(3.0 * within), within)?
@@ -55,7 +55,7 @@ fn named(list: &Value) -> Option<(&str, Vec<f64>)> {
 
 /// Where the orbits of steps that only mirror and turn balls inside out settle: {"marks": points of the fractal there,
 /// "steps": further mirrors that a settled point is put through first}
-fn settling_of(settling: &Value) -> Result<Settling, String> {
+fn settling_of(steps: &[Step], settling: &Value) -> Result<Settling, String> {
     let mark = |mark: &Value| -> Option<V3> {
         let numbers = mark.as_array()?.iter().map(Value::as_f64).collect::<Option<Vec<f64>>>()?;
         numbers.try_into().ok()
@@ -63,7 +63,7 @@ fn settling_of(settling: &Value) -> Result<Settling, String> {
     let marks = settling.get("marks").and_then(Value::as_array);
     let marks = marks.and_then(|marks| marks.iter().map(mark).collect::<Option<Vec<V3>>>());
     let marks = marks.ok_or("steps that settle without marks of three numbers each")?;
-    Ok(Settling::new(&steps_of(settling)?.unwrap_or_default(), marks))
+    Ok(Settling::new(steps, &steps_of(settling)?.unwrap_or_default(), marks))
 }
 
 /// How it's colored ([`Tone`]): ["inside", radius], ["grown", by] or ["around"]
