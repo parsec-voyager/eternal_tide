@@ -14,7 +14,7 @@ extends Node
 ## counted apart, and may be no more than SHORT of all. With the fractal drawn into a smaller picture first (the map's
 ## "resolution" or --resolution= under 1), it's that picture's pixels that are held against the engine, each eye's of a
 ## headset; that the view then shows them where they belong is xr_march.gd's. A Mandelbox's rays take the sort of steps
-## that the view has (ErMarch's try_ray()), or so many at most by balls before those by arcs: --short=.
+## that the view has (ErMarch's try_ray()), or --by=0 those by balls, --by=1 those by arcs.
 
 const Args := preload("res://args.gd")
 const STEP := 7
@@ -31,7 +31,7 @@ const SETTLE := 3
 var out := ""
 var state := ""
 var most_past := PAST
-var short := -1
+var by := -1
 var msaa: Viewport.MSAA
 
 
@@ -43,8 +43,8 @@ func _ready() -> void:
 			state = argument.trim_prefix("--state=")
 		elif argument.begins_with("--past="):
 			most_past = argument.trim_prefix("--past=").to_float()
-		elif argument.begins_with("--short="):
-			short = argument.trim_prefix("--short=").to_int()
+		elif argument.begins_with("--by="):
+			by = argument.trim_prefix("--by=").to_int()
 	check.call_deferred()
 
 
@@ -104,8 +104,8 @@ func check() -> void:
 			print("FAIL: %s not followed: %s" % [state, problem])
 			return get_tree().quit(1)
 	map.set_frozen(true)
-	if short >= 0:
-		map.set_short(short)
+	if by >= 0:
+		map.set_by(by)
 	msaa = get_viewport().msaa_3d
 	main.show_text(false)
 	if main.hud != null:

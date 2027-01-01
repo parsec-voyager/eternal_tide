@@ -12,10 +12,6 @@ const float GAINED = 0.25;
 // each of a block's at a depth of its own, and its light told there is a grid of dots; from further off one more step takes
 // it as deep as its neighbors
 const float WIDER = 2.0;
-// The most steps of it by balls, before those by arcs: this far off a block's rays pass few walls, and most need no more
-const int MOST_SHORT = 40;
-#else
-const int MOST_SHORT = MOST_STEPS;
 #endif
 
 void vertex() {
@@ -34,27 +30,7 @@ float cleared(vec3 from, vec3 along, float wide) {
 	float sure = 0.0;
 	// (such a ray is at most around from this one's point, so what's clear about that is clear about the ray's but for as
 	// much)
-	float clear_before = 0.0;
-	float went = 0.0;
-	for (int steps = 0; steps < MOST_SHORT; steps++) {
-		float around = wide * far;
-		float clear = step_from(from + far * along, around) - around;
-		if (went > clear_before && clear + clear_before < went) {
-			far = sure;
-			went = 0.0;
-			clear_before = 0.0;
-			continue;
-		}
-		sure = far + max(clear, 0.0);
-		if (clear <= GAINED * around || sure > reach) {
-			return sure;
-		}
-		went = RELAX * clear;
-		clear_before = clear;
-		far += went;
-	}
 #ifdef ARCS
-	far = sure;
 	Along kept = none_kept();
 	for (int steps = 0; steps < MOST_STEPS; steps++) {
 		float around = wide * far;
@@ -65,6 +41,26 @@ float cleared(vec3 from, vec3 along, float wide) {
 			break;
 		}
 		far += max(clear.ball - around, clear.on + OVER * clamp(clear.off - around, 0.0, around));
+	}
+#else
+	float clear_before = 0.0;
+	float went = 0.0;
+	for (int steps = 0; steps < MOST_STEPS; steps++) {
+		float around = wide * far;
+		float clear = step_from(from + far * along, around) - around;
+		if (went > clear_before && clear + clear_before < went) {
+			far = sure;
+			went = 0.0;
+			clear_before = 0.0;
+			continue;
+		}
+		sure = far + max(clear, 0.0);
+		if (clear <= GAINED * around || sure > reach) {
+			break;
+		}
+		went = RELAX * clear;
+		clear_before = clear;
+		far += went;
 	}
 #endif
 	return sure;

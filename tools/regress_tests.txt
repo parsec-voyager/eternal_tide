@@ -114,7 +114,7 @@ xr_maps_3             | mac   | 400 | @beside @pc=beside @test=xr_maps @res=1280
 march_menger          | mac   | 200 | @pc @test=march_check --map=@made:menger.march.json --drone
 march_bulb            | mac   | 200 | @pc @test=march_check --map=@made:mandelbulb.march.json --drone
 march_box             | mac   | 200 | @pc @test=march_check --map=@made:mandelbox.march.json --drone
-march_box_dense       | mac   | 200 | @pc @test=march_check --map=@made:mandelbox_dense.march.json --drone --short=0
+march_box_dense       | mac   | 200 | @pc @test=march_check --map=@made:mandelbox_dense.march.json --drone --by=1
 march_lines           | mac   | 200 | @pc @test=blender_lines --map=@made:mandelbulb_near.march.json --rounds=1
 march_lens_clip       | mac   | 200 | @pc=headless @test=fractal_lens_clip --map=@made:menger.march.json
 point_sponge          | mac   | 200 | @pc=headless @test=point_drone --map=@made:menger_in.march.json

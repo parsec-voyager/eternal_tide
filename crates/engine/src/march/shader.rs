@@ -175,8 +175,8 @@ impl Lines<'_> {
 }
 
 /// The function of one round: of an offset from the camera's round i, or (plain) of a point itself; by how much it
-/// stretches there, what it adds to the point's color and, of a list with a [`steps::Cube`], where it folds
-fn round(formula: &Formula, layout: &Layout, plain: bool) -> String {
+/// stretches there, what it adds to the point's color and, with cube (the list's [`steps::Cube`]), where it folds
+fn round(formula: &Formula, layout: &Layout, plain: bool, cube: Option<&steps::Cube>) -> String {
     let mut lines = Lines { math: &formula.math, layout, text: String::new() };
     let (name, first) = if plain { ("round_plain", "") } else { ("round_from", "int i, ") };
     if !plain {
@@ -201,7 +201,7 @@ fn round(formula: &Formula, layout: &Layout, plain: bool) -> String {
     let by = if plain { String::new() } else { format!("{} + ", layout.at(&formula.math, formula.stretch)) };
     let head = format!("void {name}({first}inout vec3 d, vec3 c, out float by, out float tone");
     let text = format!("{text}\tby = {by}n{};\n\ttone = {tone};\n\td = vec3(n{x}, n{y}, n{z});\n", formula.stretch);
-    let Some(cube) = &formula.cube else { return format!("{head}) {{\n{text}}}\n") };
+    let Some(cube) = cube else { return format!("{head}) {{\n{text}}}\n") };
     // (where it folds, for march_arcs.gdshaderinc: steps::View::folds())
     let three = |of: &dyn Fn(usize) -> String| format!("vec3({}, {}, {})", of(0), of(1), of(2));
     let held = |k: usize| if plain { format!("n{}", cube.held[k]) } else { format!("s{}", cube.clamps[k]) };
@@ -247,10 +247,23 @@ impl Pass {
     }
 }
 
+/// By which steps a shader's rays go, of a list that has two sorts of them ([`super::arcs`]): by balls, by arcs, or by
+/// whichever its `most_short` says, which costs: what a ray by arcs holds takes half as many registers again as one by
+/// balls, and a GPU gives every pixel of a shader as many as its dearest part needs, so it works at fewer of them at once.
+/// The Mac flew a dive by balls at 83 frames a second in a shader that could do both, at 103 in one that can't (1 January
+/// 2027).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Sort {
+    Balls,
+    Arcs,
+    Either,
+}
+
 /// The whole shader: march_steps.gdshaderinc about the list's own rounds
-pub fn write(formula: &Formula, pass: Pass) -> String {
+pub fn write(formula: &Formula, pass: Pass, sort: Sort) -> String {
     let layout = Layout::new(formula);
     let stride = layout.stride();
+    let arcs = formula.cube.as_ref().filter(|_| sort != Sort::Balls);
     let left = if formula.power > 1.0 { "0.5 * r * log(r)" } else { "(r - WITHIN)" };
     let cube = formula.cube.as_ref();
     let numbers = [
@@ -284,7 +297,7 @@ pub fn write(formula: &Formula, pass: Pass) -> String {
     writeln!(text, "uniform vec4 splits[{}];\nuniform vec4 starts[{}];", 2 * MOST_SPLITS, 4 * MOST_STARTS).unwrap();
     writeln!(text, "vec3 orbit_at(int i) {{\n\treturn orbit[{stride} * i + {}].xyz;\n}}", layout.point).unwrap();
     writeln!(text, "float left(float r) {{\n\treturn {left};\n}}").unwrap();
-    if let Some(cube) = cube {
+    if let Some(cube) = arcs {
         // Where a round folds: the numbers that its box does, and the crease under and over each (as if folded, by their
         // distance from anything near); what they're folded to; the square its ball goes by, and that one's rims
         text += "#define FOLDS\nstruct Folds {\n\tvec3 at;\n\tvec3 low;\n\tvec3 high;\n\tvec3 to;\n\tfloat square;\n\tfloat inner;\n\t\
@@ -293,14 +306,18 @@ pub fn write(formula: &Formula, pass: Pass) -> String {
         writeln!(text, "const float SQUARE = {};", number(1.0 / (cube.by.abs() * cube.outer))).unwrap();
         writeln!(text, "const float RIMS = {};", number(1.0 / (3.0 * cube.outer.sqrt()))).unwrap();
     }
-    text += &round(formula, &layout, false);
-    text += &round(formula, &layout, true);
+    text += &round(formula, &layout, false, arcs);
+    text += &round(formula, &layout, true, arcs);
     text += "#include \"res://march_steps.gdshaderinc\"\n";
-    if cube.is_some() {
+    if arcs.is_some() {
         text += "#include \"res://march_near.gdshaderinc\"\n";
         text += "#include \"res://march_arcs.gdshaderinc\"\n";
-        text += "// How many steps of a ray go by balls before it goes by arcs (the engine's march::arcs::Tried)\n\
-                 uniform int most_short = 0;\n";
+        text += if sort == Sort::Arcs {
+            "#define ONLY_ARCS\n"
+        } else {
+            "// How many steps of a ray go by balls before it goes by arcs (the engine's march::arcs::Tried)\n\
+             uniform int most_short = 0;\n"
+        };
     }
     writeln!(text, "#include \"res://{}.gdshaderinc\"", pass.include()).unwrap();
     text
