@@ -47,9 +47,9 @@ dependencies = [
 
 [[package]]
 name = "dashu"
-version = "0.6.4"
+version = "0.6.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7e9db3d8648055e9c47dde089b18791dd46a323bc7e73a7147159910441c8c0"
+checksum = "32d5e89445393057eed3bfa7d53659d568b5a835df3b2b837b8a92f60c298e20"
 dependencies = [
  "dashu-base",
  "dashu-cmplx",
@@ -61,18 +61,18 @@ dependencies = [
 
 [[package]]
 name = "dashu-base"
-version = "0.6.2"
+version = "0.6.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8b6683aa09e806b01f80e106d54304e6e2cfa8d435761765ee6bedbf4f1c0d38"
+checksum = "663d518a344b9ac2210272b9e81457def629e20a35c8cd99054fa30f006b3eba"
 dependencies = [
  "num-modular",
 ]
 
 [[package]]
 name = "dashu-cmplx"
-version = "0.6.2"
+version = "0.6.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "afb1039d10a717fa2584d8428596cf23d9be49be743362d7478b5b2637ca8cb5"
+checksum = "bae02028b2535670525a9602a62034c556f55765de71613d8f2844e3205acf98"
 dependencies = [
  "dashu-base",
  "dashu-float",
@@ -83,9 +83,9 @@ dependencies = [
 
 [[package]]
 name = "dashu-float"
-version = "0.6.3"
+version = "0.6.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "60a7c8fda8ea66c2b2db9ce4f2cebc5b15481bb666a2eaa512235fa2c4b8dc03"
+checksum = "4a3490815eaf0b28995d9bade74a47c1bfe0fc330c9f59c803e2802a40353489"
 dependencies = [
  "dashu-base",
  "dashu-int",
@@ -96,9 +96,9 @@ dependencies = [
 
 [[package]]
 name = "dashu-int"
-version = "0.6.4"
+version = "0.6.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b86aeafa409cdad9e685d6288db306bae232e4b5820ddae30bd4ad0a2df5fa01"
+checksum = "47bbd4bbbec5ef449eda2efd726aed44f7abe1f644131c286e56f19d6fd807a5"
 dependencies = [
  "cfg-if",
  "dashu-base",
@@ -109,9 +109,9 @@ dependencies = [
 
 [[package]]
 name = "dashu-macros"
-version = "0.6.1"
+version = "0.6.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "91bcbb4860c5b0c8a953b07b2fbb9dec68f7b286938f6670058867d2a38af166"
+checksum = "ae8b36ffff52313feeb9d13dc92c604260dd3171a35cffe38e6241cf28b6c086"
 dependencies = [
  "dashu-base",
  "dashu-cmplx",
@@ -125,9 +125,9 @@ dependencies = [
 
 [[package]]
 name = "dashu-ratio"
-version = "0.6.2"
+version = "0.6.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2af63dacbc3521abd07204197d330ab8380823ea3b8f569e90bf4e9eb93c7c98"
+checksum = "dc9b8fe5289c647c20fde786ec009ac739720b909e9db07081f55050ac68f57f"
 dependencies = [
  "dashu-base",
  "dashu-float",
@@ -803,15 +803,15 @@ checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
 
 [[package]]
 name = "zune-core"
-version = "0.5.5"
+version = "0.5.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3514e5fd6f1c692bc739bae3db0800e91556c305919b06c4d757f69be1da4453"
+checksum = "7a0c9618cb48dd637f299644aee840956c4e0a4c758e53740bed4f0a780c595a"
 
 [[package]]
 name = "zune-jpeg"
-version = "0.5.17"
+version = "0.5.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6eb1cee40a2340f6da285a47e41ff72a40a3a62b23ded56a1612683014489165"
+checksum = "e39092388c778273591853da532df6a144145767ed5e4f7ab7c909e1bd59ca15"
 dependencies = [
  "zune-core",
 ]
