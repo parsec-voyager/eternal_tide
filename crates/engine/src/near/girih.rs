@@ -13,7 +13,8 @@ pub(super) fn pieces_near(
     frames: &Frames,
     mesh: &Girih,
     level: &Level,
-    source: &Source,
+    ctx: &Ctx,
+    params: &BTreeMap<i64, Placed>,
     rows: &[usize],
 ) -> Result<Near, Stop> {
     let tiles = level.tiles;
@@ -37,7 +38,7 @@ pub(super) fn pieces_near(
             real.push(i < count_of(t));
         }
     }
-    let copies = Copies::new(rule, level, source, fu, rel)?;
+    let copies = Copies::new(rule, level, ctx, params, fu, rel)?;
     let total = copies.face.len();
     // How far each copy is past each of its face's sides (level units; a triangle's third side twice)
     let grow = rule.power(level.d);

@@ -4,7 +4,7 @@
 mod common;
 
 use eternal_return_engine::keep::Placed;
-use eternal_return_engine::tiling::{Polygons, clip_half_planes, split_near};
+use eternal_return_engine::tiling::split_near_flat;
 use serde_json::Value;
 
 fn vectors(name: &str) -> Vec<Value> {
@@ -39,49 +39,28 @@ fn same(a: f64, b: f64) -> bool {
 }
 
 #[test]
-fn split_near_matches_the_recorded_builds() {
+fn split_near_flat_matches_the_recorded_builds() {
     let cases = vectors("split_near.json");
     assert!(cases.len() >= 10);
     for (number, case) in cases.iter().enumerate() {
-        let polygons = Polygons {
-            points: floats(&case["points"]),
-            counts: ints(&case["counts"]),
-            width: case["width"].as_u64().unwrap() as usize,
-            d: case["d"].as_u64().unwrap() as usize,
-        };
-        let middle = floats(&case["middle"]);
-        let (pieces, rows) =
-            split_near(&polygons, [middle[0], middle[1], middle[2]], float(&case["tile"]), float(&case["ratio"]))
-                .unwrap();
+        let (width, d) = (case["width"].as_u64().unwrap() as usize, case["d"].as_u64().unwrap() as usize);
+        let sizes = ints(&case["counts"]);
         let from = &case["from"];
-        assert_eq!(pieces.width as u64, case["out_width"].as_u64().unwrap(), "case {number} ({from}): width");
-        assert_eq!(pieces.counts, ints(&case["out_counts"]), "case {number} ({from}): counts");
+        // The polygons as recorded are padded to one width, zeros past a polygon's own corners (the recorded ones
+        // given have none to spare)
+        assert!(sizes.iter().all(|&count| count as usize == width), "case {number} ({from}): polygons padded");
+        let middle = floats(&case["middle"]);
+        let middle = [middle[0], middle[1], middle[2]];
+        let (tile, ratio) = (float(&case["tile"]), float(&case["ratio"]));
+        let (corners, pieces, rows) = split_near_flat(floats(&case["points"]), sizes, d, middle, tile, ratio).unwrap();
+        assert_eq!(pieces, ints(&case["out_counts"]), "case {number} ({from}): counts");
         assert_eq!(rows, ints(&case["out_rows"]), "case {number} ({from}): rows");
-        let wanted = floats(&case["out_points"]);
-        assert_eq!(pieces.points.len(), wanted.len(), "case {number} ({from}): how many numbers");
-        let off = pieces.points.iter().zip(&wanted).filter(|&(&a, &b)| !same(a, b)).count();
+        let padded = floats(&case["out_points"]);
+        let own = padded.chunks_exact(case["out_width"].as_u64().unwrap() as usize * d).zip(&pieces);
+        let wanted: Vec<f64> = own.flat_map(|(piece, &count)| &piece[..count as usize * d]).copied().collect();
+        assert_eq!(corners.len(), wanted.len(), "case {number} ({from}): how many numbers");
+        let off = corners.iter().zip(&wanted).filter(|&(&a, &b)| !same(a, b)).count();
         assert_eq!(off, 0, "case {number} ({from}): {off} of {} numbers differ", wanted.len());
-    }
-}
-
-#[test]
-fn clip_half_planes_matches_the_python() {
-    let cases = vectors("clip.json");
-    assert!(cases.len() >= 40);
-    for (number, case) in cases.iter().enumerate() {
-        let polygons = Polygons {
-            points: floats(&case["points"]),
-            counts: ints(&case["counts"]),
-            width: case["width"].as_u64().unwrap() as usize,
-            d: case["d"].as_u64().unwrap() as usize,
-        };
-        let pieces = clip_half_planes(&polygons, &floats(&case["normals"]), &floats(&case["offsets"])).unwrap();
-        assert_eq!(pieces.width as u64, case["out_width"].as_u64().unwrap(), "case {number}: width");
-        assert_eq!(pieces.counts, ints(&case["out_counts"]), "case {number}: counts");
-        let wanted = floats(&case["out_points"]);
-        assert_eq!(pieces.points.len(), wanted.len(), "case {number}: how many numbers");
-        let off = pieces.points.iter().zip(&wanted).filter(|&(&a, &b)| !same(a, b)).count();
-        assert_eq!(off, 0, "case {number}: {off} of {} numbers differ", wanted.len());
     }
 }
 
@@ -725,9 +704,9 @@ mod keep_near {
     use super::{float, floats, placed_at, same, vectors};
     use dashu::integer::{IBig, UBig};
     use dashu::rational::RBig;
-    use eternal_return_engine::chart::Bilinear;
+    use eternal_return_engine::chart::{Bilinear, Chart};
     use eternal_return_engine::keep::{
-        Center, Frames, Level, Placed, Root, World, from_point, keep_near, place_roots, side_offsets,
+        Center, Frames, Level, Placed, Root, World, exact_point_on, keep_near, place_roots, side_offsets,
     };
     use eternal_return_engine::level::Tiles;
     use eternal_return_engine::numbers::{ExactPoint, Q5};
@@ -849,7 +828,7 @@ mod keep_near {
             };
             let kept = keep_near(
                 rule,
-                &eternal_return_engine::chart::Chart::Flat(&chart),
+                &Chart::Flat(&chart),
                 &frames,
                 &world,
                 &mut state,
@@ -928,9 +907,11 @@ mod keep_near {
             let fraction = |v: &Value| RBig::from_parts(big(&v[0]), v[1].as_str().unwrap().parse::<UBig>().unwrap());
             let camera = [fraction(&exact["camera"][0]), fraction(&exact["camera"][1]), fraction(&exact["camera"][2])];
             for entry in exact["from"].as_array().unwrap() {
-                let got =
-                    from_point(rule, &chart, &frames, d, entry[0].as_i64().unwrap(), &element(&entry[1]), &camera)
-                        .unwrap();
+                // (from a ring point of the level, in its units: both exact, rounded once)
+                let (f, z) = (entry[0].as_i64().unwrap(), element(&entry[1]));
+                let at = exact_point_on(rule, &Chart::Flat(&chart), &frames, d, f, &z).unwrap();
+                let grow = rule.q_grow(d);
+                let got = [0, 1, 2].map(|k| Q5::new(&camera[k] - &at[k].a, -at[k].b.clone()).mul(&grow).float());
                 let wanted = floats(&entry[2]);
                 assert!(
                     (0..3).all(|k| same(got[k], wanted[k])),
@@ -959,7 +940,7 @@ mod lattice_near {
     use super::{float, floats, same, vectors};
     use eternal_return_engine::keep::{Level, Placed, Root, World};
     use eternal_return_engine::level::Tiles;
-    use eternal_return_engine::near::{Girih, Mesh, Near, Rhombs, copies_placed, lattice_given, lattice_near};
+    use eternal_return_engine::near::{Girih, Mesh, Near, Rhombs, lattice_near};
     use eternal_return_engine::numbers::ExactPoint;
     use eternal_return_engine::rule::Rule;
     use serde_json::Value;
@@ -1093,27 +1074,6 @@ mod lattice_near {
                         near(&[place[0], place[1], place[2], ur, vr], &floats(&entry[1])),
                         "{name}: root {}'s place",
                         entry[0]
-                    );
-                }
-                if answer["reach"].is_null() {
-                    // The same from the copies' places and normals given (a map whose chart isn't worked out here)
-                    let every: Vec<usize> = (0..tiles.len()).collect();
-                    let mesh = mesh_of(&case["mesh"], true);
-                    let mut state = Level {
-                        d: level["d"].as_i64().unwrap(),
-                        scale: float(&level["scale"]),
-                        tiles: &tiles,
-                        rel: &rel,
-                        roots: roots.clone(),
-                    };
-                    let (places, normals) =
-                        copies_placed(rule, &chart, &frames, &mesh, &world, &mut state, &every).unwrap();
-                    let mut given = lattice_given(rule, &frames, &mesh, &state, &every, &places, &normals).unwrap();
-                    given.placed = found.placed.clone();
-                    assert_eq!(given, found, "{name}: from the copies' places and normals given");
-                    assert!(
-                        lattice_given(rule, &frames, &mesh, &state, &every, &places[1..], &normals).is_err(),
-                        "{name}: a place short"
                     );
                 }
                 if !answer["slow"].is_null() {

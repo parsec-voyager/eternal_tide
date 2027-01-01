@@ -4,7 +4,7 @@ One list for the engine, the Godot game and the Blender add-on (`blender/`), in 
 the top is worked on first. Nothing is parked, only lower down. The order follows what would be noticed most when
 flying, and changes as interests do. Kept current as items move.
 
-Last updated: 2026-12-31.
+Last updated: 2027-01-01.
 
 Every bug says where it came from, in its item's `Origin:` line: a regression from a commit (bisected), found by a
 test or flight (there before anything saw it), or unknown, to bisect before it's worked (the user's rule, 20 December).
@@ -1842,22 +1842,6 @@ The order from here, each step flown before the next: all of this in the headset
 size, whether the swelling and orbit are comfortable, where the arrow stands); the
 room's look, designed in Blender and exported, its drawing on the trees' own; Blender's drawing; the endless walls. To
 watch for: in the headset the farthest room looks only 12 m away with 20 m rooms, which may feel cramped.
-
-## 6. Blender on the Rust engine
-
-Godot already calls the engine; this makes Blender call it too, so each feature is written once.
-
-### [~] Each Python module deleted once its Rust version has flown
-
-The sphere maps, the Earth's tiles, the surface maps and the Mandelbrot floor's numbers are the engine's in the add-on
-since core 0.33.0 and 0.34.0 (24 December), and the Sierpinski and the Cantor cubes since 0.35.0, their Python deleted.
-Neither of those two is drawn in a final render (F12), nor in Rendered with the overlays off. Left:
-- Five functions of the engine that only the old Python called, and only their own tests call now, to delete:
-  `tiling::split_near`, `tiling::clip_half_planes`, `keep::from_point`, `near::lattice_given`, `Records::set_drawn`.
-- `build_point_line_plane.py --endless`, a hall with no biggest level. It calls parts of the add-on that went as
-  the surface maps moved, so it stops with an error: out with it, or an endless plane of `surface.py`'s in its place.
-
-Last checked: 2026-12-25, on 7a8e516f, by reading.
 
 ## 7. Housekeeping
 

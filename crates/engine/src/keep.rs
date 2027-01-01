@@ -430,20 +430,6 @@ pub fn side_offsets(rule: &Rule, frames: &Frames, d: i64, roots: &[(i64, Element
         .collect()
 }
 
-/// A ring point of level d on face f (z: its root and its place from it, added) in the mesh's units, exactly.
-pub fn exact_point(
-    rule: &Rule,
-    chart: &Bilinear,
-    frames: &Frames,
-    d: i64,
-    f: i64,
-    z: &Element,
-) -> Result<[Q5; 3], BadLevel> {
-    let face = face_of(f, chart, frames)?;
-    let (u, v) = uv_exact(rule, frames, face, z, &rule.q_grow(-d))?;
-    Ok(chart.point_q5(face, &u, &v))
-}
-
 /// A ring point of level d on face f (z: its root and its place from it, added) in the mesh's units, exactly, on any
 /// chart (a smooth one's asks for what it lacks)
 pub fn exact_point_on(
@@ -459,22 +445,6 @@ pub fn exact_point_on(
     }
     let (u, v) = uv_exact(rule, frames, f as usize, z, &rule.q_grow(-d)).map_err(|error| Stop::Bad(error.0))?;
     chart.point_q5(f as usize, &u, &v)
-}
-
-/// A point of the mesh's units (three fractions: the camera) from a ring point of level d on face f, in the level's
-/// units: both exact, rounded once.
-pub fn from_point(
-    rule: &Rule,
-    chart: &Bilinear,
-    frames: &Frames,
-    d: i64,
-    f: i64,
-    z: &Element,
-    point: &[RBig; 3],
-) -> Result<V3, BadLevel> {
-    let at = exact_point(rule, chart, frames, d, f, z)?;
-    let grow = rule.q_grow(d);
-    Ok([0, 1, 2].map(|k| Q5::new(&point[k] - &at[k].a, -at[k].b.clone()).mul(&grow).float()))
 }
 
 /// The tiles of a level whose pieces come within `window` (map units) of the point below (`center`, map units; deep

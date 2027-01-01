@@ -8,7 +8,6 @@ from mathutils import Vector
 # then stays from 3 to 9 m
 HEIGHT_PER_SCALE = 9.0
 CLIP = (0.5, 50000.0)
-OFFSET = (0.0, 0.0, 0.0)       # added to every view: where a build starts the drone, from the Inferno's center
 
 # Inferno-local camera location and target. The grid is centered on the origin: level 0's lines are at +-4.5 m, level
 # 1's at +-1.5 and +-4.5, and so on.
@@ -20,26 +19,11 @@ VIEWS = {
 }
 
 
-NAME = "Inferno"                # the hall's empty
-
-
-def use_frames():
-    """The views for 2d_time_endless (build --frames): 128 m cells, scale 1 at 32 m up, pillars at +-64 m"""
-    global NAME, HEIGHT_PER_SCALE, VIEWS
-    NAME, HEIGHT_PER_SCALE = "Cubes", 32.0
-    VIEWS = {
-        "hall": ((14.2, 5.0, 32.0), (600.0, 40.0, 28.0)),
-        "pillar": ((40.0, 46.0, 18.0), (64.0, 64.0, 0.0)),
-        "up": ((14.0, 4.0, 30.0), (20.0, 9.0, 300.0)),
-        "center": ((1.0, 0.5, 60.0), (280.0, 80.0, 120.0)),
-    }
-
-
 def place_drone(local_location, local_target):
-    inferno = bpy.data.objects[NAME]
+    inferno = bpy.data.objects["Inferno"]
     drone, camera = bpy.data.objects["Drone"], bpy.data.objects["Drone_Camera"]
-    location = inferno.matrix_world @ (Vector(local_location) + Vector(OFFSET))
-    target = inferno.matrix_world @ (Vector(local_target) + Vector(OFFSET))
+    location = inferno.matrix_world @ Vector(local_location)
+    target = inferno.matrix_world @ Vector(local_target)
     scale = local_location[2] / HEIGHT_PER_SCALE
     camera_in_drone = (camera.matrix_parent_inverse @ camera.matrix_basis).to_3x3().normalized()
     rotation = (target - location).to_track_quat('-Z', 'Y').to_matrix()

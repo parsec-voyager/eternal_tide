@@ -3,19 +3,13 @@ axes, from eternal_return.blend.
 
 Usage:
     Blender -b eternal_return.blend --python build_point_line_plane.py -- <output.blend> [--zones inferno]
-        [--fog | --earth | --endless] [--factor 2] [--frames] [--floor-only] [--finer-on-top]
+        [--fog | --earth]
 
 --zones builds only the listed zones (comma-separated); "terraces" is the original Inferno, a funnel of terraces,
 which is only built when asked for. The Inferno alone (inferno.blend) follows the drone everywhere,
 since no other zone is in view. --fog gives the Inferno an EEVEE look with fog, for the Rendered viewport (see
 set_fog_look); --earth makes that fog as clear as Earth's air, 23 km visibility at scale 1, with a 50 km clip end.
---endless (with --earth's fog) builds an Inferno without a biggest level, for the add-on's endless maps (endless.py),
-its floor's pattern drawn at every level as geometry Solid mode shows (plane_tiling.py). --factor 2 makes its cells
-split 2 x 2 instead of 3 x 3 (with --endless). --frames (with --endless) builds 2d_time's nested cube frames instead of
-the Inferno's arcades: 2d_time_endless.blend. --floor-only (with --endless, not --frames) leaves out the arcades and
-pillars: the floor alone. --finer-on-top (with --endless, not --frames) layers the floor's finer levels over the bigger
-ones, so you can dive into any point of it forever (see FINER_ON_TOP).
---endless and what goes with it no longer build: see ENDLESS.
+An Inferno without a biggest level is a surface map instead: build_surface_map.py --mesh plane --factor 3.
 
 Auto scale keeps the drone's scale proportional to its distance from the selected object's origin. With Split Axes,
 only the chosen axes count, so the distance is to a point (three axes), a line (two) or a plane (one). Each zone is
@@ -40,8 +34,7 @@ built around one of them:
   cells around the drone that follows it, driven by drivers, rather than covering the whole wrap range. The clip end
   (50 km at scale 1) hides nothing, so with --fog, arches and pillars keep their width until they're lost in the fog
   (without it, the clip end); a level shows while any of it is within reach. Floor inlays can't fade into the fog,
-  since the floor is just below the drone, so they shrink away from 3 to 27 times the drone's height. With --endless,
-  every level's star outlines and grid lines are drawn at full size instead, as geometry (plane_tiling.py).
+  since the floor is just below the drone, so they shrink away from 3 to 27 times the drone's height.
 
 The patches move, and the add-on loops and wraps about the clicked object's origin, so each one has a scaling_target
 custom property: clicking it selects the zone's empty at its center, which holds the config, instead. They follow the
@@ -61,13 +54,11 @@ normal points out of the part it belongs to, which the MatCap needs to shade it 
 """
 import bpy
 import colorsys
-import json
 import math
 import os
 import random
 import re
 import sys
-from fractions import Fraction
 
 import numpy as np
 from mathutils import Euler, Matrix, Vector
@@ -81,17 +72,15 @@ ARGS = sys.argv[sys.argv.index("--") + 1:]
 OUTPUT_PATH = os.path.abspath(ARGS[0])
 OUTPUT_DIR = os.path.dirname(OUTPUT_PATH)
 MAP_NAME = os.path.splitext(os.path.basename(OUTPUT_PATH))[0]
+# An option that isn't one (mistyped, or gone: --endless) stops the build, or another map would take the file's place
+OPTIONS = ("--zones", "--fog", "--earth", "--overwrite-map-changes")
+if unknown := [arg for arg in ARGS[1:] if arg.startswith("--") and arg not in OPTIONS]:
+    sys.exit(f"No such option: {', '.join(unknown)} (this script's: {', '.join(OPTIONS)})")
 # --zones gyre,habitat,inferno (the default) or a subset
 ZONES = ARGS[ARGS.index("--zones") + 1].split(",") if "--zones" in ARGS else ["gyre", "habitat", "inferno"]
 # --fog: the blue aerial-perspective fog (see set_fog_look), for the Rendered viewport. --earth: the same fog as clear as
 # Earth's air, which you see 23 km through at scale 1 (fog_look.EARTH_VISIBILITY)
-# --endless: the Inferno without a biggest level (see ENDLESS_STEP), with --earth's fog
-ENDLESS = "--endless" in ARGS
-if ENDLESS:
-    # Its engine went with commit 18c8b2e (2026-11-23); the endless planes are surface maps now
-    sys.exit("--endless no longer builds: the add-on dropped the plane engine it drew with. build_surface_map.py "
-             "--mesh plane --factor 3 makes the endless Inferno, on the surface engine")
-EARTH = "--earth" in ARGS or ENDLESS
+EARTH = "--earth" in ARGS
 FOG = "--fog" in ARGS or EARTH
 FOG_DISTANCE = 23000.0 if EARTH else 60.0      # the fog distance the map is built for, at scale 1
 # The drone camera's clip at scale 1, the add-on's: the user's Default Clip Start (0.5 m since 2026-10-29, 0.1 before)
@@ -159,31 +148,10 @@ HELIX_TILT_MAX = math.radians(32)
 # by 3, which turns each level into the next. Climbing loops pull the drone toward the center, which is the middle of a
 # cell at every scale, so open space all the way up. (In the 2 x 2 version, the center was a corner of every level, and
 # climbing ended inside all their pillars.)
-#
-# --factor 2: 2 x 2 cells. An even factor can't center a cell on the hall's center at every level (the middle of a cell
-# is a corner of its 2 x 2), so the grid lines run through the center instead (INFERNO_LINES), and the drone starts
-# away from it (ENDLESS_START), with the anchor away from every bigger level's corners: there, every level's pillars
-# stand nested. Only with --endless, whose random digits keep climbs from converging on it.
-#
-# --frames: 2d_time's nested cube frames instead of the arcades (build_frames_cell), endless like the Inferno: each
-# level's cells are cubes standing half sunk in the floor, as in 2d_time.blend, whose edges are the faceted bars Blender's
-# Wireframe modifier made there: a pillar on each corner up to half a cell, and bars along the top. Cells of 128 m at
-# level 0 and the drone 32 m up at scale 1, like 2d_time, in its one dark blue (its Solid mode's single color). The
-# objects are named Cubes, the empty holding the config, and Cubes+0 and so on.
-FRAMES = "--frames" in ARGS
-HALL = "Cubes" if FRAMES else "Inferno"
-INFERNO_LOOP_FACTOR = float(ARGS[ARGS.index("--factor") + 1]) if "--factor" in ARGS else 3.0
-assert not FRAMES or ("--endless" in ARGS and INFERNO_LOOP_FACTOR == 3), "--frames is a 3 x 3 endless map"
-INFERNO_CELL = 128.0 if FRAMES else 9.0 if INFERNO_LOOP_FACTOR == 3 else 8.0     # level 0's cell, the span of its arches
-INFERNO_LINES = 0.5 if INFERNO_LOOP_FACTOR % 2 else 0.0     # where the grid lines are, in cells from the center
-# Cells of 6561 m (19,683 m with --earth, whose view reaches 38 km) down to 0.46 mm. With --endless, the levels whose
-# arches or capitals can be within reach (they start 0.41 cells up; the add-on builds bigger levels' pillars, the only
-# part of them that can be), down to half a millimeter.
-if ENDLESS:
-    INFERNO_LEVELS = range(-math.floor(math.log(38000 / (0.47 if FRAMES else 0.41) / INFERNO_CELL, INFERNO_LOOP_FACTOR)),
-                           math.ceil(math.log(INFERNO_CELL / 0.0005, INFERNO_LOOP_FACTOR)) + 1)
-else:
-    INFERNO_LEVELS = range(-7, 10) if EARTH else range(-6, 10)
+INFERNO_LOOP_FACTOR = 3.0
+INFERNO_CELL = 9.0                 # level 0's cell, the span of its arches
+# Cells of 6561 m (19,683 m with --earth, whose view reaches 38 km) down to 0.46 mm
+INFERNO_LEVELS = range(-7, 10) if EARTH else range(-6, 10)
 INFERNO_BIGGEST = INFERNO_CELL * INFERNO_LOOP_FACTOR ** -INFERNO_LEVELS.start
 INFERNO_WRAP = INFERNO_BIGGEST     # wrap range +-6561 m: two of the biggest cells, which the colors repeat over
 # Built alone, nothing else is within the clip end, so the hall follows the drone everywhere. Among the other
@@ -212,153 +180,17 @@ CLIP_REACH = 2.35
 # looks bigger than at scale 1 / 1.02, so it stays solid, and both kinds of loop stay seamless. It goes by the drone's
 # scale, not the fog distance, so changing fog_distance keeps the loops seamless.
 INFERNO_DISSOLVE = (1.03, 2.97)
-# --endless: no biggest level. The add-on (endless.py) keeps the drone within ENDLESS_STEP of the hall's origin, moving it
-# back by whole steps, and the rest of where it is as an exact anchor, which can grow without end: diving at a wall,
-# each loop makes it three times bigger. Levels whose pattern repeats over the step (2 x 2 cells of level -4 and
-# smaller) don't see the anchor. Bigger patches follow the drone offset by the anchor's residues, which the add-on
-# writes to the Inferno empty. Pillars of ENDLESS_PILLARS_FROM and up are built by the add-on, exactly, out to
-# ENDLESS_WINDOW from the origin: a patch's walls are about 1.6e-7 of its cell off in float32, a millimeter for 6561 m
-# cells, which a wall a meter away shows. A level's pillars are the only part of it that can be near the drone, which
-# stays 3 to 9 m above the floor; its arches start 0.41 cells up.
-# The step: two cells of the biggest level up to 1.5 km (1458 m, level -4, for 3 x 3; 1024 m, level -6, for 2 x 2).
-ENDLESS_STEP = max(2 * INFERNO_CELL * INFERNO_LOOP_FACTOR ** k for k in range(12)
-                   if 2 * INFERNO_CELL * INFERNO_LOOP_FACTOR ** k <= 1500)
-# The add-on's pillars: the levels bigger than the first whose patch covers the reach (INFERNO_PATCH_COVER[0] cells)
-# at the smallest scale, after a climbing loop (6561 m, level -6, for 3 x 3; 4096 m, level -9, for 2 x 2). A loop
-# turns the smallest of them into that patch level and back, and both have to show the same pillars: the boxes show
-# every one within reach, and a level whose biggest patch doesn't cover the reach leaves out the furthest ones, a few
-# pixels thin. From 2187 m, the climbs' loops made a band of them vanish. That level's patch pillars are about 1.6e-7
-# of a cell off in float32, a third of a millimeter.
-ENDLESS_SMALLEST_REACH = FOG_REACH * FOG_DISTANCE * LOOP_MARGIN / INFERNO_LOOP_FACTOR
-ENDLESS_PILLARS_FROM = -1 - min(k for k in range(30)
-                                if INFERNO_CELL * INFERNO_LOOP_FACTOR ** k * INFERNO_PATCH_COVER[0] >= ENDLESS_SMALLEST_REACH)
-ENDLESS_WINDOW = 40000.0
-ENDLESS_PERIODS = [2 * INFERNO_CELL * INFERNO_LOOP_FACTOR ** -k for k in reversed(INFERNO_LEVELS) if k < 0
-                   and 2 * INFERNO_CELL * INFERNO_LOOP_FACTOR ** -k > ENDLESS_STEP]
-# Random digits from the first power of the factor (in steps) that every patch level repeats over: out of sight
-ENDLESS_RANDOM_FROM = min(p for p in range(30) if (INFERNO_LOOP_FACTOR ** p * ENDLESS_STEP)
-                          % (2 * INFERNO_CELL * INFERNO_LOOP_FACTOR ** -INFERNO_LEVELS.start) == 0)
-ENDLESS_EVEN = INFERNO_LOOP_FACTOR % 2 == 0
-# How many random digits to keep made up past the first. Beyond them the anchor's digits are 0, the hall's center at
-# every bigger level. For 3 x 3 that's the middle of a cell, open space. For 2 x 2 it's where every level's pillars
-# stand nested, and with only 2 more, climbing pulled the drone to within a few hundred km of it, where walls of them
-# came into view, and the add-on can't make up a digit that would move what's in view: it was trapped inside them. 40
-# keep the drone some 10^17 m from it, where no wall of them comes within the fog.
-ENDLESS_RANDOM_DEPTH = 40 if ENDLESS_EVEN else 2
-# Above them, the 2 x 2's digits aren't 0 but the endless random settings' "background" (see endless.py): with 0, the
-# drone is at the corner of every bigger level, and every digit made up while climbing but 0 put it on one of their
-# lines, so the zeros came down into sight, every level lined up on the drone. Alternating -1 and 0 puts it a third of
-# the way across their cells, in their stars' middles. The 3 x 3's 0 is their cells' middles already.
-ENDLESS_BACKGROUND = [[-1, -1], [0, 0]] if ENDLESS_EVEN else None
-ENDLESS_BACKGROUND_DEPTH = 12
-# Where the drone starts: a random universe (every digit of the anchor random, up to the last one made up) and a random
-# spot within a step of the hall's origin, clear of every pillar and arch (endless_start()). Starting at the hall's
-# center with the anchor's digits the center's, the first few levels up were lined up on the drone before any
-# randomness showed. The seed is kept in the map's build snapshot, so a rebuild keeps its universe: --reseed for a
-# new one, --seed N for a given one.
-ENDLESS_START_AT = Vector((14.2, 5.0, 32.0)) if FRAMES else Vector((2.0, 0.7, 4.5))   # the start pose's offset from
-                                                # ENDLESS_START (see main()), looking along START_LOOK
-START_LOOK = Vector((284.0, 28.0, 28.0)) if FRAMES else Vector((40.0, 4.0, 4.0))
-# --endless: instead of inlays, the floor's pattern at every level, at its full size forever, as geometry Solid mode
-# shows (plane_tiling.py, strip_motif_pieces): each level's star outline and gold lines. The patches draw
-# INFERNO_LEVELS, and the add-on (its tiling.py) every bigger level with a piece in view (build_endless_tiling). It
-# replaced a floor material that drew the same pattern per pixel (2026-10-29), which ran at 3 fps in the Rendered view.
-# 2d_time's floor (--frames) is plain, like its planet's top.
-STRIP_FLOOR = ENDLESS and not FRAMES
-# --floor-only: the strip floor without the arcades and pillars, nothing standing on it
-FLOOR_ONLY = "--floor-only" in ARGS
-assert not FLOOR_ONLY or STRIP_FLOOR, "--floor-only is an endless Inferno's"
-# --finer-on-top: where the strip floor's levels overlap, the finer one shows, not the bigger one. With bigger levels on
-# top, a dive at the floor sooner or later lands in one of a big level's strips, and once that's all you see, every finer
-# level is under it: one flat color forever (the user, 2026-10-31: "theres nothing left visually to zoom into"). Every
-# level's strips cover a tenth of its cells, so every point is in some level's strip, and there's no avoiding it. With
-# finer levels on top, the strip you're in is the background, its color the floor's tint once it covers the view (the
-# add-on's tiling on_top "finer"), and the finer levels go on over it, down to under a pixel: there's always a finer one
-# to dive into.
-FINER_ON_TOP = "--finer-on-top" in ARGS
-assert not FINER_ON_TOP or STRIP_FLOOR, "--finer-on-top is an endless Inferno's strip floor's"
-# The add-on builds the levels bigger than the patches' (build_endless_tiling): as many as can have pieces within the
-# window, after the ones hidden under a covering piece (random spots needed at most 4 of 8 for 3 x 3), out to the clip
-# end at the drone's biggest scale between loops, 1, plus a step, since the drone is within one of the map's origin
-TILING_SLOTS = 12 if INFERNO_LOOP_FACTOR % 2 == 0 else 8
-TILING_WINDOW = CLIP_END + ENDLESS_STEP
-# How long a strip segment can be, in cells, in each patch size (INFERNO_PATCHES): the levels in the far and giant
-# patches have cells up to 65 km across, so 0.05 and 0.02 of a cell keep every corner within 1.3 km of where a strip
-# passes the drone (see plane_tiling.split_strips). The main patch's levels are under 6.5 km.
-STRIP_SEGMENTS = (None, 0.05, 0.02)
-# The floor's motif, in cells (strip_motif_pieces): an 8-point star's outline, out to STRIP_STAR at its points and
-# STRIP_RING wide, and gold lines STRIP_LINE to each side of the grid lines, stopping STRIP_GAP short of each corner,
-# where the pillars stand. The star's open middle keeps the 3 x 3 hall's center clear, and the gaps the 2 x 2's, a
-# corner of every level.
-STRIP_STAR, STRIP_RING, STRIP_LINE, STRIP_GAP = 0.36, 0.025, 0.01, 0.04
-# --outline: every strip a core between two strips of the floor's color, STRIP_OUTLINE of its width each side: the
-# outlined strapwork every endless floor shares (plane_tiling.outlined(); the user, 2026-11-15: "i want my various maps
-# that represent code features to be standardized"). With finer levels on top, a dive into any band comes back to the
-# dark floor through its finer levels' outlines, and finer bands the color of the one under them still show. A patch
-# outlines its cells within OUTLINE_CELLS of its middle: where the strips are at least 2 px wide on a screen
-# OUTLINE_FOCAL px per unit of distance (plane_tiling.outline_reach()), plus the 2 x 2 block the patch snaps by.
-# Further out the cores alone look the same (plane_tiling.cores()), at a third of the faces. The add-on's slot levels,
-# giant next to the drone, are outlined throughout.
-STRIP_OUTLINE = 0.25 if "--outline" in ARGS else 0.0
-OUTLINE_FOCAL = 1000.0
-# --strapwork (with --finer-on-top): a square-plus-diamond strapwork motif instead of the star (strapwork_motif_pieces):
-# in each cell a gold square frame, inset STRAP_INSET from its edges, and the diamond through the edges' midpoints (the
-# classic square-in-square) as colored bands, every band edged with dark borders. Neighboring cells' diamonds join into
-# straight lines at 45 degrees. They pass under the frames, stopping STRAP_CUT short of them on either side, and cross
-# each other in the gutter between two cells' frames, at the edges' midpoints, as an interlace: "/" over "\" in the
-# gutters along x, "\" over "/" in those along y, so each line goes over and under in turn, and the motif looks the same
-# turned 90 degrees.
-# Squares and diamonds are the two families of a square lattice that loops by sqrt(2) with a 45 degree turn. Loop that
-# twice and it's a loop by 2 with no turn (the user, 2026-11-02), so the 2 x 2 lattice draws it, no rotation needed,
-# and each family only has to match itself, so they can have their own colors.
-# Why inset frames, not bands on the cell edges: every level's cell edges lie on the bigger levels' (x = 0 is one at
-# every level), so with finer levels on top, each band was covered by the finer one, half its width, down the middle,
-# and the squares only showed as thin dark stripes (2026-11-05 preview). Inset by half as much each level down, the
-# frames of two levels never meet, and nor do their diamonds. Nothing reaches a corner of the cells, at any level, which
-# keeps the 2 x 2 hall's center (a corner of every level) clear.
-STRAPWORK = "--strapwork" in ARGS
-assert not STRAPWORK or FINER_ON_TOP, "--strapwork is a --finer-on-top floor's motif"
-# --triangles (2026-11-21, phase 2 of the unified engines): the endless plane tiled with equilateral triangles, each
-# splitting factor x factor at every level. A triangular lattice is a square one sheared, and each square cell splits
-# into two triangles along a diagonal, so it's the add-on's square engine (endless.py, tiling.py) unchanged, its map
-# object sheared: the Inferno empty's matrix is SHEAR (local cell (u, v) at world (2u + v) / sqrt 3, v). SHEAR's
-# inverse has rows of unit length, so a point's local distance from the origin along either axis is never more than its
-# world distance: every window and reach here, in local units, still covers as far in the world, at the least cost a
-# parallelogram window can (about 15% more than a square map's). The motif is strapwork in each triangle (see
-# triangle_motif_pieces()), with the strapwork's bands and borders.
-TRIANGLES = "--triangles" in ARGS
-assert not TRIANGLES or FINER_ON_TOP, "--triangles is a --finer-on-top floor's motif"
-assert not (TRIANGLES and STRAPWORK), "--triangles and --strapwork are two motifs"
-SHEAR = Matrix(((2 / math.sqrt(3), 1 / math.sqrt(3), 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)))
-assert not (STRAPWORK and STRIP_OUTLINE), "--strapwork draws its own borders"
-assert not STRIP_OUTLINE or STRIP_FLOOR, "--outline is an endless Inferno's strip floor's"
-# In cells: where the frames' middles are, in from the cell's edges; the frames' half widths and their gold cores', the
-# diamonds' and their colored cores'; and the gap between a band and the end of one passing under it
-STRAP_INSET = 0.07
-STRAP_SQUARE, STRAP_SQUARE_CORE, STRAP_DIAMOND, STRAP_DIAMOND_CORE, STRAP_CUT = 0.012, 0.008, 0.011, 0.007, 0.008
-# The widest floor piece, in cells, for the start's check (endless_start)
-STRIP_WIDEST = 2 * max(STRAP_SQUARE, STRAP_DIAMOND) if STRAPWORK or TRIANGLES else max(STRIP_RING, 2 * STRIP_LINE)
-if ENDLESS:
-    import plane_tiling
-OUTLINE_CELLS = (math.ceil(plane_tiling.outline_reach(max(STRIP_RING, 2 * STRIP_LINE), STRIP_OUTLINE, OUTLINE_FOCAL)
-                           + 1.5) if STRIP_OUTLINE else 0)
-# The strip floor's layers are pushed apart in depth (see plane_tiling's docstring and strip_push()): biggest levels
-# first, each a step for the user's clip below the one above, weighted by how far its biggest patch reaches over the
-# shortest clip end the drone flies with between loops (at the smallest scale a loop leaves it at)
-STRIP_PUSH_STEP = plane_tiling.push_step(CLIP_END / CLIP_START) if STRIP_FLOOR else None
-STRIP_PUSH_CLIP_END = CLIP_END * LOOP_MARGIN / INFERNO_LOOP_FACTOR
 # The biggest level has no bigger level for a loop to turn it into, so a diving loop within reach of one of its columns
 # jumps. At 6561 m and the default fog, that's about 1.5% of the hall (where the drone could be when a loop happens);
 # thinner fog makes it more. The floor inlays can't fade into the fog, since the floor is always just below the drone,
-# so they shrink away while their cells grow from 3 to 27 times the drone's height (see add_inlay_faders). Not with
-# --endless, whose floor's pattern is the strips.
+# so they shrink away while their cells grow from 3 to 27 times the drone's height (see add_inlay_faders).
 INFERNO_INLAY_FADE = (3.0, 3.0 * INFERNO_LOOP_FACTOR ** 2)
 # The floor alone: tiles 256 m across, 33 km in all, beyond the clip end. With --earth, 82 km, past the 38 km you can
-# see, its tiles growing toward the edges (see floor_lines). Under the strip floor, which Solid mode shows without fog,
-# out to the clip end from the frame's corners at scale 1, the biggest between loops, a tile beyond where it snaps to.
+# see, its tiles growing toward the edges (see floor_lines).
 INFERNO_FLOOR_TILE, INFERNO_FLOOR_TILES = 256.0, 128
-INFERNO_FLOOR_SIZE = (CLIP_REACH * CLIP_END + INFERNO_FLOOR_TILE if STRIP_FLOOR else 41000.0 if EARTH
-                      else INFERNO_FLOOR_TILE * INFERNO_FLOOR_TILES / 2)
+INFERNO_FLOOR_SIZE = 41000.0 if EARTH else INFERNO_FLOOR_TILE * INFERNO_FLOOR_TILES / 2
+# Where the drone starts, and a point it looks at, from the hall's center
+START_AT, START_LOOK = Vector((2.0, 0.7, 4.5)), Vector((40.0, 4.0, 4.0))
 # The original Inferno, a funnel of terraces (see build_terraces)
 TERRACES_LOOP_FACTOR = 2.0
 TERRACES_BAY = 8.0                 # level 0's bay size. It spans heights 8 to 16 above the apex.
@@ -981,7 +813,6 @@ def add_spin(empty, rpm, axis):
 # the 255 characters Blender keeps of one.
 inferno_tracker = None
 inferno_metrics = None
-inferno_empty = None
 
 
 def add_inferno_driver(obj, index, expression, path="location", extra=None):
@@ -1122,21 +953,9 @@ def build_habitat(collection, config_text):
 
 PILLAR_COLOR = hsv(0.12, 0.2, 1.0)     # the pillars below the capitals, every level's
 FLOOR_COLOR = hsv(0.72, 0.6, 0.08)
-# --frames: 2d_time's color for everything (its Solid mode's single color, linear), and its frames' faceted bars, in
-# cells: a corner pillar's cross-section, the four cubes' bars around it together, an octagon of radius FRAME_BAR along
-# the cubes' faces and FRAME_KITE diagonally, and each cube's edge alone, a kite (along the two faces, FRAME_BAR in from
-# the edge; diagonally, FRAME_KITE in and out)
-FRAME_COLOR = (0.0, 0.0952, 0.2829, 1.0)
-FRAME_BAR, FRAME_KITE = 0.025, 0.0144
-FRAME_TOP = 0.5 + FRAME_KITE           # the top of the bars along the cubes' tops, half a cell up
-if FRAMES:
-    FLOOR_COLOR = PILLAR_COLOR = FRAME_COLOR
-# The parts that can be within reach, in cells (see inferno_in_reach and endless_start): pillars on the corners within
-# "pillar" of them, up to "pillar_top"; arches (or bars) along the grid lines within "arch" of them, from "arch_low" to
-# "arch_high" up
-STRUCTURE = ({"pillar": FRAME_BAR, "pillar_top": FRAME_TOP, "arch": FRAME_BAR, "arch_low": 0.5 - FRAME_BAR,
-              "arch_high": FRAME_TOP} if FRAMES else
-             {"pillar": 0.035, "pillar_top": 0.55, "arch": 0.03, "arch_low": 0.41, "arch_high": 1.01})
+# The parts that can be within reach, in cells (see inferno_in_reach): pillars on the corners within "pillar" of them, up
+# to "pillar_top"; arches along the grid lines within "arch" of them, from "arch_low" to "arch_high" up
+STRUCTURE = {"pillar": 0.035, "pillar_top": 0.55, "arch": 0.03, "arch_low": 0.41, "arch_high": 1.01}
 
 
 def pointed_arch(segments_per_side):
@@ -1167,25 +986,21 @@ def combine(parts):
     return combined + (np.concatenate(extras),) if extras else combined
 
 
-def build_inferno_cell(pillars=True, strip_segment=None, outlined=True):
+def build_inferno_cell():
     """The parts of one grid cell, [0, 1] x [0, 1] at the cell's level, in the four color variants a 2 x 2 block of
     cells cycles through: (arches, inlays) per variant, each (verts, faces, colors, collapse), where collapse is the
     point each vertex shrinks toward as a fader fades it out (see add_inlay_faders): the inlay's center, or for the
     arches (which no longer fade) the pillar's axis and the arch's center line. The floor inlays are separate from the
-    arches (with the pillar), since they leave the view differently. pillars=False leaves out the pillar below the
-    capital (--endless builds the biggest levels' pillars apart). outlined: whether the strip floor's strips have their
-    outlines (strip_pieces())."""
+    arches (with the pillar), since they leave the view differently."""
     variants = []
-    strip_motif = build_strip_motif(strip_segment, outlined) if STRIP_FLOOR else None
     for parity in range(4):
         parts, inlays = [], []
         hue = 0.95 + 0.25 * parity
 
         # A pillar on the cell's corner, and its capital. The bottom would be flush with the floor.
-        if pillars:
-            verts, faces = box((STRUCTURE["pillar"], STRUCTURE["pillar"], SPRING / 2), drop_bottom=True)
-            verts = verts + (0, 0, SPRING / 2)
-            parts.append((verts, faces, [PILLAR_COLOR] * len(faces), verts * (0, 0, 1)))
+        verts, faces = box((STRUCTURE["pillar"], STRUCTURE["pillar"], SPRING / 2), drop_bottom=True)
+        verts = verts + (0, 0, SPRING / 2)
+        parts.append((verts, faces, [PILLAR_COLOR] * len(faces), verts * (0, 0, 1)))
         verts, faces = box((0.055, 0.055, 0.03))
         verts = verts + (0, 0, SPRING)
         parts.append((verts, faces, [hsv(0.12, 0.7, 1.0)] * len(faces), verts * (0, 0, 1)))
@@ -1200,12 +1015,6 @@ def build_inferno_cell(pillars=True, strip_segment=None, outlined=True):
             arch_hue = hue + 0.5 * direction
             colors = np.where((segment % 2 == 0)[:, None], hsv_array(arch_hue, 0.9, 1.0), hsv_array(arch_hue, 0.15, 1.0))
             parts.append((verts, faces, colors, np.repeat(points @ rotation.T, 4, axis=0)))
-
-        if STRIP_FLOOR:
-            verts, faces, colors = strip_motif[parity]
-            inlays.append((verts, faces, colors, verts))
-            variants.append((combine(parts), combine(inlays)))
-            continue
 
         # Floor inlays: gold lines along the edges and an 8-point star (two squares, one turned 45 degrees) in the
         # middle. Each at its own height, a fixed fraction of the cell, so no level's inlays are flush with another's.
@@ -1232,147 +1041,11 @@ def build_inferno_cell(pillars=True, strip_segment=None, outlined=True):
     return variants
 
 
-def frame_octagon():
-    """A corner pillar's cross-section, counterclockwise around the corner, in cells (see FRAME_BAR)"""
-    return [(FRAME_BAR, 0.0), (FRAME_KITE, FRAME_KITE), (0.0, FRAME_BAR), (-FRAME_KITE, FRAME_KITE), (-FRAME_BAR, 0.0),
-            (-FRAME_KITE, -FRAME_KITE), (0.0, -FRAME_BAR), (FRAME_KITE, -FRAME_KITE)]
-
-
-def prism(points, start, end):
-    """A prism along X from start to end around a convex cross-section (points in Y and Z), side faces only, wound
-    outward"""
-    points = np.asarray(points, dtype=float)
-    count = len(points)
-    verts = np.concatenate([np.column_stack([np.full(count, x), points]) for x in (start, end)])
-    faces = np.array([(k, (k + 1) % count, count + (k + 1) % count, count + k) for k in range(count)])
-    middle = points.mean(axis=0)
-    outward = np.column_stack([np.zeros(count), (points + np.roll(points, -1, axis=0)) / 2 - middle])
-    return verts, orient(verts, faces, outward)
-
-
-def build_frames_cell(pillars=True):
-    """2d_time's cube frames in one grid cell, [0, 1] x [0, 1], as build_inferno_cell returns its parts (four variants,
-    all the same here, since everything is one color, and no inlays): the cubes stand half sunk in the floor, so only
-    their top halves' edges show, a pillar on the cell's corner where four cubes' edges meet (an octagon, see
-    frame_octagon(); bars that cross inside each other would be the same), and along the cell's two edges from it, the
-    bars where two cubes' tops meet, each cube's own kite (2d_time's cubes were separate meshes, and so overlap here).
-    pillars=False leaves out the pillar (--endless builds the biggest levels' pillars apart)."""
-    parts = []
-    if pillars:
-        octagon = np.array(frame_octagon())
-        count = len(octagon)
-        verts = np.concatenate([np.column_stack([octagon, np.full(count, z)]) for z in (0.0, FRAME_TOP)])
-        sides = np.array([(k, (k + 1) % count, count + (k + 1) % count, count + k) for k in range(count)])
-        # The top as quads fanned from one corner, wound up
-        top = np.array([(count, count + k, count + k + 1, count + k + 2) for k in (1, 3, 5)])
-        faces = np.concatenate([sides, top])
-        normals = np.concatenate([np.column_stack([octagon + np.roll(octagon, -1, axis=0), np.zeros(count)]),
-                                  np.tile((0.0, 0.0, 1.0), (3, 1))])
-        parts.append((verts, orient(verts, faces, normals), [FRAME_COLOR] * len(faces), verts * (0, 0, 1)))
-    # One cube's top edge, across it (into the cube, then up): kites on either side of the edge
-    kite = np.array([(0.0, 0.5 - FRAME_BAR), (FRAME_KITE, 0.5 - FRAME_KITE), (FRAME_BAR, 0.5), (-FRAME_KITE, FRAME_TOP)])
-    for side in (1.0, -1.0):
-        verts, faces = prism(kite * (side, 1.0), 0.0, 1.0)
-        for direction in (np.eye(3), np.array(Matrix.Rotation(math.pi / 2, 3, 'Z'))):
-            # Along X at Y = 0, and turned along Y at X = 0
-            placed = verts @ direction.T
-            parts.append((placed, faces, [FRAME_COLOR] * len(faces), placed * (0, 0, 1)))
-    variant = (combine(parts), (np.zeros((0, 3)), np.zeros((0, 4), dtype=np.int64), np.zeros((0, 4)), np.zeros((0, 3))))
-    return [variant] * 4
-
-
-def strip_motif_pieces():
-    """The endless floor's motif (see STRIP_STAR) as flat pieces in the cell [0, 1] x [0, 1] (see build_inferno_cell):
-    an 8-point star's outline in the middle, two squares, one turned 45 degrees, its square's sides in one color and
-    its turned square's in another, each by the cell's parity, and gold lines along the cell's two edges from the
-    pillar's corner, stopping short of each corner. As (pieces, color) for plane_tiling. With --strapwork, the square and
-    diamond strapwork instead (strapwork_motif_pieces)."""
-    if STRAPWORK:
-        return strapwork_motif_pieces()
-    if TRIANGLES:
-        return triangle_motif_pieces()
-    star = plane_tiling.star_polygon(8, STRIP_STAR, STRIP_STAR * math.cos(math.pi / 4) / math.cos(math.pi / 8),
-                                     (0.5, 0.5))
-    # Edge k runs from corner k to k + 1; the tips (even corners) at 0, 90, ... degrees are the turned square's
-    pieces = [(quad, "tip" if k % 4 in (0, 3) else "square")
-              for k, quad in enumerate(plane_tiling.outline(star, STRIP_RING))]
-    pieces += [(plane_tiling.bar((STRIP_GAP, 0.0), (1 - STRIP_GAP, 0.0), STRIP_LINE), "gold"),
-               (plane_tiling.bar((0.0, STRIP_GAP), (0.0, 1 - STRIP_GAP), STRIP_LINE), "gold")]
-
-    def color(paint, i, j):
-        p = i + 2 * j
-        return {"square": hsv(0.63 + 0.25 * p, 0.9, 1.0), "tip": hsv(0.55 + 0.25 * p, 0.9, 0.75),
-                "gold": hsv(0.13, 0.8, 1.0)}[paint]
-    return pieces, color
-
-
-def strapwork_motif_pieces():
-    """The --strapwork floor's motif (see STRAPWORK) as flat pieces in the cell [0, 1] x [0, 1]: the gold frame, the
-    four sides of the diamond through the edges' midpoints within it, cut short of the frame, and the interlaced
-    crossings of the diamonds' lines in the gutters at the cell's bottom and left midpoints (its neighbors draw the other
-    two). Every band is three strips, its core between two dark borders. A diamond's color goes by its cell's parity: in
-    a gutter, the line on top is this cell's color all through, since the change to the neighbor's color is hidden under
-    the neighbor's frame, and the one below changes where it passes under it. As (pieces, color) for plane_tiling."""
-    pieces = plane_tiling.strapwork_pieces(STRAP_INSET, STRAP_SQUARE, STRAP_SQUARE_CORE, STRAP_DIAMOND,
-                                           STRAP_DIAMOND_CORE, STRAP_CUT)
-
-    def color(paint, i, j):
-        # The diamond's own paints, or its neighbor's below or to the left, by that cell's parity
-        di, dj = {"diamond_below": (0, -1), "diamond_left": (-1, 0)}.get(paint.replace("_border", ""), (0, 0))
-        hue = 0.55 + 0.25 * ((i + di) % 2 + 2 * ((j + dj) % 2))
-        if paint.startswith("square"):
-            return hsv(0.13, 0.8, 1.0) if paint == "square" else hsv(0.08, 0.9, 0.3)
-        return hsv(hue, 0.9, 0.3) if paint.endswith("_border") else hsv(hue, 0.85, 1.0)
-    return pieces, color
-
-
-def triangle_motif_pieces():
-    """The --triangles floor's motif (see TRIANGLES) as flat pieces in the cell [0, 1] x [0, 1], which the map's SHEAR
-    makes a rhomb of two equilateral triangles, up (0, 0), (1, 0), (0, 1) and down (1, 0), (1, 1), (0, 1). Drawn in the
-    world's shape (a triangle 1 high, its sides 2 / sqrt 3) and taken back through SHEAR's inverse, so its bands are as
-    wide every way. Each triangle has a gold frame inset STRAP_INSET from its sides, and inside it its medial triangle
-    (through its sides' middles), cut short of the frame: the medial triangles' sides are the next level's cells' sides,
-    so they run on straight from triangle to triangle, through the gutters between frames, where two cross at each
-    side's middle, interlaced: the line parallel to the triangle's next side (counterclockwise) on top. The up triangle
-    draws the crossings at its three sides' middles (each side is an up triangle's and a down one's). A medial triangle's
-    color goes by its triangle (up or down) and its cell's parity; in a gutter, the line on top has the up triangle's,
-    the one below the down one's, the change hidden under the frames. As (pieces, color) for plane_tiling."""
-    pieces = plane_tiling.triangle_pieces(SHEAR, STRAP_INSET, STRAP_SQUARE, STRAP_SQUARE_CORE, STRAP_DIAMOND,
-                                          STRAP_DIAMOND_CORE, STRAP_CUT)
-
-    def color(paint, i, j):
-        hue = 0.55 + 0.25 * (i % 2 + 2 * (j % 2))
-        if paint.startswith("frame"):
-            return hsv(0.13, 0.8, 1.0) if paint == "frame" else hsv(0.08, 0.9, 0.3)
-        hue += 0.125 if paint.startswith("down") else 0.0
-        return hsv(hue, 0.9, 0.3) if paint.endswith("_border") else hsv(hue, 0.85, 1.0)
-    return pieces, color
-
-
-def strip_pieces(outlined=True):
-    """The floor's motif as drawn (strip_motif_pieces()): with --outline, every strip outlined (STRIP_OUTLINE), or only
-    its core if not outlined, as a patch draws its far cells"""
-    pieces, color = strip_motif_pieces()
-    if not STRIP_OUTLINE:
-        return pieces, color
-    pieces = plane_tiling.outlined(pieces, STRIP_OUTLINE) if outlined else plane_tiling.cores(pieces, STRIP_OUTLINE)
-    return pieces, lambda paint, i, j: FLOOR_COLOR if paint == "outline" else color(paint, i, j)
-
-
-def build_strip_motif(segment=None, outlined=True):
-    """The strip motif per parity variant, (verts, faces, colors) (plane_tiling.motif_variants), for the patches, its
-    strips cut into segments at most segment long (cells) if given (see STRIP_SEGMENTS), outlined or not (strip_pieces)"""
-    pieces, color = strip_pieces(outlined)
-    return plane_tiling.motif_variants(plane_tiling.split_strips(pieces, segment) if segment else pieces, color)
-
-
-def build_inferno_patch(name, radius=INFERNO_PATCH, square=False, inlays=False, fader=False, pillars=True,
-                        strip_segment=None):
+def build_inferno_patch(name, radius=INFERNO_PATCH, square=False, inlays=False, fader=False):
     """One level's arches (or its floor inlays) in the cells within radius cells of the center (or a square block of
     them), in cell units. Cell (i, j) is centered at (i, j), so the corner where build_inferno_cell's pillar and arches
     start is at (i - 1/2, j - 1/2). Every level is a copy of it, which follows the drone around (see add_patch_drivers).
-    A fader's mesh has a "collapse" point attribute for its geometry nodes. With --outline, the strips of the cells
-    within OUTLINE_CELLS of the middle are outlined, the rest only their cores (see STRIP_OUTLINE)."""
+    A fader's mesh has a "collapse" point attribute for its geometry nodes."""
     builder = MeshBuilder()
     collapse = []
     cells = np.arange(-radius, radius + 1)
@@ -1380,25 +1053,16 @@ def build_inferno_patch(name, radius=INFERNO_PATCH, square=False, inlays=False, 
     inside = np.full(i.shape, True) if square else i ** 2 + j ** 2 <= radius ** 2
     i, j = i[inside], j[inside]
     parity = (i % 2) + 2 * (j % 2)
-    near = i ** 2 + j ** 2 <= OUTLINE_CELLS ** 2 if inlays and STRIP_OUTLINE else np.full(i.shape, True)
-    variants = [(p, outlined, variant) for outlined in sorted(set(near.tolist()))
-                for p, variant in enumerate(build_frames_cell(pillars) if FRAMES
-                                            else build_inferno_cell(pillars, strip_segment, outlined))]
-    for p, outlined, variant in variants:
+    for p, variant in enumerate(build_inferno_cell()):
         verts, faces, colors, targets = variant[1] if inlays else variant[0]
-        chosen = (parity == p) & (near == outlined)
-        # The cell's corner. With grid lines at whole cells (INFERNO_LINES 0), cells are centered half a cell off the
-        # mesh's origin, so the patch still follows the drone in steps of 2 cells from the hall's center.
-        shift = 0.5 - INFERNO_LINES
-        offsets = np.stack([i[chosen] - 0.5 + shift, j[chosen] - 0.5 + shift, 0 * i[chosen]], axis=1).astype(float)
+        chosen = parity == p
+        # The cell's corner
+        offsets = np.stack([i[chosen] - 0.5, j[chosen] - 0.5, 0 * i[chosen]], axis=1).astype(float)
         matrices = np.tile(np.eye(3), (len(offsets), 1, 1))
         placed_verts, placed_faces = instances(verts, faces, matrices, offsets)
         builder.add(placed_verts, placed_faces, np.tile(colors, (len(offsets), 1)))
         collapse.append(instances(targets, faces, matrices, offsets)[0])
     mesh = builder.to_mesh(name)
-    if FRAMES:
-        # 2d_time's bars are faceted
-        mesh.shade_flat()
     if fader:
         attribute = mesh.attributes.new("collapse", 'FLOAT_VECTOR', 'POINT')
         attribute.data.foreach_set("vector", np.concatenate(collapse).astype(np.float32).ravel())
@@ -1419,69 +1083,17 @@ INFERNO_HEIGHT = (f"min({NUMBER_LIMIT}, max(-{NUMBER_LIMIT}, z, abs(x) - {num(IN
                   f"abs(y) - {num(INFERNO_REGION)}))")
 
 
-def add_follow_drivers(obj, snap, radius, shown, extra=None, push=None):
+def add_follow_drivers(obj, snap, radius, shown):
     """Keep obj (radius from its origin to its edge) around the drone, snapped to multiples of snap, within the region,
-    and move it out of sight while `shown` (an expression) is 0. With --endless, snapped to multiples of snap in the
-    endless lattice, offset by the anchor's residue (see endless_residues). extra: more variables for `shown` and push
-    (see add_inferno_driver); push: an expression for how far to push it from the drone camera, for a floor's layers
-    (see strip_push()), which scales it too."""
+    and move it out of sight while `shown` (an expression) is 0."""
     limit = num(max(INFERNO_REGION - radius, 0.0), 12)
-    residues = endless_residues(snap)
-    pushed = lambda position, axis: (position if push is None
-                                     else plane_tiling.push_location_expression(position, axis, push))
     for index, axis in ((0, "x"), (1, "y")):
-        if residues:
-            r = "r" + axis
-            add_inferno_driver(obj, index, pushed(f"floor(({r} + {axis}) / {num(snap, 12)} + 0.5) * {num(snap, 12)} - "
-                                                  f"{r}", axis), extra={r: residues[r], **(extra or {})})
-            continue
-        add_inferno_driver(obj, index, pushed(f"floor(min({limit}, max(-{limit}, {axis})) / {num(snap, 12)} + 0.5) * "
-                                              f"{num(snap, 12)}", axis), extra=extra)
-    add_inferno_driver(obj, 2, ("" if push is None else f"{pushed('0', 'z')} ") + f"-1e7 * (1 - {shown})", extra=extra)
-    if push is not None:
-        add_push_scale_drivers(obj, push, extra)
+        add_inferno_driver(obj, index, f"floor(min({limit}, max(-{limit}, {axis})) / {num(snap, 12)} + 0.5) * "
+                                       f"{num(snap, 12)}")
+    add_inferno_driver(obj, 2, f"-1e7 * (1 - {shown})")
 
 
-def add_push_scale_drivers(obj, push, extra=None):
-    """Scale obj by 1 + push (an expression) times its own scale, about the drone camera, with the location drivers
-    plane_tiling.push_location_expression() gives (see add_follow_drivers()). Its own scale is kept as
-    "camera_push_scale", for the flight harness's pop check (tools/flight_sim.py), which unpushes it."""
-    obj["camera_push_scale"] = obj.scale[0]
-    for index in range(3):
-        add_inferno_driver(obj, index, f"{num(obj.scale[index], 12)} * (1 + {push})", path="scale", extra=extra)
-
-
-def strip_push(level=None, slot=None):
-    """An expression for how far a strip floor layer is pushed from the drone camera (see plane_tiling's docstring): a
-    slot's, the bigger levels in the add-on's filled slots (the variable u) less, the biggest not at all; then a patch
-    level's (INFERNO_LEVELS), each a weighted step below the one above; and with neither, the floor's, a step below them
-    all. The pushes only grow as the levels get smaller, so the biggest is on top. With FINER_ON_TOP, the other way up:
-    the finest patch level not pushed at all, each bigger one a step below the one above weighted by that one's reach,
-    then the slots, finest first, a whole step apart (their levels reach the window), and the floor under the filled
-    ones."""
-    step = num(STRIP_PUSH_STEP, 9)
-    if FINER_ON_TOP:
-        above = 0.0
-        for k in sorted(INFERNO_LEVELS, reverse=True):
-            if k == level:
-                return f"{step} * {num(above, 9)}"
-            cell = INFERNO_CELL * INFERNO_LOOP_FACTOR ** -k
-            above += plane_tiling.push_weight(INFERNO_PATCHES[0][0] * cell, STRIP_PUSH_CLIP_END)
-        if slot is not None:
-            return f"{step} * {num(above + slot, 9)}"
-        return f"{step} * (u + {num(above, 9)})"
-    if slot is not None:
-        return f"{step} * max(0, u - {slot + 1})"
-    below = 0.0
-    for k in sorted(INFERNO_LEVELS):
-        cell = INFERNO_CELL * INFERNO_LOOP_FACTOR ** -k
-        below += plane_tiling.push_weight(INFERNO_PATCHES[0][0] * cell, STRIP_PUSH_CLIP_END)
-        if k == level:
-            return f"{step} * max(0, u + {num(below - 1, 9)})"
-    return f"{step} * (u + {num(below, 9)})"
-
-
-def add_patch_drivers(obj, cell, radius, shown, extra=None, push=None):
+def add_patch_drivers(obj, cell, radius, shown):
     """Keep a patch of one level's cells around the drone, and move it out of sight while `shown` (an expression) is 0.
     Its location snaps to whole 2 x 2 blocks of cells, which is what the pattern and colors repeat over, so moving it
     never changes what's there. A loop triples the drone's height and position about the center, so the next level up
@@ -1492,219 +1104,16 @@ def add_patch_drivers(obj, cell, radius, shown, extra=None, push=None):
     Without the patches, every level would have to cover all of the wrap range, and each level down has 9 times as
     many cells. A patch only needs to reach as far as you can see (inferno_reach), and no further than where its pillars
     are a few pixels wide (INFERNO_PATCH cells)."""
-    add_follow_drivers(obj, 2 * cell, radius * cell, shown, extra, push)
+    add_follow_drivers(obj, 2 * cell, radius * cell, shown)
 
 
 def add_level_metrics(k, cell):
     """How far the drone is from the nearest of level k's grid lines along X and along Y, and how high it is, in cells:
     fu_<tag>, fv_<tag>, w_<tag>. The lines are at half cells, since cells are centered on the hall's center."""
     inverse = num(1 / cell, 12)
-    residues = endless_residues(2 * cell)
     for axis, name in (("x", "fu"), ("y", "fv")):
-        if residues:
-            at, extra = f"(r{axis} + {axis})", {f"r{axis}": residues[f"r{axis}"]}
-        else:
-            at, extra = axis, None
-        if INFERNO_LINES:
-            distance = f"abs({at} * {inverse} + 0.5 - floor({at} * {inverse} + 1))"
-        else:
-            distance = f"abs({at} * {inverse} - floor({at} * {inverse} + 0.5))"
-        add_inferno_metric(f"{name}_{level_tag(k)}", distance, extra=extra)
+        add_inferno_metric(f"{name}_{level_tag(k)}", f"abs({axis} * {inverse} + 0.5 - floor({axis} * {inverse} + 1))")
     add_inferno_metric(f"w_{level_tag(k)}", f"z * {inverse}")
-
-
-def endless_residues(period):
-    """With --endless, the driver variables rx and ry for the anchor's residues modulo period, which the add-on writes
-    to the Inferno empty, if the pattern repeats over more than a step. Otherwise None: moving by whole steps doesn't
-    change it."""
-    if not ENDLESS or period <= ENDLESS_STEP:
-        return None
-    i = ENDLESS_PERIODS.index(period)
-    return {"rx": ('OBJECT', inferno_empty, f'["endless_rx"][{i}]'),
-            "ry": ('OBJECT', inferno_empty, f'["endless_ry"][{i}]')}
-
-
-def load_endless():
-    """The add-on's endless.py, from the working copy, as part of its package, for the modules it imports (tiling.py)"""
-    sys.path.insert(0, REPO)
-    import importlib
-    return importlib.import_module("eternal_return.endless")
-
-
-def endless_seed():
-    """The seed for the random start: --seed N, or the last build's (from its snapshot) unless --reseed, or new"""
-    if "--seed" in ARGS:
-        return int(ARGS[ARGS.index("--seed") + 1])
-    if "--reseed" not in ARGS:
-        import user_settings
-        seed = user_settings.build_record(OUTPUT_PATH).get("endless_seed")
-        if seed is not None:
-            return seed
-    return random.randrange(2 ** 32)
-
-
-def endless_tiling(pillars=None, slots=None, floor=None):
-    """The parts of the hall whose levels bigger than the patches' the add-on builds, exactly (its tiling.py), as its
-    "tiling" settings: the pillars below the capitals on the grid's corners, standing on the floor (2d_time's octagon
-    pillars), shaded smooth like the patches' round-looking ones (or faceted, 2d_time's), from ENDLESS_PILLARS_FROM;
-    and the strip floor's star outlines and gold lines, from the first level bigger than the patches, in TILING_SLOTS
-    slots. Built into the objects given, or without them, only measured (endless_start())."""
-    parts = []
-    if not FLOOR_ONLY:
-        footprint = frame_octagon() if FRAMES else plane_tiling.square(STRUCTURE["pillar"])
-        parts.append(plane_tiling.part_settings(
-            "pillars", [(footprint, "pillar")], lambda _paint, _i, _j: PILLAR_COLOR, 2, ENDLESS_PILLARS_FROM,
-            ENDLESS_WINDOW, high=FRAME_TOP if FRAMES else SPRING, open_faces=["-z"],
-            shading="flat" if FRAMES else "smooth", obj=pillars))
-    if STRIP_FLOOR:
-        pieces, color = strip_pieces()
-        parts.append(plane_tiling.part_settings(
-            "strips", pieces, color, 2, INFERNO_LEVELS.start - 1, TILING_WINDOW,
-            slots=slots if slots is not None else [None] * TILING_SLOTS, floor=floor, floor_color=FLOOR_COLOR,
-            on_top="finer" if FINER_ON_TOP else None))
-    return plane_tiling.tiling_settings(INFERNO_CELL, -INFERNO_LINES, 2, parts)
-
-
-def endless_start(seed):
-    """The anchor (one random digit per power of the factor, up to the last one made up) and where the drone starts from
-    the hall's origin (ENDLESS_START, a random spot within half a step, less ENDLESS_START_AT), chosen so the start is
-    clear of the tiling's parts (endless_tiling(), measured by the add-on's tiling.py): outside every level's pillar by
-    2% of its cell, or so deep inside a giant one that its walls are beyond the window, and three heights clear of the
-    floor's pieces of the levels where they're wider than half the height, which would fill much of the first view; and
-    off the grid lines of the levels whose arches are at the drone's height.
-
-    The digits are drawn one at a time, from the lowest, each checked against the levels it settles (where the drone is
-    in their cells no longer depends on the digits still to come), and the last against every level up to where none
-    can be near. Drawn all at once, the 2 x 2's 40 random digits put the drone on some floor line of its 50 big levels
-    nearly every time."""
-    rng = random.Random(seed)
-    factor = int(INFERNO_LOOP_FACTOR)
-    digits = range(-(factor // 2), factor - factor // 2)
-    step, cell0, lines = Fraction(repr(ENDLESS_STEP)), Fraction(repr(INFERNO_CELL)), Fraction(repr(INFERNO_LINES))
-    height = Fraction(repr(ENDLESS_START_AT.z))
-    window = Fraction(repr(ENDLESS_WINDOW))
-    endless = load_endless()
-    parts = {part.name: part for part in endless.tiling.parts(endless_tiling())}
-    pillars, strips = parts.get("pillars"), parts.get("strips")
-    pillar = Fraction(repr(STRUCTURE["pillar"]))
-    # Where the drone mustn't start, near the arches (or 2d_time's top bars): from and to how high in a cell, and how
-    # near its lines
-    arch_low, arch_high, arch_side = (Fraction(v) for v in (("93/200", "53/100", "1/20") if FRAMES else
-                                                            ("2/5", "51/50", "3/50")))
-    powers = ENDLESS_RANDOM_FROM + ENDLESS_RANDOM_DEPTH + 1
-    # The digits above the made-up ones (ENDLESS_BACKGROUND), so the checks see them
-    background = (0, 0)
-    if ENDLESS_BACKGROUND:
-        last = powers - 1
-        background = tuple(endless.background_value(ENDLESS_BACKGROUND, axis, last + 1, last + ENDLESS_BACKGROUND_DEPTH,
-                                                    last, factor) for axis in (0, 1))
-
-    def clear(cell, where):
-        in_cells, size = [w / cell for w in where], float(cell)
-        # Inside a pillar with its wall within the window, or within 2% of a cell of it, but no further than the window:
-        # a giant pillar's wall that far is far out of sight (with ENDLESS_BACKGROUND, the levels above it always put
-        # the drone that close to one, in cells)
-        wall = pillars.nearest(*in_cells) * size if pillars else math.inf
-        near_pillar = -float(window) < wall < min(0.02 * size, float(window))
-        offsets = [abs(c - lines - round(c - lines)) * cell for c in in_cells]
-        under_arch = arch_low * cell <= height <= arch_high * cell and min(offsets) < cell * arch_side
-        # On or near a floor piece wider than half the height, a level's that would fill much of the first view
-        wide = size * STRIP_WIDEST > float(height) / 2
-        on_floor_line = bool(strips) and wide and strips.nearest(*in_cells) * size < 3 * float(height)
-        if FLOOR_ONLY:
-            return not on_floor_line
-        return not (near_pillar or under_arch or on_floor_line)
-
-    def settled(cell):
-        """How many of the lowest digits decide where the drone is in this level's cells"""
-        q = 0
-        while (Fraction(factor) ** q * step / cell).denominator != 1:
-            q += 1
-        return q
-
-    def levels(anchor, drone, first, chosen, last):
-        """Whether the levels from first up are clear while settled by the chosen digits (or, if last, up to where the
-        drone is in the middle of their cells, or deep inside a giant pillar), and the next level to check"""
-        where = [a * step + d for a, d in zip(anchor, drone)]
-        far = max(abs(w) for w in where) + window
-        level = first
-        while True:
-            cell = cell0 * Fraction(factor) ** -level
-            if (not last and settled(cell) > chosen) or (last and cell * pillar > far and cell / 4 > far):
-                return True, level
-            if not clear(cell, where):
-                return False, level
-            level -= 1
-
-    for _ in range(1000):
-        floats = [rng.uniform(-ENDLESS_STEP / 2, ENDLESS_STEP / 2) for _axis in range(2)]
-        drone = [Fraction(repr(d)) for d in floats]
-        anchor = background
-        ok, level = levels(anchor, drone, 0, 0, False)
-        for p in range(powers):
-            if not ok:
-                break
-            pairs = [(dx, dy) for dx in digits for dy in digits]
-            rng.shuffle(pairs)
-            for dx, dy in pairs:
-                trial = (anchor[0] + dx * factor ** p, anchor[1] + dy * factor ** p)
-                ok, after = levels(trial, drone, level, p + 1, p == powers - 1)
-                if ok:
-                    anchor, level = trial, after
-                    break
-        if ok:
-            return anchor, Vector((floats[0], floats[1], 0.0)) - Vector((ENDLESS_START_AT.x, ENDLESS_START_AT.y, 0.0))
-    raise RuntimeError("no clear start in 1000 tries")
-
-
-if ENDLESS:
-    ENDLESS_SEED = endless_seed()
-    ENDLESS_ANCHOR, ENDLESS_START = endless_start(ENDLESS_SEED)
-else:
-    ENDLESS_SEED, ENDLESS_ANCHOR, ENDLESS_START = None, (0, 0), Vector((0.0, 0.0, 0.0))
-
-
-def build_endless(parent):
-    """Make the hall's empty an endless map (see ENDLESS_STEP): the add-on's settings, the anchor (ENDLESS_ANCHOR) and
-    its residues, which drivers read, so they must exist before them. Its tiling comes once the floor is built
-    (build_endless_tiling)."""
-    parent["endless"] = {
-        "factor": int(INFERNO_LOOP_FACTOR), "step": ENDLESS_STEP, "axes": [0, 1], "periods": ENDLESS_PERIODS,
-        # Past the anchor's own digits, random ones, made up from the first digit out of sight to two more (levels -9
-        # to -11, 177 km to 1594 km cells, for 3 x 3), so climbing keeps finding arches at random places rather than
-        # the hall's center. Fully random, as the user wanted, even if climbing sometimes passes through a pillar.
-        "random": {"from": ENDLESS_RANDOM_FROM, "to": ENDLESS_RANDOM_FROM + ENDLESS_RANDOM_DEPTH,
-                   **({"background": ENDLESS_BACKGROUND, "background_depth": ENDLESS_BACKGROUND_DEPTH}
-                      if ENDLESS_BACKGROUND else {})}}
-    endless = load_endless()
-    endless.set_anchor(parent, ENDLESS_ANCHOR)
-    # Every digit up to the last one kept made up is already random
-    parent[endless.HORIZON] = ENDLESS_RANDOM_FROM + ENDLESS_RANDOM_DEPTH
-
-
-def build_endless_tiling(collection, parent, floor):
-    """The objects the add-on builds the tiling's biggest levels in (see endless_tiling()): the pillars' mesh (none
-    with --floor-only), and with the strip floor, TILING_SLOTS slots, finest first, pushed from the drone camera by slot
-    (strip_push()): the bigger levels in them less, and the pushes bounded however deep a dive goes. A level only changes
-    slot when the set of levels in sight does. The add-on also tints the floor when one of the floor's pieces covers the
-    view, and sets "tiling_strips_covered", which hides the patches, and "tiling_strips_slots", how many slots are
-    filled, which the pushes read (so the settings come before the drivers that read them)."""
-    def mesh_object(name):
-        obj = bpy.data.objects.new(name, bpy.data.meshes.new(name))
-        obj.parent = parent
-        obj["scaling_target"] = parent
-        collection.objects.link(obj)
-        return obj
-    pillars = None if FLOOR_ONLY else mesh_object(f"{HALL}_pillars")
-    slots = [mesh_object(f"{HALL}_strips.slot{slot}") for slot in range(TILING_SLOTS)] if STRIP_FLOOR else []
-    parent["endless"]["tiling"] = endless_tiling(pillars, slots, floor)
-    endless = load_endless()
-    endless.set_anchor(parent, endless.get_anchor(parent))
-    for slot, obj in enumerate(slots):
-        push, extra = strip_push(slot=slot), {"u": ('OBJECT', parent, '["tiling_strips_slots"]')}
-        for index, axis in enumerate("xyz"):
-            add_inferno_driver(obj, index, plane_tiling.push_location_expression("0", axis, push), extra=extra)
-        add_push_scale_drivers(obj, push, extra)
 
 
 def level_tag(k):
@@ -1713,17 +1122,14 @@ def level_tag(k):
 
 def inferno_reach():
     """The metric "reach": how far you can see, in meters. With fog, FOG_REACH fog distances, which follow the drone
-    camera's scale; without, CLIP_REACH clip ends. With the strip floor, also "floor_reach", CLIP_REACH clip ends: the
-    strip floor is for Solid mode, which has no fog."""
+    camera's scale; without, CLIP_REACH clip ends."""
     camera = bpy.data.objects["Drone_Camera"]
-    clip_reach = f"{num(CLIP_REACH)} * max(0.000001, ce)", {"ce": ('CAMERA', camera.data, "clip_end")}
     if FOG:
         add_inferno_metric("reach", f"{num(FOG_REACH)} * max(0.000001, f * s)",
                            extra={"f": ('SCENE', bpy.context.scene, '["fog_distance"]'), "s": (camera, 'SCALE_AVG')})
     else:
-        add_inferno_metric("reach", *clip_reach)
-    if STRIP_FLOOR:
-        add_inferno_metric("floor_reach", *clip_reach)
+        add_inferno_metric("reach", f"{num(CLIP_REACH)} * max(0.000001, ce)",
+                           extra={"ce": ('CAMERA', camera.data, "clip_end")})
 
 
 def inferno_dissolve():
@@ -1739,28 +1145,27 @@ def inferno_in_reach(k, cell):
     """An expression that's 1 while some pillar or arch of level k may be within reach, else 0, worked out in cells.
     The distance to the nearest pillar, and to the nearest arcade, is taken as the biggest gap along any one axis, which
     is never more than the true distance. Pillars and capitals stand on the grid's corners within 0.055 cells of them
-    and up to 0.55 cells high; arches run along its lines within 0.03 cells of them, 0.41 to 1.01 cells up (STRUCTURE;
-    with --frames, 2d_time's bars, all within 0.025 cells of the grid, 0.475 to 0.514 cells up)."""
+    and up to 0.55 cells high; arches run along its lines within 0.03 cells of them, 0.41 to 1.01 cells up
+    (STRUCTURE)."""
     fu, fv, height = f"fu_{level_tag(k)}", f"fv_{level_tag(k)}", f"w_{level_tag(k)}"
     s = STRUCTURE
-    capital = 0.055 if not FRAMES else s["pillar"]
-    pillars = f"max(max({fu}, {fv}) - {num(capital + 0.005, 6)}, {height} - {num(s['pillar_top'] + 0.01, 6)})"
+    pillars = f"max(max({fu}, {fv}) - {num(0.055 + 0.005, 6)}, {height} - {num(s['pillar_top'] + 0.01, 6)})"
     arches = f"max(min({fu}, {fv}) - {num(s['arch'] + 0.005, 6)}, {num(s['arch_low'] - 0.01, 6)} - {height}, " \
              f"{height} - {num(s['arch_high'] + 0.01, 6)})"
     return f"(min({pillars}, {arches}) < reach * {num(1 / cell, 7)})"
 
 
-def patch_size_condition(cell, size, reach="reach"):
+def patch_size_condition(cell, size):
     """An expression that's 1 while patch size `size` (an index into INFERNO_PATCHES) is the smallest one that still
-    covers the reach (the metric named reach) at this level, else 0. The biggest patch is used below that too: those
+    covers the reach (the metric "reach") at this level, else 0. The biggest patch is used below that too: those
     levels' patch edges are within reach, but their parts are only a few pixels thin there. Neighboring sizes test the
     same rounded number, so exactly one of them shows."""
     boundary = lambda s: num(1 / (cell * INFERNO_PATCH_COVER[s]), 7)
     conditions = []
     if size > 0:
-        conditions.append(f"({reach} * {boundary(size)} <= 1)")
+        conditions.append(f"(reach * {boundary(size)} <= 1)")
     if size < len(INFERNO_PATCHES) - 1:
-        conditions.append(f"({reach} * {boundary(size + 1)} > 1)")
+        conditions.append(f"(reach * {boundary(size + 1)} > 1)")
     return " * ".join(conditions)
 
 
@@ -1854,19 +1259,12 @@ def build_inferno_floor(collection, parent):
     builder = MeshBuilder()
     builder.add(np.stack(np.meshgrid(xs, xs, [0.0], indexing='xy'), axis=-1).reshape(-1, 3),
                 np.stack([corner, corner + 1, corner + tiles + 2, corner + tiles + 1], axis=1), FLOOR_COLOR)
-    floor = bpy.data.objects.new(f"{HALL}_floor", builder.to_mesh(f"{HALL}_floor"))
+    floor = bpy.data.objects.new("Inferno_floor", builder.to_mesh("Inferno_floor"))
     floor.parent = parent
     floor["scaling_target"] = parent
     collection.objects.link(floor)
-    if INFERNO_ALONE and STRIP_FLOOR:
-        # Under the strip floor, pushed under all its layers (strip_push()). The add-on sets how many slots are filled on
-        # every loop (build_endless_tiling); until then, none.
-        parent["tiling_strips_slots"] = 0.0
-        add_follow_drivers(floor, INFERNO_FLOOR_TILE, size, "1",
-                           extra={"u": ('OBJECT', parent, '["tiling_strips_slots"]')}, push=strip_push())
-    elif INFERNO_ALONE:
+    if INFERNO_ALONE:
         add_follow_drivers(floor, INFERNO_FLOOR_TILE, size, "1")
-    return floor
 
 
 def floor_lines(size, tiles):
@@ -1884,34 +1282,21 @@ def floor_lines(size, tiles):
 
 
 def build_inferno(collection, config_text):
-    parent = bpy.data.objects.new(HALL, None)
+    parent = bpy.data.objects.new("Inferno", None)
     parent.location = INFERNO_CENTER
     parent.empty_display_size = INFERNO_CELL
     collection.objects.link(parent)
-    if TRIANGLES:
-        # Sheared (see TRIANGLES): an object's own transform can't hold a shear, its parent inverse can, so the hall
-        # hangs from a plain empty at its center
-        lattice = bpy.data.objects.new(f"{HALL}_lattice", None)
-        lattice.location = INFERNO_CENTER
-        collection.objects.link(lattice)
-        parent.location = (0.0, 0.0, 0.0)
-        parent.parent = lattice
-        parent.matrix_parent_inverse = SHEAR.to_4x4()
-
     # The Inferno empty holds the config. Loops and wraps happen about the clicked object's origin, and everything
     # you can see moves with the drone, so clicking anything selects the empty instead (scaling_target).
     parent["scaling_config"] = config_text
 
-    global inferno_tracker, inferno_metrics, inferno_empty
-    inferno_empty = parent
-    if ENDLESS:
-        build_endless(parent)
-    inferno_tracker = bpy.data.objects.new(f"{HALL}_drone", None)
+    global inferno_tracker, inferno_metrics
+    inferno_tracker = bpy.data.objects.new("Inferno_drone", None)
     inferno_tracker.parent = parent
     inferno_tracker.constraints.new('COPY_LOCATION').target = bpy.data.objects["Drone_Camera"]
     inferno_tracker.empty_display_size = 1.0
     collection.objects.link(inferno_tracker)
-    inferno_metrics = bpy.data.objects.new(f"{HALL}_metrics", None)
+    inferno_metrics = bpy.data.objects.new("Inferno_metrics", None)
     inferno_metrics.parent = parent
     collection.objects.link(inferno_metrics)
     add_inferno_metric("h", INFERNO_HEIGHT)
@@ -1920,71 +1305,47 @@ def build_inferno(collection, config_text):
         import fog_look
         fog_look.ensure_fog_properties(bpy.context.scene)
     inferno_reach()
-    if EARTH and not ENDLESS:
+    if EARTH:
         inferno_dissolve()
     for k in INFERNO_LEVELS:
         add_level_metrics(k, INFERNO_CELL * INFERNO_LOOP_FACTOR ** -k)
 
-    floor = build_inferno_floor(collection, parent)
-    if ENDLESS:
-        build_endless_tiling(collection, parent, floor)
+    build_inferno_floor(collection, parent)
 
     # A level shows while its cells are at least 1/INFERNO_FINE of the drone's height: its arches and pillars while any
     # of them is within reach, in the smallest patch that covers it, its inlays up to INFERNO_INLAY_FADE[0] times the
     # height, when the faders take over and shrink them away.
-    def level_object(name, mesh, cell, radius, shown, extra=None, push=None):
+    def level_object(name, mesh, cell, radius, shown):
         obj = bpy.data.objects.new(name, mesh)
         obj.scale = [cell] * 3
         obj.parent = parent
         obj["scaling_target"] = parent
         collection.objects.link(obj)
-        if EARTH and not ENDLESS and cell == INFERNO_BIGGEST and not name.endswith(".inlays"):
+        if EARTH and cell == INFERNO_BIGGEST and not name.endswith(".inlays"):
             # The biggest level's arches and pillars dissolve (set_fog_look gives them Fog_look_dissolve), and hide
             # once they're gone
             obj["dissolve"] = 0.0
             add_inferno_driver(obj, None, "dissolve", path='["dissolve"]')
             shown = f"(dissolve < 0.999) * {shown}"
-        add_patch_drivers(obj, cell, radius, shown, extra, push)
+        add_patch_drivers(obj, cell, radius, shown)
 
     faces = [0] * len(INFERNO_PATCHES)
-    for size, (radius, square, suffix) in enumerate([] if FLOOR_ONLY else INFERNO_PATCHES):
-        mesh, count = build_inferno_patch(f"{HALL}_patch" + suffix, radius, square)
-        if ENDLESS:
-            # The add-on builds these levels' pillars
-            bare, _ = build_inferno_patch(f"{HALL}_patch" + suffix + ".no_pillars", radius, square, pillars=False)
+    for size, (radius, square, suffix) in enumerate(INFERNO_PATCHES):
+        mesh, count = build_inferno_patch("Inferno_patch" + suffix, radius, square)
         faces[size] = count
         for k in INFERNO_LEVELS:
             cell = INFERNO_CELL * INFERNO_LOOP_FACTOR ** -k
-            level_object(f"{HALL}{k:+d}{suffix}", bare if ENDLESS and k <= ENDLESS_PILLARS_FROM else mesh, cell,
-                         radius, f"(h < {num(INFERNO_FINE * cell, 12)}) * {inferno_in_reach(k, cell)} * "
+            level_object(f"Inferno{k:+d}{suffix}", mesh, cell, radius,
+                         f"(h < {num(INFERNO_FINE * cell, 12)}) * {inferno_in_reach(k, cell)} * "
                          f"{patch_size_condition(cell, size)}")
-    # With --endless, instead of inlays, each level's patch of strips (the floor's pattern), in the smallest patch that
-    # covers the floor's reach (out to the clip end, since Solid mode has no fog), pushed from the drone camera so
-    # bigger levels show over smaller ones (strip_push()), hidden while one of the add-on's covers the view; with
-    # FINER_ON_TOP, smaller over bigger, so they show over the covering one's tint
-    inlay_faces = fader_faces = 0
-    if STRIP_FLOOR:
-        for size, (radius, square, suffix) in enumerate(INFERNO_PATCHES):
-            mesh, count = build_inferno_patch(f"{HALL}_patch.strips{suffix}", radius, square, inlays=True,
-                                              strip_segment=STRIP_SEGMENTS[size])
-            if size == 0:
-                inlay_faces = count
-            for k in INFERNO_LEVELS:
-                cell = INFERNO_CELL * INFERNO_LOOP_FACTOR ** -k
-                level_object(f"{HALL}{k:+d}.strips{suffix}", mesh, cell, radius,
-                             f"(h < {num(INFERNO_FINE * cell, 12)}) * "
-                             f"{patch_size_condition(cell, size, 'floor_reach')}" + ("" if FINER_ON_TOP else " * (1 - cv)"),
-                             extra={"cv": ('OBJECT', parent, '["tiling_strips_covered"]'),
-                                    "u": ('OBJECT', parent, '["tiling_strips_slots"]')}, push=strip_push(k))
-    if not ENDLESS:
-        mesh, inlay_faces = build_inferno_patch("Inferno_patch.inlays", inlays=True)
-        for k in INFERNO_LEVELS:
-            cell = INFERNO_CELL * INFERNO_LOOP_FACTOR ** -k
-            level_object(f"Inferno{k:+d}.inlays", mesh, cell, INFERNO_PATCH, f"(h < {num(INFERNO_FINE * cell, 12)}) * "
-                         f"(h > {num(cell / INFERNO_INLAY_FADE[0], 12)})")
+    mesh, inlay_faces = build_inferno_patch("Inferno_patch.inlays", inlays=True)
+    for k in INFERNO_LEVELS:
+        cell = INFERNO_CELL * INFERNO_LOOP_FACTOR ** -k
+        level_object(f"Inferno{k:+d}.inlays", mesh, cell, INFERNO_PATCH, f"(h < {num(INFERNO_FINE * cell, 12)}) * "
+                     f"(h > {num(cell / INFERNO_INLAY_FADE[0], 12)})")
 
-        group, socket = fade_group()
-        fader_faces = add_inlay_faders(collection, parent, group, socket)
+    group, socket = fade_group()
+    fader_faces = add_inlay_faders(collection, parent, group, socket)
 
     # Faces drawn at the default fog, scale 1 at 9 m up (the reach is then about 57 times the height): arches of levels
     # from 1/32 of the height to 1/6 of the reach in the biggest patch, then about 1.3 levels in the middle size and 1.2
@@ -2175,8 +1536,7 @@ def set_fog_look(collections):
     for screen in bpy.data.screens:
         for area in screen.areas:
             if area.type == 'VIEW_3D':
-                # The strip floor is drawn for Solid mode
-                area.spaces[0].shading.type = 'SOLID' if STRIP_FLOOR else 'RENDERED'
+                area.spaces[0].shading.type = 'RENDERED'
 
 
 # --- Scaling configs ----------------------------------------------------------------------------------------------
@@ -2261,13 +1621,9 @@ CONFIGS = {
     "terraces_config": ("terraces_config", config_json(
         loop=True, loop_factor=TERRACES_LOOP_FACTOR, auto_scale=True, auto_scale_split_axes=True,
         auto_scale_axes=(False, False, True), min_scale=LOOP_MARGIN / TERRACES_LOOP_FACTOR, max_scale=1.0)),
-    # Its own file with --earth and --endless: the other Inferno builds in the same folder read inferno_config. With
-    # --endless, no wrap: the add-on keeps the drone near the origin itself (see ENDLESS_STEP).
-    "inferno_config": ((f"{HALL.lower()}_config_endless" + ("" if INFERNO_LOOP_FACTOR == 3 else
-                                                     f"_{int(INFERNO_LOOP_FACTOR)}x{int(INFERNO_LOOP_FACTOR)}"))
-                       if ENDLESS else "inferno_config_earth" if EARTH else "inferno_config",
-                       config_json(
-        loop=True, loop_factor=INFERNO_LOOP_FACTOR, wrap=not ENDLESS, wrap_split_axes=True, wrap_axes=(True, True, False),
+    # Its own file with --earth: the other Inferno builds in the same folder read inferno_config
+    "inferno_config": ("inferno_config_earth" if EARTH else "inferno_config", config_json(
+        loop=True, loop_factor=INFERNO_LOOP_FACTOR, wrap=True, wrap_split_axes=True, wrap_axes=(True, True, False),
         wrap_ranges=((-INFERNO_WRAP, INFERNO_WRAP), (-INFERNO_WRAP, INFERNO_WRAP), (-10.0, 10.0)), auto_scale=True,
         auto_scale_split_axes=True, auto_scale_axes=(False, False, True), min_scale=LOOP_MARGIN / INFERNO_LOOP_FACTOR,
         max_scale=1.0)),
@@ -2281,9 +1637,7 @@ def write_configs():
             continue
         with open(os.path.join(OUTPUT_DIR, file_name), "w") as f:
             f.write(content)
-        # The hall's config is named after it (cubes_config with --frames)
-        text_name = f"{HALL.lower()}_config" if name == "inferno_config" else name
-        text = bpy.data.texts.get(text_name) or bpy.data.texts.new(text_name)
+        text = bpy.data.texts.get(name) or bpy.data.texts.new(name)
         text.clear()
         text.write(content)
         texts[name] = text
@@ -2322,7 +1676,7 @@ def set_viewport_shading():
         # loop jumps.
         shading.show_cavity = True
         shading.cavity_type = 'SCREEN'
-        shading.show_object_outline = FRAMES
+        shading.show_object_outline = False
     import solid_sun
     if solid_sun.sun_object(bpy.context.scene):
         # Lit from the map's sun, fixed in the world, rather than by the MatCap, which turns with the view
@@ -2388,8 +1742,7 @@ def main():
         aim_drone(GYRE_CENTER + Vector(GYRE_BAND * arm_points(gyre_arms()[0], -0.22)[0]), GYRE_CENTER)
     elif "inferno" in ZONES:
         # Among the arches of the 9 m level, looking along the hall
-        place = (lambda v: INFERNO_CENTER + SHEAR @ v) if TRIANGLES else (lambda v: INFERNO_CENTER + v)
-        aim_drone(place(ENDLESS_START + ENDLESS_START_AT), place(ENDLESS_START + START_LOOK))
+        aim_drone(INFERNO_CENTER + START_AT, INFERNO_CENTER + START_LOOK)
     elif "habitat" in ZONES:
         # Outside the biggest habitat, looking at its middle
         habitat = bpy.data.objects["Habitat"].matrix_world
@@ -2410,10 +1763,7 @@ def main():
     for name, text in texts.items():
         text.filepath = "//" + CONFIGS[name][0]
     bpy.ops.wm.save_mainfile()
-    user_settings.record_build(OUTPUT_PATH, extra={"endless_seed": ENDLESS_SEED} if ENDLESS else None)
-    if ENDLESS:
-        print(f"ENDLESS seed {ENDLESS_SEED}: the drone starts at {tuple(round(c, 1) for c in ENDLESS_START + ENDLESS_START_AT)}"
-              f" from the hall's origin, the anchor {ENDLESS_ANCHOR}")
+    user_settings.record_build(OUTPUT_PATH)
 
     print("SAVED", OUTPUT_PATH)
     print("faces drawn:", ", ".join(f"{name} {count:,}" for name, count in faces.items()),
@@ -2426,10 +1776,6 @@ def main():
     import inferno_views
     import iteration_log
     inferno_views.CLIP = (CLIP_START, CLIP_END)
-    if FRAMES:
-        inferno_views.use_frames()
-    if ENDLESS:
-        inferno_views.OFFSET = tuple(ENDLESS_START)
     iteration_log.snapshot(MAP_NAME, os.environ.get("ITERATION_NOTE", "rebuilt"), views=zone_views(inferno_views))
 
 

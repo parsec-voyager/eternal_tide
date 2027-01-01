@@ -1,7 +1,7 @@
 //! The drone's flight features (the core's features.rs: the add-on's flight.py FlightFeatures in f64): Features, whose
 //! frame() flies a pose by the controls and the scene's settings, measuring the selected object through the host's own
-//! surroundings, a Python object. The first piece of Blender's thin caller (TODO.md, "Blender on the Rust engine": the add-on's flight
-//! features as a caller over the core, as Godot's are).
+//! surroundings, a Python object. The first piece of Blender's thin caller (the add-on's flight features as a caller
+//! over the core, as Godot's are).
 //!
 //! A pose is (position, orientation, frame, scale): the drone camera's place (3 floats), the drone's turn and its
 //! physics' frame's (quaternions, w x y z) and its scale (world units a drone meter). The settings are a dict of the

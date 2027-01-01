@@ -104,7 +104,6 @@ engine useful for other kinds of flight too.
   in the headset, a half-applied edit, stray processes): an interrupted test once left its session on the headset,
   which the user then flew and reported as a regression. When the user reports something odd from the headset, check
   the log's launch arguments first: their own launch or a test's.
-- Don't bring up TODO's "Blender on the Rust engine" until the user does.
 - Don't send the user's personal details (name, email, their projects) to outside services. The repo is public:
   nothing private goes into it, in any commit or its message (history is public too). The pre-push hook refuses a
   push that holds a cloud folder's full name (it has the user's address in it: find it by pattern,
