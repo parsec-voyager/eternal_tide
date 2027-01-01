@@ -1,8 +1,8 @@
 #!/bin/zsh
 # regress_verdicts.sh [<folder>]: whether the runners of the game's tests tell a pass from what isn't one: regress.sh,
-# regress_ci.sh, godot_test.sh, soak.sh and flights.sh's replay, tried in half a minute on a made-up Godot, on Linux or a Mac. It
-# passes, fails, crashes before its verdict and after it, says nothing, or hangs, by the test's name, and each has to
-# come out as what it is. (A flight that crashed right after its PASS was a pass, a name spelt wrong was dropped without
+# regress_ci.sh, godot_test.sh, soak.sh and flights.sh's replay, tried in half a minute on a made-up Godot, on Linux or a
+# Mac (and flights.sh's pull on a made-up headset). It passes, fails, crashes before its verdict and after it, says
+# nothing, or hangs, by the test's name, and each has to come out as what it is. (A flight that crashed right after its PASS was a pass, a name spelt wrong was dropped without
 # a word, and a soak that fell in its first minute passed too, on the log of the one before: 25 December 2026.)
 # A copy of the tools in a folder of its own, with a list of tests of its own. Exits with 1 if one comes out wrong.
 # regress_ci.sh runs it before the game's tests, on GitHub.
@@ -12,7 +12,7 @@ here=${0:A:h}
 out=${1:-$(mktemp -d)}
 mkdir -p $out
 out=${out:A}
-rm -rf $out/repo $out/runs $out/home
+rm -rf $out/repo $out/runs $out/home $out/headset
 mkdir -p $out/repo/godot/tests $out/runs $out/home
 cp -R $here $out/repo/tools
 tools=$out/repo/tools
@@ -213,6 +213,71 @@ for how in "refused:no states to follow" "falls:it ended with" "cut:it never got
   so "one that ${how%%:*} fails, and says why" "$said" "REPLAY FAIL (mac)" "${how#*:}" "exit 1"
   [[ $said == *$again* ]] && so "with no numbers of its own" "$said"
 done
+
+# ----- flights.sh pull and quest_hold.sh off, a made-up adb with the app's files in a folder here; its calls kept -----
+headset=$out/headset
+adb=$out/home/Library/Android/sdk/platform-tools/adb
+mkdir -p $headset/files/flights ${adb:h}
+export ER_HEADSET=$headset
+cat > $adb <<'ADB'
+#!/bin/zsh
+print -r -- "$*" >> $ER_HEADSET/calls
+[[ -e $ER_HEADSET/away ]] && { print -u2 "adb: no devices/emulators found"; exit 1 }
+what=$1; shift
+case $what in
+  get-state) print device ;;
+  # (the headset's shell: one string; the app's folder is where run-as begins)
+  shell|exec-out)
+    said="$(cd $ER_HEADSET && sh -c "run_as() { shift; \"\$@\"; }; ${*/run-as/run_as}"; print x)"
+    said=${said%x}
+    [[ $what == exec-out && -e $ER_HEADSET/slow ]] && sleep 20
+    [[ $what == exec-out && -e $ER_HEADSET/cable_out ]] && said=${said[1,20]}
+    print -rn -- $said ;;
+esac
+ADB
+chmod +x $adb
+pull() { said="$(HOME=$out/home $tools/flights.sh pull 2>&1), exit $?"; }
+on_mac=$out/repo/flights
+rm -f $flights/*; rm -rf $on_mac
+pull
+so "a headset without a flight has none copied" "$said" "0 of the headset's 0 flights were new" "exit 0"
+for k in 1 2 "3 with a space"; do print -r -- "flight $k, as the headset has it" > "$headset/files/flights/2027010$k.jsonl"; done
+print "not a flight" > $headset/files/flights/notes.txt
+print "the Mac's own" > $flights/20270104.jsonl
+pull
+so "the headset's flights are copied, and the Mac's" "$said" "3 of the headset's 3 flights were new" "mac/20270104.jsonl" "exit 0"
+so "each as it is there, and nothing else" "$(diff -r -x notes.txt $headset/files/flights $on_mac/quest 2>&1; ls $on_mac/quest/notes.txt 2> /dev/null)"
+rm $headset/files/flights/20270101.jsonl $headset/calls
+print "and flown on" >> $headset/files/flights/20270102.jsonl
+pull
+so "then only one that has grown, and the one it let go of stays" "$said, $(grep -c exec-out $headset/calls), $(ls $on_mac/quest | wc -l | xargs)" "1 of the headset's 2 flights were new" "exit 0, 1, 3"
+so "whole" "$(cmp $headset/files/flights/20270102.jsonl $on_mac/quest/20270102.jsonl)"
+print "further" >> $headset/files/flights/20270102.jsonl
+touch $headset/cable_out
+pull
+so "one that's cut short leaves the copy there was, and says so" "$said, $(tail -n 1 $on_mac/quest/20270102.jsonl), $(ls $on_mac/quest | wc -l | xargs)" "1 of the headset's flights didn't come over whole" "exit 1, and flown on, 3"
+rm $headset/cable_out $headset/calls
+HOME=$out/home $tools/quest_hold.sh off test > /dev/null 2>&1
+so "a test's own hold that ends copies nothing" "$(grep -c exec-out $headset/calls)" "0"
+print "a test's own, still flying" > $flights/20270106.jsonl
+HOME=$out/home $tools/quest_hold.sh off > /dev/null 2>&1
+so "a session's that ends copies first, then lets go" "$(grep -oE 'exec-out|automation_disable' $headset/calls | xargs), $(tail -n 1 $on_mac/quest/20270102.jsonl)" "automation_disable exec-out automation_disable, further"
+so "and none of the Mac's, where a test may be flying" "$(ls $on_mac/mac/20270106.jsonl 2> /dev/null)"
+rm $flights/20270106.jsonl $headset/calls
+print "once more" >> $headset/files/flights/20270102.jsonl
+touch $headset/slow
+HOME=$out/home $tools/quest_hold.sh off > $out/stopped.txt 2>&1 &
+stopping=$!
+for k in {1..50}; do grep -qs exec-out $headset/calls && break; sleep 0.1; done
+kill $stopping; wait $stopping
+so "one that's stopped as it copies lets go at once all the same" "$(grep -oE 'exec-out|automation_disable' $headset/calls | xargs), $(<$out/stopped.txt), $(tail -n 1 $on_mac/quest/20270102.jsonl)" "exec-out automation_disable" "hold off" ", further"
+rm $headset/slow
+touch $headset/cable_out
+so "and one whose copying is cut short says so, and lets go" "$(HOME=$out/home $tools/quest_hold.sh off 2>&1)" "not all of the pilot's new flights are on the Mac" "hold off"
+rm $headset/cable_out
+touch $headset/away; print "a newer one" > $flights/20270105.jsonl
+pull
+so "with no headset there the Mac's are copied still" "$said" "adb doesn't reach the headset" "mac/20270105.jsonl" "exit 0"
 
 (( wrong )) && print "VERDICTS FAIL: their logs are in $out" || print "VERDICTS PASS"
 exit $wrong
