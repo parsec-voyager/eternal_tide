@@ -12,14 +12,19 @@ const ONE_POINT: f64 = 1.0 / 4096.0;
 /// How far off a coarser cell's side the points of the finer ones along it may be, as a share of how far they are from the
 /// base: many times what the walk lets a side curve, for the tightest folds
 const OFF: f64 = 0.04;
+/// How many of the cubes points are kept in to the power of 2 of their distance
+const CUBES: f64 = 256.0;
 /// The most points put in a side, and the most looked at for one
 const MOST: usize = 64;
 const LOOKS: usize = 512;
 
-/// Points told apart to ONE_POINT of their distance: kept in cubes a 64th to a 128th as wide as the points are far
+/// Points told apart to ONE_POINT of their distance: kept in cubes a 256th to a 512th as wide as the points are far
 #[derive(Default)]
 struct Points {
     places: Vec<V3>,
+    /// The point each place asked for is, by its very digits: where a mesh is cut finer than ONE_POINT more than one may
+    /// be near enough, and cells that share a corner are to have the same one
+    told: Map<[u64; 3], usize>,
     /// The point kept before each in its cube, and each cube's last
     before: Vec<Option<usize>>,
     cubes: Map<[i64; 4], usize>,
@@ -37,8 +42,18 @@ fn cube(x: f64, wide: f64) -> i64 {
 }
 
 impl Points {
-    /// The point at p: the nearest known no further than ONE_POINT off, or else a new one
+    /// The point at p: the one it was before, or the nearest known no further than ONE_POINT off, or else a new one
     fn at(&mut self, p: V3) -> usize {
+        let digits = p.map(|x| (x + 0.0).to_bits());
+        if let Some(&at) = self.told.get(&digits) {
+            return at;
+        }
+        let at = self.looked_for(p);
+        self.told.insert(digits, at);
+        at
+    }
+
+    fn looked_for(&mut self, p: V3) -> usize {
         // (one past a float's range is like no other)
         if !p.iter().all(|x| x.is_finite()) {
             self.places.push(p);
@@ -51,7 +66,7 @@ impl Points {
         powers.extend([power(far - room), power(far + room)].into_iter().filter(|&other| other != own));
         let mut nearest: Option<(f64, usize)> = None;
         for power in powers {
-            let [x, y, z] = p.map(|x| cube(x - room, power / 64.0)..=cube(x + room, power / 64.0));
+            let [x, y, z] = p.map(|x| cube(x - room, power / CUBES)..=cube(x + room, power / CUBES));
             for (i, j) in x.flat_map(|i| y.clone().map(move |j| (i, j))) {
                 for k in z.clone() {
                     let mut next = self.cubes.get(&[i, j, k, power.to_bits() as i64]).copied();
@@ -69,7 +84,7 @@ impl Points {
             return at;
         }
         let at = self.places.len();
-        let [i, j, k] = p.map(|x| cube(x, own / 64.0));
+        let [i, j, k] = p.map(|x| cube(x, own / CUBES));
         self.places.push(p);
         self.before.push(self.cubes.insert([i, j, k, own.to_bits() as i64], at));
         at

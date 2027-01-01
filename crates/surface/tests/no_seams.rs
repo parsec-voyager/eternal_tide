@@ -5,7 +5,7 @@
 mod common;
 
 use common::odd::folded;
-use common::{Dice, Mesh, V3, cells, cube, icosahedron, length, less, made};
+use common::{Dice, Mesh, V3, cells, cube, icosahedron, length, less, made, sheet};
 use dashu::integer::IBig;
 use eternal_return_engine::below::World;
 use eternal_return_engine::seams::closed;
@@ -183,5 +183,19 @@ fn any_polygons_at_all_are_gone_through() {
         let open: Vec<Vec<bool>> = were.iter().map(|n| vec![false; *n]).collect();
         closed(&mut polygons, &mut normals, &open);
         assert!(polygons.iter().zip(&normals).zip(&were).all(|((p, n), was)| p.len() == n.len() && p.len() >= *was));
+    }
+}
+
+/// A finely cut sheet seen from so far that its faces are under half a pixel stays whole: points that near each other are
+/// one, and the same point was told now as one of them, now as another (a review's find)
+#[test]
+fn a_finely_cut_thing_far_off_stays_whole() {
+    const ACROSS: usize = 120;
+    let map = made(cells(&sheet(ACROSS), "bilinear", "0 0 0 0 0", 2));
+    for wide in [0.1, 0.03, 0.01] {
+        let world = World::new(IBig::ONE, wide / 2.0, 0, IBig::ZERO, IBig::ZERO);
+        let [were, now] = drawn(&map, &world, "a sheet");
+        let (rim, left) = (lone(&were).len(), lone(&now).len());
+        assert!(rim == 4 * ACROSS && left <= rim, "{wide} wide from 1 off: {left} open sides, {rim} on its rim");
     }
 }
