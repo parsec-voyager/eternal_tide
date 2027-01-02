@@ -121,7 +121,7 @@ march_box_dense       | mac   | 200 | @pc @test=march_check --map=@made:mandelbo
 march_canyons         | mac   | 200 | @pc @test=march_check --map=@made:painted_canyons.march.json --drone
 march_skyscrapers     | mac   | 200 | @pc @test=march_check --map=@made:skyscrapers.march.json --drone
 march_cliffs          | mac   | 200 | @pc @test=march_check --map=@made:slate_cliffs.march.json --drone
-march_land            | mac   | 200 | @pc --map=@made:land.march.json --drone
+march_land            | mac   | 200 | @pc --map=res://maps/mountains.march.json --drone --resolution=1
 march_land_rays       | mac   | 200 | @pc @test=march_check --map=@made:land.march.json --drone --past=0.2 --within=2
 march_lines           | mac   | 200 | @pc @test=blender_lines --map=@made:mandelbulb_near.march.json --rounds=1
 march_lens_clip       | mac   | 200 | @pc=headless @test=fractal_lens_clip --map=@made:menger.march.json

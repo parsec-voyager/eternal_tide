@@ -123,8 +123,10 @@ float met_at(vec3 from, vec3 along, float pixel, float start, out int steps) {
 		}
 		vec3 p = from + far * along;
 		int ring = ring_for(pixel * far);
-		vec2 on = p.xy + way * ON / ring_eye[ring].w;
-		ring = ring_at(ring, on);
+		// (each by its own ON, as its cell is found: by another's a place right at its edge was told from the cell past it)
+		while (ring < rings && !is_held(ring, p.xy + way * ON / ring_eye[ring].w)) {
+			ring++;
+		}
 		if (ring == rings) {
 			// Off the land there is: on to where it starts, if the ray goes there
 			if (rings == 0) {
