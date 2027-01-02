@@ -218,6 +218,26 @@ its points a side) and `tools/march_map.py vectors/maps/plane_2x2_strapwork.json
 vectors/maps/mountains.march.json --island island.json --unit 0.01 --name mountains`. Another seed is another island.
 Where it comes from: [research.md](research.md), "Mountains carved by water".
 
+## The cathedral
+
+`cathedral` (The Cathedral in the game's list): a Gothic cathedral of bars and arches, open to the sky. Its parts are
+whole buildings: a chapel's end is a window of two lights, each of them a chapel again, one in the evening sun's color and
+one in the shade's, with a rose over them and a door under, which is a chapel too. A rose window is a ring of smaller
+ones, and so are those; its middle is set back and holds the next, so it's a funnel of roses to dive down. Every bar of a
+window's head, every pinnacle and every stage of a spire goes on in the same way.
+
+Each side of a pointed arch is a part of a circle about the other side's foot, one solid (the engine's bend), and so are
+ribs and rings. Two flat sides of different colors in one plane flicker where that's seen: a floor goes on under its
+walls, its tiles end short of its edges, and posts go down into it.
+
+What it draws goes by how wide its thinnest bars are more than by how many there are: a ring five pixels wide or less is a
+flat band, two triangles a piece (`copies_bow`), which more than halved it. In views of the headset's size, by the count:
+30,000 to 60,000 solids all round the drone and 180,000 to 450,000 triangles in the view, most at the portal (the forest:
+190,000 to 250,000, and 330,000 over the lace's flower). How big the windows are (`WINDOW`, `DOOR`, `REACH`) is what sets
+it: with bigger ones there was more than the game draws at once.
+
+Made by a script: `tools/copies_map.py vectors/maps/plane_2x2_strapwork.json cathedral vectors/maps/cathedral.copies.json`
+(its shape is in `tools/cathedral.py`).
 
 ## The small curved maps
 

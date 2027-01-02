@@ -1,12 +1,12 @@
 //! What of a copies map is drawn, picked on a thread of its own (the engine's copies::pick()) and laid out as the
 //! levels of detail's MultiMeshes take it: a solid an instance, its transform and custom data the numbers
 //! copies.gdshaderinc works its corners out from, or, for one that's small beside how far off it is, the fewer that
-//! copies_small.gdshaderinc does, or a box's (copies_block.gdshader) or a bend's (copies_bend.gdshader). A batch is good
-//! for any eye near the one it was picked for, so the thread is asked for the next one while the last is still whole, and
-//! the frame never waits for it.
+//! copies_small.gdshaderinc does, or a box's (copies_block.gdshader) or a bend's (copies_bend.gdshader,
+//! copies_bow.gdshader). A batch is good for any eye near the one it was picked for, so the thread is asked for the next
+//! one while the last is still whole, and the frame never waits for it.
 
 use super::cells::{self, whole_kinds};
-use super::cut::{LEVELS, RIM, Seen, bend_level, block_level, cone_level, disk_level, sunk};
+use super::cut::{LEVELS, RIM, Seen, THIN, bend_level, block_level, cone_level, disk_level, sunk};
 use super::mesh::{Look, look_of};
 use super::view::{Aim, BANDS, Ends};
 use crate::panic_message;
@@ -239,6 +239,10 @@ impl Batch {
             let seen = Seen { far, pixels: 1.0 / (far * pixel), turn: (nearer / far).min(0.5), inside, inside_any };
             // (a ball with solids about it is a bend's end: any other shows all there is. From in a solid it may fill the view)
             let end = matches!(shown.form, Form::Cone) && shown.along == [0.0; 2] && shown.bare[0].is_finite();
+            // (a band, as a line of a cone, goes without)
+            if end && !inside_any && shown.radii[0] * seen.pixels <= THIN {
+                continue;
+            }
             // (nor is one sunk that stands out by more than a rim: its outline goes on from the horn's, and a line of sky
             // showed between the two)
             let end = end && shown.bare[0] < RIM * shown.radii[0];
