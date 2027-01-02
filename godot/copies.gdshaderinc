@@ -371,6 +371,10 @@ Corner er_corner(vec3 corner, mat4 told, vec4 more, mat4 view, mat4 inv_view, ma
 		}
 	}
 	Corner made = flat_one ? disk_placed(disk_moved(d, eye), corner, whole) : placed(moved(c, eye), radii, corner, whole);
+	if (ball && told[3].xy == vec2(0.0)) {
+		// (a whole one, not a bend's end seen from in that)
+		made.covered = -1.0;
+	}
 	made.at = mat3(view) * (drawn_unit * made.at) + eye_offset;
 	made.color = linear(more.y);
 	return made;

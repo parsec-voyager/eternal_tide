@@ -7,6 +7,7 @@
 //! comes to it where it leaves.
 
 use super::address::Name;
+use super::bend::Hollow;
 use super::near::{Near, Twig};
 use super::rules::Rules;
 use super::{M3, add, columns, dot, length, less, product, times, turned};
@@ -22,7 +23,7 @@ const MOST: usize = 100_000;
 /// The most steps in finding where a line meets one solid: a handful, but where it all but grazes it
 const MEETING: usize = 60;
 /// The same for a bend, which a line may pass the near side of and meet farther on
-const TRACING: usize = 500;
+const TRACING: usize = 5000;
 /// A line this near a bend's wall, as a share of how thick it is there, and as far from where it meets it, sees it as a
 /// flat one
 const FLAT: f64 = 0.01;
@@ -235,8 +236,8 @@ impl Near {
                 let (away, out) = limb.away(add(by, times(line.way, t)));
                 (away, dot(out, line.way))
             };
-            let met = match limb.thick() {
-                Some(thick) => line.traces(line.from, thick, away),
+            let met = match limb.hollow() {
+                Some(hollow) => line.traces(line.from, hollow, away),
                 None => line.meets(line.from, || limb.past(by), away),
             };
             first = first.min(met.unwrap_or(f64::INFINITY));
@@ -277,8 +278,8 @@ impl Near {
                     let (away, out) = solid.away(add(x, times(way, t / size)));
                     (away * size, dot(out, way))
                 };
-                let met = match solid.thick() {
-                    Some(thick) => line.traces(t, thick * size, away),
+                let met = match solid.hollow() {
+                    Some(hollow) => line.traces(t, hollow.times(size), away),
                     None => line.meets(t, || size * solid.past(x), away),
                 };
                 first = first.min(met.unwrap_or(f64::INFINITY));
@@ -382,9 +383,11 @@ impl Line {
         Some(t)
     }
 
-    /// The same for a solid that isn't convex, a bend thick at the least: no wall is nearer than it's told, so as far on
-    /// as that is clear, again and again, and the last of the way by Newton's steps
-    fn traces(&self, mut t: f64, thick: f64, away: impl Fn(f64) -> (f64, f64)) -> Option<f64> {
+    /// The same for a solid that isn't convex, a bend: no wall is nearer than it's told, so as far on as that is clear,
+    /// again and again, and the last of the way by Newton's steps. Low over a big one that would be for ever (a level
+    /// ray met it there, till 2 January 2027): near its wall as far as one as hollow as it is anywhere wouldn't be met
+    fn traces(&self, mut t: f64, hollow: Hollow, away: impl Fn(f64) -> (f64, f64)) -> Option<f64> {
+        let thick = hollow.thick;
         let within = |t: f64| self.within[0] + self.within[1] * t;
         // (from in it, as leaves(): to where it comes within reach of the wall. One that isn't begun in it is in it by
         // rounding alone: meets())
@@ -396,6 +399,17 @@ impl Line {
             let (away, slope) = away(t);
             let way = if inside { -1.0 } else { 1.0 };
             (way * away - within(t), way * slope - self.within[1])
+        };
+        let round = if inside { hollow.inside } else { hollow.outside };
+        let further = |t: f64, clear: f64, slope: f64| {
+            let (next, room) = (clear / (1.0 + self.within[1]), 0.25 * round);
+            if clear + within(t) < room && within(t + room) < room {
+                // (how far off it is bends down from its slope by 2 over that radius at the most, up to half as far off)
+                let root = (slope * slope + 4.0 * clear / round).sqrt();
+                let on = if slope > 0.0 { 0.5 * round * (root + slope) } else { 2.0 * clear / (root - slope) };
+                return next.max(on.min(room));
+            }
+            next
         };
         for _ in 0..TRACING {
             let (clear, slope) = left(t);
@@ -414,11 +428,11 @@ impl Line {
                     met = next;
                 }
                 // (one that only comes near it there goes on past it)
-                if left(met).0 <= 1e-9 * (within(met) + thick) {
+                if left(met).0 <= 1e-9 * within(met) + 1e-13 * thick {
                     return (met <= self.to).then_some(met.max(t));
                 }
             }
-            let next = t + clear / (1.0 + self.within[1]);
+            let next = t + further(t, clear, slope);
             if next > self.to {
                 return None;
             }

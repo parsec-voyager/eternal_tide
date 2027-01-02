@@ -5,7 +5,7 @@
 //! how far they may be off, only tell what's surely out of reach.
 
 use super::address::{Name, Piece};
-use super::bend::Arc;
+use super::bend::{Arc, Hollow};
 use super::block::Block;
 use super::disk::Disk;
 use super::ends::Bare;
@@ -284,11 +284,10 @@ impl Limb {
         .wide(self.radii)
     }
 
-    /// Solid::thick()'s
-    pub fn thick(&self) -> Option<f64> {
+    /// Solid::hollow()'s
+    pub fn hollow(&self) -> Option<Hollow> {
         let Told::Bend(arc) = &self.told else { return None };
-        // (where it's told from, the nearest to the eye)
-        Some(arc.round())
+        Some(arc.hollow())
     }
 
     /// How far off none of it is left, from a point by from the eye

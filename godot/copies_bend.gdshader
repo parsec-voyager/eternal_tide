@@ -118,8 +118,13 @@ void vertex() {
 		// Along it: closer together by the eye, and no farther than the view (but to its very ends)
 		float near = max(length(vec2(a.above, a.along)), 1.0e-4 * reach / (50000.0 * circle));
 		// (and a hair past those, a part of a pixel: into what goes on from there, so that no gap shows)
-		float hair = 0.25 * thin * max(far, 0.0) / circle;
-		vec2 to = clamp(ends + vec2(-hair, hair), vec2(-3.0 * reach / circle), vec2(3.0 * reach / circle));
+		// (or what float32 makes of an end that's far round, where a ring's two meet)
+		vec2 hair = max(vec2(0.25 * thin * max(far, 0.0) / circle), 1.0e-6 * abs(ends));
+		vec2 to = ends + vec2(-hair.x, hair.y);
+		// (one so far round that it comes back to the eye from the other side is there all the way)
+		float most_round = 3.0 * reach / circle;
+		to.x = to.x < most_round - TAU ? to.x : max(to.x, -most_round);
+		to.y = to.y > TAU - most_round ? to.y : min(to.y, most_round);
 		vec2 steps = to / (near * (sqrt(1.0 + abs(to) / near) + 1.0));
 		float x = mix(steps.x, steps.y, VERTEX.y);
 		float turn = VERTEX.y <= 0.0 ? to.x : VERTEX.y >= 1.0 ? to.y : near * x * (2.0 + abs(x));

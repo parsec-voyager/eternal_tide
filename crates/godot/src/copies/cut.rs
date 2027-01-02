@@ -441,8 +441,11 @@ mod tests {
             let (turn, high) = (next(0.05, TAU), if k % 2 == 0 { next(-5.0, 0.0) } else { next(0.0, 4.0) });
             let above = 10f64.powf(high);
             let (back, along) = if k % 3 > 0 { (next(0.0, turn), 0.0) } else { (0.0, -above * next(0.0, 3.0)) };
-            // (no thinner than a point at its ends)
+            // (one in four a ring; no thinner than a point at its ends)
+            let ring = k % 4 == 1;
+            let ends = if ring { [-PI, PI] } else { [-back, turn - back] };
             let lean = 0.99 * next((-thick / (turn - back)).max(-0.9), (thick / back.max(1e-9)).min(0.9));
+            let lean = if ring { 0.0 } else { lean };
             let arc = Arc {
                 out: [1.0, 0.0, 0.0],
                 axis: [0.0, 0.0, 1.0],
@@ -452,8 +455,8 @@ mod tests {
                 above,
                 along,
                 way: next(-PI, PI),
-                ends: [-back, turn - back],
-                ring: false,
+                ends,
+                ring,
             };
             // (a bend's told from its nearest place)
             let far = arc.distance();
@@ -476,7 +479,12 @@ mod tests {
                 let [above, _, along] = arc.seen(middle);
                 let away = above.hypot(along).max(far);
                 let off = (1.0 + thick + lean * middle) * (1.0 - (0.5 * (to - from)).cos()) / away * PIXELS;
-                assert!(off < 2.0 * ARC || pieces == 160, "{off} pixels off: {arc:?}, {:?}", CUTS[level]);
+                // (the finest level has the other end of a horn that's all but closed, right by the eye, in coarser ones)
+                assert!(
+                    off < if pieces == 160 { 6.0 } else { 2.0 * ARC },
+                    "{off} pixels off: {arc:?}, {:?}",
+                    CUTS[level]
+                );
             }
         }
         let bends = |k: &usize| matches!(CUTS[*k], Bend { .. } | RoundBend { .. });
