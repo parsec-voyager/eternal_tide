@@ -45,6 +45,8 @@ pub(super) struct Moves {
     /// How far an eye may be from where it's said to be, and how much further than its view's sides it may see (rad)
     off: f64,
     aside: f64,
+    /// Whether the outlines aren't drawn: none of their triangles are sent
+    unlined: bool,
     /// Counted up as nothing found out before holds: other eyes, or the sums so big that a small step is lost in them;
     /// the views' sides then, and the looks since
     anew: u32,
@@ -80,6 +82,12 @@ impl Moves {
         (self.off, self.aside) = (off, aside);
         self.eyes.clear();
         self.eyes.extend_from_slice(eyes);
+    }
+
+    /// Whether the outlines are drawn, from now on
+    pub fn lined(&mut self, lined: bool) {
+        self.unlined = !lined;
+        self.anew = self.anew.wrapping_add(1);
     }
 
     /// Whether what holds up to so far does no more
@@ -405,6 +413,10 @@ impl Sheet {
     /// Whether a group's hidden from every eye, and by enough; `still`: to stay so
     fn hide(&mut self, i: usize, moves: &Moves, eyes: &[Local], nearer: f64, still: bool) {
         let least = moves.off + if still { IN } else { OUT } * nearer;
+        if moves.unlined && self.groups[i].piece.surface == 1 {
+            self.until[i] = f64::MAX;
+            return;
+        }
         let mut hidden = if eyes.is_empty() { f64::NEG_INFINITY } else { f64::INFINITY };
         for eye in eyes {
             hidden = hidden.min(eye.hidden(&self.groups[i]));

@@ -1187,6 +1187,9 @@ impl ErScene {
         for mesh in &mut self.outlined {
             mesh.set_surface_override_material(1, drawn);
         }
+        if let Some(seen) = self.seen.as_mut() {
+            seen.lined(on);
+        }
     }
 
     /// Settings the map was exported without, at defaults (JSON, group -> property -> value: the settings schema's);

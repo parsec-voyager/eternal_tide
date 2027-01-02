@@ -527,6 +527,11 @@ impl Seen {
         }
     }
 
+    /// Whether the outlines are drawn, from now on
+    pub fn lined(&mut self, lined: bool) {
+        self.moves.lined(lined);
+    }
+
     /// The big meshes sent in groups, those the eyes may see
     fn send(&mut self, eyes: &[Eye], slack: f64, aside: f64) {
         let began = Instant::now();

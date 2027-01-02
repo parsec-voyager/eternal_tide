@@ -183,8 +183,9 @@ fn runs(pieces: &[Piece], changed: &[usize], wide: usize, gap: usize) -> Vec<(us
         let next = &pieces[at];
         if let Some((_, last)) = runs.last_mut() {
             let before = &pieces[*last];
-            let between = (next.first - before.first - before.count) as usize;
-            if before.surface == next.surface && wide * between <= gap {
+            // (of another surface, it starts over)
+            let between = || (next.first - before.first - before.count) as usize;
+            if before.surface == next.surface && wide * between() <= gap {
                 *last = at;
                 continue;
             }

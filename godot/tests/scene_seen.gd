@@ -252,6 +252,7 @@ func run() -> void:
 	await seen_on_ways()
 	check(made_ready() == first, "what draws it was all ready with the first picture: %s pipelines then, %s at the end"
 		% [first, made_ready()])
+	await seen_without_outlines()
 	view.free()
 	MadeScene.swept(FOLDER, MAP)
 	print("SCENE SEEN %s" % ("PASS" if failed == 0 else "FAIL (%d)" % failed))
@@ -375,3 +376,15 @@ func seen_on_ways() -> void:
 			left += found["left"]
 			all += found["all"]
 	check(left > 0.25 * all, "%d triangles of the %d in the meshes drawn on those ways were left out" % [left, all])
+
+
+## The outlines not drawn, as while the host draws Blender's: none of their triangles are sent, and they come back
+func seen_without_outlines() -> void:
+	var at := [Vector3(150.0, 90.0, 60.0), Vector3(-0.6, -0.3, -0.7)]
+	var with: Dictionary = await from("a ball in parts, with its outlines", at[0], at[1])
+	scene.set_own_outlines(false)
+	var without: Dictionary = await from("and without", at[0], at[1])
+	check(without["told"][5] < 0.7 * with["told"][5], "%d triangles of the big meshes sent with them, %d without"
+		% [with["told"][5], without["told"][5]])
+	scene.set_own_outlines(true)
+	await from("and with them again", at[0], at[1])
