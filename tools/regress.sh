@@ -74,7 +74,7 @@ make_map() {
   [[ -f $to ]] && return
   mkdir -p $out/made
   case $like in
-    menger|mandelbulb|mandelbox|land|climb|odd|forest|pythagoras|horned|city|cantor|crystal) ;;
+    menger|mandelbulb|mandelbox|land|climb|odd|forest|pythagoras|horned|city|cantor|crystal|cathedral) ;;
     gyroid|hilbert|koch) ;;
     painted_canyons|skyscrapers|slate_cliffs) what=$like ;;
     menger_in) start=(--center 0.03 -0.05 0.02 --look 0 1 0) ;;   # in the hole through it, looking along it
@@ -95,6 +95,9 @@ make_map() {
     forest_dragon) start=(--down dragon 20 --center 0.6 -1.1 1.2 --look -0.387 0.703 -0.597) ;;   # over its crown
     crystal_deep) start=(--down flake "arm 1" "right 2" up "flake 1" "arm 3" "left 2" tip "arm 5" "right 1" down "flake 1" \
       --center 0.9 -0.5 0.6 --look -0.75 0.45 -0.48) ;;   # five decades down an arm
+    cathedral_rose) start=(--center 0.003 4.35 1.54 --look 0 1 0) ;;   # before the choir's rose window, into its middle
+    cathedral_deep) start=(--down choir left right door right rose middle "light 3" --center 0.05 -0.9 0.1 \
+      --look -0.1 1 -0.05) ;;   # four decades in, before a rose window
     forest_ground) start=(--center -0.37 6.93 0.0000001 --unit 1e-10 --look 0.957 -0.287 -0.048) ;;
     pythagoras_deep) start=(--center -2.2 0.8 1.2 --look 0.05 -1 0 --unit 0.0001 --down $(repeat 30 print big small big)) ;;   # 90 cubes up it
     city_deep) start=(--down edge316 3 53 29 49 --center 0.25 -0.45 0.6 --look -0.5 0.8 -0.4) ;;   # five windows in

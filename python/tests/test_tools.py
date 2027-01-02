@@ -375,7 +375,8 @@ def test_what_applies():
     assert applies("godot/main.gd") == applies("tools/regress.sh") == applies("tools/stand_in_headset.sh") == ["game"]
     assert applies("tools/regress_verdicts.sh") == ["game"]
     assert applies("tools/draw_limits.txt") == ["game", "wheels"], "the counts, and whether it's written as it's read"
-    assert "game" in applies("tools/ice_crystal.py"), "its map is made anew for the tests"
+    for shape in ("ice_crystal", "cathedral", "horned_sphere"):
+        assert "game" in applies(f"tools/{shape}.py"), f"{shape}: its map is made anew for the tests"
     assert applies("vectors/starts/flights.json") == ["game", "addon"], "the flights both are held to"
     assert applies("godot/fog.gdshaderinc") == ["game", "wheels"]
     assert applies("python/tests/test_tools.py") == ["wheels"]

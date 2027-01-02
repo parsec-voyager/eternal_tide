@@ -27,6 +27,7 @@ pub(super) enum Look {
     Cone,
     Twig,
     Line,
+    Bow,
     Chip,
     Block,
     Bend,
@@ -35,11 +36,12 @@ pub(super) enum Look {
     Ground,
 }
 /// Their shaders
-pub(super) const SHADERS: [&str; 10] = [
+pub(super) const SHADERS: [&str; 11] = [
     "copies_inside",
     "copies",
     "copies_twig",
     "copies_line",
+    "copies_bow",
     "copies_chip",
     "copies_block",
     "copies_bend",
@@ -53,6 +55,7 @@ const GROUND: f64 = 400.0;
 pub(super) fn look_of(level: usize) -> Look {
     match CUTS[level] {
         Cut::Line => Look::Line,
+        Cut::Bow { .. } => Look::Bow,
         Cut::Chip => Look::Chip,
         Cut::Small { .. } => Look::Twig,
         Cut::Large { .. } => Look::Cone,
@@ -81,6 +84,7 @@ fn mesh(level: usize) -> Gd<ArrayMesh> {
         Cut::Chip => block(0..1, 1),
         Cut::Block { sides, rows } => block(0..sides, rows),
         Cut::InsideBlock { rows } => block(3..9, rows),
+        Cut::Bow { pieces } => bend(pieces, 1, 0.0),
         Cut::Bend { pieces, ways } => bend(pieces, ways, 0.0),
         Cut::RoundBend { pieces, ways } => bend(pieces, ways, 1.0),
     }

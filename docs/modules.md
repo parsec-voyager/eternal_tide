@@ -236,9 +236,9 @@ what comes back is what changed of what's drawn, as the arrays Blender keeps. It
   `march_*.gdshader*` (the solid fractals: a ray a pixel), `copies*.gdshader*` (trees: each solid's corners worked out
   from its 16 numbers; branches, disks, and what the eye may be inside of each have a material, and what's small
   beside how far off it is, nearly all of a tree, three short ones, `copies_twig`, `copies_line` and `copies_leaf`;
-  boxes are `copies_block`, those a few pixels wide `copies_chip`, horns bent round `copies_bend`; `copies_cube`, `copies_tetra` and `copies_cells`:
-  the Cantor cubes and the Sierpinski tetrahedron, a few triangles to find a piece and each pixel's ray followed on
-  inside).
+  boxes are `copies_block`, those a few pixels wide `copies_chip`; horns and arches, parts of rings, are `copies_bend`,
+  those a few pixels wide `copies_bow`; `copies_cube`, `copies_tetra` and `copies_cells`: the Cantor cubes and the
+  Sierpinski tetrahedron, a few triangles to find a piece and each pixel's ray followed on inside).
 - `lines.gd`: Blender's outlines and cavity on the screen's picture, a compute shader on the camera's compositor.
   `edges.gdshaderinc`: the same in the headset, drawn by the solid things' own materials (`edges.rs`).
 - `tests/`: about 190 test scripts; [testing.md](testing.md) says which to run when.
