@@ -103,7 +103,8 @@ fn land_of(data: &Value) -> Result<Land, String> {
         let share = data.get(key).and_then(Value::as_f64).unwrap_or(or);
         if (0.0..=1.0).contains(&share) { Ok((share * one).round() as i32) } else { Err(format!("{key} {share}")) }
     };
-    let seed = data.get("seed").and_then(Value::as_u64).unwrap_or(1) as u32;
+    let seed = data.get("seed").map_or(Some(1), |seed| seed.as_u64().and_then(|seed| u32::try_from(seed).ok()));
+    let seed = seed.ok_or("a land's \"seed\" that's no whole number from 0 to 4294967295")?;
     Land::new(&high, &lines, Knobs { cut: share("cut", 1024.0, 0.35)?, hold: share("hold", 4096.0, 0.95)?, seed })
 }
 
@@ -708,11 +709,15 @@ impl ErMarch {
         self.held = (by >= 0).then_some(by > 0);
     }
 
-    /// A test's: how many of a land's points that the flight has too are on the graphics chip, and how many of them differ
+    /// A test's: how many of a land's points that the flight has too are on the graphics chip, and how many of them differ;
+    /// how many cells of its points are drawn by, and how many of those have another highest point than they should
     #[func]
     fn land_points(&mut self) -> PackedInt64Array {
         match (self.ground.as_mut(), self.seen.as_ref().map(|seen| &seen.view)) {
-            (Some(ground), Some(View::Land(view))) => PackedInt64Array::from(ground.held_against(view)),
+            (Some(ground), Some(View::Land(view))) => {
+                let ([points, differ], [cells, wrong]) = (ground.held_against(view), ground.tops_told());
+                PackedInt64Array::from([points, differ, cells, wrong])
+            }
             _ => PackedInt64Array::new(),
         }
     }

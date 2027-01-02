@@ -40,6 +40,11 @@ const POINTS: i64 = 6000;
 const NEAR: i32 = 20;
 /// The most levels there are: under them it's smooth. (A level is 150 KB here)
 const MOST_LEVELS: usize = 2000;
+/// A level whose ground is more steps than this under the eye has nothing to tell, and no finer one's kept: their heights
+/// are told from about the eye's, and only so far
+const TOO_FAR: f64 = 16384.0;
+/// Nor is there any land to an eye so many of the island's own steps off: a place in them is told by its last 32 bits
+const OUTSIDE: u32 = 30;
 /// How steep the land at large is taken to be where the island's grid says nothing (Q4)
 const AT_LARGE: i32 = 8;
 
@@ -153,7 +158,7 @@ impl Land {
         if size * size != high.len() || lines.len() != high.len() {
             return Err(format!("{} heights and {} lines: not a square's", high.len(), lines.len()));
         }
-        if !(size.is_power_of_two() && (16..=1024).contains(&size)) {
+        if !(size.is_power_of_two() && (32..=1024).contains(&size)) {
             return Err(format!("an island of {size} points a side"));
         }
         let most = 1 << 20;
@@ -179,12 +184,18 @@ impl Land {
             halvings: self.island.window.size.ilog2() as i64 - 1,
         };
         let mut levels = self.levels.lock().unwrap_or_else(|broken| broken.into_inner());
-        let mut view = View { levels: vec![self.island.clone()], eyes: vec![place.eye(0)], place };
+        let outside = place.is_outside();
+        let mut view = View { levels: vec![self.island.clone()], eyes: vec![place.eye(0)], place, outside };
         let mut most = POINTS;
         // Every level the last frame had, and then as many more as it takes
         let had = levels.len();
         for k in 1..MOST_LEVELS {
             if k + SPARE >= had && !view.is_coarse() {
+                break;
+            }
+            // (up from deep down at once, those the last frame had are no use)
+            let steps = view.over_ground([0.0; 3]) * view.eyes[k - 1].unit;
+            if outside || steps.abs() > TOO_FAR {
                 break;
             }
             let its = view.place.eye(k);
@@ -248,6 +259,12 @@ struct Where {
 }
 
 impl Where {
+    /// Whether it's OUTSIDE
+    fn is_outside(&self) -> bool {
+        let most = IBig::ONE << (self.bits - self.halvings + i64::from(OUTSIDE)).max(0) as usize;
+        self.at.iter().any(|x| *x > most || *x < -&most)
+    }
+
     fn eye(&self, level: usize) -> Eye {
         let halvings = self.halvings + level as i64;
         let cut = self.bits - halvings;
@@ -274,6 +291,8 @@ pub struct View {
     pub levels: Vec<Arc<Level>>,
     pub eyes: Vec<Eye>,
     place: Where,
+    /// The eye's so far off that there's the sea alone
+    pub outside: bool,
 }
 
 impl View {
@@ -308,16 +327,28 @@ impl View {
 
     /// The finest level that has the ground under or over a place, and the place in it (None: off the island)
     fn level_of(&self, p: V3) -> Option<(usize, V3)> {
+        if self.outside {
+            return None;
+        }
         (0..self.levels.len()).rev().find_map(|k| {
             let (at, held) = (self.in_level(k, p), self.levels[k].window.held);
             (0..2).all(|i| at[i] >= 0.0 && at[i] < (held.wide[i] - 1) as f64).then_some((k, at))
         })
     }
 
+    /// How far a place is over the sea (view units)
+    fn over_water(&self, p: V3) -> f64 {
+        p[2] + self.eyes[0].sea / self.eyes[0].unit
+    }
+
     /// How far a place is over the ground under it or the sea (view units; under 0: in it)
     pub fn over(&self, p: V3) -> f64 {
-        let sea = p[2] + self.eyes[0].sea / self.eyes[0].unit;
-        let Some((k, at)) = self.level_of(p) else { return sea };
+        self.over_water(p).min(self.over_ground(p))
+    }
+
+    /// How far a place is over the ground under it, the sea's too (off the island: over the sea)
+    fn over_ground(&self, p: V3) -> f64 {
+        let Some((k, at)) = self.level_of(p) else { return self.over_water(p) };
         let [i, j] = [at[0], at[1]].map(|x| x as i32);
         let (u, v) = (at[0] - i as f64, at[1] - j as f64);
         let high = |x: i32, y: i32| self.levels[k].high([i + x, j + y]) as f64 / ONE as f64;
@@ -327,7 +358,7 @@ impl View {
         } else {
             high(1, 1) * (u + v - 1.0) + high(1, 0) * (1.0 - v) + high(0, 1) * (1.0 - u)
         };
-        sea.min((at[2] - ground) / self.eyes[k].unit)
+        (at[2] - ground) / self.eyes[k].unit
     }
 
     /// The nearest point of the land's triangles to a place over it, if it's nearer than most (view units): how far, and the
@@ -335,6 +366,9 @@ impl View {
     fn nearest(&self, p: V3, most: f64) -> Option<(f64, V3)> {
         let mut best = None;
         let mut least = most;
+        if self.outside {
+            return None;
+        }
         for k in (0..self.levels.len()).rev() {
             let (level, unit, at) = (&self.levels[k], self.eyes[k].unit, self.in_level(k, p));
             let held = level.window.held;

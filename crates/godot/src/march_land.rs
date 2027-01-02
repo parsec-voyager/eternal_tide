@@ -40,7 +40,7 @@ const OWN_TOPS: u32 = 2;
 const ALL_TOPS: u32 = 3;
 
 /// Which level a layer has, and its square
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 struct Layer {
     level: usize,
     window: Window,
@@ -123,8 +123,9 @@ pub struct Ground {
     bound: Rid,
     shown: [Gd<Texture2DArrayRd>; 3],
     layers: [Option<Layer>; LAYERS],
-    /// The finest level drawn last (None: nothing yet)
+    /// The finest level drawn last (None: nothing yet), and all of those, the finest first
     finest: Option<usize>,
+    drawn: Vec<Layer>,
 }
 
 impl Ground {
@@ -189,6 +190,7 @@ impl Ground {
             shown,
             layers: [None; LAYERS],
             finest: None,
+            drawn: Vec::new(),
         }))
     }
 
@@ -200,6 +202,9 @@ impl Ground {
 
     /// The squares moved about a view's eye, where a pixel is so many radians, and what the shaders go by then
     pub fn follow(&mut self, land: &Land, view: &View, pixel: f64) -> Rings {
+        if view.outside {
+            return Rings::default();
+        }
         let last = view.levels.len() - 1;
         let far = view.away().unwrap_or(view.eyes[0].sea / view.eyes[0].unit).max(1e-300);
         // The coarsest whose steps are no more than a pixel where the ground is nearest
@@ -258,9 +263,12 @@ impl Ground {
             layer.whole || layer.window.reach([whole[0], whole[1]]) >= ENOUGH
         };
         let kept = (first..=finest).rev().filter_map(|level| self.layers[level % LAYERS]);
-        let drawn: Vec<Layer> = kept.filter(|layer| layer.window.held.wide[0] > 2 * CELL && enough(layer)).collect();
+        // (and every one coarser than one that's drawn: its cells' highest are told by the next finer one's)
+        let drawn: Vec<Layer> =
+            kept.skip_while(|layer| layer.window.held.wide[0] <= 2 * CELL || !enough(layer)).collect();
         self.finest = Some(drawn.first().map_or(0, |layer| layer.level));
-        let changed = !told.is_empty();
+        // (one may be drawn at last whose points were all there before)
+        let changed = !told.is_empty() || !drawn.iter().map(|d| d.level).eq(self.drawn.iter().map(|d| d.level));
         lots.push(
             told.into_iter()
                 .map(|(slot, patch, held)| Job::new(OWN_TOPS, told_anew(patch, held), slot, None))
@@ -279,8 +287,9 @@ impl Ground {
             self.run(&lots);
         }
 
+        self.drawn = drawn;
         let mut rings = Rings::default();
-        for layer in &drawn {
+        for layer in &self.drawn {
             let (eye, held) = (view.eye(layer.level), layer.window.held);
             let over = eye.whole[2].wrapping_sub(layer.window.base) as i32 as f64 + eye.part[2];
             rings.eye.push([eye.part[0], eye.part[1], over, eye.unit]);
@@ -312,6 +321,45 @@ impl Ground {
             self.device.compute_list_add_barrier(list);
         }
         self.device.compute_list_end();
+    }
+
+    /// A test's: how many of the cells there are to draw by, and how many of them have another highest point than theirs
+    /// and the finer levels' are
+    pub fn tops_told(&mut self) -> [i64; 2] {
+        let (mut count, mut wrong) = (0, 0);
+        let side = (SIZE / CELL) as u32;
+        let in_grid = |x: u32, y: u32, size: u32| ((y & (size - 1)) * size + (x & (size - 1))) as usize;
+        let mut finer: Option<(Layer, PackedFloat32Array)> = None;
+        for layer in self.drawn.clone() {
+            let [high, tops] = [0, 3].map(|k| {
+                self.device.texture_get_data(self.pictures[k], (layer.level % LAYERS) as u32).to_float32_array()
+            });
+            let held = cells(layer.window.held);
+            // (but for those at the edges, which no ray goes by)
+            for (x, y) in (1..held.wide[1] - 1).flat_map(|y| (1..held.wide[0] - 1).map(move |x| (x, y))) {
+                let [x, y] = [held.low[0].wrapping_add_signed(x), held.low[1].wrapping_add_signed(y)];
+                let points = (0..=CELL as u32).flat_map(|j| (0..=CELL as u32).map(move |i| (i, j)));
+                let own = points.map(|(i, j)| {
+                    high[in_grid((x * CELL as u32).wrapping_add(i), (y * CELL as u32).wrapping_add(j), SIZE as u32)]
+                });
+                let mut top = own.fold(f32::MIN, f32::max);
+                if let Some((its, tops)) = &finer {
+                    let held = cells(its.window.held);
+                    let more = its.window.base.wrapping_sub(layer.window.base.wrapping_mul(2)) as i32 * 256;
+                    for (x, y) in [(0, 0), (1, 0), (0, 1), (1, 1)].map(|(i, j)| (2 * x + i, 2 * y + j)) {
+                        let there =
+                            |at: u32, k: usize| at.wrapping_sub(held.low[k]) & 0x1FFF_FFFF < held.wide[k] as u32;
+                        if there(x, 0) && there(y, 1) {
+                            top = top.max(0.5 * (tops[in_grid(x, y, side)] + more as f32));
+                        }
+                    }
+                }
+                count += 1;
+                wrong += (tops[in_grid(x, y, side)] != top) as i64;
+            }
+            finer = Some((layer, tops));
+        }
+        [count, wrong]
     }
 
     /// A test's: how many of the points that the flight has too there are, and how many of them differ

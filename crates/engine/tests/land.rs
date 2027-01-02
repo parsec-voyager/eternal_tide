@@ -192,6 +192,48 @@ fn levels_reach_as_far_and_fine_as_the_flight_needs() {
     assert!(dive.view.levels.len() < 8, "{} levels", dive.view.levels.len());
 }
 
+#[test]
+fn a_jump_up_from_deep_down_is_right_at_once() {
+    let mut random = Random(5);
+    let mut dive = Dive::new(land(2), ["0.1", "0.2", "1.2"]);
+    let (start, far) = (dive.place.clone(), dive.view.measure([0.0; 3]).unwrap().0);
+    for halvings in [20, 60, 120] {
+        dive.down(halvings, &mut random);
+        assert!(dive.view.levels.len() + 5 > halvings, "{} levels", dive.view.levels.len());
+        // (back where it began, high over the land, and beside it)
+        for (center, far) in [(["0.1", "0.2", "1.2"], far), (["0.1", "0.2", "1e6"], 1e9), (["3.0", "0.2", "1e3"], 1e6)]
+        {
+            let place = if center[2] == "1.2" { start.clone() } else { Place::new(center, 1.0e-3).unwrap() };
+            let mut view = dive.land.about(&place, [0.0; 3], 1.0);
+            for frame in 0..4 {
+                let (now, _) = view.measure([0.0; 3]).expect("under the ground");
+                assert!((now / far - 1.0).abs() < 0.02, "{now} for {far} in frame {frame}");
+                view = dive.land.about(&place, [0.0; 3], 1.0);
+            }
+            // (and down again)
+            dive.view = dive.land.about(&dive.place, [0.0; 3], 1.0);
+            assert!(dive.view.measure([0.0; 3]).is_some());
+        }
+        dive.place = start.clone();
+        dive.view = dive.land.about(&dive.place, [0.0; 3], 1.0);
+    }
+}
+
+#[test]
+fn far_off_there_is_the_sea() {
+    let land = land(2);
+    // (a place in the island's steps is told by its last 32 bits: 2^32 of them off, it was there again)
+    for (high, size) in [(1e6, 1e-3), (3e7, 1e-3), (2f64.powi(27), 1.0), (2f64.powi(27) + 0.5, 1.0), (1e12, 1e6)] {
+        for center in [["0.1", "0.2", &format!("{high}")], [&format!("-{high}"), "0.2", "0.5"]] {
+            let view = land.about(&Place::new(center, size).unwrap(), [0.0; 3], 1.0);
+            let (far, way) = view.measure([0.0; 3]).expect("under the ground");
+            let over: f64 = center[2].parse::<f64>().unwrap() / size;
+            assert!((far / over - 1.0).abs() < 0.01, "{far} for {over} at {center:?}");
+            assert!(way[2] < 0.0);
+        }
+    }
+}
+
 /// The nearest of all of a view's triangles to a place, and of the sea, each patch of ground told by its finest level
 fn nearest_of_all(view: &View, p: V3) -> f64 {
     let mut best = p[2] + view.eyes[0].sea / view.eyes[0].unit;
