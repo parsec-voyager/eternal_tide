@@ -1684,7 +1684,8 @@ impl Frames {
                 Some(due::Level {
                     level,
                     size: size(level),
-                    early: early.get(&level).copied(),
+                    // (the first tick it's wanted in: the drone goes tens of the level's cells a tick in a fast dive)
+                    early: early.get(&level).map(|&s| (s / self.tick_mean).ceil() * self.tick_mean),
                     first_radius,
                     rolled: rolls.get(&level).map(|ahead| ahead.rolled),
                     built,
@@ -1760,7 +1761,12 @@ impl Frames {
             );
             // A worker's build is round where the drone will be when it lands, two leads on along its flight
             // (LEAD_MOST at most): the point below there, found once a build asked
-            let ahead = if let Some(roll) = roll {
+            // (an early level's, a sphere's too, round where the drone will be when it's wanted, due()'s own point: a
+            // build or so from now, it was a thousand of the level's cells off that in a fast dive, and every level was
+            // built again once wanted)
+            let ahead = if let Some(at) = asked.at {
+                [0, 1, 2].map(|i| at[i] - here.camera[i])
+            } else if let Some(roll) = roll {
                 let k = if speed > 0.0 { roll.rolled.lead * size(asked.level) / speed } else { 0.0 };
                 [0, 1, 2].map(|i| gone[i] + velocity[i] * k)
             } else if wait > 0.0 || facing > 0.0 {
@@ -1819,7 +1825,12 @@ impl Frames {
                     };
                     On::Surface { map: s.map.clone(), world: s.world.clone(), round: Round::Point(point), lead }
                 }
-                (Lattice::Sphere(s), _) => On::Sphere { frames: s.frames.clone(), rho: s.rho, q: here.camera, h },
+                (Lattice::Sphere(s), _) => On::Sphere {
+                    frames: s.frames.clone(),
+                    rho: s.rho,
+                    q: [0, 1, 2].map(|i| here.camera[i] + ahead[i]),
+                    h,
+                },
             };
             {
                 // Asked of the level builder's thread (one ask a level at a time)
