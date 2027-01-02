@@ -267,6 +267,8 @@ const FLAT: f64 = 2.5;
 /// it's seen all the same, but doesn't come out of the flat pieces to either side
 const SUNK: f64 = 1.0;
 const SUNK_MOST: f64 = 0.125;
+/// But not one that stands out by this much of its radius or more (ends.rs has a tenth on top of what it finds)
+pub(super) const RIM: f64 = 0.25;
 /// A bend that's seen this much of the way round or more somewhere, from over its thin end, is drawn all the way round
 const ROUND: f64 = 0.8;
 /// At how many places of it that's looked for, and of a flat band, which has no ways round
@@ -381,6 +383,8 @@ pub(super) fn cone_level(shown: &Shown, balls: &[(V3, f64); 2], seen: &Seen) -> 
     let radii = shown.radii.map(|radius| radius * seen.pixels);
     let most = radii[0].max(radii[1]);
     if seen.inside {
+        // (the finest for a bend's end, as the bend itself has then: where they meet sky would show between coarser pieces)
+        let most = if shown.is_end() { FOREVER } else { most };
         return (first(|cut| matches!(cut, Inside { pixels, .. } if most <= *pixels)), 0);
     }
     let long = shown.along.iter().any(|along| along.abs() > LONG * seen.far);

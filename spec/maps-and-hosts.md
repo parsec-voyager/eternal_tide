@@ -203,11 +203,14 @@ map can start any number of digits down.
 
 | Field | Type | Meaning | Required (default) |
 |---|---|---|---|
-| `fractal` | text | `menger` (the Menger sponge, its cube from -1 to 1), `mandelbulb` (power 8, within 1.25 of 0), `mandelbox`, or any other name with its own `steps` | yes |
+| `fractal` | text | `menger` (the Menger sponge, its cube from -1 to 1), `mandelbulb` (power 8, within 1.25 of 0), `mandelbox`, `land` (ground carved by water, the sea at 0, its island from -1 to 1 each way; its heights are as big as its steps across), or any other name with its own `steps` | yes |
 | `scale` | number, over 1 or under -1 | a `mandelbox`'s: within 2 (s + 1) / (s - 1) of 0 each way for a scale s over 1, within 2 under -1 | no (2) |
 | `inner` | number, 0 to 1 | a `mandelbox`'s ball fold's inner radius (its outer one is 1) | no (0.5) |
-| `steps` | list of [name, numbers...] | what a point goes through, round after round (below) | with a name that isn't one of the three |
+| `steps` | list of [name, numbers...] | what a point goes through, round after round (below) | with a name that isn't one of these |
 | `within` | number > 0 | how far from 0 the fractal of `steps` reaches | with `steps` |
+| `island` | `high`, `lines` | a `land`'s: the heights of its grid's points over the sea, in 1/256 of the distance between two, and how near each is to a river's line (-127) or a ridge's (127), a row at a time from the corner at (-1, -1), x first: 16 and 8 bits each, whole numbers with a sign, the low byte first, in base64. As many points a side each way, a power of two from 32 to 1024 | with `land` |
+| `cut`, `hold` | numbers, 0 to 1 | a `land`'s: how steep its gullies' sides are where the land slopes by 1, and how much of its slope a bench of rock keeps (1: no layers) | no (0.35, 0.95) |
+| `seed` | whole number, 0 to 2^32 - 1 | a `land`'s: which gullies, bumps and layers it has | no (1) |
 | `bailout` | number | a point this far out is on its way to infinity | no (3 times `within`) |
 | `center` | [text, text, text] | where the map's origin is in the fractal, decimal strings exact to their last digit | yes |
 | `unit` | number > 0 | how much of the fractal a map unit is | yes |

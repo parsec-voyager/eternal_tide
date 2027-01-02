@@ -6,7 +6,7 @@
 //! one while the last is still whole, and the frame never waits for it.
 
 use super::cells::{self, whole_kinds};
-use super::cut::{LEVELS, Seen, THIN, bend_level, block_level, cone_level, disk_level, sunk};
+use super::cut::{LEVELS, RIM, Seen, THIN, bend_level, block_level, cone_level, disk_level, sunk};
 use super::mesh::{Look, look_of};
 use super::view::{Aim, BANDS, Ends};
 use crate::panic_message;
@@ -243,8 +243,9 @@ impl Batch {
             if end && !inside_any && shown.radii[0] * seen.pixels <= THIN {
                 continue;
             }
-            // (nor is one sunk that stands out by half of it or more: nothing goes on there, and its outline is the horn's)
-            let end = end && shown.bare[0] < shown.radii[0];
+            // (nor is one sunk that stands out by more than a rim: its outline goes on from the horn's, and a line of sky
+            // showed between the two)
+            let end = end && shown.bare[0] < RIM * shown.radii[0];
             let sunk = if end && !inside_any { sunk(shown.radii[0], &seen) } else { 0.0 };
             let shown = &Shown { away: shown.away + sunk, radii: shown.radii.map(|radius| radius - sunk), ..*shown };
             let balls = balls(shown);

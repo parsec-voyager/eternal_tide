@@ -9,12 +9,14 @@ extends Node
 ## PASS if AGREE of the rays are the same in both and no further off than WITHIN (a ray stops half a pixel off: TOUCH),
 ## and no more than PAST of them end beyond where the engine's own do at pixels an eighth the size, by over a hundredth
 ## of the way: slipped by an edge, not by a hair's breadth (--past= and --agree= for a view that's nearly all edges, as a
-## flower's a thousand petals or a rose window's bars are: each ray by one may fall to either side of it). Those still under way at the shader's last step
-## (MOST_STEPS) end short of the surface by design, a strip along the horizon of a wall, mostly in the fog: they're
-## counted apart, and may be no more than SHORT of all. With the fractal drawn into a smaller picture first (the map's
-## "resolution" or --resolution= under 1), it's that picture's pixels that are held against the engine, each eye's of a
-## headset; that the view then shows them where they belong is xr_march.gd's. A Mandelbox's rays take the sort of steps
-## that the view has (ErMarch's try_ray()), or --by=0 those by balls, --by=1 those by arcs.
+## flower's a thousand petals or a rose window's bars are: each ray by one may fall to either side of it; --past= and
+## --within= for a land, whose far ground the engine has coarser than it's drawn, march::land: march_land.gd holds its
+## points against the engine's). Those still under way at the shader's last step (MOST_STEPS) end short of the surface by
+## design, a strip along the horizon of a wall, mostly in the fog: they're counted apart, and may be no more than SHORT
+## of all. With the fractal drawn into a smaller picture first (the map's "resolution" or --resolution= under 1), it's
+## that picture's pixels that are held against the engine, each eye's of a headset; that the view then shows them where
+## they belong is xr_march.gd's. A Mandelbox's rays take the sort of steps that the view has (ErMarch's try_ray()), or
+## --by=0 those by balls, --by=1 those by arcs.
 
 const Args := preload("res://args.gd")
 const STEP := 7
@@ -32,6 +34,7 @@ var out := ""
 var state := ""
 var most_past := PAST
 var least_agree := AGREE
+var within := WITHIN
 var by := -1
 var msaa: Viewport.MSAA
 
@@ -46,6 +49,8 @@ func _ready() -> void:
 			most_past = argument.trim_prefix("--past=").to_float()
 		elif argument.begins_with("--agree="):
 			least_agree = argument.trim_prefix("--agree=").to_float()
+		elif argument.begins_with("--within="):
+			within = argument.trim_prefix("--within=").to_float()
 		elif argument.begins_with("--by="):
 			by = argument.trim_prefix("--by=").to_int()
 	check.call_deferred()
@@ -182,7 +187,7 @@ func check() -> void:
 		# (a speck of a kind drawn whole bridges gaps some pixels wide: there it's the engine's ray, which goes by the same
 		# rule, that has to end where the pixel's did)
 		off.append(minf(absf(clear[i]), absf(met[i] - drawn[i])) / (angles[i] * drawn[i]))
-		agree += 1 if off[-1] < WITHIN else 0
+		agree += 1 if off[-1] < within else 0
 	off.sort()
 	print("%d rays of %d by %d pixels%s, %d meet the fractal in both, %.1f steps a ray, %.2f%% still under way at the last" % [
 		drawn.size(), size.x, size.y, " an eye" if count > 1 else "", off.size(), steps / drawn.size(),

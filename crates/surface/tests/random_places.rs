@@ -315,6 +315,16 @@ fn places_where_tiles_were_off() {
     }
 }
 
+/// Three places on folded shapes where a level's bars near the drone were cut 11 to 76 map units aside on a face beside
+/// the drone's, which comes right by it: the face's model had the foot by another low of it, or past its side (the first
+/// two found 31 December 2026)
+#[test]
+fn places_where_a_cut_was_aside_on_a_folded_face() {
+    for seed in [1336, 3166, 3214] {
+        tiles(&mut Dice::new(seed + 1)).unwrap_or_else(|why| panic!("seed {seed}: {why}"));
+    }
+}
+
 #[test]
 fn places() {
     each_seed("PLACES", 240, |seed| {

@@ -74,7 +74,7 @@ make_map() {
   [[ -f $to ]] && return
   mkdir -p $out/made
   case $like in
-    menger|mandelbulb|mandelbox|climb|odd|forest|pythagoras|horned|cantor|crystal|cathedral) ;;
+    menger|mandelbulb|mandelbox|land|climb|odd|forest|pythagoras|horned|cantor|crystal|cathedral) ;;
     painted_canyons|skyscrapers|slate_cliffs) what=$like ;;
     menger_in) start=(--center 0.03 -0.05 0.02 --look 0 1 0) ;;   # in the hole through it, looking along it
     mandelbox_dense) start=(--center -6.0000637111614 0.1224944984653 -1.2878204587716 --unit 1.3448289834251356e-6 \
@@ -98,6 +98,8 @@ make_map() {
     horned_deep) start=(--down gate left left right left --center 0 0.6 0.6 --look 0.323 -0.669 -0.669) ;;   # its fifth links
     horned_inside) start=(--down gate left left right left left right --center -0.727 0.3629 -0.0036 --look 0.421 0.833 0.358) ;;   # in a horn of its seventh, by the ball at its end
     hoops_in) start=(--center 4.8776 0.4794 0.05 --look 0.515 -0.858 -0.043) ;;   # in the horn, looking at its thick end
+    hoops_near) start=(--center 5.16427025146429 0.36015099312002 -0.18420994310118 \
+      --unit 1e-11 --look 0.070 1.068 -0.322) ;;   # in the horn, a billionth of its thickness off its wall
     hoops_ring) start=(--center 1.0003 0 0.101 --look -0.285 -0.948 -0.142) ;;   # on the ring, where it starts
     *) print -u2 "regress.sh: no way to make $1"; return 1 ;;
   esac

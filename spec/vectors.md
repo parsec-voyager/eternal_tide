@@ -164,9 +164,10 @@ turn at 1.6e-5 rad (the add-on's float32 camera drifts round the 60-unit lever),
 ## Map files: `vectors/maps/*.json`
 
 One small map file of each kind (a surface map of cells and one of a substitution rule, a sphere, an endless fractal,
-a Mandelbrot floor, the Earth, a scene's JSON without its `.glb` and `.triangles`), copied from maps the exporters wrote
-into `godot/maps/`. `crates/flight/tests/maps.rs` holds each to the fields [maps-and-hosts.md](maps-and-hosts.md) lists
-as required for its kind and flies its flight block's settings through `scene::Live`.
+a Mandelbrot floor, a solid fractal, the Earth, a scene's JSON without its `.glb` and `.triangles`), copied from maps
+the exporters wrote into `godot/maps/`. `crates/flight/tests/maps.rs` holds each to the fields
+[maps-and-hosts.md](maps-and-hosts.md) lists as required for its kind and flies its flight block's settings through
+`scene::Live`.
 
 ## Flights' starts: `vectors/starts/flights.json`
 

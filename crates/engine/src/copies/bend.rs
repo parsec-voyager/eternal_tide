@@ -93,7 +93,7 @@ impl Hollow {
         let (least, most) = (radii[0].min(radii[1]), radii[0].max(radii[1]));
         // (the hole in the middle, and where it's all but closed the gap between its ends)
         let gap = if turn > PI && turn < TAU { (0.5 * turn).sin() } else { 1.0 };
-        let outside = (1.0 - lean.abs()).min(gap) - most;
+        let outside = (1.0 - lean * lean).sqrt().min(gap) - most;
         Hollow { thick: least.min(1.0 - most), inside: least, outside: outside.max(0.0) }
     }
 

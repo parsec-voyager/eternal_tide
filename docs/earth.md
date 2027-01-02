@@ -57,6 +57,32 @@ December) or made up. The user's Google map has no shape and is drawn as ever.
   (0.5 to 24 times on the smooth monkey, 0.45 to 32 on the one with flat faces, half of either within 0.97), and a
   field of distances for the air. `crates/earth/src/shape.rs` reads it and answers both ways: a place on the Earth to
   its point on the shape (`at()`), a point in space to the ground nearest it (`near()`).
+- A shape needn't keep angles: the engine takes any, one scale for each of its points (heights, the air and the tiles'
+  detail go by it). Two don't, both asked for by the user on 1 January 2027:
+  - The flat Earth, "like the model that flat earthers believe in": `tools/flat_earth.py flat_earth.shape`. Their map is
+    the azimuthal equidistant one, the north pole in the middle and Antarctica round the rim, as an ice wall 400 km high
+    here so it's seen from space; over it, down the side and under the disk goes the last of Antarctica. The ground is
+    stretched from east to west, the more the further south: 1.6 times at the equator, 2.6 at Sydney, so a town's streets
+    there cross at other angles than on Earth.
+  - The raptor, "just like the meme" (the Earth is shaped like one): `tools/raptor.py raptor.obj --fine 0.045` makes the
+    mesh, our own, and this the shape, in three and a half minutes (`planet`: the folder of `tools/made_up_planet.py`):
+
+    ```
+    python3 tools/wrap_shape.py raptor.obj raptor.shape --front 1.1,-.45,.1 --turn 5,10,0 --even 0.2 --voxel 125 \
+      --land planet --pull 3.15,0,1.2,3,78 --pull 1.15,.4,-1.82,-84,60 --pull .15,-.42,-1.92,-60,-63 \
+      --pull 1.78,-.42,-1.1,-46,24 --pull=-2.7,0,1.05,42,-108
+    ```
+
+    Kept to its angles, its thin legs and tail would have next to nothing of the Earth on them, the ground there blown
+    up 32 million times. So `--even` gives up some of the angles for the sizes. At first it did so everywhere alike: the
+    ground stretched three times as far one way as the other in the middle case, and the user, down low: it looks warped.
+    Since 2 January `--land` has the open sea give up the angles, where it doesn't show, and the land nearly keep them:
+    1.1 times as far one way as the other in the middle case, 1.24 in the worst twentieth (Antarctica 1.19 and 1.34). Its
+    sizes on land are 0.6 to 2.8 times those on Earth, 5.2 at most, and at sea up to 15 at the toes' tips. `--pull` draws
+    the ends of the limbs to the sea for it (the snout to the Indian Ocean), North America onto the tail and Antarctica
+    onto the right leg.
+  - How many tiles they take, low over the same town at the headset's detail: 369 on the disk, which has no horizon to
+    hide any, 290 on the raptor, 234 on the smooth monkey (counted in the cloud; not timed on a Mac or a headset yet).
 - `geo::Globe::Shape` puts the tiles on it as they load, each vertex by its latitude, longitude and height. Heights,
   the tiles' errors and the valley level are times the ground's scale there, so a hill keeps its look and the detail is
   chosen as on the ground's own size. A big tile's triangles are cut to follow the shape's bends (`content.rs`), at a
@@ -71,8 +97,8 @@ December) or made up. The user's Google map has no shape and is drawn as ever.
   the same all over with the map's `air.even`. On the tiles it's worked out at the triangles' corners, in two parts, one
   of them divided by how level the ray is in each pixel: the whole of it, taken as straight between the corners, drew a
   bluer patch beside a flat-faced shape's edges.
-- `tools/shape_map.py` writes the map. The clip's end must reach the whole shape, and at most a million times its
-  start (Godot's culling fails past that).
+- `tools/shape_map.py` writes the map (`--start`: where it begins). The clip's end must reach the whole shape, and at
+  most a million times its start (Godot's culling fails past that).
 - A made-up planet to fly with no network and no Google: tiles `"made-up:<folder>"`, the folder made by
   `tools/made_up_planet.py`. Real coasts, colors and mountains from space (public domain), the rest noise made as it's
   asked for (`made_up.rs`), down to towns with streets and buildings. It works on the plain globe too (`shape_map.py`'s
