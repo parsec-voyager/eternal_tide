@@ -135,6 +135,10 @@ vectors/maps/<name>.march.json`; each shape's numbers and why in `tools/march_sh
 - `kleinian_halls`: rooms without end, each corner's ball turning space inside out: vaults with round windows, each
   into a smaller hall. It has no outside, and no sky but the fog's.
 
+- `jerusalem_cube`: a cube with a cross cut through it from each side, and again through each of the 20 smaller cubes that
+  leaves: 8 in its corners, each 0.414 of the whole, and 12 between them, 0.414 as big again. So the cross-shaped tunnels
+  come in every size, each a way straight through. (2 January 2027)
+
 Nothing on them fades in or moves as the drone nears. They keep their forms at any depth.
 
 `romanesco`, the Romanesco broccoli, has a code of its own (`march/buds.rs`, which says how it's built): a cone of buds,

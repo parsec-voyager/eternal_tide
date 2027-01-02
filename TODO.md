@@ -1906,10 +1906,13 @@ Last checked: 22 December.
   the truncated octahedron's and the dodecahedron's flakes, the Apollonian gasket with windows, and the Kleinian halls,
   which are in the start menu. The picture against the engine, clicks, a drone far too big, and dives 40 to 120 decades
   down are tested in the cloud. Not timed yet on the Mac or in the headset.
+- The Jerusalem cube (2 January 2027; a list of steps too, with "sleep" and "awake", docs/research.md). Tested as they
+  are. Not timed yet on the Mac or in the headset, where by its compiler (below) it should come to about the
+  Mandelbox's: 700 to 800 pixels across an eye whole, 270 to 310 deep down.
 - The Romanesco broccoli (2 January 2027, `march/buds.rs`; docs/maps.md): the first whose copies overlap and go on
   without end round a tip, so it's no list of steps. Tested as those are, and against bud-by-bud whole numbers 250
   decades down. Not timed yet on the Mac or in the headset.
-- What the five should come to in the headset at 72 fps, by its compiler (Turnip) and the steps their rays take, held
+- What these should come to in the headset at 72 fps, by its compiler (Turnip) and the steps their rays take, held
   against the Mandelbox's timed views, in pixels across an eye (the Mandelbox: 790 whole, 270 deep down): the truncated
   octahedron 760 to 870 whole and 460 to 520 deep down, the dodecahedron's flake 720 to 820 and 440 to 500, the gasket
   390 to 445, the halls 330 to 370, the Romanesco some 530 from outside, 270 inside and 150 to 200 deep down.

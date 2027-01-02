@@ -1,7 +1,8 @@
 // A fractal written as a list of steps (the engine's march::steps, whose View this draws): the part of its shader that's
 // the same for every list. The engine writes the rest about it, out of the list itself (march::shader): a round of the
 // steps for a point's offset from the camera's orbit (round_from) and, once past that, for the point itself (round_plain);
-// and how the orbit's numbers are laid out.
+// and how the orbit's numbers are laid out. A POINT is a vec3, or with a list whose points may sleep a round a vec4, the 4th
+// whether it does.
 
 // Where a point starts (four of starts a start): its ball's own start, or by which side of the ball's cuts it's on
 int start_of(vec3 p) {
@@ -13,16 +14,17 @@ int start_of(vec3 p) {
 	return 4 * next;
 }
 
-vec3 offset_at(int start, vec3 p) {
+POINT offset_at(int start, vec3 p) {
 	vec4 at = vec4(p, 1.0);
-	return vec3(dot(starts[start], at), dot(starts[start + 1], at), dot(starts[start + 2], at));
+	vec3 d = vec3(dot(starts[start], at), dot(starts[start + 1], at), dot(starts[start + 2], at));
+	return point_of(d, starts[start + 3].w);
 }
 
 // How far a point's orbit got by offsets from the camera's: at that one's round i, off it by d, a view unit stretched so
 // much; what its rounds add to the point's color
 struct Went {
 	int i;
-	vec3 d;
+	POINT d;
 	float stretched;
 	float tone;
 };
@@ -38,7 +40,7 @@ Went begun_at(vec3 p) {
 Went went_on(Went went, vec3 p, float fine) {
 	vec3 own = unit * p;
 	while (went.i + 1 < orbit_length && went.stretched * fine <= PLAIN) {
-		if (!GROWS && length(orbit_at(went.i) + went.d) > BAILOUT) {
+		if (!GROWS && length((orbit_at(went.i) + went.d).xyz) > BAILOUT) {
 			break;
 		}
 		float by;
@@ -61,23 +63,23 @@ Went went_from(vec3 p, float fine) {
 
 // The rest of them on its own, and how far the fractal is by where it ends: as soon as it's out of the cube that orbits
 // which never leave stay in, if these steps have one (steps::Cube), once it's far out, or once it settles (steps::Settling)
-float step_out(Went went, vec3 z, vec3 p, float fine, bool soon) {
+float step_out(Went went, POINT z, vec3 p, float fine, bool soon) {
 	vec3 c = at_camera + unit * p;
 	vec3 middle = SHARE * c;
 	float stretched = went.stretched;
 	soon = soon && CUBED;
 	for (int i = went.i; i < orbit_length + MOST_AFTER; i++) {
 		if (soon) {
-			vec3 off = abs(z - middle);
+			vec3 off = abs(z.xyz - middle);
 			float past = max(off.x, max(off.y, off.z)) - HALF;
 			if (past > CLEAR) {
 				return CAREFUL * past / (stretched + AGAINST * unit);
 			}
-		} else if (dot(z, z) > BAILOUT * BAILOUT) {
-			float r = length(z);
+		} else if (dot(z.xyz, z.xyz) > BAILOUT * BAILOUT) {
+			float r = length(z.xyz);
 			return !GROWS && from_first && i == 0 ? (r - WITHIN) / unit : left(r) / stretched;
 		}
-		float far = SETTLES ? far_out(z) : 1.0;
+		float far = SETTLES ? far_out(z.xyz) : 1.0;
 		if (stretched * fine > TOLD * far * far) {
 			break;
 		}
@@ -91,7 +93,7 @@ float step_out(Went went, vec3 z, vec3 p, float fine, bool soon) {
 			if (past > OUTSIDE * WITHIN) {
 				return past / unit;
 			}
-			float off = settled_at(z) / stretched;
+			float off = settled_at(z.xyz) / stretched;
 			return past > 0.0 ? max(off, past / unit) : off;
 		}
 	}
@@ -130,11 +132,11 @@ vec3 surface(vec3 p, float pixel, out vec3 normal) {
 	// The color its orbit adds up to, a round's fading out as a pixel comes to cover a share of what it tells apart
 	Went went = went_from(p, pixel);
 	float tone = went.tone;
-	vec3 z = orbit_at(went.i) + went.d;
+	POINT z = orbit_at(went.i) + went.d;
 	float stretched = went.stretched;
 	for (int i = went.i; i < orbit_length + MOST_AFTER; i++) {
 		float seen = 1.0 - smoothstep(0.1, 1.0, stretched * pixel);
-		if (dot(z, z) > BAILOUT * BAILOUT || seen <= 0.0) {
+		if (dot(z.xyz, z.xyz) > BAILOUT * BAILOUT || seen <= 0.0) {
 			break;
 		}
 		float by;
