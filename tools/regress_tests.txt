@@ -201,6 +201,10 @@ march_octahedron      | mac   | 200 | @pc @test=march_check --map=res://maps/tru
 march_dodecahedron    | mac   | 200 | @pc @test=march_check --map=res://maps/dodecahedron_flake.march.json --drone
 march_gasket          | mac   | 200 | @pc @test=march_check --map=res://maps/apollonian_gasket.march.json --drone
 march_halls           | mac   | 200 | @pc @test=march_check --map=res://maps/kleinian_halls.march.json --drone
+march_romanesco       | mac   | 200 | @pc @test=march_check --map=res://maps/romanesco.march.json --drone
+march_still_romanesco | mac   | 200 | @pc @test=march_still --map=res://maps/romanesco.march.json --drone --resolution=1
+march_click_romanesco | mac   | 200 | @pc=headless @test=march_click --map=res://maps/romanesco.march.json
+point_romanesco       | mac   | 200 | @pc=headless @test=point_drone --map=res://maps/romanesco.march.json
 march_click_gasket    | mac   | 200 | @pc=headless @test=march_click --map=res://maps/apollonian_gasket.march.json
 point_halls           | mac   | 200 | @pc=headless @test=point_drone --map=res://maps/kleinian_halls.march.json
 cells_cantor          | mac   | 200 | @pc @test=march_check --map=@made:cantor.copies.json --drone

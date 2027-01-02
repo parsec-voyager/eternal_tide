@@ -35,6 +35,7 @@
 //! Mandelbrot set (2013), taken here to three dimensions.
 
 pub mod arcs;
+pub mod buds;
 pub mod bulb;
 pub mod cubes;
 pub mod curve;
@@ -151,6 +152,7 @@ pub fn stretches(m: &[[f64; 3]; 3]) -> (f64, f64) {
 pub enum Kind {
     Bulb,
     Folds,
+    Buds,
     Steps(Arc<steps::Formula>),
     Waves(Arc<waves::Waves>),
     Cubes,
@@ -164,6 +166,7 @@ impl Kind {
         match name {
             "mandelbulb" => Some(Kind::Bulb),
             "menger" => Some(Kind::Folds),
+            "romanesco" => Some(Kind::Buds),
             "hilbert" => Some(Kind::Cubes),
             "koch" => Some(Kind::Koch),
             _ => None,
@@ -176,6 +179,7 @@ impl Kind {
 pub enum View {
     Bulb(bulb::View),
     Folds(folds::View),
+    Buds(buds::View),
     Steps(steps::View),
     Waves(waves::View),
     Cubes(cubes::View),
@@ -189,6 +193,7 @@ impl View {
         match kind {
             Kind::Bulb => View::Bulb(bulb::View::new(place, eye, size, reach)),
             Kind::Folds => View::Folds(folds::View::new(place, eye, size, reach)),
+            Kind::Buds => View::Buds(buds::View::new(place, eye, size, reach)),
             Kind::Steps(formula) => View::Steps(steps::View::new(formula, place, eye, size, reach)),
             Kind::Waves(waves) => View::Waves(waves::View::new(waves, place, eye, size, reach)),
             Kind::Cubes => View::Cubes(cubes::View::new(place, eye, size, reach)),
@@ -220,6 +225,7 @@ impl Surface for View {
         match self {
             View::Bulb(view) => view.distance(p, finest),
             View::Folds(view) => view.distance(p, finest),
+            View::Buds(view) => view.clear(p, finest),
             View::Steps(view) => view.distance(p, finest),
             View::Waves(view) => view.distance(p, finest),
             View::Cubes(view) => view.distance(p, finest),
@@ -232,6 +238,7 @@ impl Surface for View {
         match self {
             View::Bulb(view) => self.told(p, view.measure(p)?),
             View::Folds(view) => view.measure(p, finest),
+            View::Buds(view) => view.measure(p, finest),
             View::Steps(view) => self.told(p, view.measure(p)?),
             View::Waves(view) => view.measure(p, finest),
             View::Cubes(view) => view.measure(p, finest),
@@ -243,6 +250,7 @@ impl Surface for View {
     fn stride(&self, p: V3, finest: f64) -> f64 {
         match self {
             View::Bulb(view) => view.stride(p, finest),
+            View::Buds(view) => view.distance(p, finest),
             View::Folds(_) | View::Steps(_) | View::Waves(_) | View::Cubes(_) | View::Koch(_) | View::Land(_) => {
                 self.step(p, finest)
             }
@@ -252,6 +260,7 @@ impl Surface for View {
     fn relax(&self) -> f64 {
         match self {
             View::Bulb(_) => bulb::RELAX,
+            View::Buds(_) => buds::RELAX,
             View::Folds(_) | View::Steps(_) | View::Waves(_) | View::Cubes(_) | View::Koch(_) | View::Land(_) => RELAX,
         }
     }
@@ -260,7 +269,7 @@ impl Surface for View {
     fn nearer(&self) -> f64 {
         match self {
             View::Bulb(_) => bulb::NEARER,
-            View::Folds(_) | View::Waves(_) | View::Cubes(_) | View::Koch(_) | View::Land(_) => 1.0,
+            View::Folds(_) | View::Buds(_) | View::Waves(_) | View::Cubes(_) | View::Koch(_) | View::Land(_) => 1.0,
             View::Steps(view) => view.formula.nearer(),
         }
     }

@@ -45,7 +45,7 @@ use eternal_tide_engine::march::land::point::Knobs;
 use eternal_tide_engine::march::shader::{Pass, Sort};
 use eternal_tide_engine::march::steps::{self, Formula};
 use eternal_tide_engine::march::waves::{self, Waves};
-use eternal_tide_engine::march::{Kind, SHELLS, Seen, View, bulb, cubes, file, folds, koch, shader};
+use eternal_tide_engine::march::{Kind, SHELLS, Seen, View, buds, bulb, cubes, file, folds, koch, shader};
 use eternal_tide_engine::place::{Place, Wide};
 use eternal_tide_engine::surface::Surface;
 use godot::classes::geometry_instance_3d::ShadowCastingSetting;
@@ -385,6 +385,7 @@ impl ErMarch {
         let name = match &self.kind {
             Kind::Bulb => "march_bulb",
             Kind::Folds => "march_folds",
+            Kind::Buds => "march_buds",
             Kind::Waves(_) => "march_waves",
             Kind::Cubes => "march_cubes",
             Kind::Koch => "march_koch",
@@ -638,6 +639,41 @@ impl ErMarch {
                 set("at_camera", Vector3::new(x, y, z).to_variant());
                 set("unit", (view.unit as f32).to_variant());
                 set("from_first", (view.skipped == 0).to_variant());
+            }
+            View::Buds(view) => {
+                // (a shader's numbers end at some 1e38, and it squares them)
+                let most = |x: f64, most: f64| x.clamp(-most, most);
+                let group = |g: &buds::Group| [g.first as f64, g.count as f64, most(g.off, 1e18)];
+                let cone = |n: &buds::Node| {
+                    let [side, foot, rim] = n.hull.map(|x| most(x, 1e18));
+                    let more = [most(n.out, 1e18), side, foot];
+                    ([0, 1, 2].map(|k| [n.ways[k][0], n.ways[k][1], n.ways[k][2], more[k]]), rim)
+                };
+                set(
+                    "shells",
+                    vectors(view.shells.iter().map(|s| {
+                        let [first, count, off] = group(&s.group);
+                        [first, count, off, most(s.sure, 1e18)]
+                    })),
+                );
+                let mut nodes: Vec<[f64; 4]> = Vec::with_capacity(5 * buds::MOST_NODES);
+                for n in &view.nodes {
+                    let (rows, rim) = cone(n);
+                    nodes.extend(rows);
+                    nodes.extend(match &n.inside {
+                        buds::Inside::Bud { size, angle: [c, s], tone, tones: [x, y, z] } => {
+                            [[rim, most(*size, 1e15), *c, *s], [*x, *y, *z, *tone]]
+                        }
+                        buds::Inside::Buds(inner) => {
+                            let [first, count, off] = group(inner);
+                            [[rim, 0.0, 0.0, 0.0], [first, count, off, 0.0]]
+                        }
+                    });
+                }
+                nodes.resize(5 * buds::MOST_NODES, [0.0; 4]);
+                set("nodes", vectors(nodes.into_iter()));
+                let [ones, sixteens] = buds::turns();
+                set("turns", vectors((0..16).map(|k| [ones[k][0], ones[k][1], sixteens[k][0], sixteens[k][1]])));
             }
             View::Waves(view) => {
                 let view = view.drawn();
