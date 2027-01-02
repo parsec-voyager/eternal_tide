@@ -1016,8 +1016,15 @@ Left:
   are all out of the drone's reach as not built: figures before this day leave those out (1.1 s of some 5 in that flight).
   In the cloud on three cores by the new count, before and after: that flight's 35 s near the top 7.1 and 2.7 s, five
   turns back in of 1.5 s each 4 and 1 (`frames_turning_in.gd`), a 20 s dive at 32 heights a second 9.7 and 6.4.
-  Left: in that dive the finest level built out of the drone's reach a quarter of the time, and the cuts of levels 1 to 3
-  near the top, 40 to 95 ms each where the point below jumps across the torus.
+  Left: the cuts of levels 1 to 3 near the top, 40 to 95 ms each where the point below jumps across the torus.
+- 2 January 2027, what was left of that in a slanting dive, on every map with frames: a level built before it's wanted was
+  built round where the drone would be a build's time from then, not where it would be when the level's wanted, which
+  `due()` tells and the game didn't read (the add-on does): a thousand of its cells off at 32 heights a second, so each
+  was built again once wanted, a frame or more late. A sphere's levels weren't led at all. Now it's built there, and once
+  more just before, should that have moved on by more than "margin". By the new count, in the cloud on three cores, 8 s of
+  a slanting, turning dive at 16 heights a second (`frames_in_time.gd`, which dived straight down till then, where none of
+  it shows): the Penrose plane 5.1 s behind and now 0.3, the cube sphere 4.0 and 0.0; slanting alone, the smooth Darb torus
+  2.7 and 0.1. Some 11% more builds at 32 heights a second, 1% at 4.
 - The add-on's the same way (its early levels the soonest between: add-on 939f1b3); its dive on the Darb torus with
   frames at 36 heights a second the same as before (it never outruns the range there).
 Origin: found by the headset's fast dives, 10 December.
@@ -1026,7 +1033,8 @@ torus 2.1 and 2.5 s behind (1.8 and 1.8 in the rerun at 383010a), the Penrose mo
 smooth monkey 0.9 and 1.2, the knot 0.9 and 1.1: present, as 20 December's. 2026-12-31, 90e3f53 and that day's change on
 it, in the cloud: as above. 2027-01-01, 77f4ed9 in the headset, a 30 s dive each: the Penrose monkey 0.5 and 1.2 s behind,
 the Penrose plane 0.2 both, 71.6 to 71.9 frames a second, no second under 69.5. 2027-01-01, b40f201 and that day's change,
-in the cloud: as above. The change isn't flown in the headset yet.
+in the cloud: as above. 2027-01-02, 3690d9c and that day's change, in the cloud: as above. Neither change is flown in the
+headset yet.
 
 ### [~] Stutter at the top of the smooth Darb torus with frames, climbing out and turning back in
 

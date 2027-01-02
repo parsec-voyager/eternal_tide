@@ -1,17 +1,18 @@
 extends Node
 ## The 3D frames keep up with a dive (main.gd --map=<a map with frames> --test=res://tests/frames_in_time.gd
 ## --maps=<name>,...: more maps of godot/maps, in turn --profile=<a test's own>): a steady one of DIVE of the drone's heights
-## a second on each map, slanting. The frames are behind when a level that's wanted has nothing built round the drone yet:
-## the ones nearest it are missing. On the maps on a sphere no level was built before it was wanted, and in this dive they
-## were behind from the first to the last; then each level built before was built round where the drone was too soon, and
-## they were behind for half of it (2 January 2027: straight down, where it's always the same place, none of that
-## showed). The frames' own count of it (pieces_text(): "behind for ... s"). "IN TIME PASS", or how long they
-## were behind and FAIL.
+## a second on each map, slanting and turning. The frames are behind when a level that's wanted has nothing built round
+## the drone yet: the ones nearest it are missing. On the maps on a sphere no level was built before it was wanted, and in
+## this dive they were behind from the first to the last; then each level built before was built round where the drone was
+## too soon, and they were behind for half of it (2 January 2027: straight down, where it's always the same place, none of
+## that showed). The frames' own count of it (pieces_text(): "behind for ... s"). "IN TIME PASS", or how long they were
+## behind and FAIL.
 
 const Args := preload("res://args.gd")
 const DIVE := 16.0
-## How far down it looks (degrees)
+## How far down it looks (degrees), and how fast it turns (radians a second)
 const LOOK := 40.0
+const TURN := 2.0
 ## How long (s): left out as the dive begins, then looked at
 const FROM := 2.0
 const LONG := 8.0
@@ -53,7 +54,11 @@ func fly(path: String) -> void:
 	await seconds(FROM)
 	var before := behind()
 	var high := altitude()
-	await seconds(LONG)
+	var left := LONG
+	while left > 0.0:
+		await get_tree().process_frame
+		camera.rotate(main.map.up(), TURN * get_process_delta_time())
+		left -= get_process_delta_time()
 	var late := behind() - before
 	var deep := high - altitude()
 	camera.autopilot = 0.0

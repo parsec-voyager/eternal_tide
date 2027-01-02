@@ -1483,12 +1483,12 @@ impl Frames {
         // map's were built here in the tick, as the add-on builds them: a millisecond or two each on a Mac, but a
         // dive of 35 levels a second wants one most ticks, and in the headset the frames' tick was 5 ms and the
         // frames behind 25 s of 27 on the strapwork torus, 1.3 s on the smooth knot, whose builds were on the thread.)
-        // Whether they are the add-on's worker builds (a surface map's: a sphere's levels the add-on builds in its
-        // tick): a worker's build lands a wait after it's asked, so it's built round where the drone will be then
-        // (gone), and further along its flight as far as the view looks that way (facing: drifting backward or
-        // sideways, or looking straight down, the drone sees round itself)
+        // So a build lands a wait after it's asked, and it's built round where the drone will be then (gone). Whether
+        // they are the add-on's worker builds too (a surface map's: a sphere's levels the add-on builds in its tick):
+        // further along its flight as far as the view looks that way (facing: drifting backward or sideways, or looking
+        // straight down, the drone sees round itself)
         let worker = matches!(here.on, Lattice::Surface(_));
-        let wait = if worker { motion.wait("parts") } else { 0.0 };
+        let wait = motion.wait("parts");
         let gone = velocity.map(|v| v * motion.travel(wait));
         let facing = if worker && speed > 0.0 {
             ((here.forward[0] * velocity[0] + here.forward[1] * velocity[1] + here.forward[2] * velocity[2]) / speed)
