@@ -7,6 +7,8 @@ march_map.py puts in the file. spec/maps-and-hosts.md has the fields, docs/resea
 - "apollonian_gasket": balls packed so that every gap between them holds another that touches all about it, without end;
   but every two that would touch meet at an angle of pi / 7 instead, so there's a round hole between them where they
   would: each ball is hollow, and there's a way into it.
+- "jerusalem_cube": a cube (E. Baird, 2011) with a cross cut through it from each side: what's left is 8 cubes in its
+  corners and between them, in the middles of its edges, 12 as much smaller again, each like the whole.
 - "kleinian_halls": endless rooms, a unit out to each wall, and about every second corner of them a ball that space is
   turned inside out in, over and over: what's left is vaults with round windows, into smaller ones.
 """
@@ -74,10 +76,25 @@ def kleinian_halls(meeting=5):
     }
 
 
+def jerusalem_cube():
+    # The corner cubes are s of the whole and those on the edges s^2, and two of the one and one of the other make up an
+    # edge: 2 s + s^2 = 1. Put in order, x the largest, the point is by the edge cube if it's under the corner one (z < s^2)
+    # and nearer to the one's side than to the other's bottom. That one is the corner cube's own corner cube, by it,
+    # mirrored: it sleeps a round and then goes on as that does.
+    s = math.sqrt(2.0) - 1.0
+    awake = [["awake", 1, 0, 0, 0], ["awake", 0, 1, 0, 0], ["mirror", 0, 0, 1, 0]]
+    edge = ["sleep", 0, 0, 1, -s * s, 0, -1, 1, 1.0 - 3.0 * s * s]
+    scale = 1.0 / s
+    return {
+        "steps": [*awake, *ORDER, edge, ["scale", scale], ["shift", *[1.0 - scale] * 3]],
+        "within": math.sqrt(3.0), "coloring": ["inside", 1.2],
+    }
+
+
 SHAPES = {
     "truncated_octahedron": lambda: flake([*SIDES, *ORDER], (2.0, 1.0, 0.0), 3.0),
     "dodecahedron_flake": dodecahedron_flake, "apollonian_gasket": apollonian_gasket,
-    "kleinian_halls": kleinian_halls,
+    "kleinian_halls": kleinian_halls, "jerusalem_cube": jerusalem_cube,
 }
 
 

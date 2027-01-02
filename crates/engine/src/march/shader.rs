@@ -62,13 +62,14 @@ impl Layout {
                 Op::Abs(_) => ask(Told::Signed(node)),
                 Op::Clamp(..) => (0..3).for_each(|k| ask(Told::Clamp(node, k))),
                 Op::Wave(..) => (0..2).for_each(|k| ask(Told::Wave(node, k))),
+                Op::Under(_, b, _) => [Told::Signed(node), Told::At(node), Told::At(b)].into_iter().for_each(&mut ask),
                 _ => {}
             }
         }
         // (the point itself last, on its own: only a point's last round by its offset asks for it)
         let point = told.len().div_ceil(4);
         told.resize(4 * point, Told::At(0));
-        told.extend([0, 1, 2].map(Told::At));
+        told.extend([0, 1, 2].into_iter().chain(formula.slept).map(Told::At));
         Layout { told, point }
     }
 
@@ -130,7 +131,7 @@ impl Lines<'_> {
             let at = |a: Node| self.layout.at(self.math, a);
             // (a number itself at the point)
             let whole = |a: Node| if plain { format!("n{a}") } else { format!("({} + n{a})", at(a)) };
-            let xyz = ["x", "y", "z"];
+            let xyz = ["x", "y", "z", "w"];
             let mut before = String::new();
             let value = match *op {
                 Op::Z(k) => format!("d.{}", xyz[k]),
@@ -165,6 +166,22 @@ impl Lines<'_> {
                     let s = self.layout.name(Told::Signed(node));
                     before = format!("\tfloat s{node} = {s} < 0.0 ? -n{a} : n{a};\n");
                     format!("max(s{node}, -s{node} - 2.0 * abs({s}))")
+                }
+                Op::Under(a, b, is) => {
+                    let under =
+                        if plain { String::new() } else { format!("{} + ", self.layout.name(Told::Signed(node))) };
+                    let other = format!("{} {} 0.5", whole(b), if is { ">" } else { "<" });
+                    let own = format!("({under}n{a} < 0.0 && {other} ? 1.0 : 0.0)");
+                    if plain { own } else { format!("{own} - {}", at(node)) }
+                }
+                Op::Turned(b) => {
+                    let a = self.math.asked(b);
+                    let turned = format!("({} > 0.5 ? -n{a} : n{a})", whole(b));
+                    if plain {
+                        turned
+                    } else {
+                        format!("{turned} - 2.0 * n{b} * {}", self.layout.name(Told::Signed(b)))
+                    }
                 }
                 Op::Clamp(a, low, high) if plain => format!("clamp(n{a}, {}, {})", number(low), number(high)),
                 Op::Clamp(a, ..) => {
@@ -221,19 +238,20 @@ fn round(formula: &Formula, layout: &Layout, plain: bool, cube: Option<&steps::C
             format!("{} <= {low} ? {} : 0.0", if plain { format!("n{a}") } else { format!("s{node}") }, number(HELD))
         }
         Tone::Around => {
-            let at = if plain { String::from("d") } else { format!("(o{}.xyz + d)", layout.point) };
+            let at = if plain { String::from("d.xyz") } else { format!("(o{}.xyz + d.xyz)", layout.point) };
             format!("{} * {at}.x / max(length({at}), TINY)", number(AROUND))
         }
         Tone::Inside(within) => {
-            let at = if plain { String::from("d") } else { format!("(o{}.xyz + d)", layout.point) };
+            let at = if plain { String::from("d.xyz") } else { format!("(o{}.xyz + d.xyz)", layout.point) };
             format!("length({at}) < {} ? {} : 0.0", number(within), number(HELD))
         }
         Tone::Grown(by) => format!("by > {} ? {} : 0.0", number(by), number(HELD)),
     };
-    let [x, y, z] = formula.out;
+    let out: Vec<String> =
+        formula.out.iter().take(if formula.slept.is_some() { 4 } else { 3 }).map(|n| format!("n{n}")).collect();
     let by = if plain { String::new() } else { format!("{} + ", layout.at(&formula.math, formula.stretch)) };
-    let head = format!("void {name}({first}inout vec3 d, vec3 c, out float by, out float tone");
-    let text = format!("{text}\tby = {by}n{};\n\ttone = {tone};\n\td = vec3(n{x}, n{y}, n{z});\n", formula.stretch);
+    let head = format!("void {name}({first}inout POINT d, vec3 c, out float by, out float tone");
+    let text = format!("{text}\tby = {by}n{};\n\ttone = {tone};\n\td = POINT({});\n", formula.stretch, out.join(", "));
     let Some(cube) = cube else { return format!("{head}) {{\n{text}}}\n") };
     // (where it folds, for march_arcs.gdshaderinc: steps::View::folds())
     let three = |of: &dyn Fn(usize) -> String| format!("vec3({}, {}, {})", of(0), of(1), of(2));
@@ -350,7 +368,11 @@ pub fn write(formula: &Formula, pass: Pass, sort: Sort) -> String {
              uniform bool from_first = false;\n";
     writeln!(text, "uniform vec4 orbit[{}];", stride * MOST_KEPT).unwrap();
     writeln!(text, "uniform vec4 splits[{}];\nuniform vec4 starts[{}];", 2 * MOST_SPLITS, 4 * MOST_STARTS).unwrap();
-    writeln!(text, "vec3 orbit_at(int i) {{\n\treturn orbit[{stride} * i + {}].xyz;\n}}", layout.point).unwrap();
+    // (whether a point's asleep goes with it: Step::Sleep)
+    let (point, its, with) =
+        if formula.slept.is_some() { ("vec4", "xyzw", "vec4(d, asleep)") } else { ("vec3", "xyz", "d") };
+    writeln!(text, "#define POINT {point}\nPOINT point_of(vec3 d, float asleep) {{\n\treturn {with};\n}}").unwrap();
+    writeln!(text, "POINT orbit_at(int i) {{\n\treturn orbit[{stride} * i + {}].{its};\n}}", layout.point).unwrap();
     writeln!(text, "float left(float r) {{\n\treturn {left};\n}}").unwrap();
     if let Some(cube) = arcs {
         // Where a round folds: the numbers that its box does, and the crease under and over each (as if folded, by their
@@ -399,7 +421,7 @@ pub fn numbers(view: &steps::View, layout: &Layout) -> Numbers {
     };
     let math = &view.formula.math;
     let sides = |s: &steps::Split| [s.cut, [next(s.sides[0]), next(s.sides[1]), 0.0, 0.0]];
-    let start = |s: &steps::Start| [s.turn[0], s.turn[1], s.turn[2], [s.round as f64, s.stretch, s.tone, 0.0]];
+    let start = |s: &steps::Start| [s.turn[0], s.turn[1], s.turn[2], [s.round as f64, s.stretch, s.tone, s.asleep]];
     Numbers {
         orbit: view.orbit.iter().flat_map(|round| layout.round(math, round)).collect(),
         splits: view.splits.iter().flat_map(sides).collect(),

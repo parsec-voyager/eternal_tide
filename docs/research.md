@@ -54,6 +54,11 @@ The flakes, the gasket and the halls (1 January 2027; docs/maps.md says what the
   (Christensen's III, above): mirrors into one part of the solid's symmetry, a scaling about its corner. Against the
   shape found by looking through the copies themselves, the distance told was 0.96 to 0.98 of it in the middle, never
   more.
+- The Jerusalem cube: E. Baird, "The Jerusalem Cube" (2011; Wikipedia, "Menger sponge", "Variations"). Its pieces are of
+  two sizes, s = sqrt(2) - 1 of the whole and s^2, which one scaling a round can't tell (here, 2 January 2027): a piece of
+  the second size, mirrored, is exactly a piece of a piece of the first. So a point of one is mirrored onto that, and for
+  the round it takes to get there it's "asleep": not folded as the rest are. Told by the piece it's likely nearest to
+  alone, which is the wrong one of two that are about as near at 1 place in 130: up to 1.35 of how far it is there.
 - The gasket in three dimensions: M. Borkovec, W. de Paris, R. Peikert, "The fractal dimension of the Apollonian sphere
   packing" (Fractals 2, 1994), by turning balls inside out. The halls: the same kind of thing with a cube's walls. K.
   Nakamura, "A New Algorithm for Rendering Kissing Schottky Groups" (Bridges 2016), and K. Nakamura and K. Ahara,

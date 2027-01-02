@@ -30,8 +30,8 @@ fn steps_of(data: &Value) -> Result<Option<Vec<Step>>, String> {
     steps.as_array().ok_or_else(|| format!("steps {steps}"))?.iter().map(step_of).collect::<Result<_, _>>().map(Some)
 }
 
-/// A step: ["box", 1], ["ball", 0.5, 1], ["mirror", x, y, z, offset], ["turn", its nine numbers, a row at a time],
-/// ["scale", 2], ["shift", x, y, z], ["power", 8], ["add"], ["rooms", 1]
+/// A step: ["box", 1], ["ball", 0.5, 1], ["mirror", x, y, z, offset], ["awake", a mirror's numbers], ["sleep", two mirrors'],
+/// ["turn", its nine numbers, a row at a time], ["scale", 2], ["shift", x, y, z], ["power", 8], ["add"], ["rooms", 1]
 fn step_of(step: &Value) -> Result<Step, String> {
     let wrong = || format!("a step {step}");
     let (name, n) = named(step).ok_or_else(wrong)?;
@@ -39,6 +39,10 @@ fn step_of(step: &Value) -> Result<Step, String> {
         ("box", &[side]) => Step::Box(side),
         ("ball", &[inner, outer]) if 0.0 < inner && inner < outer => Step::Ball(inner, outer),
         ("mirror", &[x, y, z, offset]) if [x, y, z] != [0.0; 3] => Step::Mirror([x, y, z], offset),
+        ("awake", &[x, y, z, offset]) if [x, y, z] != [0.0; 3] => Step::Awake([x, y, z], offset),
+        ("sleep", &[x, y, z, offset, a, b, c, other]) if [x, y, z] != [0.0; 3] && [a, b, c] != [0.0; 3] => {
+            Step::Sleep([([x, y, z], offset), ([a, b, c], other)])
+        }
         ("turn", &[a, b, c, d, e, f, g, h, i]) => Step::Turn([[a, b, c], [d, e, f], [g, h, i]]),
         ("scale", &[by]) if by != 0.0 => Step::Scale(by),
         ("shift", &[x, y, z]) => Step::Shift([x, y, z]),

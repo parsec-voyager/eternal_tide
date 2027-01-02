@@ -95,7 +95,7 @@ every level), worked out as flat arrays for the host to draw. In it:
   (`sphere_*`), and a planet's tiles (`planet`).
 - **Fractals:** the Mandelbrot floor (`mandelbrot`), the solid ones drawn a ray a pixel (`march`: the Menger sponge, the
   Mandelbulb, the Mandelbox, the Romanesco, mountains carved by water, and any other whose map lists its steps: two
-  flakes, the Apollonian gasket, Kleinian halls), and shapes made of copies of themselves (`copies`: trees whose branches
+  flakes, the Apollonian gasket, Kleinian halls, the Jerusalem cube), and shapes made of copies of themselves (`copies`: trees whose branches
   end in trees, the Sierpinski tetrahedron, the Cantor cubes).
 
 In the game all of these fly. The Blender add-on flies the surface maps, the spheres and their planets, the Earth, the

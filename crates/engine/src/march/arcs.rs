@@ -20,7 +20,7 @@
 //!
 //! The shader's own is march_arcs.gdshaderinc, the same line by line.
 
-use super::steps::{self, CAREFUL, CLEAR, Cube, MOST_AFTER};
+use super::steps::{self, CAREFUL, CLEAR, Cube, MOST_AFTER, awake, place_of};
 use super::{Real, SHELL_STEP, dot, length, plus, real3, shell_of};
 use crate::chart::V3;
 use crate::surface::{self, FINE, MOST_STEPS, TOUCH};
@@ -162,7 +162,17 @@ impl steps::View {
         let speed = start.turn.map(|row| T::of(0.5) * dot(real3([row[0], row[1], row[2]]), way));
         // (what's out of the cube is so by as much less as that moves with the point)
         let (none, stretched) = (T::of(0.0), T::of(start.stretch + cube.share.abs() * self.unit));
-        Along { far, round: start.round, at, speed, bow: [none; 3], lean: none, turn: none, stretched, near }
+        Along {
+            far,
+            round: start.round,
+            at: place_of(at),
+            speed,
+            bow: [none; 3],
+            lean: none,
+            turn: none,
+            stretched,
+            near,
+        }
     }
 
     /// Where a ray's next round folds, by its point (o's, the ray's own place c), and by how much it stretches there; made:
@@ -170,7 +180,7 @@ impl steps::View {
     fn folds<T: Real>(&self, cube: &Cube, o: &Along<T>, c: [T; 3], made: &mut Vec<T>) -> (Folds<T>, T) {
         let formula = &self.formula;
         let Some(round) = self.orbit.get(o.round) else {
-            formula.math.plainly(o.at, c, made);
+            formula.math.plainly(awake(o.at), c, made);
             let folds = Folds {
                 at: o.at,
                 low: [T::of(-cube.side); 3],
@@ -182,7 +192,7 @@ impl steps::View {
             };
             return (folds, made[formula.stretch]);
         };
-        formula.math.apart(round, o.at, c, made);
+        formula.math.apart(round, awake(o.at), c, made);
         let clamp = |k: usize, wide: f64| real3::<T>(round.clamp(cube.clamps[k], wide));
         let faces = [0, 1, 2].map(|k| clamp(k, 2.0 * cube.side));
         let rims = clamp(3, cube.outer - cube.inner);
@@ -267,7 +277,7 @@ impl steps::View {
             }
             let (folds, by) = self.folds(cube, &o, if o.round < self.orbit.len() { own } else { c }, &mut made);
             o.fold(cube, &folds, by, down);
-            o.at = formula.out.map(|node| made[node]);
+            o.at = place_of(formula.out).map(|node| made[node]);
             o.stretched = o.stretched * by + unit;
             if drifts {
                 let by = (unit * o.turn).over(o.stretched * T::of(MISSED) * need * far);
