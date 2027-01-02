@@ -44,13 +44,15 @@ use eternal_tide_engine::march::land::Land;
 use eternal_tide_engine::march::land::point::Knobs;
 use eternal_tide_engine::march::shader::{Pass, Sort};
 use eternal_tide_engine::march::steps::{self, Formula, Step};
-use eternal_tide_engine::march::{Kind, SHELLS, Seen, View, bulb, folds, shader};
+use eternal_tide_engine::march::waves::{self, Waves};
+use eternal_tide_engine::march::{Kind, SHELLS, Seen, View, bulb, cubes, folds, koch, shader};
 use eternal_tide_engine::place::{Place, Wide};
 use eternal_tide_engine::surface::Surface;
 use godot::classes::geometry_instance_3d::ShadowCastingSetting;
+use godot::classes::image::Format;
 use godot::classes::{
-    INode3D, Marshalls, MeshInstance3D, Node3D, QuadMesh, RenderingServer, Shader, ShaderMaterial, SubViewport,
-    Viewport,
+    INode3D, Image, ImageTexture, Marshalls, MeshInstance3D, Node3D, QuadMesh, RenderingServer, Shader, ShaderMaterial,
+    SubViewport, Viewport,
 };
 use godot::prelude::*;
 use serde_json::Value;
@@ -74,6 +76,11 @@ fn kind_of(name: &str, data: &Value) -> Result<Kind, String> {
             return Err(format!("a Mandelbox of scale {scale}, inner radius {inner}"));
         }
         return Ok(Kind::Steps(Arc::new(Formula::mandelbox(scale, inner))));
+    }
+    if name == "gyroid" {
+        let (ratio, wall) = (number("ratio").unwrap_or(6.0), number("wall").unwrap_or(1.15));
+        let (soft, within) = (number("soft").unwrap_or(0.5), number("within").unwrap_or(6.0));
+        return Ok(Kind::Waves(Arc::new(Waves::new(ratio as i64, wall, soft, within)?)));
     }
     if name == "land" {
         return Ok(Kind::Land(Arc::new(land_of(data)?)));
@@ -133,6 +140,22 @@ fn step_of(step: &Value) -> Result<Step, String> {
 fn vectors(rows: impl Iterator<Item = [f64; 4]>) -> Variant {
     let rows: Vec<Vector4> = rows.map(|r| Vector4::new(r[0] as f32, r[1] as f32, r[2] as f32, r[3] as f32)).collect();
     PackedVector4Array::from(rows.as_slice()).to_variant()
+}
+
+/// What a tube's states' cells hold, as march_cubes.gdshaderinc has it: a row a state, a byte a cell
+fn cells_picture() -> Result<Gd<ImageTexture>, String> {
+    let rules = cubes::Rules::hilbert();
+    let bytes: Vec<u8> = rules
+        .cells
+        .iter()
+        .flatten()
+        .map(|cell| cell.map_or(Ok(0), |state| u8::try_from(state + 1)))
+        .collect::<Result<_, _>>()
+        .map_err(|e| format!("too many states: {e}"))?;
+    let (across, down) = (rules.cells[0].len() as i32, rules.cells.len() as i32);
+    let image = Image::create_from_data(across, down, false, Format::R8, &PackedByteArray::from(bytes.as_slice()));
+    ImageTexture::create_from_image(&image.ok_or("the tube's cells: no picture")?)
+        .ok_or("the tube's cells: no texture".into())
 }
 
 /// A quad for a shader that puts it over the whole view, behind whatever else is see-through
@@ -334,6 +357,9 @@ impl ErMarch {
             [linear.r as f64, linear.g as f64, linear.b as f64, 1.0]
         });
         material.set_shader_parameter("palette", &vectors(colors));
+        if self.kind == Kind::Cubes {
+            material.set_shader_parameter("cells", &cells_picture()?.to_variant());
+        }
         if let Kind::Land(land) = &self.kind {
             self.ground = Ground::new(land)?;
         }
@@ -379,6 +405,9 @@ impl ErMarch {
         let name = match &self.kind {
             Kind::Bulb => "march_bulb",
             Kind::Folds => "march_folds",
+            Kind::Waves(_) => "march_waves",
+            Kind::Cubes => "march_cubes",
+            Kind::Koch => "march_koch",
             Kind::Land(_) => "march_land",
             Kind::Steps(formula) => {
                 let mut shader = Shader::new_gd();
@@ -401,9 +430,12 @@ impl ErMarch {
         let shaders = sorts.iter().map(|&sort| Ok([self.shader(Pass::Low, sort)?, self.shader(Pass::First, sort)?]));
         let mut low = Low::new(&shaders.collect::<Result<Vec<_>, String>>()?);
         if let Some(material) = self.material.as_ref() {
-            let palette = material.get_shader_parameter("palette");
-            for drawing in &mut low.drawings {
-                drawing.picture.set_shader_parameter("palette", &palette);
+            // (and what a tube's cells hold, which its first pass goes by too)
+            let given = ["palette", "cells"].map(|name| (name, material.get_shader_parameter(name)));
+            for drawing in low.drawings.iter_mut().flat_map(|drawing| drawing.both()) {
+                for (name, value) in given.iter().filter(|(_, value)| !value.is_nil()) {
+                    drawing.set_shader_parameter(*name, value);
+                }
             }
         }
         self.base_mut().add_child(low.viewport());
@@ -457,9 +489,9 @@ impl ErMarch {
 
     /// Whether the panel's Cavity or Outlines is drawn on this fractal: on the sponge and the bulb, not on a list of steps
     /// (the user's pick from pictures, 23 December 2026). The Mandelbox is rough down to the pixel: close to it they were
-    /// grain, and the picture shook 44% more as the view turned.
+    /// grain, and the picture shook 44% more as the view turned. So is the land of pyramids.
     fn lined(&self) -> bool {
-        self.lined && !matches!(self.kind, Kind::Steps(_) | Kind::Land(_))
+        self.lined && !matches!(self.kind, Kind::Steps(_) | Kind::Koch | Kind::Land(_))
     }
 
     /// The smaller picture aimed for the frame about to be drawn, or not drawn, with every pixel of the view's asked for
@@ -580,6 +612,68 @@ impl ErMarch {
                 set("at_camera", Vector3::new(x, y, z).to_variant());
                 set("unit", (view.unit as f32).to_variant());
                 set("from_first", (view.skipped == 0).to_variant());
+            }
+            View::Waves(view) => {
+                let view = view.drawn();
+                let rows = view.balls.iter().flat_map(|ball| {
+                    let b = &ball.wall.by;
+                    [[b[0], b[1], b[2], ball.wall.at], [b[3], b[4], b[5], ball.first as f64], [b[6], b[7], b[8], 0.0]]
+                });
+                set("rows", vectors(rows));
+                set("shells", vectors(view.balls.iter().map(|ball| ball.color)));
+                let [x, y, z, w] = view.waves.numbers().map(|x| x as f32);
+                set("wave", Vector4::new(x, y, z, w).to_variant());
+                let mut phases: Vec<[f64; 4]> = (view.phases.iter().enumerate())
+                    .map(|(k, [x, y, z])| [x + 1.0, y + 1.0, z + 1.0, view.scale_of(k)])
+                    .collect();
+                phases.resize(waves::MOST_SIZES, [0.0; 4]);
+                set("phases", vectors(phases.into_iter()));
+                set("sizes", (view.phases.len() as i32).to_variant());
+                set("first_color", ((2 * view.size).rem_euclid(4) as i32).to_variant());
+                let [x, y, z] = view.top.unwrap_or_default().map(|x| x as f32);
+                let within = if view.top.is_some() { view.waves.within as f32 } else { 0.0 };
+                set("middle", Vector4::new(x, y, z, within).to_variant());
+            }
+            View::Cubes(view) => {
+                let view = view.drawn();
+                let rows = view.balls.iter().flat_map(|ball| {
+                    let row = |v: V3, more: f64| [v[0], v[1], v[2], more];
+                    let level = ball.level.rem_euclid(4) as f64;
+                    [row(ball.between, ball.side), row(ball.low, level), row(ball.high, ball.whole as u8 as f64)]
+                });
+                set("rows", vectors(rows));
+                let bits = |gaps: [bool; 3]| (0..3).map(|a| (gaps[a] as i32) << a).sum::<i32>() as f64;
+                set(
+                    "shells",
+                    vectors(view.balls.iter().map(|ball| [bits(ball.gaps[0]), bits(ball.gaps[1]), 0.0, 0.0])),
+                );
+                set("starts", vectors(view.balls.iter().flat_map(|ball| ball.starts.map(|[x, y, z]| [x, y, z, 0.0]))));
+                let states = view.balls.iter().flat_map(|ball| ball.states);
+                set("states", states.collect::<PackedInt32Array>().to_variant());
+            }
+            View::Koch(view) => {
+                let balls = view.balls.iter().map(|ball| {
+                    [ball.first as f64, (ball.first + ball.count).min(koch::MOST_FIRST) as f64, ball.radius, 0.0]
+                });
+                set("shells", vectors(balls));
+                let rows = view.firsts.iter().flat_map(|first| {
+                    std::array::from_fn::<_, 3, _>(|k| {
+                        let [x, y, z] = first.turned[k];
+                        [x, y, z, first.at[k]]
+                    })
+                });
+                let mut rows: Vec<[f64; 4]> = rows.collect();
+                rows.resize(3 * koch::MOST_FIRST, [0.0; 4]);
+                set("faces", vectors(rows.into_iter()));
+                let mut kinds: Vec<i32> = (view.firsts.iter())
+                    .map(|first| {
+                        // (the palette's colors from the last to the first, one a level)
+                        let color = if first.stood == 0 { 0 } else { 4 - (first.stood - 1).rem_euclid(4) as i32 };
+                        first.face as i32 + 4 * color + 32 * first.level.rem_euclid(4) as i32
+                    })
+                    .collect();
+                kinds.resize(koch::MOST_FIRST, 0);
+                set("kinds", kinds.into_iter().collect::<PackedInt32Array>().to_variant());
             }
             View::Steps(view) => {
                 set("most_short", if by == 0 { SHORT as i32 } else { 0 }.to_variant());

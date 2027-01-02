@@ -11,7 +11,9 @@ fractal is "menger" (the Menger sponge, its whole cube from -1 to 1), "mandelbul
 16 and 8 bits a point, and without one it's a cone with seven ridges, for tests; --cut, --hold and --seed are
 crates/godot/src/march.rs's),
 "mandelbox" (--scale 2: from -6 to 6 each way; -1.5, from -2 to 2, is the other well-known one; --inner is its ball
-fold's inner radius) or one of its versions in STEPS below, which the map gets as its steps. A map point p is at center
+fold's inner radius), one of its versions in STEPS below, which the map gets as its steps, "gyroid" (caves in the walls
+of caves, a ball within 6 of the origin), "hilbert" (Hilbert's curve of space as a tube, its whole cube from -1 to 1) or
+"koch" (a land of pyramids on pyramids, its ground the plane z = 0, all of it). A map point p is at center
 + unit p in it: the center three decimal strings, exact to their last digit, so a map can start any number of digits
 down (--center x y z --unit u, a digit of the center for each of the unit's and a few more). The drone starts at the
 center, looking along --look with --up over it (z up), sized for how far the surface is. resolution is the share of the
@@ -31,6 +33,9 @@ STARTS = {
     "mandelbulb": (["1.31", "-1.97", "0.83"], [-1.31, 1.97, -0.83]),
     "land": (["0.38", "-0.58", "0.27"], [-0.38, 0.58, -0.2]),
     "mandelbox": (["7.9", "-13.1", "6.3"], [-7.9, 13.1, -6.3]),
+    "gyroid": (["5.3", "-8.3", "4.2"], [-5.3, 8.3, -4.2]),
+    "hilbert": (["1.6", "-2.3", "1.9"], [-1.6, 2.3, -1.98]),
+    "koch": (["0.35", "-1.1", "0.55"], [-0.35, 1.1, -0.5]),
     "painted_canyons": (["7.17", "4.78", "4.1"], [-7.17, -4.78, -4.1]),
     "skyscrapers": (["6.5", "4.33", "3.72"], [-6.5, -4.33, -3.72]),
     "slate_cliffs": (["13.57", "9.05", "7.75"], [-13.57, -9.05, -7.75]),
