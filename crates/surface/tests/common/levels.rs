@@ -8,6 +8,7 @@ use super::{Dice, V3, length, less};
 use dashu::integer::IBig;
 use dashu::rational::RBig;
 use eternal_tide_engine::below::{World, below};
+use eternal_tide_engine::ground::Square;
 use eternal_tide_engine::keep::{Center, place_from_root};
 use eternal_tide_engine::kept::Kept;
 use eternal_tide_engine::levels::{Here, Map};
@@ -123,10 +124,19 @@ pub fn look(map: &Surface, depth: usize, p: V3, share: f64, mut dice: Option<&mu
                 };
                 let point = over.then_some(under.foot);
                 let local = map.asked(|| sub_ground::local(&of, &level, face, at, point)).unwrap();
-                let box_corner = 1.25 * 2f64.sqrt() * SIGHT / unit * narrow(&local, unit);
-                let near_tiles = sub_ground::tiles_near(rule, &whole_rung, face, at, 5.0 * SIGHT / unit);
+                // (its box, out to its corners: as wide as the sight and a quarter in the map)
+                let boxed = |tangents: [V3; 2]| Square::on_map(&tangents, 1.25 * SIGHT, 5.0 * SIGHT / unit);
+                let corners = boxed(local.frame).wider(2f64.sqrt());
+                let in_box = |q: [f64; 2]| {
+                    let off = corners.at([q[0] - at[0], q[1] - at[1]]);
+                    off[0].hypot(off[1]) <= corners.half
+                };
+                let near_tiles =
+                    [Square::plain(5.0 * SIGHT / unit), boxed(face.tangents_at(face.on_face(at))).wider(2.0)]
+                        .iter()
+                        .any(|square| sub_ground::tiles_near(rule, &whole_rung, face, at, square));
                 if near_tiles {
-                    let off = map.asked(|| sub_ground::local_stray(&of, &level, &local, at, box_corner)).unwrap();
+                    let off = map.asked(|| sub_ground::local_stray(&of, &level, &local, at, &corners)).unwrap();
                     near_stray = near_stray.max(off);
                 }
                 if ticks > 1 && face.about == was {
@@ -146,8 +156,7 @@ pub fn look(map: &Surface, depth: usize, p: V3, share: f64, mut dice: Option<&mu
                     let [a, b] = local.tangents_at(on);
                     let step = far / length([0, 1, 2].map(|i| way[0] * a[i] + way[1] * b[i]));
                     let q = [on[0] + step * way[0], on[1] + step * way[1]];
-                    let out = (q[0] - at[0]).hypot(q[1] - at[1]) > box_corner;
-                    if out && to_foot(q).is_some_and(|there| there < (0.5 * far).min(SIGHT)) {
+                    if !in_box(q) && to_foot(q).is_some_and(|there| there < (0.5 * far).min(SIGHT)) {
                         return Err(format!(
                             "CUT level {d} ({unit:.1} a tile): cut {far:.1} from the foot, which is on it"
                         ));
@@ -165,7 +174,7 @@ pub fn look(map: &Surface, depth: usize, p: V3, share: f64, mut dice: Option<&mu
                     let Some((truth, ..)) = place_of(map, &world, &of, &level, depth, face.face, q) else { continue };
                     let far = length(less(truth, under.foot));
                     let apart = |p: [f64; 2]| (q[0] - p[0]).hypot(q[1] - p[1]);
-                    let ways = [(&*face, apart(at) <= out_to), (&local, near_tiles && apart(at) <= box_corner)];
+                    let ways = [(&*face, apart(at) <= out_to), (&local, near_tiles && in_box(q))];
                     if far > SIGHT || !ways.iter().any(|(_, drawn)| *drawn) {
                         continue;
                     }

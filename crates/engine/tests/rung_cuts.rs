@@ -14,6 +14,7 @@ mod sub_map;
 use dashu::integer::IBig;
 use eternal_tide_engine::below::{World, below};
 use eternal_tide_engine::chart::{Bilinear, Chart};
+use eternal_tide_engine::ground::Square;
 use eternal_tide_engine::keep::{self, FLOAT_N};
 use eternal_tide_engine::kept::{In, Kept};
 use eternal_tide_engine::levels::{Here, Levels, Map, cut_levels};
@@ -1054,7 +1055,7 @@ fn a_face_with_no_tile_near_a_box_has_none_in_it() {
                             .map(|off| [under[0] + off[0], under[1] + off[1]]);
                         for (at, half) in places.flat_map(|at| [0.5, 1.0, 2.0, 4.0, 8.0].map(|half| (at, half))) {
                             looked += 1;
-                            if sub_ground::tiles_near(rule, &rung, face, at, half) {
+                            if sub_ground::tiles_near(rule, &rung, face, at, &Square::plain(half)) {
                                 held += 1;
                                 continue;
                             }
@@ -1072,8 +1073,9 @@ fn a_face_with_no_tile_near_a_box_has_none_in_it() {
                                 }
                             }
                             for half in [half, 0.3 * half] {
+                                let (square, fine) = (Square::plain(half), 0.1 * half);
                                 let near =
-                                    sub_ground::near(rule, &rung, face, &whole, None, -1.0, 1.0, at, half, 0.1 * half);
+                                    sub_ground::near(rule, &rung, face, &whole, None, -1.0, 1.0, at, &square, fine);
                                 assert!(
                                     near.is_none_or(|near| near.sizes.is_empty()),
                                     "{name} level {d}, face {}: tiles in the box of {half}",
