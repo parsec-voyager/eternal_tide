@@ -1437,4 +1437,5 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   the frames work out themselves, and
   `nodes_toward_a_crowded_vertex_are_worked_out_ahead_and_kept_while_asked_for` (crates/engine/src/supply.rs) what's
   kept. The mend's first try worked 857 levels ahead where the frames needed 11, 900 MB, and missed the 47: found by its
-  review, flown at other places by the pole than the user's.
+  review, flown at other places by the pole than the user's. So was the second's: leaving the pole sideways, a foot a
+  hair off the corner is in a piece 40 halvings further down (`a_drone_coming_right_over_a_pole_has_its_levels_ready`).

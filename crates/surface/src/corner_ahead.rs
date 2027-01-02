@@ -18,6 +18,13 @@ use std::collections::HashSet;
 
 /// How many levels ahead of the world's a dive's are asked for, and behind it a climb's
 const LEVELS: i64 = 8;
+/// Within so many steps of the corner the drone may come right over it ...
+const OVER: f64 = 1024.0;
+/// ... and there its foot, by the search in floats (worlds of as many bits, smooth/nearest.rs), is some 1e-9 to 1e-11
+/// of a step off the corner: in a piece of the surface so many halvings further down than the world goes (a drone
+/// leaving a pole sideways, 14 levels down: 10 nodes at once in a frame, the last 41 halvings down, 55 ms)
+const FURTHER: usize = 40;
+const FLOATS: usize = 40;
 /// How near a corner of its face (a share of the face) the drone's foot is when it's by it ...
 const BY_CORNER: f64 = 0.05;
 /// ... and when the search for the point below goes down toward the corner as far as the world goes
@@ -37,9 +44,10 @@ pub struct Over<'a> {
 /// The questions asked ahead by the corner the drone is at
 #[derive(Default)]
 pub struct CornerAhead {
-    /// The corner's vertex, and the levels asked for from each of its faces
+    /// The corner's vertex, and the levels asked for from each of its faces, with the foot so far from it (in
+    /// halvings of the face: a dive nearer it goes further down toward it)
     vertex: usize,
-    asked: HashSet<(usize, i64)>,
+    asked: HashSet<(usize, i64, i64)>,
 }
 
 impl CornerAhead {
@@ -47,13 +55,19 @@ impl CornerAhead {
     /// milliseconds the first time, so a host can look for a newer place between them.)
     pub fn ask(&mut self, map: &Surface, over: &Over) -> bool {
         let Some(smooth) = map.smooth.as_ref() else { return false };
-        let (face, (i, j), n) = (over.below.face, &over.below.base, &over.world.n);
-        let (u, v) = (quotient(i, n), quotient(j, n));
-        let off = |(s, t): (f64, f64)| ((s - u).abs(), (t - v).abs());
+        let (face, (i, j), d, n) = (over.below.face, &over.below.base, over.below.d, &over.world.n);
+        let inv_n = quotient(&IBig::ONE, n);
+        // The foot's way from a corner, in steps and in shares of the face (the base may be left far behind it)
+        let way = |x: &IBig, d: f64, end: f64| {
+            let whole = if end == 0.0 { x.clone() } else { x - n };
+            ((quotient(&whole, &IBig::ONE) + d).abs(), (quotient(&whole, n) + d * inv_n).abs())
+        };
+        let off = |(s, t): (f64, f64)| (way(i, d[0], s), way(j, d[1], t));
         let corners = smooth.chart.kinds[face].corners().iter().map(|corner| off(*corner)).enumerate();
-        let Some((corner, (du, dv))) = corners.into_iter().find(|(_, (du, dv))| du.max(*dv) < BY_CORNER) else {
+        let Some((corner, (u, v))) = corners.into_iter().find(|(_, (u, v))| u.1.max(v.1) < BY_CORNER) else {
             return false;
         };
+        let (steps, share) = (u.0 + v.0, u.1 + v.1);
         let vertex = map.mesh.face_corners(face)[corner];
         if map.mesh.faces_at(vertex).count() <= CROWDED {
             return false;
@@ -62,20 +76,21 @@ impl CornerAhead {
             *self = CornerAhead { vertex, asked: HashSet::new() };
         }
         // (what a climb has left far under it may have been let go since)
-        self.asked.retain(|(_, level)| *level <= over.levels + 2 * LEVELS);
+        self.asked.retain(|(_, level, _)| *level <= over.levels + 2 * LEVELS);
         // Straight down from here, the same height over the same foot so many levels further
+        let near = if steps * OVER < 1.0 { i64::MIN } else { share.log2().floor() as i64 };
         for deeper in 1..=LEVELS {
-            if self.asked.insert((face, over.levels + deeper)) {
+            if self.asked.insert((face, over.levels + deeper, near)) {
                 self.dive(map, over, deeper);
                 return true;
             }
         }
-        // And what a climb will ask for again, if it was let go
-        if du + dv < SEARCHED {
-            let down = n.bit_len();
-            let missing =
-                (down.saturating_sub(LEVELS as usize)..=down).find(|level| smooth.toward(face, corner, *level));
-            return missing.is_some();
+        // And what a climb will ask for again, if it was let go, and a drone coming right over the corner or leaving it
+        if share < SEARCHED {
+            let behind = IBig::from(map.k).pow(LEVELS as usize).bit_len();
+            let bits = n.bit_len();
+            let down = if steps < OVER && bits <= FLOATS { bits + FURTHER } else { bits };
+            return (bits.saturating_sub(behind)..=down).any(|level| smooth.toward(face, corner, level));
         }
         false
     }

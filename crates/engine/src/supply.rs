@@ -706,8 +706,9 @@ impl Supplier {
         }
     }
 
-    /// The next node to work out straight down toward face f's corner k for the one so many levels down: the one under the
-    /// nearest kept. None once that's kept, or if it isn't a crowded vertex. It's worked out without the supplier
+    /// The next node to work out straight down toward face f's corner k till the one so many levels down is kept with its
+    /// split (what the nodes under it are faces of): the nearest kept above it, its own split then made, and the node
+    /// under it. None once that's so, or if it isn't a crowded vertex. It's worked out without the supplier
     /// ([`Downward::work_out`]), and then kept ([`Supplier::keep`]): the frame's own questions needn't wait for it.
     pub fn next_toward(&mut self, f: usize, k: usize, level: usize) -> Option<Downward> {
         self.turn();
@@ -722,30 +723,36 @@ impl Supplier {
         // (by a path that goes on toward the corner: a face's root alone may be another of its corners')
         self.reach(f, &vec![k as u8; above + 1], above).ok()?;
         let Some(Kept::Round(node)) = self.nodes.get(&Place::Vertex(vertex, above)) else { return None };
-        (above < level).then(|| Downward { vertex, level: above, node: node.clone(), next: None })
+        let left = above < level || node.split.is_none();
+        left.then(|| Downward { vertex, level: above, node: node.clone(), next: None })
     }
 
     /// The next node to work out straight down toward a crowded vertex for what the chart's trees asked for
-    /// ([`Supplier::next_toward`])
+    /// ([`Supplier::next_toward`]): that's a face of the split of the last one its path goes straight down to
     pub fn next_for(&mut self, need: &Need) -> Option<Downward> {
         let (Need::Node(f, path) | Need::Corner(f, path, _)) = need else { return None };
         let k = *path.first()?;
         let straight = path.iter().take_while(|child| **child == k).count();
-        // (what's asked for is a face of the last one's split, which is made with the one under it)
-        self.next_toward(*f, k as usize, path.len().min(straight + 1))
+        self.next_toward(*f, k as usize, straight.min(path.len() - 1))
     }
 
     /// A node worked out straight down toward a crowded vertex, kept with the others
     pub fn keep(&mut self, found: Downward) {
         let Downward { vertex, level, node, next } = found;
-        if let Some(Kept::Round(kept)) = self.nodes.get_mut(&Place::Vertex(vertex, level))
+        let place = Place::Vertex(vertex, level);
+        let kept = self.nodes.get_mut(&place).or_else(|| self.old_nodes.get_mut(&place));
+        if let Some(Kept::Round(kept)) = kept
             && kept.split.is_none()
         {
             kept.split = node.split;
         }
-        if let Some(next) = next {
+        let under = Place::Vertex(vertex, level + 1);
+        if let Some(next) = next
+            && !self.nodes.contains_key(&under)
+            && !self.old_nodes.contains_key(&under)
+        {
             self.crowds_new += next.bytes();
-            self.nodes.entry(Place::Vertex(vertex, level + 1)).or_insert(Kept::Round(next));
+            self.nodes.insert(under, Kept::Round(next));
         }
     }
 
@@ -1215,10 +1222,11 @@ mod tests {
             }
             steps
         };
-        assert_eq!((down(&mut ahead, 10), down(&mut ahead, LEVELS), down(&mut ahead, LEVELS)), (10, LEVELS - 10, 0));
+        let last = LEVELS - 1;
+        assert_eq!((down(&mut ahead, 9), down(&mut ahead, last), down(&mut ahead, last)), (10, LEVELS - 10, 0));
         assert_eq!(kept(&ahead), all);
         // (none by a corner of four faces)
-        assert!(ahead.next_toward(0, 1, LEVELS).is_none());
+        assert!(ahead.next_toward(0, 1, last).is_none());
         let mut same = |ahead: &mut Supplier, f: usize, path: &[u8]| {
             assert_eq!(ahead.at_node(f, path).unwrap(), asked.at_node(f, path).unwrap(), "face {f} down {path:?}");
         };
@@ -1249,7 +1257,17 @@ mod tests {
             }
         }
         assert_eq!(kept(&ahead), (0..=LEVELS).step_by(4).collect::<Vec<_>>());
-        assert_eq!(down(&mut ahead, 15), 3);
+        // (what a tree asks for has the one whose split it's in worked out again, also where the next one is kept)
+        for depth in 1..=LEVELS {
+            let path = vec![0; depth];
+            while let Some(mut next) = ahead.next_for(&Need::Node(0, path.clone())) {
+                assert!(next.work_out());
+                ahead.keep(next);
+            }
+            let asked_for = ahead.crowds_asked;
+            same(&mut ahead, 0, &path);
+            assert_eq!(ahead.crowds_asked, asked_for, "{depth} down worked out when asked for");
+        }
         // (under the other point only: its faces' roots are that one's)
         for (f, path) in others().filter(|(f, _)| f % 2 == 1) {
             same(&mut ahead, f, &path);
@@ -1272,7 +1290,7 @@ mod tests {
         let mut ahead = Supplier::new(positions.clone(), loops.clone()).unwrap();
         for corner in [0, 2] {
             let mut steps = 0;
-            while let Some(mut next) = ahead.next_toward(0, corner, LEVELS) {
+            while let Some(mut next) = ahead.next_toward(0, corner, LEVELS - 1) {
                 assert!(next.work_out());
                 ahead.keep(next);
                 steps += 1;

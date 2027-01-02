@@ -410,8 +410,8 @@ impl SmoothChart {
         self.gives.supplier(false)
     }
 
-    /// Face f's corner k's nodes so many levels straight down worked out, if it's a corner of many faces and they aren't
-    /// kept: whether there was one to work out. On any thread but the frame's.
+    /// Face f's corner k's nodes straight down till so many levels worked out, the last one's split too, if it's a corner
+    /// of many faces and they aren't kept: whether there was one to work out. On any thread but the frame's.
     pub(crate) fn toward(&self, f: usize, k: usize, level: usize) -> bool {
         self.gives.downward(|supplier| supplier.next_toward(f, k, level))
     }
