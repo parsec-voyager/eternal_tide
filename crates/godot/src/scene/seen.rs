@@ -184,6 +184,8 @@ pub(super) struct Seen {
     /// The next of them to be kept near what's to be seen of it while it isn't drawn
     next: usize,
     moves: Moves,
+    /// A test's: whether all of them are sent instead
+    ungrouped: bool,
     turning: view::Turning,
     /// A test's: how many triangles hid things, how many meshes were behind them, drawn from the front and out of the
     /// view, last look; and what was sent of those sent in groups
@@ -385,6 +387,7 @@ impl Seen {
             sheets,
             next: 0,
             moves: Moves::default(),
+            ungrouped: false,
             turning: view::Turning::default(),
             told: [0; 4],
             sent: sheet::Told::default(),
@@ -532,6 +535,12 @@ impl Seen {
         self.moves.lined(lined);
     }
 
+    /// A test's: the big meshes sent whole, or in groups again
+    pub fn group(&mut self, on: bool) {
+        self.ungrouped = !on;
+        self.sheets.iter_mut().for_each(|sheet| sheet.whole(&mut self.sent));
+    }
+
     /// The big meshes sent in groups, those the eyes may see
     fn send(&mut self, eyes: &[Eye], slack: f64, aside: f64) {
         let began = Instant::now();
@@ -541,6 +550,9 @@ impl Seen {
         let mut left = sheet::LEFT_OUT;
         let mut users: Vec<User> = Vec::new();
         (self.sent.all, self.sent.sent) = (0, 0);
+        if self.ungrouped {
+            return;
+        }
         for sheet in &mut self.sheets {
             users.clear();
             users.extend(sheet.users.iter().filter(|&&i| drawn[i].shown()).map(user));

@@ -3,15 +3,24 @@ extends Node
 ## test's dive (0: where it opens), with one thing changed at a time, SETTLE s and then MEASURED s each. A line a segment:
 ## XR SCENE GPU <the time> <map> | <where> | <what>: the GPU's ms a frame (Godot's own reading), frames a second, what was
 ## sent to be drawn, what was left out; the view's size is in the headset's own VrApi lines (SF=), by the time. And a line
-## each half second of the dives. In the headset or without one. Half a minute a place held.
-## ("no outlines" leaves out their pixels alone where they're a surface of their own: its triangles are still sent)
+## each half second of the dives. In the headset or without one. Some 4 s a segment; --segments=<what>,<what>: those alone.
+## "every group": what no eye can see of the big meshes sent too (scene/groups.rs). "turning": round and round, as quick as
+## a drone's flip, where what comes into the view has to be written in time.
 const Args := preload("res://args.gd")
 const SETTLE := 2.0
 const MEASURED := 2.0
+## A flip: 9 degrees a frame at 72
+const FLIP := 11.3
 const BETWEEN := "res://maps/plane_penrose_frames.json"
 var main: Node
 var turned := {}
 var ringed := {}
+var turns := 0.0
+
+
+func _process(delta: float) -> void:
+	if turns != 0.0:
+		main.camera.rotate_object_local(Vector3.RIGHT, turns * delta)
 
 
 func _ready() -> void:
@@ -163,8 +172,15 @@ func segments(where: String) -> void:
 	var first: int = line.render_priority if line != null else 0
 	var threshold: float = get_viewport().mesh_lod_threshold
 	var smooth: int = get_viewport().msaa_3d
+	var level: Basis = main.camera.global_transform.basis
+	var turn := func(on: bool) -> void:
+		turns = FLIP if on else 0.0
+		main.camera.global_transform.basis = level
 	var all := [
 		["as it is", func(): pass, func(): pass],
+		["every group", func(): scene.set_seen_groups(false), func(): scene.set_seen_groups(true)],
+		["turning", func(): turn.call(true), func(): turn.call(false)],
+		["turning with every group", func(): turn.call(true); scene.set_seen_groups(false), func(): turn.call(false); scene.set_seen_groups(true)],
 		["outlines last", func(): line.render_priority = 127, func(): line.render_priority = first],
 		["nearest first, outlines last", func(): near_first(true); line.render_priority = 127, func(): near_first(false); line.render_priority = first],
 		["smallest first, outlines too", func(): smallest_first(true), func(): smallest_first(false)],
@@ -176,7 +192,10 @@ func segments(where: String) -> void:
 		["nothing", func(): scene.visible = false, func(): scene.visible = true],
 		["as it is again", func(): pass, func(): pass],
 	]
+	var wanted := opt("segments", "").split(",", false)
 	for segment in all:
+		if not wanted.is_empty() and not segment[0] in wanted:
+			continue
 		segment[1].call()
 		await get_tree().create_timer(SETTLE).timeout
 		await say("%s | %s | %s" % [main.map_path.get_file().trim_suffix(".scene.json"), where, segment[0]], MEASURED)

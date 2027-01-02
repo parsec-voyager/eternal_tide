@@ -1163,6 +1163,14 @@ impl ErScene {
         self.seen.as_ref().map_or(PackedInt32Array::new(), |seen| seen.stats())
     }
 
+    /// A test's: the big meshes' triangles all sent, or only the groups some eye may see again
+    #[func]
+    fn set_seen_groups(&mut self, on: bool) {
+        if let Some(seen) = self.seen.as_mut() {
+            seen.group(on);
+        }
+    }
+
     /// The scene's own outlines (each object's back faces drawn wider) drawn or not: not while the host draws Blender's
     #[func]
     fn set_own_outlines(&mut self, on: bool) {
