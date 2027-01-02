@@ -17,6 +17,8 @@ use serde_json::Value;
 /// The pool's name for this engine's jobs, and what they come before: a view with nothing to draw waits for its own
 const ENGINE: &str = "copies";
 const FIRST: f64 = -1.0e30;
+/// The most solids picked (these kinds have none: their pieces have a most of their own)
+const MOST: usize = 120_000;
 /// A piece's numbers for a shader: its three axes (as long as its side) and its middle, each with a fourth
 const NUMBERS: usize = 16;
 /// A piece's walls' shades are 5 bits each: so many faces' are in one float32, whole
@@ -141,7 +143,7 @@ impl CopiesMap {
     fn ask(&self, state: &str, eye: V3, reach: f64, thin: f64, least: f64, size: f64) -> PyResult<(Ask, f64)> {
         let (reach, thin) = (over_0(reach, "reach")?, over_0(thin, "thin")?);
         let (least, size) = (over_0(least, "least")?, over_0(size, "size")?);
-        Ok((Ask { place: self.place(state)?, eye, reach, thin, least }, size))
+        Ok((Ask { place: self.place(state)?, eye, reach, thin, least, most: MOST }, size))
     }
 }
 

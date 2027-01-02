@@ -57,6 +57,8 @@ use view::{Aim, BANDS, TURN, band_of};
 const MARGIN: f64 = 0.25;
 /// A batch is picked for a view this many times as far as the camera's, which grows with the drone
 const FARTHER: f64 = 1.25;
+/// The most solids drawn all round
+const MOST: usize = 120_000;
 /// Past this many times as far as it's good for, a batch is another place's (a flight started over, a follower's pilot
 /// found): the next is picked before anything's drawn
 const ELSEWHERE: f64 = 64.0;
@@ -353,7 +355,8 @@ impl ErCopies {
         if flown.hold(eye) {
             self.found = None;
         }
-        let ask = Ask { place: flown.place().clone(), eye, reach: FARTHER * reach, thin: pixel, least: start };
+        let ask =
+            Ask { place: flown.place().clone(), eye, reach: FARTHER * reach, thin: pixel, least: start, most: MOST };
         let order = Order { ask, size, near: CLIP_CORNER * start, aim };
         if elsewhere {
             let batch = Batch::new(&flown.rules, order);

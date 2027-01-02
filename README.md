@@ -29,7 +29,7 @@ Fly it on a computer, or standalone in a Meta Quest 3, with an RC radio, a gamep
 second screen can follow the headset's flight live, from the drone's own camera or chasing behind it, because Eternal
 Tide is meant to be played for a crowd: live visuals for electronic music, with a drone as the instrument.
 
-**[Download the test version](https://github.com/parsec-voyager/eternal_tide/releases/tag/game-v0.1.1)** for
+**[Download the test version](https://github.com/parsec-voyager/eternal_tide/releases/tag/game-v0.1.2)** for
 Windows, the Mac (Apple silicon), Linux or the Quest 3, with nine worlds in it. One of them is the Earth, which also needs
 [a Google key of your own](docs/google-key.md). It's early: it's been flown so far on one Mac and one Quest 3, and never yet
 on a real Windows or Linux PC. If something goes wrong,

@@ -1185,11 +1185,14 @@ Last checked: 2026-12-31, main 90e3f53b with that mend on it, in the cloud, in t
 Each face's tiles are seen as far off as their own size says, in Blender's floors and 3D frames (`OwnReach`) and in the
 game's (the third review's bugs 97, 101, 116 and 117), and a level has no more pieces than so many in either
 (`MOST_CELLS` and `MOST_POINTS` in the engine, `budget_cut()` in the game). Left, small:
-- The game's floor over a face over 5 times narrower than its tiles are told by: a near cut's box is at most 4 times the
-  sight wide (`STRETCH_MOST`, sub_patches.rs), so its bars end a little before the view does. A wider box by a wide face
-  is a mesh too big to make in a frame. A way: a box as wide on each of the face's two ways as that way asks.
+- The game's floor over a face some 4 times as long as it's wide or more: the levels of many tiles in sight, drawn as
+  patches (a cells map) or supertiles (a rule's), go as many of the level's own units out both ways, so its bars end
+  sooner the narrow way: over faces 10 to 1, where a bar is some 18 pixels wide, and 9% of the picture is other than the
+  whole floor's, made with `--built-floor` (14% over a bevel's strips, 60 to 1; 8% on a rule's maps). The whole floor is
+  twice the triangles there, and on the strips eight times. The coarse levels, cut near the foot, go as far as the sight
+  both ways. A way: as many cells as now, out to the same distance on the map.
 Origin: there since maps are made from any mesh; found by the third whole review and its mends, 28 December 2026.
-Last checked: 2026-12-31, main 4979dca, read in the code, not flown.
+Last checked: 2027-01-01, main 89a7ded with the near cuts' mend, pictures of made-up maps in the cloud.
 
 ### [ ] The code reviews of 17 and 18 December: their findings (read-only reviewers; each to check before fixing)
 
@@ -1696,6 +1699,24 @@ Last checked: 24 December.
   frame of 22 ms. If more is ever wanted, it's in the thinnest twigs and leaves: without them the crown is drawn at 75%
   in place of 54%, while with a single color for every pixel it's 55%. That would be fewer leaves, 34 a branch in place
   of 55, 27 in a tuft in place of 34 and smaller trees in the tufts, which changes the look.
+- The Pythagoras tree (1 January 2027, the user's yes to three new maps and, of pictures and a film, to its look: "one
+  whole tree", over one that climbs forever): cubes that branch in pairs, curling into spirals
+  ([docs/maps.md](docs/maps.md), "The Pythagoras tree"). In the game's list (`vectors/maps/pythagoras.copies.json`). A
+  third kind of solid for it, a box: as the engine has it `copies/block.rs`; drawn with the sides alone that face the
+  eye, or up to three pixels wide as two triangles square to it, which took the triangles to under half. Its sides that
+  lie in other solids aren't drawn.
+- It has as much detail at every size as there's room for in a view, so in the thick of it there's more than is drawn
+  (120,000 solids all round the drone). Such a view has the widest of them (`Ask::most` in `copies/shown.rs`; before, in
+  any map of copies, it was drawn half as coarse again). But what's widest changes as the drone flies on, and some of
+  the small cubes ahead went away again: in a dive, one or two in a hundred each time it came 6% nearer, one in nine at
+  the worst. So the tree's file says how fine it gets at the finest (`finest`, 0.0024 radians), which leaves 117,000 in
+  the densest place found, and nothing ahead goes away. From outside it's less lacy for it in the Mac's full window, the
+  smallest cubes 1.8 times as wide as they'd be; in the headset it's 1.1 times.
+- All round the drone the tree is 410,000 triangles at the most in the headset, where the forest has 420,000 by the same
+  count and holds 72 frames a second, and 600,000 in the Mac's full window, where the forest has 830,000. Left: timed in
+  the headset and on the Mac, and both eyes there; so far they're drawn in the cloud alone.
+- The forest too has more than is drawn in some places of a big window (one in seven of those tried), where a few of its
+  thinnest twigs ahead may go away again. It has no `finest`: 0.0017 would do.
 - Nothing in a tree moves or changes shape as the drone comes nearer, only new twigs come in: flown at made-up trees
   step by step, everything drawn before is still there, where it was.
 - The two old maps, Cantor Cubes and Sierpinski, are on it too (`copies/cells.rs`, `copies_cells.gdshaderinc`; the same
@@ -1957,11 +1978,12 @@ friend's PC is one way); then frame rates, and Steam's second launch option once
 
 ### [~] The game as a download, for Windows, the Mac, Linux and the Quest
 
-Origin: planned with the user (22 December 2026), asked for by them on the 24th. Last checked: 28 December, on 8e6be74b.
+Origin: planned with the user (22 December 2026), asked for by them on the 24th. Last checked: 1 January 2027, on b40f2018.
 
 How a version is made, from its number to its draft on GitHub, is in `docs/game-release.md`; what goes with it is in
 `docs/game-release-notes.md` and `docs/playing.txt`. 0.1.0, an early test version (a pre-release), is out since 27 December
-2026, and 0.1.1, the same nine worlds with the bugs mended that were found since, since the 28th. Left:
+2026, 0.1.1 since the 28th and 0.1.2 since 1 January 2027: the same nine worlds, each with the bugs mended that were found
+since the one before. Left:
 - The next version's README link: it names the version (a pre-release has no "latest" page of its own).
 - What no build has met yet: a PC's graphics card, a PC's headset, another Mac than the user's, a Quest 3S. The Mac's is
   signed but not notarized (which takes a paid Apple account: decided against, 23 December), so macOS blocks it till it's

@@ -7,14 +7,18 @@ use dashu::rational::RBig;
 use eternal_tide_engine::chart::V3;
 use eternal_tide_engine::copies::cells::{Cell, PLAIN_WALL, Shape};
 use eternal_tide_engine::copies::digits::copies_map;
-use eternal_tide_engine::copies::{Address, Ask, Flown, M3, Place, Rules, Shown, Solid, pick};
+use eternal_tide_engine::copies::{Address, Ask, Flown, Form, M3, Place, Rules, Shown, Solid, WHOLLY, pick};
 use eternal_tide_engine::march::{self, Seen};
 use eternal_tide_engine::numbers::{float_rational, quotient};
 use eternal_tide_engine::place::{Place as Point, Wide};
 use eternal_tide_engine::surface::Surface;
 use serde_json::{Value, json};
 use std::cmp::Ordering;
+use std::collections::HashSet;
 use std::sync::Arc;
+
+/// As many solids as a host draws
+const MOST: usize = 120_000;
 
 struct Random(u64);
 
@@ -113,7 +117,14 @@ fn jumble(random: &mut Random, endless: bool) -> Rules {
         let mut kinds = serde_json::Map::new();
         for (k, name) in names.iter().enumerate().take(count) {
             let solids = (0..random.below(3) + (k == 0) as usize).map(|_| {
-                if random.float() < 0.25 {
+                let sort = random.float();
+                if sort < 0.2 {
+                    // (a cube, a tower or a slab)
+                    let size = random.between(0.05, 0.3);
+                    let half = [0; 3].map(|_| size * random.between(0.1, 1.0));
+                    return json!({ "box": random.way().map(|x| 0.5 * x), "half": half });
+                }
+                if sort < 0.4 {
                     let radius = random.between(0.05, 0.5);
                     let thick = radius * random.between(0.02, 1.0);
                     return json!({
@@ -428,8 +439,16 @@ fn away_exactly(solid: &Solid, at: &Point) -> f64 {
     let mut axis: [IBig; 3] = std::array::from_fn(|k| fixed(solid.to[k]) - fixed(solid.from[k]));
     let mut narrower = fixed(solid.radii[0]) - fixed(solid.radii[1]);
     let from: [IBig; 3] = std::array::from_fn(|k| &at.center[k] - fixed(solid.from[k]));
+    if let Form::Block(half) = solid.form {
+        // (out of it by so much each way; in it, as far as its nearest side)
+        let past: [IBig; 3] = std::array::from_fn(|k| IBig::from(from[k].clone().unsigned_abs()) - fixed(half[k]));
+        let square = past.iter().filter(|x| **x > IBig::ZERO).map(|x| x * x).sum::<IBig>();
+        let deep = past.into_iter().max().unwrap();
+        let far = if deep > IBig::ZERO { IBig::from(square.unsigned_abs().sqrt()) } else { deep };
+        return at.unit.under(&far, at.bits);
+    }
     let mut first = fixed(solid.radii[0]);
-    if solid.flat {
+    if solid.form == Form::Disk {
         let product = |a: &[IBig; 3], b: &[IBig; 3]| (0..3).map(|k| &a[k] * &b[k]).sum::<IBig>();
         let across = solid.axis.map(fixed);
         let (up, long) = (product(&from, &across), product(&across, &across));
@@ -731,6 +750,7 @@ fn a_wall_is_where_it_is_however_deep() {
         ("thorn", cone([0.0; 3], [0.0, 0.1, 0.8], [0.1, 0.0])),
         ("leaf", json!({ "disk": [0.1, 0.0, 0.0], "axis": [0.3, 0.1, 1.0], "radii": [0.5, 0.02] })),
         ("ground", json!({ "disk": [0.0, 0.0, -20.0], "axis": [0.0, 0.0, 1.0], "radii": [4000.0, 20.0] })),
+        ("tower", json!({ "box": [0.1, 0.0, 0.3], "half": [0.2, 0.15, 0.6] })),
     ];
     for (name, solid) in solids {
         let map = json!({ "kinds": { "one": { "solids": [solid] } }, "home": "one", "endless": false, "seed": 1 });
@@ -740,7 +760,7 @@ fn a_wall_is_where_it_is_however_deep() {
             // (some ways off its ends, its sides, its faces and its edge alike)
             let kind = &rules.kinds[rules.home];
             let one = &kind.solids[0];
-            let wide = if one.flat { one.radii[0] } else { 0.3 };
+            let wide = if one.form == Form::Cone { 0.3 } else { one.radii[0] };
             let out = [random.way(), [random.way(), one.axis][dive % 2]].map(|v| v.map(|x| x * wide * random.float()));
             let from = [one.from, one.to][dive / 4];
             let mut flown = flown(&rules, along(along(from, out[0], 1.0), out[1], 1.0), 1.0);
@@ -763,8 +783,14 @@ fn a_wall_is_where_it_is_however_deep() {
                 let (met, left) = flown.crossing([0.0; 3], way.map(|x| 2.0 * far * x), 0.0).expect(&where_);
                 assert!((met / left - 1.0).abs() < 0.01, "{where_}: met after {met} of {}", 2.0 * far);
                 if step > 3 {
-                    let ask =
-                        Ask { place: flown.place().clone(), eye: [0.0; 3], reach: 1e3 * far, thin: 1e-3, least: 0.0 };
+                    let ask = Ask {
+                        place: flown.place().clone(),
+                        eye: [0.0; 3],
+                        reach: 1e3 * far,
+                        thin: 1e-3,
+                        least: 0.0,
+                        most: MOST,
+                    };
                     let picked = pick(&rules, &ask).solids;
                     assert_eq!(picked.len(), 1, "{where_}: drawn");
                     // (as a GPU is told it, in float32)
@@ -777,6 +803,11 @@ fn a_wall_is_where_it_is_however_deep() {
                         sine: short(picked[0].sine),
                         along: picked[0].along.map(short),
                         radii: picked[0].radii.map(short),
+                        form: if let Form::Block(half) = picked[0].form {
+                            Form::Block(half.map(short))
+                        } else {
+                            picked[0].form
+                        },
                         ..picked[0]
                     };
                     for _ in 0..2 {
@@ -1015,7 +1046,11 @@ fn from_the_middle_of_a_branch_and_from_its_joints_too() {
             let flown = perch(&rules, 0, down, &mut random);
             let kind = flown.place().piece().piece().kind(&rules);
             let Some(solid) = kind.solids.first() else { continue };
-            let axis = if solid.flat { solid.axis.map(|x| x * solid.radii[1]) } else { less(solid.to, solid.from) };
+            let axis = match solid.form {
+                Form::Cone => less(solid.to, solid.from),
+                Form::Disk => solid.axis.map(|x| x * solid.radii[1]),
+                Form::Block(half) => half.map(|x| if random.float() < 0.5 { x } else { 0.0 }),
+            };
             for share in [0.0, 1.0, 0.5, 0.25, -0.5, 1.5, 2.0] {
                 let eye = along(solid.from, axis, share);
                 let mut state = flown.place().state(&rules);
@@ -1122,7 +1157,8 @@ fn whichever_piece_holds_the_place_nothing_is_measured_otherwise() {
                     told.push(flown.meets(p, ways[(k + 2) % 6], 1e-3, 1e4).unwrap_or(-1.0));
                 }
                 // (and what's drawn there)
-                let ask = Ask { place: flown.place().clone(), eye: ways[0], reach: 1e3, thin: 2e-2, least: 1e-3 };
+                let ask =
+                    Ask { place: flown.place().clone(), eye: ways[0], reach: 1e3, thin: 2e-2, least: 1e-3, most: MOST };
                 let mut drawn: Vec<[f64; 4]> = pick(&rules, &ask)
                     .solids
                     .iter()
@@ -1474,7 +1510,15 @@ fn every_kinds_ball_holds_all_that_grows_from_it() {
             let mut furthest = 0.0f64;
             for thing in every(&rules, 0.03 * home.radius) {
                 if let Thing::Solid(solid, at, turn, size) = thing {
-                    for (end, radius) in [(solid.from, solid.radii[0]), (solid.to, solid.radii[1])] {
+                    let corner = |n: usize, half: V3| {
+                        let at = |k: usize| solid.from[k] + if n >> k & 1 > 0 { half[k] } else { -half[k] };
+                        (std::array::from_fn(at), 0.0)
+                    };
+                    let ends = match solid.form {
+                        Form::Block(half) => (0..8).map(|n| corner(n, half)).collect(),
+                        _ => vec![(solid.from, solid.radii[0]), (solid.to, solid.radii[1])],
+                    };
+                    for (end, radius) in ends {
                         let end = along(at, turned(&turn, end), size);
                         furthest = furthest.max(length(less(end, home.center)) + radius * size);
                     }
@@ -1648,7 +1692,8 @@ fn a_crown_of_copies_in_each_other_is_flown_through() {
                 flown.measure(p, 0.1);
                 flown.crossing(p, next, 0.1);
                 // (no further than any branch that's drawn there is)
-                let ask = Ask { place: flown.place().clone(), eye: p, reach: 1000.0, thin: 0.01, least: 0.1 };
+                let ask =
+                    Ask { place: flown.place().clone(), eye: p, reach: 1000.0, thin: 0.01, least: 0.1, most: MOST };
                 let drawn = pick(&rules, &ask).solids.iter().map(|s| s.distance().abs()).fold(f64::INFINITY, f64::min);
                 assert!(step >= 0.0 && step <= drawn * (1.0 + 1e-6), "{step}, {drawn}");
             }
@@ -1669,10 +1714,24 @@ fn alike(mut told: Vec<f64>, mut exact: Vec<f64>, says: &str) {
     }
 }
 
+/// The ways out of three of a box's sides, and how far the eye is above each
+fn three_ways(shown: &Shown) -> (M3, V3) {
+    let (a, b) = (shown.out, shown.axis);
+    let across = std::array::from_fn(|k| a[(k + 1) % 3] * b[(k + 2) % 3] - a[(k + 2) % 3] * b[(k + 1) % 3]);
+    ([a, b, across], [shown.away, shown.along[0], shown.along[1]])
+}
+
 /// Some point of a solid's side, or of a disk's face or round edge, from the eye, as the shader has it
 fn point_of(shown: &Shown, random: &mut Random) -> Option<V3> {
     let turn = random.between(-3.2, 3.2);
-    if !shown.flat {
+    if let Form::Block(half) = shown.form {
+        // (one of its sides, and how far along it)
+        let (which, mut at) = (random.below(6), half.map(|x| x * random.between(-2.0, 0.0)));
+        at[which % 3] = if which < 3 { 0.0 } else { -2.0 * half[which % 3] };
+        let (ways, above) = three_ways(shown);
+        return Some((0..3).fold([0.0; 3], |sum, k| along(sum, ways[k], at[k] - above[k])));
+    }
+    if shown.form == Form::Cone {
         let side = shown.along[0] + shown.along[1];
         return (side > 0.0).then(|| shown.side(turn, random.float() * side - shown.along[0]));
     }
@@ -1687,10 +1746,10 @@ fn point_of(shown: &Shown, random: &mut Random) -> Option<V3> {
 
 #[test]
 fn what_is_drawn_is_every_solid_a_pixel_thick() {
-    let mut points = [0; 2];
+    let mut points = [0; 3];
     for seed in seeds(121) {
         let mut random = Random(seed);
-        for map in 0..60 {
+        for map in 0..90 {
             let rules = Arc::new(jumble(&mut random, false));
             let whole = &rules.kinds[rules.home];
             let thin = random.between(0.05, 0.2);
@@ -1704,7 +1763,7 @@ fn what_is_drawn_is_every_solid_a_pixel_thick() {
             let unit = 10f64.powf(random.between(-3.0, 1.0));
             let map_of = flown(&rules, p, unit);
             let reach = random.between(0.5, 3.0) * whole.radius / unit;
-            let ask = Ask { place: map_of.place().clone(), eye: [0.0; 3], reach, thin, least: 0.0 };
+            let ask = Ask { place: map_of.place().clone(), eye: [0.0; 3], reach, thin, least: 0.0, most: MOST };
             let picked = pick(&rules, &ask);
             assert_eq!(picked.thin, thin);
             assert!(picked.slack > 0.2 * reach.min(far / unit), "{} of {}", picked.slack, far / unit);
@@ -1726,25 +1785,34 @@ fn what_is_drawn_is_every_solid_a_pixel_thick() {
                 alike(drawn.iter().map(|s| s.distance()).collect(), exact.collect(), &says);
                 // Any point of a side is on it: on the solid it's of, so none is nearer another than inside it
                 for shown in drawn.iter().take(100) {
-                    let side = if shown.flat { 0.0 } else { shown.along[0] + shown.along[1] };
+                    let side = if shown.form == Form::Cone { shown.along[0] + shown.along[1] } else { 0.0 };
                     let Some(point) = point_of(shown, &mut random) else { continue };
                     let on = shown.moved(point).distance();
                     let size = shown.radii[0].max(shown.radii[1]) + side + shown.distance().abs();
                     assert!(on.abs() < 1e-8 * size, "{says}: {on} off a side {size} big");
                     let there = nearest(&all, along(seen_from, point, unit)) / unit;
                     assert!(there < 1e-8 * size, "{says}: a side's point {there} from everything");
-                    points[shown.flat as usize] += 1;
+                    points[match shown.form {
+                        Form::Cone => 0,
+                        Form::Disk => 1,
+                        Form::Block(_) => 2,
+                    }] += 1;
                 }
             }
         }
     }
-    assert!(points[0] > 100 && points[1] > 20, "{points:?} on branches and disks");
+    assert!(points[0] > 100 && points[1] > 20 && points[2] > 10, "{points:?} on branches, disks and boxes");
 }
 
 /// Where the middle of the ball at an end of a solid is from the eye (of a disk: a point of its axis either side of it,
-/// as far as it goes out)
+/// as far as it goes out; of a box: its middle, and its corner that's nearest the eye)
 fn middle(shown: &Shown, end: usize) -> V3 {
-    if shown.flat {
+    if let Form::Block(half) = shown.form {
+        let (ways, above) = three_ways(shown);
+        let back = |k: usize| above[k] + if end == 0 { half[k] } else { 0.0 };
+        return (0..3).fold([0.0; 3], |sum, k| along(sum, ways[k], -back(k)));
+    }
+    if shown.form == Form::Disk {
         let far = shown.radii[0] - shown.radii[1] - shown.along[0];
         let up = shown.away + shown.radii[1];
         // (which way its axis points: the same whichever side the eye's on)
@@ -1776,9 +1844,10 @@ fn an_end_that_shows_is_told_to_stand_out() {
             let whole = &rules.kinds[rules.home];
             let p = along(whole.center, random.way(), 1.5 * whole.radius);
             let map_of = flown(&rules, p, 1.0);
-            let ask = Ask { place: map_of.place().clone(), eye: [0.0; 3], reach: 1e3, thin: 0.01, least: 0.0 };
+            let ask =
+                Ask { place: map_of.place().clone(), eye: [0.0; 3], reach: 1e3, thin: 0.01, least: 0.0, most: MOST };
             let solids = pick(&rules, &ask).solids;
-            let ends = |shown: &Shown| if shown.flat { 0..0 } else { 0..2 };
+            let ends = |shown: &Shown| if shown.form == Form::Cone { 0..2 } else { 0..0 };
             for shown in &solids {
                 for end in ends(shown) {
                     hidden += (shown.bare[end] == 0.0) as i32;
@@ -1807,6 +1876,46 @@ fn an_end_that_shows_is_told_to_stand_out() {
 }
 
 #[test]
+fn a_boxs_sides_tell_how_much_of_them_shows() {
+    // Cubes half as big stacked on each other, and a plate halfway up one side of each
+    let plate = json!({ "box": [0.6, 0, 0.5], "half": [0.1, 0.5, 0.25] });
+    let rules = Rules::from_settings(&json!({ "home": "cube", "endless": false, "seed": 0, "kinds": { "cube": {
+        "solids": [{ "box": [0, 0, 0.5], "half": [0.5, 0.5, 0.5], "color": [1, 1, 1] }, plate],
+        "copies": [{ "id": "up", "kind": "cube", "position": [0, 0, 1], "scale": 0.5, "turn": [1, 0, 0, 0] }],
+    } } }));
+    let rules = Arc::new(rules.unwrap());
+    let mut looked = 0;
+    for eye in [[3.0, 2.0, 2.5], [-3.0, -2.0, -2.5]] {
+        let flown = flown(&rules, eye, 1.0);
+        let ask = Ask { place: flown.place().clone(), eye: [0.0; 3], reach: 1e3, thin: 0.02, least: 0.0, most: MOST };
+        let picked = pick(&rules, &ask).solids;
+        for shown in picked.iter().filter(|shown| shown.color == 0xffffff) {
+            let (ways, _) = three_ways(shown);
+            let size = 2.0 * shown.radii[0] / 3f64.sqrt();
+            for (way, both) in ways.iter().zip(shown.shows) {
+                for (sign, shows) in [1.0, -1.0].into_iter().zip(both) {
+                    let way = way.map(|x| sign * x);
+                    let wanted = if way[2] > 0.5 {
+                        // (a quarter's under the next)
+                        12
+                    } else if way[2] < -0.5 {
+                        if size > 0.9 { WHOLLY } else { 0 }
+                    } else if way[0] > 0.5 {
+                        // (half of it's under the plate)
+                        8
+                    } else {
+                        WHOLLY
+                    };
+                    assert_eq!(shows, wanted, "the side {way:?} of a cube of {size}");
+                    looked += 1;
+                }
+            }
+        }
+    }
+    assert!(looked > 40, "{looked}");
+}
+
+#[test]
 fn a_twigs_foot_is_in_its_branch_and_its_tip_is_bare() {
     // A bent branch of two, and a twig out of its first half, bent likewise
     let rules = Rules::from_settings(&json!({ "home": "branch", "endless": false, "seed": 0, "kinds": {
@@ -1818,7 +1927,7 @@ fn a_twigs_foot_is_in_its_branch_and_its_tip_is_bare() {
     } }));
     let rules = Arc::new(rules.unwrap());
     let place = flown(&rules, [3.0, 3.0, 3.0], 1.0).place().clone();
-    let solids = pick(&rules, &Ask { place, eye: [0.0; 3], reach: 100.0, thin: 1e-3, least: 0.0 }).solids;
+    let solids = pick(&rules, &Ask { place, eye: [0.0; 3], reach: 100.0, thin: 1e-3, least: 0.0, most: MOST }).solids;
     let find = |radius: f64| solids.iter().find(|s| (s.radii[0] - radius).abs() < 1e-12).unwrap();
     let [lower, upper, twig] = [0.1, 0.08, 0.05].map(find);
     // (all of the ball where the branch begins and where it ends; a sliver where its halves meet, of the first; and a
@@ -1842,7 +1951,7 @@ fn on_the_way_in_nothing_drawn_moves_or_changes() {
             let (thin, reach) = (0.05, 1e3);
             let mut before: Option<Vec<Shown>> = None;
             for step in 0..12 {
-                let ask = Ask { place: flown.place().clone(), eye: [0.0; 3], reach, thin, least: 0.0 };
+                let ask = Ask { place: flown.place().clone(), eye: [0.0; 3], reach, thin, least: 0.0, most: MOST };
                 let picked = pick(&rules, &ask);
                 if picked.nearest <= 0.0 || picked.thin > thin {
                     break;
@@ -1868,7 +1977,7 @@ fn on_the_way_in_nothing_drawn_moves_or_changes() {
                         };
                         // (a giant near one of its ends alone is told as the ball there, or as a flat wall, till its side
                         // comes within reach: as far from everywhere all about)
-                        let form = |s: &Shown| (s.flat, s.along[0] + s.along[1] == 0.0);
+                        let form = |s: &Shown| (s.form == Form::Cone, s.along[0] + s.along[1] == 0.0);
                         let all_about = || {
                             (0..6)
                                 .map(|k| std::array::from_fn(|i| [0.5, -0.5][k % 2] * reach * f64::from(i == k / 2)))
@@ -1876,7 +1985,9 @@ fn on_the_way_in_nothing_drawn_moves_or_changes() {
                                     (a.moved(p).distance() - b.moved(p).distance()).abs() < 1e-7 * (far + reach)
                                 })
                         };
-                        let shaped = near(0) && near(1) || form(a) != form(b) && all_about();
+                        // (a box is told by its corner nearest the eye, which another may be by now)
+                        let boxes = matches!((a.form, b.form), (Form::Block(_), Form::Block(_))) && near(0);
+                        let shaped = near(0) && near(1) || (boxes || form(a) != form(b)) && all_about();
                         shaped && (far - b.distance().abs()).abs() < 1e-7 * far && a.color == b.color
                     };
                     for s in before.iter().filter(|s| seen(s)) {
@@ -1906,7 +2017,7 @@ fn a_pixels_ray_meets_what_is_drawn() {
             let rules = Arc::new(jumble(&mut random, up > 0));
             let flown = perch(&rules, up, down, &mut random);
             let (thin, reach) = (0.04, 1e3);
-            let ask = Ask { place: flown.place().clone(), eye: [0.0; 3], reach, thin, least: 1e-3 };
+            let ask = Ask { place: flown.place().clone(), eye: [0.0; 3], reach, thin, least: 1e-3, most: MOST };
             let picked = pick(&rules, &ask);
             if picked.nearest <= 0.0 || picked.thin > thin {
                 continue;
@@ -1954,7 +2065,7 @@ fn what_was_picked_is_found_again_from_another_place() {
     let mut marked = 0;
     for seed in seeds(141) {
         let mut random = Random(seed);
-        for (up, down) in [(0, 2), (0, 60), (2, 3), (20, 5), (8, 200)] {
+        for (up, down) in [(0, 2), (0, 60), (2, 3), (20, 5), (8, 200), (0, 4), (3, 1)] {
             let rules = Arc::new(jumble(&mut random, up > 0));
             let before = perch(&rules, up, down, &mut random);
             let mut after = before.place().clone();
@@ -1970,7 +2081,8 @@ fn what_was_picked_is_found_again_from_another_place() {
             }
             // The same pieces by their marks, those that are drawn from either (all but at the pixel's edge)
             let picked = |place: &Place, eye: V3, scale: f64| {
-                let ask = Ask { place: place.clone(), eye, reach: 30.0 * scale, thin: 0.02, least: 1e-3 * scale };
+                let ask =
+                    Ask { place: place.clone(), eye, reach: 30.0 * scale, thin: 0.02, least: 1e-3 * scale, most: MOST };
                 let solids = pick(&rules, &ask).solids.into_iter();
                 let far = move |s: &Shown| s.distance() / scale;
                 let thick = move |s: &Shown| 2.0 * s.radii[0].max(s.radii[1]) / scale;
@@ -2044,7 +2156,7 @@ fn each_piece_has_the_color_of_its_copy_or_its_kind() {
     let place = Place::new(&rules, ["0", "0", "5"], 1.0).unwrap();
     // (thick enough for the first and its copies alone, whole or by floats)
     for reach in [100.0, 6.0] {
-        let ask = Ask { place: place.clone(), eye: [0.0; 3], reach, thin: 3e-3, least: 0.0 };
+        let ask = Ask { place: place.clone(), eye: [0.0; 3], reach, thin: 3e-3, least: 0.0, most: MOST };
         let solids = pick(&rules, &ask).solids;
         let mut colors: Vec<u32> = solids.iter().map(|s| s.color).collect();
         colors.sort();
@@ -2056,15 +2168,71 @@ fn each_piece_has_the_color_of_its_copy_or_its_kind() {
     }
 }
 
+/// Of more solids than a host draws it has the widest, whichever were found first, and as the eye flies on how
+/// wide the last of them is goes smoothly: none jumps in and out
 #[test]
 fn a_map_too_dense_to_draw_is_drawn_coarser() {
-    let rules = Rules::from_settings(&tree(&[0.7; 9], false, 5)).unwrap();
-    let place = Place::new(&rules, ["0", "0", "6"], 1.0).unwrap();
-    let ask = Ask { place, eye: [0.0; 3], reach: 100.0, thin: 1e-4, least: 0.0 };
-    let picked = pick(&rules, &ask);
-    assert!(picked.thin > ask.thin && picked.solids.len() > 1000, "{} at {}", picked.solids.len(), picked.thin);
-    let again = pick(&rules, &Ask { thin: picked.thin, ..ask });
-    assert_eq!(again.solids.len(), picked.solids.len());
+    let of = |scales: &[f64]| Rules::from_settings(&tree(scales, false, 5)).unwrap();
+    let [sparse, dense] = [of(&[0.75, 0.75]), of(&[0.7; 9])];
+    let ask = |rules: &Rules, up: f64, thin: f64, most: usize| {
+        let place = Place::new(rules, ["0", "0", &format!("{up}")], 1.0).unwrap();
+        Ask { place, eye: [0.0; 3], reach: 100.0, thin, least: 0.0, most }
+    };
+    let mut before: Option<f64> = None;
+    for step in 0..12 {
+        let up = 6.0 * 0.99f64.powi(step);
+        let picked = pick(&sparse, &ask(&sparse, up, 1e-3, 3000));
+        let (solids, thin) = (picked.solids.len(), picked.thin);
+        assert!(thin > 1e-3 && (3000..3100).contains(&solids), "{up}: {solids} at {thin}");
+        assert!(before.is_none_or(|before| (thin / before).ln().abs() < 0.03), "{up}: {thin} after {before:?}");
+        before = Some(thin);
+        let every = pick(&sparse, &ask(&sparse, up, thin, 1_000_000));
+        assert_eq!((every.solids.len(), every.thin), (solids, thin));
+    }
+    // (so dense that there's no end to looking at it)
+    let picked = pick(&dense, &ask(&dense, 6.0, 1e-4, MOST));
+    assert!(picked.thin > 1e-4 && picked.solids.len() > 1000, "{} at {}", picked.solids.len(), picked.thin);
+}
+
+/// A dive into the thick of the Pythagoras tree at a big window's pixels: nothing that's drawn ahead goes away again. It
+/// would without the file's finest, as there's more there than a host draws
+#[test]
+fn what_is_ahead_in_the_thick_of_the_tree_stays() {
+    let text = std::fs::read_to_string("../../vectors/maps/pythagoras.copies.json").unwrap();
+    let map: Value = serde_json::from_str(&text).unwrap();
+    let mut without = map["rules"].clone();
+    without.as_object_mut().unwrap().remove("finest");
+    let state = json!({
+        "piece": {"down": ["big", "big", "big", "big", "big"], "up": 0}, "bits": 106, "unit": "0.512", "exponent": -10,
+        "center": ["-39c348ac04b4e5f9fc9a5a2bf00", "181499a5ae061fb1af170a54968", "-e7ddf64583723f36732fdea6130"],
+    });
+    let (way, far) = ([-0.8519851145169232, 0.5133182926917639, 0.10308101197406853], 27.2828);
+    // (a box's middle, for an eye there)
+    let middle = |shown: &Shown, eye: V3| {
+        let Form::Block(half) = shown.form else { panic!("not a box") };
+        let (out, axis) = (shown.out, shown.axis);
+        let across = [0, 1, 2].map(|k| out[(k + 1) % 3] * axis[(k + 2) % 3] - out[(k + 2) % 3] * axis[(k + 1) % 3]);
+        let above = [shown.away + half[0], shown.along[0] + half[1], shown.along[1] + half[2]];
+        [0, 1, 2].map(|k| eye[k] - above[0] * out[k] - above[1] * axis[k] - above[2] * across[k])
+    };
+    let gone = |rules: &Value| {
+        let rules = Rules::from_settings(rules).unwrap();
+        let place = Place::from_state(&rules, &state).unwrap();
+        let (mut before, mut gone): (Vec<(u32, V3)>, usize) = (Vec::new(), 0);
+        for step in 0..8 {
+            let eye = way.map(|x| x * far * (1.0 - 0.9f64.powi(step)));
+            let ask = Ask { place: place.clone(), eye, reach: 5.0e4, thin: 0.0013, least: 0.0, most: 120_000 };
+            let now: Vec<(u32, V3)> =
+                pick(&rules, &ask).solids.iter().map(|box_| (box_.mark, middle(box_, eye))).collect();
+            let there: HashSet<u32> = now.iter().map(|(mark, _)| *mark).collect();
+            let ahead = |x: V3| (0..3).map(|k| (x[k] - eye[k]) * way[k]).sum::<f64>() > 0.8 * length(less(x, eye));
+            gone += before.iter().filter(|(mark, x)| ahead(*x) && !there.contains(mark)).count();
+            before = now;
+        }
+        gone
+    };
+    assert_eq!(gone(&map["rules"]), 0);
+    assert!(gone(&without) > 100);
 }
 
 /// Some kind with a whole shape (cells.rs): a cube of 2 or 3 to a side or a tetrahedron, some of its places taken, each
@@ -2168,7 +2336,8 @@ fn a_ray_into_the_dust_meets_the_first_speck_a_few_pixels_wide() {
             let unit = 10f64.powf(random.between(-3.0, 1.0));
             let flown = flown(&rules, p, unit);
             let thin = 10f64.powf(random.between(-3.0, -1.5));
-            let ask = Ask { place: flown.place().clone(), eye: [0.0; 3], reach: 10.0 / unit, thin, least: 0.0 };
+            let ask =
+                Ask { place: flown.place().clone(), eye: [0.0; 3], reach: 10.0 / unit, thin, least: 0.0, most: MOST };
             let picked = pick(&rules, &ask);
             assert!(picked.solids.is_empty() && (picked.nearest == 0.0 || !picked.cells.is_empty()));
             if picked.nearest <= 1e-6 / unit {
@@ -2234,8 +2403,10 @@ fn a_wall_has_the_shade_of_the_biggest_piece_whose_face_it_is() {
             }
             let eye = along(at, random.way(), size * random.between(0.5, 1.5));
             let flown = flown(&rules, eye, 1.0);
-            let picked =
-                pick(&rules, &Ask { place: flown.place().clone(), eye: [0.0; 3], reach: 5.0, thin: 1e-3, least: 0.0 });
+            let picked = pick(
+                &rules,
+                &Ask { place: flown.place().clone(), eye: [0.0; 3], reach: 5.0, thin: 1e-3, least: 0.0, most: MOST },
+            );
             if picked.nearest < 1e-6 {
                 continue;
             }
@@ -2273,7 +2444,14 @@ fn dust_drawn_stays_as_it_is_on_the_way_in() {
             let mut flown = perch(&rules, up, down, &mut random);
             let mut before: Vec<Cell> = Vec::new();
             for step in 0..14 {
-                let ask = Ask { place: flown.place().clone(), eye: [0.0; 3], reach: 40.0, thin: 1e-3, least: 0.0 };
+                let ask = Ask {
+                    place: flown.place().clone(),
+                    eye: [0.0; 3],
+                    reach: 40.0,
+                    thin: 1e-3,
+                    least: 0.0,
+                    most: MOST,
+                };
                 let picked = pick(&rules, &ask);
                 if picked.nearest <= 0.0 {
                     break;

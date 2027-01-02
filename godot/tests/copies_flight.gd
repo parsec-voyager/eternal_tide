@@ -2,14 +2,15 @@ extends Node
 ## A copies map (a tree of copies of itself) flown deep and back up (main.gd --map=<a .copies.json>
 ## --test=res://tests/copies_flight.gd --out=<folder> --profile=<a test's own>, in a window; without a screen it flies
 ## the same and compares no pictures). The drone's moved by the test itself, STEP seconds a frame: at the nearest point
-## of the tree at DIVE of its distance a second, gliding along the view as it goes, through LOOPS loops (--loops=),
-## then away from it, back up to near the size it started at (its scale is bounded there). Every frame: no error
-## logged, the distance a number, the drone's size over the tree's never jumping (a loop or another piece holding the
-## place relabels the world, nothing moves), and nothing waited for but the flight's first picture. At SHOTS moments
-## down and up the drone's held and the view taken twice: as the flight has it, picked a little way back and maybe a
-## loop ago, and picked again for just where it is; the two must be alike but for SPECKS of the pixels. Then the flight
-## is followed back from its own states, last to first, as a spectator's map follows a pilot's: each view on the way
-## back must be the one it was on the way there. Prints COPIES PASS or FAIL.
+## of the tree at DIVE of its distance a second, gliding along the view as it goes, through LOOPS loops (--loops=), then
+## away from it, back up to near the size it started at (its scale is bounded there). Every frame: no error logged, the
+## distance a number, the drone's size over the tree's never jumping (a loop or another piece holding the place relabels
+## the world, nothing moves), and nothing waited for but the flight's first picture. At SHOTS moments down and up the
+## drone's held and the view taken twice: as the flight has it, picked a little way back and maybe a loop ago, and
+## picked again for just where it is; the two must be alike but for SPECKS of the pixels (--specks= for a view that's
+## nearly all boxes a few pixels wide, each drawn more exactly from some width on: cut.rs's CHIP). Then the flight is
+## followed back from its own states, last to first, as a spectator's map follows a pilot's: each view on the way back
+## must be the one it was on the way there. Prints COPIES PASS or FAIL.
 
 const Args := preload("res://args.gd")
 const STEP := 1.0 / 72.0
@@ -31,6 +32,7 @@ var main: Node
 var map: Node
 var out := ""
 var loops := 24
+var specks := SPECKS
 var failed := false
 var errors := Errors.new()
 var most := 0
@@ -55,6 +57,8 @@ func _ready() -> void:
 			out = argument.trim_prefix("--out=")
 		elif argument.begins_with("--loops="):
 			loops = int(argument.trim_prefix("--loops="))
+		elif argument.begins_with("--specks="):
+			specks = argument.trim_prefix("--specks=").to_float()
 	OS.add_logger(errors)
 	run.call_deferred()
 
@@ -103,7 +107,7 @@ func shot(title: String) -> Image:
 	if out != "":
 		again.save_png("%s/%s_%s.png" % [out, main.ui.name_of(main.map_path), title])
 	var share := unlike(flown, again)
-	check(share <= SPECKS, "%s: %.4f%% of the view as flown isn't as picked there (%s)" % [
+	check(share <= specks, "%s: %.4f%% of the view as flown isn't as picked there (%s)" % [
 		title, 100.0 * share, map.stats()])
 	if share > SPECKS and out != "":
 		flown.save_png("%s/%s_%s_flown.png" % [out, main.ui.name_of(main.map_path), title])
@@ -221,7 +225,7 @@ func run() -> void:
 			break
 		if pictures.get(i) != null:
 			var share := unlike(pictures[i], await view())
-			check(share <= SPECKS, "back at state %d: %.4f%% of the view isn't as it was" % [i, 100.0 * share])
+			check(share <= specks, "back at state %d: %.4f%% of the view isn't as it was" % [i, 100.0 * share])
 		else:
 			await get_tree().process_frame
 	print("COPIES back at the start by its states: %s" % map.stats())
