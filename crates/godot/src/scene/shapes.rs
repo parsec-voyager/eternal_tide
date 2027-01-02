@@ -3,6 +3,7 @@
 //! triangles some seconds, so they're kept in a file (scene.rs's meshes()).
 
 use super::flat::{self, Facets};
+use super::groups::{self, Made};
 use super::{closed, parts};
 use eternal_tide_engine::hash::Map;
 use eternal_tide_engine::supply::side_by_side;
@@ -43,11 +44,14 @@ const CREASED: f32 = 2.0;
 /// that Godot takes a level to be off: it draws a level where that's a pixel
 const SMOOTHED: f32 = 2.0;
 
-/// From how many triangles, and how many times the corners by its places, a flat mesh is drawn by its places and only
-/// its outlines by its faces' own corners: one more draw for fewer corners
+/// From how many triangles a mesh's outlines are a surface of their own: of each, the triangles that look the wrong way
+/// for it aren't sent (groups.rs); and a flat mesh is drawn by its places, only its outlines by its faces' own corners
 const APART_LEAST: usize = 1000;
+/// Of a mesh that so many objects share at the most: what one of them can't see, another can
+const SHARED_MOST: usize = 3;
+/// Of any other, a flat one's are where it has so many times the corners by its faces that it has by its places, or where
+/// its outlines can have coarser levels from so many times nearer by than it can
 const APART: f64 = 1.5;
-/// Or from how many times nearer by its outlines can have coarser levels than it can: more memory for fewer triangles
 const SOONER: f32 = 1.5;
 
 /// A mesh as lists: its corners' places, the ways they look, its triangles; and its coarser levels, triangles over the
@@ -62,28 +66,33 @@ struct Solid {
     /// for a shading that can't be told apart (faces_kept())
     rims: Vec<(f32, Vec<i32>)>,
     faces: Option<Faces>,
+    /// Whether its outlines can be a surface of their own, and both be sent in groups
+    apart: bool,
+    grouped: bool,
 }
 
 /// A flat-shaded mesh's faces, which has one corner a place: the corners that they have (flat.rs), and its triangles
 /// over those; how big those are that a coarser level shades over. `own`: the triangles are the faces themselves, not a
-/// coarser level's of them. `apart`: its outlines can be a surface of their own
+/// coarser level's of them
 #[derive(Clone)]
 struct Faces {
     facets: Facets,
     over: Vec<i32>,
     smoothed: f32,
     own: bool,
-    apart: bool,
 }
 
 /// What's drawn of a mesh: its corners' places, the ways they look, its triangles and coarser levels; and from which
 /// corner on a flat-shaded object is shaded by its corners, not each triangle by its own way (scene.rs's flat_faces)
+#[derive(Clone)]
 struct Surface {
     places: Vec<Vector3>,
     ways: Vec<Vector3>,
     indices: Vec<i32>,
     coarser: Vec<(f32, Vec<i32>)>,
     smooth_from: usize,
+    /// Its triangles in groups (groups.rs), in that order then, if it's one of a mesh whose outlines are another
+    groups: Option<Made>,
 }
 
 /// Which parts of a mesh are of a closed one (Shape::closed), and its holes (Shape::hole)
@@ -107,22 +116,24 @@ pub(super) struct Shape {
     pub hole: Option<(Vector3, f32)>,
 }
 
-/// A mesh to make ready: whether its faces are flat (each looks one way, whatever its corners' normals say), and
-/// whether it's cut in parts if it's big
+/// A mesh to make ready: whether its faces are flat (each looks one way, whatever its corners' normals say)
 pub(super) struct Wanted {
     pub mesh: Gd<ArrayMesh>,
     pub flat: bool,
+    /// How many objects draw it
+    pub users: usize,
 }
 
 /// These meshes ready to draw (one that isn't of triangles: as it is). `cut`, for a scene of many triangles: the big
 /// ones in parts too, and a flat one's outlines a surface of their own where that spares corners (outlined()); a small
 /// scene's have lines at their edges instead, which take each face's own corners (edges.rs)
 pub(super) fn shapes(wanted: &[Wanted], cut: bool) -> Vec<Shape> {
-    let read: Vec<(Option<Solid>, bool)> = wanted.iter().map(|w| (solid(&w.mesh), w.flat)).collect();
+    let read: Vec<(Option<Solid>, bool, usize)> = wanted.iter().map(|w| (solid(&w.mesh), w.flat, w.users)).collect();
     // Each mesh, and its parts' triangles over its corners, or all of them
-    let meshes = side_by_side(&read, |(solid, flat)| {
+    let meshes = side_by_side(&read, |(solid, flat, users)| {
         let solid = solid.as_ref()?;
-        let solid = if *flat { solid.by_places() } else { solid.clone() };
+        let mut solid = if *flat { solid.by_places() } else { solid.clone() };
+        (solid.apart, solid.grouped) = (cut, cut && *users <= SHARED_MOST);
         let whole = !cut || solid.indices.len() <= 3 * WHOLE_MOST;
         let mut parts = parts::parts(&solid.places, &solid.indices, if whole { usize::MAX } else { PART_MOST });
         // (none, of a flat one squashed to a line or a point)
@@ -141,7 +152,7 @@ pub(super) fn shapes(wanted: &[Wanted], cut: bool) -> Vec<Shape> {
         let closed = parts.iter().map(|part| whole(part)).collect();
         Some((solid, parts, Closed { parts: closed, hole: open.and_then(|open| open.hole) }))
     });
-    let flat: Vec<bool> = read.into_iter().map(|(_, flat)| flat).collect();
+    let flat: Vec<bool> = read.into_iter().map(|(_, flat, _)| flat).collect();
     let as_is: Vec<bool> = meshes.iter().map(Option::is_none).collect();
     let counts: Vec<usize> = meshes.iter().map(|mesh| mesh.as_ref().map_or(0, |(_, parts, _)| parts.len())).collect();
     let each: Vec<(&Solid, bool, &Vec<i32>)> = (meshes.iter().zip(&flat))
@@ -153,7 +164,7 @@ pub(super) fn shapes(wanted: &[Wanted], cut: bool) -> Vec<Shape> {
         if *flat {
             let (facets, over) = Facets::of(&part.places, &part.indices);
             let smoothed = facets.smoothed(&part.places, &over);
-            part.faces = Some(Faces { facets, over, smoothed, own: true, apart: cut });
+            part.faces = Some(Faces { facets, over, smoothed, own: true });
         }
         part
     });
@@ -293,7 +304,7 @@ fn whole(parts: &[Solid], from: f32) -> Option<Solid> {
     }
     made.faces = facets.map(|facets| {
         let over = facets.nearest(&made.places, &made.indices);
-        Faces { facets, over, smoothed: 0.0, own: false, apart: false }
+        Faces { facets, over, smoothed: 0.0, own: false }
     });
     (!made.indices.is_empty()).then_some(made)
 }
@@ -365,6 +376,8 @@ impl Solid {
             places: corners.iter().map(|&c| self.places[c]).collect(),
             ways: corners.iter().map(|&c| self.ways[c]).collect(),
             indices,
+            apart: self.apart,
+            grouped: self.grouped,
             ..Solid::default()
         }
     }
@@ -381,57 +394,55 @@ impl Solid {
         }
     }
 
-    /// What's drawn of it: itself. A flat-shaded one by its faces' corners, its coarser levels by copies of those, as
-    /// they're shaded from corner to corner; or, if those corners are many more than its places, or its outlines can do
-    /// with coarser levels sooner, by its places, and its outlines, which go by the way a face looks, by a surface of
-    /// their own.
+    /// What's drawn of it: itself, and its outlines, the same again, by a surface of their own if it has triangles
+    /// enough and they're to be sent in groups (groups.rs). A flat-shaded one by its faces' corners, its coarser levels
+    /// by copies of those, as they're shaded from corner to corner; with outlines of their own it's drawn by its places,
+    /// far fewer, and only they go by the way a face looks.
     fn surfaces(&self) -> Vec<Surface> {
+        let apart = self.apart && self.indices.len() >= 3 * APART_LEAST;
+        let put = |surfaces: [Surface; 2]| match self.grouped {
+            true => surfaces.into_iter().zip(0..).map(|(surface, k)| surface.grouped(k)).collect(),
+            false => surfaces.to_vec(),
+        };
+        let itself = Surface {
+            places: self.places.clone(),
+            ways: self.ways.clone(),
+            indices: self.indices.clone(),
+            coarser: self.coarser.clone(),
+            smooth_from: self.places.len(),
+            groups: None,
+        };
         let Some(faces) = &self.faces else {
-            let (places, ways) = (self.places.clone(), self.ways.clone());
-            let smooth_from = places.len();
-            return vec![Surface {
-                places,
-                ways,
-                indices: self.indices.clone(),
-                coarser: self.coarser.clone(),
-                smooth_from,
-            }];
+            return if apart && self.grouped { put([itself.clone(), itself]) } else { vec![itself] };
         };
         let (places, ways) = faces.facets.corners(&self.places);
         let near = |(off, level): &(f32, Vec<i32>)| (*off, faces.facets.nearest(&self.places, level));
         let coarser: Vec<(f32, Vec<i32>)> = self.coarser.iter().map(near).collect();
-        let by_faces = Surface { places, ways, indices: faces.over.clone(), coarser, smooth_from: 0 };
+        let by_faces = Surface { places, ways, indices: faces.over.clone(), coarser, smooth_from: 0, groups: None };
         if !faces.own {
             return vec![by_faces];
         }
         let many = by_faces.places.len() as f64 > APART * self.places.len() as f64;
         let sooner = self.rims.iter().zip(&self.coarser).next().is_some_and(|(rim, own)| SOONER * rim.0 < own.0);
-        if faces.apart && (many || sooner) && self.indices.len() >= 3 * APART_LEAST {
-            let own = Surface {
-                places: self.places.clone(),
-                ways: self.ways.clone(),
-                indices: self.indices.clone(),
-                coarser: by_faces.coarser.clone(),
-                smooth_from: 0,
-            };
+        if apart && (self.grouped || many || sooner) {
+            let own = Surface { coarser: by_faces.coarser.clone(), ..itself };
             // (the outlines aren't shaded)
             let coarser = self.rims.iter().map(near).collect();
-            vec![own.with_smooth(&by_faces), Surface { smooth_from: by_faces.places.len(), coarser, ..by_faces }]
+            let outlines = Surface { smooth_from: by_faces.places.len(), coarser, ..by_faces.clone() };
+            put([own.with_smooth(&by_faces), outlines])
         } else {
-            let Surface { places, ways, indices, coarser, .. } = &by_faces;
-            let own = Surface {
-                places: places.clone(),
-                ways: ways.clone(),
-                indices: indices.clone(),
-                coarser: coarser.clone(),
-                smooth_from: 0,
-            };
-            vec![own.with_smooth(&by_faces)]
+            vec![by_faces.clone().with_smooth(&by_faces)]
         }
     }
 }
 
 impl Surface {
+    /// Its triangles in groups: the surface `surface` of its mesh
+    fn grouped(mut self, surface: u32) -> Surface {
+        self.groups = Some(Made::new(&self.places, &self.indices, surface));
+        self
+    }
+
     /// Its coarser levels, which are over the corners of another, given corners of their own after its
     fn with_smooth(mut self, of: &Surface) -> Surface {
         self.smooth_from = self.places.len();
@@ -456,7 +467,8 @@ fn mesh_of(surfaces: &[Surface]) -> Gd<ArrayMesh> {
         for (off, level) in &surface.coarser {
             coarser.set(*off, &PackedInt32Array::from(level.as_slice()));
         }
-        let mut arrays = arrays(&surface.places, &surface.ways, &surface.indices);
+        let indices = surface.groups.as_ref().map_or(&surface.indices, |made| &made.indices);
+        let mut arrays = arrays(&surface.places, &surface.ways, indices);
         if surface.smooth_from < surface.places.len() {
             // (the material's COLOR, white where a mesh has none)
             let color = |i| if i < surface.smooth_from { Color::WHITE } else { Color::BLACK };
@@ -464,6 +476,10 @@ fn mesh_of(surfaces: &[Surface]) -> Gd<ArrayMesh> {
             arrays.set(ArrayType::COLOR.ord() as usize, &colors.to_variant());
         }
         mesh.add_surface_from_arrays_ex(PrimitiveType::TRIANGLES, &arrays).lods(&coarser).done();
+    }
+    let made: Vec<_> = surfaces.iter().filter_map(|s| Some((s.groups.as_ref()?, s.places.len()))).collect();
+    if !made.is_empty() {
+        groups::keep(&mut mesh, &made);
     }
     mesh
 }

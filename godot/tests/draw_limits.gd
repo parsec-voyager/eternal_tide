@@ -80,6 +80,10 @@ func run() -> void:
 	var view := get_viewport()
 	view.mesh_lod_threshold = 0.5 * view.get_visible_rect().size.y / tan(deg_to_rad(0.5 * HIGH)) / PIXELS_A_RADIAN
 	draws(false)
+	# (a triangle blanked as no eye sees it, one corner three times over, is counted where its object is drawn from both
+	# sides: three sides without a length in the view. All of them sent, what's in the view and faces the eye is as many)
+	if main.map.has_method("set_seen_groups"):
+		main.map.set_seen_groups(false)
 	var camera: Camera3D = main.camera
 	for stop in range(STOPS + 1):
 		var whole := true

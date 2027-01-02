@@ -1086,8 +1086,11 @@ func picture(size: Vector2i) -> Image:
 	add_child(view)
 	camera.global_transform = main.camera.global_transform
 	camera.make_current()
+	# (a Blender scene goes on being drawn by what the eyes see, and by this one: main.gd's frames_look())
+	main.frames_also.append(camera)
 	for i in range(3):
 		await RenderingServer.frame_post_draw
+	main.frames_also.erase(camera)
 	# (drawn: the frames are the head's alone again while it's read, main.gd's taking)
 	view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	main.taking = false

@@ -106,8 +106,8 @@ pub fn read() {
 /// A level as it's drawn: its mesh's pieces and what's written of them
 struct Level {
     pieces: Vec<Piece>,
-    /// Each surface's indices with every piece drawn
-    indices: Vec<Vec<u8>>,
+    /// Each surface's indices with every piece drawn, and how many bytes one is
+    indices: Vec<(Vec<u8>, usize)>,
     /// Whether each piece's own indices are in the renderer's buffer, and the looks in a row it has been outside the
     /// view (LAG + 1 at the most)
     drawn: Vec<bool>,
@@ -175,15 +175,17 @@ pub struct FloorView {
     stats: Stats,
 }
 
-/// The runs of index bytes to write for the pieces that changed (their places in `pieces`, in order): each the first
-/// and the last piece of a run, pieces of one surface with GAP or less between them as one
-fn runs(pieces: &[Piece], changed: &[usize]) -> Vec<(usize, usize)> {
+/// The runs of index bytes to write for the pieces that changed (their places in `pieces`, in order), an index `wide`
+/// bytes: each the first and the last piece of a run, pieces of one surface with GAP or less between them as one
+fn runs(pieces: &[Piece], changed: &[usize], wide: usize, gap: usize) -> Vec<(usize, usize)> {
     let mut runs: Vec<(usize, usize)> = Vec::new();
     for &at in changed {
         let next = &pieces[at];
         if let Some((_, last)) = runs.last_mut() {
             let before = &pieces[*last];
-            if before.surface == next.surface && 2 * (next.first - before.first - before.count) as usize <= GAP {
+            // (of another surface, it starts over)
+            let between = || (next.first - before.first - before.count) as usize;
+            if before.surface == next.surface && wide * between() <= gap {
                 *last = at;
                 continue;
             }
@@ -193,37 +195,56 @@ fn runs(pieces: &[Piece], changed: &[usize]) -> Vec<(usize, usize)> {
     runs
 }
 
-/// The index bytes of a surface (`indices`) from its piece `pieces[0]` to its piece `pieces[last]`, those of a piece
-/// not drawn all its first corner's
-fn laid(indices: &[u8], pieces: &[Piece], drawn: &[bool], out: &mut Vec<u8>) {
+/// The index bytes of a surface (`indices`, each `wide` bytes) from its piece `pieces[0]` to its piece `pieces[last]`,
+/// those of a piece not drawn all its first corner's
+fn laid(indices: &[u8], pieces: &[Piece], drawn: &[bool], wide: usize, out: &mut Vec<u8>) {
     out.clear();
     for (piece, drawn) in pieces.iter().zip(drawn) {
-        let own = &indices[2 * piece.first as usize..2 * (piece.first + piece.count) as usize];
+        let own = &indices[wide * piece.first as usize..wide * (piece.first + piece.count) as usize];
         if *drawn {
             out.extend_from_slice(own);
         } else {
-            let corner = [own[0], own[1]];
-            out.extend(std::iter::repeat_n(corner, piece.count as usize).flatten());
+            (0..piece.count).for_each(|_| out.extend_from_slice(&own[..wide]));
         }
     }
+}
+
+/// A mesh's pieces that changed (their places, in order) written as they're now to be: `indices` each surface's with
+/// every piece drawn, an index so many bytes. How many writes that was, and their bytes
+pub(crate) fn send(
+    mesh: Rid,
+    pieces: &[Piece],
+    drawn: &[bool],
+    indices: &[(Vec<u8>, usize)],
+    changed: &[usize],
+    gap: usize,
+) -> (usize, usize) {
+    let (mut bytes, mut writes, mut all) = (Vec::new(), 0, 0);
+    // (each surface's by itself: the two may have indices of unlike widths)
+    for changed in changed.chunk_by(|&a, &b| pieces[a].surface == pieces[b].surface) {
+        let surface = pieces[changed[0]].surface;
+        let (own, wide) = &indices[surface as usize];
+        for (a, b) in runs(pieces, changed, *wide, gap) {
+            laid(own, &pieces[a..=b], &drawn[a..=b], *wide, &mut bytes);
+            RenderingServer::singleton().mesh_surface_update_index_region(
+                mesh,
+                surface as i32,
+                (wide * pieces[a].first as usize) as i32,
+                &PackedByteArray::from(&bytes[..]),
+            );
+            writes += 1;
+            all += bytes.len();
+        }
+    }
+    (writes, all)
 }
 
 impl Level {
     /// The pieces that changed (their places, in order) written as they're now to be
     fn send(&self, changed: &[usize], stats: &mut Stats) {
-        let mut bytes = Vec::new();
-        for (a, b) in runs(&self.pieces, changed) {
-            let first = &self.pieces[a];
-            laid(&self.indices[first.surface as usize], &self.pieces[a..=b], &self.drawn[a..=b], &mut bytes);
-            RenderingServer::singleton().mesh_surface_update_index_region(
-                self.own.get_rid(),
-                first.surface as i32,
-                2 * first.first as i32,
-                &PackedByteArray::from(&bytes[..]),
-            );
-            stats.writes += 1;
-            stats.bytes += bytes.len();
-        }
+        let (writes, bytes) = send(self.own.get_rid(), &self.pieces, &self.drawn, &self.indices, changed, GAP);
+        stats.writes += writes;
+        stats.bytes += bytes;
     }
 
     /// A look: each piece drawn while it's `wanted` and reaches the view (no `sides`: every piece does), and blanked
@@ -333,7 +354,7 @@ impl FloorView {
         let count = laid.pieces.len();
         let mut level = Level {
             pieces: laid.pieces,
-            indices: laid.indices,
+            indices: laid.indices.into_iter().map(|own| (own, 2)).collect(),
             drawn: vec![!laid.blank; count],
             // (blanked from its first look)
             outside: vec![LAG; count],
@@ -543,10 +564,10 @@ mod tests {
             piece(0, 7 + 2 * gap, 3),
             piece(1, 0, 3),
         ];
-        assert_eq!(runs(&pieces, &[]), []);
+        assert_eq!(runs(&pieces, &[], 2, GAP), []);
         // (over a gap of GAP bytes, not over one of a byte's index more, and never from surface to surface)
-        assert_eq!(runs(&pieces, &[0, 2]), [(0, 2)]);
-        assert_eq!(runs(&pieces, &[0, 2, 4, 5]), [(0, 2), (4, 4), (5, 5)]);
+        assert_eq!(runs(&pieces, &[0, 2], 2, GAP), [(0, 2)]);
+        assert_eq!(runs(&pieces, &[0, 2, 4, 5], 2, GAP), [(0, 2), (4, 4), (5, 5)]);
     }
 
     #[test]
@@ -581,10 +602,10 @@ mod tests {
         let indices: Vec<u8> = (0..12u16).flat_map(|i| (i + 300).to_le_bytes()).collect();
         let pieces = [piece(0, 3, 3), piece(0, 6, 3), piece(0, 9, 3)];
         let mut out = Vec::new();
-        laid(&indices, &pieces, &[true, false, true], &mut out);
+        laid(&indices, &pieces, &[true, false, true], 2, &mut out);
         let read: Vec<u16> = out.chunks(2).map(|c| u16::from_le_bytes([c[0], c[1]]) - 300).collect();
         assert_eq!(read, [3, 4, 5, 6, 6, 6, 9, 10, 11]);
-        laid(&indices, &pieces, &[true; 3], &mut out);
+        laid(&indices, &pieces, &[true; 3], 2, &mut out);
         assert_eq!(out, indices[6..]);
     }
 }

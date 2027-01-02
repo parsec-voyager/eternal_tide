@@ -6,13 +6,19 @@
 //! - A closed object (closed.rs) is drawn without its faces turned away, from outside it: the outlines, its back faces
 //!   drawn wider, stay. With an eye in it, or its view's start cutting it open, both sides are.
 //! - A mesh, or a part of one (parts.rs), wholly behind the biggest faces near by is left out (the engine's behind.rs).
+//! - So is one out of every eye's view. Godot leaves those out itself, but for a headset by one view that holds both
+//!   eyes', and that starts at the eyes: in a scene of smaller and smaller copies, all those about the drone, nearer
+//!   than what's drawn at all, were sent.
+//! - A big one is sent in groups of its triangles, those that are seen (groups.rs).
 //!
 //! The host says where the eyes are once a frame, after everything that moves them (main.gd's frames_look()). Without
 //! them everything is drawn, from both sides.
 
 use super::PART;
 use super::closed::WAYS;
+use super::sheet::{self, Moves, Placed, Sheet, User};
 use crate::drone::map_axes;
+use crate::frames::view;
 use eternal_tide_engine::behind::{Eye, Screen, Sight, Walls};
 use eternal_tide_engine::chart::V3;
 use eternal_tide_engine::closest::{Biggest, Block, Owners, Search, Triangles};
@@ -20,6 +26,7 @@ use godot::classes::{ArrayMesh, MeshInstance3D, Shader, ShaderMaterial};
 use godot::obj::EngineBitfield;
 use godot::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
+use std::time::Instant;
 
 /// How big a triangle has to look for things to be looked for behind it (a solid angle: some 6 degrees across), and how
 /// many of them at the most, the biggest in view (400 hid no more in five scenes, and took twice as long)
@@ -142,13 +149,16 @@ pub(super) struct Drawn {
     open: bool,
     /// Its box: a corner, and the ways from there to the three next to it (Blender's world units and axes)
     about: [V3; 4],
+    /// Where its mesh is drawn: its object's place there, and its axes
+    placed: Placed,
     /// How far from there it may be drawn (APART)
     off: f64,
     mirrored: bool,
     /// Whether it's what the object is drawn by from as far off as the camera is (scene.rs's Cut)
     pub near: bool,
-    /// Whether it's left out, as behind something
+    /// Whether it's left out, as behind something, or as out of every eye's view
     behind: bool,
+    outside: bool,
 }
 
 /// What of a scene is left out
@@ -169,14 +179,36 @@ pub(super) struct Seen {
     /// The look before which nothing's looked for behind anything, and how many it was put off by (REST)
     rests: u32,
     rest: u32,
-    /// A test's: how many triangles hid things, and how many meshes were behind them and drawn from the front, last look
-    pub told: [usize; 3],
+    /// The meshes sent in groups, and how fast the view turns
+    sheets: Vec<Sheet>,
+    /// The next of them to be kept near what's to be seen of it while it isn't drawn
+    next: usize,
+    moves: Moves,
+    /// A test's: whether all of them are sent instead
+    ungrouped: bool,
+    turning: view::Turning,
+    /// A test's: how many triangles hid things, how many meshes were behind them, drawn from the front and out of the
+    /// view, last look; and what was sent of those sent in groups
+    pub told: [usize; 4],
+    pub sent: sheet::Told,
 }
 
 impl Drawn {
     pub fn new(node: Gd<MeshInstance3D>, coat: usize, closed: bool, outlined: bool) -> Drawn {
-        let (about, off) = ([[0.0; 3]; 4], 0.0);
-        Drawn { node, coat, closed, outlined, open: false, about, off, mirrored: false, near: true, behind: false }
+        Drawn {
+            node,
+            coat,
+            closed,
+            outlined,
+            open: false,
+            about: [[0.0; 3]; 4],
+            placed: Placed::new([0.0; 3], Transform3D::IDENTITY),
+            off: 0.0,
+            mirrored: false,
+            near: true,
+            behind: false,
+            outside: false,
+        }
     }
 
     /// The ball about its box: its middle, and how far it reaches
@@ -189,6 +221,7 @@ impl Drawn {
     /// Where its box is: `at` the object's place, and its mesh's axes there
     pub fn place(&mut self, at: V3, axes: Transform3D) {
         self.mirrored = axes.basis.determinant() < 0.0;
+        self.placed = Placed::new(at, axes);
         let Some(mesh) = self.node.get_mesh() else { return };
         let own = mesh.get_aabb();
         let [across, up, over] = [Vector3::RIGHT, Vector3::UP, Vector3::BACK].map(|way| axes.basis * (own.size * way));
@@ -198,15 +231,36 @@ impl Drawn {
         self.about[0] = std::array::from_fn(|k| at[k] + self.about[0][k]);
     }
 
+    /// Whether its box is wholly past one side of an eye's view, or nearer than that starts, for an eye that may be so
+    /// far from where it's said to be
+    fn out_of(&self, eye: &Eye, off: f64) -> bool {
+        let [x, y, back] = eye.axes;
+        let [left, right, down, up] = eye.sides;
+        let dot = |a: V3, b: V3| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        let corner: V3 = std::array::from_fn(|k| self.about[0][k] - eye.at[k]);
+        // (how much of the box is the farthest from being past: a way that's how far out, and from where on it is)
+        let past = |way: V3, from: f64| {
+            let long = dot(way, way).sqrt();
+            let least = dot(way, corner) + self.about[1..].iter().map(|side| dot(way, *side).min(0.0)).sum::<f64>();
+            least - from > (off + self.off) * long
+        };
+        let side = |way: V3, side: f64, sign: f64| past(std::array::from_fn(|k| sign * (way[k] + side * back[k])), 0.0);
+        side(x, left, -1.0) || side(x, right, 1.0) || side(y, down, -1.0) || side(y, up, 1.0) || past(back, -eye.start)
+    }
+
     /// Drawn or not, by which of the object's meshes is, and by what it's behind
     pub fn show(&mut self) {
-        let shown = self.near && !self.behind;
+        let shown = self.shown();
         if self.node.has_meta(PART) {
             self.node.set_visible(shown);
         } else {
             // (by its layers: hidden, a node hides those under it)
             self.node.set_layer_mask(u32::from(shown));
         }
+    }
+
+    fn shown(&self) -> bool {
+        self.near && !self.behind && !self.outside
     }
 }
 
@@ -221,6 +275,14 @@ pub(super) fn eye_of(eye: Transform3D, lens: Projection, to_scene: impl Fn(Vecto
     let axis = |v: Vector3| map_axes(v.try_normalized().unwrap_or(Vector3::ZERO));
     let axes = [eye.basis.col_a(), eye.basis.col_b(), eye.basis.col_c()].map(axis);
     Eye { at: to_scene(eye.origin), axes, sides: sides.map(|a| a.clamp(-most, most).tan()), start }
+}
+
+/// An eye that sees so much further past its view's sides (rad)
+pub(super) fn wider(eye: &Eye, aside: f64) -> Eye {
+    let most = std::f64::consts::FRAC_PI_2 - 0.02;
+    let [left, right, down, up] = eye.sides.map(f64::atan);
+    let sides = [left - aside, right + aside, down - aside, up + aside];
+    Eye { sides: sides.map(|a| a.clamp(-most, most).tan()), ..*eye }
 }
 
 /// Where an eye's view starts: the flat piece of space it's all seen through, as thick as the eye may be off, or turned
@@ -296,6 +358,19 @@ impl Seen {
         (owners, objects): (&[usize], usize),
     ) -> Seen {
         ordered(&mut coats, outlines, &shaders);
+        // (objects can share a mesh)
+        let mut sheets: Vec<Sheet> = Vec::new();
+        let mut known: BTreeMap<InstanceId, Option<usize>> = BTreeMap::new();
+        for (i, d) in drawn.iter().enumerate().filter(|(_, d)| d.outlined) {
+            let Some(mesh) = d.node.get_mesh().and_then(|m| m.try_cast::<ArrayMesh>().ok()) else { continue };
+            let sheet = known.entry(mesh.instance_id()).or_insert_with(|| {
+                sheets.extend(Sheet::of(&mesh));
+                sheets.last().filter(|sheet| *sheet.mesh() == mesh).map(|_| sheets.len() - 1)
+            });
+            if let Some(sheet) = *sheet {
+                sheets[sheet].users.push(i);
+            }
+        }
         Seen {
             drawn,
             coats,
@@ -309,8 +384,20 @@ impl Seen {
             looks: 0,
             rests: 0,
             rest: 0,
-            told: [0; 3],
+            sheets,
+            next: 0,
+            moves: Moves::default(),
+            ungrouped: false,
+            turning: view::Turning::default(),
+            told: [0; 4],
+            sent: sheet::Told::default(),
         }
+    }
+
+    /// What's told of the last look, in a row
+    pub fn stats(&self) -> PackedInt32Array {
+        let sheet::Told { all, sent, writes, bytes, took } = self.sent;
+        self.told.iter().chain(&[all, sent, writes, bytes, (1e6 * took) as usize]).map(|&n| n as i32).collect()
     }
 
     pub fn drawn(&mut self, i: usize) -> &mut Drawn {
@@ -359,14 +446,15 @@ impl Seen {
 
     /// Everything drawn, from both sides
     fn whole(&mut self) {
-        self.told = [0; 3];
+        self.told = [0; 4];
         for coats in self.coats.iter_mut().filter(|coats| coats.front) {
             coats.turn(false, &self.shaders);
         }
-        for d in self.drawn.iter_mut().filter(|d| d.behind) {
-            d.behind = false;
+        for d in self.drawn.iter_mut().filter(|d| d.behind || d.outside) {
+            (d.behind, d.outside) = (false, false);
             d.show();
         }
+        self.sheets.iter_mut().for_each(|sheet| sheet.whole(&mut self.sent));
     }
 
     /// What the eyes see drawn, and the rest left out; `slack`: how far they may be from there when the picture is drawn
@@ -398,8 +486,13 @@ impl Seen {
             let started = |eye: &Eye| Eye { start: eye.start + slack, ..*eye };
             eyes.iter().map(|eye| Screen::new(started(eye), &walls, slack)).collect()
         };
-        (self.told[1], self.told[2]) = (0, 0);
+        // How much further than ASIDE the view may have turned on, by how fast it does
+        let lens = view::Lens { eye: eyes[0].at, axes: eyes[0].axes, half: [0.0; 2], apart: 0.0 };
+        let aside = (self.turning.margin(Some(&lens)) - view::MARGIN).max(0.0);
+        let wider: Vec<Eye> = eyes.iter().map(|eye| wider(eye, aside)).collect();
+        self.told = [self.told[0], 0, 0, 0];
         for d in self.drawn.iter_mut().filter(|d| d.near) {
+            let outside = wider.iter().all(|eye| d.out_of(eye, slack));
             // (out of one eye's view and behind something for the other: behind it)
             let mut behind = false;
             for screen in &screens {
@@ -412,8 +505,8 @@ impl Seen {
                     Sight::Outside => {}
                 }
             }
-            if behind != d.behind {
-                d.behind = behind;
+            if (behind, outside) != (d.behind, d.outside) {
+                (d.behind, d.outside) = (behind, outside);
                 d.show();
             }
             let coats = &self.coats[d.coat];
@@ -426,13 +519,62 @@ impl Seen {
             }
             self.told[1] += usize::from(behind);
             self.told[2] += usize::from(!d.open && !behind && coats.front);
+            self.told[3] += usize::from(outside);
         }
+        self.send(eyes, slack, aside);
         if self.told[1] > 0 {
             self.rest = 0;
         } else if self.looks >= self.rests {
             self.rest = (2 * self.rest).clamp(REST, REST_MOST);
             self.rests = self.looks.saturating_add(self.rest);
         }
+    }
+
+    /// Whether the outlines are drawn, from now on
+    pub fn lined(&mut self, lined: bool) {
+        self.moves.lined(lined);
+    }
+
+    /// A test's: the big meshes sent whole, or in groups again
+    pub fn group(&mut self, on: bool) {
+        self.ungrouped = !on;
+        self.sheets.iter_mut().for_each(|sheet| sheet.whole(&mut self.sent));
+    }
+
+    /// The big meshes sent in groups, those the eyes may see
+    fn send(&mut self, eyes: &[Eye], slack: f64, aside: f64) {
+        let began = Instant::now();
+        self.moves.to(eyes, slack, aside);
+        let (drawn, coats) = (&self.drawn, &self.coats);
+        let user = |&i: &usize| -> User { (i, &drawn[i].placed, coats[drawn[i].coat].front && !drawn[i].open) };
+        let mut left = sheet::LEFT_OUT;
+        let mut users: Vec<User> = Vec::new();
+        (self.sent.all, self.sent.sent) = (0, 0);
+        if self.ungrouped {
+            return;
+        }
+        for sheet in &mut self.sheets {
+            users.clear();
+            users.extend(sheet.users.iter().filter(|&&i| drawn[i].shown()).map(user));
+            if !users.is_empty() {
+                sheet.look(&self.moves, &users, &mut left, &mut self.sent);
+            }
+        }
+        // And some in turn
+        let (count, mut groups, mut unseen) = (self.sheets.len(), sheet::IN_TURN, sheet::UNSEEN);
+        for _ in 0..count {
+            if groups == 0 || unseen == 0 {
+                break;
+            }
+            let sheet = &mut self.sheets[self.next];
+            let shown = sheet.users.iter().any(|&i| drawn[i].shown());
+            users.clear();
+            users.extend(sheet.users.iter().filter(|&&i| !shown || drawn[i].shown()).map(user));
+            if sheet.turn(&self.moves, &users, shown, &mut groups, &mut unseen, &mut self.sent) {
+                self.next = (self.next + 1) % count;
+            }
+        }
+        self.sent.took += began.elapsed().as_secs_f64();
     }
 
     /// The search for the biggest triangles about gone on with, and begun again from where the eyes are now once it's

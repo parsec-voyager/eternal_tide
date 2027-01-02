@@ -9,7 +9,8 @@ extends Node
 ## And what draws it all is ready with its first picture: a pipeline made later, as an object is first turned to be drawn
 ## from the front only or from both sides, holds that frame (first_draws.rs).
 ## The places: ones that show each of these, and then some right at a surface, in it or before it (--places=), any way
-## round. Prints a SCENE SEEN line a check, and SCENE SEEN PASS or FAIL, then quits. --shots=<folder>: both pictures of
+## round. And on ways past them, the eye looking about, a picture now and then: what of the big meshes is sent
+## (crates/godot/src/scene/sheet.rs) is found out bit by bit as it goes, and has to hold at every step. Prints a SCENE SEEN line a check, and SCENE SEEN PASS or FAIL, then quits. --shots=<folder>: both pictures of
 ## each place where they differ. Any map to start with.
 
 const Args := preload("res://args.gd")
@@ -26,6 +27,9 @@ const NEAR := 0.1
 ## apart by the last digits of how far they are, and one of them may be a far side
 const DIFFER := 8
 const DIFFERENT := 100
+## The looks of a way, and how many there are to a picture
+const STEPS := 90
+const TO_A_PICTURE := 5
 ## How many looks an object is drawn from both sides after an eye was in it, and some (seen.rs's HELD)
 const LOOKS := 50
 var failed := 0
@@ -163,18 +167,23 @@ func compared(what: String) -> Dictionary:
 	var seen: Array = await drawn()
 	look(true)
 	var whole: Array = await drawn()
-	var a: PackedByteArray = seen[0].get_data()
-	var b: PackedByteArray = whole[0].get_data()
+	return {"differ": differing(what, seen[0], whole[0]), "sent": seen[1], "whole": whole[1], "told": told,
+		"middle": seen[0].get_pixelv(SIZE / 2)}
+
+
+## How many pixels of two pictures differ
+func differing(what: String, seen: Image, whole: Image) -> int:
+	var a := seen.get_data()
+	var b := whole.get_data()
 	var differ := 0
 	if a != b:
 		for i in range(0, a.size(), 4):
 			var most := maxi(absi(a[i] - b[i]), maxi(absi(a[i + 1] - b[i + 1]), absi(a[i + 2] - b[i + 2])))
 			differ += 1 if most > DIFFER else 0
 	if shots != "" and differ > 0:
-		seen[0].save_png(shots.path_join("%s_seen.png" % what))
-		whole[0].save_png(shots.path_join("%s_whole.png" % what))
-	return {"differ": differ, "sent": seen[1], "whole": whole[1], "told": told,
-		"middle": seen[0].get_pixelv(SIZE / 2)}
+		seen.save_png(shots.path_join("%s_seen.png" % what))
+		whole.save_png(shots.path_join("%s_whole.png" % what))
+	return differ
 
 
 ## From a place that shows something: the same picture
@@ -240,8 +249,10 @@ func run() -> void:
 	var first := made_ready()
 	await seen_from_places()
 	await seen_from_anywhere()
+	await seen_on_ways()
 	check(made_ready() == first, "what draws it was all ready with the first picture: %s pipelines then, %s at the end"
 		% [first, made_ready()])
+	await seen_without_outlines()
 	view.free()
 	MadeScene.swept(FOLDER, MAP)
 	print("SCENE SEEN %s" % ("PASS" if failed == 0 else "FAIL (%d)" % failed))
@@ -314,3 +325,66 @@ func seen_from_anywhere() -> void:
 			check(false, "place %d, at %s: %d pixels differ" % [k, node.name, found["differ"]])
 	check(worst <= DIFFERENT, "from %d places at surfaces %d pixels differ in all, %d at the most; "
 		% [places, sum, worst] + "%d triangles of %d sent" % sent)
+
+
+## A way from one place to another, always half as far from that one after as many looks, the eye turning up to `turn`
+## a look about where it's going
+func step(k: int, from_there: Vector3, to: Vector3, turn: float) -> void:
+	var at := to + (from_there - to) * pow(0.5, 6.0 * k / STEPS) + 0.05 * (from_there - to) * (1.0 - float(k) / STEPS)
+	put(at, to - at)
+	eye.global_basis = (eye.global_basis * Basis(Vector3.UP, 5.0 * turn * sin(k / 5.0))
+		* Basis(Vector3.BACK, 3.0 * turn * sin(k / 3.0)))
+
+
+## The pictures of a way with a look each step and no more, and then the same ones with everything drawn. It starts as
+## after a while at its first place
+func along(what: String, from_there: Vector3, to: Vector3, turn: float) -> Dictionary:
+	var seen: Array = []
+	var left := [0, 0]
+	var told: PackedInt32Array = scene.seen_stats()
+	step(0, from_there, to, turn)
+	for k in LOOKS:
+		look(false)
+	for k in STEPS:
+		step(k, from_there, to, turn)
+		look(false)
+		if k % TO_A_PICTURE == 0:
+			seen.append((await drawn())[0])
+			var now: PackedInt32Array = scene.seen_stats()
+			left[0] += now[4] - now[5]
+			left[1] += now[4]
+	var writes: int = scene.seen_stats()[6] - told[6]
+	look(true)
+	var worst := 0
+	for k in range(0, STEPS, TO_A_PICTURE):
+		step(k, from_there, to, turn)
+		worst = maxi(worst, differing("%s_%d" % [what, k], seen[k / TO_A_PICTURE], (await drawn())[0]))
+	check(worst <= DIFFERENT, "on a way %s %d pixels differ at the most; %d triangles of %d left out of the meshes drawn, %d writes"
+		% [what, worst, left[0], left[1], writes])
+	return {"left": left[0], "all": left[1]}
+
+
+func seen_on_ways() -> void:
+	var left := 0
+	var all := 0
+	for way: Array in [["to a ball in parts", Vector3(150.0, 90.0, 60.0), Vector3(20.0, 30.0, -100.0)],
+			["past the wall to the balls", Vector3(700.0, 300.0, -400.0), Vector3(100.0, 40.0, -820.0)],
+			["into the box with a hole", Vector3(-200.0, 80.0, 400.0), Vector3(10.0, 0.0, 150.0)],
+			["to the mirrored ones", Vector3(-100.0, -200.0, 500.0), Vector3(-250.0, -50.0, 345.0)]]:
+		for turn: float in [0.0, 0.1]:
+			var found: Dictionary = await along(way[0] + (", looking about" if turn > 0.0 else ""), way[1], way[2], turn)
+			left += found["left"]
+			all += found["all"]
+	check(left > 0.25 * all, "%d triangles of the %d in the meshes drawn on those ways were left out" % [left, all])
+
+
+## The outlines not drawn, as while the host draws Blender's: none of their triangles are sent, and they come back
+func seen_without_outlines() -> void:
+	var at := [Vector3(150.0, 90.0, 60.0), Vector3(-0.6, -0.3, -0.7)]
+	var with: Dictionary = await from("a ball in parts, with its outlines", at[0], at[1])
+	scene.set_own_outlines(false)
+	var without: Dictionary = await from("and without", at[0], at[1])
+	check(without["told"][5] < 0.7 * with["told"][5], "%d triangles of the big meshes sent with them, %d without"
+		% [with["told"][5], without["told"][5]])
+	scene.set_own_outlines(true)
+	await from("and with them again", at[0], at[1])

@@ -50,6 +50,14 @@ fps at the start view.
 - What nobody can see of such a big scene isn't drawn (`scene/seen.rs`, since 27 December 2026). In the headset it goes
   by how many triangles in the view the graphics chip has to put in its bins, some 0.8 million at 72 fps: six scenes of
   0.9 to 2.4 million ran at 37 to 57.
+  - And by how many are sent to the chip at all, some 2 ms for a million that it then finds to be off the picture or
+    turned away: 60 to 80% of six scenes'. So a mesh of over 1,000 triangles that no more than three objects share is
+    sent in groups, each of triangles near each other that look one way to within 20 degrees, and only the groups some
+    eye may see (`scene/groups.rs`, `scene/sheet.rs`, since 2 January 2027). Its outlines are a surface of their own for
+    that: they're the faces that look away. 15 to 60% fewer triangles are sent in most big scenes, for 0.3 to 0.9 ms of
+    the cloud's processor in a fast dive.
+  - An object out of both eyes' views. Godot leaves those out by one view that holds both eyes' and starts at the eyes,
+    so in a scene of smaller and smaller copies all those right about the drone, nearer than what's drawn, were sent.
   - A closed object's far sides, from outside it: a third of all triangles, the outlines counted. The game finds out by
     itself which objects are closed (`scene/closed.rs`); a small hole, or a face turned over, does no harm, but a shape
     that's open, or has a loose piece turned inside out, is drawn from both sides (in Blender, Mesh > Normals >

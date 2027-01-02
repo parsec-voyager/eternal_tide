@@ -390,7 +390,8 @@ anew, so a map can't grow past it by small steps either.
 - **How it counts:** Godot's own number has every triangle sent, those behind the eye and facing away too, which cost next
   to nothing. A layer between Godot and Vulkan (`tools/draw_count.c`) asks Mesa's driver how many are left. That driver
   counts before it leaves out the faces turned away, but for triangles drawn as outlines, so everything is drawn as
-  outlines meanwhile: the pictures are of no use, and only this driver's counts are.
+  outlines meanwhile: the pictures are of no use, and only this driver's counts are. A big scene's blanked groups (maps.md,
+  "Scene maps") would be counted so too, so all of its groups are sent here: what's in view and faces the eye stays the same.
 - **A new public map** gets a line of its name with nothing between the bars, then `--write`. A map whose dive ends in the
   bare surface gets a slower one (`--dive=<heights a second>` at the line's end).
 - **Maps that aren't public** are held to a list of their own, kept off GitHub: `--maps=<their folder> --list=<the list>`
@@ -990,7 +991,9 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   from near by: all of each, once, wherever the camera is; and it holds a flat-shaded object's faces and coarser levels
   in both sizes of scene, and that each corner is where the file has it. And `scene_seen` draws one as the game does,
   what nobody can see left out, and whole, from 70 places, and holds the two pictures against each other: behind a wall,
-  in an object, through a hole, and where two objects' faces lie in one place. The engine's side of it is
+  in an object, through a hole, and where two objects' faces lie in one place. Since 2 January 2027 on eight ways flown
+  past them too, a look a step, the eye turning up to 8 degrees a step: which groups of a mesh's triangles are sent is
+  found out bit by bit, and holds only as far as the eyes have gone. The engine's side of it is
   `crates/engine/tests/behind.rs` and `closest.rs`.
 - 12-27 no test looked at a scene's object that's mirrored by its scale (S X -1, Ctrl+M): smooth it was lit from the wrong
   side, and flat-shaded too from afar, or by a MatCap from near by (found by a code review) -> regress
