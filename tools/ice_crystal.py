@@ -13,7 +13,7 @@ ICE, SKY, SEA, VIOLET, LILAC, MINT = (
     [0.50, 0.95, 1.0], [0.10, 0.72, 1.0], [0.10, 0.36, 1.0], [0.34, 0.44, 1.0], [0.80, 0.48, 1.0], [0.30, 1.0, 0.80])
 
 # An arm's smaller arms: how far along it, and how big; the spikes at one of those places; and the flake at its tip.
-# These and how wide an arm is say how many pieces there are to see at once: the game draws 80,000 at the most in a headset
+# These and how wide an arm is say how many pieces there are to see at once: a headset is given 80,000 at the most
 ARMS, SPIKES, TIP = ((0.32, 0.24), (0.54, 0.30), (0.77, 0.18)), (0.54, 0.16), 0.12
 # The flakes along a spike, and along the two big ones through the crystal's middle
 FLAKES, MAST_FLAKES = ((0.62, 0.36),), ((0.42, 0.48), (0.72, 0.33), (1.0, 0.20))
@@ -46,7 +46,8 @@ def spike(flakes):
 def crystal(seed):
     arm = [held("bar", "bar", 1.0)]
     for k, (along, size) in enumerate(ARMS):
-        arm += [held(f"{side} {k + 1}", "arm", size, along, turn(Y, lean)) for side, lean in (("right", 60.0), ("left", -60.0))]
+        for side, lean in (("right", 60.0), ("left", -60.0)):
+            arm.append(held(f"{side} {k + 1}", "arm", size, along, turn(Y, lean)))
     along, size = SPIKES
     arm += [held(side, "spike", size, along, turn(X, lean)) for side, lean in (("up", -90.0), ("down", 90.0))]
     flake = [held("plate", "plate", 0.33), held("middle", "middle", 0.17)]
