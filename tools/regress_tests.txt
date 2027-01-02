@@ -143,6 +143,8 @@ grown_dive_land       | mac   | 200 | @pc=beside @test=grown_dive --map=@made:la
 grown_dive_mandelbrot | mac   | 120 | @pc=beside @test=grown_dive --map=res://maps/mandelbrot.mandelbrot.json
 grown_dive_cells      | mac   | 200 | @pc=beside @fps=60 @test=grown_dive --map=@made:cantor.copies.json
 grown_dive_tetra      | mac   | 200 | @pc=beside @fps=60 @test=grown_dive --map=res://maps/sierpinski.fractal.json
+march_smooth          | mac   | 120 | @pc --map=@made:menger.march.json --drone
+march_smooth_bulb     | mac   | 120 | @pc @test=march_smooth --map=@made:mandelbulb_near.march.json --drone
 ahead_first           | mac   | 120 | @pc=beside --map=res://maps/sierpinski.fractal.json
 march_click           | mac   | 200 | @pc=headless --map=@made:menger.march.json
 select_inside         | mac   | 200 | @pc=beside @fps=60 --map=@made:mandelbulb.march.json
@@ -295,5 +297,6 @@ xr_worlds             | quest | 600 | @standin @standin=--slow --tiles=synthetic
 xr_yoyo               | quest | 200 | --map=res://maps/monkey_smooth.json
 # (a solid fractal as it opens; the headset's app holds none of the maps made here)
 xr_open               | standin | 90 | --map=@made:mandelbox.march.json
+xr_march_smooth       | standin | 90 | @test=xr_march --map=@made:menger.march.json --size=3 --region=0.7 --bend=0.67 --smooth-edges
 # (a PC's headset, only a made-up one so far: its hands are moved by the test, its floor kept light for the processor)
 pc_headset            | standin | 60 | --vr --menu --map=res://maps/plane_2x2_strapwork.json --detail=30 --pieces-most=3 --reach-most=4

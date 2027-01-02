@@ -24,6 +24,21 @@ vec2 clear_kept(float far) {
 	return vec2(floor(at) / 1023.0, floor(1023.0 * fract(at)) / 1023.0);
 }
 
+// How far a ray went, in the same way but to a float's last digits, as its picture keeps it (march_far.gdshaderinc)
+vec3 went_kept(float far) {
+	if (far >= reach) {
+		return vec3(1.0);
+	}
+	float at = 1023.0 * clamp(1.0 + log2(max(far, TINY) / reach) / DOUBLINGS, 0.0, 0.9999);
+	float next = 1023.0 * fract(at);
+	return vec3(floor(at), floor(next), round(1023.0 * fract(next))) / 1023.0;
+}
+
+float went_told(vec3 kept) {
+	vec3 digits = round(1023.0 * kept);
+	return digits.x >= 1023.0 ? reach : reach * exp2(DOUBLINGS * ((digits.x + (digits.y + digits.z / 1023.0) / 1023.0) / 1023.0 - 1.0));
+}
+
 float clear_told(vec2 kept) {
 	float at = (round(1023.0 * kept.x) + kept.y) / 1023.0;
 	// (1: nothing's in reach at all)

@@ -1891,6 +1891,17 @@ Last checked: 22 December.
   to the pixel, it got grain from them.
 - The sponge and the bulb stay on their own code: as lists they look the same and go as deep, but cost about 2 to 3 times
   the frame (`march.rs`). An equation typed in could come later, on the same arithmetic (docs/research.md).
+- The sponge's and the bulb's edges smoothed, by the panel's Smooth Edges (the user's pick from pictures, 1 January
+  2027; `march_corners.gdshaderinc`): one ray more at each corner between four pixels where the picture has an edge, and
+  the lines of the panel's Cavity laid over the view without steps. As the view turns slowly it crawls 14 to 29% less in
+  four views (what's off a picture of 16 rays a pixel and changes from frame to frame). Timed on 2 January: on the Mac
+  40 to 50% more time a frame (at 0.5, close to the bulb 31 ms to 43, deep down it 34 to 48, at the sponge's edge 14 to
+  20, deep in it 10 to 15); in the headset 72 fps either way, with 10% fewer pixels across an eye on the sponge (572 to
+  514) and 20% fewer on the bulb (328 to 264), whose picture is softer for it. It's off till it's switched on. Off, its
+  passes and shaders aren't there. Seen whole from afar, the sponge's holes of a pixel or two take on some of the wall's
+  color beside them, and get all their own from nearer. Worse: a filter over the finished picture, which leaves the
+  crawling; each ray blended by how near it passes an edge, ragged on the bulb; the same work in more pixels, which
+  takes 3 to 7% of the crawling away.
 - Three versions of the Mandelbox, the user's picks from a sheet of twelve (1 January 2027): `painted_canyons`,
   `skyscrapers` and `slate_cliffs` (`tools/march_map.py`), lists of steps with no code of their own. In the cloud the
   picture agrees with the engine from outside, close up and 30 decades down, by both sorts of steps, and nothing moves or
@@ -1914,9 +1925,9 @@ Last checked: 22 December.
   what a near Mandelbox's does, 51 to 57 ms for 56. Known: such a ground gets steeper the deeper you go (cliffs fill a
   quarter of a dive's views at a million times nearer), and there are no caves or overhangs. To do: its times on the Mac
   and in the headset, where nothing of it has been timed.
-- To do if it goes on: the picture's edges smoothed (each pixel is one ray, so they crawl); its depth written, for
-  anything drawn among it. In some places deep down the bulb is told over 100 times nearer than what's seen of it (the
-  estimate's own waves, 25 December), so auto scale makes the drone small there and it's slow to get on.
+- To do if it goes on: its depth written, for anything drawn among it. In some places deep down the bulb is told over 100
+  times nearer than what's seen of it (the estimate's own waves, 25 December), so auto scale makes the drone small there
+  and it's slow to get on.
 
 ### [~] A hyperbolic map, as a separate place to fly: endless rooms in curved space
 
