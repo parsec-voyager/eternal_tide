@@ -130,6 +130,19 @@ a spiral flown into goes through all of them. The first cube is the biggest: the
 
 Made by `tools/copies_map.py vectors/maps/plane_2x2_strapwork.json pythagoras vectors/maps/pythagoras.copies.json`.
 
+## The Horned Sphere
+
+`horned_sphere`: the Alexander horned sphere, a ball with two horns that reach for each other. Either one splits in two
+before they meet, and the two pairs of prongs go through each other like a chain's links; in the gap between each pair's
+tips the same goes on at 0.36 of the size, and so on for ever. No two horns ever touch, yet no string tied round one of
+the ball's horns could be slipped off over all the smaller ones: that's what J. W. Alexander made it for, in 1924. Each
+size has the next of four colors, its two horns two apart, and a horn gets thinner by the same share of every length, so
+that it runs on without a seam however far it's followed. The horns themselves are smooth: what's new comes where they
+end.
+
+Made by `tools/copies_map.py vectors/maps/plane_2x2_strapwork.json horned vectors/maps/horned_sphere.copies.json --name
+horned_sphere` (`tools/horned_sphere.py`).
+
 ## The small curved maps
 
 `torus_cells`, `torus_penrose`, `knobs` and `knobs_triangles` (`vectors/maps/`) are for the tests, on machines that

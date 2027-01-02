@@ -10,9 +10,9 @@
 //!   goes and half how thick it is), boxes (`box`: the middle, `half`: half as long as it is along each of the piece's
 //!   axes) or bends (`bend`: the middle of a circle, `axis`, across it, `from`: the point of it where the bend's middle
 //!   line starts, `degrees`: how far it goes round from there, right-handed about the axis, up to 360, and `radii`: how
-//!   thick it is at its two ends, each a ball), and `copies`, each with an `id` of its own for good (picks and saved places go by it, not by its place in
-//!   the list), the `kind` it holds or a list to pick from by the seed, its `position`, `turn` (a quaternion, w first),
-//!   `mirror` (its own X turned round, before the turn) and one even `scale`;
+//!   thick it is at its two ends, each a ball), and `copies`, each with an `id` of its own for good (picks and saved
+//!   places go by it, not by its place in the list), the `kind` it holds or a list to pick from by the seed, its
+//!   `position`, `turn` (a quaternion, w first), `mirror` (its own X turned round, before the turn) and one even `scale`;
 //! - `color`, for what's drawn (sRGB, 0 to 1): a solid's own, else its piece's, which is that of the copy it's at, else
 //!   its kind's;
 //! - `home`: the kind of the piece the map's own axes and unit are; `endless`: whether there's always a bigger piece

@@ -122,7 +122,8 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   `tools/copies_map.py` starts deep, in a mirrored copy and inside a branch (for disks, its `forest`: from over it,
   among the trees, a hair off the island's rim, on and in the ground, deep in a crown): the picture against the engine
   by `tests/march_check.gd` with `--drone` (its boxes too: `pythagoras`, 90 cubes up it; in a window over 1280 wide a
-  view full of cubes two or three pixels wide is a hair under what it asks, as each is drawn flat), a dive and the way
+  view full of cubes two or three pixels wide is a hair under what it asks, as each is drawn flat; its bends: `horned`,
+  four and six links in and inside a horn, where nearly all of a view is edges and `--past=` takes them), a dive and the way
   back by `tests/copies_flight.gd` (no error, no jump, a view picked a way back the same as one picked anew), a dive
   that goes on past the smallest float by `tests/deep_dive.gd`, what's outside the view left out by
   `tests/copies_view.gd`
