@@ -74,7 +74,7 @@ make_map() {
   [[ -f $to ]] && return
   mkdir -p $out/made
   case $like in
-    menger|mandelbulb|mandelbox|land|climb|odd|forest|pythagoras|horned|cantor|crystal) ;;
+    menger|mandelbulb|mandelbox|land|climb|odd|forest|pythagoras|horned|city|cantor|crystal) ;;
     painted_canyons|skyscrapers|slate_cliffs) what=$like ;;
     menger_in) start=(--center 0.03 -0.05 0.02 --look 0 1 0) ;;   # in the hole through it, looking along it
     mandelbox_dense) start=(--center -6.0000637111614 0.1224944984653 -1.2878204587716 --unit 1.3448289834251356e-6 \
@@ -92,6 +92,7 @@ make_map() {
       --center 0.9 -0.5 0.6 --look -0.75 0.45 -0.48) ;;   # five decades down an arm
     forest_ground) start=(--center -0.37 6.93 0.0000001 --unit 1e-10 --look 0.957 -0.287 -0.048) ;;
     pythagoras_deep) start=(--center -2.2 0.8 1.2 --look 0.05 -1 0 --unit 0.0001 --down $(repeat 30 print big small big)) ;;   # 90 cubes up it
+    city_deep) start=(--down edge316 3 53 29 49 --center 0.25 -0.45 0.6 --look -0.5 0.8 -0.4) ;;   # five windows in
     horned_deep) start=(--down gate left left right left --center 0 0.6 0.6 --look 0.323 -0.669 -0.669) ;;   # its fifth links
     horned_inside) start=(--down gate left left right left left right --center -0.727 0.3629 -0.0036 --look 0.421 0.833 0.358) ;;   # in a horn of its seventh, by the ball at its end
     hoops_in) start=(--center 4.8776 0.4794 0.05 --look 0.515 -0.858 -0.043) ;;   # in the horn, looking at its thick end

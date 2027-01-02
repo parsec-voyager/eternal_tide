@@ -2491,6 +2491,45 @@ fn a_map_too_dense_to_draw_is_drawn_coarser() {
 
 /// A dive into the thick of the Pythagoras tree at a big window's pixels: nothing that's drawn ahead goes away again. It
 /// would without the file's finest, as there's more there than a host draws
+/// The fractal city is as full as what's drawn at once allows: on dives at its walls all it has down to its `finest` is
+/// drawn at every depth, so nothing ahead goes away again for what comes in
+#[test]
+fn the_city_is_all_drawn_however_deep() {
+    let text = std::fs::read_to_string("../../vectors/maps/fractal_city.copies.json").unwrap();
+    let map: Value = serde_json::from_str(&text).unwrap();
+    let rules = Arc::new(Rules::from_settings(&map["rules"]).unwrap());
+    let mut random = Random(97);
+    let (mut most, mut views) = (0, 0);
+    for _ in 0..6 {
+        // (from over the whole of it, down on some roof, wall or street)
+        let from = [random.between(-1.4, 1.4), random.between(-1.4, 1.4), random.between(0.2, 1.8)];
+        let mut flown = flown(&rules, from, 1.0);
+        if flown.inside([0.0; 3]).is_some() {
+            continue;
+        }
+        for step in 0..14 {
+            let (off, way) = flown.measure([0.0; 3], 0.0).unwrap();
+            let ask = Ask {
+                place: flown.place().clone(),
+                eye: [0.0; 3],
+                reach: 1e4 * off,
+                thin: 1e-3,
+                least: 0.0,
+                most: 120_000,
+            };
+            let picked = pick(&rules, &ask);
+            assert_eq!(picked.thin, rules.finest, "{from:?}, step {step}: {} solids", picked.solids.len());
+            (most, views) = (most.max(picked.solids.len()), views + 1);
+            // (aside by some of it too, or it would be a corner's own view again and again)
+            let aside = random.way().map(|x| 0.3 * off * x);
+            flown.rescale(4.0, along(aside, way, 0.75 * off));
+            flown.hold([0.0; 3]);
+        }
+    }
+    // (more in some than a map of other solids may have: boxes alone are drawn twice as many)
+    assert!(views > 40 && most > 120_000, "{views} views, up to {most} solids");
+}
+
 #[test]
 fn what_is_ahead_in_the_thick_of_the_tree_stays() {
     let text = std::fs::read_to_string("../../vectors/maps/pythagoras.copies.json").unwrap();

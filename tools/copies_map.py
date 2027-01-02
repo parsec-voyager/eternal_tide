@@ -20,6 +20,8 @@ shape is one of:
   for ever, each size in the next of a wheel of colors. The first cube is the biggest.
 - "horned": the Alexander horned sphere (tools/horned_sphere.py): a ball whose two horns reach for each other, split in
   two before they meet, and the two pairs likewise, and so on for ever, each size in the next of four colors.
+- "city": a fractal city (tools/fractal_city.py): every window of a tower is a small tower, and every roof and street
+  holds a city of its own, and so on for ever, each wall's windows in the next of six colors.
 - "hoops": a ring and a horn bent round a third of a circle, nothing at its ends or about them, for the tests.
 - "crystal": an ice crystal: a six-sided snowflake whose arms grow smaller arms, and spikes across its plane that hold
   smaller flakes (ice_crystal.py).
@@ -40,6 +42,7 @@ import argparse
 import json
 import math
 import random
+import re
 from decimal import Decimal, getcontext
 
 from fractal_city import city
@@ -657,7 +660,9 @@ def main():
         "configs": exported["configs"], "scene": exported["scene"], "rig": rig,
     }
     with open(a.out, "w") as file:
-        json.dump(data, file, indent=1)
+        # (a list of numbers on a line of its own)
+        text = json.dumps(data, indent=1)
+        file.write(re.sub(r"\[[^][{}\"]*\]", lambda numbers: " ".join(numbers[0].split()), text))
 
 
 if __name__ == "__main__":

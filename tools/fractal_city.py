@@ -70,7 +70,7 @@ def built(boxes, ground):
     solids, copies = [], []
 
     def hold(kinds, at, axes):
-        copies.append({"id": f"{len(copies)}", "kind": kinds, "position": kept(x / CELLS for x in at),
+        copies.append({"id": f"{len(copies)}", "kind": kinds if len(kinds) > 1 else kinds[0], "position": kept(x / CELLS for x in at),
                        "turn": kept(turn(*axes)), "scale": 1 / CELLS})
 
     def within(box, at):

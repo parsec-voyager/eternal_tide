@@ -128,8 +128,8 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   drawn coarser. In the game, on maps
   `tools/copies_map.py` starts deep, in a mirrored copy and inside a branch (for disks, its `forest`: from over it,
   among the trees, a hair off the island's rim, on and in the ground, deep in a crown): the picture against the engine
-  by `tests/march_check.gd` with `--drone` (its boxes too: `pythagoras`, 90 cubes up it; its bends: `horned`, five links
-  in, where most of a view is edges and `--past=` takes them, and inside a horn), a dive and the way
+  by `tests/march_check.gd` with `--drone` (its boxes too: `pythagoras`, 90 cubes up it; a city of them: `city`, five windows
+  in; its bends: `horned`, five links in, where most of a view is edges and `--past=` takes them, and inside a horn), a dive and the way
   back by `tests/copies_flight.gd` (no error, no jump, a view picked a way back the same as one picked anew), a dive
   that goes on past the smallest float by `tests/deep_dive.gd`, what's outside the view left out by
   `tests/copies_view.gd`

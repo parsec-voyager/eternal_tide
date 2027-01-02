@@ -148,6 +148,23 @@ end.
 Made by `tools/copies_map.py vectors/maps/plane_2x2_strapwork.json horned vectors/maps/horned_sphere.copies.json --name
 horned_sphere` (`tools/horned_sphere.py`).
 
+## The Fractal City
+
+`fractal_city`: nine squares of streets and towers on a plate in the sky. Every window of a tower is a small tower that
+stands out of its wall, every roof holds a city a sixth as big, and so do the streets, and so on for ever, so wherever
+it's flown into there's another city with streets wide enough to fly through. It's all boxes of whole cells, six to a
+square. A wall's windows have the next of six colors (cream, gold, brick, plum, glass, aqua, and cream again), and a
+window's windows the one after, so a tower is all of a piece from far off and has another color in it from nearer. Nothing
+in it morphs or fades on the way in: each box comes once it's big enough to be seen, and stays.
+
+It's as full as the game can draw: some 100,000 boxes all round the drone in most places, up to 200,000 in the thick of it
+and 240,000 in a corner among walls of all sizes (a map of boxes alone may have twice as many solids as others, as each is
+two triangles or so). For that its file says how fine it gets (`finest`, 0.004 radians: 4.6 pixels of the headset's); with
+more, what's ahead would go away again on the way in.
+
+Made by `tools/copies_map.py vectors/maps/plane_2x2_strapwork.json city vectors/maps/fractal_city.copies.json --name
+fractal_city` (`tools/fractal_city.py`).
+
 ## The ice crystal
 
 `crystal` (The Ice Crystal in the game's list): a snowflake in three dimensions. A flake is six arms round a plate; an

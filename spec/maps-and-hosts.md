@@ -299,7 +299,7 @@ used, as nothing changes shape here.
 
 The drone starts sized by how far the surface is, not by `rig.drone_scale`. What's thinner than a pixel (or than the
 map's `finest`) isn't drawn, nor a disk less than two pixels across, nor a box that covers less of the view than one a pixel wide and six long (a
-cube under two and a half). Of more solids than a host draws (120,000 all round the drone) those the eye has widest are
+cube under two and a half). Of more solids than a host draws (120,000 all round the drone, twice that on a map of boxes alone) those the eye has widest are
 drawn. A start inside a branch loads with a warning: the branch's wall holds the drone in. A map
 without a top (`endless`) wants `auto_scale_max_at_start` off in its `scene`: the drone stops growing at its start's
 distance else.
