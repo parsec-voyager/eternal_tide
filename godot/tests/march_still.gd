@@ -90,7 +90,8 @@ func check() -> void:
 	main = get_parent()
 	map = main.map
 	map.set_frozen(true)
-	map.set_smoothed(Args.user().has("--smooth-edges"))
+	if map.has_method("set_smoothed"):
+		map.set_smoothed(Args.user().has("--smooth-edges"))
 	main.show_text(false)
 	main.ui.visible = false
 	if main.hud != null:

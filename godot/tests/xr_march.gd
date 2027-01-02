@@ -101,7 +101,8 @@ func keep(picture: Image, path: String) -> void:
 
 func check(name: String, out: String) -> void:
 	main.map.set_frozen(true)
-	main.map.set_smoothed(Args.user().has("--smooth-edges"))
+	if main.map.has_method("set_smoothed"):
+		main.map.set_smoothed(Args.user().has("--smooth-edges"))
 	# (a map's first frames may be long ones, its shaders being made: its picture's taken once they're over)
 	await frames(SETTLE)
 	await get_tree().create_timer(SHOT).timeout
