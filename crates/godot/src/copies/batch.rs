@@ -228,12 +228,14 @@ impl Batch {
             inside_any |= far - nearer < order.near;
             solids.push((band(balls(shown)), far, shown));
         }
+        // (a pixel, for how finely a solid is made: the view's own, however fine the map gets, and more where there's so
+        // much in it that it's drawn coarser)
+        let pixel = order.ask.thin * (picked.thin / order.ask.thin.max(rules.finest)).max(1.0);
         for (band, far, shown) in ordered(solids.into_iter()) {
             let inside = far - nearer < order.near;
             // (under 0 in it: its wall is so far off all the same)
             let far = far.abs();
-            let seen =
-                Seen { far, pixels: 1.0 / (far * picked.thin), turn: (nearer / far).min(0.5), inside, inside_any };
+            let seen = Seen { far, pixels: 1.0 / (far * pixel), turn: (nearer / far).min(0.5), inside, inside_any };
             // (a ball with solids about it is a bend's end: any other shows all there is. From in a solid it may fill the view)
             let end = matches!(shown.form, Form::Cone) && shown.along == [0.0; 2] && shown.bare[0].is_finite();
             let sunk = if end && !inside_any { sunk(shown.radii[0], &seen) } else { 0.0 };
@@ -326,5 +328,33 @@ impl Drop for Picker {
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use eternal_tide_engine::copies::Place;
+    use serde_json::Value;
+
+    #[test]
+    fn a_map_that_says_how_fine_it_gets_is_made_as_finely_as_any_other() {
+        let text = std::fs::read_to_string("../../vectors/maps/pythagoras.copies.json").unwrap();
+        let map: Value = serde_json::from_str(&text).unwrap();
+        let rules = Rules::from_settings(&map["rules"]).unwrap();
+        // How many solids there are in all, and how many of them are boxes drawn flat, as ones a few pixels wide are
+        let drawn = |rules: &Rules, thin: f64| {
+            let center = [0, 1, 2].map(|k| map["center"][k].as_str().unwrap());
+            let place = Place::new(rules, center, map["unit"].as_f64().unwrap()).unwrap();
+            let ask = Ask { place, eye: [0.0; 3], reach: 1.0e5, thin, least: 0.1, most: 120_000 };
+            let batch = Batch::new(rules, Order { ask, size: 1.0, near: 0.1, aim: None });
+            let flat = (0..LEVELS).filter(|&level| look_of(level) == Look::Chip);
+            (batch.solids, flat.map(|level| batch.instances[level].floats.len() / FLOATS).sum::<usize>())
+        };
+        assert!(rules.finest > 0.002);
+        let (solids, flat) = drawn(&rules, rules.finest / 3.0);
+        // (a third of the finest: every cube there is is over three pixels wide)
+        assert!(solids > 5000 && flat == 0, "{flat} of {solids}");
+        assert!(drawn(&rules, rules.finest).1 > 2000);
     }
 }

@@ -10,16 +10,16 @@
 //!   goes and half how thick it is), boxes (`box`: the middle, `half`: half as long as it is along each of the piece's
 //!   axes) or bends (`bend`: the middle of a circle, `axis`, across it, `from`: the point of it where the bend's middle
 //!   line starts, `degrees`: how far it goes round from there, right-handed about the axis, up to 360, and `radii`: how
-//!   thick it is at its two ends, each a ball), and `copies`, each with an `id` of its own for good (picks and saved places go by it, not by its place in
-//!   the list), the `kind` it holds or a list to pick from by the seed, its `position`, `turn` (a quaternion, w first),
-//!   `mirror` (its own X turned round, before the turn) and one even `scale`;
+//!   thick it is at its two ends, each a ball), and `copies`, each with an `id` of its own for good (picks and saved
+//!   places go by it, not by its place in the list), the `kind` it holds or a list to pick from by the seed, its
+//!   `position`, `turn` (a quaternion, w first), `mirror` (its own X turned round, before the turn) and one even `scale`;
 //! - `color`, for what's drawn (sRGB, 0 to 1): a solid's own, else its piece's, which is that of the copy it's at, else
 //!   its kind's;
 //! - `home`: the kind of the piece the map's own axes and unit are; `endless`: whether there's always a bigger piece
-//!   it's a copy in, else it's the top; `seed`: a whole number, for every pick.
-//! - `finest` (0 if it isn't there): how many radians across what's drawn is at the least, if that's over a pixel. For a
-//!   map so full that there'd be too much to draw from near by and not from afar: what had come into sight would go
-//!   again on the way there.
+//!   it's a copy in, else it's the top; `seed`: a whole number, for every pick;
+//! - `finest`, if it's there: nothing under so many radians across is drawn, however fine the screen. For a map that has
+//!   more in its densest places than can be drawn: what's finest there is then the same everywhere, and nothing that's
+//!   drawn goes away again as the drone comes nearer to it.
 
 use super::bend::Bend;
 use super::block::Block;
@@ -547,9 +547,9 @@ impl Rules {
         let home = names.iter().position(|name| *name == home).ok_or_else(|| format!("home: no kind {home:?}"))?;
         let endless = settings.get("endless").and_then(Value::as_bool).ok_or("endless: not true or false")?;
         let seed = settings.get("seed").and_then(Value::as_u64).ok_or("seed: not a whole number")?;
-        let finest = settings.get("finest").map_or(Ok(0.0), |x| number(Some(x), "finest"))?;
-        if finest < 0.0 {
-            return Err("finest: under 0".into());
+        let finest = settings.get("finest").map_or(Ok(0.0), |value| number(Some(value), "finest"))?;
+        if !(0.0..1.0).contains(&finest) {
+            return Err(format!("finest: {finest}, not from 0 to 1"));
         }
         let mut rules = Rules { kinds: made, home, endless, seed, finest, holders: Vec::new(), look_up: None };
         rules.check_cycles()?;

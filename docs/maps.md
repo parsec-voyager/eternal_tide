@@ -128,7 +128,25 @@ every arm curls its own way out of the last one's plane. A cube goes on down int
 triangle between the three. Its color is by its size, one of 20 round the wheel, each as light to the eye as the next, so
 a spiral flown into goes through all of them. The first cube is the biggest: the tree stands alone in the sky.
 
+It has as much detail at every size as there's room for, so in the thick of it there'd be more cubes in view than can be
+drawn, and the smallest ahead would go away again on the way in. So its file says how fine it gets (`finest`, 0.0024
+radians: 1.8 pixels of the Mac's full window and 1.1 of the headset's, where any other map is drawn down to one; in a
+small window a pixel is more than that, and nothing's different), the same everywhere, and a dive only ever brings more.
+
 Made by `tools/copies_map.py vectors/maps/plane_2x2_strapwork.json pythagoras vectors/maps/pythagoras.copies.json`.
+
+## The Horned Sphere
+
+`horned_sphere`: the Alexander horned sphere, a ball with two horns that reach for each other. Either one splits in two
+before they meet, and the two pairs of prongs go through each other like a chain's links; in the gap between each pair's
+tips the same goes on at 0.36 of the size, and so on for ever. No two horns ever touch, yet no string tied round one of
+the ball's horns could be slipped off over all the smaller ones: that's what J. W. Alexander made it for, in 1924. Each
+size has the next of four colors, its two horns two apart, and a horn gets thinner by the same share of every length, so
+that it runs on without a seam however far it's followed. The horns themselves are smooth: what's new comes where they
+end.
+
+Made by `tools/copies_map.py vectors/maps/plane_2x2_strapwork.json horned vectors/maps/horned_sphere.copies.json --name
+horned_sphere` (`tools/horned_sphere.py`).
 
 ## The small curved maps
 

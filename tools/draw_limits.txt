@@ -6,6 +6,7 @@
 # (made:scene is made by godot/tests/draw_scene.gd: a scene of big objects, behind and inside one another)
 forest.copies                 |    5522   37523       6 |
 fork.copies                   |    1784    2548      11 |
+horned_sphere.copies          |    2403   17489       4 |
 knobs                         |   86100  252476      63 |
 knobs_triangles               |  134944  416889      64 |
 mandelbrot.mandelbrot         |    5451    5454       2 |

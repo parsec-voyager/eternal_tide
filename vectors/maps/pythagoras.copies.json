@@ -1107,7 +1107,8 @@
   },
   "home": "cube0",
   "endless": false,
-  "seed": 1
+  "seed": 1,
+  "finest": 0.0024
  },
  "center": [
   "-3.0",
