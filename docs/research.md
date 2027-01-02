@@ -93,6 +93,29 @@ its exact form, the form for small offsets, its derivative and its shader are ma
   on its stretch that each known step has, only its derivative's: more work a round, or shorter steps. Nor with how far
   the fractal reaches, or where an orbit counts as gone. Not tried.
 
+Three more with a code of their own (1 January 2027; the user's picks, and their wish that nothing morphs or fades on the
+way in, only more detail comes out). Each is one fixed set of points with every size of detail in it from the first, and
+each keeps its forms at any depth: every size is the one before, made smaller and turned, nothing bent.
+- The nested gyroid (`march/waves.rs`): A. Schoen's surface (1970) by its usual stand-in, sin x cos y + sin y cos z +
+  sin z cos x, its walls hollowed by the same wave six times smaller, and so on. Adding the small waves to the big one's
+  value would move the big walls as detail comes in; taking away from them doesn't. The sine is a cubic for each half of a
+  turn: whole numbers make it exactly, so a wall keeps its place however deep. Rims are round by I. Quilez's quadratic
+  smooth maximum.
+- Hilbert's curve of space as a solid (`march/cubes.rs`; D. Hilbert, 1891, a dimension up): thickened as it is, a finer
+  order of the curve fills the whole cube and nothing's left to see. Here two orders at a time make a tube with narrow
+  gaps between its folds, and the tube is again folded from a thinner one that comes in and leaves where its neighbors'
+  do. Some hundred states say what's in each of a piece's cells, so a ray goes from open cell to open cell.
+- Koch's curve as a land (`march/koch.rs`; H. von Koch, 1904, a dimension up): on the middle of every triangle a cube's
+  corner stands, whose half squares and squares have pyramids of their own, each sort of face tiled by smaller ones of the
+  three sorts.
+- A ray's way in one step where all that stands on a face is under a low pyramid: it goes to where it enters the next one,
+  12 to 16 steps a ray at any depth. At a thin edge a step from a hair past one pyramid can land behind the face itself
+  with nothing of it overhead, and the ray was let by (up to 4% of a view's pixels near edges). So a step also asks
+  whether it has just gone behind a face. And how far a step starts past where it goes over matters: a twentieth of a pixel
+  let rays by at edges that a hundredth doesn't.
+- Koch's shader looked for the last face from the top at every step; kept from one step to the next, and folded by the
+  faces' own symmetry for the search through a table, a pixel's work fell to a third.
+
 ## Penrose on a torus (November 2026, research only)
 
 A seamless Penrose torus: take the level-0 Robinson wheel (a decagon), remove the central regular decagon of radius

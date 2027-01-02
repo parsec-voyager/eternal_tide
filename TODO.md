@@ -1846,6 +1846,14 @@ Last checked: 22 December.
   changes color as the drone nears. In software drawing at 640 by 360, close up, a frame takes some twice the Mandelbox's
   45 ms: 87, 83 and 107. To do: their times in the headset and on the Mac. If Slate Cliffs is too coarse there, the turn
   taught to the Mandelbox's own faster ways (`steps.rs`'s `Cube`), which know a box, a ball, a scale and nothing else.
+- Three more with a code of their own (1 January 2027, the user's picks; they like the look of each, from the game's
+  pictures): `gyroid` (caves in the walls of caves), `hilbert` (Hilbert's curve of space as a tube) and `koch` (a land of
+  pyramids on pyramids), all by `tools/march_map.py`. In the cloud the picture agrees with the engine from outside, 6 and
+  60 decades down, nothing moves or changes color as the drone nears, both eyes are right in the made-up headset, and the
+  numbers hold at 1e-250. The panel's Cavity isn't on the land of pyramids (my choice): its edges go down to the pixel, as
+  the Mandelbox's do. To do: their times in the headset and on the Mac. By the headset's own shader compiler in the cloud
+  (docs/quest.md) times the steps a ray takes, a pixel 6 decades down costs 4,600, 4,000 and 10,500 cycles, where the
+  sponge at an edge costs 9,600, and that held 72 fps at 0.5.
 - To do if it goes on: the picture's edges smoothed (each pixel is one ray, so they crawl); its depth written, for
   anything drawn among it. In some places deep down the bulb is told over 100 times nearer than what's seen of it (the
   estimate's own waves, 25 December), so auto scale makes the drone small there and it's slow to get on.

@@ -121,6 +121,9 @@ march_box_dense       | mac   | 200 | @pc @test=march_check --map=@made:mandelbo
 march_canyons         | mac   | 200 | @pc @test=march_check --map=@made:painted_canyons.march.json --drone
 march_skyscrapers     | mac   | 200 | @pc @test=march_check --map=@made:skyscrapers.march.json --drone
 march_cliffs          | mac   | 200 | @pc @test=march_check --map=@made:slate_cliffs.march.json --drone
+march_gyroid          | mac   | 200 | @pc @test=march_check --map=@made:gyroid.march.json --drone
+march_hilbert         | mac   | 200 | @pc @test=march_check --map=@made:hilbert_near.march.json --drone
+march_koch            | mac   | 200 | @pc @test=march_check --map=@made:koch_near.march.json --drone
 march_lines           | mac   | 200 | @pc @test=blender_lines --map=@made:mandelbulb_near.march.json --rounds=1
 march_lens_clip       | mac   | 200 | @pc=headless @test=fractal_lens_clip --map=@made:menger.march.json
 point_sponge          | mac   | 200 | @pc=headless @test=point_drone --map=@made:menger_in.march.json
@@ -128,6 +131,9 @@ point_sponge_94       | mac   | 200 | @pc=beside @fps=94 @test=point_drone --map
 point_sponge_fixed    | mac   | 200 | @pc=headless @test=point_drone --map=@made:menger_in.march.json --fixed
 point_sponge_through  | mac   | 200 | @pc=headless @test=point_drone --map=@made:menger_in.march.json --through
 point_bulb            | mac   | 200 | @pc=headless @test=point_drone --map=@made:mandelbulb.march.json
+point_gyroid          | mac   | 200 | @pc=headless @test=point_drone --map=@made:gyroid.march.json
+point_hilbert         | mac   | 200 | @pc=headless @test=point_drone --map=@made:hilbert.march.json
+point_koch            | mac   | 200 | @pc=headless @test=point_drone --map=@made:koch.march.json
 grown_dive            | mac   | 200 | @pc=beside --map=@made:menger.march.json
 grown_dive_box        | mac   | 200 | @pc=beside @test=grown_dive --map=@made:mandelbox.march.json
 grown_dive_mandelbrot | mac   | 120 | @pc=beside @test=grown_dive --map=res://maps/mandelbrot.mandelbrot.json

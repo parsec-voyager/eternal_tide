@@ -84,7 +84,9 @@ where a move or a ray meets it).
 - Solid fractals: `march.rs` (what a view and a ray ask of one), `march/folds.rs` (the Menger sponge by folding),
   `march/bulb.rs` (the Mandelbulb), `march/curve.rs` (a number with its slopes and second-order curve, for any
   formula), `march/steps.rs` (any other, as a list of steps: the Mandelbox), `march/arcs.rs` (long steps along a ray for
-  those that fold at a box and a ball), `march/shader.rs` (such a list's shader, written from the same arithmetic).
+  those that fold at a box and a ball), `march/shader.rs` (such a list's shader, written from the same arithmetic),
+  `march/waves.rs` (the nested gyroid: a smooth wave's caves at every size), `march/cubes.rs` (Hilbert's tube, and any
+  solid whose cubes are made of smaller ones by a table), `march/koch.rs` (the land of pyramids on pyramids).
 - Maps made of copies of themselves (trees, a forest): `copies.rs` (a flight in one), `copies/rules.rs` (a map's kinds
   of piece and their copies, read and checked), `copies/disk.rs` (a flat round piece as an eye sees it: the ground, a
   leaf), `copies/address.rs` (which piece, by the steps up and down from home), `copies/place.rs` (the place in a
