@@ -1971,11 +1971,12 @@ friend's PC is one way); then frame rates, and Steam's second launch option once
 
 ### [~] The game as a download, for Windows, the Mac, Linux and the Quest
 
-Origin: planned with the user (22 December 2026), asked for by them on the 24th. Last checked: 28 December, on 8e6be74b.
+Origin: planned with the user (22 December 2026), asked for by them on the 24th. Last checked: 1 January 2027, on b40f2018.
 
 How a version is made, from its number to its draft on GitHub, is in `docs/game-release.md`; what goes with it is in
 `docs/game-release-notes.md` and `docs/playing.txt`. 0.1.0, an early test version (a pre-release), is out since 27 December
-2026, and 0.1.1, the same nine worlds with the bugs mended that were found since, since the 28th. Left:
+2026, 0.1.1 since the 28th and 0.1.2 since 1 January 2027: the same nine worlds, each with the bugs mended that were found
+since the one before. Left:
 - The next version's README link: it names the version (a pre-release has no "latest" page of its own).
 - What no build has met yet: a PC's graphics card, a PC's headset, another Mac than the user's, a Quest 3S. The Mac's is
   signed but not notarized (which takes a paid Apple account: decided against, 23 December), so macOS blocks it till it's
