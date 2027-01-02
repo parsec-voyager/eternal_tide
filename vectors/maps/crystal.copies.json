@@ -1,0 +1,1167 @@
+{
+ "format": 1,
+ "kind": "copies",
+ "name": "crystal",
+ "rules": {
+  "home": "crystal",
+  "endless": false,
+  "seed": 1,
+  "kinds": {
+   "crystal": {
+    "copies": [
+     {
+      "id": "flake",
+      "kind": "flake",
+      "position": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "turn": [
+       1.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "scale": 0.98
+     },
+     {
+      "id": "up",
+      "kind": "mast",
+      "position": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "turn": [
+       1.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "scale": 0.9
+     },
+     {
+      "id": "down",
+      "kind": "mast",
+      "position": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "turn": [
+       0.0,
+       1.0,
+       0.0,
+       0.0
+      ],
+      "scale": 0.9
+     }
+    ]
+   },
+   "mast": {
+    "copies": [
+     {
+      "id": "bar",
+      "kind": "spike's bar",
+      "position": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "turn": [
+       1.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "scale": 1.0
+     },
+     {
+      "id": "flake 1",
+      "kind": "flake",
+      "position": [
+       0.0,
+       0.0,
+       0.42
+      ],
+      "turn": [
+       1.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "scale": 0.48
+     },
+     {
+      "id": "flake 2",
+      "kind": "flake",
+      "position": [
+       0.0,
+       0.0,
+       0.72
+      ],
+      "turn": [
+       0.965925826289068,
+       0.0,
+       0.0,
+       0.258819045102521
+      ],
+      "scale": 0.33
+     },
+     {
+      "id": "flake 3",
+      "kind": "flake",
+      "position": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "turn": [
+       1.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "scale": 0.2
+     }
+    ]
+   },
+   "flake": {
+    "copies": [
+     {
+      "id": "plate",
+      "kind": "plate",
+      "position": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "turn": [
+       1.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "scale": 0.33
+     },
+     {
+      "id": "middle",
+      "kind": "middle",
+      "position": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "turn": [
+       1.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "scale": 0.17
+     },
+     {
+      "id": "arm 1",
+      "kind": "arm",
+      "position": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "turn": [
+       0.707106781186548,
+       0.0,
+       0.707106781186547,
+       0.0
+      ],
+      "scale": 0.98
+     },
+     {
+      "id": "arm 2",
+      "kind": "arm",
+      "position": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "turn": [
+       0.612372435695795,
+       -0.353553390593274,
+       0.612372435695794,
+       0.353553390593274
+      ],
+      "scale": 0.98
+     },
+     {
+      "id": "arm 3",
+      "kind": "arm",
+      "position": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "turn": [
+       0.353553390593274,
+       -0.612372435695794,
+       0.353553390593274,
+       0.612372435695795
+      ],
+      "scale": 0.98
+     },
+     {
+      "id": "arm 4",
+      "kind": "arm",
+      "position": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "turn": [
+       0.0,
+       -0.707106781186547,
+       0.0,
+       0.707106781186548
+      ],
+      "scale": 0.98
+     },
+     {
+      "id": "arm 5",
+      "kind": "arm",
+      "position": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "turn": [
+       -0.353553390593274,
+       -0.612372435695794,
+       -0.353553390593274,
+       0.612372435695795
+      ],
+      "scale": 0.98
+     },
+     {
+      "id": "arm 6",
+      "kind": "arm",
+      "position": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "turn": [
+       -0.612372435695795,
+       -0.353553390593274,
+       -0.612372435695794,
+       0.353553390593274
+      ],
+      "scale": 0.98
+     }
+    ]
+   },
+   "arm": {
+    "solids": [
+     {
+      "box": [
+       0.0,
+       0.0,
+       0.31
+      ],
+      "half": [
+       0.055,
+       0.009,
+       0.31
+      ],
+      "color": [
+       0.1,
+       0.36,
+       1.0
+      ]
+     },
+     {
+      "box": [
+       0.0,
+       0.0,
+       0.4925
+      ],
+      "half": [
+       0.036,
+       0.013,
+       0.4925
+      ],
+      "color": [
+       0.1,
+       0.72,
+       1.0
+      ]
+     }
+    ],
+    "copies": [
+     {
+      "id": "bar",
+      "kind": "bar",
+      "position": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "turn": [
+       1.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "scale": 1.0
+     },
+     {
+      "id": "right 1",
+      "kind": "arm",
+      "position": [
+       0.0,
+       0.0,
+       0.32
+      ],
+      "turn": [
+       0.866025403784439,
+       0.0,
+       0.5,
+       0.0
+      ],
+      "scale": 0.24
+     },
+     {
+      "id": "left 1",
+      "kind": "arm",
+      "position": [
+       0.0,
+       0.0,
+       0.32
+      ],
+      "turn": [
+       0.866025403784439,
+       -0.0,
+       -0.5,
+       -0.0
+      ],
+      "scale": 0.24
+     },
+     {
+      "id": "right 2",
+      "kind": "arm",
+      "position": [
+       0.0,
+       0.0,
+       0.54
+      ],
+      "turn": [
+       0.866025403784439,
+       0.0,
+       0.5,
+       0.0
+      ],
+      "scale": 0.3
+     },
+     {
+      "id": "left 2",
+      "kind": "arm",
+      "position": [
+       0.0,
+       0.0,
+       0.54
+      ],
+      "turn": [
+       0.866025403784439,
+       -0.0,
+       -0.5,
+       -0.0
+      ],
+      "scale": 0.3
+     },
+     {
+      "id": "right 3",
+      "kind": "arm",
+      "position": [
+       0.0,
+       0.0,
+       0.77
+      ],
+      "turn": [
+       0.866025403784439,
+       0.0,
+       0.5,
+       0.0
+      ],
+      "scale": 0.18
+     },
+     {
+      "id": "left 3",
+      "kind": "arm",
+      "position": [
+       0.0,
+       0.0,
+       0.77
+      ],
+      "turn": [
+       0.866025403784439,
+       -0.0,
+       -0.5,
+       -0.0
+      ],
+      "scale": 0.18
+     },
+     {
+      "id": "up",
+      "kind": "spike",
+      "position": [
+       0.0,
+       0.0,
+       0.54
+      ],
+      "turn": [
+       0.707106781186548,
+       -0.707106781186547,
+       -0.0,
+       -0.0
+      ],
+      "scale": 0.16
+     },
+     {
+      "id": "down",
+      "kind": "spike",
+      "position": [
+       0.0,
+       0.0,
+       0.54
+      ],
+      "turn": [
+       0.707106781186548,
+       0.707106781186547,
+       0.0,
+       0.0
+      ],
+      "scale": 0.16
+     },
+     {
+      "id": "tip",
+      "kind": "flake",
+      "position": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "turn": [
+       0.707106781186548,
+       -0.707106781186547,
+       -0.0,
+       -0.0
+      ],
+      "scale": 0.12
+     }
+    ]
+   },
+   "spike": {
+    "copies": [
+     {
+      "id": "bar",
+      "kind": "spike's bar",
+      "position": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "turn": [
+       1.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "scale": 1.0
+     },
+     {
+      "id": "flake 1",
+      "kind": "flake",
+      "position": [
+       0.0,
+       0.0,
+       0.62
+      ],
+      "turn": [
+       1.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "scale": 0.36
+     }
+    ]
+   },
+   "bar's sides": {
+    "solids": [
+     {
+      "box": [
+       0.0,
+       0.0,
+       0.5
+      ],
+      "half": [
+       0.011,
+       0.019052558883258,
+       0.5
+      ],
+      "color": [
+       0.5,
+       0.95,
+       1.0
+      ]
+     }
+    ]
+   },
+   "bar": {
+    "copies": [
+     {
+      "id": "sides 1",
+      "kind": "bar's sides",
+      "position": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "turn": [
+       1.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "scale": 1.0
+     },
+     {
+      "id": "sides 2",
+      "kind": "bar's sides",
+      "position": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "turn": [
+       0.866025403784439,
+       0.0,
+       0.0,
+       0.5
+      ],
+      "scale": 1.0
+     },
+     {
+      "id": "sides 3",
+      "kind": "bar's sides",
+      "position": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "turn": [
+       0.5,
+       0.0,
+       0.0,
+       0.866025403784439
+      ],
+      "scale": 1.0
+     }
+    ]
+   },
+   "spike's bar's sides": {
+    "solids": [
+     {
+      "box": [
+       0.0,
+       0.0,
+       0.5
+      ],
+      "half": [
+       0.0143,
+       0.024768326548235,
+       0.5
+      ],
+      "color": [
+       0.8,
+       0.48,
+       1.0
+      ]
+     }
+    ]
+   },
+   "spike's bar": {
+    "copies": [
+     {
+      "id": "sides 1",
+      "kind": "spike's bar's sides",
+      "position": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "turn": [
+       1.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "scale": 1.0
+     },
+     {
+      "id": "sides 2",
+      "kind": "spike's bar's sides",
+      "position": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "turn": [
+       0.866025403784439,
+       0.0,
+       0.0,
+       0.5
+      ],
+      "scale": 1.0
+     },
+     {
+      "id": "sides 3",
+      "kind": "spike's bar's sides",
+      "position": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "turn": [
+       0.5,
+       0.0,
+       0.0,
+       0.866025403784439
+      ],
+      "scale": 1.0
+     }
+    ]
+   },
+   "plate's sides": {
+    "solids": [
+     {
+      "box": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "half": [
+       0.5,
+       0.866025403784439,
+       0.05
+      ],
+      "color": [
+       0.34,
+       0.44,
+       1.0
+      ]
+     }
+    ]
+   },
+   "plate": {
+    "copies": [
+     {
+      "id": "sides 1",
+      "kind": "plate's sides",
+      "position": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "turn": [
+       1.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "scale": 1.0
+     },
+     {
+      "id": "sides 2",
+      "kind": "plate's sides",
+      "position": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "turn": [
+       0.866025403784439,
+       0.0,
+       0.0,
+       0.5
+      ],
+      "scale": 1.0
+     },
+     {
+      "id": "sides 3",
+      "kind": "plate's sides",
+      "position": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "turn": [
+       0.5,
+       0.0,
+       0.0,
+       0.866025403784439
+      ],
+      "scale": 1.0
+     }
+    ]
+   },
+   "middle's sides": {
+    "solids": [
+     {
+      "box": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "half": [
+       0.5,
+       0.866025403784439,
+       0.16
+      ],
+      "color": [
+       0.3,
+       1.0,
+       0.8
+      ]
+     }
+    ]
+   },
+   "middle": {
+    "copies": [
+     {
+      "id": "sides 1",
+      "kind": "middle's sides",
+      "position": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "turn": [
+       1.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "scale": 1.0
+     },
+     {
+      "id": "sides 2",
+      "kind": "middle's sides",
+      "position": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "turn": [
+       0.866025403784439,
+       0.0,
+       0.0,
+       0.5
+      ],
+      "scale": 1.0
+     },
+     {
+      "id": "sides 3",
+      "kind": "middle's sides",
+      "position": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "turn": [
+       0.5,
+       0.0,
+       0.0,
+       0.866025403784439
+      ],
+      "scale": 1.0
+     }
+    ]
+   }
+  }
+ },
+ "center": [
+  "0.72",
+  "-0.72",
+  "0.42"
+ ],
+ "unit": 0.001,
+ "camera": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "sky": {
+  "color": [
+   0.004,
+   0.012,
+   0.05
+  ],
+  "sun": {
+   "direction": [
+    0.7025874257087708,
+    0.30527862906455994,
+    0.6427876353263855
+   ],
+   "color": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "whole": 0.9997843233890994,
+   "starts": 0.9997386344090743,
+   "brightness": 12.0,
+   "glow": [
+    [
+     0.55,
+     0.003
+    ],
+    [
+     0.3,
+     0.03
+    ],
+    [
+     0.12,
+     0.25
+    ]
+   ]
+  },
+  "fog": {
+   "distance": 23000.0,
+   "extinction": [
+    0.349,
+    0.256,
+    0.179
+   ],
+   "airlight": [
+    0.349,
+    0.256,
+    0.179
+   ]
+  }
+ },
+ "config": {
+  "loop": true,
+  "loop_factor": 8.0,
+  "auto_scale": true,
+  "auto_scale_config": {
+   "auto_scale_mesh": true,
+   "auto_scale_split_axes": false
+  },
+  "tidal_lock": false,
+  "tidal_lock_config": {
+   "tidal_lock_mesh": true,
+   "tidal_lock_split_axes": false
+  },
+  "horizon": true,
+  "horizon_config": {
+   "horizon_mesh": true
+  },
+  "wrap": false,
+  "min_scale": 0.125,
+  "max_scale": 1.0
+ },
+ "configs": {
+  "default": {
+   "loop": false,
+   "loop_factor": 10.0,
+   "wrap": false,
+   "wrap_config": {
+    "wrap_split_axes": false,
+    "wrap_range": [
+     -10.0,
+     10.0
+    ],
+    "wrap_split_axes_x": true,
+    "wrap_range_x": [
+     -10.0,
+     10.0
+    ],
+    "wrap_split_axes_y": true,
+    "wrap_range_y": [
+     -10.0,
+     10.0
+    ],
+    "wrap_split_axes_z": true,
+    "wrap_range_z": [
+     -10.0,
+     10.0
+    ],
+    "wrap_rotation": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "wrap_pivot": null
+   },
+   "auto_scale": false,
+   "auto_scale_config": {
+    "auto_scale_mesh": false,
+    "auto_scale_split_axes": false,
+    "auto_scale_x": true,
+    "auto_scale_y": true,
+    "auto_scale_z": true,
+    "auto_scale_rotation": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "tidal_lock": false,
+   "tidal_lock_config": {
+    "tidal_lock_mesh": false,
+    "tidal_lock_split_axes": false,
+    "tidal_lock_x": true,
+    "tidal_lock_y": true,
+    "tidal_lock_z": true,
+    "tidal_lock_rotation": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "horizon": false,
+   "horizon_config": {
+    "horizon_mesh": false
+   },
+   "gravity_config": {
+    "gravity_mesh": false
+   },
+   "min_scale": 1e-06,
+   "max_scale": 33000000.0
+  },
+  "frame_inverse": [
+   [
+    1.0,
+    -0.0,
+    0.0,
+    -0.0
+   ],
+   [
+    -0.0,
+    1.0,
+    -0.0,
+    0.0
+   ],
+   [
+    0.0,
+    -0.0,
+    1.0,
+    -0.0
+   ],
+   [
+    -0.0,
+    0.0,
+    -0.0,
+    1.0
+   ]
+  ],
+  "frame_rotation": [
+   1.0,
+   0.0,
+   0.0,
+   0.0
+  ],
+  "world_offset": [
+   0.0,
+   0.0,
+   0.0
+  ]
+ },
+ "scene": {
+  "control_settings": {
+   "min_scale": 0.125,
+   "max_scale": 1.0,
+   "loop": true,
+   "loop_factor": 8.0,
+   "wrap": false,
+   "wrap_range": [
+    -10.0,
+    10.0
+   ],
+   "wrap_split_axes": false,
+   "wrap_split_axes_x": true,
+   "wrap_split_axes_y": false,
+   "wrap_split_axes_z": false,
+   "wrap_range_x": [
+    -1.8886380195617676,
+    2.1113619804382324
+   ],
+   "wrap_range_y": [
+    -10.0,
+    10.0
+   ],
+   "wrap_range_z": [
+    -10.0,
+    10.0
+   ],
+   "wrap_rotation": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "wrap_custom_pivot": false,
+   "wrap_pivot": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "keep_drone_at_origin": true,
+   "auto_scale": true,
+   "auto_scale_mesh": true,
+   "auto_scale_split_axes": false,
+   "auto_scale_x": true,
+   "auto_scale_y": true,
+   "auto_scale_z": true,
+   "auto_scale_rotation": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "tidal_lock": false,
+   "tidal_lock_mesh": true,
+   "tidal_lock_split_axes": false,
+   "tidal_lock_x": true,
+   "tidal_lock_y": true,
+   "tidal_lock_z": true,
+   "tidal_lock_rotation": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "horizon": true,
+   "horizon_mesh": true,
+   "velocity": true,
+   "solid_fog": true,
+   "gravity_mesh": false,
+   "selected_obj": "",
+   "auto_deselect": true,
+   "scale_lens_clip_with_camera": true,
+   "default_clip_start": 0.5,
+   "maintain_ratio": true,
+   "orbit_axes": "drone_axes",
+   "bounded": true,
+   "scale_lens_clip": true,
+   "scale_camera": true,
+   "scale_lens_clip_zoom": true,
+   "scale_camera_zoom": true,
+   "auto_brake": true,
+   "flight_mode": "3D",
+   "level_strength": 20.0,
+   "angle_limit": 1.0471975803375244,
+   "max_thrust": 30.0,
+   "throttle_invert": true,
+   "throttle_deadzone": 10.0,
+   "throttle_centered": false,
+   "yaw_invert": false,
+   "yaw_deadzone": 10.0,
+   "pitch_invert": true,
+   "pitch_deadzone": 10.0,
+   "roll_invert": false,
+   "roll_deadzone": 10.0,
+   "scale_invert": false,
+   "scale_deadzone": 10.0,
+   "scale_factor": 6.0,
+   "zoom_invert": false,
+   "zoom_deadzone": 10.0,
+   "zoom_factor": 2.0,
+   "orbit_invert": false,
+   "orbit_deadzone": 10.0,
+   "orbit_centered": false,
+   "click_invert": false,
+   "click_deadzone": 10.0,
+   "click_centered": false,
+   "camera_invert": false,
+   "camera_deadzone": 10.0,
+   "camera_factor": 2.0,
+   "lens_clip_invert": true,
+   "lens_clip_deadzone": 10.0,
+   "lens_clip_factor": 8.0,
+   "brake_invert": false,
+   "brake_deadzone": 10.0,
+   "brake_centered": false,
+   "brake_factor": 10.0
+  },
+  "control_axes": {
+   "throttle": "5",
+   "yaw": "0",
+   "pitch": "1",
+   "roll": "3",
+   "scale": "2",
+   "zoom": "none",
+   "orbit": "4",
+   "click": "7",
+   "camera": "none",
+   "lens_clip": "6",
+   "brake": "none"
+  },
+  "stick_rates": {
+   "yaw_center_sensitivity": 2.5307273864746094,
+   "yaw_max_rate": 9.302604675292969,
+   "yaw_expo": 0.5,
+   "pitch_center_sensitivity": 2.5307273864746094,
+   "pitch_max_rate": 9.302604675292969,
+   "pitch_expo": 0.5,
+   "roll_center_sensitivity": 2.5307273864746094,
+   "roll_max_rate": 9.302604675292969,
+   "roll_expo": 0.5
+  },
+  "drone_physics": {
+   "mass": 0.5,
+   "gravity": 0.0,
+   "ground": false,
+   "ground_height": 0.0,
+   "drag_coefficient": 0.800000011920929,
+   "reference_area": 0.03999999910593033,
+   "air_density": 1.225000023841858,
+   "camera_tilt": 1.5707963705062866
+  },
+  "drone_hud": {
+   "crosshairs": false,
+   "ring": true,
+   "gimbals": true,
+   "gimbal_values": false,
+   "deadzones": false,
+   "altitude": false,
+   "speed": false,
+   "scale": true,
+   "scale_speed": true,
+   "in_renders": false
+  },
+  "unit_scale": 1.0
+ },
+ "rig": {
+  "drone_scale": 1.0,
+  "clip": [
+   0.5,
+   50000.0
+  ],
+  "lens": {
+   "lens": 10.0,
+   "sensor": 36.0,
+   "fit": "AUTO",
+   "aspect": 1.7777777777777777
+  },
+  "camera_rotation": [
+   0.7720532812083957,
+   0.5074318886004541,
+   0.2101851702389016,
+   0.3197949399511665
+  ],
+  "camera": [
+   3.725290298461914e-08,
+   -1.0,
+   4.656613983300417e-10,
+   -9.31322685637781e-10
+  ]
+ }
+}
