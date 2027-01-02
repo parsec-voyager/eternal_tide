@@ -163,6 +163,8 @@ pub struct Placed {
     pub d: i64,
     pub sides: usize,
     pub radius: i64,
+    /// How much further it goes one way than the other (stretch())
+    pub stretch: i32,
     /// Its bars in parts no more than 2^-split of a cell across by the point, 2^-far further out (PatchLevel's)
     pub split: u32,
     pub far: u32,
@@ -173,9 +175,9 @@ pub struct Placed {
     pub high: Option<[Vector3; HIGH]>,
     /// The foot in the patch's cells from its point, where the curve was taken
     pub curve_at: Vector2,
-    /// The face's sides from the patch's point, in cells (the engine's Lattice::sides), where the patch reaches
-    /// past one: it's drawn up to them and no further (the faces across them have patches of their own)
-    pub clip: Option<[f64; 4]>,
+    /// The face's sides from the patch's point, in cells (the engine's Lattice::sides): it's drawn up to them and no
+    /// further (the faces across them have patches of their own)
+    pub from: [f64; 4],
     /// Whether its cells by the point are outlined (PatchLevel's)
     pub outlined: bool,
     pub transform: Transform3D,
@@ -360,7 +362,8 @@ impl Patches {
     }
 
     /// How far from the patch's point its cells are outlined, in cells: where a strip is the engine's OUTLINE_PX wide
-    /// seen from a cell's distance (tick.rs's outline_within(), in the level's own cells: the same at every level)
+    /// seen from a cell's distance (tick.rs's outline_within(), in the level's own cells: the same at every level). On a
+    /// stretched patch a cell is as long as the mean of its sides, about what the level's unit is for a build
     pub fn outlined_within(map: &Map) -> f64 {
         let s = &map.settings;
         s.focal * s.outline * 2.0 * s.half_width / eternal_tide_engine::tick::OUTLINE_PX
@@ -370,12 +373,12 @@ impl Patches {
     /// nearest of those made is drawn in its place: the same face's sides, the same sides kept or all of them (the cells
     /// past a side are thrown away by the material), and the nearest radius above the one wanted (its cells further out
     /// are past the sight: more triangles a frame or two, the same picture) or, with none, one no more than a quarter
-    /// under it. With none like it, made at once.
+    /// under it, stretched (stretch()) as nearly as it is. With none like it, made at once.
     fn mesh(&mut self, map: &Arc<Map>, lane: Option<&Lane>, key: PatchKey) -> (Gd<ArrayMesh>, usize, PatchKey) {
         if let Some((mesh, triangles)) = self.meshes.get(&key) {
             return (mesh, triangles, key);
         }
-        let (sides, radius, split, far_split, keep, outlined) = key;
+        let (sides, radius, split, far_split, keep, outlined, stretch) = key;
         let near = |k: &&PatchKey| k.0 == sides && (k.4 == keep || k.4 == 0) && 4 * (radius - k.1) <= radius.max(4);
         let other = self
             .meshes
@@ -383,6 +386,7 @@ impl Patches {
             .filter(near)
             .min_by_key(|k| {
                 (
+                    k.6.abs_diff(stretch),
                     k.1 < radius,
                     (k.1 - radius).abs(),
                     k.5 != outlined,
@@ -394,14 +398,16 @@ impl Patches {
             .copied();
         if let Some(other) = other {
             let owned = Arc::clone(map);
-            if self.meshes.ask(lane, key, move || patch_mesh(&owned, sides, radius, split, far_split, keep, outlined))
+            if self
+                .meshes
+                .ask(lane, key, move || patch_mesh(&owned, sides, radius, split, far_split, keep, outlined, stretch))
                 && let Some((mesh, triangles)) = self.meshes.get(&other)
             {
                 return (mesh, triangles, other);
             }
         }
         let (mesh, triangles) =
-            self.meshes.make(key, || patch_mesh(map, sides, radius, split, far_split, keep, outlined));
+            self.meshes.make(key, || patch_mesh(map, sides, radius, split, far_split, keep, outlined, stretch));
         (mesh, triangles, key)
     }
 
@@ -638,12 +644,17 @@ impl Patches {
         let mut used = [0usize; KINDS];
         for level in placed {
             // (the sides within a cell of the point: the engine's Lattice::sides)
-            let keep =
-                level.clip.map_or(0, |from| (0..4).filter(|&s| from[s] <= 1.0).fold(0u8, |bits, s| bits | 1 << s));
-            let (mesh, triangles, given) =
-                self.mesh(map, lane, (level.sides, level.radius, level.split, level.far, keep, level.outlined));
+            let keep = (0..4).filter(|&s| level.from[s] <= 1.0).fold(0u8, |bits, s| bits | 1 << s);
+            let (mesh, triangles, given) = self.mesh(
+                map,
+                lane,
+                (level.sides, level.radius, level.split, level.far, keep, level.outlined, level.stretch),
+            );
             self.triangles += triangles;
-            let edge = level.radius as f32 + 2.0;
+            // (how far out the one given goes, and whether any side is nearer)
+            let edge = cells_out(given.1, given.6) + 2.0;
+            let clip = level.from.iter().any(|&side| side < edge).then_some(level.from);
+            let edge = edge as f32;
             // (how far off each order puts the edge, cells: a patch they move by under a thousandth is bent without)
             let at_edge = |i: usize, c: Vector3| {
                 let (a, b) = eternal_tide_engine::chart::HIGH[i];
@@ -651,7 +662,7 @@ impl Patches {
             };
             let high = level.high.filter(|high| (0..HIGH).any(|i| at_edge(i, high[i]) >= 1e-3));
             let is_bent = high.is_some();
-            let kind = level.clip.is_some() as usize + 2 * is_bent as usize;
+            let kind = clip.is_some() as usize + 2 * is_bent as usize;
             let slot = used[kind];
             used[kind] += 1;
             if slot == self.slots[kind].len() {
@@ -677,7 +688,7 @@ impl Patches {
                 curve: level.curve,
                 high: high.unwrap_or_default(),
                 curve_at: level.curve_at,
-                clip: level.clip.map(sides),
+                clip: clip.map(sides),
             };
             if drawn.patch != now.patch || drawn.d.is_none() {
                 node.set_mesh(&mesh);
@@ -745,7 +756,7 @@ impl Patches {
 
 /// A patch's mesh's key: its face's sides, its radius in cells, its two splits, the sides kept and whether it's
 /// outlined (patch_mesh())
-type PatchKey = (usize, i64, u32, u32, u8, bool);
+type PatchKey = (usize, i64, u32, u32, u8, bool, i32);
 
 /// The patch of `radius` cells round a lattice point of a face of so many sides, its bars in parts no more
 /// than 2^-split of a cell across in the cells by the point (PATCH_NEAR) and 2^-far_split in the rest (the engine's
@@ -763,6 +774,7 @@ fn patch_mesh(
     far_split: u32,
     keep: u8,
     outlined: bool,
+    stretch: i32,
 ) -> crate::mesh_data::MeshData {
     // (a side a cell from the point at most: the cells two short of the point and beyond are past it)
     let kept = |i: i64, j: i64| {
@@ -774,14 +786,16 @@ fn patch_mesh(
         }
     };
     let kinds: &[i64] = if sides == 3 { &[1, 2] } else { &[0] };
-    let near = if outlined { Patches::outlined_within(map) } else { 0.0 };
     let away = |x: f64, y: f64| eternal_tide_engine::ground::away(x, y, sides == 3);
     let mut mesh = MeshBuilder::default();
-    for i in -radius - 2..=radius + 1 {
-        for j in -radius - 2..=radius + 1 {
-            let far = away(i as f64 + 0.5, j as f64 + 0.5);
+    let [x, y] = steps(stretch);
+    let near = if outlined { Patches::outlined_within(map) * 0.5 * (x + y) } else { 0.0 };
+    let out_to = |step: f64| (radius as f64 / step).ceil() as i64;
+    for i in -out_to(x) - 2..=out_to(x) + 1 {
+        for j in -out_to(y) - 2..=out_to(y) + 1 {
+            let far = away(x * (i as f64 + 0.5), y * (j as f64 + 0.5));
             // (every cell that comes within the radius: its middle up to its half diagonal further)
-            if far > radius as f64 + 0.75 || !kept(i, j) {
+            if far > radius as f64 + past_middle(stretch) || !kept(i, j) {
                 continue;
             }
             let motif = match map.cores.as_ref() {
@@ -1018,20 +1032,19 @@ impl Patches {
                     for (which, Way { lattices, on, draw, .. }) in open.into_iter().zip(ways) {
                         let grounds = &feet[which].grounds;
                         match draw {
-                            Draw::Patch { radius, split, far, outlined } => {
-                                for g in on {
+                            Draw::Patch { shapes, split, far, outlined } => {
+                                for (g, (radius, stretch)) in on.into_iter().zip(shapes) {
                                     let lattice = lattices[g];
-                                    let clip =
-                                        lattice.sides.iter().any(|&side| side < radius + 2.0).then_some(lattice.sides);
                                     patch_levels.push(PatchLevel {
                                         d,
                                         lattice,
-                                        radius: radius as i64,
+                                        radius,
+                                        stretch,
                                         shown,
                                         split,
                                         far,
                                         sides: grounds[g].sides,
-                                        clip,
+                                        from: lattice.sides,
                                         outlined,
                                     });
                                     *patched.entry((map.mesh.part_of(grounds[g].face), d)).or_insert(false) |= outlined;
@@ -1102,9 +1115,11 @@ impl Patches {
             .flatten()
             .map(|way| match way.draw {
                 // (its cells may be twice as big there; bigger yet, the level is left to its build)
-                Draw::Patch { radius, .. } => {
-                    let cell = norm3(way.lattices[0].eu).max(norm3(way.lattices[0].ev));
-                    2.0 * (radius + PATCH_ROOM) * cell
+                Draw::Patch { ref shapes, .. } => {
+                    let reach = |&(radius, stretch): &(i64, i32)| {
+                        (radius as f64 + PATCH_ROOM) * across(&way.lattices[0], stretch)
+                    };
+                    2.0 * shapes.first().map_or(0.0, reach)
                 }
                 Draw::Near => f64::INFINITY,
             })
@@ -1134,10 +1149,41 @@ impl Patches {
     }
 
     /// How level d is drawn on one of the mesh's parts with no build, or why it can't be (empty where its lattice has no
-    /// place): a patch, or its bars near the foot there, by how bent it may be (`may`)
+    /// place): a patch, or its bars near the foot there, by how bent it may be (`may`). Over faces far longer than
+    /// they're wide its patch is as far both ways (stretch()); or where that doesn't fit, over the faces beside them or
+    /// the surface's bend, as many cells each way, so that no more levels are left to their builds there than elsewhere
     #[allow(clippy::too_many_arguments)]
     fn way(
         &self,
+        map: &Map,
+        chart: &Chart,
+        foot: &Foot,
+        d: i64,
+        sight: f64,
+        full: f64,
+        height: f64,
+        nearest: f64,
+        may: Bent,
+    ) -> Result<Way, String> {
+        let by =
+            |stretches: &[i32]| self.way_stretched(stretches, map, chart, foot, d, sight, full, height, nearest, may);
+        let stretches: Vec<i32> = foot.grounds.iter().map(stretch).collect();
+        let way = by(&stretches);
+        if stretches.iter().all(|&stretch| stretch == 0) || way.as_ref().is_ok_and(|way| way.spare) {
+            return way;
+        }
+        match (way, by(&vec![0; stretches.len()])) {
+            (Ok(way), Ok(round)) => Ok(Way { spare: round.spare, ..way }),
+            (Ok(way), Err(_)) => Ok(way),
+            (Err(_), round) => round,
+        }
+    }
+
+    /// [`Patches::way`], its patch stretched so on each of the foot's faces
+    #[allow(clippy::too_many_arguments)]
+    fn way_stretched(
+        &self,
+        stretches: &[i32],
         map: &Map,
         chart: &Chart,
         foot: &Foot,
@@ -1161,7 +1207,7 @@ impl Patches {
         if !lattices.iter().all(drawable) {
             return Err(String::new());
         }
-        let cell = norm3(lattices[0].eu).max(norm3(lattices[0].ev)).max(1e-300);
+        let cell = across(&lattices[0], stretches[0]);
         // (as far as the sight from the foot, which is up to a cell's half diagonal from the point)
         let cells = sight / cell + 0.75;
         // (a level cut near last frame drawn as a patch again only past PATCH_BACK times the cells: a
@@ -1223,9 +1269,24 @@ impl Patches {
         if whole && !(sunk && cells < full && cut_fits(1.0, held_near)) {
             let reach = if off > 0.0 { (reach * reach - off * off).sqrt() } else { reach };
             let radius = reach.ceil().min(full);
+            // (each face's as far as the foot's, by the cells there; where it or that one is stretched, by its own)
+            let round = |g: usize| stretches[g] == 0 && stretches[0] == 0;
+            let cell_on = |g: usize| if round(g) { cell } else { across(&lattices[g], stretches[g]) };
+            let shapes: Vec<(f64, i32)> = (0..grounds.len())
+                .map(|g| {
+                    if round(g) {
+                        return (radius, 0);
+                    }
+                    let (out_to, off) = (sight / cell_on(g) + past_middle(stretches[g]), foot.off / cell_on(g));
+                    ((out_to.min(full).powi(2) - off * off).max(0.0).sqrt().ceil().min(full), stretches[g])
+                })
+                .collect();
             // (a patch's cells reach two past its radius: the faces any of it is on)
             let on: Vec<usize> = (0..grounds.len())
-                .filter(|&g| face_within(&lattices[g].sides, grounds[g].sides == 3, radius + 2.0))
+                .filter(|&g| match shapes[g] {
+                    (radius, 0) => face_within(&lattices[g].sides, grounds[g].sides == 3, radius + 2.0),
+                    shape => grounds[g].in_patch(&lattices[g], &patch_round(shape, 2.0)),
+                })
                 .collect();
             // (a level drawn as a patch last tick kept so while its bend is up to the substitution floor's
             // HOLD times what's allowed, as a near cut is: the one rule, sub_patches.rs)
@@ -1234,8 +1295,22 @@ impl Patches {
                 // (the patch bent by all of the surface's polynomial: off it only where it reaches past the
                 // piece of the surface that's of)
                 on.iter().all(|&g| {
-                    let (lattice, r) = (&lattices[g], radius + spare);
-                    lattice.room >= r && !grounds[g].strays(chart, d, lattice, r, [0.0; 2], held * allowed(r * cell))
+                    let (lattice, (radius, stretch)) = (&lattices[g], shapes[g]);
+                    let (r, allowed) = (radius + spare, held * allowed((radius + spare) * cell_on(g)));
+                    if stretch != 0 {
+                        // (so many of its narrow side's cells to spare both ways: the long ones are past the sight)
+                        let room =
+                            Square::stretched(radius + spare * 0.5f64.powf(0.5 * stretch.abs() as f64), steps(stretch));
+                        return grounds[g].patch_fits(
+                            chart,
+                            d,
+                            lattice,
+                            &room,
+                            &patch_round(shapes[g], spare),
+                            allowed,
+                        );
+                    }
+                    lattice.room >= r && !grounds[g].strays(chart, d, lattice, r, [0.0; 2], allowed)
                 })
             };
             if !fits(1.0, held) {
@@ -1258,7 +1333,7 @@ impl Patches {
             // not left to its build, which a level drawn as a patch till then hasn't got)
             let bend = on.iter().map(|&g| lattices[g].bend).fold(0.0, f64::max);
             let halvings = |stray: f64| ((bend / (2.0 * stray)).log2() / 2.0).ceil().max(0.0);
-            let split = (cell / (PATCH_PIECE * nearest))
+            let split = (norm3(lattices[0].eu).max(norm3(lattices[0].ev)) / (PATCH_PIECE * nearest))
                 .log2()
                 .ceil()
                 .max(halvings(map.constants.measures[0] * nearest))
@@ -1268,13 +1343,16 @@ impl Patches {
             // (cell_floor.rs, build_ask_held()); and one flat enough for the surface's second order alone
             // always, as it was when only those were patches. Held so while either is nearly so)
             let was = self.patched.get(&(part, d)) == Some(&true);
+            let [x, y] = steps(stretches[0]);
             let (near, flat) = if was { (PATCH_BACK, crate::sub_patches::HOLD) } else { (1.0, 1.0) };
-            let outlined = height.hypot(foot.off) < near * Self::outlined_within(map) * cell
-                || on
-                    .iter()
-                    .all(|&g| lattices[g].stray(radius + 1.0, [0.0; 2]) <= flat * allowed((radius + 1.0) * cell));
+            let outlined = height.hypot(foot.off) < near * Self::outlined_within(map) * 0.5 * (x + y) * cell
+                || on.iter().all(|&g| {
+                    lattices[g].stray_in(&patch_round(shapes[g], 1.0))
+                        <= flat * allowed((shapes[g].0 + 1.0) * cell_on(g))
+                });
             let spare = fits(PATCH_ROOM, 1.0);
-            let draw = Draw::Patch { radius, split: split as u32, far: far as u32, outlined };
+            let shapes = on.iter().map(|&g| (shapes[g].0 as i64, shapes[g].1)).collect();
+            let draw = Draw::Patch { shapes, split: split as u32, far: far as u32, outlined };
             return Ok(Way { lattices, on, draw, spare });
         }
         if !cut_fits(1.0, held_near) {
@@ -1352,13 +1430,16 @@ pub(crate) struct PatchLevel {
     pub d: i64,
     pub lattice: Lattice,
     pub radius: i64,
+    /// ... and how much further it goes one way than the other (stretch())
+    pub stretch: i32,
     pub shown: f64,
     /// Its bars' parts 2^-split of a cell across at most in the cells by the point (PATCH_NEAR), 2^-far further out
     /// (decide())
     pub split: u32,
     pub far: u32,
     pub sides: usize,
-    pub clip: Option<[f64; 4]>,
+    /// How far its point is from each of them, in cells
+    pub from: [f64; 4],
     /// Whether its cells within the outlines' reach (outlined_within()) of its point are outlined
     pub outlined: bool,
 }
@@ -1379,7 +1460,7 @@ struct Way {
 /// ... as a patch of so many cells round its lattice point, its bars split so and outlined or not (PatchLevel's), or as
 /// its bars near the foot
 enum Draw {
-    Patch { radius: f64, split: u32, far: u32, outlined: bool },
+    Patch { shapes: Vec<(i64, i32)>, split: u32, far: u32, outlined: bool },
     Near,
 }
 /// What a coarse level's bars near the foot are cut out to: the sight and a quarter each way in the map, however long
@@ -1390,6 +1471,51 @@ fn near_square(lattice: &Lattice, sight: f64) -> Square {
     let longer = norm3(lattice.eu).max(norm3(lattice.ev)).max(1e-300);
     let most = crate::sub_patches::STRETCH_MOST * NEAR_REACH * sight / longer;
     lattice.square(NEAR_REACH * sight, most.min(WIDEST))
+}
+
+/// How many times as many cells a patch goes one way of a face's lattice as the other, as a power of 2, over 0 for more
+/// along its first: 0, a round patch, but where a face's cells are some 4 times as long as they're wide or more
+/// (UNLIKE). There one as wide both ways on the map, of as many cells as a round one of its radius: till 1 January 2027
+/// it was as many cells each way, and on a face ten times as long as it's wide every level ended at a tenth of the
+/// sight the narrow way, its widest bars too. (A triangle's lattice has three ways: always 0. Over STRETCH_MOST a level's
+/// patch would be wanted past the faces known round the foot, GROUND_REACH)
+fn stretch(ground: &Ground) -> i32 {
+    let unlike = (norm3(ground.ev) / norm3(ground.eu)).log2();
+    if ground.sides == 4 && (UNLIKE..f64::INFINITY).contains(&unlike.abs()) {
+        unlike.round().clamp(-STRETCH_MOST, STRETCH_MOST) as i32
+    } else {
+        0
+    }
+}
+const UNLIKE: f64 = 2.0;
+const STRETCH_MOST: f64 = 6.0;
+
+/// How long a cell of a patch so stretched is each way, in its radius's units
+fn steps(stretch: i32) -> [f64; 2] {
+    [2f64.powf(-0.5 * stretch as f64), 2f64.powf(0.5 * stretch as f64)]
+}
+
+/// How many cells out a patch goes, the way it goes furthest
+fn cells_out(radius: i64, stretch: i32) -> f64 {
+    let [x, y] = steps(stretch);
+    radius as f64 / x.min(y)
+}
+
+/// A little more than the half diagonal of a cell of a patch so stretched, in its radius's units
+fn past_middle(stretch: i32) -> f64 {
+    let [x, y] = steps(stretch);
+    0.75 + 0.5 * (x.hypot(y) - 1f64.hypot(1.0))
+}
+
+/// How long a patch's radius's unit is on the map: one that isn't stretched, a cell's longer side
+fn across(lattice: &Lattice, stretch: i32) -> f64 {
+    let [x, y] = steps(stretch);
+    (norm3(lattice.eu) / x).max(norm3(lattice.ev) / y).max(1e-300)
+}
+
+/// A patch's radius each way, and so many of its cells more
+fn patch_round((radius, stretch): (f64, i32), more: f64) -> Square {
+    Square::stretched(1.0, steps(stretch).map(|step| step / (radius + more * step)))
 }
 
 /// Whether any of a face is in the box `reach` cells each way about a point: its sides from there (the engine's
@@ -1438,6 +1564,36 @@ mod tests {
         let before = ranks.of(-20);
         ranks.draw(std::iter::empty());
         assert_eq!(ranks.of(-20), before);
+    }
+
+    /// A stretched patch's cells: as far on the map one way as the other, whichever way they're longer, and about as many
+    /// as a round one's; and one not stretched is the round one
+    #[test]
+    fn a_stretched_patch_is_as_wide_both_ways() {
+        let cells = |radius: f64, stretch: i32| {
+            let [x, y] = super::steps(stretch);
+            let most = (radius / x.min(y)) as i64 + 3;
+            let far = |i: i64, j: i64| (x * (i as f64 + 0.5)).hypot(y * (j as f64 + 0.5));
+            let (mut count, mut furthest) = (0, [0i64; 2]);
+            for (i, j) in (-most..most).flat_map(|i| (-most..most).map(move |j| (i, j))) {
+                if far(i, j) <= radius + super::past_middle(stretch) {
+                    (count, furthest) = (count + 1, [furthest[0].max(i + 1), furthest[1].max(j + 1)]);
+                }
+            }
+            (count as f64, furthest.map(|f| f as f64))
+        };
+        assert_eq!((super::steps(0), super::past_middle(0)), ([1.0, 1.0], 0.75));
+        for radius in [3.0, 9.0, 13.0] {
+            let (round, [out_to, _]) = cells(radius, 0);
+            assert!(out_to >= radius);
+            for stretch in [-5, -4, -3, -2, 2, 3, 4, 5] {
+                let (count, furthest) = cells(radius, stretch);
+                let [x, y] = super::steps(stretch);
+                assert!(furthest[0] * x >= radius && furthest[1] * y >= radius, "{radius} {stretch}: {furthest:?}");
+                assert_eq!(furthest[0] > furthest[1], stretch > 0);
+                assert!(count < 2.5 * round, "{radius} {stretch}: {count} cells, {round} in a round one");
+            }
+        }
     }
 
     /// face_within() against a look at the box point by point: a triangle's and a square's sides from points on the

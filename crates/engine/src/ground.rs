@@ -150,6 +150,12 @@ impl Lattice {
         self.third * (sum + off).powi(3) / 6.0
     }
 
+    /// ... of what's drawn round the lattice point as far each way as `round`
+    pub fn stray_in(&self, round: &Square) -> f64 {
+        let [x, y] = round.out_to();
+        self.stray_to(x + y, [0.0; 2])
+    }
+
     /// The square round the foot (cells) a level's bars are cut to there: `reach` of the map's units each way, and no
     /// more cells than one `most` of the longer side's each way ([`Square::on_map`])
     pub fn square(&self, reach: f64, most: f64) -> Square {
@@ -382,6 +388,33 @@ impl Ground {
     /// Whether any of the face is in a square round the foot, cells of a level's `lattice`
     pub fn in_square(&self, lattice: &Lattice, square: &Square) -> bool {
         square.holds_any(&face_lines(&lattice.foot_sides, self.sides == 3))
+    }
+
+    /// Whether any of the face is in a patch of a level's cells round its lattice point, as far each way as `round`
+    pub fn in_patch(&self, lattice: &Lattice, round: &Square) -> bool {
+        round.holds_any(&face_lines(&lattice.sides, self.sides == 3))
+    }
+
+    /// Whether `room` round its lattice point is clear of the faces across its sides that aren't drawn (`open`), and such
+    /// a patch strays from the surface by no more than `allowed` (map units)
+    pub fn patch_fits(
+        &self,
+        chart: &Chart,
+        d: i64,
+        lattice: &Lattice,
+        room: &Square,
+        round: &Square,
+        allowed: f64,
+    ) -> bool {
+        let clear = (0..self.sides).filter(|&s| !self.open[s]).all(|s| {
+            let mut from = [f64::INFINITY; 4];
+            from[s] = lattice.sides[s];
+            face_lines(&from, self.sides == 3).into_iter().all(|line| room.clears(line))
+        });
+        let rim = |cos: f64, sin: f64| round.place([round.half * cos, round.half * sin]);
+        clear
+            && !(lattice.stray_in(round) > allowed
+                && self.strays_round(chart, d, lattice, [0.0; 2], (round.furthest(), &rim), allowed))
     }
 
     /// Whether the faces across its sides that aren't drawn (`open`) are no nearer the foot than such a square's sides
@@ -758,6 +791,11 @@ impl Square {
     /// `half` of the plane's own units each way
     pub fn plain(half: f64) -> Square {
         Square { half, unit: 1.0, along: [[1.0, 0.0], [0.0, 1.0]] }
+    }
+
+    /// `half` each way in units that a step along the plane's ways is `steps` of
+    pub fn stretched(half: f64, steps: [f64; 2]) -> Square {
+        Square { half, unit: 1.0, along: [[steps[0], 0.0], [0.0, steps[1]]] }
     }
 
     /// `reach` of the map's units each way, `frame` being the plane's steps there; or as far as leaves it no bigger than
