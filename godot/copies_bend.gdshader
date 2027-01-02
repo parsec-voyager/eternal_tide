@@ -28,12 +28,14 @@ struct Arc {
 };
 
 // The ring of its skin so far on from that place: how far the eye's above it, how far along the line from where that's
-// nearest; and how far it's out from the line there and along the axis
+// nearest; and how far it's out from the line there and along the axis, and how much more so out than it is from the line
+// at the place itself
 struct Section {
 	float above;
 	float along;
 	float out_by;
 	float high;
+	float more;
 };
 
 // by is further on than the eye, by the place's ways: out, on along the line and along the axis
@@ -54,6 +56,7 @@ Section section_of(Arc a, vec3 by, float turn) {
 	s.along = a.along + on_more + a.lean * a.lean * turn;
 	s.out_by = out_by + more;
 	s.high = high + by.z;
+	s.more = more;
 	return s;
 }
 
@@ -140,7 +143,10 @@ void vertex() {
 			float off = (a.above > 0.0 ? 4.0 : 1.0) * sqrt(abs(a.above) / max(2.0 * a.thick, TINY));
 			float share = abs(VERTEX.x) * 0.5 * PI / (sqrt(off * off + 0.5 * PI) + off);
 			float round_to = (VERTEX.x > -1.0 ? sign(VERTEX.x) : 1.0) * 2.0 * share * (share + 2.0 * off);
-			round_to += a.way - atan(s.high, s.out_by);
+			// (by how far that has come: of two angles taken for themselves the wall right by the eye was off by their
+			// rounding)
+			float from_line = (a.above + a.lean * a.along) / a.straight + a.thick * a.straight;
+			round_to += atan(sin(a.way) * s.more, from_line + cos(a.way) * s.more);
 			q = sine_of(0.5 * (round_to - TAU * round(round_to / TAU)));
 		} else {
 			float seen = s.above >= 2.0 * a.straight * aside ? 1.0

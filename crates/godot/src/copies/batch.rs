@@ -6,7 +6,7 @@
 //! the frame never waits for it.
 
 use super::cells::{self, whole_kinds};
-use super::cut::{LEVELS, Seen, bend_level, block_level, cone_level, disk_level, sunk};
+use super::cut::{LEVELS, RIM, Seen, bend_level, block_level, cone_level, disk_level, sunk};
 use super::mesh::{Look, look_of};
 use super::view::{Aim, BANDS, Ends};
 use crate::panic_message;
@@ -239,8 +239,9 @@ impl Batch {
             let seen = Seen { far, pixels: 1.0 / (far * pixel), turn: (nearer / far).min(0.5), inside, inside_any };
             // (a ball with solids about it is a bend's end: any other shows all there is. From in a solid it may fill the view)
             let end = matches!(shown.form, Form::Cone) && shown.along == [0.0; 2] && shown.bare[0].is_finite();
-            // (nor is one sunk that stands out by half of it or more: nothing goes on there, and its outline is the horn's)
-            let end = end && shown.bare[0] < shown.radii[0];
+            // (nor is one sunk that stands out by more than a rim: its outline goes on from the horn's, and a line of sky
+            // showed between the two)
+            let end = end && shown.bare[0] < RIM * shown.radii[0];
             let sunk = if end && !inside_any { sunk(shown.radii[0], &seen) } else { 0.0 };
             let shown = &Shown { away: shown.away + sunk, radii: shown.radii.map(|radius| radius - sunk), ..*shown };
             let balls = balls(shown);
