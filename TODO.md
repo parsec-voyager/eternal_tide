@@ -1294,14 +1294,6 @@ Tests and comments:
 - Speckles far away where thin bars cross: levels finer than a pixel. What would mend it changes the look, the user's to
   say. In the cloud's pictures, which have no anti-aliasing, and not judged in the headset.
   Origin: on this list since before 20 December, no more told.
-- On a folded shape's top levels, 1 of 1,000 random places (`random_places.rs`, seeds 1336 and 3166) has a level's cut near
-  the foot laid some 10 to 20 map units aside on a face beside the drone's, its bars short by that. The cut goes round
-  where the face's model has the foot (`foot_on()`): there the model is one of all of the face, and the steps to the foot
-  on it may end past the face's side, by another low of it. Steps on the surface itself from there mended the first and
-  not the second, which begins in a corner they don't leave: that takes a grid of points first. Put aside: it's 30
-  microseconds or so for each such cut, of which there may be a thousand in one frame. Found by `look()`'s check of a cut's
-  box, which only looks at levels whose tiles are under a millionth of a face. Not seen in the game.
-  Origin: found 31 December 2026, on 90e3f53 with that day's mends; there since the near cuts are.
 Last checked: 2026-12-31, main 4979dca with that day's mends, in the cloud. Beams' ends on uneven meshes and strapwork's
 bends on arbitrary ones, on this list till then, look right on a monkey's flat faces with both (8 pictures): taken off.
 
@@ -1900,6 +1892,15 @@ Last checked: 22 December.
   the Mandelbox's do. To do: their times in the headset and on the Mac. By the headset's own shader compiler in the cloud
   (docs/quest.md) times the steps a ray takes, a pixel 6 decades down costs 4,600, 4,000 and 10,500 cycles, where the
   sponge at an edge costs 9,600, and that held 72 fps at 0.5.
+- Mountains carved by water (the user's wish; their yes to the look from trial pictures and a clip, 1 January 2027): a
+  land, `march/land.rs`. An island's big rivers are grown once and kept in the map's file, and each level between its
+  points is twice as fine, its gullies running down the slope they're on, without end. The points are whole numbers, so
+  the drone's ground on the processor and the one drawn, grown on the graphics chip round the drone, are the same: of
+  262,144 held against each other at nine depths none differs. As on the other fractals nothing moves, sharpens or fades
+  as the drone nears: a new level's detail comes in at a pixel. In software drawing at 1280 by 720 and 0.5, a frame takes
+  what a near Mandelbox's does, 51 to 57 ms for 56. Known: such a ground gets steeper the deeper you go (cliffs fill a
+  quarter of a dive's views at a million times nearer), and there are no caves or overhangs. To do: its times on the Mac
+  and in the headset, where nothing of it has been timed.
 - To do if it goes on: the picture's edges smoothed (each pixel is one ray, so they crawl); its depth written, for
   anything drawn among it. In some places deep down the bulb is told over 100 times nearer than what's seen of it (the
   estimate's own waves, 25 December), so auto scale makes the drone small there and it's slow to get on.

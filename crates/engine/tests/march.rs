@@ -71,6 +71,7 @@ fn dive(kind: &Kind, depths: &[f64], random: &mut Random, mut each: impl FnMut(&
         Kind::Waves(_) => ["17.1", "12.2", "9.3"],
         Kind::Cubes => ["1.5", "0.4", "0.2"],
         Kind::Koch => ["0.3", "0.2", "0.6"],
+        Kind::Land(_) => unreachable!("tests/land.rs has its own"),
     };
     let mut place = Place::new(start, 0.01).unwrap();
     let mut left = depths.iter();

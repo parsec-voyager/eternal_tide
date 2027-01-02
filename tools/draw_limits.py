@@ -43,8 +43,8 @@ LIST = HERE / "draw_limits.txt"
 # GitHub's machines, whose Mesa is a year newer; most within 0.01
 SHARE = 0.1
 # The public maps that aren't counted: the Earth (made-up tiles are a few triangles on a globe, the real ones Google's),
-# and a scene whose meshes aren't in the repo (made:scene is in its place)
-UNCOUNTED = {"google_earth.earth", "r6c_configs.scene"}
+# a scene whose meshes aren't in the repo (made:scene is in its place), and the solid fractals, each two triangles
+UNCOUNTED = {"google_earth.earth", "r6c_configs.scene"} | {file.stem for file in (ROOT / "vectors/maps").glob("*.march.json")}
 # So many more or fewer cost nothing, whatever share of a map's few they are; but a map is to have half its own left
 LEAST = {"mean": 5000, "most": 5000, "calls": 15}
 # On average over the dive, for maps that are new to a list: of 15 scenes timed in the headset in December 2026 the seven

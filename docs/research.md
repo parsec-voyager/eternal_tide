@@ -120,6 +120,35 @@ each keeps its forms at any depth: every size is the one before, made smaller an
 - Koch's shader looked for the last face from the top at every step; kept from one step to the next, and folded by the
   faces' own symmetry for the search through a table, a pixel's work fell to a third.
 
+## Mountains carved by water (1 January 2027)
+
+What `march/land.rs` was written from: published ideas, no code read or taken. Where a source's code is under the MPL or
+the GPL, only its description was used.
+
+- Rivers first: a grid is flooded up from the sea, each point draining to the one it was reached from, and the land is
+  raised against what the water carries off (the stream power law: rain gathered upstream, to a power, times the slope),
+  solved upstream from the sea: J. Braun and S. D. Willett, "A very efficient O(n), implicit and parallel method to solve
+  the stream power equation" (2013). It knows the whole land at once, so it can't go on without end: it makes the
+  island, `examples/island.rs`, and the map's file holds that.
+- Gullies from there on, a formula at any place: waves cut along the slopes of the land before, each level's along the
+  last one's too (R. Skovbo Johansen, "Fast and Gorgeous Erosion Filter", 2026). A wave out of many small ones' sum and
+  angle, so that it stays as deep where they meet (T. Tricard and others, "Procedural Phasor Noise", 2019).
+- Rays over heights: pyramids of highest points (A. Tevs and others, "Maximum Mipmaps", 2008), here over squares round
+  the drone that are each twice as fine as the last.
+
+Worked out here:
+- A height that's a sum of ever finer waves can't be had at a place directly a billion times in: each level leans on the
+  slopes of all the ones before. So levels are kept round the drone and each is made from the one before, in whole
+  numbers: floats differ in their last digit between a processor and a graphics chip, and each level doubles that, so
+  some twelve levels down the drone would fly over other ground than is drawn.
+- A new level moves the ground by up to half a step of the one before. Drawn as triangles some pixels wide, that's seen
+  as the land swelling while you near it; with a step about a pixel it isn't, and the next levels' gullies, too fine for
+  the ground itself yet, are put into the light alone. That many triangles would be too many for the headset.
+- Slopes add up level by level, as a walk by chance does, so the ground gets steeper with the depth: of random dives'
+  views, cliffs fill 3% at 250 times nearer, 25% at a million and half at a billion. Layers of rock that keep less of
+  their slope (`hold`) make canyons and get there three times as fast. Gullies cut in space, into the cliffs too, were
+  noisy and torn.
+
 ## Penrose on a torus (November 2026, research only)
 
 A seamless Penrose torus: take the level-0 Robinson wheel (a decagon), remove the central regular decagon of radius
