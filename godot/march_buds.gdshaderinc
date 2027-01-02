@@ -55,7 +55,7 @@ float hull(vec3 q) {
 vec4 off(vec4 x, vec4 y, vec4 z, vec3 p) {
 	vec3 to = vec3(dot(x.xyz, p), dot(y.xyz, p), dot(z.xyz, p));
 	float far = length(vec2(x.w + to.x, to.y));
-	return vec4(to, (to.x * (x.w + x.w + to.x) + to.y * to.y) / (x.w + far + 1.0e-30));
+	return vec4(to, (to.x * (x.w + x.w + to.x) + to.y * to.y) / (x.w + far + TINY));
 }
 
 // How a whole's k-th bud is turned and how many times it's grown to the whole's size
@@ -96,7 +96,7 @@ float beside(float k, bool first) {
 vec4 nearest(vec3 p) {
 	float out_ = length(p.xy);
 	float along = out_ * CONE.y - p.z * CONE.x + 0.6 * abs(out_ * CONE.x + p.z * CONE.y);
-	float up = -log(max(along, 0.02 * length(p) + 1.0e-30)) * STEPS_UP;
+	float up = -log(max(along, 0.02 * length(p) + TINY)) * STEPS_UP;
 	float round_ = (p.x == 0.0 && p.y == 0.0 ? 0.0 : atan(p.y, p.x)) / TAU;
 	float first = 5.0 * floor(up * 0.0557280900008412 - 8.0 * round_) + 8.0 * floor(up * 0.0901699437494743 + 5.0 * round_);
 	vec4 k = first + vec4(0.0, 5.0, 8.0, 13.0);
