@@ -1476,10 +1476,24 @@ and mesh"; the fog should "match the shape of the object recieving the earth til
 ground is stretched). It takes the place of Google's tiles on a sphere map (dropped the same day), and their own Google
 map stays as it is. How it works and how a map is made: docs/earth.md, "On other shapes".
 
+The user, 1 January 2027: "i want more shapes to tile with earth tiles": a flat Earth, a disk "like the model that flat
+earthers believe in", and "a raptor shape for earth tiles, just like the meme".
+
 Origin: a new map, no bug.
 
-Done: both monkeys drawn with a made-up planet, from outside the whole shape down to a town's streets, the fog and the
-glow following the shape (pictures and a filmed dive, in the cloud). Flown there too, auto scale on: 14 dives straight
+Done, 1 January: the flat Earth and the raptor, with a made-up planet, in the cloud: drawn from outside the whole shape
+down to a town's streets without errors, and 32 of `fast_approach`'s dives (30 to 1,000 newtons, 20 and 60 frames a
+second, from far and near) all stopped on the ground. Four views of each too with that
+ground served as Google serves its tiles, its rough coarse tiles as well: nothing missing, no errors. Neither keeps
+angles, the disk as its map doesn't, the raptor as its limbs are too thin for it.
+
+The user, 2 January, after flying the raptor: "is there a way to make ground level not look warped? this isnt a problem
+for the monkey earth maps". Done: its land nearly keeps its angles now, the open sea gives them up instead, and its limbs
+are a little thicker (`wrap_shape.py --land`, docs/earth.md has the numbers).
+16 of `fast_approach`'s dives all stopped on its ground.
+
+Done before: both monkeys drawn with a made-up planet, from outside the whole shape down to a town's streets, the fog and
+the glow following the shape (pictures and a filmed dive, in the cloud). Flown there too, auto scale on: 14 dives straight
 down from 30,000 km at 20 to 1,000 newtons, 6 on the smooth monkey and 8 on the flat-faced one, all come to rest on the
 ground, 12 drone lengths off. The first ones on the flat-faced monkey didn't always: the search for the ground took down
 as toward the planet's middle (how far down to look, the tiles about the drone, the holes' footprints), so from under a
@@ -1512,8 +1526,11 @@ Left:
   api"): ready, flown only with made-up ground served as Google serves its tiles (its rough coarse tiles too). The first
   flight with Google's own is the user's (a billed session). Their terms are silent on bending: ask Google before a
   store version has it.
+- The flat Earth and the raptor: flown by a pilot, Google's tiles on them, and timed on the Mac and worn: none of it yet.
+  The disk's the one to watch, as it takes the most tiles (369 low over a town for the smooth monkey's 234).
 
-Last checked: 2026-12-24: Google's tiles, by a stand-in for its server on the same machine: four views of each monkey as
+Last checked: 2027-01-01, 72b0a72 and the two new shapes, in the cloud: as above.
+The monkeys, 2026-12-24: Google's tiles, by a stand-in for its server on the same machine: four views of each monkey as
 with the made-up ground directly (over 24 levels of 255 apart in at most 0.02% of the pixels), and with coarse tiles as
 rough as Google's (0.19%, 0.28 before their heights were held); nothing standing in, nothing missing; `reload_map` with
 the autopilot's dive and climb on both, PASS; round and back over a town, 2 s for 13. Before that, the same day: the
@@ -1848,9 +1865,13 @@ Last checked: 22 December.
   whole, 168 close up, 315 deep down), and it then began at the map's own share, 611 pixels across an eye where 270 to
   380 fit, for the half second till that was told. Now it's held unseen, as the surface maps are, while it's felt for how
   many pixels fit, under half a second, and its first frame has nothing of it. Seen whole it starts
-  sharper than it did, close up softer, near what it comes to. To be timed in the headset (`march_time.gd --open=3
-  --maps=mandelbox,mandelbox_near,mandelbox_deep,menger`): before it, 20 to 23 frames were missed in a row close up and
-  deep down.
+  sharper than it did, close up softer, near what it comes to. In the headset (2 January, `march_time.gd --open=3
+  --maps=mandelbox,mandelbox_near,mandelbox_deep,menger`) it's held 0.3 to 0.9 s, 1.8 with its shaders to be made, and
+  then 1 to 3 frames in the first 1.5 s are late, the longest 23 to 34 ms, where 20 to 23 were missed in a row close up
+  and deep down. Deep down it began at 130 to 222 pixels across an eye, and had 234 to 266 a second and a half later:
+  what fits was taken as if all of the view were drawn, while the system had half of it drawn yet. Now it's what fits
+  from its first frame seen, and no more while the system's part comes up. To be timed there again, the same way: 230 or
+  more across from the start, and no more frames late.
 - The sponge's big walls no longer turn gray for a frame (25 December, seen by the user in the headset with a large
   drone). A wall's color is that of the level that cut the space before it, and for a space bigger than the view that was
   told by where the point lies across a cube some 100,000 drone units wide, where a float32 can't tell a point half a

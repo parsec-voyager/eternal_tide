@@ -60,6 +60,7 @@ ground_near_edge      | mac   | 120 | @beside @pc --map=res://maps/plane_penrose
 grown_view            | mac   | 180 | @beside @pc=beside --map=res://maps/torus_strapwork.json
 floor_in_dives        | mac   | 180 | @pc=beside --map=res://maps/knot_smooth.json --maps=torus_penrose,monkey_penrose_smooth --small=torus_penrose @public=--maps=torus_penrose
 floor_by_a_tip        | mac   | 120 | @pc=beside @test=floor_in_dives --map=res://tests/tip_strapwork.json --maps=tests/tip_penrose --parts=2:4,6:5,-6:4
+by_a_pole             | mac   | 120 | @pc=headless --map=res://tests/pole_strapwork.json
 deep_climb            | mac   | 120 | @pc=headless @fps=60 --map=res://maps/plane_2x2_strapwork.json --surface-every=0
 deep_climb_torus      | mac   | 120 | @pc=headless @fps=60 @test=deep_climb --map=res://maps/torus_cells.json --surface-every=0
 level_off             | mac   | 300 | @pc=slow @res=1280x720 --window --map=res://maps/monkey_triangles_smooth.json
