@@ -2181,6 +2181,27 @@ fn a_boxs_sides_tell_how_much_of_them_shows() {
     assert!(looked > 40, "{looked}");
 }
 
+/// A ring that stands on a box's top, whose corners and middle are in it, leaves what's in its hole and beside it bare
+#[test]
+fn a_side_under_a_ring_shows_where_the_ring_is_not() {
+    let ring = json!({ "bend": [0, 0, 0], "axis": [0, 0, 1], "from": [1, 0, 0], "degrees": 360, "radii": [0.5, 0.5] });
+    let rules = Rules::from_settings(&json!({ "home": "box", "endless": false, "seed": 0, "kinds": {
+        "box": {
+            "solids": [{ "box": [0.755, 0, -0.5], "half": [0.655, 0.49, 0.5] }],
+            "copies": [{ "id": "on", "kind": "ring", "position": [0, 0, 0], "scale": 1, "turn": [1, 0, 0, 0] }],
+        },
+        "ring": { "solids": [ring], "copies": [] },
+    } }));
+    let rules = Arc::new(rules.unwrap());
+    let place = flown(&rules, [0.0, 0.0, 9.0], 1.0).place().clone();
+    let ask = Ask { place, eye: [0.0; 3], reach: 1e3, thin: 0.001, least: 0.0, most: MOST };
+    let picked = pick(&rules, &ask).solids;
+    let shown = picked.iter().find(|shown| matches!(shown.form, Form::Block(_))).unwrap();
+    let (ways, _) = three_ways(shown);
+    let up = (0..3).find(|&k| ways[k][2].abs() > 0.5).unwrap();
+    assert_eq!(shown.shows[up][(ways[up][2] < 0.0) as usize], 4);
+}
+
 #[test]
 fn a_twigs_foot_is_in_its_branch_and_its_tip_is_bare() {
     // A bent branch of two, and a twig out of its first half, bent likewise

@@ -193,8 +193,8 @@ impl Open {
     }
 }
 
-/// What some solids leave open of each side of a box
-fn open(half: V3, middle: V3, others: &[Other]) -> [[Open; 2]; 3] {
+/// What some solids leave open of each side of a box, which may lie wholly in one of them only if that hides it
+fn open(half: V3, middle: V3, others: &[Other], hides: bool) -> [[Open; 2]; 3] {
     let hair = SAME * length(half);
     let side = |k: usize, way: f64| {
         let [i, j] = [(k + 1) % 3, (k + 2) % 3];
@@ -216,7 +216,7 @@ fn open(half: V3, middle: V3, others: &[Other]) -> [[Open; 2]; 3] {
         }
         let corners = edges.map(|[a, b]| at(a, b, 0.0));
         let whole = |other: &&Other| other.away(middle) < 0.0 && corners.iter().all(|&x| other.away(x) <= hair);
-        if near.iter().any(whole) {
+        if hides && near.iter().any(whole) {
             return Open { hidden: true, points: [0; ALONG * ALONG / 64] };
         }
         let along = |n: usize| (2 * n + 1) as f64 / ALONG as f64 - 1.0;
@@ -243,9 +243,9 @@ fn stood_on(kinds: &[Kind], kind: usize) -> Vec<Option<[[Open; 2]; 3]>> {
         let Form::Block(half) = solid.form else { return None };
         let own = kind.solids.iter().enumerate().filter(|(j, _)| *j != k);
         let own: Vec<Other> = own.map(|(_, solid)| Other { solid, whose: Whose::Own, same: false }).collect();
-        let [own, on_it] = [&own, &on_it].map(|others| open(half, solid.from, others));
         // (a side that's wholly in one of those on it is told by its points, as they're no part of the piece)
-        let both = |[own, on_it]: [Open; 2]| own.and(&Open { hidden: false, ..on_it });
+        let [own, on_it] = [(&own, true), (&on_it, false)].map(|(others, hides)| open(half, solid.from, others, hides));
+        let both = |[own, on_it]: [Open; 2]| own.and(&on_it);
         Some(from_fn(|way| from_fn(|side| both([own[way][side], on_it[way][side]]))))
     });
     sides.collect()
@@ -296,7 +296,7 @@ fn bare(kinds: &[Kind], kind: usize, stood_on: &[Option<[[Open; 2]; 3]>], holder
     solids
         .map(|(k, (solid, stood_on))| match (solid.form, stood_on) {
             (Form::Block(half), Some(own)) => {
-                let above = open(half, solid.from, &above);
+                let above = open(half, solid.from, &above, true);
                 let shows = from_fn(|way| from_fn(|side| own[way][side].and(&above[way][side]).told()));
                 Bare { ends: [0.0; 2], shows }
             }
