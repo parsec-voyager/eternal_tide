@@ -1,18 +1,21 @@
 //! What of a copies map is drawn, picked on a thread of its own (the engine's copies::pick()) and laid out as the
 //! levels of detail's MultiMeshes take it: a solid an instance, its transform and custom data the numbers
 //! copies.gdshaderinc works its corners out from, or, for one that's small beside how far off it is, the fewer that
-//! copies_small.gdshaderinc does, or a box's (copies_block.gdshader). A batch is good for any eye near the one it was
-//! picked for, so the thread is asked for the next one while the last is still whole, and the frame never waits for it.
+//! copies_small.gdshaderinc does, or a box's (copies_block.gdshader) or a bend's (copies_bend.gdshader). A batch is good
+//! for any eye near the one it was picked for, so the thread is asked for the next one while the last is still whole, and
+//! the frame never waits for it.
 
 use super::cells::{self, whole_kinds};
-use super::cut::{LEVELS, Seen, block_level, cone_level, disk_level};
+use super::cut::{LEVELS, RIM, Seen, bend_level, block_level, cone_level, disk_level, sunk};
 use super::mesh::{Look, look_of};
 use super::view::{Aim, BANDS, Ends};
 use crate::panic_message;
 use crate::workers::slowed;
 use eternal_tide_engine::chart::V3;
+use eternal_tide_engine::copies::bend::Arc as Bow;
 use eternal_tide_engine::copies::cells::Cell;
 use eternal_tide_engine::copies::{Ask, Form, Rules, Shown, pick};
+use std::f64::consts::PI;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, LazyLock};
@@ -106,7 +109,7 @@ fn light(color: u32) -> [f32; 2] {
 }
 
 /// The two balls a solid is what's between of: each one's middle from the eye, and its radius. A disk's is one, all
-/// round it, and a box's
+/// round it, and a box's and a bend's
 fn balls(shown: &Shown) -> [(V3, f64); 2] {
     let (out, axis, along, [first, second]) = (shown.out, shown.axis, shown.along, shown.radii);
     match shown.form {
@@ -115,6 +118,14 @@ fn balls(shown: &Shown) -> [(V3, f64); 2] {
         Form::Block(half) => {
             let level = sum(out, -shown.away - half[0], axis, -along[0] - half[1]);
             return [(sum(level, 1.0, cross(out, axis), -along[1] - half[2]), first); 2];
+        }
+        Form::Bend(round) => {
+            // (half as big as it's from end to end, or as its circle if it goes round more than half of that)
+            let arc = shown.arc(round);
+            let [(one, _), (other, _)] = arc.ends.map(|end| arc.ball(end));
+            let part = (0.5 * (arc.ends[1] - arc.ends[0])).min(0.5 * PI);
+            let middle = if part < 0.5 * PI { sum(one, 0.5, other, 0.5) } else { arc.middle() };
+            return [(middle, arc.circle * part.sin() + second); 2];
         }
     }
     let sine = shown.sine;
@@ -170,6 +181,16 @@ fn block(shown: &Shown, half: V3, from: usize, size: f64) -> [f32; FLOATS] {
     floats
 }
 
+/// The numbers of a bend (copies_bend.gdshader): all but its circle's radius in those
+fn bend(arc: &Bow, color: u32, mark: u32, size: f64) -> [f32; FLOATS] {
+    let mut floats = [0.0; FLOATS];
+    let told = [arc.circle / size, arc.thick, arc.lean].map(|x| x as f32);
+    fill(&mut floats, [axes(arc.out), axes(arc.axis), told, [arc.above, arc.along, arc.way].map(|x| x as f32)]);
+    floats[12..14].copy_from_slice(&arc.ends.map(|end| end as f32));
+    (floats[14], floats[15]) = (color as f32, mark as f32);
+    floats
+}
+
 fn instance(shown: &Shown, size: f64) -> [f32; FLOATS] {
     let length = |x: f64| units(x, size);
     let (out, axis) = (axes(shown.out), axes(shown.axis));
@@ -211,15 +232,27 @@ impl Batch {
         // much in it that it's drawn coarser)
         let pixel = order.ask.thin * (picked.thin / order.ask.thin.max(rules.finest)).max(1.0);
         for (band, far, shown) in ordered(solids.into_iter()) {
-            let inside = far - nearer < order.near;
+            // (what an eye in a bend sees of its end has to be told as from inside that)
+            let inside = far - nearer < order.near || shown.is_end();
             // (under 0 in it: its wall is so far off all the same)
             let far = far.abs();
             let seen = Seen { far, pixels: 1.0 / (far * pixel), turn: (nearer / far).min(0.5), inside, inside_any };
+            // (a ball with solids about it is a bend's end: any other shows all there is. From in a solid it may fill the view)
+            let end = matches!(shown.form, Form::Cone) && shown.along == [0.0; 2] && shown.bare[0].is_finite();
+            // (nor is one sunk that stands out by more than a rim: its outline goes on from the horn's, and a line of sky
+            // showed between the two)
+            let end = end && shown.bare[0] < RIM * shown.radii[0];
+            let sunk = if end && !inside_any { sunk(shown.radii[0], &seen) } else { 0.0 };
+            let shown = &Shown { away: shown.away + sunk, radii: shown.radii.map(|radius| radius - sunk), ..*shown };
             let balls = balls(shown);
             let (level, told) = match shown.form {
                 Form::Block(half) => {
                     let (level, from) = block_level(shown, half, nearer, &seen);
                     (level, block(shown, half, from, order.size))
+                }
+                Form::Bend(round) => {
+                    let arc = shown.arc(round);
+                    (bend_level(&arc, nearer, &seen), bend(&arc, shown.color, shown.mark, order.size))
                 }
                 form => {
                     let (level, rows) = match form {

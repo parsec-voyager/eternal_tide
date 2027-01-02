@@ -7,6 +7,8 @@
 crystal.copies                |    5482    7764       5 |
 forest.copies                 |    5522   37523       6 |
 fork.copies                   |    1784    2548      11 |
+horned_sphere.copies          |    2403   17489       4 |
+fractal_city.copies           |   44696   62607       5 |
 knobs                         |   86100  252476      63 |
 knobs_triangles               |  134944  416889      64 |
 mandelbrot.mandelbrot         |    5451    5454       2 |
@@ -15,7 +17,7 @@ plane_penrose_frames          |   80944   87157     216 |
 pythagoras.copies             |   24235   30273       4 |
 rooms.rooms                   |  210153  212259       3 |
 sierpinski.fractal            |    3416    4906       1 |
-sphere_cube_sierpinski.sphere |   22624   40088      41 |
+sphere_cube_sierpinski.sphere |   22487   45206      41 |
 torus_cells                   |  105627  175348      87 |
 torus_penrose                 |  108470  279803     161 |
 made:scene                    |   26998   42093      14 |

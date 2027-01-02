@@ -313,7 +313,7 @@ pub struct Frames {
     builder: Option<LevelBuilder>,
     pub shown: usize,
     pub pieces: usize,
-    /// The instanced levels wanted this tick with nothing built yet (pieces_text()'s "unbuilt")
+    /// The instanced levels wanted this tick with nothing built round the drone yet (pieces_text()'s "unbuilt")
     pub unbuilt: usize,
     /// How many levels finer the finest wanted level is than the finest with something built (pieces_text()'s
     /// "behind": 0, the frames are with the drone)
@@ -411,7 +411,7 @@ impl Frames {
                 self.cuts
             )
         };
-        // (the levels wanted now with nothing built to show yet: the frames behind the drone, a flight's log's count)
+        // (the levels wanted now with nothing built round the drone yet: the frames behind it, a flight's log's count)
         let pieces = if self.unbuilt > 0 {
             format!("{pieces}, {} unbuilt {} behind", self.unbuilt, self.behind)
         } else {
@@ -1293,21 +1293,7 @@ impl Frames {
                 early.insert(k, until(k).max(0.0));
             }
         }
-        // (the frames behind the drone, for the stats: the wanted levels with nothing built, and how many levels
-        // finer the finest wanted is than the finest built)
-        let stands = |level: i64| self.slots.iter().any(|s| s.level == Some(level) && s.built.is_some());
-        let shown: Vec<i64> = instanced.iter().copied().filter(|&l| l >= boundary).collect();
-        self.unbuilt = shown.iter().filter(|&&l| !stands(l)).count();
-        self.behind = match (shown.iter().max(), shown.iter().filter(|&&l| stands(l)).max()) {
-            (Some(&finest), Some(&built)) => (finest - built).max(0),
-            (Some(&finest), None) => finest - shown.iter().min().copied().unwrap_or(finest) + 1,
-            _ => 0,
-        };
         let since = self.behind_at.replace(Instant::now()).map_or(0.0, |at| at.elapsed().as_secs_f64().min(0.25));
-        if self.behind > 0 {
-            self.behind_time += since;
-            self.behind_sum += since * self.behind as f64;
-        }
         // Level objects let go of the levels no longer instanced or early; each instanced level its object, then the
         // early ones, soonest wanted first, should the objects run out.
         // A level that was early a moment ago stays, hidden, with what's built of it and its waiting build (held()):
@@ -1461,6 +1447,31 @@ impl Frames {
                 s.below
             }
         };
+        // (the frames behind the drone, for the stats: the wanted levels with nothing built round it, and how many levels
+        // finer the finest wanted is than the finest built. One whose pieces all stand round where the drone was doesn't
+        // count as built: turning back in from high over the smooth Darb torus the frames were gone for some 5 s of 22,
+        // and 1.1 of them were counted, 1 January 2027. Its reach is told by its own cells where it's built and by the
+        // drone's, whichever are bigger: faces of different sizes meet near a map's top)
+        let stands = |level: i64| {
+            let built = self.slots.iter().find(|s| s.level == Some(level)).and_then(|s| s.built.as_ref());
+            built.is_some_and(|b| {
+                let (Some((_, offset, scale)), p) = (&b.placed, &b.pieces) else { return false };
+                let off = [0, 1, 2].map(|i| offset[i] + scale * (p.origin[i] + p.scale * p.center.0[i]) - ground[i]);
+                let cell = size(level).max(scale * p.scale * p.center.2);
+                (off[0] * off[0] + off[1] * off[1] + off[2] * off[2]).sqrt() <= p.radius * cell
+            })
+        };
+        let shown: Vec<i64> = instanced.iter().copied().filter(|&l| l >= boundary).collect();
+        self.unbuilt = shown.iter().filter(|&&l| !stands(l)).count();
+        self.behind = match (shown.iter().max(), shown.iter().filter(|&&l| stands(l)).max()) {
+            (Some(&finest), Some(&built)) => (finest - built).max(0),
+            (Some(&finest), None) => finest - shown.iter().min().copied().unwrap_or(finest) + 1,
+            _ => 0,
+        };
+        if self.behind > 0 {
+            self.behind_time += since;
+            self.behind_sum += since * self.behind as f64;
+        }
         self.looks = Some((ground, here.forward));
         let velocity = motion
             .last
@@ -1472,12 +1483,12 @@ impl Frames {
         // map's were built here in the tick, as the add-on builds them: a millisecond or two each on a Mac, but a
         // dive of 35 levels a second wants one most ticks, and in the headset the frames' tick was 5 ms and the
         // frames behind 25 s of 27 on the strapwork torus, 1.3 s on the smooth knot, whose builds were on the thread.)
-        // Whether they are the add-on's worker builds (a surface map's: a sphere's levels the add-on builds in its
-        // tick): a worker's build lands a wait after it's asked, so it's built round where the drone will be then
-        // (gone), and further along its flight as far as the view looks that way (facing: drifting backward or
-        // sideways, or looking straight down, the drone sees round itself)
+        // So a build lands a wait after it's asked, and it's built round where the drone will be then (gone). Whether
+        // they are the add-on's worker builds too (a surface map's: a sphere's levels the add-on builds in its tick):
+        // further along its flight as far as the view looks that way (facing: drifting backward or sideways, or looking
+        // straight down, the drone sees round itself)
         let worker = matches!(here.on, Lattice::Surface(_));
-        let wait = if worker { motion.wait("parts") } else { 0.0 };
+        let wait = motion.wait("parts");
         let gone = velocity.map(|v| v * motion.travel(wait));
         let facing = if worker && speed > 0.0 {
             ((here.forward[0] * velocity[0] + here.forward[1] * velocity[1] + here.forward[2] * velocity[2]) / speed)
@@ -1673,7 +1684,8 @@ impl Frames {
                 Some(due::Level {
                     level,
                     size: size(level),
-                    early: early.get(&level).copied(),
+                    // (the first tick it's wanted in: the drone goes tens of the level's cells a tick in a fast dive)
+                    early: early.get(&level).map(|&s| (s / self.tick_mean).ceil() * self.tick_mean),
                     first_radius,
                     rolled: rolls.get(&level).map(|ahead| ahead.rolled),
                     built,
@@ -1749,7 +1761,12 @@ impl Frames {
             );
             // A worker's build is round where the drone will be when it lands, two leads on along its flight
             // (LEAD_MOST at most): the point below there, found once a build asked
-            let ahead = if let Some(roll) = roll {
+            // (an early level's, a sphere's too, round where the drone will be when it's wanted, due()'s own point: a
+            // build or so from now, it was a thousand of the level's cells off that in a fast dive, and every level was
+            // built again once wanted)
+            let ahead = if let Some(at) = asked.at {
+                [0, 1, 2].map(|i| at[i] - here.camera[i])
+            } else if let Some(roll) = roll {
                 let k = if speed > 0.0 { roll.rolled.lead * size(asked.level) / speed } else { 0.0 };
                 [0, 1, 2].map(|i| gone[i] + velocity[i] * k)
             } else if wait > 0.0 || facing > 0.0 {
@@ -1808,7 +1825,12 @@ impl Frames {
                     };
                     On::Surface { map: s.map.clone(), world: s.world.clone(), round: Round::Point(point), lead }
                 }
-                (Lattice::Sphere(s), _) => On::Sphere { frames: s.frames.clone(), rho: s.rho, q: here.camera, h },
+                (Lattice::Sphere(s), _) => On::Sphere {
+                    frames: s.frames.clone(),
+                    rho: s.rho,
+                    q: [0, 1, 2].map(|i| here.camera[i] + ahead[i]),
+                    h,
+                },
             };
             {
                 // Asked of the level builder's thread (one ask a level at a time)

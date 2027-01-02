@@ -494,6 +494,8 @@ def write(path, ways, points, up, scale, creased, faces, voxel, flat=False):
     grid = np.stack(np.meshgrid(*[low[k] + step * np.arange(sizes[k]) for k in range(3)], indexing="ij"), -1)
     far, face, nearest = [np.asarray(x) for x in igl.signed_distance(
         grid.reshape(-1, 3), points, faces, sign_type=igl.SIGNED_DISTANCE_TYPE_FAST_WINDING_NUMBER)[:3]]
+    if (points[faces[:, 0]] * np.cross(points[faces[:, 1]], points[faces[:, 2]])).sum() < 0:
+        far = -far  # (its triangles face in: a shape inside out, the air's in the hollow)
     around = faces[face]
     share = 1 / np.maximum(np.linalg.norm(nearest[:, None] - points[around], axis=2), 1.0)
     octaves = (np.log2(scale)[around] * share).sum(1) / share.sum(1)

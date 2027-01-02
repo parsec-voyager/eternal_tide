@@ -92,6 +92,7 @@ point_sphere          | mac   | 120 | @pc=headless @test=point_drone --map=res:/
 point_rooms           | mac   | 120 | @pc=headless @test=point_drone --map=res://maps/rooms.rooms.json --as-big --fixed
 orbit_height          | mac   | 120 | @pc=beside --map=res://maps/sphere_cube.sphere.json
 frames_in_time        | mac   | 120 | @pc=headless --map=res://maps/sphere_cube.sphere.json --maps=sphere_ico.sphere,plane_penrose_frames
+frames_turning_in     | mac   | 120 | @pc=headless --map=res://maps/darb_torus_smooth_frames.json
 orbit_into_beam       | mac   | 120 | @pc=beside --map=res://maps/rooms.rooms.json
 rooms_flight          | mac   | 200 | @pc=slow --map=res://maps/rooms.rooms.json
 rooms_log             | mac   | 120 | @pc=headless --map=res://maps/rooms.rooms.json --flight-log
@@ -143,6 +144,8 @@ grown_dive_land       | mac   | 200 | @pc=beside @test=grown_dive --map=@made:la
 grown_dive_mandelbrot | mac   | 120 | @pc=beside @test=grown_dive --map=res://maps/mandelbrot.mandelbrot.json
 grown_dive_cells      | mac   | 200 | @pc=beside @fps=60 @test=grown_dive --map=@made:cantor.copies.json
 grown_dive_tetra      | mac   | 200 | @pc=beside @fps=60 @test=grown_dive --map=res://maps/sierpinski.fractal.json
+march_smooth          | mac   | 120 | @pc --map=@made:menger.march.json --drone
+march_smooth_bulb     | mac   | 120 | @pc @test=march_smooth --map=@made:mandelbulb_near.march.json --drone
 ahead_first           | mac   | 120 | @pc=beside --map=res://maps/sierpinski.fractal.json
 march_click           | mac   | 200 | @pc=headless --map=@made:menger.march.json
 select_inside         | mac   | 200 | @pc=beside @fps=60 --map=@made:mandelbulb.march.json
@@ -163,6 +166,16 @@ copies_forest_dragon  | mac   | 200 | @pc @test=march_check --map=@made:forest_d
 copies_boxes          | mac   | 200 | @pc @test=march_check --map=@made:pythagoras.copies.json --drone
 copies_boxes_deep     | mac   | 200 | @pc @test=march_check --map=@made:pythagoras_deep.copies.json --drone
 copies_boxes_still    | mac   | 200 | @pc @res=640x360 @test=march_still --map=@made:pythagoras_deep.copies.json --drone --resolution=1
+copies_city           | mac   | 200 | @pc @test=march_check --map=@made:city.copies.json --drone
+copies_city_deep      | mac   | 200 | @pc @test=march_check --map=@made:city_deep.copies.json --drone
+copies_city_still     | mac   | 200 | @pc @res=640x360 @test=march_still --map=@made:city_deep.copies.json --drone --resolution=1
+copies_bends          | mac   | 200 | @pc @test=march_check --map=@made:horned.copies.json --drone
+copies_bends_deep     | mac   | 200 | @pc @test=march_check --map=@made:horned_deep.copies.json --drone --past=0.008
+copies_bends_inside   | mac   | 200 | @pc @test=march_check --map=@made:horned_inside.copies.json --drone
+copies_bends_ends     | mac   | 200 | @pc @test=march_check --map=@made:hoops_in.copies.json --drone
+copies_bends_near     | mac   | 200 | @pc @test=march_check --map=@made:hoops_near.copies.json --drone
+copies_bends_ring     | mac   | 200 | @pc @test=march_check --map=@made:hoops_ring.copies.json --drone
+copies_bends_still    | mac   | 200 | @pc @res=640x360 @test=march_still --map=@made:horned_deep.copies.json --drone --resolution=1
 copies_crystal        | mac   | 200 | @pc @test=march_check --map=@made:crystal.copies.json --drone
 copies_crystal_deep   | mac   | 200 | @pc @test=march_check --map=@made:crystal_deep.copies.json --drone
 copies_lines          | mac   | 200 | @pc @test=blender_lines --map=@made:forest_in.copies.json --rounds=1
@@ -170,6 +183,8 @@ copies_view           | mac   | 300 | @pc @res=640x480 --map=@made:forest_in.cop
 copies_flight         | mac   | 300 | @pc --map=res://maps/fork.copies.json --loops=3
 copies_flight_forest  | mac   | 300 | @pc @test=copies_flight --map=@made:forest.copies.json --loops=2
 copies_flight_boxes   | mac   | 300 | @pc @res=480x270 @test=copies_flight --map=@made:pythagoras.copies.json --loops=3 --specks=0.002
+copies_flight_city    | mac   | 300 | @pc @res=480x270 @test=copies_flight --map=@made:city.copies.json --loops=2
+copies_flight_bends   | mac   | 300 | @pc @res=480x270 @test=copies_flight --map=@made:horned.copies.json --loops=3
 copies_flight_crystal | mac   | 300 | @pc @test=copies_flight --map=@made:crystal.copies.json --loops=2
 copies_climb          | mac   | 300 | @pc=beside --map=@made:climb.copies.json
 copies_climb_odd      | mac   | 300 | @pc=beside @test=copies_climb --map=@made:odd.copies.json
@@ -301,5 +316,6 @@ xr_worlds             | quest | 600 | @standin @standin=--slow --tiles=synthetic
 xr_yoyo               | quest | 200 | --map=res://maps/monkey_smooth.json
 # (a solid fractal as it opens; the headset's app holds none of the maps made here)
 xr_open               | standin | 90 | --map=@made:mandelbox.march.json
+xr_march_smooth       | standin | 90 | @test=xr_march --map=@made:menger.march.json --size=3 --region=0.7 --bend=0.67 --smooth-edges
 # (a PC's headset, only a made-up one so far: its hands are moved by the test, its floor kept light for the processor)
 pc_headset            | standin | 60 | --vr --menu --map=res://maps/plane_2x2_strapwork.json --detail=30 --pieces-most=3 --reach-most=4

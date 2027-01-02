@@ -100,7 +100,8 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   nears it: `tests/march_still.gd` with `--drone --resolution=1`, the same maps and those made of copies (not the
   dodecahedron's flake nor the gasket, whose every hole has a color of its own from the size it's first seen at: there
   FAIL by color alone is as it should be). To see it, for the user too: a straight dive kept a picture at a time,
-  `tests/march_dive.gd`. In a headset:
+  `tests/march_dive.gd`. That the panel's Smooth Edges brings the view nearer to one drawn in all its pixels, and
+  switched off leaves it as it was: `tests/march_smooth.gd`. In a headset, with and without `--smooth-edges`:
   `tests/xr_march.gd` (each eye drawn at every resolution, its pixels along their own rays), first by
   `tools/stand_in_headset.sh` with `--size=3 --region=0.7 --bend=0.67`. What they cost a frame (the trees too:
   `--maps=fork.copies`): `tests/march_time.gd`, which tells the pixels each time was for. Automatic resolution in a
@@ -131,7 +132,8 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   drawn coarser. In the game, on maps
   `tools/copies_map.py` starts deep, in a mirrored copy and inside a branch (for disks, its `forest`: from over it,
   among the trees, a hair off the island's rim, on and in the ground, deep in a crown): the picture against the engine
-  by `tests/march_check.gd` with `--drone` (its boxes too: `pythagoras`, 90 cubes up it), a dive and the way
+  by `tests/march_check.gd` with `--drone` (its boxes too: `pythagoras`, 90 cubes up it; a city of them: `city`, five windows
+  in; its bends: `horned`, five links in, where most of a view is edges and `--past=` takes them, and inside a horn), a dive and the way
   back by `tests/copies_flight.gd` (no error, no jump, a view picked a way back the same as one picked anew), a dive
   that goes on past the smallest float by `tests/deep_dive.gd`, what's outside the view left out by
   `tests/copies_view.gd`
@@ -1415,6 +1417,11 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   of 1,000 random places: the check that found it looked only at levels whose tiles are under a millionth of a face, the
   others being left as known -> it looks at all of them, and `places_where_a_cut_was_aside_on_a_folded_face`
   (crates/surface/tests/random_places.rs) keeps three.
+- 1-1 by a face far longer than it's wide a cells map's patches ended at a tenth of the sight, bare floor beyond: told
+  only by pictures beside the built floor's (`--built-floor`) -> `a_stretched_patch_is_as_wide_both_ways`
+  (crates/godot/src/patches.rs) holds a patch's shape. What no test holds: its first version left the widest bars'
+  outlines out further off, which again only such pictures told, and lost a coarse level for a frame as a strip's far
+  side came in reach, which the stats' "gone for a frame" told in dives from other places than the map's start.
 - 1-1 each dive over the smooth Darb torus with frames dropped a frame ten halvings down: its coarsest level was cut on
   906 faces in the one tick that first asked for it near the drone, where every finer one is cut ahead. Only the slowest
   tick of a flight shows it, and `sub_floor_flight` lets a tick take 50 ms ->
@@ -1479,3 +1486,10 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   kept. The mend's first try worked 857 levels ahead where the frames needed 11, 900 MB, and missed the 47: found by its
   review, flown at other places by the pole than the user's. So was the second's: leaving the pole sideways, a foot a
   hair off the corner is in a piece 40 halvings further down (`a_drone_coming_right_over_a_pole_has_its_levels_ready`).
+- 2-1 right over the pole of a smooth sphere the drone stood still for 14 s, 24 levels down, and again some levels on: it
+  waits there for the map's own surface, whose points jump a little by the pole, in floats. A face with the pole at its
+  second or third corner was cut along the jump into 75,000 cells, its neighbor into 2,000. Nobody had flown right over
+  a corner of many faces: a hair off it there's no jump in the cells, and the tests with such corners made them of faces
+  that begin there -> `a_surface_over_a_pole_is_cut_alike_from_each_corner` (crates/surface/tests/by_a_pole.rs).
+  The mend's first try stopped the cutting of a long thin box's end too, which bulges between corners close together:
+  one polygon, 250 units off. Found by its review -> `a_bulging_end_of_a_thin_box_is_cut_all_the_way` (there too).

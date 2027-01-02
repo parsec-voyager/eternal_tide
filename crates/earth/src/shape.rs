@@ -12,6 +12,11 @@
 //!
 //! The file also has the field the air's drawn from (a host's sky, [`Shape::field`]): how far a point is from the shape,
 //! and the scale of the ground nearest it.
+//!
+//! A shape can be inside out ([`Shape::inside_out`]): its triangles, and the way up, face in, the ground is on the inside of
+//! it and the drone flies in the hollow (tools/inverted_earth.py's Earth). Nothing here asks which it is but what one part
+//! hides of another (in a hollow nothing's looked for), and where a point is over that Earth ([`Shape::near`]): by the way
+//! from its middle, as the nearest triangle takes long to tell from there.
 
 use crate::content::BEND_SHARE;
 use crate::geo::{HIGHEST, LOWEST, V3, across, add, cross, dot, length, sub, times, unit};
@@ -35,6 +40,9 @@ const BALLS: usize = 1500;
 const SMALLEST_BALL: f64 = 2.0e4;
 /// How big a ball has to look to hide tiles (its half angle's sine)
 const LEAST_HIDER: f64 = 0.1;
+/// The Earth turned inside out (tools/inverted_earth.py): each way from its center mirrored, or back, so that from the
+/// hollow it isn't
+const MIRRORED: fn(V3) -> V3 = |[x, y, z]| [y, x, z];
 
 /// The shapes read this run, by file: a map flown again has its shape already, and a Globe that's on one can be copied
 /// about as any other
@@ -52,6 +60,10 @@ pub struct Shape {
     triangles: Vec<[u32; 3]>,
     /// Whether the shape has sharp edges at all
     folded: bool,
+    /// Whether its ground is on its inside: its triangles face in
+    pub inside_out: bool,
+    /// Whether it's the Earth's own ball inside out, each place MIRRORED's: near() is then told by the way from its middle
+    hollow_ball: bool,
     by_way: Tree,
     by_place: Tree,
     /// The sphere around it
@@ -166,7 +178,7 @@ impl Eq for Shape {}
 
 impl std::fmt::Debug for Shape {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "a shape of {} triangles", self.triangles.len())
+        write!(f, "a shape of {} triangles{}", self.triangles.len(), if self.inside_out { ", inside out" } else { "" })
     }
 }
 
@@ -367,15 +379,44 @@ impl Shape {
         let (low, high) = (by_place.nodes[0].low, by_place.nodes[0].high);
         let center = times(add(low, high), 0.5);
         let radius = places.iter().map(|p| length(sub(*p, center))).fold(0.0, f64::max);
+        // (what the shape holds, by its triangles' pyramids from the middle: less than nothing if they face in)
+        let holds = |t: &[u32; 3]| {
+            let [a, b, c] = t.map(|i| sub(places[i as usize], center));
+            dot(a, cross(b, c))
+        };
+        let inside_out = triangles.iter().map(holds).sum::<f64>() < 0.0;
+        let on_ball = |way: &V3, place: &V3| length(sub(*place, add(center, times(MIRRORED(*way), radius))));
+        let hollow_ball =
+            inside_out && !folded && ways.iter().zip(&places).all(|(way, place)| on_ball(way, place) < 1e-9 * radius);
         let balls = OnceLock::new();
-        Shape { ways, places, ups, logs, creased, triangles, folded, by_way, by_place, center, radius, field, balls }
+        Shape {
+            ways,
+            places,
+            ups,
+            logs,
+            creased,
+            triangles,
+            folded,
+            inside_out,
+            hollow_ball,
+            by_way,
+            by_place,
+            center,
+            radius,
+            field,
+            balls,
+        }
     }
 
     /// Balls inside the shape, the drawn ground over them everywhere: the largest that touch it from inside, at points
     /// spread over it, sunk as low as ground goes (LOWEST, as many times as the scale is) and as far as a coarse tile's
-    /// straight sides cut under it (BEND_SHARE). Found once, some tenths of a second.
+    /// straight sides cut under it (BEND_SHARE). Found once, some tenths of a second. None in a shape that's inside out: its
+    /// inside is all there is round the hollow, and as good as nothing's behind any of it.
     pub fn inner_balls(&self) -> &[(V3, f64)] {
         self.balls.get_or_init(|| {
+            if self.inside_out {
+                return Vec::new();
+            }
             let step = (self.places.len() / BALLS).max(1);
             let mut found: Vec<(V3, f64)> =
                 (0..self.places.len()).step_by(step).filter_map(|i| self.ball_under(i)).collect();
@@ -534,8 +575,23 @@ impl Shape {
         add(spot.place, times(spot.up, h * spot.scale))
     }
 
+    /// A point against the hollow ball: the ground straight out from the middle through it, and up the way back. Looked for
+    /// as the nearest triangle, it's some ms near the middle, where all are as near, and up is square to one flat triangle
+    /// and then the next, in steps of a degree high up.
+    fn near_in_ball(&self, p: V3) -> Near {
+        let off = sub(p, self.center);
+        // (the very middle: any way's as good)
+        let out = if dot(off, off) > 0.0 { unit(off) } else { [0.0, 0.0, 1.0] };
+        let (way, up) = (MIRRORED(out), times(out, -1.0));
+        let spot = self.ground(way);
+        Near { place: spot.place, way, up, height: dot(sub(p, spot.place), up), scale: spot.scale }
+    }
+
     /// A point against the shape
     pub fn near(&self, p: V3) -> Near {
+        if self.hollow_ball {
+            return self.near_in_ball(p);
+        }
         let mut best = (f64::INFINITY, 0usize, [1.0, 0.0, 0.0]);
         let mut waiting = vec![(0u32, self.by_place.nodes[0].outside(p))];
         while let Some((node, outside)) = waiting.pop() {
@@ -686,6 +742,14 @@ pub(crate) mod tests {
         Shape::new(ways, places, ups, logs, creased, triangles, false, field)
     }
 
+    /// sphere() inside out: the ground on its inside, mirrored so that it isn't from there
+    pub(crate) fn hollow(n: usize, size: f64) -> Shape {
+        let Shape { ways, places, logs, creased, triangles, field, .. } = sphere(n, size);
+        let places: Vec<V3> = places.iter().map(|[x, y, z]| [*y, *x, *z]).collect();
+        let ups = places.iter().map(|p| unit(*p).map(|x| -x as f32)).collect();
+        Shape::new(ways, places, ups, logs, creased, triangles, false, field)
+    }
+
     /// On a sphere three times the Earth's size, every place is where it is on Earth, three times as far out, and its
     /// height three times as high; and the nearest ground to a point over it is the ground it's over
     #[test]
@@ -707,6 +771,44 @@ pub(crate) mod tests {
             let near = shape.near(p);
             assert!(length(sub(sub(p, times(near.up, near.height)), near.place)) < 1.0, "{k}: {near:?}");
         }
+    }
+
+    /// In a hollow Earth up is to the middle, the ground's found again from any height, past the middle it's the other
+    /// side's, and east is on the same side of north as on Earth: not mirrored
+    #[test]
+    fn a_hollow_earth() {
+        let shape: &'static Shape = Box::leak(Box::new(hollow(40, 1.0)));
+        assert!(shape.inside_out && !sphere(4, 1.0).inside_out && !waisted(12).inside_out);
+        assert!(shape.hollow_ball && !sphere(4, 1.0).hollow_ball);
+        assert!(shape.inner_balls().is_empty());
+        let globe = crate::geo::Globe::Shape(shape);
+        for k in 0..500 {
+            let (lon, z) = (k as f64 * 2.399963 % 3.0, 1.0 - (2 * k + 1) as f64 / 500.0);
+            let (lat, way) = (z.asin(), crate::geo::outward(z.asin(), lon));
+            let p = shape.at(way, 5000.0);
+            let (sag, middle) = (RADIUS * 0.0007, [-way[1], -way[0], -way[2]]);
+            assert!((length(p) - RADIUS + 5000.0).abs() < sag, "{k}: {}", length(p) / RADIUS);
+            let near = shape.near(p);
+            assert!((near.height - 5000.0).abs() < 0.01 && length(sub(near.way, way)) < 1e-9, "{k}: {near:?}");
+            assert!(dot(near.up, middle) > 0.9999, "{k}");
+            // (under the ground: out of the ball)
+            assert!(shape.near(shape.at(way, -3000.0)).height < 0.0, "{k}");
+            let far = shape.near(add(p, times(near.up, 1.5 * RADIUS)));
+            assert!(far.height > 0.0 && dot(far.way, way) < -0.99, "{k}: {far:?}");
+            let (up, north) = globe.up_and_north(lat, lon);
+            let east = sub(globe.at(lat, lon + 1e-4, 0.0), globe.at(lat, lon, 0.0));
+            assert!(dot(unit(east), cross(north, up)) > 0.99, "{k}: east is west");
+        }
+        // High up and by the middle, up turns as the way there does, in no steps from triangle to triangle
+        for from_middle in [0.75 * RADIUS, 1.0e4] {
+            let up = |k: usize| shape.near(times(crate::geo::outward(0.3, k as f64 * 1e-4), from_middle)).up;
+            for k in 0..2000 {
+                let turned = length(sub(up(k + 1), up(k)));
+                assert!((turned - 1e-4 * 0.3f64.cos()).abs() < 1e-9, "{k}: {turned}");
+            }
+        }
+        let middle = shape.near([0.0; 3]);
+        assert!((middle.height - RADIUS).abs() < RADIUS * 0.0007 && middle.up[2] == -1.0, "{middle:?}");
     }
 
     /// A place found again and again from ways a hair apart moves by that hair: no jump where triangles meet
@@ -837,8 +939,9 @@ pub(crate) mod tests {
                 assert!((0..3).all(|a| dot(d, axes[a]).abs() <= halves[a]), "{size}: out of its box");
             }
         }
-        let shape = sphere(30, 2.0);
-        for (from, size) in [(0.1, 0.4), (0.7, 0.1), (-0.5, 0.003), (1.0, 1e-5)] {
+        let cases = [(0.1, 0.4), (0.7, 0.1), (-0.5, 0.003), (1.0, 1e-5)];
+        let shapes = [sphere(30, 2.0), hollow(30, 2.0)];
+        for (shape, (from, size)) in shapes.iter().flat_map(|shape| cases.map(|case| (shape, case))) {
             let way = |i: f64, j: f64| {
                 let (lat, lon): (f64, f64) = (from + size * i, 2.0 * from + size * j);
                 [lat.cos() * lon.cos(), lat.cos() * lon.sin(), lat.sin()]

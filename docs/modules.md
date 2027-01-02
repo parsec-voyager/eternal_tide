@@ -93,7 +93,7 @@ where a move or a ray meets it).
   `land/window.rs`: the points kept round the drone, each level twice as fine). `examples/island.rs` grows an island.
 - Maps made of copies of themselves (trees, a forest): `copies.rs` (a flight in one), `copies/rules.rs` (a map's kinds
   of piece and their copies, read and checked), `copies/disk.rs` (a flat round piece as an eye sees it: the ground, a
-  leaf), `copies/block.rs` (a box likewise), `copies/address.rs` (which piece, by the steps up and down from home),
+  leaf), `copies/block.rs` (a box likewise), `copies/bend.rs` (a horn bent round a part of a circle), `copies/address.rs` (which piece, by the steps up and down from home),
   `copies/place.rs` (the place in a piece), `copies/near.rs` (the pieces near an eye), `copies/search.rs` (the nearest
   of them, the first a line meets), `copies/shown.rs` (which solids are drawn from an eye, and the numbers each is
   drawn from), `copies/ends.rs` (how far a solid's ends stand out of the others, and how much of a box's sides shows,
@@ -165,7 +165,8 @@ Surface maps (`ErSurfaceMap`):
 - `edges.rs`: Blender's cavity and outlines in the headset: each mesh's corners know how deep they are under the faces
   past their flat face's sides and how those look, and the material draws the lines from that.
 - `low_pass.rs`: a floor drawn through a lower-resolution pass (auto resolution). `march_low.rs`: the solid fractals'
-  own, both of a headset's eyes in one picture, and the coarser pass before it that its rays start from;
+  own, both of a headset's eyes in one picture, the coarser pass before it that its rays start from, and with the panel's
+  Smooth Edges the one after it that smooths them;
   `march_share.rs`: how big that picture is in a headset, by what it keeps up with. `march_land.rs`, `land.glsl`: a
   land's ground, grown on the graphics chip round the drone and kept there as pictures of heights.
   `xr_region.rs`: the part of its pixels a headset draws the view in.
@@ -236,7 +237,7 @@ what comes back is what changed of what's drawn, as the arrays Blender keeps. It
   `march_*.gdshader*` (the solid fractals: a ray a pixel), `copies*.gdshader*` (trees: each solid's corners worked out
   from its 16 numbers; branches, disks, and what the eye may be inside of each have a material, and what's small
   beside how far off it is, nearly all of a tree, three short ones, `copies_twig`, `copies_line` and `copies_leaf`;
-  boxes are `copies_block`, those a few pixels wide `copies_chip`; `copies_cube`, `copies_tetra` and `copies_cells`:
+  boxes are `copies_block`, those a few pixels wide `copies_chip`, horns bent round `copies_bend`; `copies_cube`, `copies_tetra` and `copies_cells`:
   the Cantor cubes and the Sierpinski tetrahedron, a few triangles to find a piece and each pixel's ray followed on
   inside).
 - `lines.gd`: Blender's outlines and cavity on the screen's picture, a compute shader on the camera's compositor.

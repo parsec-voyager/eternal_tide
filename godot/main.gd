@@ -600,6 +600,9 @@ func app_changed(id: String, value: Variant) -> void:
 		"ease_dives":
 			if map != null and map.has_method("set_ease_dives"):
 				map.set_ease_dives(bool(value))
+		"smooth_edges":
+			if map != null and map.has_method("set_smoothed"):
+				map.set_smoothed(bool(value))
 		"fps":
 			hud.show_fps = value
 		"fog":
@@ -963,6 +966,9 @@ func fit_map(node: Node3D) -> void:
 	# And Ease Fast Dives (a test's --pace=<ms> in its place, ErSurfaceMap.set_ease_dives())
 	if node.has_method("set_ease_dives"):
 		node.set_ease_dives(bool(ui.app("ease_dives")))
+	# And Smooth Edges: a solid fractal's
+	if node.has_method("set_smoothed"):
+		node.set_smoothed(bool(ui.app("smooth_edges")))
 	if node.has_method("set_frames_lod"):
 		for argument in Args.user():
 			if argument.begins_with("--frames-lod="):
@@ -1046,7 +1052,7 @@ func log_flight(delta: float) -> void:
 	# (the header with the first frame: the headset's side is up by then, and says its display's rate)
 	if flight_header != "":
 		var settings := {}
-		for id in ["detail", "piece_px", "far_arches", "view_reach", "auto_resolution", "quest_foveation", "quest_antialiasing", "fog", "wind", "drone_sound"]:
+		for id in ["detail", "piece_px", "far_arches", "view_reach", "auto_resolution", "smooth_edges", "quest_foveation", "quest_antialiasing", "fog", "wind", "drone_sound"]:
 			settings[id] = ui.app(id)
 		flight_log.store_string(JSON.stringify({"h": {"game": Menu.version(), "map": map_path.get_file(), "when": flight_header, "headset": xr != null,
 			"device": OS.get_model_name(), "app": settings,

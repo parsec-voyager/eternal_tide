@@ -5,9 +5,10 @@
 mod common;
 
 use common::odd::ball;
-use common::{V3, cells, made};
+use common::{V3, cells, cube, length, made};
 use dashu::integer::IBig;
 use eternal_tide_engine::below::{Below, World, below};
+use eternal_tide_engine::closest::nearest_on_triangle;
 use eternal_tide_engine::ground::grounds;
 use eternal_tide_engine::numbers::quotient;
 use eternal_tide_surface::corner_ahead::{CornerAhead, Over};
@@ -129,4 +130,60 @@ fn a_foot_by_a_pole_is_by_it_wherever_its_base_is() {
     let (i, j) = (quotient(&below.base.0, &IBig::ONE), quotient(&below.base.1, &IBig::ONE));
     let walked = Below { d: [0.008 * n - i, 0.008 * n - j], ..below };
     assert!(asked_ahead(&map, levels, 0.3, SIDE, &walked, &mut CornerAhead::default()) > 0);
+}
+
+/// The map's own surface over the pole is cut as finely whichever of a face's corners is at the pole. Its points, in
+/// floats, jump a little there, and a face with the pole at its second or third corner was cut along the jump into ever
+/// more cells, 75,000 for its neighbor's 2,000: 14 s of a build, the drone standing still over the pole (2 January 2027).
+#[test]
+fn a_surface_over_a_pole_is_cut_alike_from_each_corner() {
+    for (levels, reach) in [(24, 384.0), (28, 100_000.0), (33, 100_000.0)] {
+        let cut = [0, 1, 2].map(|turned| {
+            let (points, mut faces) = ball(24);
+            faces.iter_mut().filter(|face| face.len() == 3).for_each(|face| face.rotate_left(turned));
+            let map = made(cells(&(points, faces), "catmull_clark", "0 0 0 0 0", 2)).framed_here();
+            let face = map.mesh.faces_at(0).next().unwrap();
+            let corner = map.mesh.face_corners(face).iter().position(|x| *x == 0).unwrap();
+            assert_eq!((corner, map.mesh.sides(face)), ((3 - turned) % 3, 3));
+            let n = IBig::from(map.k).pow(levels as usize);
+            let [u, v] = [1, 2].map(|at| if corner == at { n.clone() } else { IBig::ZERO });
+            let text = world_text(levels, &map.mesh.key(face, &u, &v, &n));
+            let (_, world) = World::from_text(&text, map.rho, map.k, &map.mesh).expect("a world at the pole");
+            let (base, reach, k) = ([0.0, 0.0, HEIGHT * map.rho], reach * map.rho, map.k as u32);
+            let found = map.asked(|| world.face_about_from(&map.chart(), face, 3, base, reach, k, None));
+            found.expect("the face there").cells.len()
+        });
+        eprintln!("{levels} levels down: {cut:?} cells");
+        let (least, most) = (cut.iter().min().unwrap(), cut.iter().max().unwrap());
+        assert!(
+            *least > 20 && *most <= 3 * least,
+            "{levels} levels down: {cut:?} cells by the pole's corner of the face"
+        );
+    }
+}
+
+/// ... and only there: the end of a long thin box, which bulges far out between corners close together, so that the
+/// first cells of its face are wider than the face is, is cut as finely as the drone's height over it asks.
+#[test]
+fn a_bulging_end_of_a_thin_box_is_cut_all_the_way() {
+    let (points, faces) = cube();
+    let thin = (points.iter().map(|p| [0.05 * p[0], 0.05 * p[1], p[2]]).collect(), faces);
+    let map = made(cells(&thin, "catmull_clark", "0 0 0 0 0", 2));
+    for levels in [8, 16, 24, 32] {
+        let n = IBig::from(map.k).pow(levels as usize);
+        let (i, twentieth) = (&n / IBig::from(20), 0.05);
+        let (_, world) = World::from_text(&world_text(levels, &map.mesh.key(0, &i, &i, &n)), map.rho, map.k, &map.mesh)
+            .expect("a world on the box's end");
+        let chart = map.chart();
+        let up = map.asked(|| chart.normals(&[0], &[twentieth], &[twentieth])).expect("its normal")[0];
+        let (base, reach) = (up.map(|x| HEIGHT * map.rho * x), REACH * map.rho);
+        let found = map.asked(|| world.face_about_from(&chart, 0, 4, base, reach, map.k as u32, None));
+        let cells = found.expect("the face there").cells;
+        // (each polygon as the fan from its first corner it's drawn as)
+        let off = |[a, b, c]: [V3; 3]| length(nearest_on_triangle([0.0; 3], a, b, c)) / map.rho;
+        let fans = cells.iter().flat_map(|cell| (2..cell.len()).map(|k| off([cell[0], cell[k - 1], cell[k]])));
+        let nearest = fans.fold(f64::INFINITY, f64::min);
+        eprintln!("{levels} levels down the nearest of its cells is {nearest:.2} from a drone {HEIGHT} over it");
+        assert!((nearest - HEIGHT).abs() < 0.1, "{levels} levels down: {nearest}");
+    }
 }

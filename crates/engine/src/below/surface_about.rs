@@ -409,11 +409,13 @@ impl World {
         // Units 2^low times the world's hold any of its cells in a float
         let low = self.n.bit_len().saturating_sub(smooth::WALK_BITS);
         let share = ldexp(1.0, -(low as i64));
-        // The cells to look at, the last first, each with whether it's inside a cell already kept for the next walk:
-        // from the face's top, or from the cells an earlier walk reached (the last of them first, as it met them)
-        let mut cells: Vec<(Vec<Corner>, IBig, bool)> = match from.filter(|_| floats.is_none()) {
-            Some(from) => from.0.iter().rev().map(|(cell, m)| (cell.clone(), m.clone(), false)).collect(),
-            None => vec![(start, IBig::ONE, false)],
+        // The cells to look at, the last first, each with whether it's inside a cell already kept for the next walk, and
+        // the width its splits are to halve and how many haven't (JUMP_SPLITS): from the face's top, or from the cells an
+        // earlier walk reached (the last of them first, as it met them)
+        let widest = (f64::INFINITY, 0);
+        let mut cells: Vec<(Vec<Corner>, IBig, bool, (f64, usize))> = match from.filter(|_| floats.is_none()) {
+            Some(from) => from.0.iter().rev().map(|(cell, m)| (cell.clone(), m.clone(), false, widest)).collect(),
+            None => vec![(start, IBig::ONE, false, widest)],
         };
         let mut reached = floats.is_none().then(Vec::new);
         // (each polygon's corners with their places on the face, u and v)
@@ -427,7 +429,7 @@ impl World {
             let (k, h) = (k as i64, (k as i64 / 2).max(1));
             if sides == 3 { vec![(h, 0), (0, h), (k - h, h)] } else { vec![(h, h), (h, 0), (0, h), (h, k), (k, h)] }
         };
-        while let Some((cell, m, mut kept_over)) = cells.pop() {
+        while let Some((cell, m, mut kept_over, (wide_over, since))) = cells.pop() {
             looked += 1;
             let corners = place(&cell.iter().map(|(i, j)| (i, j)).collect::<Vec<_>>(), &m)?;
             let mut across = size(&corners);
@@ -485,7 +487,7 @@ impl World {
                     let finer = &m * &by;
                     let told = told_below(seen, &split, k, levels, edge, smooth);
                     let whole = |told: &Vec<(i64, i64)>| told.iter().map(|&at| step(&by, at)).collect::<Vec<_>>();
-                    cells.extend(told.iter().rev().map(|told| (whole(told), finer.clone(), false)));
+                    cells.extend(told.iter().rev().map(|told| (whole(told), finer.clone(), false, widest)));
                     continue;
                 }
             }
@@ -517,7 +519,9 @@ impl World {
             // Its cells on the next lattice, k times finer
             let finer = &m * &kb;
             let k = k as i64;
-            let may = floats.is_none() || finer.bit_len() <= CELL_BITS;
+            let true_cell = m.bit_len() <= smooth::BORDER_DEPTH || across < 0.5 * wide_over;
+            let width = if true_cell { (across, 0) } else { (wide_over, since + 1) };
+            let may = floats.is_none() || (finer.bit_len() <= CELL_BITS && width.1 < JUMP_SPLITS);
             let mut splits = may && across > CELL_SHARE * reach;
             let away = away(&corners);
             // (past FLOAT_BITS a smooth chart's exact points, dear, are asked only where its curve may come to that:
@@ -543,7 +547,7 @@ impl World {
             }
             if splits && looked < CELLS_MOST {
                 let whole = |child: &Vec<(i64, i64)>| child.iter().map(|&at| step(&kb, at)).collect::<Vec<_>>();
-                cells.extend(split.iter().map(|child| (whole(child), finer.clone(), kept_over)));
+                cells.extend(split.iter().map(|child| (whole(child), finer.clone(), kept_over, width)));
                 continue;
             }
             if !kept_over {

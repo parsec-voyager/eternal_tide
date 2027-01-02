@@ -296,6 +296,8 @@ pub fn build(
             &giant.solids,
             giant.posts,
             giant.beams,
+            // (out to a window, by a radius told from the cells' size: it has to have every piece that reaches it)
+            false,
         ) {
             Ok(built) => built,
             Err(Stop::Bad(why)) if why.starts_with(NO_CORNERS) => {
