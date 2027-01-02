@@ -1707,10 +1707,10 @@ Last checked: 24 December.
   any map of copies, it was drawn half as coarse again). But what's widest changes as the drone flies on, and some of
   the small cubes ahead went away again: in a dive, one or two in a hundred each time it came 6% nearer, one in nine at
   the worst. So the tree's file says how fine it gets at the finest (`finest`, 0.0024 radians), which leaves 117,000 in
-  the densest place found, and nothing ahead goes away. From outside, in the Mac's full window, it's less lacy for it:
-  cubes down to 3.6 pixels in place of two.
-- All round the drone the tree is 300,000 triangles in its thick and 374,000 at most, in the headset as on the Mac; the
-  forest has 420,000 at most in the headset by the same count, and holds 72 frames a second. Left: timed in the headset
+  the densest place found, and nothing ahead goes away. From outside it's less lacy for it in the Mac's full window, the
+  smallest cubes 1.8 times as wide as they'd be; in the headset it's 1.1 times.
+- All round the drone the tree is 410,000 triangles at the most in the headset, where the forest has 420,000 by the same
+  count and holds 72 frames a second, and 600,000 in the Mac's full window, where the forest has 830,000. Left: timed in the headset
   and on the Mac, and both eyes there; so far they're drawn in the cloud alone.
 - The forest too has more than is drawn in some places of a big window (one in seven of those tried), where a few of its
   thinnest twigs ahead may go away again. It has no `finest`: 0.0017 would do.

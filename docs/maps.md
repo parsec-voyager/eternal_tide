@@ -130,8 +130,8 @@ a spiral flown into goes through all of them. The first cube is the biggest: the
 
 It has as much detail at every size as there's room for, so in the thick of it there'd be more cubes in view than can be
 drawn, and the smallest ahead would go away again on the way in. So its file says how fine it gets (`finest`, 0.0024
-radians: a cube 3.6 pixels wide in the Mac's full window, 2.2 in the headset, and in a small window the two pixels any
-cube needs), the same everywhere, and a dive only ever brings more.
+radians: 1.8 pixels of the Mac's full window and 1.1 of the headset's, where any other map is drawn down to one; in a
+small window a pixel is more than that, and nothing's different), the same everywhere, and a dive only ever brings more.
 
 Made by `tools/copies_map.py vectors/maps/plane_2x2_strapwork.json pythagoras vectors/maps/pythagoras.copies.json`.
 

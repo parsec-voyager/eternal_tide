@@ -121,8 +121,7 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   drawn coarser. In the game, on maps
   `tools/copies_map.py` starts deep, in a mirrored copy and inside a branch (for disks, its `forest`: from over it,
   among the trees, a hair off the island's rim, on and in the ground, deep in a crown): the picture against the engine
-  by `tests/march_check.gd` with `--drone` (its boxes too: `pythagoras`, 90 cubes up it; in a window over 1280 wide a
-  view full of cubes two or three pixels wide is a hair under what it asks, as each is drawn flat), a dive and the way
+  by `tests/march_check.gd` with `--drone` (its boxes too: `pythagoras`, 90 cubes up it), a dive and the way
   back by `tests/copies_flight.gd` (no error, no jump, a view picked a way back the same as one picked anew), a dive
   that goes on past the smallest float by `tests/deep_dive.gd`, what's outside the view left out by
   `tests/copies_view.gd`
@@ -1440,6 +1439,11 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   window, up to one in nine at a step 6% nearer: the widest of too many are others as the drone flies on. Found by
   counting what goes, which no picture had shown -> the tree's `finest`, and
   `what_is_ahead_in_the_thick_of_the_tree_stays` (crates/engine/tests/copies.rs).
+- 1-1 with that `finest` cubes up to five and a half pixels wide were drawn flat in a big window, as how finely a solid
+  is made went by the finest drawn, not by the view's pixel. Found by a second fresh reader; in the small windows the
+  tests draw in the two are the same, and a big picture of the thick of the tree was a hair under what `march_check.gd`
+  asks, which had been taken for the cubes of two and three pixels ->
+  `a_map_that_says_how_fine_it_gets_is_made_as_finely_as_any_other` (crates/godot/src/copies/batch.rs).
 - 1-1 a cube near the drone could lack a side for a moment in a fast flight, its inside to be seen: a side was left out
   if the eye wouldn't come to face it before the next pick, and a pick can be later than that. Found by a fresh reader
   of the change before it merged; the flight tests take their pictures from a drone that's held still ->
