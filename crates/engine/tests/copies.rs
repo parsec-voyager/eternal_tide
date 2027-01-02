@@ -15,6 +15,7 @@ use eternal_tide_engine::place::{Place as Point, Wide};
 use eternal_tide_engine::surface::Surface;
 use serde_json::{Value, json};
 use std::cmp::Ordering;
+use std::collections::HashSet;
 use std::sync::Arc;
 
 /// As many solids as a host draws
@@ -2381,6 +2382,47 @@ fn a_map_too_dense_to_draw_is_drawn_coarser() {
     // (so dense that there's no end to looking at it)
     let picked = pick(&dense, &ask(&dense, 6.0, 1e-4, MOST));
     assert!(picked.thin > 1e-4 && picked.solids.len() > 1000, "{} at {}", picked.solids.len(), picked.thin);
+}
+
+/// A dive into the thick of the Pythagoras tree at a big window's pixels: nothing that's drawn ahead goes away again. It
+/// would without the file's finest, as there's more there than a host draws
+#[test]
+fn what_is_ahead_in_the_thick_of_the_tree_stays() {
+    let text = std::fs::read_to_string("../../vectors/maps/pythagoras.copies.json").unwrap();
+    let map: Value = serde_json::from_str(&text).unwrap();
+    let mut without = map["rules"].clone();
+    without.as_object_mut().unwrap().remove("finest");
+    let state = json!({
+        "piece": {"down": ["big", "big", "big", "big", "big"], "up": 0}, "bits": 106, "unit": "0.512", "exponent": -10,
+        "center": ["-39c348ac04b4e5f9fc9a5a2bf00", "181499a5ae061fb1af170a54968", "-e7ddf64583723f36732fdea6130"],
+    });
+    let (way, far) = ([-0.8519851145169232, 0.5133182926917639, 0.10308101197406853], 27.2828);
+    // (a box's middle, for an eye there)
+    let middle = |shown: &Shown, eye: V3| {
+        let Form::Block(half) = shown.form else { panic!("not a box") };
+        let (out, axis) = (shown.out, shown.axis);
+        let across = [0, 1, 2].map(|k| out[(k + 1) % 3] * axis[(k + 2) % 3] - out[(k + 2) % 3] * axis[(k + 1) % 3]);
+        let above = [shown.away + half[0], shown.along[0] + half[1], shown.along[1] + half[2]];
+        [0, 1, 2].map(|k| eye[k] - above[0] * out[k] - above[1] * axis[k] - above[2] * across[k])
+    };
+    let gone = |rules: &Value| {
+        let rules = Rules::from_settings(rules).unwrap();
+        let place = Place::from_state(&rules, &state).unwrap();
+        let (mut before, mut gone): (Vec<(u32, V3)>, usize) = (Vec::new(), 0);
+        for step in 0..8 {
+            let eye = way.map(|x| x * far * (1.0 - 0.9f64.powi(step)));
+            let ask = Ask { place: place.clone(), eye, reach: 5.0e4, thin: 0.0013, least: 0.0, most: 120_000 };
+            let now: Vec<(u32, V3)> =
+                pick(&rules, &ask).solids.iter().map(|box_| (box_.mark, middle(box_, eye))).collect();
+            let there: HashSet<u32> = now.iter().map(|(mark, _)| *mark).collect();
+            let ahead = |x: V3| (0..3).map(|k| (x[k] - eye[k]) * way[k]).sum::<f64>() > 0.8 * length(less(x, eye));
+            gone += before.iter().filter(|(mark, x)| ahead(*x) && !there.contains(mark)).count();
+            before = now;
+        }
+        gone
+    };
+    assert_eq!(gone(&map["rules"]), 0);
+    assert!(gone(&without) > 100);
 }
 
 /// Some kind with a whole shape (cells.rs): a cube of 2 or 3 to a side or a tetrahedron, some of its places taken, each

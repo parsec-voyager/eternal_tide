@@ -277,6 +277,7 @@ those with theirs: the file has each kind of piece once, and where it holds whic
 | `rules.home` | text | the kind of the piece the map is told from | yes |
 | `rules.endless` | flag | whether the home piece is itself a copy in a bigger one, and so on up for ever; off, it's the top | yes |
 | `rules.seed` | whole number | which kinds are picked, and which copy of its holder each piece on the way up is | yes |
+| `rules.finest` | number from 0 to 1 | nothing under so many radians across is drawn, however fine the screen: for a map with more in its densest places than a host draws, so that what's drawn ahead never goes away again | no (0) |
 | `center` | [text, text, text] | where the map's origin is in the home piece, decimal strings exact to their last digit | yes |
 | `unit` | number > 0 | how much of the home piece a map unit is | yes |
 | `camera` | [x, y, z] | the start in map units | yes |
@@ -293,10 +294,10 @@ same place (`digits.rs:copies_map`): its cells that are kept are the copies, its
 its palette the shades, and `endless.fractal.pixels`, if there, the whole shape's. What says how its cells open up isn't
 used, as nothing changes shape here.
 
-The drone starts sized by how far the surface is, not by `rig.drone_scale`. What's thinner than a pixel isn't drawn,
-nor a disk less than two pixels across, nor a box that covers less of the view than one a pixel wide and six long (a
-cube under two and a half). Of more solids than a host draws (120,000 all round the drone, 80,000 in the Quest) those the
-eye has widest are drawn. A start inside a branch loads with a warning: the branch's wall holds the drone in. A map
+The drone starts sized by how far the surface is, not by `rig.drone_scale`. What's thinner than a pixel (or than the
+map's `finest`) isn't drawn, nor a disk less than two pixels across, nor a box that covers less of the view than one a pixel wide and six long (a
+cube under two and a half). Of more solids than a host draws (120,000 all round the drone) those the eye has widest are
+drawn. A start inside a branch loads with a warning: the branch's wall holds the drone in. A map
 without a top (`endless`) wants `auto_scale_max_at_start` off in its `scene`: the drone stops growing at its start's
 distance else.
 
