@@ -93,6 +93,62 @@ its exact form, the form for small offsets, its derivative and its shader are ma
   on its stretch that each known step has, only its derivative's: more work a round, or shorter steps. Nor with how far
   the fractal reaches, or where an orbit counts as gone. Not tried.
 
+Three more with a code of their own (1 January 2027; the user's picks, and their wish that nothing morphs or fades on the
+way in, only more detail comes out). Each is one fixed set of points with every size of detail in it from the first, and
+each keeps its forms at any depth: every size is the one before, made smaller and turned, nothing bent.
+- The nested gyroid (`march/waves.rs`): A. Schoen's surface (1970) by its usual stand-in, sin x cos y + sin y cos z +
+  sin z cos x, its walls hollowed by the same wave six times smaller, and so on. Adding the small waves to the big one's
+  value would move the big walls as detail comes in; taking away from them doesn't. The sine is a cubic for each half of a
+  turn: whole numbers make it exactly, so a wall keeps its place however deep. Rims are round by I. Quilez's quadratic
+  smooth maximum.
+- Hilbert's curve of space as a solid (`march/cubes.rs`; D. Hilbert, 1891, a dimension up): thickened as it is, a finer
+  order of the curve fills the whole cube and nothing's left to see. Here two orders at a time make a tube with narrow
+  gaps between its folds, and the tube is again folded from a thinner one that comes in and leaves where its neighbors'
+  do. Some hundred states say what's in each of a piece's cells, so a ray goes from open cell to open cell.
+- Koch's curve as a land (`march/koch.rs`; H. von Koch, 1904, a dimension up): on the middle of every triangle a cube's
+  corner stands, whose half squares and squares have pyramids of their own, each sort of face tiled by smaller ones of the
+  three sorts.
+- A ray's way in one step where all that stands on a face is under a low pyramid: it goes to where it enters the next one,
+  12 to 16 steps a ray at any depth. At a thin edge a step from a hair past one pyramid can land behind the face itself
+  with nothing of it overhead, and the ray was let by (up to 4% of a view's pixels near edges). So a step also asks
+  whether it has just gone behind a face. And how far a step starts past where it goes over matters: a twentieth of a pixel
+  let rays by at edges that a hundredth doesn't.
+- Which of a face's own a point has to do with is asked one line at a time, never by two sums that share a line: a
+  rounding had a point right on one in neither, all along a ray, and the ray went through the land. And a plane tiled
+  without end is told from the tile under the camera, so a float32 holds it however far along it the drone is; from
+  300,000 tiles up its tiles are taken bigger, as none shows from there.
+- Koch's shader looked for the last face from the top at every step; kept from one step to the next, and folded by the
+  faces' own symmetry for the search through a table, a pixel's work fell to a third.
+
+## Mountains carved by water (1 January 2027)
+
+What `march/land.rs` was written from: published ideas, no code read or taken. Where a source's code is under the MPL or
+the GPL, only its description was used.
+
+- Rivers first: a grid is flooded up from the sea, each point draining to the one it was reached from, and the land is
+  raised against what the water carries off (the stream power law: rain gathered upstream, to a power, times the slope),
+  solved upstream from the sea: J. Braun and S. D. Willett, "A very efficient O(n), implicit and parallel method to solve
+  the stream power equation" (2013). It knows the whole land at once, so it can't go on without end: it makes the
+  island, `examples/island.rs`, and the map's file holds that.
+- Gullies from there on, a formula at any place: waves cut along the slopes of the land before, each level's along the
+  last one's too (R. Skovbo Johansen, "Fast and Gorgeous Erosion Filter", 2026). A wave out of many small ones' sum and
+  angle, so that it stays as deep where they meet (T. Tricard and others, "Procedural Phasor Noise", 2019).
+- Rays over heights: pyramids of highest points (A. Tevs and others, "Maximum Mipmaps", 2008), here over squares round
+  the drone that are each twice as fine as the last.
+
+Worked out here:
+- A height that's a sum of ever finer waves can't be had at a place directly a billion times in: each level leans on the
+  slopes of all the ones before. So levels are kept round the drone and each is made from the one before, in whole
+  numbers: floats differ in their last digit between a processor and a graphics chip, and each level doubles that, so
+  some twelve levels down the drone would fly over other ground than is drawn.
+- A new level moves the ground by up to half a step of the one before. Drawn as triangles some pixels wide, that's seen
+  as the land swelling while you near it; with a step about a pixel it isn't, and the next levels' gullies, too fine for
+  the ground itself yet, are put into the light alone. That many triangles would be too many for the headset.
+- Slopes add up level by level, as a walk by chance does, so the ground gets steeper with the depth: of random dives'
+  views, cliffs fill 3% at 250 times nearer, 25% at a million and half at a billion. Layers of rock that keep less of
+  their slope (`hold`) make canyons and get there three times as fast. Gullies cut in space, into the cliffs too, were
+  noisy and torn.
+
 ## Penrose on a torus (November 2026, research only)
 
 A seamless Penrose torus: take the level-0 Robinson wheel (a decagon), remove the central regular decagon of radius

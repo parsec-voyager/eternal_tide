@@ -4,7 +4,8 @@
 //   float step_from(vec3 p, float fine): how far a ray may go from p without passing the fractal, told down to fine
 //   vec3 surface(vec3 p, float pixel, out vec3 normal): the color of the fractal at p, where a pixel is that big, and the
 //   way its surface faces
-// in the map's axes (z up), from the drone's camera, in the drawn world's units.
+// in the map's axes (z up), from the drone's camera, in the drawn world's units. (A shape with met_at() and cleared() of its
+// own, instead of step_from(), defines OWN_RAY; one whose surface() tells the light it sends on, not its color, OWN_LIGHT)
 
 // The most steps of a ray here
 #ifndef STEPS_HERE
@@ -13,6 +14,7 @@
 
 // How far along a ray (along: a unit long) from a place meets the fractal, a pixel there being so many radians and nothing of
 // it nearer than start (past reach: it meets nothing), and in how many steps
+#ifndef OWN_RAY
 float met_at(vec3 from, vec3 along, float pixel, float start, out int steps) {
 	float far = start;
 	steps = 0;
@@ -65,6 +67,7 @@ float met_at(vec3 from, vec3 along, float pixel, float start, out int steps) {
 #endif
 	return far;
 }
+#endif
 
 // The light along a ray from a place that went so far, and the way the surface it met faces (none: it met nothing)
 vec3 light_from(vec3 from, vec3 along, float pixel, float far, out vec3 normal) {
@@ -75,7 +78,11 @@ vec3 light_from(vec3 from, vec3 along, float pixel, float far, out vec3 normal) 
 	if (met) {
 		// (as far back along the ray as it may have stopped short: a step may have ended a rounding inside the wall)
 		vec3 own = surface(from + far * (1.0 - TOUCH * NEARER * pixel) * along, pixel * far, normal);
+#ifdef OWN_LIGHT
+		color = own;
+#else
 		color = er_look(own, to_world(normal), mat4(1.0));
+#endif
 		if (er_fog_in_materials && er_fog_distance > 0.0) {
 			ErFog fog = er_fog_at(way * far, mat4(1.0));
 			color = color * fog.left + fog.air;

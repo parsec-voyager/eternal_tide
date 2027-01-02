@@ -84,15 +84,20 @@ where a move or a ray meets it).
 - Solid fractals: `march.rs` (what a view and a ray ask of one), `march/folds.rs` (the Menger sponge by folding),
   `march/bulb.rs` (the Mandelbulb), `march/curve.rs` (a number with its slopes and second-order curve, for any
   formula), `march/steps.rs` (any other, as a list of steps: the Mandelbox), `march/arcs.rs` (long steps along a ray for
-  those that fold at a box and a ball), `march/shader.rs` (such a list's shader, written from the same arithmetic).
+  those that fold at a box and a ball), `march/shader.rs` (such a list's shader, written from the same arithmetic),
+  `march/waves.rs` (the nested gyroid: a smooth wave's caves at every size), `march/cubes.rs` (Hilbert's tube, and any
+  solid whose cubes are made of smaller ones by a table), `march/koch.rs` (the land of pyramids on pyramids),
+  `march/land.rs` (mountains carved by water: an island's rivers, and how far a point or a ray is from the ground;
+  `land/point.rs`: a point between four others, in whole numbers, which the graphics chip works out alike;
+  `land/window.rs`: the points kept round the drone, each level twice as fine). `examples/island.rs` grows an island.
 - Maps made of copies of themselves (trees, a forest): `copies.rs` (a flight in one), `copies/rules.rs` (a map's kinds
   of piece and their copies, read and checked), `copies/disk.rs` (a flat round piece as an eye sees it: the ground, a
-  leaf), `copies/address.rs` (which piece, by the steps up and down from home), `copies/place.rs` (the place in a
-  piece), `copies/near.rs` (the pieces near an eye), `copies/search.rs` (the nearest of them, the first a line meets),
-  `copies/shown.rs` (which solids are drawn from an eye, and the numbers each is drawn from), `copies/ends.rs` (how far a
-  solid's ends stand out of the others, so that those inside aren't drawn), `copies/cells.rs` (kinds that are nothing but
-  smaller copies on a lattice: the Cantor cubes, the Sierpinski tetrahedron), `copies/digits.rs` (those two's old map
-  files read as copies).
+  leaf), `copies/block.rs` (a box likewise), `copies/address.rs` (which piece, by the steps up and down from home),
+  `copies/place.rs` (the place in a piece), `copies/near.rs` (the pieces near an eye), `copies/search.rs` (the nearest
+  of them, the first a line meets), `copies/shown.rs` (which solids are drawn from an eye, and the numbers each is
+  drawn from), `copies/ends.rs` (how far a solid's ends stand out of the others, and how much of a box's sides shows,
+  so that what's inside isn't drawn), `copies/cells.rs` (kinds that are nothing but smaller copies on a lattice: the
+  Cantor cubes, the Sierpinski tetrahedron), `copies/digits.rs` (those two's old map files read as copies).
 
 Others: `rooms.rs` (endless rooms, flat or in curved space: which room the drone is in and where in it, the rooms round
 it, the nearest beam; `rooms/beams.rs`: the beams' surface, measured and as triangles, and the first one a ray meets;
@@ -161,7 +166,8 @@ Surface maps (`ErSurfaceMap`):
 - `low_pass.rs`: a floor drawn through a lower-resolution pass (auto resolution). `march_low.rs`: the solid fractals'
   own, both of a headset's eyes in one picture, the coarser pass before it that its rays start from, and with the panel's
   Smooth Edges the one after it that smooths them;
-  `march_share.rs`: how big that picture is in a headset, by what it keeps up with.
+  `march_share.rs`: how big that picture is in a headset, by what it keeps up with. `march_land.rs`, `land.glsl`: a
+  land's ground, grown on the graphics chip round the drone and kept there as pictures of heights.
   `xr_region.rs`: the part of its pixels a headset draws the view in.
 
 Other map kinds: `sphere.rs` (`ErSphere`; `sphere/globe.rs`, `sphere/passes.rs`), `planet.rs` (a sphere map's planet
@@ -228,10 +234,11 @@ what comes back is what changed of what's drawn, as the arrays Blender keeps. It
   `air.gdshaderinc`, `earth_sky.gdshader` and `stars.gdshaderinc` (the Earth), `air_shape.gdshaderinc` and
   `shape_sky.gdshader` (the Earth on another shape), `sky.gdshader`, `sphere*.gdshader*` (sphere maps),
   `march_*.gdshader*` (the solid fractals: a ray a pixel), `copies*.gdshader*` (trees: each solid's corners worked out
-  from its 16 numbers; branches, disks, and what the eye may be inside of each have a material, and what's small beside
-  how far off it is, nearly all of a tree, three short ones, `copies_twig`, `copies_line` and `copies_leaf`;
-  `copies_cube`, `copies_tetra` and `copies_cells`: the Cantor cubes and the Sierpinski tetrahedron, a few triangles to
-  find a piece and each pixel's ray followed on inside).
+  from its 16 numbers; branches, disks, and what the eye may be inside of each have a material, and what's small
+  beside how far off it is, nearly all of a tree, three short ones, `copies_twig`, `copies_line` and `copies_leaf`;
+  boxes are `copies_block`, those a few pixels wide `copies_chip`; `copies_cube`, `copies_tetra` and `copies_cells`:
+  the Cantor cubes and the Sierpinski tetrahedron, a few triangles to find a piece and each pixel's ray followed on
+  inside).
 - `lines.gd`: Blender's outlines and cavity on the screen's picture, a compute shader on the camera's compositor.
   `edges.gdshaderinc`: the same in the headset, drawn by the solid things' own materials (`edges.rs`).
 - `tests/`: about 190 test scripts; [testing.md](testing.md) says which to run when.

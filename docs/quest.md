@@ -106,7 +106,8 @@ short round of its own, not saved up for here.
   light one is drawn at the light one's size at first, three times the pixels. A new map comes after black, the lightest
   there is, so it's drawn unseen, in black, till its frames come in time (main.gd's `draw_unseen()`; `--seen-at-once`:
   not). A solid fractal is felt meanwhile for how many pixels fit, by the GPU's time at ever more of them
-  (`march_share.rs`): the system tells only a second or two later. A GPU saving may show as a sharper picture before it
+  (`march_share.rs`): the system tells only a second or two later, and may have half of the view drawn for as long
+  after a heavy map, which the picture's share makes up for. A GPU saving may show as a sharper picture before it
   shows as fps. Shaders: see [pitfalls.md](pitfalls.md) (never place anything by `SCREEN_UV` in the headset).
 - A viewport drawn with `UPDATE_ONCE` into an OpenXR composition layer gets a new static swapchain each draw: use
   `draw_now()` (`UPDATE_ALWAYS` one frame, then `DISABLED`) for anything redrawn often.

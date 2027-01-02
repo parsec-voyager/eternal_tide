@@ -31,6 +31,7 @@
 use crate::drone::GodotDrone;
 use crate::drone::{self, DRONE_HEIGHT, Drone, map_axes};
 use crate::map::{Live, Selection, Sky, field, floats};
+use crate::march_land::{Ground, Rings};
 use crate::march_low::{self, Low, Shaders, Smooth};
 use crate::march_share::{Share, Told};
 use crate::solid::{FINEST, flight, pixel};
@@ -39,14 +40,19 @@ use crate::xr_region::drawn_part;
 use eternal_tide_engine::chart::V3;
 use eternal_tide_engine::mandelbrot::shifted;
 use eternal_tide_engine::march::arcs::{SHORT, Tried};
+use eternal_tide_engine::march::land::Land;
+use eternal_tide_engine::march::land::point::Knobs;
 use eternal_tide_engine::march::shader::{Pass, Sort};
 use eternal_tide_engine::march::steps::{self, Formula, Step};
-use eternal_tide_engine::march::{Kind, SHELLS, Seen, View, bulb, folds, shader};
+use eternal_tide_engine::march::waves::{self, Waves};
+use eternal_tide_engine::march::{Kind, SHELLS, Seen, View, bulb, cubes, folds, koch, shader};
 use eternal_tide_engine::place::{Place, Wide};
 use eternal_tide_engine::surface::Surface;
 use godot::classes::geometry_instance_3d::ShadowCastingSetting;
+use godot::classes::image::Format;
 use godot::classes::{
-    INode3D, MeshInstance3D, Node3D, QuadMesh, RenderingServer, Shader, ShaderMaterial, SubViewport, Viewport,
+    INode3D, Image, ImageTexture, Marshalls, MeshInstance3D, Node3D, QuadMesh, RenderingServer, Shader, ShaderMaterial,
+    SubViewport, Viewport,
 };
 use godot::prelude::*;
 use serde_json::Value;
@@ -71,12 +77,42 @@ fn kind_of(name: &str, data: &Value) -> Result<Kind, String> {
         }
         return Ok(Kind::Steps(Arc::new(Formula::mandelbox(scale, inner))));
     }
+    if name == "gyroid" {
+        let (ratio, wall) = (number("ratio").unwrap_or(6.0), number("wall").unwrap_or(1.15));
+        let (soft, within) = (number("soft").unwrap_or(0.5), number("within").unwrap_or(6.0));
+        return Ok(Kind::Waves(Arc::new(Waves::new(ratio as i64, wall, soft, within)?)));
+    }
+    if name == "land" {
+        return Ok(Kind::Land(Arc::new(land_of(data)?)));
+    }
     let list =
         data.get("steps").and_then(Value::as_array).ok_or_else(|| format!("a fractal {name:?} without steps"))?;
     let steps = list.iter().map(step_of).collect::<Result<Vec<Step>, String>>()?;
     let within = number("within").filter(|w| *w > 0.0).ok_or("steps without how far the fractal goes (\"within\")")?;
     let bailout = number("bailout").unwrap_or(3.0 * within);
     Ok(Kind::Steps(Arc::new(Formula::from_file(&steps, bailout, within)?)))
+}
+
+/// A land as a map file has it: its "island", the heights of its grid's points over the sea (in 1/256 of the distance between
+/// two, a row at a time) and how near each is to a river's line (-127) or a ridge's (127), 16 and 8 bits each in base64;
+/// "cut", how steep its gullies' sides are where it slopes by 1; "hold", how much of its slope a bench of rock keeps; and
+/// "seed"
+fn land_of(data: &Value) -> Result<Land, String> {
+    let bytes = |key: &str| {
+        let told = data.get("island").and_then(|island| island.get(key)).and_then(Value::as_str);
+        let told = told.ok_or_else(|| format!("a land without its island's {key:?}"))?;
+        Ok::<_, String>(Marshalls::singleton().base64_to_raw(told).to_vec())
+    };
+    let (high, lines) = (bytes("high")?, bytes("lines")?);
+    let high: Vec<i32> = high.chunks_exact(2).map(|x| i16::from_le_bytes([x[0], x[1]]) as i32).collect();
+    let lines: Vec<i8> = lines.iter().map(|x| *x as i8).collect();
+    let share = |key: &str, one: f64, or: f64| {
+        let share = data.get(key).and_then(Value::as_f64).unwrap_or(or);
+        if (0.0..=1.0).contains(&share) { Ok((share * one).round() as i32) } else { Err(format!("{key} {share}")) }
+    };
+    let seed = data.get("seed").map_or(Some(1), |seed| seed.as_u64().and_then(|seed| u32::try_from(seed).ok()));
+    let seed = seed.ok_or("a land's \"seed\" that's no whole number from 0 to 4294967295")?;
+    Land::new(&high, &lines, Knobs { cut: share("cut", 1024.0, 0.35)?, hold: share("hold", 4096.0, 0.95)?, seed })
 }
 
 /// A step as a map file has it: ["box", 1], ["ball", 0.5, 1], ["mirror", x, y, z, offset], ["turn", its nine numbers, a
@@ -104,6 +140,22 @@ fn step_of(step: &Value) -> Result<Step, String> {
 fn vectors(rows: impl Iterator<Item = [f64; 4]>) -> Variant {
     let rows: Vec<Vector4> = rows.map(|r| Vector4::new(r[0] as f32, r[1] as f32, r[2] as f32, r[3] as f32)).collect();
     PackedVector4Array::from(rows.as_slice()).to_variant()
+}
+
+/// What a tube's states' cells hold, as march_cubes.gdshaderinc has it: a row a state, a byte a cell
+fn cells_picture() -> Result<Gd<ImageTexture>, String> {
+    let rules = cubes::Rules::hilbert();
+    let bytes: Vec<u8> = rules
+        .cells
+        .iter()
+        .flatten()
+        .map(|cell| cell.map_or(Ok(0), |state| u8::try_from(state + 1)))
+        .collect::<Result<_, _>>()
+        .map_err(|e| format!("too many states: {e}"))?;
+    let (across, down) = (rules.cells[0].len() as i32, rules.cells.len() as i32);
+    let image = Image::create_from_data(across, down, false, Format::R8, &PackedByteArray::from(bytes.as_slice()));
+    ImageTexture::create_from_image(&image.ok_or("the tube's cells: no picture")?)
+        .ok_or("the tube's cells: no texture".into())
 }
 
 /// A quad for a shader that puts it over the whole view, behind whatever else is see-through
@@ -177,6 +229,8 @@ struct ErMarch {
     /// Which of its two sorts of steps a list's rays take (try_ray()), or a test's: whether by arcs
     tried: Tried,
     held: Option<bool>,
+    /// A land's points on the graphics chip
+    ground: Option<Ground>,
     /// Whether the fractal is selected, and the configs a click and letting go of it apply
     selected: Selection,
     live: Live,
@@ -217,6 +271,7 @@ impl INode3D for ErMarch {
             brought: false,
             tried: Tried::default(),
             held: None,
+            ground: None,
             selected: Selection::new(&Value::Null),
             live: Live::none(),
             host_clip_start: None,
@@ -308,6 +363,12 @@ impl ErMarch {
             [linear.r as f64, linear.g as f64, linear.b as f64, 1.0]
         });
         material.set_shader_parameter("palette", &vectors(colors));
+        if self.kind == Kind::Cubes {
+            material.set_shader_parameter("cells", &cells_picture()?.to_variant());
+        }
+        if let Kind::Land(land) = &self.kind {
+            self.ground = Ground::new(land)?;
+        }
         let drawn = over_view("march", &mut material);
         self.base_mut().add_child(&drawn);
         self.material = Some(material);
@@ -350,6 +411,10 @@ impl ErMarch {
         let name = match &self.kind {
             Kind::Bulb => "march_bulb",
             Kind::Folds => "march_folds",
+            Kind::Waves(_) => "march_waves",
+            Kind::Cubes => "march_cubes",
+            Kind::Koch => "march_koch",
+            Kind::Land(_) => "march_land",
             Kind::Steps(formula) => {
                 let mut shader = Shader::new_gd();
                 shader.set_code(&shader::write(formula, pass, sort));
@@ -364,15 +429,14 @@ impl ErMarch {
         march_low::shader(&format!("res://{name}{of}.gdshader"))
     }
 
-    /// What the shaders are called that smooth its picture's edges, if they're to be. (Not a list of steps': the Mandelbox
-    /// is the heaviest of them, and rough down to the pixel)
-    fn smooth(&self) -> Option<&'static str> {
+    /// What the shaders are called that can smooth its picture's edges: the sponge's and the bulb's. (Not a list of steps':
+    /// the Mandelbox is the heaviest of them, and rough down to the pixel)
+    fn smoother(&self) -> Option<&'static str> {
         match self.kind {
             Kind::Bulb => Some("march_bulb"),
             Kind::Folds => Some("march_folds"),
-            Kind::Steps(_) => None,
+            _ => None,
         }
-        .filter(|_| self.smoothed)
     }
 
     /// The smaller picture and what lays it over the view, made when they're first asked for
@@ -381,7 +445,9 @@ impl ErMarch {
         let sorts = if self.sorted() { &[Sort::Balls, Sort::Arcs][..] } else { &[Sort::Balls] };
         let shaders = sorts.iter().map(|&sort| {
             let (picture, first) = (self.shader(Pass::Low, sort)?, self.shader(Pass::First, sort)?);
-            let Some(name) = self.smooth() else { return Ok(Shaders { picture, first, smooth: None }) };
+            let Some(name) = self.smoother().filter(|_| self.smoothed) else {
+                return Ok(Shaders { picture, first, smooth: None });
+            };
             let of = |pass: &str| march_low::shader(&format!("res://{name}_{pass}.gdshader"));
             Ok(Shaders {
                 picture: of("lit")?,
@@ -391,10 +457,11 @@ impl ErMarch {
         });
         let mut low = Low::new(&shaders.collect::<Result<Vec<_>, String>>()?);
         if let Some(material) = self.material.as_ref() {
-            let palette = material.get_shader_parameter("palette");
-            for drawing in &mut low.drawings {
-                for material in drawing.colored() {
-                    material.set_shader_parameter("palette", &palette);
+            // (and what a tube's cells hold, which its first pass goes by too)
+            let given = ["palette", "cells"].map(|name| (name, material.get_shader_parameter(name)));
+            for drawing in low.drawings.iter_mut().flat_map(|drawing| drawing.all()) {
+                for (name, value) in given.iter().filter(|(_, value)| !value.is_nil()) {
+                    drawing.set_shader_parameter(*name, value);
                 }
             }
         }
@@ -451,9 +518,9 @@ impl ErMarch {
 
     /// Whether the panel's Cavity or Outlines is drawn on this fractal: on the sponge and the bulb, not on a list of steps
     /// (the user's pick from pictures, 23 December 2026). The Mandelbox is rough down to the pixel: close to it they were
-    /// grain, and the picture shook 44% more as the view turned.
+    /// grain, and the picture shook 44% more as the view turned. So is the land of pyramids.
     fn lined(&self) -> bool {
-        self.lined && !matches!(self.kind, Kind::Steps(_))
+        self.lined && !matches!(self.kind, Kind::Steps(_) | Kind::Koch | Kind::Land(_))
     }
 
     /// The smaller picture aimed for the frame about to be drawn, or not drawn, with every pixel of the view's asked for
@@ -534,6 +601,7 @@ impl ErMarch {
         self.aim_low(from);
         let reach = self.drone.shown_clip().1;
         let by = self.by();
+        let pixel = pixel(&self.base()) / self.resolution();
         let (Some(seen), Some(material)) = (self.seen.as_ref(), self.material.as_mut()) else { return };
         let lows = self.low.iter_mut().map(|(low, _)| low).chain(self.before.iter_mut().map(|(low, ..)| low));
         let mut low: Vec<_> = lows.flat_map(|low| low.drawings[by].all()).collect();
@@ -597,6 +665,68 @@ impl ErMarch {
                 set("unit", (view.unit as f32).to_variant());
                 set("from_first", (view.skipped == 0).to_variant());
             }
+            View::Waves(view) => {
+                let view = view.drawn();
+                let rows = view.balls.iter().flat_map(|ball| {
+                    let b = &ball.wall.by;
+                    [[b[0], b[1], b[2], ball.wall.at], [b[3], b[4], b[5], ball.first as f64], [b[6], b[7], b[8], 0.0]]
+                });
+                set("rows", vectors(rows));
+                set("shells", vectors(view.balls.iter().map(|ball| ball.color)));
+                let [x, y, z, w] = view.waves.numbers().map(|x| x as f32);
+                set("wave", Vector4::new(x, y, z, w).to_variant());
+                let mut phases: Vec<[f64; 4]> = (view.phases.iter().enumerate())
+                    .map(|(k, [x, y, z])| [x + 1.0, y + 1.0, z + 1.0, view.scale_of(k)])
+                    .collect();
+                phases.resize(waves::MOST_SIZES, [0.0; 4]);
+                set("phases", vectors(phases.into_iter()));
+                set("sizes", (view.phases.len() as i32).to_variant());
+                set("first_color", ((2 * view.size).rem_euclid(4) as i32).to_variant());
+                let [x, y, z] = view.top.unwrap_or_default().map(|x| x as f32);
+                let within = if view.top.is_some() { view.waves.within as f32 } else { 0.0 };
+                set("middle", Vector4::new(x, y, z, within).to_variant());
+            }
+            View::Cubes(view) => {
+                let view = view.drawn();
+                let rows = view.balls.iter().flat_map(|ball| {
+                    let row = |v: V3, more: f64| [v[0], v[1], v[2], more];
+                    let level = ball.level.rem_euclid(4) as f64;
+                    [row(ball.between, ball.side), row(ball.low, level), row(ball.high, ball.whole as u8 as f64)]
+                });
+                set("rows", vectors(rows));
+                let bits = |gaps: [bool; 3]| (0..3).map(|a| (gaps[a] as i32) << a).sum::<i32>() as f64;
+                set(
+                    "shells",
+                    vectors(view.balls.iter().map(|ball| [bits(ball.gaps[0]), bits(ball.gaps[1]), 0.0, 0.0])),
+                );
+                set("starts", vectors(view.balls.iter().flat_map(|ball| ball.starts.map(|[x, y, z]| [x, y, z, 0.0]))));
+                let states = view.balls.iter().flat_map(|ball| ball.states);
+                set("states", states.collect::<PackedInt32Array>().to_variant());
+            }
+            View::Koch(view) => {
+                let balls = view.balls.iter().map(|ball| {
+                    [ball.first as f64, (ball.first + ball.count).min(koch::MOST_FIRST) as f64, ball.radius, 0.0]
+                });
+                set("shells", vectors(balls));
+                let rows = view.firsts.iter().flat_map(|first| {
+                    std::array::from_fn::<_, 3, _>(|k| {
+                        let [x, y, z] = first.turned[k];
+                        [x, y, z, first.at[k]]
+                    })
+                });
+                let mut rows: Vec<[f64; 4]> = rows.collect();
+                rows.resize(3 * koch::MOST_FIRST, [0.0; 4]);
+                set("faces", vectors(rows.into_iter()));
+                let mut kinds: Vec<i32> = (view.firsts.iter())
+                    .map(|first| {
+                        // (the palette's colors from the last to the first, one a level)
+                        let color = if first.stood == 0 { 0 } else { 4 - (first.stood - 1).rem_euclid(4) as i32 };
+                        first.face as i32 + 4 * color + 32 * first.level.rem_euclid(4) as i32
+                    })
+                    .collect();
+                kinds.resize(koch::MOST_FIRST, 0);
+                set("kinds", kinds.into_iter().collect::<PackedInt32Array>().to_variant());
+            }
             View::Steps(view) => {
                 set("most_short", if by == 0 { SHORT as i32 } else { 0 }.to_variant());
                 let layout = shader::Layout::new(&view.formula);
@@ -613,6 +743,24 @@ impl ErMarch {
                 set("at_camera", Vector3::new(x, y, z).to_variant());
                 set("unit", (view.unit as f32).to_variant());
                 set("from_first", (view.skipped == 0).to_variant());
+            }
+            View::Land(view) => {
+                let (Some(ground), Kind::Land(land)) = (self.ground.as_mut(), &self.kind) else { return };
+                let mut rings = ground.follow(land, view, pixel);
+                set("rings", (rings.eye.len() as i32).to_variant());
+                rings.fill();
+                let Rings { eye, whole, held, level } = rings;
+                set("ring_eye", vectors(eye.into_iter()));
+                set("ring_held", vectors(held.into_iter()));
+                set("ring_whole", PackedInt32Array::from(whole).to_variant());
+                set("ring_level", PackedInt32Array::from(level).to_variant());
+                for (name, picture) in ground.shown() {
+                    set(name, picture);
+                }
+                let [x, y, z] = view.over_sea().map(|x| x as f32);
+                set("over_sea", Vector3::new(x, y, z).to_variant());
+                set("land_seed", (land.knobs.seed as i32).to_variant());
+                set("cut", (land.knobs.cut as f32 / 1024.0).to_variant());
             }
         }
     }
@@ -707,6 +855,19 @@ impl ErMarch {
         self.held = (by >= 0).then_some(by > 0);
     }
 
+    /// A test's: how many of a land's points that the flight has too are on the graphics chip, and how many of them differ;
+    /// how many cells of its points are drawn by, and how many of those have another highest point than they should
+    #[func]
+    fn land_points(&mut self) -> PackedInt64Array {
+        match (self.ground.as_mut(), self.seen.as_ref().map(|seen| &seen.view)) {
+            (Some(ground), Some(View::Land(view))) => {
+                let ([points, differ], [cells, wrong]) = (ground.held_against(view), ground.tops_told());
+                PackedInt64Array::from([points, differ, cells, wrong])
+            }
+            _ => PackedInt64Array::new(),
+        }
+    }
+
     /// The panel's Cavity or Outlines switched on or off (main.gd's lines_on(): never in a headset)
     #[func]
     fn set_lined(&mut self, on: bool) {
@@ -743,7 +904,7 @@ impl ErMarch {
     /// its own (off, none of it is in them: a GPU pays for a shader's every part, drawn or not)
     #[func]
     fn set_smoothed(&mut self, on: bool) {
-        if std::mem::replace(&mut self.smoothed, on) == on || matches!(self.kind, Kind::Steps(_)) {
+        if std::mem::replace(&mut self.smoothed, on) == on || self.smoother().is_none() {
             return;
         }
         let Some((low, picture)) = self.low.take() else { return };

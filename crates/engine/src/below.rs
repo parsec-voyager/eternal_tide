@@ -25,7 +25,7 @@ mod places;
 mod surface_about;
 mod world_text;
 pub(crate) use others::how_far;
-pub use others::{Bent, Elsewhere, FarOff, Others, elsewhere, feet, on_faces, parts_reach};
+pub use others::{Bent, Elsewhere, FarOff, Others, elsewhere, feet, nearer_on, on_faces, parts_reach};
 pub use places::Places;
 use places::loops_between;
 pub use surface_about::{Reached, SurfaceCells};

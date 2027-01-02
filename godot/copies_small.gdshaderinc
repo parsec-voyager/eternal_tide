@@ -35,6 +35,13 @@ vec4 straight_out(vec3 at, vec3 axis) {
 	return vec4(out_way / max(far, TINY), far);
 }
 
+// How wide a box of so many units each way counts for (Form::wide(), its BRANCH), and how wide it is
+vec2 box_wide(vec3 whole) {
+	float longest = max(whole.x, max(whole.y, whole.z));
+	float wide = max(min(whole.x, whole.y), min(max(whole.x, whole.y), whole.z));
+	return vec2(min(wide, sqrt(wide * longest / 6.0)), wide);
+}
+
 struct CornerFog {
 	ErMaterialFog over;
 	float told;

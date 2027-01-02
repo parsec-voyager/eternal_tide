@@ -15,6 +15,11 @@ shape is one of:
   and a bent one that ends in four of odd angles and sizes.
 - "forest": plants on a round island, one of a kind: a Queen Anne's lace in the middle, and a pine, an oak, a poplar and
   a maple round it. The forest has an edge; every plant in it goes on for ever.
+- "pythagoras": the Pythagoras tree with cubes for its squares: on a cube's top two smaller ones stand as the squares on
+  a right triangle's short sides do, the smaller turned a quarter round, to one side and the other by turns, and so on
+  for ever, each size in the next of a wheel of colors. The first cube is the biggest.
+- "crystal": an ice crystal: a six-sided snowflake whose arms grow smaller arms, and spikes across its plane that hold
+  smaller flakes (ice_crystal.py).
 - "cantor": the Cantor cubes, a cube's eight corners each a third its size and made of its own eight, without a biggest:
   a kind with a whole shape and no solids. (The add-on's digit fractals, this one and the Sierpinski tetrahedron, need
   no making: a .fractal.json is read as one.)
@@ -487,6 +492,53 @@ def forest(seed):
     return {"kinds": kinds, "home": "forest", "endless": False, "seed": seed}
 
 
+def evenly(hue, light=0.89, strong=0.12):
+    """The linear color of a hue (degrees), each as light and as strong to the eye as any other (Oklab's numbers)"""
+    a, b = strong * math.cos(math.radians(hue)), strong * math.sin(math.radians(hue))
+    x = (light + 0.3963377774 * a + 0.2158037573 * b) ** 3
+    y = (light - 0.1055613458 * a - 0.0638541728 * b) ** 3
+    z = (light - 0.0894841775 * a - 1.2914855480 * b) ** 3
+    return [round(min(max(part, 0.0), 1.0), 3) for part in (
+        4.0767416621 * x - 3.3077115913 * y + 0.2309699292 * z,
+        -1.2684380046 * x + 2.6097574011 * y - 0.3413193965 * z,
+        -0.0041960863 * x - 0.7034186147 * y + 1.7076147010 * z,
+    )]
+
+
+# How steep the Pythagoras tree's triangle is (degrees: the bigger cube cos 30 of the one it's on, the smaller half), and
+# how many colors its wheel has (even: a generation's small cubes turn the other way than the next one's) from its first
+# hue (degrees)
+STEEP, WHEEL, FIRST = 30.0, 20, 30.0
+# Nothing thinner is drawn (radians across): in its thick it has some 105,000 cubes all round so, near what the game draws
+# at most. With more, those ahead would go away again as the drone flies on into the thick
+FINEST = 0.0024
+
+
+def pythagoras(seed):
+    """A cube with two smaller ones on top, a kind a color. A cube goes on down into the one it's on, as far as the
+    triangle between the two is high at its side, so nothing shows the sky under it"""
+    c, s = math.cos(math.radians(STEEP)), math.sin(math.radians(STEEP))
+    under = s / c
+    tops = [
+        ("big", [-0.5 + c * c / 2, 0.0, 1.0 + c * s / 2], -STEEP, c),
+        ("small", [-0.5 + c * c + s * s / 2, 0.0, 1.0 + c * s / 2], 90.0 - STEEP, s),
+    ]
+    kinds = {}
+    for k in range(WHEEL):
+        copies = [{
+            "id": name, "kind": f"cube{(k + 1) % WHEEL}", "position": [round(x, 15) for x in at], "scale": round(size, 15),
+            "turn": then(turn(Z, 0.0 if name == "big" else 90.0 * (-1) ** k), turn(Y, lean)),
+        } for name, at, lean, size in tops]
+        kinds[f"cube{k}"] = {
+            "solids": [{
+                "box": [0.0, 0.0, round((1.0 - under) / 2, 15)], "half": [0.5, 0.5, round((1.0 + under) / 2, 15)],
+                "color": evenly(FIRST + 360.0 * k / WHEEL),
+            }],
+            "copies": copies,
+        }
+    return {"kinds": kinds, "home": "cube0", "endless": False, "seed": seed, "finest": FINEST}
+
+
 def cantor(seed):
     # (a color a face, the low and the high along x, y and z; and a shade a corner)
     faces = [[0.55, 0.30, 0.12], [0.93, 0.62, 0.20], [0.20, 0.22, 0.52], [0.30, 0.62, 0.92], [0.42, 0.10, 0.30],
@@ -530,13 +582,20 @@ def down(rules, path, center, unit, ways):
     return center, unit, [[float(x) for x in way] for way in ways]
 
 
-# Each shape's rules by the seed, the seed if none's given, and where it's seen from at the start: the place, and the
-# way there
+def crystal(seed):
+    import ice_crystal
+    return ice_crystal.crystal(seed)
+
+
+# Each shape's rules by the seed, the seed if none's given, where it's seen from at the start: the place, and the way
+# there; and what its sky has in place of the exported map's, if anything
 SHAPES = {
     "fork": (fork, 1, ["1.1", "-2.9", "1.3"], [-1.0, 2.9, -0.3]),
     "climb": (climb, 2, ["1.1", "-2.9", "1.3"], [-1.0, 2.9, -0.3]),
     "odd": (odd, 4, ["1.1", "-2.9", "1.3"], [-1.0, 2.9, -0.3]),
     "forest": (forest, 1, ["3.9", "-3.6", "10.1"], [-3.9, 3.6, -4.6]),
+    "pythagoras": (pythagoras, 1, ["-3.0", "3.2", "2.0"], [0.9, -3.4, -0.05]),
+    "crystal": (crystal, 1, ["0.72", "-0.72", "0.42"], [-0.72, 0.72, -0.44], {"color": [0.004, 0.012, 0.05]}),
     "cantor": (cantor, 1, ["0.03", "-0.02", "0.01"], [0.7, 0.6, 0.35]),
 }
 
@@ -566,7 +625,7 @@ def main():
     a = parser.parse_args()
     with open(a.flight_from) as file:
         exported = json.load(file)
-    make, seed, center, ahead = SHAPES[a.shape]
+    make, seed, center, ahead, *sky = SHAPES[a.shape]
     rules = make(seed if a.seed is None else a.seed)
     if rules["endless"]:
         exported = outgrows(exported)
@@ -577,7 +636,8 @@ def main():
     rig = dict(exported["rig"], drone_scale=1.0, camera_rotation=look(ahead, up))
     data = {
         "format": 1, "kind": "copies", "name": a.name or a.shape, "rules": rules,
-        "center": [f"{x:f}" for x in center], "unit": unit, "camera": [0.0, 0.0, 0.0], "sky": exported["sky"],
+        "center": [f"{x:f}" for x in center], "unit": unit, "camera": [0.0, 0.0, 0.0],
+        "sky": {**exported["sky"], **(sky[0] if sky else {})},
         "config": exported.get("config"),
         "configs": exported["configs"], "scene": exported["scene"], "rig": rig,
     }
