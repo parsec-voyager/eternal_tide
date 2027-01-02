@@ -21,6 +21,7 @@
   {"map": "torus_strapwork.json", "name": "The Woven Ring"},
   {"map": "plane_2x2_strapwork.json", "name": "The Woven Plain"},
   {"map": "sphere_cube_sierpinski.sphere.json", "name": "The Carpet Globe"},
+  {"map": "mountains.march.json", "name": "The Mountains"},
   {"map": "mandelbrot.mandelbrot.json", "name": "The Mandelbrot Set"},
   {"map": "sierpinski.copies.json", "name": "The Pyramid"},
   {"map": "sierpinski.fractal.json", "name": "The Pyramid"},

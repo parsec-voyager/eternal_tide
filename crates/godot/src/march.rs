@@ -31,6 +31,7 @@
 use crate::drone::GodotDrone;
 use crate::drone::{self, DRONE_HEIGHT, Drone, map_axes};
 use crate::map::{Live, Selection, Sky, field, floats};
+use crate::march_land::{Ground, Rings};
 use crate::march_low::{self, Low};
 use crate::march_share::{Share, Told};
 use crate::solid::{FINEST, flight, pixel};
@@ -39,6 +40,8 @@ use crate::xr_region::drawn_part;
 use eternal_tide_engine::chart::V3;
 use eternal_tide_engine::mandelbrot::shifted;
 use eternal_tide_engine::march::arcs::{SHORT, Tried};
+use eternal_tide_engine::march::land::Land;
+use eternal_tide_engine::march::land::point::Knobs;
 use eternal_tide_engine::march::shader::{Pass, Sort};
 use eternal_tide_engine::march::steps::{self, Formula, Step};
 use eternal_tide_engine::march::{Kind, SHELLS, Seen, View, bulb, folds, shader};
@@ -46,7 +49,8 @@ use eternal_tide_engine::place::{Place, Wide};
 use eternal_tide_engine::surface::Surface;
 use godot::classes::geometry_instance_3d::ShadowCastingSetting;
 use godot::classes::{
-    INode3D, MeshInstance3D, Node3D, QuadMesh, RenderingServer, Shader, ShaderMaterial, SubViewport, Viewport,
+    INode3D, Marshalls, MeshInstance3D, Node3D, QuadMesh, RenderingServer, Shader, ShaderMaterial, SubViewport,
+    Viewport,
 };
 use godot::prelude::*;
 use serde_json::Value;
@@ -71,12 +75,37 @@ fn kind_of(name: &str, data: &Value) -> Result<Kind, String> {
         }
         return Ok(Kind::Steps(Arc::new(Formula::mandelbox(scale, inner))));
     }
+    if name == "land" {
+        return Ok(Kind::Land(Arc::new(land_of(data)?)));
+    }
     let list =
         data.get("steps").and_then(Value::as_array).ok_or_else(|| format!("a fractal {name:?} without steps"))?;
     let steps = list.iter().map(step_of).collect::<Result<Vec<Step>, String>>()?;
     let within = number("within").filter(|w| *w > 0.0).ok_or("steps without how far the fractal goes (\"within\")")?;
     let bailout = number("bailout").unwrap_or(3.0 * within);
     Ok(Kind::Steps(Arc::new(Formula::from_file(&steps, bailout, within)?)))
+}
+
+/// A land as a map file has it: its "island", the heights of its grid's points over the sea (in 1/256 of the distance between
+/// two, a row at a time) and how near each is to a river's line (-127) or a ridge's (127), 16 and 8 bits each in base64;
+/// "cut", how steep its gullies' sides are where it slopes by 1; "hold", how much of its slope a bench of rock keeps; and
+/// "seed"
+fn land_of(data: &Value) -> Result<Land, String> {
+    let bytes = |key: &str| {
+        let told = data.get("island").and_then(|island| island.get(key)).and_then(Value::as_str);
+        let told = told.ok_or_else(|| format!("a land without its island's {key:?}"))?;
+        Ok::<_, String>(Marshalls::singleton().base64_to_raw(told).to_vec())
+    };
+    let (high, lines) = (bytes("high")?, bytes("lines")?);
+    let high: Vec<i32> = high.chunks_exact(2).map(|x| i16::from_le_bytes([x[0], x[1]]) as i32).collect();
+    let lines: Vec<i8> = lines.iter().map(|x| *x as i8).collect();
+    let share = |key: &str, one: f64, or: f64| {
+        let share = data.get(key).and_then(Value::as_f64).unwrap_or(or);
+        if (0.0..=1.0).contains(&share) { Ok((share * one).round() as i32) } else { Err(format!("{key} {share}")) }
+    };
+    let seed = data.get("seed").map_or(Some(1), |seed| seed.as_u64().and_then(|seed| u32::try_from(seed).ok()));
+    let seed = seed.ok_or("a land's \"seed\" that's no whole number from 0 to 4294967295")?;
+    Land::new(&high, &lines, Knobs { cut: share("cut", 1024.0, 0.35)?, hold: share("hold", 4096.0, 0.95)?, seed })
 }
 
 /// A step as a map file has it: ["box", 1], ["ball", 0.5, 1], ["mirror", x, y, z, offset], ["turn", its nine numbers, a
@@ -173,6 +202,8 @@ struct ErMarch {
     /// Which of its two sorts of steps a list's rays take (try_ray()), or a test's: whether by arcs
     tried: Tried,
     held: Option<bool>,
+    /// A land's points on the graphics chip
+    ground: Option<Ground>,
     /// Whether the fractal is selected, and the configs a click and letting go of it apply
     selected: Selection,
     live: Live,
@@ -211,6 +242,7 @@ impl INode3D for ErMarch {
             brought: false,
             tried: Tried::default(),
             held: None,
+            ground: None,
             selected: Selection::new(&Value::Null),
             live: Live::none(),
             host_clip_start: None,
@@ -302,6 +334,9 @@ impl ErMarch {
             [linear.r as f64, linear.g as f64, linear.b as f64, 1.0]
         });
         material.set_shader_parameter("palette", &vectors(colors));
+        if let Kind::Land(land) = &self.kind {
+            self.ground = Ground::new(land)?;
+        }
         let drawn = over_view("march", &mut material);
         self.base_mut().add_child(&drawn);
         self.material = Some(material);
@@ -344,6 +379,7 @@ impl ErMarch {
         let name = match &self.kind {
             Kind::Bulb => "march_bulb",
             Kind::Folds => "march_folds",
+            Kind::Land(_) => "march_land",
             Kind::Steps(formula) => {
                 let mut shader = Shader::new_gd();
                 shader.set_code(&shader::write(formula, pass, sort));
@@ -423,7 +459,7 @@ impl ErMarch {
     /// (the user's pick from pictures, 23 December 2026). The Mandelbox is rough down to the pixel: close to it they were
     /// grain, and the picture shook 44% more as the view turned.
     fn lined(&self) -> bool {
-        self.lined && !matches!(self.kind, Kind::Steps(_))
+        self.lined && !matches!(self.kind, Kind::Steps(_) | Kind::Land(_))
     }
 
     /// The smaller picture aimed for the frame about to be drawn, or not drawn, with every pixel of the view's asked for
@@ -482,6 +518,7 @@ impl ErMarch {
         self.aim_low(from);
         let reach = self.drone.shown_clip().1;
         let by = self.by();
+        let pixel = pixel(&self.base()) / self.resolution();
         let (Some(seen), Some(material)) = (self.seen.as_ref(), self.material.as_mut()) else { return };
         let mut low = self.low.as_mut().map(|(low, _)| low.drawings[by].both());
         let mut set = |name: &str, value: Variant| {
@@ -560,6 +597,24 @@ impl ErMarch {
                 set("at_camera", Vector3::new(x, y, z).to_variant());
                 set("unit", (view.unit as f32).to_variant());
                 set("from_first", (view.skipped == 0).to_variant());
+            }
+            View::Land(view) => {
+                let (Some(ground), Kind::Land(land)) = (self.ground.as_mut(), &self.kind) else { return };
+                let mut rings = ground.follow(land, view, pixel);
+                set("rings", (rings.eye.len() as i32).to_variant());
+                rings.fill();
+                let Rings { eye, whole, held, level } = rings;
+                set("ring_eye", vectors(eye.into_iter()));
+                set("ring_held", vectors(held.into_iter()));
+                set("ring_whole", PackedInt32Array::from(whole).to_variant());
+                set("ring_level", PackedInt32Array::from(level).to_variant());
+                for (name, picture) in ground.shown() {
+                    set(name, picture);
+                }
+                let [x, y, z] = view.over_sea().map(|x| x as f32);
+                set("over_sea", Vector3::new(x, y, z).to_variant());
+                set("land_seed", (land.knobs.seed as i32).to_variant());
+                set("cut", (land.knobs.cut as f32 / 1024.0).to_variant());
             }
         }
     }
@@ -652,6 +707,19 @@ impl ErMarch {
     #[func]
     fn set_by(&mut self, by: i32) {
         self.held = (by >= 0).then_some(by > 0);
+    }
+
+    /// A test's: how many of a land's points that the flight has too are on the graphics chip, and how many of them differ;
+    /// how many cells of its points are drawn by, and how many of those have another highest point than they should
+    #[func]
+    fn land_points(&mut self) -> PackedInt64Array {
+        match (self.ground.as_mut(), self.seen.as_ref().map(|seen| &seen.view)) {
+            (Some(ground), Some(View::Land(view))) => {
+                let ([points, differ], [cells, wrong]) = (ground.held_against(view), ground.tops_told());
+                PackedInt64Array::from([points, differ, cells, wrong])
+            }
+            _ => PackedInt64Array::new(),
+        }
     }
 
     /// The panel's Cavity or Outlines switched on or off (main.gd's lines_on(): never in a headset)

@@ -1892,6 +1892,15 @@ Last checked: 22 December.
   changes color as the drone nears. In software drawing at 640 by 360, close up, a frame takes some twice the Mandelbox's
   45 ms: 87, 83 and 107. To do: their times in the headset and on the Mac. If Slate Cliffs is too coarse there, the turn
   taught to the Mandelbox's own faster ways (`steps.rs`'s `Cube`), which know a box, a ball, a scale and nothing else.
+- Mountains carved by water (the user's wish; their yes to the look from trial pictures and a clip, 1 January 2027): a
+  land, `march/land.rs`. An island's big rivers are grown once and kept in the map's file, and each level between its
+  points is twice as fine, its gullies running down the slope they're on, without end. The points are whole numbers, so
+  the drone's ground on the processor and the one drawn, grown on the graphics chip round the drone, are the same: of
+  262,144 held against each other at nine depths none differs. As on the other fractals nothing moves, sharpens or fades
+  as the drone nears: a new level's detail comes in at a pixel. In software drawing at 1280 by 720 and 0.5, a frame takes
+  what a near Mandelbox's does, 51 to 57 ms for 56. Known: such a ground gets steeper the deeper you go (cliffs fill a
+  quarter of a dive's views at a million times nearer), and there are no caves or overhangs. To do: its times on the Mac
+  and in the headset, where nothing of it has been timed.
 - To do if it goes on: the picture's edges smoothed (each pixel is one ray, so they crawl); its depth written, for
   anything drawn among it. In some places deep down the bulb is told over 100 times nearer than what's seen of it (the
   estimate's own waves, 25 December), so auto scale makes the drone small there and it's slow to get on.

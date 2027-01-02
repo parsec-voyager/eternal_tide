@@ -38,6 +38,7 @@ pub mod arcs;
 pub mod bulb;
 pub mod curve;
 pub mod folds;
+pub mod land;
 pub mod shader;
 pub mod steps;
 
@@ -135,12 +136,13 @@ pub fn stretches(m: &[[f64; 3]; 3]) -> (f64, f64) {
     (most.sqrt(), whole.abs() / (most * second).sqrt())
 }
 
-/// The solid fractals there are: two with a code of their own, and any list of steps ([`steps`])
+/// The solid fractals there are: two with a code of their own, any list of steps ([`steps`]), and any land ([`land`])
 #[derive(Clone, Debug, PartialEq)]
 pub enum Kind {
     Bulb,
     Folds,
     Steps(Arc<steps::Formula>),
+    Land(Arc<land::Land>),
 }
 
 impl Kind {
@@ -160,6 +162,7 @@ pub enum View {
     Bulb(bulb::View),
     Folds(folds::View),
     Steps(steps::View),
+    Land(land::View),
 }
 
 impl View {
@@ -169,6 +172,7 @@ impl View {
             Kind::Bulb => View::Bulb(bulb::View::new(place, eye, size, reach)),
             Kind::Folds => View::Folds(folds::View::new(place, eye, size, reach)),
             Kind::Steps(formula) => View::Steps(steps::View::new(formula, place, eye, size, reach)),
+            Kind::Land(land) => View::Land(land.about(place, eye, size)),
         }
     }
 }
@@ -196,6 +200,7 @@ impl Surface for View {
             View::Bulb(view) => view.distance(p, finest),
             View::Folds(view) => view.distance(p, finest),
             View::Steps(view) => view.distance(p, finest),
+            View::Land(view) => view.step(p),
         }
     }
 
@@ -204,20 +209,21 @@ impl Surface for View {
             View::Bulb(view) => self.told(p, view.measure(p)?),
             View::Folds(view) => view.measure(p, finest),
             View::Steps(view) => self.told(p, view.measure(p)?),
+            View::Land(view) => view.measure(p),
         }
     }
 
     fn stride(&self, p: V3, finest: f64) -> f64 {
         match self {
             View::Bulb(view) => view.stride(p, finest),
-            View::Folds(_) | View::Steps(_) => self.step(p, finest),
+            View::Folds(_) | View::Steps(_) | View::Land(_) => self.step(p, finest),
         }
     }
 
     fn relax(&self) -> f64 {
         match self {
             View::Bulb(_) => bulb::RELAX,
-            View::Folds(_) | View::Steps(_) => RELAX,
+            View::Folds(_) | View::Steps(_) | View::Land(_) => RELAX,
         }
     }
 
@@ -225,7 +231,7 @@ impl Surface for View {
     fn nearer(&self) -> f64 {
         match self {
             View::Bulb(_) => bulb::NEARER,
-            View::Folds(_) => 1.0,
+            View::Folds(_) | View::Land(_) => 1.0,
             View::Steps(view) => view.formula.nearer(),
         }
     }

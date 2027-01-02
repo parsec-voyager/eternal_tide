@@ -22,6 +22,7 @@ mod low_pass;
 mod mandelbrot;
 mod map;
 mod march;
+mod march_land;
 mod march_low;
 mod march_share;
 mod marks;
