@@ -84,7 +84,12 @@ where a move or a ray meets it).
 - Solid fractals: `march.rs` (what a view and a ray ask of one), `march/folds.rs` (the Menger sponge by folding),
   `march/bulb.rs` (the Mandelbulb), `march/curve.rs` (a number with its slopes and second-order curve, for any
   formula), `march/steps.rs` (any other, as a list of steps: the Mandelbox), `march/arcs.rs` (long steps along a ray for
-  those that fold at a box and a ball), `march/shader.rs` (such a list's shader, written from the same arithmetic).
+  those that fold at a box and a ball), `march/shader.rs` (such a list's shader, written from the same arithmetic),
+  `march/waves.rs` (the nested gyroid: a smooth wave's caves at every size), `march/cubes.rs` (Hilbert's tube, and any
+  solid whose cubes are made of smaller ones by a table), `march/koch.rs` (the land of pyramids on pyramids),
+  `march/land.rs` (mountains carved by water: an island's rivers, and how far a point or a ray is from the ground;
+  `land/point.rs`: a point between four others, in whole numbers, which the graphics chip works out alike;
+  `land/window.rs`: the points kept round the drone, each level twice as fine). `examples/island.rs` grows an island.
 - Maps made of copies of themselves (trees, a forest): `copies.rs` (a flight in one), `copies/rules.rs` (a map's kinds
   of piece and their copies, read and checked), `copies/disk.rs` (a flat round piece as an eye sees it: the ground, a
   leaf), `copies/block.rs` (a box likewise), `copies/address.rs` (which piece, by the steps up and down from home),
@@ -160,7 +165,8 @@ Surface maps (`ErSurfaceMap`):
   past their flat face's sides and how those look, and the material draws the lines from that.
 - `low_pass.rs`: a floor drawn through a lower-resolution pass (auto resolution). `march_low.rs`: the solid fractals'
   own, both of a headset's eyes in one picture, and the coarser pass before it that its rays start from;
-  `march_share.rs`: how big that picture is in a headset, by what it keeps up with.
+  `march_share.rs`: how big that picture is in a headset, by what it keeps up with. `march_land.rs`, `land.glsl`: a
+  land's ground, grown on the graphics chip round the drone and kept there as pictures of heights.
   `xr_region.rs`: the part of its pixels a headset draws the view in.
 
 Other map kinds: `sphere.rs` (`ErSphere`; `sphere/globe.rs`, `sphere/passes.rs`), `planet.rs` (a sphere map's planet

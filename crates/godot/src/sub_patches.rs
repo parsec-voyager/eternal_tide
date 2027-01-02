@@ -1595,11 +1595,11 @@ impl SubPatches {
                     sub_ground::fitted_by(of, level, face, at, known, there, *reach, off, is_over)?;
                     owed.remove(&f);
                 }
-                let Rung { level, faces } = &mut self.rungs.get_mut(&from).expect("kept").rung;
+                let KeptRung { rung: Rung { level, faces }, world, .. } = self.rungs.get_mut(&from).expect("kept");
                 let face = &mut faces[k];
-                let at = match exact_at(level, f) {
-                    Some(at) => at,
-                    None => sub_ground::foot_on(of, level, face, there, foot_off / scale)?,
+                let (at, looked_for) = match exact_at(level, f) {
+                    Some(at) => (at, false),
+                    None => sub_ground::foot_on(of, world, level, face, there, foot_off / scale, reach)?,
                 };
                 let kept_rung = &self.rungs[&from];
                 let face = &kept_rung.rung.faces[k];
@@ -1608,9 +1608,10 @@ impl SubPatches {
                 // faces have to cut)
                 let by_model = Square::on_map(&face.tangents_at(face.on_face(at)), reach, most).wider(2.0);
                 let boxes = [Square::plain(most), by_model];
-                // (none of its box on the face, or the face nowhere near the foot: nothing of the level there)
+                // (none of its box on the face, or the face nowhere near the foot, which its model isn't asked where the
+                // place was looked for on the surface: nothing of the level there)
                 let widest = STRETCH_MOST * std::f64::consts::SQRT_2 * reach;
-                if sub_ground::clear_of(face, at, there, widest)
+                if !looked_for && sub_ground::clear_of(face, at, there, widest)
                     || !boxes.iter().any(|square| sub_ground::reaches(face, at, square))
                 {
                     if let Some(cut) = self.near.remove(&key) {
