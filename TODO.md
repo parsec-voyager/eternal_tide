@@ -1752,6 +1752,13 @@ Last checked: 24 December.
   pictures: "the other maps look good"): a fractal of boxes alone ([docs/maps.md](docs/maps.md), "The ice crystal").
   Left: its frame rate in the headset. By the count it's far lighter than the forest, which holds 72: 50,000 to 78,000
   triangles in a view of the headset's size against 190,000 to 250,000.
+- "The Horned Sphere" (the user, 1 January 2027, of the Alexander horned sphere: "do all 3 of these too", and of its
+  pictures and a film of a straight dive: "Yes, this look"; [docs/maps.md](docs/maps.md), "The Horned Sphere"). A fourth
+  kind of solid for it, a bend: a horn round a part of a circle, thinner evenly, or a ring (`copies/bend.rs`,
+  `copies_bend.gdshader`). Left: its frame rate in the headset. It should hold 72 frames a second: in the speed alarm's
+  dive it draws 2,400 triangles on average and 17,500 at the most, under half of the forest's, and the fullest views
+  tried, deep among its horns, have 250,000 all round the drone at the headset's pixels, under the 550,000 in one view
+  that hold there.
 
 ### [~] Solid fractals drawn a ray a pixel: the Menger sponge, the Mandelbulb and the Mandelbox (`march.rs`)
 
