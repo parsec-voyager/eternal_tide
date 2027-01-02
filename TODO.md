@@ -1185,14 +1185,14 @@ Last checked: 2026-12-31, main 90e3f53b with that mend on it, in the cloud, in t
 Each face's tiles are seen as far off as their own size says, in Blender's floors and 3D frames (`OwnReach`) and in the
 game's (the third review's bugs 97, 101, 116 and 117), and a level has no more pieces than so many in either
 (`MOST_CELLS` and `MOST_POINTS` in the engine, `budget_cut()` in the game). Left, small:
-- The game's floor over a face some 4 times as long as it's wide or more: the levels of many tiles in sight, drawn as
-  patches (a cells map) or supertiles (a rule's), go as many of the level's own units out both ways, so its bars end
-  sooner the narrow way: over faces 10 to 1, where a bar is some 18 pixels wide, and 9% of the picture is other than the
-  whole floor's, made with `--built-floor` (14% over a bevel's strips, 60 to 1; 8% on a rule's maps). The whole floor is
-  twice the triangles there, and on the strips eight times. The coarse levels, cut near the foot, go as far as the sight
-  both ways. A way: as many cells as now, out to the same distance on the map.
+- The game's floor on a rule's maps, over a face some 4 times as long as it's wide or more: the levels of many tiles in
+  sight, drawn as supertiles, go as many of the level's own units out both ways, so their bars end sooner the narrow way.
+  Tried 1 January 2027 and left: as far both ways on the map, as a cells map's patches go now (`stretch()` in
+  patches.rs), was 2 to 8 times the triangles for a picture no nearer the whole floor's (made with `--built-floor`; 3.6%
+  of it other for 3.5 over faces 10 to 1, 27 for 30 over a bevel's strips, 60 to 1).
 Origin: there since maps are made from any mesh; found by the third whole review and its mends, 28 December 2026.
-Last checked: 2027-01-01, main 89a7ded with the near cuts' mend, pictures of made-up maps in the cloud.
+Last checked: 2027-01-01, main 89a7ded with the near cuts' and the patches' mends, pictures of made-up maps in the
+cloud.
 
 ### [ ] The code reviews of 17 and 18 December: their findings (read-only reviewers; each to check before fixing)
 
