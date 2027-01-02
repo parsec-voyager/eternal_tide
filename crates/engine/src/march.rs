@@ -36,11 +36,15 @@
 
 pub mod arcs;
 pub mod bulb;
+pub mod cubes;
 pub mod curve;
 pub mod file;
 pub mod folds;
+pub mod koch;
+pub mod land;
 pub mod shader;
 pub mod steps;
+pub mod waves;
 
 use crate::chart::V3;
 pub use crate::place::{Place, Wide};
@@ -51,6 +55,8 @@ use std::sync::Arc;
 /// The balls about the camera a view is worked out for, and how many times smaller each is than the one round it
 pub const SHELLS: usize = 8;
 pub const SHELL_STEP: f64 = 4.0;
+/// A share of a ball's radius too small for anything: what a ray goes down to at the camera itself, where a pixel is 0
+const NOTHING: f64 = 1.0e-12;
 
 /// A float the distances are worked out in: float64 for the flight, float32 for what a GPU makes of the same numbers
 /// (the tests')
@@ -140,12 +146,16 @@ pub fn stretches(m: &[[f64; 3]; 3]) -> (f64, f64) {
     (most.sqrt(), whole.abs() / (most * second).sqrt())
 }
 
-/// The solid fractals there are: two with a code of their own, and any list of steps ([`steps`])
+/// The solid fractals there are: some with a code of their own, any list of steps ([`steps`]), and any land ([`land`])
 #[derive(Clone, Debug, PartialEq)]
 pub enum Kind {
     Bulb,
     Folds,
     Steps(Arc<steps::Formula>),
+    Waves(Arc<waves::Waves>),
+    Cubes,
+    Koch,
+    Land(Arc<land::Land>),
 }
 
 impl Kind {
@@ -154,6 +164,8 @@ impl Kind {
         match name {
             "mandelbulb" => Some(Kind::Bulb),
             "menger" => Some(Kind::Folds),
+            "hilbert" => Some(Kind::Cubes),
+            "koch" => Some(Kind::Koch),
             _ => None,
         }
     }
@@ -165,6 +177,10 @@ pub enum View {
     Bulb(bulb::View),
     Folds(folds::View),
     Steps(steps::View),
+    Waves(waves::View),
+    Cubes(cubes::View),
+    Koch(koch::View),
+    Land(land::View),
 }
 
 impl View {
@@ -174,6 +190,10 @@ impl View {
             Kind::Bulb => View::Bulb(bulb::View::new(place, eye, size, reach)),
             Kind::Folds => View::Folds(folds::View::new(place, eye, size, reach)),
             Kind::Steps(formula) => View::Steps(steps::View::new(formula, place, eye, size, reach)),
+            Kind::Waves(waves) => View::Waves(waves::View::new(waves, place, eye, size, reach)),
+            Kind::Cubes => View::Cubes(cubes::View::new(place, eye, size, reach)),
+            Kind::Koch => View::Koch(koch::View::new(place, eye, size, reach)),
+            Kind::Land(land) => View::Land(land.about(place, eye, size)),
         }
     }
 }
@@ -201,6 +221,10 @@ impl Surface for View {
             View::Bulb(view) => view.distance(p, finest),
             View::Folds(view) => view.distance(p, finest),
             View::Steps(view) => view.distance(p, finest),
+            View::Waves(view) => view.distance(p, finest),
+            View::Cubes(view) => view.distance(p, finest),
+            View::Koch(view) => view.distance(p, finest),
+            View::Land(view) => view.step(p),
         }
     }
 
@@ -209,20 +233,26 @@ impl Surface for View {
             View::Bulb(view) => self.told(p, view.measure(p)?),
             View::Folds(view) => view.measure(p, finest),
             View::Steps(view) => self.told(p, view.measure(p)?),
+            View::Waves(view) => view.measure(p, finest),
+            View::Cubes(view) => view.measure(p, finest),
+            View::Koch(view) => view.measure(p, finest),
+            View::Land(view) => view.measure(p),
         }
     }
 
     fn stride(&self, p: V3, finest: f64) -> f64 {
         match self {
             View::Bulb(view) => view.stride(p, finest),
-            View::Folds(_) | View::Steps(_) => self.step(p, finest),
+            View::Folds(_) | View::Steps(_) | View::Waves(_) | View::Cubes(_) | View::Koch(_) | View::Land(_) => {
+                self.step(p, finest)
+            }
         }
     }
 
     fn relax(&self) -> f64 {
         match self {
             View::Bulb(_) => bulb::RELAX,
-            View::Folds(_) | View::Steps(_) => RELAX,
+            View::Folds(_) | View::Steps(_) | View::Waves(_) | View::Cubes(_) | View::Koch(_) | View::Land(_) => RELAX,
         }
     }
 
@@ -230,7 +260,7 @@ impl Surface for View {
     fn nearer(&self) -> f64 {
         match self {
             View::Bulb(_) => bulb::NEARER,
-            View::Folds(_) => 1.0,
+            View::Folds(_) | View::Waves(_) | View::Cubes(_) | View::Koch(_) | View::Land(_) => 1.0,
             View::Steps(view) => view.formula.nearer(),
         }
     }
@@ -238,6 +268,8 @@ impl Surface for View {
     fn meets(&self, from: V3, way: V3, pixel: f64, far: f64) -> Option<f64> {
         match self {
             View::Steps(view) if let Some(cube) = &view.formula.cube => view.met_by(cube, from, way, pixel, far).0,
+            View::Cubes(view) => view.met(from, way, pixel, far).0,
+            View::Koch(view) => view.met(from, way, pixel, far).0,
             _ => surface::met(self, from, way, pixel, far),
         }
     }

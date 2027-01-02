@@ -7,7 +7,7 @@ use std::cmp::Ordering;
 use std::ops::{Add, Mul, Neg, Sub};
 
 /// The second order's terms, as pairs of axes
-const PAIRS: [(usize, usize); 6] = [(0, 0), (1, 1), (2, 2), (0, 1), (0, 2), (1, 2)];
+pub(super) const PAIRS: [(usize, usize); 6] = [(0, 0), (1, 1), (2, 2), (0, 1), (0, 2), (1, 2)];
 
 #[derive(Clone, Copy, Debug)]
 pub struct Curve {
@@ -22,7 +22,7 @@ impl Curve {
     }
 
     /// f(this), by f's value here and its first two derivatives
-    fn through(self, f: f64, first: f64, second: f64) -> Curve {
+    pub(super) fn through(self, f: f64, first: f64, second: f64) -> Curve {
         let mut by = self.by.map(|x| first * x);
         for (k, (a, b)) in PAIRS.into_iter().enumerate() {
             by[3 + k] += if a == b { 0.5 } else { 1.0 } * second * self.by[a] * self.by[b];

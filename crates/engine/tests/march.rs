@@ -6,8 +6,11 @@ use dashu::integer::IBig;
 use eternal_tide_engine::chart::V3;
 use eternal_tide_engine::mandelbrot::to_float;
 use eternal_tide_engine::march::arcs::Tried;
+use eternal_tide_engine::march::cubes::{self, CELLS, LANES, PARTS, Rules, SMALLER};
+use eternal_tide_engine::march::koch::{self, Face};
 use eternal_tide_engine::march::shader::Sort;
 use eternal_tide_engine::march::steps::{self, Formula, Next, Step};
+use eternal_tide_engine::march::waves::Waves;
 use eternal_tide_engine::march::{Kind, Place, SHELLS, View, Wide, bulb, file, folds, shader, shell_of};
 use eternal_tide_engine::surface::{Surface, TOUCH};
 use std::sync::Arc;
@@ -80,6 +83,10 @@ fn dive(kind: &Kind, depths: &[f64], random: &mut Random, mut each: impl FnMut(&
         Kind::Steps(formula) if formula.within > 1e6 => ["1.15", "1.1", "1.05"],
         Kind::Steps(formula) if formula.within > 5.0 => ["7.3", "2.2", "4.1"],
         Kind::Steps(_) => ["2.3", "1.2", "1.7"],
+        Kind::Waves(_) => ["17.1", "12.2", "9.3"],
+        Kind::Cubes => ["1.5", "0.4", "0.2"],
+        Kind::Koch => ["0.3", "0.2", "0.6"],
+        Kind::Land(_) => unreachable!("tests/land.rs has its own"),
     };
     let mut place = Place::new(start, 0.01).unwrap();
     let mut left = depths.iter();
@@ -1299,4 +1306,601 @@ fn a_place_is_the_same_after_any_scaling() {
             to_float(&(&place.center[k] - (&before.center[k] >> (before.bits - place.bits) as usize)), place.bits);
         assert!(off.abs() < 1e-25, "{off:e} off along {k}");
     }
+}
+
+/// Nested waves of a made-up kind, or the map's (6 times smaller each)
+fn nested(random: &mut Random, own: bool) -> Kind {
+    let waves = if own {
+        Waves::new(6, 1.15, 0.5, 6.0)
+    } else {
+        let ratio = 4 + (12.0 * random.float()) as i64;
+        Waves::new(ratio, 0.6 + 0.6 * random.float(), 0.1 + 0.8 * random.float(), 2.0 + 20.0 * random.float())
+    };
+    Kind::Waves(Arc::new(waves.unwrap()))
+}
+
+/// How far over the nested waves' walls a point is (its distance but for how sure that is, view units), each size of cave
+/// worked out in whole numbers and joined to the bigger ones, so many sizes; and the shares of its color
+fn waves_exactly(waves: &Waves, place: &Place, p: V3, sizes: i64) -> (f64, [f64; 4]) {
+    let bits = place.bits as usize;
+    let one = IBig::ONE << bits;
+    let fixed = |x: f64| IBig::from((x * (1u64 << 60) as f64) as i128) << (bits - 60);
+    let times = |a: &IBig, b: &IBig| (a * b) >> bits;
+    // (a sine of a number of quarter periods: a cubic in each half period)
+    let sine = |x: &IBig| {
+        let at = x + &one;
+        let at = &at - ((&at >> (bits + 2)) << (bits + 2));
+        let along = &at - &one;
+        let along = if along > one { &one * IBig::from(2) - along } else { along };
+        (&along * IBig::from(3) - times(&times(&along, &along), &along)) / IBig::from(2)
+    };
+    let size = |x: &IBig| if *x < IBig::ZERO { -x } else { x.clone() };
+    let [wall, steep, soft, _] = waves.numbers().map(fixed);
+    let mut q = place.at(p);
+    let square = q.iter().map(|x| x * x).fold(IBig::ZERO, |sum, x| sum + x);
+    let mut over = IBig::from(square.unsigned_abs().sqrt()) - fixed(waves.within);
+    let mut scale = place.unit;
+    let mut color = [0.25; 4];
+    for n in 0..sizes {
+        if n > 0 {
+            q = q.map(|x| x * IBig::from(waves.ratio));
+            over *= IBig::from(waves.ratio);
+            scale = scale.times(waves.ratio as f64);
+        }
+        let s = q.each_ref().map(sine);
+        let c = q.each_ref().map(|x| sine(&(x + &one)));
+        let value = times(&s[0], &c[1]) + times(&s[1], &c[2]) + times(&s[2], &c[0]);
+        let own = times(&(size(&value) - &wall), &steep);
+        let apart = to_float(&(&own - &over), place.bits) / waves.soft;
+        let share = (0.5 + 0.5 * apart).clamp(0.0, 1.0);
+        let less = (&soft - size(&(&own - &over))).max(IBig::ZERO);
+        over = own.max(over) + &less * &less / (&soft * IBig::from(4));
+        let which = (2 * n + (value < IBig::ZERO) as i64).rem_euclid(4) as usize;
+        color = std::array::from_fn(|k| color[k] * (1.0 - share) + if k == which { share } else { 0.0 });
+    }
+    (scale.under(&over, place.bits), color)
+}
+
+fn check_waves(place: &Place, view: &View, points: usize, random: &mut Random) {
+    let View::Waves(view) = view else { unreachable!() };
+    let waves = &*view.waves;
+    let sure = waves.numbers()[3];
+    let deep = decades(place);
+    let drawn = view.drawn();
+    let mut open = 0;
+    for _ in 0..points {
+        let p = random.point();
+        let r = length(p);
+        let finest = 0.3 * PIXEL * r;
+        // (as many sizes as are told apart)
+        let mut sizes = view.size + view.phases.len() as i64;
+        while sizes > 0 && finest * view.scale * (waves.ratio as f64).powi((sizes - 1 - view.size) as i32) > 1.0 {
+            sizes -= 1;
+        }
+        let (over, color) = waves_exactly(waves, place, p, sizes);
+        let exact = sure * over;
+        let size = r.max(exact.abs());
+        // (a wall far bigger than its ball is told to the second order)
+        let off = (view.distance(p, finest) - exact).abs() / size;
+        assert!(off < 0.05 * PIXEL, "1e-{deep:.0}: float64 {off:.1e} off at {p:?}");
+        let told = drawn.distance(p.map(|x| x as f32), finest) as f64;
+        let off = (told - exact).abs() / size;
+        assert!(told.is_finite(), "1e-{deep:.0}: float32 {told} at {p:?}");
+        // (more by a rim far bigger than the ball, where a float32 has few digits left: 1 in 1,000 over 0.1, and 0.4 at
+        // most in dives by 42 seeds)
+        assert!(off < 0.5 * PIXEL || told.min(exact) > 10.0 * REACH, "1e-{deep:.0}: float32 {off:.1e} off at {p:?}");
+        if exact.abs() > 10.0 * REACH {
+            continue;
+        }
+        open += (exact > 0.0) as usize;
+        let (_, slope, _, its) = view.told(p, finest);
+        let apart = (0..4).map(|k| (its[k] - color[k]).abs()).fold(0.0, f64::max);
+        assert!(apart < 2e-2, "1e-{deep:.0}: colored {its:?}, exactly {color:?} at {p:?}");
+        // Its slope is how it changes
+        let h = 1e-5 * finest.max(1e-4 * r);
+        for k in 0..3 {
+            let beside = |by: f64| view.told(std::array::from_fn(|i| p[i] + if i == k { by } else { 0.0 }), finest).0;
+            let by = (beside(h) - beside(-h)) / (2.0 * h);
+            // (but at a ball's edge, or where a size stops counting)
+            let jump = (beside(h) - 2.0 * beside(0.0) + beside(-h)).abs() / h;
+            assert!((by - slope[k]).abs() < 2e-2 || jump > 1e-3, "1e-{deep:.0}: slope {slope:?}, {by} along {k}");
+        }
+    }
+    assert!(open > points / 20, "1e-{deep:.0}: {open} of {points} points in the open");
+}
+
+#[test]
+fn nested_waves_keep_their_digits_however_deep() {
+    let mut random = Random(5772156649);
+    for round in 0..4 {
+        let kind = nested(&mut random, round == 0);
+        dive(&kind, &[0.5, 1.0, 7.0, 40.0, 100.0, 250.0], &mut random, |place, view, random| {
+            check_waves(place, view, 100, random);
+        });
+    }
+}
+
+#[test]
+fn nested_waves_are_never_told_too_far() {
+    // No point within its distance of another is in a wall, and what's measured is near a wall
+    let mut random = Random(1414213562);
+    let mut all = (0, 0.0);
+    for round in 0..4 {
+        let kind = nested(&mut random, round == 0);
+        dive(&kind, &[0.5, 3.0, 20.0, 90.0], &mut random, |_, view, random| {
+            let View::Waves(waves) = view else { unreachable!() };
+            let (mut told, mut left) = (0, 0.0);
+            for _ in 0..300 {
+                let p = random.point();
+                let finest = 0.3 * PIXEL * length(p);
+                let sure = waves.distance(p, finest);
+                if sure <= 0.0 || sure > REACH {
+                    continue;
+                }
+                for _ in 0..40 {
+                    let way = random.way();
+                    let to: V3 = std::array::from_fn(|k| p[k] + way[k] * sure * 0.999);
+                    assert!(waves.distance(to, finest) > -2.0 * finest, "in a wall {sure} from {p:?}");
+                }
+                // (one way after another on to the wall)
+                let mut to = p;
+                for _ in 0..6 {
+                    let Some((far, way)) = view.measure(to, finest) else { break };
+                    to = std::array::from_fn(|k| to[k] + way[k] * far);
+                }
+                (told, left) = (told + 1, left + waves.distance(to, finest).max(0.0) / sure);
+            }
+            assert!(told > 20, "{told} points in the open");
+            all = (all.0 + told, all.1 + left);
+        });
+    }
+    // (in some views most ways on end over a pass between two caves, where no way is down: so all of them together)
+    assert!(all.1 < 0.05 * all.0 as f64, "{} left of {}", all.1, all.0);
+}
+
+/// The tube's pieces so many levels down, in order along it: where each starts and how big it is, in parts of parts
+fn pieces(rules: &Rules, levels: u32) -> Vec<([i64; 3], [i64; 3])> {
+    // (a piece told as a cube from start, its side all of it, of which a plate has only its second layer)
+    let mut all = vec![([0i64; 3], [false; 3], 0u16)];
+    let mut side = PARTS * (PARTS * SMALLER).pow(levels);
+    for _ in 0..levels {
+        let part = side / PARTS;
+        all = all
+            .into_iter()
+            .flat_map(|(start, gap, state)| {
+                let table = &rules.cells[state as usize];
+                (0..CELLS.pow(3)).filter_map(move |k| {
+                    let cell = [k % CELLS, k / CELLS % CELLS, k / CELLS / CELLS].map(|x| x as i64);
+                    let state = table[cubes::place_of(cell)]?;
+                    assert!((0..3).all(|a| !gap[a] || (1..=3).contains(&cell[a])), "a plate's piece out of it");
+                    let gaps = cell.map(|x| x % 2 == 1);
+                    assert!(gaps.iter().filter(|x| **x).count() < 2);
+                    let own = std::array::from_fn(|a| {
+                        let from = start[a] + part * (LANES * (cell[a] / 2) + (LANES - 1) * (cell[a] % 2));
+                        from - if gaps[a] { (LANES - 1) * (side / SMALLER) / PARTS } else { 0 }
+                    });
+                    Some((own, gaps, state))
+                })
+            })
+            .collect();
+        side /= SMALLER;
+    }
+    let part = side / PARTS;
+    all.into_iter()
+        .map(|(start, gap, _)| {
+            (
+                std::array::from_fn(|a| start[a] + if gap[a] { (LANES - 1) * part } else { 0 }),
+                gap.map(|gap| part * if gap { LANES + 1 } else { PARTS }),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn the_tube_is_one_that_touches_itself_nowhere() {
+    let rules = Rules::hilbert();
+    println!("{} states", rules.cells.len());
+    for levels in 1..=2 {
+        let all = pieces(rules, levels);
+        // Each piece's far faces against the near faces there
+        let mut near: std::collections::HashMap<(usize, i64), Vec<usize>> = Default::default();
+        for (k, (from, _)) in all.iter().enumerate() {
+            for a in 0..3 {
+                near.entry((a, from[a])).or_default().push(k);
+            }
+        }
+        let mut beside = vec![Vec::new(); all.len()];
+        let mut edges = Vec::new();
+        for (k, (from, size)) in all.iter().enumerate() {
+            for a in 0..3 {
+                for other in near.get(&(a, from[a] + size[a])).into_iter().flatten() {
+                    let (its, its_size) = &all[*other];
+                    let over = |b: usize| (from[b] + size[b]).min(its[b] + its_size[b]) - from[b].max(its[b]);
+                    let (b, c) = ((a + 1) % 3, (a + 2) % 3);
+                    if over(b) > 0 && over(c) > 0 {
+                        // (and by all of their sides)
+                        assert_eq!([over(b), over(c)], [size[b].min(size[c]); 2]);
+                        beside[k].push(*other);
+                        beside[*other].push(k);
+                    } else if over(b) == 0 && over(c) > 0 || over(c) == 0 && over(b) > 0 {
+                        edges.push((k, *other));
+                    } else {
+                        assert!(over(b) < 0 || over(c) < 0, "two meet at a corner");
+                    }
+                }
+            }
+        }
+        let ends: Vec<usize> = (0..all.len()).filter(|k| beside[*k].len() == 1).collect();
+        assert_eq!(ends.len(), 2, "{levels} levels: {} ends", ends.len());
+        // (two meet at an edge where the tube bends: the plates on a cube's faces, side by side)
+        assert!(edges.iter().all(|(a, b)| beside[*a].iter().any(|k| beside[*b].contains(k))), "two meet at an edge");
+        let (mut at, mut before, mut count) = (ends[0], usize::MAX, 1);
+        while let Some(next) = beside[at].iter().find(|k| **k != before) {
+            assert!(beside[at].len() <= 2);
+            (before, at, count) = (at, *next, count + 1);
+        }
+        assert_eq!((at, count), (ends[1], all.len()), "{levels} levels");
+    }
+}
+
+/// Whether a point is in the tube told down so many levels, its place in each level's cube worked out in whole numbers;
+/// else the level that it's cut out at (0: outside)
+fn tube_exactly(place: &Place, p: V3, levels: i64) -> Option<i64> {
+    let bits = place.bits as usize;
+    let one = IBig::ONE << bits;
+    let mut at = place.at(p).map(|x| ((x + &one) * IBig::from(PARTS)) >> 1);
+    if at.iter().any(|x| *x < IBig::ZERO || *x >= IBig::from(PARTS) << bits) {
+        return Some(0);
+    }
+    let mut state = 0;
+    for level in 0..levels {
+        let cell = at.each_ref().map(|x| {
+            let part = i64::try_from(x >> bits).unwrap();
+            2 * (part / LANES) + part % LANES / (LANES - 1)
+        });
+        match Rules::hilbert().cells[state as usize][cubes::place_of(cell)] {
+            None => return Some(level + 1),
+            Some(next) => state = next,
+        }
+        at = std::array::from_fn(|a| {
+            let (lane, gap) = (cell[a] / 2, cell[a] % 2);
+            &at[a] * IBig::from(SMALLER) - (IBig::from(SMALLER * LANES * lane + gap * LANES * (LANES - 1)) << bits)
+        });
+    }
+    None
+}
+
+fn check_cubes(place: &Place, view: &View, points: usize, random: &mut Random) -> usize {
+    let View::Cubes(view) = view else { unreachable!() };
+    let deep = decades(place);
+    let drawn = view.drawn();
+    let (mut steps, mut same, mut rays) = (0, 0, 0);
+    for _ in 0..points {
+        let p = random.point();
+        let r = length(p);
+        let finest = 0.3 * PIXEL * r;
+        // (as many levels as it's told down to)
+        let ball = &view.balls[shell_of(REACH, r)];
+        let (mut levels, mut side) = (ball.level, ball.side);
+        while side / PARTS as f64 >= 2.0 * finest {
+            (levels, side) = (levels + 1, side / SMALLER as f64);
+        }
+        let cut = tube_exactly(place, p, levels);
+        let far = view.distance(p, finest);
+        assert_eq!(far > 0.0, cut.is_some(), "1e-{deep:.0}: {far} off at {p:?}, cut at {cut:?}");
+        let way = random.way();
+        let on = view.along(p, way, 0.0, finest);
+        assert_eq!(on.is_some(), cut.is_some(), "1e-{deep:.0}: {on:?} along at {p:?}, cut at {cut:?}");
+        let Some(on) = on else { continue };
+        // No way on is in it sooner, nor is anything nearer than the nearest
+        for _ in 0..4 {
+            let by = on.min(REACH) * random.float();
+            let clear = tube_exactly(place, std::array::from_fn(|k| p[k] + way[k] * by), levels);
+            assert!(clear.is_some(), "1e-{deep:.0}: something within {on} along {way:?} of {p:?}");
+            let beside = random.way();
+            let by = far.min(REACH) * 0.9999 * random.float().cbrt();
+            let clear = tube_exactly(place, std::array::from_fn(|k| p[k] + beside[k] * by), levels);
+            assert!(clear.is_some(), "1e-{deep:.0}: something within {far} of {p:?}");
+        }
+        if far < 0.3 * REACH {
+            // (the nearest point's told down to gaps a thousandth as wide as it's far: in the tube told down so far)
+            let (far, way) = view.measure(p, finest).unwrap();
+            let there = std::array::from_fn(|k| p[k] + way[k] * far * (1.0 + 1e-6));
+            let few = ((PARTS as f64 * finest.max(1e-3 * far) * 2.0 / ball.side).ln() / -(SMALLER as f64).ln()).floor();
+            let cut = tube_exactly(place, there, levels.min(ball.level + few as i64));
+            assert!(cut.is_none(), "1e-{deep:.0}: {far} from {p:?} along {way:?} is open, cut at {cut:?}");
+        }
+        // A ray from the camera, as a GPU has it
+        let (met, took) = view.met([0.0; 3], way, PIXEL, REACH);
+        let (told, _) = drawn.met([0.0f32; 3], way.map(|x| x as f32), PIXEL, REACH);
+        same += match (met, told) {
+            (Some(met), Some(told)) => ((met - told).abs() < 2.0 * PIXEL * met) as usize,
+            (met, told) => (met.is_some() == told.is_some()) as usize,
+        };
+        (steps, rays) = (steps + took, rays + 1);
+    }
+    assert!(rays - same <= 1 + rays / 100, "1e-{deep:.0}: {same} of {rays} rays alike in float32");
+    steps
+}
+
+#[test]
+fn the_tube_keeps_its_digits_however_deep() {
+    let mut random = Random(2718281828);
+    dive(&Kind::Cubes, &[0.5, 1.0, 7.0, 15.0, 40.0, 100.0, 250.0], &mut random, |place, view, random| {
+        let steps = check_cubes(place, view, 200, random);
+        println!("1e-{:.0}: {} steps a ray", decades(place), steps as f64 / 200.0);
+    });
+}
+
+const FACES: [Face; 4] = [Face::Ground, Face::Triangle, Face::Half, Face::Square];
+
+fn sides(sides: &[(V3, f64)], p: V3) -> f64 {
+    sides.iter().map(|(n, more)| n[0] * p[0] + n[1] * p[1] + n[2] * p[2] + more).fold(f64::INFINITY, f64::min)
+}
+
+/// The corners of what holds all that's on a face: where three of its sides meet, within the others
+fn tips(face: Face) -> Vec<V3> {
+    let over = face.over();
+    let mut all = Vec::new();
+    for (a, (l, d)) in over.iter().enumerate() {
+        for (b, (m, e)) in over[..a].iter().enumerate() {
+            for (n, f) in &over[..b] {
+                let cross = |u: &V3, v: &V3| -> V3 {
+                    std::array::from_fn(|k| u[(k + 1) % 3] * v[(k + 2) % 3] - u[(k + 2) % 3] * v[(k + 1) % 3])
+                };
+                let (mn, nl, lm) = (cross(m, n), cross(n, l), cross(l, m));
+                let whole = (0..3).map(|k| l[k] * mn[k]).sum::<f64>();
+                let p: V3 = std::array::from_fn(|k| -(d * mn[k] + e * nl[k] + f * lm[k]) / whole);
+                if whole.abs() > 1e-9 && sides(over, p) > -1e-9 {
+                    all.push(p);
+                }
+            }
+        }
+    }
+    all
+}
+
+#[test]
+fn what_stands_on_a_face_stays_under_what_holds_it() {
+    // Every tip of its own's is under its own, and within the walls that keep them apart
+    for face in &FACES[1..] {
+        for (k, own) in face.own().iter().enumerate() {
+            assert!(tips(own.face).len() >= 4);
+            for tip in tips(own.face) {
+                assert!(sides(own.face.walls(own.stands), tip) > -1e-9, "{face:?}'s {k}th over its walls at {tip:?}");
+                let p: V3 = std::array::from_fn(|a| {
+                    // (its own numbers' way back)
+                    let b = own.axes.iter().position(|axis| *axis == a).unwrap();
+                    (tip[b] - own.more[b] as f64) / (own.signs[b] * own.smaller) as f64
+                });
+                assert!(length(std::array::from_fn(|a| own.at(p)[a] - tip[a])) < 1e-12);
+                assert!(sides(face.over(), p) > -1e-9, "{face:?}'s {k}th out at {p:?}");
+            }
+        }
+    }
+    // Which of its own a point has to do with is the one whose walls it's in, and no other one holds it
+    let mut random = Random(1618033988);
+    for face in FACES {
+        let mut count = 0;
+        while count < 20000 {
+            let p: V3 = [0; 3].map(|_| 2.0 * random.float() - 1.0);
+            if sides(face.over(), p) < 0.0 {
+                continue;
+            }
+            count += 1;
+            let own = face.own_at(p);
+            let at = own.at(p);
+            assert!(sides(own.face.walls(own.stands), at) > -1e-9, "{face:?}: {own:?} at {p:?} is out of its walls");
+            let tiles = koch::tiles(p, 0.5);
+            let all = if face == Face::Ground { &tiles } else { face.own() };
+            let held = all.iter().filter(|own| sides(own.face.over(), own.at(p)) > 1e-9).count();
+            assert_eq!(held, (sides(own.face.over(), at) > 1e-9) as usize, "{face:?}: {held} hold {p:?}");
+            let float = face.own_at(p.map(|x| x as f32));
+            let near = sides(own.face.walls(own.stands), at) < 1e-5;
+            assert!(near || (float.axes, float.signs, float.more) == (own.axes, own.signs, own.more));
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Land {
+    Open,
+    Inside,
+    /// Under what holds a face whose numbers are that small
+    Held,
+}
+
+/// What a point of the land is told down to faces smaller than finest (view units), by every face that may hold it, all
+/// worked out in whole numbers
+fn land_exactly(place: &Place, p: V3, finest: f64) -> Land {
+    let bits = place.bits as usize;
+    let floats = |at: &[IBig; 3]| at.each_ref().map(|x| to_float(x, place.bits));
+    // (by floats where they're sure)
+    let holds = |sides: &[(V3, f64)], at: &[IBig; 3], near: V3| {
+        sides.iter().all(|(n, more)| {
+            let over = n[0] * near[0] + n[1] * near[1] + n[2] * near[2] + more;
+            if over.abs() > 1e-9 * (1.0 + length(near)) {
+                return over > 0.0;
+            }
+            let whole = |x: f64| IBig::from((2.0 * x) as i64);
+            let sum = &at[0] * whole(n[0]) + &at[1] * whole(n[1]) + &at[2] * whole(n[2]) + (whole(*more) << bits);
+            sum >= IBig::ZERO
+        })
+    };
+    let ground = koch::on_ground(place, p);
+    let near = floats(&ground);
+    if !holds(&Face::Ground.over()[..1], &ground, near) {
+        return Land::Inside;
+    }
+    if !holds(Face::Ground.over(), &ground, near) {
+        return Land::Open;
+    }
+    let size = Wide::new(0.5f64.sqrt(), 0).over(place.unit);
+    let mut left = vec![(Face::Ground, ground, near, size)];
+    let mut found = Land::Open;
+    while let Some((face, at, near, size)) = left.pop() {
+        if size.float() < finest {
+            found = Land::Held;
+            continue;
+        }
+        let tiles = koch::tiles(near, 1e-6);
+        let own = if face == Face::Ground { &tiles } else { face.own() };
+        let own: Vec<_> = (own.iter())
+            .filter(|own| own.stands || sides(own.face.over(), own.at(near)) > -1e-6)
+            .map(|own| (own, own.exactly(&at, bits)))
+            .collect();
+        let mut stand = own.iter().filter(|(own, _)| own.stands).peekable();
+        if stand.peek().is_some() && stand.all(|(own, at)| !holds(&own.face.over()[..1], at, floats(at))) {
+            return Land::Inside;
+        }
+        for (own, at) in own {
+            let near = floats(&at);
+            if holds(own.face.over(), &at, near) {
+                left.push((own.face, at, near, size.times(1.0 / own.smaller as f64)));
+            }
+        }
+    }
+    found
+}
+
+fn check_koch(place: &Place, view: &View, points: usize, random: &mut Random) -> usize {
+    let View::Koch(view) = view else { unreachable!() };
+    let deep = decades(place);
+    let (mut steps, mut same, mut rays, mut out, mut near) = (0, 0, 0, 0, 0);
+    for k in 0..points {
+        // (every other one beside the land)
+        let (mut p, way) = (random.point(), random.way());
+        if k % 2 == 0
+            && let (Some(far), _) = view.met([0.0; 3], way, PIXEL, REACH)
+        {
+            p = way.map(|x| x * far * (1.0 - 0.1 * 1e-3f64.powf(random.float())));
+        }
+        let r = length(p);
+        let finest = 0.3 * PIXEL * r;
+        let told = land_exactly(place, p, koch::FINEST * finest);
+        let far = view.distance(p, finest);
+        assert!(far == 0.0 || told != Land::Inside, "1e-{deep:.0}: {far} off at {p:?}, {told:?}");
+        if told == Land::Inside {
+            // (a ray never gets there: it's told of what's right before)
+            continue;
+        }
+        let way = random.way();
+        let on = view.along(p, way, 0.0, finest);
+        assert_eq!(on.is_some(), told == Land::Open, "1e-{deep:.0}: {on:?} along at {p:?}, {told:?}");
+        let Some(on) = on else { continue };
+        out += 1;
+        // No way on is in it sooner, nor is anything nearer than the nearest
+        for _ in 0..4 {
+            let by = on.min(REACH) * random.float();
+            let to = std::array::from_fn(|k| p[k] + way[k] * by);
+            let there = land_exactly(place, to, koch::FINEST * finest);
+            assert_eq!(there, Land::Open, "1e-{deep:.0}: within {on} along {way:?} of {p:?}");
+            let beside = random.way();
+            let by = far.min(REACH) * 0.9999 * random.float().cbrt();
+            let there = land_exactly(place, std::array::from_fn(|k| p[k] + beside[k] * by), 1e-3 * far);
+            assert_ne!(there, Land::Inside, "1e-{deep:.0}: within {far} of {p:?}");
+        }
+        if let Some((far, way)) = view.measure(p, finest)
+            && far < 0.3 * REACH
+        {
+            near += 1;
+            assert!(view.distance(p, finest) >= 0.998 * far - finest, "1e-{deep:.0}: {far} from {p:?}");
+            // (the nearest point is on a face: what's told from there on is under it, or so near that it's on it)
+            let there = std::array::from_fn(|k| p[k] + way[k] * far * (1.0 + 1e-6));
+            let told = land_exactly(place, there, 2e-3 * far.max(finest));
+            assert_ne!(told, Land::Open, "1e-{deep:.0}: {far} from {p:?} along {way:?}");
+        }
+        // A ray from the camera, as a GPU has it
+        let (met, took) = view.met([0.0; 3], way, PIXEL, REACH);
+        let (told, _) = view.met([0.0f32; 3], way.map(|x| x as f32), PIXEL, REACH);
+        same += match (met, told) {
+            (Some(met), Some(told)) => ((met - told).abs() < 2.0 * PIXEL * met) as usize,
+            (met, told) => (met.is_some() == told.is_some()) as usize,
+        };
+        (steps, rays) = (steps + took, rays + 1);
+    }
+    println!("1e-{deep:.0}: {out} of {points} open, {near} near, {:.1} steps a ray", steps as f64 / rays as f64);
+    assert!(rays - same <= 1 + rays / 100, "1e-{deep:.0}: {same} of {rays} rays alike in float32");
+    steps
+}
+
+#[test]
+fn the_land_keeps_its_digits_however_deep() {
+    let mut random = Random(1414213562);
+    dive(&Kind::Koch, &[0.5, 1.0, 2.0, 7.0, 15.0, 40.0, 100.0, 250.0], &mut random, |place, view, random| {
+        check_koch(place, view, if decades(place) > 50.0 { 60 } else { 300 }, random);
+    });
+}
+
+#[test]
+fn the_land_is_there_from_high_up_and_far_off() {
+    let koch = |place: &Place, reach: f64| {
+        let View::Koch(view) = View::new(&Kind::Koch, place, [0.0; 3], 1.0, reach) else { unreachable!() };
+        view
+    };
+    // From so high (1000 view units up) that what stands on it is under a pixel
+    let mut random = Random(3141592653);
+    for zeros in [4, 6, 8, 12, 17, 30, 60] {
+        let place =
+            Place::new(["0.3", "0.2", &format!("1{}", "0".repeat(zeros))], 10f64.powi(zeros as i32 - 3)).unwrap();
+        let view = koch(&place, REACH);
+        let (far, way) = view.measure([0.0; 3], PIXEL).unwrap();
+        assert!((far - 1000.0).abs() < 1.0 && way[2] < -0.999, "{far} along {way:?} from 1e{zeros} up");
+        for _ in 0..200 {
+            let way = random.way();
+            let on = -1000.0 / way[2];
+            let want = (way[2] < 0.0 && on < REACH).then_some(on);
+            if (on - REACH).abs() < 10.0 {
+                continue;
+            }
+            let (told, _) = view.met([0.0; 3], way, PIXEL, REACH);
+            let (drawn, _) = view.met([0.0f32; 3], way.map(|x| x as f32), PIXEL, REACH);
+            for met in [told, drawn] {
+                let near = want.zip(met).is_some_and(|(want, met)| (want - met).abs() < 3e-3 * want);
+                assert!(near || want == met, "{met:?} for {want:?} along {way:?} from 1e{zeros} up");
+            }
+        }
+        // Further off than the view reaches there's nothing to draw, and it's as far
+        let view = koch(&place, 10.0);
+        assert_eq!(view.met([0.0; 3], [0.0, 0.0, -1.0], PIXEL, 10.0).0, None);
+        let (far, way) = view.measure([0.0; 3], PIXEL).unwrap();
+        assert!((far - 1000.0).abs() < 1.0 && way[2] < -0.999 && view.distance([0.0; 3], PIXEL) > 998.0);
+    }
+    // It's the same a whole number of triangles along it
+    let here = koch(&Place::new(["0.35", "0.2", "0.3"], 1e-3).unwrap(), REACH);
+    for far in ["100000.35", "-7000000000000000000000.65"] {
+        let there = koch(&Place::new([far, "0.2", "0.3"], 1e-3).unwrap(), REACH);
+        assert_eq!(here.firsts.len(), there.firsts.len());
+        for (a, b) in here.firsts.iter().zip(&there.firsts) {
+            assert!(a.face == b.face && (0..3).all(|k| (a.at[k] - b.at[k]).abs() < 1e-9), "{a:?} here, {b:?} there");
+        }
+    }
+}
+
+#[test]
+fn a_ray_from_an_edge_or_right_at_one_ends() {
+    // The camera at a corner of the tube's cube, and on the ground under what stands there
+    for (kind, center) in [(Kind::Cubes, ["-1"; 3]), (Kind::Koch, ["0", "0", "0"])] {
+        let view = View::new(&kind, &Place::new(center, 0.1).unwrap(), [0.0; 3], 1.0, REACH);
+        assert!(view.meets([0.0; 3], [0.6, 0.0, 0.8], PIXEL, REACH).is_some());
+    }
+    // Right at the nearest of the land, an edge or a corner as often as not
+    let mut random = Random(1732050807);
+    let (mut rays, mut past) = (0, 0);
+    dive(&Kind::Koch, &[0.5, 1.0, 2.0, 4.0, 9.0], &mut random, |_, view, random| {
+        let View::Koch(view) = view else { unreachable!() };
+        for _ in 0..400 {
+            let p = random.point().map(|x| 0.01 * x);
+            let Some((far, way)) = view.measure(p, 1e-6 * length(p)) else { continue };
+            // (from there, as a ray's pixel grows from its start)
+            let place = length(p);
+            if far < 1e-3 * place {
+                continue;
+            }
+            let (met, _) = view.met(p, way, PIXEL, REACH);
+            (rays, past) = (rays + 1, past + met.is_none_or(|met| met > 1.01 * far) as usize);
+        }
+    });
+    println!("{past} of {rays} rays past the nearest point");
+    assert!(rays > 500 && past == 0, "{past} of {rays} rays went past the nearest point");
 }

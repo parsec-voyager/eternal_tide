@@ -151,6 +151,9 @@ fn required(kind: &str, data: &Value) -> Vec<(&'static str, Kind)> {
         ],
         "march" => {
             let mut fields = vec![("fractal", Text), ("center", List), ("unit", Number), ("camera", List)];
+            if data["fractal"] == "land" {
+                fields.extend([("island/high", Text), ("island/lines", Text)]);
+            }
             if data.get("steps").is_some() {
                 fields.extend([
                     ("steps", List),
