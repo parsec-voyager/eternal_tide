@@ -601,8 +601,8 @@ func app_changed(id: String, value: Variant) -> void:
 			if map != null and map.has_method("set_ease_dives"):
 				map.set_ease_dives(bool(value))
 		"smooth_edges":
-			if map != null and map.has_method("set_smoothed"):
-				map.set_smoothed(bool(value))
+			if map != null and map.has_method("set_smooth_edges"):
+				map.set_smooth_edges(str(value))
 		"fps":
 			hud.show_fps = value
 		"fog":
@@ -967,8 +967,8 @@ func fit_map(node: Node3D) -> void:
 	if node.has_method("set_ease_dives"):
 		node.set_ease_dives(bool(ui.app("ease_dives")))
 	# And Smooth Edges: a solid fractal's
-	if node.has_method("set_smoothed"):
-		node.set_smoothed(bool(ui.app("smooth_edges")))
+	if node.has_method("set_smooth_edges"):
+		node.set_smooth_edges(str(ui.app("smooth_edges")))
 	if node.has_method("set_frames_lod"):
 		for argument in Args.user():
 			if argument.begins_with("--frames-lod="):

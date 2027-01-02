@@ -3,8 +3,8 @@ extends Node
 ## --profile=<a test's own>): switched on as the panel does it, rays are marched at the corners of the picture's edges
 ## (godot/march_corners.gdshaderinc), the view comes nearer to one drawn in all its pixels (were the corners' picture laid
 ## a pixel aside, it would go further off), and a map loaded then has it from the start; switched off, the passes it needs
-## are gone and the view is as it was to the pixel. On a list of steps (the Mandelbox) it does nothing. Prints MARCH SMOOTH
-## PASS, or FAIL and why.
+## are gone and the view is as it was to the pixel. By itself it's on for the sponge alone. On a list of steps (the
+## Mandelbox) it does nothing. Prints MARCH SMOOTH PASS, or FAIL and why.
 
 ## Frames waited for a change to be drawn
 const WAIT := 6
@@ -64,14 +64,17 @@ func run() -> void:
 	while main.map == null or main.load_hold >= 0.0:
 		await get_tree().process_frame
 	hold()
-	check(not main.ui.app("smooth_edges"), "off unless it's asked for")
+	var sponge: bool = main.map_path.get_file().begins_with("menger")
+	await drawn()
+	check((main.map.corner_view() != null) == sponge, "on by itself on the sponge alone")
+	main.ui.change("app", "smooth_edges", "off")
 	main.map.set_resolution(1.0)
 	var whole: Image = await drawn()
 	main.map.set_resolution(SHARE)
 	var before: Image = await drawn()
 	var few := passes(main.map)
 	check(main.map.corner_view() == null and few == 2, "off, two passes (%d)" % few)
-	main.ui.change("app", "smooth_edges", true)
+	main.ui.change("app", "smooth_edges", "sponge" if sponge else "both")
 	var smooth: Image = await drawn()
 	if main.map_path.contains("mandelbox"):
 		check(main.map.corner_view() == null and apart(before, smooth) == 0.0, "nothing of it on a list of steps")
@@ -86,7 +89,7 @@ func run() -> void:
 		hold()
 		var again: Image = await drawn()
 		check(main.map.corner_view() != null and apart(smooth, again) == 0.0, "a map loaded with it on is drawn with it (%.3f apart)" % apart(smooth, again))
-	main.ui.change("app", "smooth_edges", false)
+	main.ui.change("app", "smooth_edges", "off")
 	var after: Image = await drawn()
 	check(passes(main.map) == few, "off again, the passes as before (%d)" % passes(main.map))
 	check(apart(before, after) == 0.0, "and the view too, to the pixel (%.3f apart)" % apart(before, after))

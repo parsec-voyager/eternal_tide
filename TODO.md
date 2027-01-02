@@ -1974,11 +1974,12 @@ Last checked: 22 December.
   four views (what's off a picture of 16 rays a pixel and changes from frame to frame). Timed on 2 January: on the Mac
   40 to 50% more time a frame (at 0.5, close to the bulb 31 ms to 43, deep down it 34 to 48, at the sponge's edge 14 to
   20, deep in it 10 to 15); in the headset 72 fps either way, with 10% fewer pixels across an eye on the sponge (572 to
-  514) and 20% fewer on the bulb (328 to 264), whose picture is softer for it. It's off till it's switched on. Off, its
-  passes and shaders aren't there. Seen whole from afar, the sponge's holes of a pixel or two take on some of the wall's
-  color beside them, and get all their own from nearer. Worse: a filter over the finished picture, which leaves the
-  crawling; each ray blended by how near it passes an edge, ragged on the bulb; the same work in more pixels, which
-  takes 3 to 7% of the crawling away.
+  514) and 20% fewer on the bulb (328 to 264), whose picture is softer for it. So by itself it's on for the sponge alone
+  (the user's pick from the headset's pictures); the switch has off, sponge and both. Off, its passes and shaders aren't
+  there. Seen whole from afar, the sponge's holes of a pixel or two take on some of the wall's color beside them, and
+  get all their own from nearer. Worse: a filter over the finished picture, which leaves the crawling; each ray blended
+  by how near it passes an edge, ragged on the bulb; the same work in more pixels, which takes 3 to 7% of the crawling
+  away.
 - Three versions of the Mandelbox, the user's picks from a sheet of twelve (1 January 2027): `painted_canyons`,
   `skyscrapers` and `slate_cliffs` (`tools/march_map.py`), lists of steps with no code of their own. In the cloud the
   picture agrees with the engine from outside, close up and 30 decades down, by both sorts of steps, and nothing moves or
