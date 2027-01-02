@@ -14,7 +14,10 @@
 //! - `color`, for what's drawn (sRGB, 0 to 1): a solid's own, else its piece's, which is that of the copy it's at, else
 //!   its kind's;
 //! - `home`: the kind of the piece the map's own axes and unit are; `endless`: whether there's always a bigger piece
-//!   it's a copy in, else it's the top; `seed`: a whole number, for every pick.
+//!   it's a copy in, else it's the top; `seed`: a whole number, for every pick;
+//! - `finest`, if it's there: nothing under so many radians across is drawn, however fine the screen. For a map that has
+//!   more in its densest places than can be drawn: what's finest there is then the same everywhere, and nothing that's
+//!   drawn goes away again as the drone comes nearer to it.
 
 use super::block::Block;
 use super::cells::Whole;
@@ -327,6 +330,7 @@ pub struct Rules {
     pub home: usize,
     pub endless: bool,
     pub seed: u64,
+    pub finest: f64,
     /// Of each kind, what may hold it above the home piece (an endless map's)
     holders: Vec<Vec<Holder>>,
     /// How many generations up others' limbs are looked for (None: to the top)
@@ -493,7 +497,11 @@ impl Rules {
         let home = names.iter().position(|name| *name == home).ok_or_else(|| format!("home: no kind {home:?}"))?;
         let endless = settings.get("endless").and_then(Value::as_bool).ok_or("endless: not true or false")?;
         let seed = settings.get("seed").and_then(Value::as_u64).ok_or("seed: not a whole number")?;
-        let mut rules = Rules { kinds: made, home, endless, seed, holders: Vec::new(), look_up: None };
+        let finest = settings.get("finest").map_or(Ok(0.0), |value| number(Some(value), "finest"))?;
+        if !(0.0..1.0).contains(&finest) {
+            return Err(format!("finest: {finest}, not from 0 to 1"));
+        }
+        let mut rules = Rules { kinds: made, home, endless, seed, finest, holders: Vec::new(), look_up: None };
         rules.check_cycles()?;
         rules.settle_balls();
         rules.settle_thickest();

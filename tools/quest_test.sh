@@ -28,7 +28,7 @@ holds() { (( ! held && ! woke )) || [[ $($here/quest_hold.sh status 2>/dev/null)
 restore() {
   [[ $paused != - ]] && $A shell setprop debug.oculus.guardian_pause ${paused:-0}
   # (a hold that ended by itself keeps its reason, which stops the next test: not `off`)
-  (( woke )) && holds && $here/quest_hold.sh off > /dev/null
+  (( woke )) && holds && $here/quest_hold.sh off test > /dev/null
   (( held )) && $here/quest_hold.sh busy 0
   (( woke || held )) && echo "headset: $( [[ $paused != - ]] && echo "boundary back as it was, " )$( (( held )) && echo "still held" || echo "left to sleep")"
   true

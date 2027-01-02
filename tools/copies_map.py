@@ -509,6 +509,9 @@ def evenly(hue, light=0.89, strong=0.12):
 # how many colors its wheel has (even: a generation's small cubes turn the other way than the next one's) from its first
 # hue (degrees)
 STEEP, WHEEL, FIRST = 30.0, 20, 30.0
+# Nothing thinner is drawn (radians across): in its thick it has some 105,000 cubes all round so, near what the game draws
+# at most. With more, those ahead would go away again as the drone flies on into the thick
+FINEST = 0.0024
 
 
 def pythagoras(seed):
@@ -533,7 +536,7 @@ def pythagoras(seed):
             }],
             "copies": copies,
         }
-    return {"kinds": kinds, "home": "cube0", "endless": False, "seed": seed}
+    return {"kinds": kinds, "home": "cube0", "endless": False, "seed": seed, "finest": FINEST}
 
 
 def cantor(seed):

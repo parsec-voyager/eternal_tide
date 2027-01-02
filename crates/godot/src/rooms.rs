@@ -187,6 +187,14 @@ impl Surroundings for Around<'_> {
         })
     }
 
+    /// (from a place the drone isn't at, the place it is at stays)
+    fn look(&mut self, p: V3) -> Option<Target> {
+        let at = self.flown.clone();
+        let found = self.measure(p);
+        *self.flown = at;
+        found
+    }
+
     /// Whether the straight move from a to b meets a beam: how far along it from each end. (Orbit's round goes on
     /// through them, and so does a drone in one.)
     fn crossing(&mut self, a: V3, b: V3) -> Option<(f64, f64)> {

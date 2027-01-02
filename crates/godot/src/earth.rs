@@ -309,6 +309,19 @@ impl Surroundings for Around<'_> {
         })
     }
 
+    /// (Under the ground, or no higher over it than the drone's let, as far off it as that is: measure() has least() there)
+    fn look(&mut self, p: V3) -> Option<Target> {
+        let up = self.globe.up_and_height(p).0;
+        let far = self.ground.look(self.tiles, p, self.by_surface);
+        Some(Target {
+            origin: [0.0; 3],
+            nearest: Some(sub(p, times(up, far))),
+            surface_only: true,
+            rotation: [1.0, 0.0, 0.0, 0.0],
+            selection: self.selection,
+        })
+    }
+
     /// A step through the ground stops at it (the add-on's sphere.crossing()): where the step itself first meets the
     /// drawn tiles (Tileset::step_meets_ground()), whatever its way and the floor on or not, as its distances from the
     /// step's two ends. The floor holds a drone off the ground where a step ends, not along it, and the ground under a

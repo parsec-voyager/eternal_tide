@@ -14,8 +14,9 @@ use eternal_tide_engine::smooth::Stop;
 use std::sync::Arc;
 
 /// How many points below are kept: a tick asks for the camera's before and after its move and for the end of the move,
-/// each two or three times
-const KEPT: usize = 6;
+/// each two or three times, and with auto scale's Ahead First for up to 12 places ahead in between, of which the next tick's
+/// isn't to go by
+const KEPT: usize = 18;
 /// Two points are the same within this share of the bigger's coordinates, a few steps of the host camera's own float32
 /// rounding: scaled about itself, or taken along with its map, it comes back a step or two off
 const SAME: f64 = 4.0 / 16_777_216.0;

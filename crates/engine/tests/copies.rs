@@ -14,7 +14,11 @@ use eternal_tide_engine::place::{Place as Point, Wide};
 use eternal_tide_engine::surface::Surface;
 use serde_json::{Value, json};
 use std::cmp::Ordering;
+use std::collections::HashSet;
 use std::sync::Arc;
+
+/// As many solids as a host draws
+const MOST: usize = 120_000;
 
 struct Random(u64);
 
@@ -779,8 +783,14 @@ fn a_wall_is_where_it_is_however_deep() {
                 let (met, left) = flown.crossing([0.0; 3], way.map(|x| 2.0 * far * x), 0.0).expect(&where_);
                 assert!((met / left - 1.0).abs() < 0.01, "{where_}: met after {met} of {}", 2.0 * far);
                 if step > 3 {
-                    let ask =
-                        Ask { place: flown.place().clone(), eye: [0.0; 3], reach: 1e3 * far, thin: 1e-3, least: 0.0 };
+                    let ask = Ask {
+                        place: flown.place().clone(),
+                        eye: [0.0; 3],
+                        reach: 1e3 * far,
+                        thin: 1e-3,
+                        least: 0.0,
+                        most: MOST,
+                    };
                     let picked = pick(&rules, &ask).solids;
                     assert_eq!(picked.len(), 1, "{where_}: drawn");
                     // (as a GPU is told it, in float32)
@@ -1147,7 +1157,8 @@ fn whichever_piece_holds_the_place_nothing_is_measured_otherwise() {
                     told.push(flown.meets(p, ways[(k + 2) % 6], 1e-3, 1e4).unwrap_or(-1.0));
                 }
                 // (and what's drawn there)
-                let ask = Ask { place: flown.place().clone(), eye: ways[0], reach: 1e3, thin: 2e-2, least: 1e-3 };
+                let ask =
+                    Ask { place: flown.place().clone(), eye: ways[0], reach: 1e3, thin: 2e-2, least: 1e-3, most: MOST };
                 let mut drawn: Vec<[f64; 4]> = pick(&rules, &ask)
                     .solids
                     .iter()
@@ -1681,7 +1692,8 @@ fn a_crown_of_copies_in_each_other_is_flown_through() {
                 flown.measure(p, 0.1);
                 flown.crossing(p, next, 0.1);
                 // (no further than any branch that's drawn there is)
-                let ask = Ask { place: flown.place().clone(), eye: p, reach: 1000.0, thin: 0.01, least: 0.1 };
+                let ask =
+                    Ask { place: flown.place().clone(), eye: p, reach: 1000.0, thin: 0.01, least: 0.1, most: MOST };
                 let drawn = pick(&rules, &ask).solids.iter().map(|s| s.distance().abs()).fold(f64::INFINITY, f64::min);
                 assert!(step >= 0.0 && step <= drawn * (1.0 + 1e-6), "{step}, {drawn}");
             }
@@ -1751,7 +1763,7 @@ fn what_is_drawn_is_every_solid_a_pixel_thick() {
             let unit = 10f64.powf(random.between(-3.0, 1.0));
             let map_of = flown(&rules, p, unit);
             let reach = random.between(0.5, 3.0) * whole.radius / unit;
-            let ask = Ask { place: map_of.place().clone(), eye: [0.0; 3], reach, thin, least: 0.0 };
+            let ask = Ask { place: map_of.place().clone(), eye: [0.0; 3], reach, thin, least: 0.0, most: MOST };
             let picked = pick(&rules, &ask);
             assert_eq!(picked.thin, thin);
             assert!(picked.slack > 0.2 * reach.min(far / unit), "{} of {}", picked.slack, far / unit);
@@ -1832,7 +1844,8 @@ fn an_end_that_shows_is_told_to_stand_out() {
             let whole = &rules.kinds[rules.home];
             let p = along(whole.center, random.way(), 1.5 * whole.radius);
             let map_of = flown(&rules, p, 1.0);
-            let ask = Ask { place: map_of.place().clone(), eye: [0.0; 3], reach: 1e3, thin: 0.01, least: 0.0 };
+            let ask =
+                Ask { place: map_of.place().clone(), eye: [0.0; 3], reach: 1e3, thin: 0.01, least: 0.0, most: MOST };
             let solids = pick(&rules, &ask).solids;
             let ends = |shown: &Shown| if shown.form == Form::Cone { 0..2 } else { 0..0 };
             for shown in &solids {
@@ -1874,7 +1887,7 @@ fn a_boxs_sides_tell_how_much_of_them_shows() {
     let mut looked = 0;
     for eye in [[3.0, 2.0, 2.5], [-3.0, -2.0, -2.5]] {
         let flown = flown(&rules, eye, 1.0);
-        let ask = Ask { place: flown.place().clone(), eye: [0.0; 3], reach: 1e3, thin: 0.02, least: 0.0 };
+        let ask = Ask { place: flown.place().clone(), eye: [0.0; 3], reach: 1e3, thin: 0.02, least: 0.0, most: MOST };
         let picked = pick(&rules, &ask).solids;
         for shown in picked.iter().filter(|shown| shown.color == 0xffffff) {
             let (ways, _) = three_ways(shown);
@@ -1914,7 +1927,7 @@ fn a_twigs_foot_is_in_its_branch_and_its_tip_is_bare() {
     } }));
     let rules = Arc::new(rules.unwrap());
     let place = flown(&rules, [3.0, 3.0, 3.0], 1.0).place().clone();
-    let solids = pick(&rules, &Ask { place, eye: [0.0; 3], reach: 100.0, thin: 1e-3, least: 0.0 }).solids;
+    let solids = pick(&rules, &Ask { place, eye: [0.0; 3], reach: 100.0, thin: 1e-3, least: 0.0, most: MOST }).solids;
     let find = |radius: f64| solids.iter().find(|s| (s.radii[0] - radius).abs() < 1e-12).unwrap();
     let [lower, upper, twig] = [0.1, 0.08, 0.05].map(find);
     // (all of the ball where the branch begins and where it ends; a sliver where its halves meet, of the first; and a
@@ -1938,7 +1951,7 @@ fn on_the_way_in_nothing_drawn_moves_or_changes() {
             let (thin, reach) = (0.05, 1e3);
             let mut before: Option<Vec<Shown>> = None;
             for step in 0..12 {
-                let ask = Ask { place: flown.place().clone(), eye: [0.0; 3], reach, thin, least: 0.0 };
+                let ask = Ask { place: flown.place().clone(), eye: [0.0; 3], reach, thin, least: 0.0, most: MOST };
                 let picked = pick(&rules, &ask);
                 if picked.nearest <= 0.0 || picked.thin > thin {
                     break;
@@ -2004,7 +2017,7 @@ fn a_pixels_ray_meets_what_is_drawn() {
             let rules = Arc::new(jumble(&mut random, up > 0));
             let flown = perch(&rules, up, down, &mut random);
             let (thin, reach) = (0.04, 1e3);
-            let ask = Ask { place: flown.place().clone(), eye: [0.0; 3], reach, thin, least: 1e-3 };
+            let ask = Ask { place: flown.place().clone(), eye: [0.0; 3], reach, thin, least: 1e-3, most: MOST };
             let picked = pick(&rules, &ask);
             if picked.nearest <= 0.0 || picked.thin > thin {
                 continue;
@@ -2068,7 +2081,8 @@ fn what_was_picked_is_found_again_from_another_place() {
             }
             // The same pieces by their marks, those that are drawn from either (all but at the pixel's edge)
             let picked = |place: &Place, eye: V3, scale: f64| {
-                let ask = Ask { place: place.clone(), eye, reach: 30.0 * scale, thin: 0.02, least: 1e-3 * scale };
+                let ask =
+                    Ask { place: place.clone(), eye, reach: 30.0 * scale, thin: 0.02, least: 1e-3 * scale, most: MOST };
                 let solids = pick(&rules, &ask).solids.into_iter();
                 let far = move |s: &Shown| s.distance() / scale;
                 let thick = move |s: &Shown| 2.0 * s.radii[0].max(s.radii[1]) / scale;
@@ -2142,7 +2156,7 @@ fn each_piece_has_the_color_of_its_copy_or_its_kind() {
     let place = Place::new(&rules, ["0", "0", "5"], 1.0).unwrap();
     // (thick enough for the first and its copies alone, whole or by floats)
     for reach in [100.0, 6.0] {
-        let ask = Ask { place: place.clone(), eye: [0.0; 3], reach, thin: 3e-3, least: 0.0 };
+        let ask = Ask { place: place.clone(), eye: [0.0; 3], reach, thin: 3e-3, least: 0.0, most: MOST };
         let solids = pick(&rules, &ask).solids;
         let mut colors: Vec<u32> = solids.iter().map(|s| s.color).collect();
         colors.sort();
@@ -2154,15 +2168,71 @@ fn each_piece_has_the_color_of_its_copy_or_its_kind() {
     }
 }
 
+/// Of more solids than a host draws it has the widest, whichever were found first, and as the eye flies on how
+/// wide the last of them is goes smoothly: none jumps in and out
 #[test]
 fn a_map_too_dense_to_draw_is_drawn_coarser() {
-    let rules = Rules::from_settings(&tree(&[0.7; 9], false, 5)).unwrap();
-    let place = Place::new(&rules, ["0", "0", "6"], 1.0).unwrap();
-    let ask = Ask { place, eye: [0.0; 3], reach: 100.0, thin: 1e-4, least: 0.0 };
-    let picked = pick(&rules, &ask);
-    assert!(picked.thin > ask.thin && picked.solids.len() > 1000, "{} at {}", picked.solids.len(), picked.thin);
-    let again = pick(&rules, &Ask { thin: picked.thin, ..ask });
-    assert_eq!(again.solids.len(), picked.solids.len());
+    let of = |scales: &[f64]| Rules::from_settings(&tree(scales, false, 5)).unwrap();
+    let [sparse, dense] = [of(&[0.75, 0.75]), of(&[0.7; 9])];
+    let ask = |rules: &Rules, up: f64, thin: f64, most: usize| {
+        let place = Place::new(rules, ["0", "0", &format!("{up}")], 1.0).unwrap();
+        Ask { place, eye: [0.0; 3], reach: 100.0, thin, least: 0.0, most }
+    };
+    let mut before: Option<f64> = None;
+    for step in 0..12 {
+        let up = 6.0 * 0.99f64.powi(step);
+        let picked = pick(&sparse, &ask(&sparse, up, 1e-3, 3000));
+        let (solids, thin) = (picked.solids.len(), picked.thin);
+        assert!(thin > 1e-3 && (3000..3100).contains(&solids), "{up}: {solids} at {thin}");
+        assert!(before.is_none_or(|before| (thin / before).ln().abs() < 0.03), "{up}: {thin} after {before:?}");
+        before = Some(thin);
+        let every = pick(&sparse, &ask(&sparse, up, thin, 1_000_000));
+        assert_eq!((every.solids.len(), every.thin), (solids, thin));
+    }
+    // (so dense that there's no end to looking at it)
+    let picked = pick(&dense, &ask(&dense, 6.0, 1e-4, MOST));
+    assert!(picked.thin > 1e-4 && picked.solids.len() > 1000, "{} at {}", picked.solids.len(), picked.thin);
+}
+
+/// A dive into the thick of the Pythagoras tree at a big window's pixels: nothing that's drawn ahead goes away again. It
+/// would without the file's finest, as there's more there than a host draws
+#[test]
+fn what_is_ahead_in_the_thick_of_the_tree_stays() {
+    let text = std::fs::read_to_string("../../vectors/maps/pythagoras.copies.json").unwrap();
+    let map: Value = serde_json::from_str(&text).unwrap();
+    let mut without = map["rules"].clone();
+    without.as_object_mut().unwrap().remove("finest");
+    let state = json!({
+        "piece": {"down": ["big", "big", "big", "big", "big"], "up": 0}, "bits": 106, "unit": "0.512", "exponent": -10,
+        "center": ["-39c348ac04b4e5f9fc9a5a2bf00", "181499a5ae061fb1af170a54968", "-e7ddf64583723f36732fdea6130"],
+    });
+    let (way, far) = ([-0.8519851145169232, 0.5133182926917639, 0.10308101197406853], 27.2828);
+    // (a box's middle, for an eye there)
+    let middle = |shown: &Shown, eye: V3| {
+        let Form::Block(half) = shown.form else { panic!("not a box") };
+        let (out, axis) = (shown.out, shown.axis);
+        let across = [0, 1, 2].map(|k| out[(k + 1) % 3] * axis[(k + 2) % 3] - out[(k + 2) % 3] * axis[(k + 1) % 3]);
+        let above = [shown.away + half[0], shown.along[0] + half[1], shown.along[1] + half[2]];
+        [0, 1, 2].map(|k| eye[k] - above[0] * out[k] - above[1] * axis[k] - above[2] * across[k])
+    };
+    let gone = |rules: &Value| {
+        let rules = Rules::from_settings(rules).unwrap();
+        let place = Place::from_state(&rules, &state).unwrap();
+        let (mut before, mut gone): (Vec<(u32, V3)>, usize) = (Vec::new(), 0);
+        for step in 0..8 {
+            let eye = way.map(|x| x * far * (1.0 - 0.9f64.powi(step)));
+            let ask = Ask { place: place.clone(), eye, reach: 5.0e4, thin: 0.0013, least: 0.0, most: 120_000 };
+            let now: Vec<(u32, V3)> =
+                pick(&rules, &ask).solids.iter().map(|box_| (box_.mark, middle(box_, eye))).collect();
+            let there: HashSet<u32> = now.iter().map(|(mark, _)| *mark).collect();
+            let ahead = |x: V3| (0..3).map(|k| (x[k] - eye[k]) * way[k]).sum::<f64>() > 0.8 * length(less(x, eye));
+            gone += before.iter().filter(|(mark, x)| ahead(*x) && !there.contains(mark)).count();
+            before = now;
+        }
+        gone
+    };
+    assert_eq!(gone(&map["rules"]), 0);
+    assert!(gone(&without) > 100);
 }
 
 /// Some kind with a whole shape (cells.rs): a cube of 2 or 3 to a side or a tetrahedron, some of its places taken, each
@@ -2266,7 +2336,8 @@ fn a_ray_into_the_dust_meets_the_first_speck_a_few_pixels_wide() {
             let unit = 10f64.powf(random.between(-3.0, 1.0));
             let flown = flown(&rules, p, unit);
             let thin = 10f64.powf(random.between(-3.0, -1.5));
-            let ask = Ask { place: flown.place().clone(), eye: [0.0; 3], reach: 10.0 / unit, thin, least: 0.0 };
+            let ask =
+                Ask { place: flown.place().clone(), eye: [0.0; 3], reach: 10.0 / unit, thin, least: 0.0, most: MOST };
             let picked = pick(&rules, &ask);
             assert!(picked.solids.is_empty() && (picked.nearest == 0.0 || !picked.cells.is_empty()));
             if picked.nearest <= 1e-6 / unit {
@@ -2332,8 +2403,10 @@ fn a_wall_has_the_shade_of_the_biggest_piece_whose_face_it_is() {
             }
             let eye = along(at, random.way(), size * random.between(0.5, 1.5));
             let flown = flown(&rules, eye, 1.0);
-            let picked =
-                pick(&rules, &Ask { place: flown.place().clone(), eye: [0.0; 3], reach: 5.0, thin: 1e-3, least: 0.0 });
+            let picked = pick(
+                &rules,
+                &Ask { place: flown.place().clone(), eye: [0.0; 3], reach: 5.0, thin: 1e-3, least: 0.0, most: MOST },
+            );
             if picked.nearest < 1e-6 {
                 continue;
             }
@@ -2371,7 +2444,14 @@ fn dust_drawn_stays_as_it_is_on_the_way_in() {
             let mut flown = perch(&rules, up, down, &mut random);
             let mut before: Vec<Cell> = Vec::new();
             for step in 0..14 {
-                let ask = Ask { place: flown.place().clone(), eye: [0.0; 3], reach: 40.0, thin: 1e-3, least: 0.0 };
+                let ask = Ask {
+                    place: flown.place().clone(),
+                    eye: [0.0; 3],
+                    reach: 40.0,
+                    thin: 1e-3,
+                    least: 0.0,
+                    most: MOST,
+                };
                 let picked = pick(&rules, &ask);
                 if picked.nearest <= 0.0 {
                     break;

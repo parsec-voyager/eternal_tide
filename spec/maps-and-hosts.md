@@ -75,7 +75,8 @@ controller axis index as text ("none" or anything unparsable: unmapped) for `thr
 `click` and the feature controls `brake`, `camera`, `lens_clip`, `orbit`, `scale`, `zoom`; each feature control's
 `<c>_invert`, `<c>_centered`, `<c>_deadzone` (percent, default 10), `<c>_factor` (default 1); `click_deadzone`
 (default 10); `auto_scale_max_distance` (default 0: none); `auto_scale_max_at_start` (default true);
-`scale_lens_clip_with_camera` (default true); `orbit_axes` (`selected_obj_axes`, `world_axes`, else drone axes);
+`auto_scale_ahead_first` (default false) and `auto_scale_side_smoothing` (heights flown, default 12), the pilot's own: no
+scaling config sets them; `scale_lens_clip_with_camera` (default true); `orbit_axes` (`selected_obj_axes`, `world_axes`, else drone axes);
 `wrap_range`, `wrap_range_{x,y,z}` (default (-10, 10)); `{wrap,auto_scale,tidal_lock}_rotation` (XYZ Euler, rad,
 default 0); `wrap_pivot` (scene units, default origin; on only with `wrap_custom_pivot`); `selected_obj` (a pinned
 selection, empty: none); `drone_hud.{ring, crosshairs, gimbals, gimbal_values, deadzones, translucent, orbit_pivot}`
@@ -230,7 +231,8 @@ The `steps` (the engine's `march/steps.rs`), in the order they're applied:
 | `["power", n]` | its distance from 0 to the n-th power, its angles from the pole and round it n times (n from 2 to 16) |
 | `["add"]` | the point it started from added |
 
-The Mandelbox is `[["box", 1], ["ball", 0.5, 1], ["scale", 2], ["add"]]`, `within` 10.4, `bailout` 24.
+The Mandelbox is `[["box", 1], ["ball", 0.5, 1], ["scale", 2], ["add"]]`, `within` 10.4, `bailout` 24. Three
+versions of it with other numbers, one with a turn too, are in `tools/march_map.py` (`STEPS`).
 
 The drone starts sized by how far the surface is, not by `rig.drone_scale`. A fractal draws no depth yet: it's behind
 everything else drawn.
@@ -268,11 +270,13 @@ those with theirs: the file has each kind of piece once, and where it holds whic
 | `rules.kinds` | {name: {`solids`, `whole`, `copies`, `color`}} | the kinds of piece, each in units of its own | yes |
 | `rules.kinds.*.solids` | [{`from`, `to`, `radii`, `color`}] | rounded cones: a ball at each end, of the two radii, and the cone that touches both | no (none; some kind has one, or `whole`) |
 | the same, a disk | [{`disk`, `axis`, `radii`, `color`}] | flat disks with a round edge (the ground, a leaf): the middle, the way its faces look (any length), and how far out it goes and half how thick it is, the first at least the second | no |
+| the same, a box | [{`box`, `half`, `color`}] | boxes along the piece's own axes (a cube of a tree of cubes, a tower): the middle, and half as long as it is each way, all over 0 | no |
 | `rules.kinds.*.whole` | {`shape`, `colors`, `pixels`} | in place of solids, of a kind that's nothing but smaller copies of itself at places of a lattice (the Cantor cubes, the Sierpinski tetrahedron): the shape a piece has while its side is under `pixels` of the view's (from 4 to 100): `cube`, a unit to a side about the piece's origin, its copies 1/2 or 1/3 its size and unturned, or `tetra`, the regular tetrahedron on that cube's corners (---, ++-, +-+, -++), its copies half its size at its corners; and a color a face (the cube's low and high along x, y and z; the tetrahedron's across from each corner). A copy's `color` here is a shade its own walls' colors are multiplied by | no (none; `pixels` 6) |
 | `rules.kinds.*.copies` | [{`id`, `kind`, `position`, `turn`, `mirror`, `scale`, `color`}] | where it holds a smaller piece, and of which kind: a name, or a list of them, of which the seed picks one for each piece. A point x of the copy is at `position` + `scale` `turn` x of the piece that holds it, x mirrored in its own X first with `mirror` on | no (none) |
 | `rules.home` | text | the kind of the piece the map is told from | yes |
 | `rules.endless` | flag | whether the home piece is itself a copy in a bigger one, and so on up for ever; off, it's the top | yes |
 | `rules.seed` | whole number | which kinds are picked, and which copy of its holder each piece on the way up is | yes |
+| `rules.finest` | number from 0 to 1 | nothing under so many radians across is drawn, however fine the screen: for a map with more in its densest places than a host draws, so that what's drawn ahead never goes away again | no (0) |
 | `center` | [text, text, text] | where the map's origin is in the home piece, decimal strings exact to their last digit | yes |
 | `unit` | number > 0 | how much of the home piece a map unit is | yes |
 | `camera` | [x, y, z] | the start in map units | yes |
@@ -289,10 +293,12 @@ same place (`digits.rs:copies_map`): its cells that are kept are the copies, its
 its palette the shades, and `endless.fractal.pixels`, if there, the whole shape's. What says how its cells open up isn't
 used, as nothing changes shape here.
 
-The drone starts sized by how far the surface is, not by `rig.drone_scale`. What's thinner than a pixel isn't drawn,
-nor a disk less than two pixels across. A start inside a branch loads with a warning: the branch's wall holds the drone
-in. A map without a top (`endless`) wants `auto_scale_max_at_start` off in its `scene`: the drone stops growing at its
-start's distance else.
+The drone starts sized by how far the surface is, not by `rig.drone_scale`. What's thinner than a pixel (or than the
+map's `finest`) isn't drawn, nor a disk less than two pixels across, nor a box that covers less of the view than one a pixel wide and six long (a
+cube under two and a half). Of more solids than a host draws (120,000 all round the drone) those the eye has widest are
+drawn. A start inside a branch loads with a warning: the branch's wall holds the drone in. A map
+without a top (`endless`) wants `auto_scale_max_at_start` off in its `scene`: the drone stops growing at its start's
+distance else.
 
 Loaded again from a changed file, the drone is where it was in the piece it's in, and that piece as big about it: the
 copies' `id`s tell which piece that is. Without one of them, the flight starts over.
@@ -399,6 +405,7 @@ frame (`py_drone.rs:PyDrone::frame`).
 | Method | Answers | Default |
 |---|---|---|
 | `measure(p) -> Option<Target>` | the selected object as seen from p; None: nothing selected | required |
+| `look(p) -> Option<Target>` | `measure` from a place the drone isn't at (Ahead First's look along its way, up to 12 a step), for a host that keeps where it measured from last, or has a cheaper way good to a few percent of the drone's height; None: on the surface, or in it | `measure(p)` |
 | `crossing(a, b) -> Option<(f64, f64)>` | whether the straight move a to b crosses the selected object's surface: the signed distances of a and b from it | None |
 | `floor(p) -> Option<(point, nearest)>` | the host's own floor, selected or not: the nearest surface point and how near the drone may come to it (a float32 host's precision) | None |
 
@@ -414,7 +421,7 @@ too (Rust).
 
 Godot's surface map answers `measure` with the point below (`lib.rs:MapAround`: `surface_only`, `selection` 1, its
 origin the mesh's center, the point below past float32's range) and `crossing` from the drawn surface's rays and the
-point below's heights.
+point below's heights. Its `look` goes by the drawn surface's nearest point while that's near enough the chart's own.
 
 ### Out: the pose and what to draw
 

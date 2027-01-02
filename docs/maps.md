@@ -118,20 +118,37 @@ Made by a script, not in Blender:
 and settings are taken), and kept there; copied into `godot/maps/` like any other. How it's drawn and what it takes:
 [TODO.md](../TODO.md), "A general fractal engine".
 
+## The Pythagoras tree
+
+`pythagoras`: the Pythagoras tree in three dimensions, cubes for its squares. On every cube stand two smaller ones, as the
+squares on a right triangle's two short sides do: one 0.87 its size, leaning 30 degrees one way, and one half its size,
+leaning 60 the other. The bigger ones, each on the last, curl into a spiral, twelve to a turn. In the plane that's all
+there is to it; here the smaller cube is turned a quarter round too, to one side and at the next step to the other, so
+every arm curls its own way out of the last one's plane. A cube goes on down into the one it's on, which fills the
+triangle between the three. Its color is by its size, one of 20 round the wheel, each as light to the eye as the next, so
+a spiral flown into goes through all of them. The first cube is the biggest: the tree stands alone in the sky.
+
+It has as much detail at every size as there's room for, so in the thick of it there'd be more cubes in view than can be
+drawn, and the smallest ahead would go away again on the way in. So its file says how fine it gets (`finest`, 0.0024
+radians: 1.8 pixels of the Mac's full window and 1.1 of the headset's, where any other map is drawn down to one; in a
+small window a pixel is more than that, and nothing's different), the same everywhere, and a dive only ever brings more.
+
+Made by `tools/copies_map.py vectors/maps/plane_2x2_strapwork.json pythagoras vectors/maps/pythagoras.copies.json`.
+
 ## The ice crystal
 
 `crystal` (The Ice Crystal in the game's list): a snowflake in three dimensions. A flake is six arms round a plate; an
 arm is a flat blade with a six-sided bar in it, three pairs of smaller arms at 60 degrees, as in a real one, a smaller
 flake at its tip, and two spikes straight out of the plane with a flake on each. Through the middle goes a longer spike,
-up and down, with three flakes on each half. So there's always a wide way between two arms, in any direction. (The user,
-1 January 2027, of fractals: "i like the look where it doesnt morph or fade as you get closer, but just expands to more
-detail". It's all boxes, each drawn just as it is from when it's big enough to be seen.)
+up and down, with three flakes on each half. So there's always a wide way between two arms, in any direction. Nothing
+morphs or fades as it's flown to, it only opens into more detail: it's all boxes, each drawn just as it is from when it's
+big enough to be seen.
 
 How much there is to see goes by the sum of the copies' sizes, each to the power D, that makes 1: D is 1.56 here. At
-1.77, with arms a third more and bigger, there were twice as many pieces a pixel wide as the engine draws at once
-(copies/shown.rs's MOST), and it left out those under 1.5 pixels or more. By the count (200 places, down to five copies
-deep, the headset's pixels, all round the drone): 59,000 solids in a typical place, more than 74,000 in one of ten and
-88,000 at most.
+1.77, with arms a third more and bigger, there were twice as many pieces a pixel wide as the game draws at once (120,000,
+in the headset 80,000), and it left out those under 1.5 pixels or more. By the count (200 places, down to five copies
+deep, all round the drone, at pixels of 1/1146, half as big again in the Mac's full window): 59,000 solids in a typical
+place, more than 74,000 in one of ten and 88,000 at most.
 
 Made by a script: `tools/copies_map.py vectors/maps/plane_2x2_strapwork.json crystal vectors/maps/crystal.copies.json`
 (its shape is in `tools/ice_crystal.py`).
