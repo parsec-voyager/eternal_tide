@@ -519,7 +519,8 @@ impl World {
             // Its cells on the next lattice, k times finer
             let finer = &m * &kb;
             let k = k as i64;
-            let width = if across < 0.5 * wide_over { (across, 0) } else { (wide_over, since + 1) };
+            let true_cell = m.bit_len() <= smooth::BORDER_DEPTH || across < 0.5 * wide_over;
+            let width = if true_cell { (across, 0) } else { (wide_over, since + 1) };
             let may = floats.is_none() || (finer.bit_len() <= CELL_BITS && width.1 < JUMP_SPLITS);
             let mut splits = may && across > CELL_SHARE * reach;
             let away = away(&corners);

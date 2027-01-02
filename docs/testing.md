@@ -1481,3 +1481,5 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   second or third corner was cut along the jump into 75,000 cells, its neighbor into 2,000. Nobody had flown right over
   a corner of many faces: a hair off it there's no jump in the cells, and the tests with such corners made them of faces
   that begin there -> `a_surface_over_a_pole_is_cut_alike_from_each_corner` (crates/surface/tests/by_a_pole.rs).
+  The mend's first try stopped the cutting of a long thin box's end too, which bulges between corners close together:
+  one polygon, 250 units off. Found by its review -> `a_bulging_end_of_a_thin_box_is_cut_all_the_way` (there too).
