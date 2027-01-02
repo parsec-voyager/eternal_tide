@@ -1401,6 +1401,10 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   `a_near_cuts_square_is_as_wide_in_the_map_both_ways` (crates/engine/src/ground.rs). Its first version came out empty
   where a face's sides meet at under 5 degrees, which no test's map has (a review's find) ->
   `a_near_cut_by_a_sharp_corner_has_all_its_bars` (the same file) holds the cut to its whole area from 0 to 180 degrees.
+- 1-1 on folded shapes a level's bars near the drone were cut 11 to 76 map units aside on a face beside the drone's, at 1
+  of 1,000 random places: the check that found it looked only at levels whose tiles are under a millionth of a face, the
+  others being left as known -> it looks at all of them, and `places_where_a_cut_was_aside_on_a_folded_face`
+  (crates/surface/tests/random_places.rs) keeps three.
 - 1-1 each dive over the smooth Darb torus with frames dropped a frame ten halvings down: its coarsest level was cut on
   906 faces in the one tick that first asked for it near the drone, where every finer one is cut ahead. Only the slowest
   tick of a flight shows it, and `sub_floor_flight` lets a tick take 50 ms ->
