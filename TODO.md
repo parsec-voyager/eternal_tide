@@ -1195,11 +1195,14 @@ Last checked: 2026-12-31, main 90e3f53b with that mend on it, in the cloud, in t
 Each face's tiles are seen as far off as their own size says, in Blender's floors and 3D frames (`OwnReach`) and in the
 game's (the third review's bugs 97, 101, 116 and 117), and a level has no more pieces than so many in either
 (`MOST_CELLS` and `MOST_POINTS` in the engine, `budget_cut()` in the game). Left, small:
-- The game's floor over a face over 5 times narrower than its tiles are told by: a near cut's box is at most 4 times the
-  sight wide (`STRETCH_MOST`, sub_patches.rs), so its bars end a little before the view does. A wider box by a wide face
-  is a mesh too big to make in a frame. A way: a box as wide on each of the face's two ways as that way asks.
+- The game's floor over a face some 4 times as long as it's wide or more: the levels of many tiles in sight, drawn as
+  patches (a cells map) or supertiles (a rule's), go as many of the level's own units out both ways, so its bars end
+  sooner the narrow way: over faces 10 to 1, where a bar is some 18 pixels wide, and 9% of the picture is other than the
+  whole floor's, made with `--built-floor` (14% over a bevel's strips, 60 to 1; 8% on a rule's maps). The whole floor is
+  twice the triangles there, and on the strips eight times. The coarse levels, cut near the foot, go as far as the sight
+  both ways. A way: as many cells as now, out to the same distance on the map.
 Origin: there since maps are made from any mesh; found by the third whole review and its mends, 28 December 2026.
-Last checked: 2026-12-31, main 4979dca, read in the code, not flown.
+Last checked: 2027-01-01, main 89a7ded with the near cuts' mend, pictures of made-up maps in the cloud.
 
 ### [ ] The code reviews of 17 and 18 December: their findings (read-only reviewers; each to check before fixing)
 
@@ -1755,6 +1758,10 @@ Last checked: 24 December.
 - A start picked at random beside the home branch was inside another tree's branch in 1 of 20 to 1 of 75 endless trees
   tried. Its distance doesn't tell (a wall's is the same from both sides, and stop at surface then holds the drone
   in), so the engine is asked whether it's inside (`Flown::inside()`), and the map's loading warns of it.
+- "The Ice Crystal" (the user, 1 January 2027, of a six-sided snowflake in three dimensions: "do 2 and 3", and of its
+  pictures: "the other maps look good"): a fractal of boxes alone ([docs/maps.md](docs/maps.md), "The ice crystal").
+  Left: its frame rate in the headset. By the count it's far lighter than the forest, which holds 72: 50,000 to 78,000
+  triangles in a view of the headset's size against 190,000 to 250,000.
 
 ### [~] Solid fractals drawn a ray a pixel: the Menger sponge, the Mandelbulb and the Mandelbox (`march.rs`)
 
@@ -1981,11 +1988,12 @@ friend's PC is one way); then frame rates, and Steam's second launch option once
 
 ### [~] The game as a download, for Windows, the Mac, Linux and the Quest
 
-Origin: planned with the user (22 December 2026), asked for by them on the 24th. Last checked: 28 December, on 8e6be74b.
+Origin: planned with the user (22 December 2026), asked for by them on the 24th. Last checked: 1 January 2027, on b40f2018.
 
 How a version is made, from its number to its draft on GitHub, is in `docs/game-release.md`; what goes with it is in
 `docs/game-release-notes.md` and `docs/playing.txt`. 0.1.0, an early test version (a pre-release), is out since 27 December
-2026, and 0.1.1, the same nine worlds with the bugs mended that were found since, since the 28th. Left:
+2026, 0.1.1 since the 28th and 0.1.2 since 1 January 2027: the same nine worlds, each with the bugs mended that were found
+since the one before. Left:
 - The next version's README link: it names the version (a pre-release has no "latest" page of its own).
 - What no build has met yet: a PC's graphics card, a PC's headset, another Mac than the user's, a Quest 3S. The Mac's is
   signed but not notarized (which takes a paid Apple account: decided against, 23 December), so macOS blocks it till it's

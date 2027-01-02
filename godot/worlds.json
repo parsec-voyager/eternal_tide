@@ -14,6 +14,7 @@
   {"map": "plane_penrose_frames.json", "name": "The Plain"},
   {"map": "forest.copies.json", "name": "The Forest"},
   {"map": "pythagoras.copies.json", "name": "The Pythagoras Tree"},
+  {"map": "crystal.copies.json", "name": "The Ice Crystal"},
   {"map": "rooms.rooms.json", "name": "The Endless Rooms"},
   {"map": "darb_sphere_frames.json", "name": "The Girih Moon"},
   {"map": "sphere_penrose_frames.json", "name": "The Penrose Moon"},

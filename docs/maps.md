@@ -135,6 +135,24 @@ small window a pixel is more than that, and nothing's different), the same every
 
 Made by `tools/copies_map.py vectors/maps/plane_2x2_strapwork.json pythagoras vectors/maps/pythagoras.copies.json`.
 
+## The ice crystal
+
+`crystal` (The Ice Crystal in the game's list): a snowflake in three dimensions. A flake is six arms round a plate; an
+arm is a flat blade with a six-sided bar in it, three pairs of smaller arms at 60 degrees, as in a real one, a smaller
+flake at its tip, and two spikes straight out of the plane with a flake on each. Through the middle goes a longer spike,
+up and down, with three flakes on each half. So there's always a wide way between two arms, in any direction. Nothing
+morphs or fades as it's flown to, it only opens into more detail: it's all boxes, each drawn just as it is from when it's
+big enough to be seen.
+
+How much there is to see goes by the sum of the copies' sizes, each to the power D, that makes 1: D is 1.56 here. At
+1.77, with arms a third more and bigger, there were twice as many pieces a pixel wide as the game draws at once (120,000,
+in the headset 80,000), and it left out those under 1.5 pixels or more. By the count (200 places, down to five copies
+deep, all round the drone, at pixels of 1/1146, half as big again in the Mac's full window): 59,000 solids in a typical
+place, more than 74,000 in one of ten and 88,000 at most.
+
+Made by a script: `tools/copies_map.py vectors/maps/plane_2x2_strapwork.json crystal vectors/maps/crystal.copies.json`
+(its shape is in `tools/ice_crystal.py`).
+
 ## The small curved maps
 
 `torus_cells`, `torus_penrose`, `knobs` and `knobs_triangles` (`vectors/maps/`) are for the tests, on machines that
