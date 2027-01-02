@@ -155,6 +155,8 @@ copies_boxes_still    | mac   | 200 | @pc @res=640x360 @test=march_still --map=@
 copies_bends          | mac   | 200 | @pc @test=march_check --map=@made:horned.copies.json --drone
 copies_bends_deep     | mac   | 200 | @pc @test=march_check --map=@made:horned_deep.copies.json --drone --past=0.008
 copies_bends_inside   | mac   | 200 | @pc @test=march_check --map=@made:horned_inside.copies.json --drone
+copies_bends_ends     | mac   | 200 | @pc @test=march_check --map=@made:hoops_in.copies.json --drone
+copies_bends_ring     | mac   | 200 | @pc @test=march_check --map=@made:hoops_ring.copies.json --drone
 copies_bends_still    | mac   | 200 | @pc @res=640x360 @test=march_still --map=@made:horned_deep.copies.json --drone --resolution=1
 copies_lines          | mac   | 200 | @pc @test=blender_lines --map=@made:forest_in.copies.json --rounds=1
 copies_view           | mac   | 300 | @pc @res=640x480 --map=@made:forest_in.copies.json --drone

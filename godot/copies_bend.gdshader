@@ -131,15 +131,22 @@ void vertex() {
 		Section s = section_of(a, vec3(0.0), turn);
 		float radius = a.thick + a.lean * turn;
 		float aside = max(length(vec2(s.out_by, s.high)), TINY);
-		// Round it from where it's nearest the eye, as far as it's seen; or all of it, and but for an eye right by its wall
-		// from a place that's the same all along it: where the eye is over its middle line, the nearest is now here, now there
-		bool whole = VERTEX.z > 0.5;
-		bool even = whole && abs(a.above) > 0.1 * a.thick;
-		vec2 toward = even ? vec2(1.0, 0.0) : vec2(s.out_by, s.high) / aside;
-		float seen = whole || s.above >= 2.0 * a.straight * aside ? 1.0
-			: sqrt(max(s.above, 0.0) / (2.0 * a.straight * aside));
-		float q = even ? sin(0.5 * PI * VERTEX.x) : whole ? turn_inside(VERTEX.x, 1.0, abs(s.above), radius)
-			: half_turn(VERTEX.x, min(seen, 2.0 * reach / max(radius * circle, TINY)), abs(s.above), radius);
+		// Round it from where it's nearest the eye, as far as it's seen; or all of it, from where that is at the eye's own
+		// place, the same all along it: where the eye is over its middle line, the nearest is now here, now there
+		vec2 toward = vec2(s.out_by, s.high) / aside;
+		float q;
+		if (VERTEX.z > 0.5) {
+			// (the strips closer together by an eye near its wall, turn_inside()'s. Its two edges are one place)
+			float off = (a.above > 0.0 ? 4.0 : 1.0) * sqrt(abs(a.above) / max(2.0 * a.thick, TINY));
+			float share = abs(VERTEX.x) * 0.5 * PI / (sqrt(off * off + 0.5 * PI) + off);
+			float round_to = (VERTEX.x > -1.0 ? sign(VERTEX.x) : 1.0) * 2.0 * share * (share + 2.0 * off);
+			round_to += a.way - atan(s.high, s.out_by);
+			q = sine_of(0.5 * (round_to - TAU * round(round_to / TAU)));
+		} else {
+			float seen = s.above >= 2.0 * a.straight * aside ? 1.0
+				: sqrt(max(s.above, 0.0) / (2.0 * a.straight * aside));
+			q = half_turn(VERTEX.x, min(seen, 2.0 * reach / max(radius * circle, TINY)), abs(s.above), radius);
+		}
 		float round_by = 2.0 * q * sqrt(max(1.0 - q * q, 0.0));
 		vec3 ahead = cross(a.axis, a.out_way);
 		vec3 out_way = cos(turn) * a.out_way + sin(turn) * ahead;
@@ -148,12 +155,7 @@ void vertex() {
 		vec3 side = toward.x * a.axis - toward.y * out_way;
 		vec3 off = -2.0 * q * q * up + round_by * side;
 		facing = a.straight * (up + off) - a.lean * ahead;
-		if (even) {
-			// (the eye isn't over that place of the ring: from its middle out)
-			at = -s.out_by * out_way - s.high * a.axis - (s.along - radius * a.lean) * ahead + radius * facing;
-		} else {
-			at = -(s.above + a.lean * s.along) / a.straight * up - s.along * ahead + radius * a.straight * off;
-		}
+		at = -(s.above + a.lean * s.along) / a.straight * up - s.along * ahead + radius * a.straight * off;
 		at = mat3(VIEW_MATRIX) * (drawn_unit * circle * at) + EYE_OFFSET;
 	}
 	VERTEX = at;

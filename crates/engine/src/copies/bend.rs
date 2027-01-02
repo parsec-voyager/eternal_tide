@@ -728,7 +728,8 @@ mod tests {
             let turn = arc.ends[0] + random.between(0.0, bend.turn);
             let point = add(x, moved.skin(turn, random.between(-3.1, 3.1)));
             let off = bend.off_side(point);
-            for (end, (center, radius)) in moved.ends.into_iter().zip(bend.ends()) {
+            // (a ring has none)
+            for (end, (center, radius)) in moved.ends.into_iter().zip(bend.ends()).filter(|_| !bend.ring) {
                 let (middle, own) = moved.ball(end);
                 assert!(length(less(add(x, middle), center)) < 1e-9 && (own - radius).abs() < 1e-12, "{bend:?}");
             }

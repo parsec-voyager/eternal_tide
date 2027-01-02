@@ -2279,7 +2279,10 @@ fn on_the_way_in_nothing_drawn_moves_or_changes() {
                         };
                         // (a box is told by its corner nearest the eye, which another may be by now)
                         let boxes = matches!((a.form, b.form), (Form::Block(_), Form::Block(_))) && near(0);
-                        let shaped = near(0) && near(1) || (boxes || form(a) != form(b)) && all_about();
+                        // (and a ring from its place nearest the eye)
+                        let ring = |s: &Shown| matches!(s.form, Form::Bend([_, back, on]) if on - back >= 6.28);
+                        let rings = ring(a) && ring(b);
+                        let shaped = near(0) && near(1) || (boxes || rings || form(a) != form(b)) && all_about();
                         shaped && (far - b.distance().abs()).abs() < 1e-7 * far && a.color == b.color
                     };
                     for s in before.iter().filter(|s| seen(s)) {

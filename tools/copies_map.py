@@ -20,6 +20,7 @@ shape is one of:
   for ever, each size in the next of a wheel of colors. The first cube is the biggest.
 - "horned": the Alexander horned sphere (tools/horned_sphere.py): a ball whose two horns reach for each other, split in
   two before they meet, and the two pairs likewise, and so on for ever, each size in the next of four colors.
+- "hoops": a ring and a horn bent round a third of a circle, nothing at its ends or about them, for the tests.
 - "cantor": the Cantor cubes, a cube's eight corners each a third its size and made of its own eight, without a biggest:
   a kind with a whole shape and no solids. (The add-on's digit fractals, this one and the Sierpinski tetrahedron, need
   no making: a .fractal.json is read as one.)
@@ -122,6 +123,13 @@ def climb(seed):
 def odd(seed):
     bent = branch([[0.0, 0.0, 0.0], [0.05, 0.03, 0.45], TIP], [0.066, 0.05, 0.036], FOUR)
     return plant({"branch": three(), "bent": bent}, True, seed)
+
+
+def hoops(seed):
+    about = {"axis": [0, 0, 1]}
+    ring = {"bend": [0, 0, 0], **about, "from": [1, 0, 0], "degrees": 360, "radii": [0.1, 0.1], "color": [0.78, 0.63, 0.31]}
+    horn = {"bend": [4, 0, 0], **about, "from": [5, 0, 0], "degrees": 120, "radii": [0.3, 0.2], "color": [0.31, 0.63, 0.78]}
+    return {"kinds": {"hoops": {"solids": [ring, horn]}}, "home": "hoops", "endless": False, "seed": seed}
 
 
 def toward(way):
@@ -592,6 +600,7 @@ SHAPES = {
     "forest": (forest, 1, ["3.9", "-3.6", "10.1"], [-3.9, 3.6, -4.6]),
     "horned": (horned, 1, ["0.9", "-3.3", "2.2"], [-0.42, 3.3, -1.1]),
     "pythagoras": (pythagoras, 1, ["-3.0", "3.2", "2.0"], [0.9, -3.4, -0.05]),
+    "hoops": (hoops, 1, ["2.5", "-4.5", "2.0"], [0.0, 4.5, -2.0]),
     "cantor": (cantor, 1, ["0.03", "-0.02", "0.01"], [0.7, 0.6, 0.35]),
 }
 
