@@ -135,6 +135,22 @@ small window a pixel is more than that, and nothing's different), the same every
 
 Made by `tools/copies_map.py vectors/maps/plane_2x2_strapwork.json pythagoras vectors/maps/pythagoras.copies.json`.
 
+## The mountains
+
+`mountains`: an island of mountains carved by water, in the sea, its look the user's pick of 1 January 2027. Its big
+valleys are rivers grown first: the land rises everywhere, each river wears its bed down the faster the more land
+drains into it, and mountains are what's left between them. From there on a formula takes over at any depth: each
+level has gullies cut down the slopes of the one before, half as wide, and smaller ones into their sides in the next,
+with the rock in layers, grass where it's gentle and snow up high. Nothing moves, swells or fades as the drone nears:
+new gullies come in where they're a pixel or two wide. It gets steeper the deeper the drone goes: cliffs fill one view
+in thirty at 250 times nearer and one in four at a million times. There are no caves or overhangs. The water is flat:
+nothing opens up in it.
+
+Made by `cargo run --release -p eternal_tide_engine --example island -- 1 256 > island.json` (the island: a seed, and
+its points a side) and `tools/march_map.py vectors/maps/plane_2x2_strapwork.json land
+vectors/maps/mountains.march.json --island island.json --unit 0.01 --name mountains`. Another seed is another island.
+Where it comes from: [research.md](research.md), "Mountains carved by water".
+
 ## The small curved maps
 
 `torus_cells`, `torus_penrose`, `knobs` and `knobs_triangles` (`vectors/maps/`) are for the tests, on machines that
