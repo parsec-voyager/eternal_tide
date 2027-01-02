@@ -202,6 +202,8 @@ fn the_smooth_monkeys_pieces_are_pythons_shallow_and_deep_whole_and_out_to_a_rad
 
 /// The builds of a file against the Python's: how many whole levels, shallow and deep ones
 fn pieces(file: &str) -> (usize, usize, usize) {
+    // (a smooth map's corners looked for as far as the Python did: frames_near_the_top.rs has them looked for nearer)
+    sub_pieces::LOOK_NEAR.store(false, std::sync::atomic::Ordering::Relaxed);
     let data = read(file);
     let texts: Vec<&str> = data["worlds"].as_array().unwrap().iter().map(|t| t.as_str().unwrap()).collect();
     let overbuilt = float(&data["overbuilt"]);

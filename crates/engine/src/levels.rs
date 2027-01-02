@@ -114,7 +114,13 @@ impl Map<'_> {
     /// that than [`keep::farthest`]. Going by how far a parent's own, ten times bigger tile may reach, the smooth Darb
     /// torus's level 1 was split from up to all of its 1,980 faces to keep the tiles of 70, 41 ms eight halvings down for
     /// 11 now.
-    fn faces_split_near(&self, world: &keep::World, center: V3, window: f64, (k, levels): (i64, i64)) -> Vec<i64> {
+    pub(crate) fn faces_split_near(
+        &self,
+        world: &keep::World,
+        center: V3,
+        window: f64,
+        (k, levels): (i64, i64),
+    ) -> Vec<i64> {
         let (rule, frames) = (self.rule, &self.faces.frames);
         let (scale, small) = (world.rho * rule.shrink_float(k, levels), rule.shrink_float(k, 0));
         // (a little more, for the floats' own rounding)
