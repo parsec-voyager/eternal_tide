@@ -12,7 +12,11 @@ And two for one test alone (godot/tests/, floor_by_a_tip), without their frames:
     tip_strapwork     a smooth cone of 13 sides, 26 faces meeting at its tip, the strapwork floor
     tip_penrose       the same in Penrose rhombs
 
-    python3.13 tools/curved_maps.py [out folder, vectors/maps; the last two's too then]
+And one for another (by_a_pole), without its frames too:
+
+    pole_strapwork    a smooth sphere in squares, 24 triangles meeting at each pole, the strapwork floor
+
+    python3.13 tools/curved_maps.py [out folder, vectors/maps; the tests' too then]
 
 No Blender but its Python package: pip install bpy==5.2.0 PySDL2, and the core's wheel (blender/tools/fetch_wheels.sh
 puts it in blender/eternal_tide/wheels/). The sky, the fog and the clip are flat Penrose's.
@@ -83,6 +87,10 @@ def cone():
     bpy.ops.mesh.primitive_cone_add(vertices=13, radius1=40.0, depth=80.0)
 
 
+def sphere():
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=6, radius=40.0)
+
+
 # Each map: its shape, the button's choices, and where the drone starts, looking at what
 MAPS = {
     "torus_cells": (lambda: torus(24, 12), {"smooth": False, "floor": "strapwork"}, (0, -160, 60), (0, -60, 8.8)),
@@ -93,6 +101,7 @@ MAPS = {
 TESTS = {
     "tip_strapwork": (cone, {"smooth": True, "floor": "strapwork"}, (0, -160, 80), (0, 0, 20)),
     "tip_penrose": (cone, {"smooth": True, "floor": "penrose"}, (0, -160, 80), (0, 0, 20)),
+    "pole_strapwork": (sphere, {"smooth": True, "floor": "strapwork"}, (0.04, 0.03, 160), (0.04, 0.03, 0)),
 }
 
 

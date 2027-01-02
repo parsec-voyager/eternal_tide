@@ -200,8 +200,9 @@ impl ErSurfaceMap {
     /// writes, frames, ground) and the stretches between them no part timed (untimed_<its place in the tick>_<the
     /// part it came before>), the levels written and their triangles and time, the corners uploaded and their time (their
     /// bytes copied, taken by the renderer) and those left, the frames' writes, the drone's last frame (fly),
-    /// and how often the frame thread's questions of a smooth chart were given what its trees lacked (retries), their
-    /// waits for the supplier's lock and its gives
+    /// and how often the frame thread's questions of a smooth chart were given what its trees lacked (retries), how many
+    /// levels down toward a corner of many faces they had worked out for it (crowds), their waits for the supplier's lock
+    /// and its gives
     #[func]
     fn tick_cost(&self) -> VarDictionary {
         let c = &self.cost;
@@ -244,6 +245,7 @@ impl ErSurfaceMap {
         out.set("frames_instanced", instanced);
         out.set("frames_giant", giant);
         out.set("retries", c.asked.gives as i64);
+        out.set("crowds", c.asked.crowds as i64);
         out.set("lock_wait", 1000.0 * c.asked.waited);
         out.set("give", 1000.0 * c.asked.given);
         out
