@@ -64,18 +64,23 @@ December) or made up. The user's Google map has no shape and is drawn as ever.
     here so it's seen from space; over it, down the side and under the disk goes the last of Antarctica. The ground is
     stretched from east to west, the more the further south: 1.6 times at the equator, 2.6 at Sydney, so a town's streets
     there cross at other angles than on Earth.
-  - The raptor, "just like the meme" (the Earth is shaped like one): `tools/raptor.py raptor.obj --fine 0.025` makes the
-    mesh, our own, and this the shape, in a minute and a half:
+  - The raptor, "just like the meme" (the Earth is shaped like one): `tools/raptor.py raptor.obj --fine 0.045` makes the
+    mesh, our own, and this the shape, in three and a half minutes (`planet`: the folder of `tools/made_up_planet.py`):
 
     ```
     python3 tools/wrap_shape.py raptor.obj raptor.shape --front 1.1,-.45,.1 --turn 5,10,0 --even 0.2 --voxel 125 \
-      --pull .15,-.42,-1.97,-79,-80 --pull 1.15,.4,-1.87,-76,80 --pull=-2.9,0,1.1,42,-108 --pull 2.7,0,1.45,50,95
+      --land planet --pull 3.15,0,1.2,3,78 --pull 1.15,.4,-1.82,-84,60 --pull .15,-.42,-1.92,-60,-63 \
+      --pull 1.78,-.42,-1.1,-46,24 --pull=-2.7,0,1.05,42,-108
     ```
 
     Kept to its angles, its thin legs and tail would have next to nothing of the Earth on them, the ground there blown
-    up 32 million times. So `--even` gives up some of the angles for the sizes: 0.5 to 7.3 times, and the ground
-    stretched three times as far one way as the other in the middle case, eight in the worst twentieth. `--pull` draws
-    Antarctica onto both feet, America onto the tail and Asia onto the head, as in the picture.
+    up 32 million times. So `--even` gives up some of the angles for the sizes. At first it did so everywhere alike: the
+    ground stretched three times as far one way as the other in the middle case, and the user, down low: it looks warped.
+    Since 2 January `--land` has the open sea give up the angles, where it doesn't show, and the land nearly keep them:
+    1.1 times as far one way as the other in the middle case, 1.24 in the worst twentieth (Antarctica 1.19 and 1.34). Its
+    sizes on land are 0.6 to 2.8 times those on Earth, 5.2 at most, and at sea up to 15 at the toes' tips. `--pull` draws
+    the ends of the limbs to the sea for it (the snout to the Indian Ocean), North America onto the tail and Antarctica
+    onto the right leg.
   - How many tiles they take, low over the same town at the headset's detail: 369 on the disk, which has no horizon to
     hide any, 290 on the raptor, 234 on the smooth monkey (counted in the cloud; not timed on a Mac or a headset yet).
 - `geo::Globe::Shape` puts the tiles on it as they load, each vertex by its latitude, longitude and height. Heights,

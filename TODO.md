@@ -1477,6 +1477,11 @@ second, from far and near) all stopped on the ground. Four views of each too wit
 ground served as Google serves its tiles, its rough coarse tiles as well: nothing missing, no errors. Neither keeps
 angles, the disk as its map doesn't, the raptor as its limbs are too thin for it.
 
+The user, 2 January, after flying the raptor: "is there a way to make ground level not look warped? this isnt a problem
+for the monkey earth maps". Done: its land nearly keeps its angles now, the open sea gives them up instead, and its limbs
+are a little thicker (`wrap_shape.py --land`, docs/earth.md has the numbers).
+16 of `fast_approach`'s dives all stopped on its ground.
+
 Done before: both monkeys drawn with a made-up planet, from outside the whole shape down to a town's streets, the fog and
 the glow following the shape (pictures and a filmed dive, in the cloud). Flown there too, auto scale on: 14 dives straight
 down from 30,000 km at 20 to 1,000 newtons, 6 on the smooth monkey and 8 on the flat-faced one, all come to rest on the
