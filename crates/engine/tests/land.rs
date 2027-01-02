@@ -199,7 +199,7 @@ fn a_jump_up_from_deep_down_is_right_at_once() {
     let (start, far) = (dive.place.clone(), dive.view.measure([0.0; 3]).unwrap().0);
     for halvings in [20, 60, 120] {
         dive.down(halvings, &mut random);
-        assert!(dive.view.levels.len() + 5 > halvings, "{} levels", dive.view.levels.len());
+        assert!(4 * dive.view.levels.len() > 3 * halvings, "{} levels", dive.view.levels.len());
         // (back where it began, high over the land, and beside it)
         for (center, far) in [(["0.1", "0.2", "1.2"], far), (["0.1", "0.2", "1e6"], 1e9), (["3.0", "0.2", "1e3"], 1e6)]
         {

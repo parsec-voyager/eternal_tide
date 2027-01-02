@@ -1,5 +1,5 @@
 extends Node
-## Whether a solid fractal holds still as the drone nears it (main.gd --map=<a .march.json>
+## Whether a solid fractal holds still as the drone nears it (main.gd --map=<a .march.json or a .copies.json>
 ## --test=res://tests/march_still.gd --drone --resolution=1 --out=<folder> [--drawn]): detail may appear where there was none to
 ## see, but nothing seen already may move, swell or change color. The fractal is drawn from where the map starts the
 ## drone, then NEARER times nearer each of a few points of that view in turn (AT), the drone moved and made smaller by
@@ -34,6 +34,8 @@ var ways := PackedVector3Array()
 var pixel := 0.0
 var before: Image
 var points_before: PackedVector3Array
+var msaa: Viewport.MSAA
+var sky: Environment.BGMode
 
 
 func _ready() -> void:
@@ -47,6 +49,11 @@ func _ready() -> void:
 
 func picture(what: int) -> Image:
 	map.set_show(what)
+	# (round a map of copies there's the game's own sky and edges between two pixels' numbers, neither to be read as one)
+	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if what != 0 else msaa
+	var environment: Environment = main.environment
+	environment.background_mode = Environment.BG_COLOR if what != 0 else sky
+	environment.background_color = Color.BLACK
 	for i in SETTLE:
 		await RenderingServer.frame_post_draw
 	return get_viewport().get_texture().get_image()
@@ -86,6 +93,8 @@ func check() -> void:
 		main.hud.visible = false
 	main.ui.change("app", "cavity", false)
 	main.set_fog("er_fog_in_materials", false)
+	msaa = get_viewport().msaa_3d
+	sky = main.environment.background_mode
 	await picture(0)
 	before = await picture(0)
 	var size := before.get_size()
@@ -152,6 +161,8 @@ func go(start: String, target: Vector3) -> String:
 	state["v"] = int(state["v"])
 	for number in ["bits", "exponent"]:
 		state["world"][number] = int(state["world"][number])
+	if state["world"].get("piece") is Dictionary:
+		state["world"]["piece"]["up"] = int(state["world"]["piece"]["up"])
 	return map.follow(JSON.stringify(state))
 
 

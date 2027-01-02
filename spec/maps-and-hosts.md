@@ -270,11 +270,13 @@ those with theirs: the file has each kind of piece once, and where it holds whic
 | `rules.kinds` | {name: {`solids`, `whole`, `copies`, `color`}} | the kinds of piece, each in units of its own | yes |
 | `rules.kinds.*.solids` | [{`from`, `to`, `radii`, `color`}] | rounded cones: a ball at each end, of the two radii, and the cone that touches both | no (none; some kind has one, or `whole`) |
 | the same, a disk | [{`disk`, `axis`, `radii`, `color`}] | flat disks with a round edge (the ground, a leaf): the middle, the way its faces look (any length), and how far out it goes and half how thick it is, the first at least the second | no |
+| the same, a box | [{`box`, `half`, `color`}] | boxes along the piece's own axes (a cube of a tree of cubes, a tower): the middle, and half as long as it is each way, all over 0 | no |
 | `rules.kinds.*.whole` | {`shape`, `colors`, `pixels`} | in place of solids, of a kind that's nothing but smaller copies of itself at places of a lattice (the Cantor cubes, the Sierpinski tetrahedron): the shape a piece has while its side is under `pixels` of the view's (from 4 to 100): `cube`, a unit to a side about the piece's origin, its copies 1/2 or 1/3 its size and unturned, or `tetra`, the regular tetrahedron on that cube's corners (---, ++-, +-+, -++), its copies half its size at its corners; and a color a face (the cube's low and high along x, y and z; the tetrahedron's across from each corner). A copy's `color` here is a shade its own walls' colors are multiplied by | no (none; `pixels` 6) |
 | `rules.kinds.*.copies` | [{`id`, `kind`, `position`, `turn`, `mirror`, `scale`, `color`}] | where it holds a smaller piece, and of which kind: a name, or a list of them, of which the seed picks one for each piece. A point x of the copy is at `position` + `scale` `turn` x of the piece that holds it, x mirrored in its own X first with `mirror` on | no (none) |
 | `rules.home` | text | the kind of the piece the map is told from | yes |
 | `rules.endless` | flag | whether the home piece is itself a copy in a bigger one, and so on up for ever; off, it's the top | yes |
 | `rules.seed` | whole number | which kinds are picked, and which copy of its holder each piece on the way up is | yes |
+| `rules.finest` | number from 0 to 1 | nothing under so many radians across is drawn, however fine the screen: for a map with more in its densest places than a host draws, so that what's drawn ahead never goes away again | no (0) |
 | `center` | [text, text, text] | where the map's origin is in the home piece, decimal strings exact to their last digit | yes |
 | `unit` | number > 0 | how much of the home piece a map unit is | yes |
 | `camera` | [x, y, z] | the start in map units | yes |
@@ -291,10 +293,12 @@ same place (`digits.rs:copies_map`): its cells that are kept are the copies, its
 its palette the shades, and `endless.fractal.pixels`, if there, the whole shape's. What says how its cells open up isn't
 used, as nothing changes shape here.
 
-The drone starts sized by how far the surface is, not by `rig.drone_scale`. What's thinner than a pixel isn't drawn,
-nor a disk less than two pixels across. A start inside a branch loads with a warning: the branch's wall holds the drone
-in. A map without a top (`endless`) wants `auto_scale_max_at_start` off in its `scene`: the drone stops growing at its
-start's distance else.
+The drone starts sized by how far the surface is, not by `rig.drone_scale`. What's thinner than a pixel (or than the
+map's `finest`) isn't drawn, nor a disk less than two pixels across, nor a box that covers less of the view than one a pixel wide and six long (a
+cube under two and a half). Of more solids than a host draws (120,000 all round the drone) those the eye has widest are
+drawn. A start inside a branch loads with a warning: the branch's wall holds the drone in. A map
+without a top (`endless`) wants `auto_scale_max_at_start` off in its `scene`: the drone stops growing at its start's
+distance else.
 
 Loaded again from a changed file, the drone is where it was in the piece it's in, and that piece as big about it: the
 copies' `id`s tell which piece that is. Without one of them, the flight starts over.

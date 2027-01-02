@@ -96,10 +96,11 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   --test march`: every distance against whole numbers, to 250 decades down, at corners, edges and creases too), and the
   picture against the engine by `tests/march_check.gd` with `--drone`, on a few maps `tools/march_map.py` starts deep
   (`--center`, `--unit`), at `--resolution=1` and `0.5`. That nothing on one moves, swells or changes color as the drone
-  nears it: `tests/march_still.gd` with `--drone --resolution=1`, the same maps. In a headset: `tests/xr_march.gd` (each
-  eye drawn at every resolution, its pixels along their own rays), first by `tools/stand_in_headset.sh` with `--size=3
-  --region=0.7 --bend=0.67`. What they cost a frame (the trees too: `--maps=fork.copies`): `tests/march_time.gd`, which
-  tells the pixels each time was for. Automatic resolution in a headset (`march_share.rs`): its rule on a made-up
+  nears it: `tests/march_still.gd` with `--drone --resolution=1`, the same maps (and those made of copies). In a headset:
+  `tests/xr_march.gd` (each eye drawn at every resolution, its pixels along their own rays), first by
+  `tools/stand_in_headset.sh` with `--size=3 --region=0.7 --bend=0.67`. What they cost a frame (the trees too:
+  `--maps=fork.copies`): `tests/march_time.gd`, which tells the pixels each time was for. Automatic resolution in a
+  headset (`march_share.rs`): its rule on a made-up
   headset (`cargo test -p eternal_tide_godot march_share`), the picture there in both eyes all along while the
   share changes (`tests/xr_march_auto.gd` on the stand-in), and the real one's rate by `march_time.gd --auto`. How one
   opens there, unseen till it's known how much of it fits: `tests/xr_open.gd` on the stand-in, and the real one's late
@@ -126,9 +127,10 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   drawn coarser. In the game, on maps
   `tools/copies_map.py` starts deep, in a mirrored copy and inside a branch (for disks, its `forest`: from over it,
   among the trees, a hair off the island's rim, on and in the ground, deep in a crown): the picture against the engine
-  by `tests/march_check.gd` with `--drone`, a dive and the way back by `tests/copies_flight.gd` (no error, no jump, a
-  view picked a way back the same as one picked anew), a dive that goes on past the smallest float by
-  `tests/deep_dive.gd`, what's outside the view left out by `tests/copies_view.gd`
+  by `tests/march_check.gd` with `--drone` (its boxes too: `pythagoras`, 90 cubes up it), a dive and the way
+  back by `tests/copies_flight.gd` (no error, no jump, a view picked a way back the same as one picked anew), a dive
+  that goes on past the smallest float by `tests/deep_dive.gd`, what's outside the view left out by
+  `tests/copies_view.gd`
   (turned views the same to the pixel with everything drawn), and each eye's picture by `tests/xr_copies.gd`. A map
   without a top is climbed and come home in by `tests/copies_climb.gd` (a hundred branches up, then back to the start by
   the engine's numbers: the same view, the same distance), which leaves its states for `march_check.gd --state=`. Their
@@ -1434,3 +1436,22 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   behind, the drone's height 10^60 of its units and more (a dive takes as many levels as it needs). The tests' climbs go
   at a set pace, the scale stick at rest, and the review of 26 December had taken it for a thing of drones thousands of
   times too big -> `deep_climb.gd`, and `a_climb_takes_the_world_up_as_far_as_the_height_asks` (crates/godot/src/lib.rs).
+- 1-1 more solids than a host draws were drawn half as coarse again, all at once, so the finest of them would come and
+  go as the drone flew between two such places. Found by counting, in the thick of a tree of cubes, where half the
+  places at the Mac's window had too many: a few views picked by hand had shown none, and no test flew through one ->
+  `a_map_too_dense_to_draw_is_drawn_coarser` (crates/engine/tests/copies.rs) holds how fine it is from one place to the
+  next.
+- 1-1 even so some of the small cubes ahead went away again in a dive into the thick of the Pythagoras tree, in a big
+  window, up to one in nine at a step 6% nearer: the widest of too many are others as the drone flies on. Found by
+  counting what goes, which no picture had shown -> the tree's `finest`, and
+  `what_is_ahead_in_the_thick_of_the_tree_stays` (crates/engine/tests/copies.rs).
+- 1-1 with that `finest` cubes up to five and a half pixels wide were drawn flat in a big window, as how finely a solid
+  is made went by the finest drawn, not by the view's pixel. Found by a second fresh reader; in the small windows the
+  tests draw in the two are the same, and a big picture of the thick of the tree was a hair under what `march_check.gd`
+  asks, which had been taken for the cubes of two and three pixels ->
+  `a_map_that_says_how_fine_it_gets_is_made_as_finely_as_any_other` (crates/godot/src/copies/batch.rs).
+- 1-1 a cube near the drone could lack a side for a moment in a fast flight, its inside to be seen: a side was left out
+  if the eye wouldn't come to face it before the next pick, and a pick can be later than that. Found by a fresh reader
+  of the change before it merged; the flight tests take their pictures from a drone that's held still ->
+  `a_box_is_drawn_by_the_sides_that_show` (crates/godot/src/copies/cut.rs): a box over 20 pixels wide has every side but
+  those in other solids.
