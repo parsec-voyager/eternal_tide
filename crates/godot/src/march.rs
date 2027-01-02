@@ -910,8 +910,16 @@ impl ErMarch {
         felt && self.auto.as_ref().is_none_or(|(share, _)| share.opening())
     }
 
-    /// The panel's Smooth Edges switched on or off: the picture is made anew for it, as each way has passes and shaders of
-    /// its own (off, none of it is in them: a GPU pays for a shader's every part, drawn or not)
+    /// The panel's Smooth Edges: "off", the "sponge"'s alone, or "both" its and the bulb's. (The bulb's cost more and take
+    /// fine detail with them: the user's pick from the headset's pictures, 2 January 2027)
+    #[func]
+    fn set_smooth_edges(&mut self, which: GString) {
+        let which = which.to_string();
+        self.set_smoothed(which == "both" || (which == "sponge" && matches!(self.kind, Kind::Folds)));
+    }
+
+    /// Its edges smoothed or not: the picture is made anew for it, as each way has passes and shaders of its own (off, none
+    /// of it is in them: a GPU pays for a shader's every part, drawn or not)
     #[func]
     fn set_smoothed(&mut self, on: bool) {
         if std::mem::replace(&mut self.smoothed, on) == on || self.smoother().is_none() {
