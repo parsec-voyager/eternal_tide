@@ -1062,6 +1062,8 @@ mod lattice_near {
                     &mut state,
                     center,
                     reach,
+                    f64::INFINITY,
+                    None,
                 )
                 .unwrap();
                 check(&name, &found, answer);
@@ -1094,6 +1096,8 @@ mod lattice_near {
                         &mut state,
                         center,
                         reach,
+                        f64::INFINITY,
+                        None,
                     )
                     .unwrap();
                     check(&format!("{name}, one at a time"), &found, &answer["slow"]);

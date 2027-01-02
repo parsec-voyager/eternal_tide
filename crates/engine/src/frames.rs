@@ -181,12 +181,13 @@ pub fn due(tick: &Tick, tunables: &Tunables, levels: &[Level]) -> Vec<Due> {
         let (level, size) = (item.level, item.size);
         let built = item.built.as_ref().filter(|b| b.level == level && (t.n - b.n).abs() <= tunables.loops_stale);
         if let Some(early) = item.early {
-            // Built once, out to "build", round where the drone will be when it's wanted; built again only after it's
-            // wanted
-            if built.is_none() {
-                let k = travel(t.descent, early);
-                let at = [0, 1, 2].map(|i| t.q[i] + t.velocity[i] * k);
-                due.push((share(size, t.build), early, level, t.build, t.margin, Some(at)));
+            // Built once, out to "build", round where the drone will be when it's wanted, and once more just before if
+            // that's moved on past "margin": told a tenth of a second ahead, it was a hundred cells out in a fast dive
+            let gone = travel(t.descent, early);
+            let along = |from: V3, k: f64| [0, 1, 2].map(|i| from[i] + t.velocity[i] * k);
+            let over = along(t.soon, gone - travel(t.descent, t.wait));
+            if built.is_none_or(|b| early <= 2.0 * t.wait && b.away(over) > t.margin + b.spare) {
+                due.push((share(size, t.build), early, level, t.build, t.margin, Some(along(t.q, gone))));
             }
             continue;
         }

@@ -724,20 +724,24 @@ pub fn tile_reaches(
 /// The rows of a level's tiles that are their faces' own. Of tiles cut to their faces only those whose descendants can
 /// reach the face are (a rule's straddle past a tile by its pad at most); of others all.
 fn own_rows(ctx: &Ctx, level: &Level) -> Result<Vec<usize>, Stop> {
-    own_points(ctx, level).map(|(rows, _)| rows)
+    own_points(ctx, level, 0..level.tiles.len()).map(|(rows, _)| rows)
 }
 
-/// [`own_rows`], and the point that tells where each of them is on the map: its middle, or on a smooth map of a tile
+/// [`own_rows`] of some tiles, and the point that tells where each of them is on the map: its middle, or on a smooth map of a tile
 /// cut to its face whose middle is off that the face's own point nearest it ([`onto_face`]), as far from what's drawn
 /// of the tile as its middle at most. The surface is a face's own on it alone: past its sides a smooth one's
 /// polynomials go anywhere. A Darb-i Imam decagon lies over five faces and more, its middle one and a half times
 /// across some of them past their sides, and by where that came out the tile was too far from the drone it was under:
 /// on that face the level had no floor (31 December 2026).
-fn own_points(ctx: &Ctx, level: &Level) -> Result<(Vec<usize>, Vec<[f64; 2]>), Stop> {
+fn own_points(
+    ctx: &Ctx,
+    level: &Level,
+    among: impl Iterator<Item = usize>,
+) -> Result<(Vec<usize>, Vec<[f64; 2]>), Stop> {
     let (rule, frames, tiles) = (ctx.rule, ctx.frames, level.tiles);
     let middle = |t: usize| middle_of(rule, tiles, level.rel, t);
     if !frames.clip || tiles.is_empty() {
-        return Ok(((0..tiles.len()).collect(), (0..tiles.len()).map(middle).collect()));
+        return Ok(among.map(|t| (t, middle(t))).unzip());
     }
     let grow = rule.power(level.d);
     if grow.shift != 0 {
@@ -747,7 +751,7 @@ fn own_points(ctx: &Ctx, level: &Level) -> Result<(Vec<usize>, Vec<[f64; 2]>), S
     let fixed = fixes_corners(ctx.chart);
     let mut offsets: BTreeMap<i64, [f64; 4]> = BTreeMap::new();
     let (mut mine, mut points) = (Vec::with_capacity(tiles.len()), Vec::with_capacity(tiles.len()));
-    for t in 0..tiles.len() {
+    for t in among {
         let f = tiles.face[t];
         if let std::collections::btree_map::Entry::Vacant(e) = offsets.entry(f) {
             e.insert(ctx.side_offsets(level, f, &grow.c)?);
@@ -768,13 +772,13 @@ fn own_points(ctx: &Ctx, level: &Level) -> Result<(Vec<usize>, Vec<[f64; 2]>), S
     Ok((mine, points))
 }
 
-/// The point that tells where each tile of a level is on the map ([`own_points`]), whether it's its face's own or not
-pub(crate) fn points_of(ctx: &Ctx, level: &Level) -> Result<Vec<[f64; 2]>, Stop> {
-    let mut out: Vec<[f64; 2]> =
-        (0..level.tiles.len()).map(|t| middle_of(ctx.rule, level.tiles, level.rel, t)).collect();
-    let (rows, points) = own_points(ctx, level)?;
-    rows.into_iter().zip(points).for_each(|(t, point)| out[t] = point);
-    Ok(out)
+/// The point that tells where each of some of a level's tiles (`among`, in order) is on the map ([`own_points`]),
+/// whether it's its face's own or not
+pub(crate) fn points_of(ctx: &Ctx, level: &Level, among: &[usize]) -> Result<Vec<[f64; 2]>, Stop> {
+    let (rows, points) = own_points(ctx, level, among.iter().copied())?;
+    let mut own = rows.into_iter().zip(points).peekable();
+    let middle = |t: usize| middle_of(ctx.rule, level.tiles, level.rel, t);
+    Ok(among.iter().map(|&t| own.next_if(|(row, _)| *row == t).map_or_else(|| middle(t), |(_, at)| at)).collect())
 }
 
 /// The point of a face nearest `p`, by its sides (`normal . q <= offset` inside each, in their order round it, a
@@ -1004,7 +1008,7 @@ fn kept_near(
     ctx.floats |= floats;
     let mut placed = Vec::new();
     let radius = |t: usize| rule.radii[tiles.kind[t] as usize];
-    let (rows, points) = own_points(&ctx, level)?;
+    let (rows, points) = own_points(&ctx, level, 0..level.tiles.len())?;
     if rows.is_empty() {
         // (no tile of the level is its face's, by the tiles alone, wherever the drone is: none placed, as the cut below
         // has a tile its face's sides drop. None here was a rung cut's "placed deep" error, the plain cut's empty
