@@ -104,7 +104,7 @@ impl Window {
             self.base = eye[2];
             let middle = self.size / 2;
             held = wanted.map(|[from, to]| {
-                let first = (middle - CELL / 2 & !(CELL - 1)).clamp(from, to - CELL);
+                let first = ((middle - CELL / 2) & !(CELL - 1)).clamp(from, to - CELL);
                 [first, first + CELL]
             });
             add(0, held[0], held[1], most);

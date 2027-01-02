@@ -86,6 +86,12 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   off, the picture is as without them; on, each line's strength is Blender's. It prints what they cost. With
   `--rendering-method mobile` it's the headset's way, the materials' own lines (`edges.rs`): on a map with frames, a
   sphere, the rooms and a scene map.
+- **A land (`march/land.rs`, `march_land.rs`, `land.glsl`, `march_land*`):** `cargo test -p eternal_tide_engine --test
+  land` (the same points whichever way they're flown to, 40 levels down; distances and rays against plain searches), and
+  the graphics chip's points against the processor's by `tests/march_land.gd` with `--drone`: none may differ. Then the
+  solid fractals' tests, next, on the same map: `march_check.gd` with `--past=0.2 --within=2` (the drone's ground is
+  coarser far off than the one drawn), `march_still.gd` with `--drawn` (its places taken from the picture, as the
+  engine's ray ends elsewhere on far ground).
 - **The solid fractals (`march.rs`, `march_*.gdshader`):** the engine's test (`cargo test -p eternal_tide_engine
   --test march`: every distance against whole numbers, to 250 decades down, at corners, edges and creases too), and the
   picture against the engine by `tests/march_check.gd` with `--drone`, on a few maps `tools/march_map.py` starts deep

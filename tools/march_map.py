@@ -7,8 +7,9 @@ where the drone starts in it, and the flight's settings, the latter taken from a
     python3 tools/march_map.py godot/maps/torus_strapwork.json mandelbox godot/maps/mandelbox.march.json
 
 fractal is "menger" (the Menger sponge, its whole cube from -1 to 1), "mandelbulb" (power 8, within 1.25 of the origin),
-"land" (mountains carved by water, march::land: an island made by the engine's example "island", --island its file,
-in the map as 16 and 8 bits a point; --cut, --hold and --seed as crates/godot/src/march.rs has them),
+"land" (mountains carved by water, march::land: --island is a file the engine's example "island" has made, in the map as
+16 and 8 bits a point, and without one it's a cone with seven ridges, for tests; --cut, --hold and --seed are
+crates/godot/src/march.rs's),
 "mandelbox" (--scale 2: from -6 to 6 each way; -1.5, from -2 to 2, is the other well-known one; --inner is its ball
 fold's inner radius) or one of its versions in STEPS below, which the map gets as its steps. A map point p is at center
 + unit p in it: the center three decimal strings, exact to their last digit, so a map can start any number of digits
@@ -72,6 +73,17 @@ def look(ahead, up):
     return times(level, [math.cos(roll / 2), 0.0, 0.0, math.sin(roll / 2)])
 
 
+def cone(size=64):
+    """An island for a test: a cone with seven ridges, as the engine's example "island" tells its own"""
+    island = {"high": [], "lines": []}
+    for at in range(size * size):
+        x, y = at % size / size * 2 - 1, at // size / size * 2 - 1
+        r, ridge = math.hypot(x, y), math.cos(7 * math.atan2(y, x) + 3 * math.hypot(x, y))
+        island["high"].append(round(256 * ((0.7 - r) * 14 + 2 * ridge * r)))
+        island["lines"].append(round(120 * ridge))
+    return island
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("flight_from")
@@ -102,8 +114,10 @@ def main():
     if a.fractal == "mandelbox":
         data.update(scale=a.scale, inner=a.inner)
     if a.fractal == "land":
-        with open(a.island) as file:
-            island = json.load(file)
+        island = cone()
+        if a.island:
+            with open(a.island) as file:
+                island = json.load(file)
         bits = {"high": "h", "lines": "b"}
         packed = {key: struct.pack(f"<{len(island[key])}{kind}", *island[key]) for key, kind in bits.items()}
         data["island"] = {key: base64.b64encode(some).decode() for key, some in packed.items()}
