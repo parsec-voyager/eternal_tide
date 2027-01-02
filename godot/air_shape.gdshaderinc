@@ -13,6 +13,13 @@
 // On a shape one part can be seen over another, from under the air of its own: far off, the air at the camera's end
 // counts too, summed the same way from the camera up along the ray (nothing from over the air). Near by it's in the
 // parabola already.
+//
+// In a shape that's inside out (INSIDE_OUT, earth.rs's tile_shader()) the ground curves up round the camera: a ray between
+// two places of it climbs through the air and comes down through it again, so the parabola bends the other way. There's
+// no horizon: the more level a ray sets off, the nearer the ground it ends at. Each end's air is summed along its own half
+// of the ray, at any distance. Held against the sum along the ray itself in a hollow Earth, from 1 m to 6,000 km up and as
+// far as its other side: within 1% of it but where the ray only just leaves the air (4%, all of it blue there), and no
+// color off by more than 0.6% of the whole.
 #include "res://air.gdshaderinc"
 #include "res://tiny.gdshaderinc"
 
@@ -21,6 +28,12 @@ uniform float even_air = 0.0;
 const float HEIGHTS = 5.0;
 // Meters: about the shapes' own size (their area is the Earth's)
 const float ROUND = 6.371e6;
+// Which way the height along a ray bends: up from the ground as it curves away, or down to it
+#ifdef INSIDE_OUT
+const float BOW = -1.0;
+#else
+const float BOW = 1.0;
+#endif
 
 // The air's thickness (scale heights' worth: drawn units of the ground's air) from the ground, h0 high, along a ray that
 // climbs by `slope` and curves by `bend`, for `far`, in a layer of scale height H
@@ -68,12 +81,12 @@ ErAirTo er_air_on_shape(vec3 at, vec3 up, float h, float scale, float unit, mat4
 	float er_ball = ROUND * unit / er_size;
 	er_to.slope.x = -dot(up, at) / max(er_far, TINY);
 	float er_climb = max(er_to.slope.x, 0.0);
-	float er_bend = 0.5 * (1.0 - er_climb * er_climb) / er_ball;
+	float er_bend = BOW * 0.5 * (1.0 - er_climb * er_climb) / er_ball;
 	float er_off = smoothstep(0.02, 0.2, er_d / er_ball);
 	// The camera's end: how many times its size the air is there (er_air.w: 1 more), how steeply the ray climbs from it
 	float er_size_at = max(er_air.w - 1.0, TINY);
 	float er_climb_at = dot((view * vec4(er_air_up, 0.0)).xyz, at) / max(er_far, TINY);
-	float er_bend_at = 0.5 * (1.0 - er_climb_at * er_climb_at) * er_size_at / (ROUND * unit);
+	float er_bend_at = BOW * 0.5 * (1.0 - er_climb_at * er_climb_at) * er_size_at / (ROUND * unit);
 	er_to.slope.y = 4.0 * HEIGHTS * er_air_clear.w * 0.5 / er_ball;
 	vec3 er_depth = vec3(0.0);
 	for (int i = 0; i < 2; i++) {
@@ -81,11 +94,20 @@ ErAirTo er_air_on_shape(vec3 at, vec3 up, float h, float scale, float unit, mat4
 		float er_trust = er_error / er_layer.w;
 		float er_h = max(h * scale / er_size, 0.0) / (1.0 + er_trust * er_trust);
 		float er_slope = mix((max(er_top, 0.0) - er_h) / max(er_d, TINY) - er_bend * er_d, er_climb, er_off);
+#ifdef INSIDE_OUT
+		er_depth += er_layer.rgb * er_shape_layer(er_h, er_slope, er_bend, 0.5 * er_d, er_layer.w);
+		float er_d_at = er_far / er_size_at;
+		float er_h_at = max(er_air.x, 0.0) / er_size_at;
+		float er_slope_at = mix((er_h * er_size / er_size_at - er_h_at) / max(er_d_at, TINY) - er_bend_at * er_d_at,
+				max(er_climb_at, 0.0), er_off);
+		er_to.level += er_layer.rgb * er_shape_layer(er_h_at, er_slope_at, er_bend_at, 0.5 * er_d_at, er_layer.w);
+#else
 		er_depth += er_layer.rgb * er_shape_layer(er_h, er_slope, er_bend, er_d, er_layer.w);
 		if (er_off > 0.0) {
 			er_to.level += er_off * er_layer.rgb * er_shape_layer(max(er_air.x, 0.0) / er_size_at, max(er_climb_at, 0.0),
 					er_bend_at, er_far / er_size_at, er_layer.w);
 		}
+#endif
 	}
 	er_to.level += (1.0 - er_off) * er_depth;
 	er_to.slanted = er_off * er_air_slant(er_to.slope) * er_depth;
