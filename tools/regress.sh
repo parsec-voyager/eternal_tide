@@ -75,11 +75,16 @@ make_map() {
   mkdir -p $out/made
   case $like in
     menger|mandelbulb|mandelbox|land|climb|odd|forest|pythagoras|horned|city|cantor|crystal) ;;
+    gyroid|hilbert|koch) ;;
     painted_canyons|skyscrapers|slate_cliffs) what=$like ;;
     menger_in) start=(--center 0.03 -0.05 0.02 --look 0 1 0) ;;   # in the hole through it, looking along it
     mandelbox_dense) start=(--center -6.0000637111614 0.1224944984653 -1.2878204587716 --unit 1.3448289834251356e-6 \
       --look 0.40454 0.887132 -0.222135) ;;
     mandelbulb_near) start=(--center 0.319454997 -0.743952795 0.465205755 --unit 5.5e-7 --look -0.421 0.713 -0.560) ;;
+    hilbert_near) start=(--center 0.99061877560380363002885926 0.63113153839794961788788902 0.07384598164110125791455890 \
+      --unit 5.4e-7 --look 0.4364 0.8729 -0.2182) ;;   # between its folds
+    koch_near) start=(--center 0.52506543221070081912679782 0.62438037336314422619912063 0.03854422074467972161675077 \
+      --unit 9.2e-7 --look 0.5392 0.647 -0.5392) ;;   # low over a slope
     fork_near) start=($close) ;;
     fork_deep) start=($close --down $(repeat 200 print straight leaning mirrored)) ;;   # 240 decades down a branch
     fork_inside) start=(--center 0.01 0.0 0.55 --unit 0.0001 --look 0.05 0.02 0.999) ;;   # in a branch

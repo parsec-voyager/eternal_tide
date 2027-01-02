@@ -12,6 +12,8 @@ const SECONDS := 60
 ## A finer pixel than any window's or headset's, and a coarser one (radians)
 const FINE := 0.0002
 const COARSE := 0.02
+## How far of the view's depth a wall is looked for
+const END := 0.95
 ## The share of the clicks at the sky that may be at the wall's horizon all the same: a ray along it runs out of steps, and
 ## counts as having met it, as in the picture
 const HORIZON := 0.02
@@ -63,6 +65,9 @@ func run() -> void:
 		)
 		map.select_center()
 		var hit: bool = map.selected_name() != ""
+		# (a wall right at the view's end, all fog, may be on either side of it)
+		if far[0] > END * main.camera.far:
+			continue
 		if far[0] >= 0.0:
 			walls += 1
 			let_go += int(not hit)
