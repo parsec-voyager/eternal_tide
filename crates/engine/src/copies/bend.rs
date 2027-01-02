@@ -124,7 +124,7 @@ fn turned_by(angle: f64, bits: i64) -> [IBig; 2] {
     let (mut cosine, mut sine) = (one.clone(), IBig::ZERO);
     let (mut term, mut k) = (one.clone(), 1);
     loop {
-        term = (&term * &small >> bits as usize) / IBig::from(k);
+        term = ((&term * &small) >> bits as usize) / IBig::from(k);
         if term.is_zero() || term == -IBig::ONE {
             break;
         }
@@ -153,11 +153,11 @@ fn round_to(x: &IBig, y: &IBig, bits: i64) -> IBig {
     let [cosine, sine] = turned_by(near, bits);
     let (on, off) = (x * &cosine + y * &sine, y * &cosine - x * &sine);
     let mut term = if on.is_zero() { IBig::ZERO } else { (off << bits as usize) / on };
-    let square = &term * &term >> bits as usize;
+    let square = (&term * &term) >> bits as usize;
     let (mut rest, mut k) = (IBig::ZERO, 1);
     while !term.is_zero() && term != -IBig::ONE {
         rest += &term / IBig::from(k);
-        term = -(&term * &square >> bits as usize);
+        term = -((&term * &square) >> bits as usize);
         k += 2;
     }
     let (mantissa, power) = float_parts(near);
