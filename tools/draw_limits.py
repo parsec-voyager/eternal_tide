@@ -54,9 +54,11 @@ LEAST = {"mean": 5000, "most": 5000, "calls": 15}
 HOLDS = 550_000
 MINUTES = 5
 # The headset's own ceilings and settings (main.gd's PIECES_MOST_HEADSET and REACH_MOST_HEADSET, ui_layout.json's
-# headset_default), and a window as wide as its two eyes together (draw_limits.gd's HIGH)
+# headset_default), and a window as wide as its two eyes together (draw_limits.gd's HIGH). No frames built ahead of the
+# dive: it waits for every build, so they'd add nothing but where they stand, which goes by the clock (the cube sphere's
+# heaviest stop 39,177 to 46,402 triangles by the machine's speed, and 43,786 to 45,399 without)
 FLIGHT = ["--window", "--no-link", "--detail=70", "--pieces-most=11.8", "--reach-most=9.8", "--view-reach=off",
-          "--set=app.far_arches=true", "--tiles=synthetic", "--test=res://tests/draw_limits.gd"]
+          "--no-early", "--set=app.far_arches=true", "--tiles=synthetic", "--test=res://tests/draw_limits.gd"]
 GODOT = ["--resolution", "528x432", "--rendering-method", "mobile", "--fixed-fps", "60"]
 # How fast the dive goes, in heights a second: slower where it soon ends at a bare surface, with nothing else in view
 DIVE, DIVES = 8, {"scene": 2, "rooms": 0.3}
