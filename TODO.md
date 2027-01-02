@@ -1001,14 +1001,30 @@ Left:
   smooth Darb torus's longest frame after the first 4 s was 30 to 50 ms (3 dives) against 22 to 37 (6; three cores,
   nothing drawn), one second of 78 at 64 frames; and on the Mac the first 4 s were worse with it, 1.7 s behind
   against 1.3: `BUILDERS` stays 1.
-  Also left: the plain surface's builds at depth, which pace the dive; a frames build places 22 corners for each
-  it keeps (6,000 for 265); and the count itself, which takes a level built anywhere as standing (the finest built
-  but out of the drone's reach 11.7 to 12.8 s of 26.4 in that dive, by a first measure checked once).
+  Also left: the plain surface's builds at depth, which pace the dive.
 - 31 December, in the cloud on three cores, 20 s dives at 32 heights a second by turns, frames behind before and after
   the exact arithmetic of that day: the smooth Penrose monkey 5.5, 4.9 and 4.7 s and 2.4, 1.8 and 2.2 (0.67 and 0.25 of
   a level on average, the longest frame 34 to 35 ms and 19 to 29, 1,104 loops down and 1,267); the smooth Darb torus 1.0
   and 0.9 either way; the knot 0.1 either way, 1,194 to 1,241 loops down and 1,292 to 1,347. In 24 s dives after it the
   smooth monkey is 5.3 s behind, by 0.25 of a level on average and 1 at most, past 1,500 loops down.
+- 1 January 2027, near a map's top (the user's flight of that day, climbing out and turning back in): a build of the
+  second level looked for corners as far as its face's greatest stretch has them go, which a smooth Darb torus's face has
+  at a point and is 5 times what it has elsewhere. It placed up to 25,000 corners, most of the torus, for 250 kept, 0.6 to
+  1 s each in the headset, and the drone was past where each was for before it landed. Now a frames build on a smooth map
+  looks as far as the sides round the drone go, and further if those found are longer (`sub_pieces::lay()`); the far-off
+  levels look as they did, their windows having to be covered. And the count ("behind") now takes a level whose pieces
+  are all out of the drone's reach as not built: figures before this day leave those out (1.1 s of some 5 in that flight).
+  In the cloud on three cores by the new count, before and after: that flight's 35 s near the top 7.1 and 2.7 s, five
+  turns back in of 1.5 s each 4 and 1 (`frames_turning_in.gd`), a 20 s dive at 32 heights a second 9.7 and 6.4.
+  Left: the cuts of levels 1 to 3 near the top, 40 to 95 ms each where the point below jumps across the torus.
+- 2 January 2027, what was left of that in a slanting dive, on every map with frames: a level built before it's wanted was
+  built round where the drone would be a build's time from then, not where it would be when the level's wanted, which
+  `due()` tells and the game didn't read (the add-on does): a thousand of its cells off at 32 heights a second, so each
+  was built again once wanted, a frame or more late. A sphere's levels weren't led at all. Now it's built there, and once
+  more just before, should that have moved on by more than "margin". By the new count, in the cloud on three cores, 8 s of
+  a slanting, turning dive at 16 heights a second (`frames_in_time.gd`, which dived straight down till then, where none of
+  it shows): the Penrose plane 5.1 s behind and now 0.3, the cube sphere 4.0 and 0.0; slanting alone, the smooth Darb torus
+  2.7 and 0.1. Some 11% more builds at 32 heights a second, 1% at 4.
 - The add-on's the same way (its early levels the soonest between: add-on 939f1b3); its dive on the Darb torus with
   frames at 36 heights a second the same as before (it never outruns the range there).
 Origin: found by the headset's fast dives, 10 December.
@@ -1016,7 +1032,9 @@ Last checked: 2026-12-21, 383010a: the headset battery's fast dives at 16 and 32
 torus 2.1 and 2.5 s behind (1.8 and 1.8 in the rerun at 383010a), the Penrose monkey 1.5 and 2.3 (the same then), the
 smooth monkey 0.9 and 1.2, the knot 0.9 and 1.1: present, as 20 December's. 2026-12-31, 90e3f53 and that day's change on
 it, in the cloud: as above. 2027-01-01, 77f4ed9 in the headset, a 30 s dive each: the Penrose monkey 0.5 and 1.2 s behind,
-the Penrose plane 0.2 both, 71.6 to 71.9 frames a second, no second under 69.5.
+the Penrose plane 0.2 both, 71.6 to 71.9 frames a second, no second under 69.5. 2027-01-01, b40f201 and that day's change,
+in the cloud: as above. 2027-01-02, 3690d9c and that day's change, in the cloud: as above. Neither change is flown in the
+headset yet.
 
 ### [~] Stutter at the top of the smooth Darb torus with frames, climbing out and turning back in
 
@@ -1026,8 +1044,8 @@ times. Mended the same day: each asking looked at every face within 1.7 times th
 where 70 come near enough to matter. Over that flight's own path on the Mac an asking took 1.03 ms and 5.4 at most, now
 0.27 and 1.2 (`few_faces_are_looked_at_from_high_over_a_torus`).
 Left: to be seen in the headset (the next joined session: that climb again, by hand or by a test). There were 23 to 30 ms
-rung cuts at the top too ("The headset's main thread in fast dives"), and the frames 1 s behind turning back in, their
-builds 640 and 1,030 ms ("The frames behind a fast dive in the headset"). No test flies it there: `xr_yoyo.gd` climbs back
+rung cuts at the top too ("The headset's main thread in fast dives"). The frames 1 s behind turning back in, their builds
+640 and 1,030 ms, are mended ("The frames behind a fast dive in the headset"). No test flies it there: `xr_yoyo.gd` climbs back
 to the height it started from and fails only frames over 60 ms, and nothing reads the headset's count of late pictures
 (`VrApi`'s `Stale` in its log).
 Origin: regression from b5a4a28 (25 December 2026), which has the point below look at the map's other folds.

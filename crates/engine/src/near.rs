@@ -347,8 +347,9 @@ fn finish(
 
 /// A level's corners and edges whose tiles come within `reach` of `center` (map units): reach in the level's ideal
 /// units (its tiles' edges), as far in map units as the face nearest center stretches them at most, and a tenth
-/// more. An infinite reach: every tile the level has. On a smooth chart a call may stop at [`Stop::Need`]: given
-/// what it names, it's made again.
+/// more, but no further than `most` (map units), and of the faces `among` alone (in order; none given: of every face),
+/// which any tile within `most` must be of. An infinite reach: every tile the level has. On a smooth chart a call may
+/// stop at [`Stop::Need`]: given what it names, it's made again.
 #[allow(clippy::too_many_arguments)]
 pub fn lattice_near(
     rule: &Rule,
@@ -359,6 +360,8 @@ pub fn lattice_near(
     level: &mut Level,
     center: V3,
     reach: f64,
+    most: f64,
+    among: Option<&[i64]>,
 ) -> Result<Near, Stop> {
     let tiles = level.tiles;
     tiles.validate(rule).map_err(|error| Stop::Bad(error.0))?;
@@ -371,21 +374,22 @@ pub fn lattice_near(
         return Err(Stop::Bad(format!("face {bad} of {}", chart.len())));
     }
     let ctx = Ctx::new(rule, chart, frames, world, level.d);
-    // Every face's root placed (the faces of all the level's tiles)
+    let near = |&t: &usize| among.is_none_or(|faces| faces.binary_search(&tiles.face[t]).is_ok());
+    let mut rows: Vec<usize> = (0..tiles.len()).filter(near).collect();
+    // Every face's root placed (the faces of all those tiles)
     let mut placed = Vec::new();
     let mut params = BTreeMap::new();
-    let mut faces = tiles.face.clone();
+    let mut faces: Vec<i64> = rows.iter().map(|&t| tiles.face[t]).collect();
     faces.sort_unstable();
     faces.dedup();
     for &f in &faces {
         params.insert(f, ctx.place_root(level, f, &mut placed)?);
     }
-    let mut rows: Vec<usize> = (0..tiles.len()).collect();
-    let mut within = f64::INFINITY;
+    let mut within = if reach.is_finite() { most } else { f64::INFINITY };
     if !rows.is_empty() && reach.is_finite() {
         // Every tile's middle (of one cut to its face its own point nearest that: own_points()), all in one walk of the
         // chart
-        let cents = points_of(&ctx, level)?;
+        let cents = points_of(&ctx, level, &rows)?;
         let faces_of: Vec<i64> = rows.iter().map(|&t| tiles.face[t]).collect();
         let places = ctx.map_points(level, &faces_of, &params, &cents)?;
         let away: Vec<f64> = places
@@ -396,12 +400,16 @@ pub fn lattice_near(
         let nearest = (0..away.len())
             .find(|&t| away[t].is_nan())
             .unwrap_or_else(|| (0..away.len()).fold(0, |best, t| if away[t] < away[best] { t } else { best }));
-        let stretch = level.scale * frames.sigma_hi[tiles.face[nearest] as usize];
-        within = 1.1 * reach * stretch;
-        rows.retain(|&t| {
-            let size = level.scale * frames.sigma_hi[tiles.face[t] as usize];
-            away[t] - rule.radii[tiles.kind[t] as usize] * size <= within
-        });
+        let stretch = level.scale * frames.sigma_hi[tiles.face[rows[nearest]] as usize];
+        within = (1.1 * reach * stretch).min(most);
+        rows = (0..rows.len())
+            .filter(|&i| {
+                let t = rows[i];
+                let size = level.scale * frames.sigma_hi[tiles.face[t] as usize];
+                away[i] - rule.radii[tiles.kind[t] as usize] * size <= within
+            })
+            .map(|i| rows[i])
+            .collect();
     }
     let level = &*level;
     let mut near = match mesh {
