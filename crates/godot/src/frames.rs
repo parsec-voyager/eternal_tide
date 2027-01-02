@@ -229,11 +229,11 @@ fn builders() -> usize {
     })
 }
 
-/// How far ahead of a dive the levels are built early at least (s): [`EARLY_TIME`]
-fn early_time() -> f64 {
-    // (a test's: --no-early among the run's arguments builds none early, for a flight flown both ways)
-    static OFF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    if *OFF.get_or_init(|| crate::user_args().iter().any(|a| a == "--no-early")) { 0.0 } else { EARLY_TIME }
+/// Whether the builds are led by the flight: early in a dive, and round where the drone will be when they land. Not with
+/// --no-lead among a test's arguments, whose picture then doesn't go by how fast the machine is
+fn led() -> bool {
+    static LED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *LED.get_or_init(|| !crate::user_args().iter().any(|a| a == "--no-lead"))
 }
 
 /// A level's build longer than this (s) is said in the log (the builder's thread: "SLOW BUILD")
@@ -1274,9 +1274,9 @@ impl Frames {
         // (a sphere's levels too: the add-on builds those in its tick, the game on the builder's thread like any other, and
         // left out here each came late, the frames behind through all of a dive of 16 heights a second. The code review of
         // 25 December 2026)
-        let diving = rate < 0.0 && early_time() > 0.0;
+        let diving = rate < 0.0 && led();
         if let (true, Some(&finest)) = (diving, wanted.last()) {
-            let horizon = (2.0 * landing).clamp(early_time(), EARLY_HORIZON);
+            let horizon = (2.0 * landing).clamp(EARLY_TIME, EARLY_HORIZON);
             let soon_h = h * (rate * horizon).exp();
             // (every level from the finest wanted now to the finest wanted then: those wanted then alone, in a dive
             // faster than their range a horizon (the headset's 32 heights a second, 65 levels a second, 26 levels in
@@ -1476,7 +1476,7 @@ impl Frames {
         let velocity = motion
             .last
             .as_ref()
-            .filter(|last| *last.world == *here.text)
+            .filter(|last| *last.world == *here.text && led())
             .map_or([0.0; 3], |last| last.relative.map(|v| v * h));
         let speed = (velocity[0] * velocity[0] + velocity[1] * velocity[1] + velocity[2] * velocity[2]).sqrt();
         // Every level's build is asked of the level builder's thread. (Until 11 December 2026 a flat-faced cells
@@ -1488,7 +1488,7 @@ impl Frames {
         // further along its flight as far as the view looks that way (facing: drifting backward or sideways, or looking
         // straight down, the drone sees round itself)
         let worker = matches!(here.on, Lattice::Surface(_));
-        let wait = motion.wait("parts");
+        let wait = if led() { motion.wait("parts") } else { 0.0 };
         let gone = velocity.map(|v| v * motion.travel(wait));
         let facing = if worker && speed > 0.0 {
             ((here.forward[0] * velocity[0] + here.forward[1] * velocity[1] + here.forward[2] * velocity[2]) / speed)
@@ -1499,7 +1499,7 @@ impl Frames {
         // (the drone's height when a build asked now lands, a dive's: its pieces' levels of detail chosen for that,
         // not for now, a fast dive's height halving many times over a build's wait and run: the host's review of 16
         // December 2026; a climb's as now)
-        let eye_h = h * (motion.descent.min(0.0) * (wait + self.ran_mean)).exp();
+        let eye_h = if led() { h * (motion.descent.min(0.0) * (wait + self.ran_mean)).exp() } else { h };
         // How far each level reaches round the drone (cells: Piece Size's, the device's cap), the coarsest its own
         // (lattice.first_radius(): the cells the view needs of it, or whole if it's kept whole; a sphere's whole if it's
         // kept whole, else out to "build")
