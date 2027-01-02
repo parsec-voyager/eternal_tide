@@ -42,4 +42,4 @@ body:
     id: files
     attributes:
       label: Pictures, a video or logs
-      description: Drag them in here. If the game crashed or stuttered, a zip of its "logs" and "flights" folders helps a lot. The end of [this page](https://github.com/parsec-voyager/eternal_tide/blob/main/docs/playing.txt) says where they are.
+      description: Drag them in here. If the game crashed or stuttered, a zip of its "logs" folder and of that flight's file from "flights" helps a lot. The end of [this page](https://github.com/parsec-voyager/eternal_tide/blob/main/docs/playing.txt) says where they are.
