@@ -120,6 +120,13 @@ const CELLS_MOST: usize = 100_000;
 /// a bit a level, till memory ran out: the smooth Darb torus's face 594 by its vertex in the headset and on CI's Linux,
 /// 10 December 2026 (the headset rebooted; the Mac's floats happened to meet)
 const CELL_BITS: usize = 48;
+/// ... nor, past the 2^BORDER_DEPTH across where the first stand-ins begin, once so many splits haven't made it half as
+/// wide (one makes it 0.71 times as wide at most there, by a corner): it's over such a jump. Split to CELL_BITS along
+/// the jump, each level twice as many cells as the one before and none of them narrower, a face by the pole of a sphere,
+/// 24 triangles about it, was 75,000 cells for its neighbor's 2,000, and 8 such faces 14 s of a build, the drone
+/// standing still over the pole meanwhile, 24 levels down (2 January 2027). (Not before: the first cells of a face that
+/// bulges between corners close together, a long thin box's end, are wider than the face is.)
+const JUMP_SPLITS: usize = 5;
 
 /// A smooth chart's points in floats, as near its exact ones as floats look (by a border between quads and triangles
 /// to the default depth, not the bulk points' shallow one: the design lies on the exact ones)
