@@ -20,7 +20,7 @@ use crate::mesh_data::MeshBuilder;
 use crate::workers::Lane;
 use eternal_tide_engine::below::{Below, Others, World};
 use eternal_tide_engine::chart::{Chart, V3};
-use eternal_tide_engine::ground::{Ground, Lattice, grounds};
+use eternal_tide_engine::ground::{Ground, Lattice, Square, WIDEST, grounds};
 use eternal_tide_engine::smooth::Stop;
 use godot::classes::{ArrayMesh, MeshInstance3D, Node3D, Shader, ShaderMaterial};
 use godot::prelude::*;
@@ -412,7 +412,7 @@ impl Patches {
     /// several times a second, and cutting them all again at every loop was most of a tick). A level is cut again
     /// ahead of need, NEAR_SOON of the way there, if no other was this tick: a dive wears them all out at once, and
     /// twenty cut in one tick was a frame lost every few levels.
-    /// `foot`: the foot's place (map units from the anchor's point); `half`: how far the cut goes each way, in cells.
+    /// `foot`: the foot's place (map units from the anchor's point); `square`: what the cut goes out to, in cells.
     #[allow(clippy::too_many_arguments)]
     pub fn near(
         &mut self,
@@ -423,7 +423,7 @@ impl Patches {
         sides: usize,
         lattice: &Lattice,
         foot: [f64; 3],
-        half: f64,
+        square: &Square,
         sight: f64,
         height: f64,
     ) -> Option<bool> {
@@ -463,21 +463,17 @@ impl Patches {
         let (bars, cores) = (of(&map.outlined, kinds), map.cores.as_deref().map(|cores| of(cores, kinds)));
         // (the cells past the outlines' reach from the lattice point drawn with the cores alone, as a patch's)
         let far = cores.as_deref().map(|cores| (cores, Self::outlined_within(map)));
-        let side = |a: [f64; 3]| (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt();
         // (finer by the level's number, so levels cut in one tick, the first, don't wear out in one)
         let fine_units = NEAR_FINE * height / (1u32 << d.rem_euclid(4)) as f64;
-        let fine = fine_units / side(lattice.eu).max(side(lattice.ev)).max(1e-300);
         self.cuts += 1;
-        // (cut to the face where the box reaches a side of it)
-        let reaches = lattice.foot_sides.iter().any(|&side| side < 2.0 * half);
         let found = eternal_tide_engine::ground::near(
             lattice.foot,
-            half,
-            fine,
+            square,
+            fine_units / square.unit,
             &bars,
             far,
             sides == 3,
-            reaches.then_some(&lattice.foot_sides),
+            Some(&lattice.foot_sides),
         );
         if !(found.inside > 0.0) {
             // (none of the face in the box: nothing of this level is drawn on it)
@@ -530,11 +526,9 @@ impl Patches {
                 world: today.world.clone(),
                 levels: today.levels,
                 foot,
-                // (as far as its narrowest width reaches (a triangle face's cells lean 60 degrees: by their sides, a
-                // 1.25 sights' box was taken for 1.08's, the review of 17 December 2026), or, where the face is too
-                // stretched for it to reach the sight (STRETCH_MOST), that sight and a quarter: cut again, it would
-                // reach no further (as the substitution floor's))
-                reach: (half * width(lattice)).max(NEAR_REACH * sight),
+                // (where the face's cells are too small for its square to go that far (near_square()), all the same: cut
+                // again, it would go no further)
+                reach: NEAR_REACH * sight,
                 fine: fine_units,
                 cover: found.cover,
                 node,
@@ -986,9 +980,9 @@ impl Patches {
                         for &g in &way.on {
                             if !cut(&self.near, g) && self.spent <= crate::sub_patches::NEAR_RECUT_BUDGET {
                                 let (ground, lattice) = (&foot.grounds[g], &way.lattices[g]);
-                                let half = near_half(lattice, sight);
+                                let square = near_square(lattice, sight);
                                 let (face, sides, place) = (ground.face, ground.sides, ground.place);
-                                self.near(map, &today, d, face, sides, lattice, place, half, sight, nearest);
+                                self.near(map, &today, d, face, sides, lattice, place, &square, sight, nearest);
                             }
                         }
                         // (one none of whose face is in the box is cut in no time, and never there)
@@ -1056,7 +1050,7 @@ impl Patches {
                                         ground.sides,
                                         &lattices[g],
                                         ground.place,
-                                        near_half(&lattices[g], sight),
+                                        &near_square(&lattices[g], sight),
                                         sight,
                                         nearest,
                                     ) {
@@ -1201,13 +1195,11 @@ impl Patches {
         };
         let sunk = sag > deep * PATCH_SAG * crate::PLAIN_BEHIND * nearest;
         // (the faces its cut is on, if it may be cut near)
-        let half_on = |g: usize| near_half(&lattices[g], sight);
+        let square_on = |g: usize| near_square(&lattices[g], sight);
         let cut_on: Vec<usize> = if whole && !sunk {
             Vec::new()
         } else {
-            (0..grounds.len())
-                .filter(|&g| face_within(&lattices[g].foot_sides, grounds[g].sides == 3, half_on(g)))
-                .collect()
+            (0..grounds.len()).filter(|&g| grounds[g].in_square(&lattices[g], &square_on(g))).collect()
         };
         // (a level cut near last frame kept so while its bend is up to the substitution floor's HOLD
         // times what's allowed, one that wasn't up to what's allowed: each tick measured afresh, a
@@ -1215,15 +1207,11 @@ impl Patches {
         // coarse level's box, the same size on the ground, passed in the same tick. Its room to the
         // face's sides isn't held: past them the cut isn't the surface.)
         let cut_fits = |spare: f64, held: f64| {
-            // (a cut bent about the foot, where it's cut, as a patch is; its box's corners further out
-            // than its sides, by the lattice)
+            // (a cut bent about the foot, where it's cut, as a patch is)
             cut_on.iter().all(|&g| {
-                let (lattice, half) = (&lattices[g], spare * half_on(g));
-                let most = held * allowed(half * cell);
-                let corner = half * if grounds[g].sides == 3 { 3f64.sqrt() } else { 2f64.sqrt() };
-                lattice.foot_room >= half
-                    && (lattice.stray(half, lattice.foot) <= most
-                        || !grounds[g].strays(chart, d, lattice, corner, lattice.foot, most))
+                let (ground, lattice, square) = (&grounds[g], &lattices[g], square_on(g).wider(spare));
+                ground.has_room(lattice, &square)
+                    && !ground.cut_strays(chart, d, lattice, &square, held * allowed(square.reach()))
             })
         };
         let held = |was: bool| match may {
@@ -1295,12 +1283,13 @@ impl Patches {
                 .copied()
                 .min_by(|&a, &b| lattices[a].foot_room.total_cmp(&lattices[b].foot_room))
                 .unwrap_or(0);
-            let (lattice, half) = (lattices[worst], half_on(worst));
+            let (lattice, square) = (lattices[worst], square_on(worst));
             return Err(format!(
-                " ({d}: {:.3} cells to a side for {half:.3}, bent {:.2e} of {:.2e})",
+                " ({d}: {:.3} cells to a side for {:.3}, bent {:.2e} of {:.2e})",
                 lattice.foot_room,
-                lattice.stray(half, lattice.foot),
-                allowed(half * cell)
+                square.half,
+                lattice.stray(square.half, lattice.foot),
+                allowed(square.reach())
             ));
         }
         let spare = cut_fits(2.0, 1.0);
@@ -1393,21 +1382,14 @@ enum Draw {
     Patch { radius: f64, split: u32, far: u32, outlined: bool },
     Near,
 }
-/// How many cells a coarse level's bars near the foot are cut out to each way: the sight and a quarter by the face's
-/// shorter side, STRETCH_MOST times the longer's at most: it's cut again once the drone has flown that quarter, or
-/// sooner for its depth, Patches::near(). (By the longer side, as it was till 17 December 2026, on the smooth monkey's
-/// faces, half as long one way as the other, it reached two thirds of the sight and was cut again every tick, every
-/// level.)
-fn near_half(lattice: &Lattice, sight: f64) -> f64 {
-    let longer = norm3(lattice.eu).max(norm3(lattice.ev));
-    NEAR_REACH * sight / width(lattice).max(longer / crate::sub_patches::STRETCH_MOST).max(1e-300)
-}
-/// How far a box of a lattice's cells reaches from its middle, a cell each way: its narrowest width, the cells' area
-/// over their longer side (as the substitution floor's narrowest())
-fn width(lattice: &Lattice) -> f64 {
-    let (a, b) = (lattice.eu, lattice.ev);
-    let cross = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-    norm3(cross) / norm3(a).max(norm3(b)).max(1e-300)
+/// What a coarse level's bars near the foot are cut out to: the sight and a quarter each way in the map, however long
+/// its cells are either way there, and no more of them than STRETCH_MOST times as many of the longer side's each way.
+/// It's cut again once the drone has flown that quarter, or sooner for its depth, Patches::near(). (Till 1 January 2027
+/// as many cells one way as the other: a face 10 times as long as it's wide had its bars end at half the sight)
+fn near_square(lattice: &Lattice, sight: f64) -> Square {
+    let longer = norm3(lattice.eu).max(norm3(lattice.ev)).max(1e-300);
+    let most = crate::sub_patches::STRETCH_MOST * NEAR_REACH * sight / longer;
+    lattice.square(NEAR_REACH * sight, most.min(WIDEST))
 }
 
 /// Whether any of a face is in the box `reach` cells each way about a point: its sides from there (the engine's

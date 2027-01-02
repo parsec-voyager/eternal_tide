@@ -141,8 +141,19 @@ impl Lattice {
     /// to its build or not by where in its cell the drone was, and flew back and forth between the two, 17 December
     /// 2026.) Quick, and some 6 times what's measured on the smooth monkeys: what [`Ground::strays`] asks first.
     pub fn stray(&self, r: f64, middle: [f64; 2]) -> f64 {
+        self.stray_to(2.0 * r, middle)
+    }
+
+    /// ... of what's drawn round there out to where |x| + |y| is `sum`
+    fn stray_to(&self, sum: f64, middle: [f64; 2]) -> f64 {
         let off = (self.curve_at[0] - middle[0]).abs() + (self.curve_at[1] - middle[1]).abs();
-        self.third * (2.0 * r + off).powi(3) / 6.0
+        self.third * (sum + off).powi(3) / 6.0
+    }
+
+    /// The square round the foot (cells) a level's bars are cut to there: `reach` of the map's units each way, and no
+    /// more cells than one `most` of the longer side's each way ([`Square::on_map`])
+    pub fn square(&self, reach: f64, most: f64) -> Square {
+        Square::on_map(&[self.eu, self.ev], reach, most)
     }
 }
 
@@ -193,10 +204,15 @@ pub fn grounds(
 ) -> Result<Vec<Ground>, Stop> {
     let first = ground(mesh, chart, world, levels, k, below)?;
     let (f, sides, n) = (first.face, first.sides, &world.n);
-    // How far the foot is from each side, in steps, and a step's size (the lesser: a side counts as near sooner)
+    // How far the foot is from each side, in steps, and a step's size (the lesser: a side counts as near sooner); or
+    // straight across to the side, at half the reach: where a face's sides meet at less than 30 degrees that's the
+    // sooner. (By the steps alone a side so close that no level could be cut near it was found only then, and the
+    // levels cut there were drawn by nothing till their builds were made: a review's find, 1 January 2027)
     let from = first.steps_to_sides(below.d[0], below.d[1]);
     let step = norm(first.eu).min(norm(first.ev));
-    let near: Vec<usize> = (0..sides).filter(|&s| from[s] * step <= reach).collect();
+    let apart = first.across_sides();
+    let (by_steps, across) = (|s: usize| from[s] * step <= reach, |s: usize| from[s] * apart[s]);
+    let near: Vec<usize> = (0..sides).filter(|&s| by_steps(s) || across(s) <= 0.5 * reach).collect();
     let mut out = vec![first];
     if !near.is_empty() {
         // The foot's own lattice point, kept on the face
@@ -230,9 +246,12 @@ pub fn grounds(
             }
         }
         // And every other face round the corner between two near sides (side s runs from corner s to the next),
-        // its frame at the corner
+        // its frame at the corner. By a sharp one that's far off only where the face is so thin there that what's in
+        // sight goes on past the next: the frame at a corner of many faces says little of them that far from it
         for &s in &near {
-            if !near.contains(&((s + 1) % sides)) {
+            let next = (s + 1) % sides;
+            let round = by_steps(s) && by_steps(next) || across(s) + across(next) <= THIN * reach;
+            if !(near.contains(&next) && round) {
                 continue;
             }
             let (ci, cj) = Mesh::corner_point(sides, (s + 1) % sides, n);
@@ -360,6 +379,34 @@ fn orders(chart: &Chart, world: &World, g: usize, base: &(IBig, IBig), d: [f64; 
 }
 
 impl Ground {
+    /// Whether any of the face is in a square round the foot, cells of a level's `lattice`
+    pub fn in_square(&self, lattice: &Lattice, square: &Square) -> bool {
+        square.holds_any(&face_lines(&lattice.foot_sides, self.sides == 3))
+    }
+
+    /// Whether the faces across its sides that aren't drawn (`open`) are no nearer the foot than such a square's sides
+    pub fn has_room(&self, lattice: &Lattice, square: &Square) -> bool {
+        (0..self.sides).filter(|&s| !self.open[s]).all(|s| {
+            let mut from = [f64::INFINITY; 4];
+            from[s] = lattice.foot_sides[s];
+            face_lines(&from, self.sides == 3).into_iter().all(|line| square.clears(line))
+        })
+    }
+
+    /// How far apart two of the lattice's lines along each of the face's sides are on the map, straight across (the order
+    /// of [`Ground::steps_to_sides`])
+    fn across_sides(&self) -> [f64; 4] {
+        let [u, v] = [self.eu, self.ev];
+        let most = u.iter().chain(&v).fold(0.0f64, |m, c| m.max(c.abs())).max(1e-300);
+        let [u, v] = [u, v].map(|way| way.map(|c| c / most));
+        let (a, b) = (norm(u).max(1e-300), norm(v).max(1e-300));
+        let lean = (u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) / (a * a);
+        let area = a * norm([0, 1, 2].map(|k| v[k] - lean * u[k]));
+        let long = norm([0, 1, 2].map(|k| v[k] - u[k])).max(1e-300);
+        let along = if self.sides == 3 { [a, long, b, 1.0] } else { [a, b, a, b] };
+        along.map(|side| most * area / side)
+    }
+
     /// How many steps each of the face's sides is from the base and so many steps on (the mesh's order of sides;
     /// a triangle's fourth infinite): the base from each side exactly (near a side the number is small, and far
     /// from one its last digits don't matter)
@@ -385,15 +432,44 @@ impl Ground {
     /// against the surface's own points round the rim and half way out (each piece meets the next to the second order,
     /// so the furthest out strays most). Where it can't be measured, it strays.
     pub fn strays(&self, chart: &Chart, d: i64, lattice: &Lattice, r: f64, middle: [f64; 2], allowed: f64) -> bool {
+        let triangle = self.sides == 3;
+        let round =
+            |cos: f64, sin: f64| if triangle { (cos - sin / 3f64.sqrt(), 2.0 * sin / 3f64.sqrt()) } else { (cos, sin) };
+        let rim = |cos: f64, sin: f64| {
+            let (x, y) = round(cos, sin);
+            [r * x, r * y]
+        };
+        lattice.stray(r, middle) > allowed && self.strays_round(chart, d, lattice, middle, (r, &rim), allowed)
+    }
+
+    /// Whether a level's bars cut near the foot (to `square`, cells) stray from the surface by more than `allowed` (map
+    /// units): as [`Ground::strays`], round the foot out to the square's corners
+    pub fn cut_strays(&self, chart: &Chart, d: i64, lattice: &Lattice, square: &Square, allowed: f64) -> bool {
+        let [x, y] = square.out_to();
+        let corners = square.wider(std::f64::consts::SQRT_2);
+        // (cells of a triangle's lattice are at most as far off by [`away`] as by their own squares and half again)
+        let out_to = corners.furthest() * if self.sides == 3 { 1.5f64.sqrt() } else { 1.0 };
+        let rim = |cos: f64, sin: f64| corners.place([corners.half * cos, corners.half * sin]);
+        lattice.stray_to(x + y, lattice.foot) > allowed
+            && self.strays_round(chart, d, lattice, lattice.foot, (out_to, &rim), allowed)
+    }
+
+    /// [`Ground::strays`] where the quick bound doesn't say: what's drawn round `middle` out to a rim, how far off it is
+    /// at the most (cells, as [`away`]) and its place by an angle's cosine and sine (cells from the middle)
+    fn strays_round(
+        &self,
+        chart: &Chart,
+        d: i64,
+        lattice: &Lattice,
+        middle: [f64; 2],
+        (furthest, rim): (f64, &dyn Fn(f64, f64) -> [f64; 2]),
+        allowed: f64,
+    ) -> bool {
         let from = [middle[0] - lattice.curve_at[0], middle[1] - lattice.curve_at[1]];
         let triangle = self.sides == 3;
-        if lattice.stray(r, middle) <= allowed
-            || lattice.piece.is_some_and(|piece| r + away(from[0], from[1], triangle) <= piece)
-        {
+        let Some(piece) = lattice.piece else { return true };
+        if furthest + away(from[0], from[1], triangle) <= piece {
             return false;
-        }
-        if lattice.piece.is_none() {
-            return true;
         }
         let across = self.across(d);
         // (a cell so small in the face's parameters: the points' own digits are what would be measured)
@@ -404,8 +480,8 @@ impl Ground {
         for ring in [1.0, 0.5] {
             for i in 0..STRAY_ROUND {
                 let (sin, cos) = (i as f64 / STRAY_ROUND as f64 * std::f64::consts::TAU).sin_cos();
-                let (x, y) = if triangle { (cos - sin / 3f64.sqrt(), 2.0 * sin / 3f64.sqrt()) } else { (cos, sin) };
-                let (x, y) = (from[0] + ring * r * x, from[1] + ring * r * y);
+                let [x, y] = rim(cos, sin);
+                let (x, y) = (from[0] + ring * x, from[1] + ring * y);
                 // (off the face it isn't drawn: the face's own point by it, so that a sliver of the face the round's
                 // places all miss is measured too)
                 let (u, v) = (self.at[0] + x * across, self.at[1] + y * across);
@@ -488,8 +564,16 @@ impl Ground {
     }
 }
 
+/// A face this share of [`grounds`]'s reach wide, or less, where the drone is over it has the faces past the next ones
+/// drawn with it
+const THIN: f64 = 0.37;
 /// A level whose cells are smaller than this in the face's parameter is bent by the surface's second order alone
 const HIGH_LEAST: f64 = 1e-9;
+
+/// The most cells a near cut is made from ([`near`]), and the widest square that's never over more, a plain one's half
+/// side: one leaning or longer one way is over as many, and those its longer edge comes through
+const MOST_CELLS: i64 = 64 * 64;
+pub const WIDEST: f64 = 22.0;
 
 /// How many places round a rim a level's stray is measured at ([`Ground::strays`])
 const STRAY_ROUND: usize = 16;
@@ -584,7 +668,7 @@ fn cut_line(polygon: &[[f64; 2]], a: [f64; 2], c: f64) -> Vec<[f64; 2]> {
     out
 }
 
-/// A level's bars within `half` cells of the foot each way along its lattice, cut to that box: the level whose cells
+/// A level's bars in the square round the foot (its plane's units: cells), cut to it: the level whose cells
 /// are bigger than the view, drawn from a few of them. Every corner is from the foot, so a host's single-precision
 /// places hold however far the cell's own corners are (a level a million views across is drawn, and its lattice
 /// point is half of that from the drone: placed whole, its bars' edges would be wherever a float's last digits put
@@ -593,16 +677,16 @@ fn cut_line(polygon: &[[f64; 2]], a: [f64; 2], c: f64) -> Vec<[f64; 2]> {
 /// bars of a cell whose middle is further than so many cells from the lattice point, if the map draws those apart
 /// (the cores alone, past the outlines' reach: the same cells as a patch round that point draws so, [`away`]).
 ///
-/// Each polygon is cut again at the squares of half side `fine`, 4 `fine`, 16 `fine`... round the foot (cells), so a
+/// Each polygon is cut again at the squares of half side `fine`, 4 `fine`, 16 `fine`... round the foot, so a
 /// bar's part near the drone has its corners near: a bar that holds the view is the whole box, corners twice the
 /// sight away, and drawn as one polygon its depth under the drone was a float's digits of that distance, more than
 /// the layers' push apart, so it came out over the finer levels it lies under (a floor all its color for a frame).
 ///
-/// `bounds`: the face's sides from the foot ([`Lattice::foot_sides`]), where the box may reach past them: the bars
+/// `bounds`: the face's sides from the foot ([`Lattice::foot_sides`]), where the square may reach past them: the bars
 /// are cut to the face as well (the faces across its sides drawn by grounds of their own).
 pub fn near(
     foot: [f64; 2],
-    half: f64,
+    square: &Square,
     fine: f64,
     bars: &[crate::bars::Bars],
     far: Option<(&[crate::bars::Bars], f64)>,
@@ -610,15 +694,27 @@ pub fn near(
     bounds: Option<&[f64; 4]>,
 ) -> Near {
     let lines = bounds.map(|from| face_lines(from, triangle)).unwrap_or_default();
-    let Some(mut cutter) = Cutter::new(half, fine, lines) else { return Near::default() };
-    let reach = |x: f64| ((x - half).floor() as i64, (x + half).floor() as i64);
-    let ((i0, i1), (j0, j1)) = (reach(foot[0]), reach(foot[1]));
-    // (a box across more cells than a coarse level's ever is: nothing, for the caller to draw another way)
-    if i1 - i0 > 64 || j1 - j0 > 64 {
+    let Some(mut cutter) = Cutter::new(square, fine, lines) else { return Near::default() };
+    // Which cells of each column of the lattice's the square is over
+    let columns = {
+        let (out_to, whole) = (square.out_to()[0], square.corners());
+        if !(out_to <= MOST_CELLS as f64) {
+            return cutter.out;
+        }
+        ((foot[0] - out_to).floor() as i64..=(foot[0] + out_to).floor() as i64).filter_map(move |i| {
+            let side = i as f64 - foot[0];
+            let part = cut_line(&cut_line(&whole, [1.0, 0.0], side + 1.0), [-1.0, 0.0], -side);
+            let (from, to) =
+                part.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), c| (l.min(c[1]), h.max(c[1])));
+            (from <= to).then(|| (i, (foot[1] + from).floor() as i64..=(foot[1] + to).floor() as i64))
+        })
+    };
+    // (a square over more cells than a coarse level's ever is: nothing, for the caller to draw another way)
+    if columns.clone().map(|(_, cells)| cells.end() - cells.start() + 1).sum::<i64>() > MOST_CELLS {
         return cutter.out;
     }
-    for i in i0..=i1 {
-        for j in j0..=j1 {
+    for (i, cells) in columns {
+        for j in cells {
             let motif = match far {
                 Some((cores, within)) if away(i as f64 + 0.5, j as f64 + 0.5, triangle) > within => cores,
                 _ => bars,
@@ -639,13 +735,131 @@ pub fn near(
     cutter.out
 }
 
+/// A face's steps more unlike than this, or along one line, have a near cut end sooner the narrow way: it's gone through
+/// cell by cell, hundreds of them that way by then
+const LEAST_UNLIKE: f64 = 1.0 / 256.0;
+
+/// A square round the foot: how far a coarse level's bars are cut out to there. `half`: its half side; `along`: how far
+/// along each of its two ways a step of the level's plane goes, its sides at `half` of those either way.
+///
+/// Square as the map has it ([`Square::on_map`]), the plane's steps being of any lengths and leaning any way there: a
+/// parallelogram of them. In the plane's own units ([`Square::plain`]), as it was till 1 January 2027, a face with its
+/// steps a tenth as long one way as the other had its bars end at a tenth of the sight that way, or a box ten times the
+/// sight the other.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Square {
+    pub half: f64,
+    /// What `half` is in: so many of the map's units (the plane's longer step there)
+    pub unit: f64,
+    along: [[f64; 2]; 2],
+}
+
+impl Square {
+    /// `half` of the plane's own units each way
+    pub fn plain(half: f64) -> Square {
+        Square { half, unit: 1.0, along: [[1.0, 0.0], [0.0, 1.0]] }
+    }
+
+    /// `reach` of the map's units each way, `frame` being the plane's steps there; or as far as leaves it no bigger than
+    /// a plain one of `most`, so that nowhere, however small the steps, does it hold more of the level than that. One
+    /// way along the longer step; the other as if they were no more unlike than [`LEAST_UNLIKE`]
+    pub fn on_map(frame: &[V3; 2], reach: f64, most: f64) -> Square {
+        // (each step over their largest number first: a coarse level's are far past a float's range squared, deep down)
+        let most_of = frame.iter().flatten().fold(0.0f64, |m, c| m.max(c.abs())).max(1e-300);
+        let [x, y] = frame.map(|step| norm(step.map(|c| c / most_of)));
+        let turned = y > x;
+        let longer = x.max(y).max(1e-300);
+        let [a, b] = if turned { [frame[1], frame[0]] } else { *frame }.map(|step| step.map(|c| c / most_of / longer));
+        let unit = most_of * longer;
+        let lean = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        let off = norm([0, 1, 2].map(|c| b[c] - lean * a[c]));
+        let off = off.max(LEAST_UNLIKE);
+        let along = if turned { [[lean, 1.0], [off, 0.0]] } else { [[1.0, lean], [0.0, off]] };
+        Square { half: (reach / unit).min(most * off.sqrt()), unit, along }
+    }
+
+    /// The same ways, `times` as far
+    pub fn wider(&self, times: f64) -> Square {
+        Square { half: self.half * times, ..*self }
+    }
+
+    /// How far out it goes on the map
+    pub fn reach(&self) -> f64 {
+        self.half * self.unit
+    }
+
+    /// Where a place of the plane is (from the foot), along its ways
+    pub fn at(&self, p: [f64; 2]) -> [f64; 2] {
+        self.along.map(|a| a[0] * p[0] + a[1] * p[1])
+    }
+
+    /// The place of the plane `way` along its ways, from the foot
+    pub fn place(&self, way: [f64; 2]) -> [f64; 2] {
+        let [[a, b], [c, d]] = self.along;
+        let det = a * d - b * c;
+        [(d * way[0] - b * way[1]) / det, (a * way[1] - c * way[0]) / det]
+    }
+
+    /// Its corners in the plane, from the foot, in turn
+    fn corners(&self) -> [[f64; 2]; 4] {
+        let h = self.half;
+        [[-h, -h], [h, -h], [h, h], [-h, h]].map(|way| self.place(way))
+    }
+
+    /// How far out it goes along each of the plane's own ways
+    pub fn out_to(&self) -> [f64; 2] {
+        let corners = self.corners();
+        [0, 1].map(|axis| corners.iter().map(|c| c[axis].abs()).fold(0.0, f64::max))
+    }
+
+    /// Whether any of a face is in it, by the face's sides as lines from the foot ([`face_lines`])
+    pub fn holds_any(&self, lines: &[([f64; 2], f64)]) -> bool {
+        self.within(lines) > 0.0
+    }
+
+    /// How much of it is within lines (the plane's units, squared: [`face_lines`])
+    fn within(&self, lines: &[([f64; 2], f64)]) -> f64 {
+        let mut whole = self.corners().to_vec();
+        for &(a, c) in lines {
+            if whole.len() < 3 {
+                return 0.0;
+            }
+            whole = cut_line(&whole, a, c);
+        }
+        if whole.len() < 3 { 0.0 } else { area(&whole) }
+    }
+
+    /// Whether a line (`a . p = c`, from the foot) is no nearer the foot than its sides are
+    fn clears(&self, (a, c): ([f64; 2], f64)) -> bool {
+        let along = [[1.0, 0.0], [0.0, 1.0]].map(|way| {
+            let p = self.place(way);
+            a[0] * p[0] + a[1] * p[1]
+        });
+        self.half * along[0].hypot(along[1]) <= c
+    }
+
+    /// How far a round place of its half side goes at the most, in the plane's units
+    pub fn furthest(&self) -> f64 {
+        let [[a, b], [c, d]] = self.along;
+        let (sum, det) = (a * a + b * b + c * c + d * d, a * d - b * c);
+        self.half * (0.5 * (sum + (sum * sum - 4.0 * det * det).max(0.0).sqrt())).sqrt() / det.abs()
+    }
+
+    /// Whether any of a round of so much (the plane's units) about a place of it, from the foot, may be in it: not if
+    /// it's all past a side
+    pub fn near(&self, place: [f64; 2], radius: f64) -> bool {
+        let at = self.at(place);
+        (0..2).all(|k| at[k].abs() <= self.half + radius * self.along[k][0].hypot(self.along[k][1]))
+    }
+}
+
 /// A coarse level's bars cut near the drone, a polygon at a time ([`near`]'s, and a substitution map's
-/// [`crate::sub_ground`]): each cut to the box of half side `half` round the foot (the polygons' corners from it, a
-/// level's units) and to the face's sides (`lines`: the face is where `a . p <= c` for each), and cut again at the
-/// squares of half side `fine`, 4 `fine`, 16 `fine`... round the foot so a bar's part near the drone has its corners
-/// near (see [`near`]); whether one of them holds the box (or all the face has of it) is the cut's `cover`.
+/// [`crate::sub_ground`]): each cut to the square round the foot (the polygons' corners from it, a level's units) and to
+/// the face's sides (`lines`: the face is where `a . p <= c` for each), and cut again at the squares of half side
+/// `fine`, 4 `fine`, 16 `fine`... round the foot (as the square's) so a bar's part near the drone has its corners
+/// near (see [`near`]); whether one of them holds the square (or all the face has of it) is the cut's `cover`.
 pub struct Cutter {
-    half: f64,
+    square: Square,
     fine: f64,
     lines: Vec<([f64; 2], f64)>,
     cut_to_face: bool,
@@ -653,47 +867,40 @@ pub struct Cutter {
 }
 
 impl Cutter {
-    /// None if none of the box is on the face: nothing of the level is drawn there
-    pub fn new(half: f64, fine: f64, lines: Vec<([f64; 2], f64)>) -> Option<Cutter> {
-        let mut out = Near::default();
-        // The box on the face: all of it, if no side comes into it
-        let mut whole = vec![[-half, -half], [half, -half], [half, half], [-half, half]];
-        for &(a, c) in &lines {
-            if whole.len() < 3 {
-                break;
-            }
-            whole = cut_line(&whole, a, c);
-        }
-        out.inside = if whole.len() < 3 { 0.0 } else { area(&whole) };
-        if !(out.inside > 0.0) {
-            return None;
-        }
-        let cut_to_face = out.inside < 4.0 * half * half * (1.0 - 1e-12);
-        Some(Cutter { half, fine, lines, cut_to_face, out })
+    /// None if none of the square is on the face: nothing of the level is drawn there
+    pub fn new(square: &Square, fine: f64, lines: Vec<([f64; 2], f64)>) -> Option<Cutter> {
+        // The square on the face: all of it, if no side comes into it
+        let out = Near { inside: square.within(&lines), ..Near::default() };
+        let cut_to_face = out.inside < square.within(&[]) * (1.0 - 1e-12);
+        (out.inside > 0.0).then_some(Cutter { square: *square, fine, lines, cut_to_face, out })
     }
 
     /// A bar's polygon (its corners from the foot) of that code, cut
     pub fn add(&mut self, polygon: Vec<[f64; 2]>, code: i8) {
-        let (half, fine) = (self.half, self.fine);
-        // (one all past a side of the box, or of the face, left out before any is cut: where the box is bigger than
+        let (Square { half, along, .. }, fine) = (self.square, self.fine);
+        // One side of a square: how far along one of its ways, either way
+        let side = |way: usize, sign: f64| along[way].map(|a| sign * a);
+        // (one all past a side of the square, or of the face, left out before any is cut: where the square is bigger than
         // the face most of its cells are, of a level of the knot's 8 cells a side cut 10 each way five in six, and
         // each was cut side by side till nothing was left: 25 December 2026)
         let past = |a: [f64; 2], c: f64| polygon.iter().all(|p| a[0] * p[0] + a[1] * p[1] > c);
-        if past([1.0, 0.0], half)
-            || past([-1.0, 0.0], half)
-            || past([0.0, 1.0], half)
-            || past([0.0, -1.0], half)
+        if (0..2).any(|way| past(side(way, 1.0), half) || past(side(way, -1.0), half))
             || self.cut_to_face && self.lines.iter().any(|&(a, c)| past(a, c))
         {
             return;
         }
-        let mut polygon = polygon;
-        for (axis, sign) in [(0, 1.0), (0, -1.0), (1, 1.0), (1, -1.0)] {
-            if polygon.len() < 3 {
-                break;
+        // A polygon cut to those sides, each a way, a sign and how far
+        let within = |polygon: &[[f64; 2]], cuts: &[(usize, f64, f64)]| {
+            let mut part = polygon.to_vec();
+            for &(way, sign, out_to) in cuts {
+                if part.len() < 3 {
+                    break;
+                }
+                part = cut_line(&part, side(way, sign), out_to);
             }
-            polygon = cut(&polygon, axis, sign, half);
-        }
+            part
+        };
+        let mut polygon = within(&polygon, &[(0, 1.0, half), (0, -1.0, half), (1, 1.0, half), (1, -1.0, half)]);
         if self.cut_to_face {
             for &(a, c) in &self.lines {
                 if polygon.len() < 3 {
@@ -705,15 +912,17 @@ impl Cutter {
         if polygon.len() < 3 {
             return;
         }
+        // (each corner along the square's ways)
+        let places: Vec<[f64; 2]> = polygon.iter().map(|&c| self.square.at(c)).collect();
         let out = &mut self.out;
-        // (a polygon that holds the box is the box itself once cut: its four corners, each a corner of the box; or,
-        // the box cut to the face, all that's left of it)
-        let on_box =
+        // (a polygon that holds the square is the square itself once cut: its four corners, each a corner of it; or,
+        // the square cut to the face, all that's left of it)
+        let on_corner =
             |c: &[f64; 2]| (c[0].abs() - half).abs() <= 1e-9 * half && (c[1].abs() - half).abs() <= 1e-9 * half;
         let holds = if self.cut_to_face {
             area(&polygon) >= out.inside * (1.0 - 1e-9)
         } else {
-            polygon.len() == 4 && polygon.iter().all(on_box)
+            polygon.len() == 4 && places.iter().all(on_corner)
         };
         if holds && code % crate::motif::CODES == crate::motif::CORE {
             out.cover = true;
@@ -727,16 +936,6 @@ impl Cutter {
         };
         // The part in the innermost square, then in each square less the one inside it: four bands, either side of
         // it and over and under it
-        let within = |polygon: &[[f64; 2]], cuts: &[(usize, f64, f64)]| {
-            let mut part = polygon.to_vec();
-            for &(axis, sign, side) in cuts {
-                if part.len() < 3 {
-                    break;
-                }
-                part = cut(&part, axis, sign, side);
-            }
-            part
-        };
         if !(fine > 0.0) || fine >= half {
             keep(polygon);
             return;
@@ -745,7 +944,7 @@ impl Cutter {
         // small as its distance asks already: most of them, and none is cut)
         let (mut nearest, mut furthest) = (f64::INFINITY, 0.0f64);
         let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
-        for c in &polygon {
+        for c in &places {
             furthest = furthest.max(c[0].abs()).max(c[1].abs());
             for a in 0..2 {
                 lo[a] = lo[a].min(c[a]);
@@ -928,6 +1127,84 @@ mod tests {
         assert_eq!(found[1].base, (IBig::from(0), IBig::from(3)));
     }
 
+    /// By a corner of 5 degrees a side 30 steps off along the lattice is 2.6 straight across: near enough to have the
+    /// face over it as a ground. (By the steps alone it was found only once every level's near cut reached over it, and
+    /// none could be cut: a review's find, 1 January 2027)
+    #[test]
+    fn a_side_near_straight_across_a_sharp_corner_is_near() {
+        let at = |degrees: f64| [degrees.to_radians().cos(), degrees.to_radians().sin(), 0.0];
+        let positions = [[0.0; 3], at(0.0), at(5.0), at(10.0)];
+        let faces = vec![vec![0, 1, 2], vec![0, 2, 3]];
+        let flat = crate::chart::Bilinear::new(&positions, &faces).unwrap();
+        let mesh = Mesh::new(faces, flat.sigma_lo.clone(), flat.sigma_hi.clone(), vec![0.0; 2]).unwrap();
+        let chart = Chart::Flat(&flat);
+        let world = World::new(IBig::from(1024), 1.0, 0, IBig::from(300), IBig::from(300));
+        let base = (IBig::from(30), IBig::from(600));
+        let base_offset = world.offset(&chart, 0, &base.0, &base.1).unwrap();
+        let (d, normal, height) = ([0.0; 2], Some([0.0, 0.0, 1.0]), 1.0);
+        let below = Below { face: 0, base, d, base_offset, foot: base_offset, normal, height };
+        let spaced = ground(&mesh, &chart, &world, 10, 2, &below).unwrap().across_sides();
+        let sharp = 5f64.to_radians();
+        let (long, apart) = (2.0 * (sharp / 2.0).sin(), sharp.sin());
+        let right = [apart, apart / long, apart];
+        assert!((0..3).all(|s| (spaced[s] - right[s]).abs() < 1e-9), "{spaced:?} not {right:?}");
+        let found = |reach: f64| {
+            let found = grounds(&mesh, &chart, &world, 10, 2, &below, reach).unwrap();
+            found.iter().map(|ground| ground.face).collect::<Vec<_>>()
+        };
+        assert_eq!((found(5.0), found(5.5)), (vec![0], vec![0, 1]), "{} off", 30.0 * apart);
+        // Ten such faces round the corner, the foot over the middle of one, 400 steps from it: the two beside it, and
+        // all ten once what's in sight comes over those as well
+        let positions: Vec<V3> = [[0.0; 3]].into_iter().chain((0..=10).map(|k| at(5.0 * k as f64))).collect();
+        let faces: Vec<Vec<usize>> = (1..=10).map(|k| vec![0, k, k + 1]).collect();
+        let flat = crate::chart::Bilinear::new(&positions, &faces).unwrap();
+        let mesh = Mesh::new(faces, flat.sigma_lo.clone(), flat.sigma_hi.clone(), vec![0.0; 10]).unwrap();
+        let chart = Chart::Flat(&flat);
+        let world = World::new(IBig::from(1024), 1.0, 5, IBig::from(300), IBig::from(300));
+        let base = (IBig::from(200), IBig::from(200));
+        let base_offset = world.offset(&chart, 5, &base.0, &base.1).unwrap();
+        let below = Below { face: 5, base, d, base_offset, foot: base_offset, normal, height };
+        let count = |reach: f64| grounds(&mesh, &chart, &world, 10, 2, &below, reach).unwrap().len();
+        assert_eq!([30.0, 50.0, 90.0, 100.0].map(count), [1, 3, 3, 10], "{} off each side", 200.0 * apart);
+    }
+
+    /// A near cut has all of its square's bars however sharp a corner the face's two sides meet at, and however much
+    /// longer one is: the square is a long sliver across the cells there. (Gone by the cells of the box round it, up to
+    /// 5 degrees there seemed to be too many, and the cut came out empty, the level drawn by nothing: a review's find, 1
+    /// January 2027)
+    #[test]
+    fn a_near_cut_by_a_sharp_corner_has_all_its_bars() {
+        let polygons = [0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0];
+        let bars = [crate::bars::Bars {
+            kind: 0,
+            mirror: false,
+            polygons: &polygons,
+            counts: &[4],
+            codes: &[0],
+            width: 4,
+            span: 1.0,
+            probe: &[],
+        }];
+        let degrees =
+            [0.0, 0.05, 0.5, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 10.0, 30.0, 90.0, 150.0, 176.0, 179.0, 179.9, 180.0];
+        for (degrees, longer) in degrees.into_iter().flat_map(|a| [1.0, 2.0, 30.0, 300.0].map(|longer| (a, longer))) {
+            let angle = f64::to_radians(degrees);
+            let frame = [[1.0, 0.0, 0.0], [angle.cos() / longer, angle.sin() / longer, 0.0]];
+            // (so many cells to the sight, and the widest the host asks for)
+            for sight in [0.01, 1.0, 1.75, 2.4, 6.0, 11.0] {
+                let square = Square::on_map(&frame, 1.25 * sight, (5.0 * sight).min(WIDEST));
+                let found = near([0.3, 0.1], &square, 0.0, &bars, None, false, None);
+                let (mut all, mut at) = (0.0, 0);
+                for &size in &found.sizes {
+                    all += super::area(&found.corners[at..at + size]);
+                    at += size;
+                }
+                let whole = super::area(&square.corners());
+                assert!((all - whole).abs() < 1e-6 * whole, "{degrees}, {longer}, {sight}: {all} of {whole}");
+            }
+        }
+    }
+
     #[test]
     fn a_coarse_levels_bars_are_cut_to_the_face() {
         // A cell that's all one bar; the box 0.05 each way round the foot, and the face's second side 0.02 on
@@ -942,7 +1219,7 @@ mod tests {
             span: 1.0,
             probe: &[],
         };
-        let found = near([0.3, 0.1], 0.05, 0.0, &[bars], None, false, Some(&[9.0, 0.02, 9.0, 9.0]));
+        let found = near([0.3, 0.1], &Square::plain(0.05), 0.0, &[bars], None, false, Some(&[9.0, 0.02, 9.0, 9.0]));
         assert!((found.inside - 0.07 * 0.1).abs() < 1e-12 && found.cover && found.sizes == [4], "{found:?}");
         assert!(found.corners.iter().all(|c| c[0] <= 0.02 + 1e-12 && c[0] >= -0.05 - 1e-12));
         // (a triangle's long side: what's left is the box's corner under it)
@@ -956,7 +1233,8 @@ mod tests {
             span: 1.0,
             probe: &[],
         };
-        let found = near([0.3, 0.1], 0.05, 0.0, &[bars], None, true, Some(&[9.0, 0.0, 9.0, f64::INFINITY]));
+        let found =
+            near([0.3, 0.1], &Square::plain(0.05), 0.0, &[bars], None, true, Some(&[9.0, 0.0, 9.0, f64::INFINITY]));
         assert!((found.inside - 0.005).abs() < 1e-12 && found.cover && found.sizes == [3], "{found:?}");
         // (and the face nowhere in the box: nothing)
         let bars = crate::bars::Bars {
@@ -969,7 +1247,7 @@ mod tests {
             span: 1.0,
             probe: &[],
         };
-        let found = near([0.3, 0.1], 0.05, 0.0, &[bars], None, false, Some(&[9.0, -0.2, 9.0, 9.0]));
+        let found = near([0.3, 0.1], &Square::plain(0.05), 0.0, &[bars], None, false, Some(&[9.0, -0.2, 9.0, 9.0]));
         assert!(found.inside == 0.0 && found.sizes.is_empty() && !found.cover);
     }
 
@@ -987,7 +1265,7 @@ mod tests {
             span: 1.0,
             probe: &[],
         };
-        let found = near([0.3, 0.1], 0.05, 0.0, &[bars], None, false, None);
+        let found = near([0.3, 0.1], &Square::plain(0.05), 0.0, &[bars], None, false, None);
         // (the box is inside the bar: the box itself, and it holds the view)
         assert!(found.cover && found.sizes == [4]);
         for corner in &found.corners {
@@ -1004,7 +1282,7 @@ mod tests {
             span: 1.0,
             probe: &[],
         };
-        let found = near([0.3, 0.2], 0.1, 0.0, &[bars], None, false, None);
+        let found = near([0.3, 0.2], &Square::plain(0.1), 0.0, &[bars], None, false, None);
         assert!(!found.cover && found.sizes == [4]);
         let top = found.corners.iter().map(|c| c[1]).fold(f64::NEG_INFINITY, f64::max);
         assert!((top - 0.05).abs() < 1e-12, "the bar's side is 0.05 over the foot: {top}");
@@ -1019,7 +1297,7 @@ mod tests {
             span: 1.0,
             probe: &[],
         };
-        let found = near([0.0, 0.0], 0.1, 0.0, &[bars], None, false, None);
+        let found = near([0.0, 0.0], &Square::plain(0.1), 0.0, &[bars], None, false, None);
         assert_eq!(found.sizes, [4, 4], "the two cells over the point's line: {found:?}");
         // Cut at the squares round the foot: the same area in more pieces, none wider than its distance allows
         let bars = crate::bars::Bars {
@@ -1032,7 +1310,7 @@ mod tests {
             span: 1.0,
             probe: &[],
         };
-        let whole = near([0.3, 0.1], 0.08, 0.0, &[bars], None, false, None);
+        let whole = near([0.3, 0.1], &Square::plain(0.08), 0.0, &[bars], None, false, None);
         let bars = crate::bars::Bars {
             kind: 0,
             mirror: false,
@@ -1043,7 +1321,7 @@ mod tests {
             span: 1.0,
             probe: &[],
         };
-        let split = near([0.3, 0.1], 0.08, 0.005, &[bars], None, false, None);
+        let split = near([0.3, 0.1], &Square::plain(0.08), 0.005, &[bars], None, false, None);
         let area = |found: &Near| {
             let (mut sum, mut at) = (0.0, 0);
             for &size in &found.sizes {
@@ -1094,6 +1372,86 @@ mod tests {
                 .flat_map(|p| c.iter().map(move |q| (p[0] - q[0]).abs().max((p[1] - q[1]).abs())))
                 .fold(0.0, f64::max);
             assert!(widest <= 8.0 * nearest.max(0.005) + 1e-12, "a piece {widest} across, {nearest} from the foot");
+        }
+    }
+
+    /// A near cut's square is as wide as asked in the map, both ways, however long a step of the level's plane is either
+    /// way or leans: the floor's box was as many steps each way, at most 4 times as many as the longer asks, and by faces
+    /// more unlike than that its bars ended before the sight did (1 January 2027). And it holds no more of the level than
+    /// it's allowed.
+    #[test]
+    fn a_near_cuts_square_is_as_wide_in_the_map_both_ways() {
+        // (a bar all over every cell, and so all over the square)
+        let polygons = [0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0];
+        let bars = [crate::bars::Bars {
+            kind: 0,
+            mirror: false,
+            polygons: &polygons,
+            counts: &[4],
+            codes: &[0],
+            width: 4,
+            span: 1.0,
+            probe: &[],
+        }];
+        let area = |polygon: &[V3]| {
+            let n = polygon.len();
+            let twice = (1..n - 1).fold([0.0; 3], |sum: V3, k| {
+                let (a, b) = (
+                    [0, 1, 2].map(|c| polygon[k][c] - polygon[0][c]),
+                    [0, 1, 2].map(|c| polygon[k + 1][c] - polygon[0][c]),
+                );
+                [
+                    sum[0] + a[1] * b[2] - a[2] * b[1],
+                    sum[1] + a[2] * b[0] - a[0] * b[2],
+                    sum[2] + a[0] * b[1] - a[1] * b[0],
+                ]
+            });
+            norm(twice) / 2.0
+        };
+        let reach = 2.0;
+        // (a step's length each way, and how far the second leans)
+        for (x, y, lean) in [(3.0, 3.0, 0.0), (8.0, 0.8, 0.0), (0.2, 6.0, 0.4), (5.0, 0.3, 0.9), (1e200, 1e199, 0.3)] {
+            let far = f64::max(x, y) / 5.0;
+            let frame: [V3; 2] =
+                [[0.6 * x, 0.0, 0.8 * x], [lean * 0.6 * y, (1.0 - lean * lean).sqrt() * y, lean * 0.8 * y]];
+            let (x, y) = ([0, 1, 2].map(|c| frame[0][c] / far), [0, 1, 2].map(|c| frame[1][c] / far));
+            let square = Square::on_map(&frame, reach * far, 1e6);
+            assert!((square.reach() / far - reach).abs() < 1e-9, "{frame:?}: {} across", square.reach() / far);
+            // The square's corners, and all that's cut of the level, on the map: its sides `reach` off, its corners
+            // that times the square root of 2, and as much of the level as it holds
+            let on_map = |p: &[f64; 2]| [0, 1, 2].map(|c| p[0] * x[c] + p[1] * y[c]);
+            for corner in square.corners() {
+                assert!((norm(on_map(&corner)) - reach * 2f64.sqrt()).abs() < 1e-9, "{frame:?}: {corner:?}");
+            }
+            let found = near([0.3, 0.1], &square, 0.1 * square.half, &bars, None, false, None);
+            let (mut all, mut at) = (0.0, 0);
+            for &size in &found.sizes {
+                all += area(&found.corners[at..at + size].iter().map(on_map).collect::<Vec<_>>());
+                at += size;
+            }
+            assert!((all - 4.0 * reach * reach).abs() < 1e-6, "{frame:?}: {all} cut of {}", 4.0 * reach * reach);
+            // No more of the level than it may hold, and then as wide both ways still
+            let least = Square::on_map(&frame, reach * far, 0.01);
+            let corners = least.corners().map(|corner| norm(on_map(&corner)));
+            assert!(super::area(&least.corners()) <= 0.02 * 0.02 * (1.0 + 1e-9), "{frame:?}: {least:?}");
+            assert!(corners.iter().all(|c| (c - corners[0]).abs() < 1e-9 * corners[0]), "{frame:?}: {corners:?}");
+            // How far a round place of its half side goes, and a tile it comes by
+            let out = (0..3600).map(|k| (k as f64 * std::f64::consts::TAU / 3600.0).sin_cos());
+            let out = out.map(|(sin, cos)| square.place([square.half * cos, square.half * sin]));
+            let most = out.map(|p| p[0].hypot(p[1])).fold(0.0, f64::max);
+            assert!((square.furthest() - most).abs() < 1e-3 * most, "{frame:?}: {} not {most}", square.furthest());
+            assert!(square.near(square.corners()[0], 0.0) || square.near(square.corners()[0], 1e-9 * most));
+            assert!(!square.near(square.corners()[0].map(|c| 1.1 * c), 0.0));
+        }
+        // Steps that are as long and at right angles: as many of them each way as of the map's units, to the last digit
+        let square = Square::on_map(&[[4.0, 0.0, 0.0], [0.0, 0.0, 4.0]], 3.0, 10.0);
+        assert_eq!(Square { unit: 1.0, ..square }, Square::plain(0.75));
+        assert_eq!(square.furthest(), 0.75);
+        // No steps at all, or both along one line: a square all the same, no numbers that aren't
+        for frame in [[[0.0; 3]; 2], [[1.0, 0.0, 0.0], [2.0, 0.0, 0.0]]] {
+            let square = Square::on_map(&frame, 1.0, 4.0);
+            let found = square.corners().iter().flatten().all(|c| c.is_finite() && c.abs() <= 4.0 / LEAST_UNLIKE);
+            assert!(found && square.half > 0.0, "{square:?}");
         }
     }
 
