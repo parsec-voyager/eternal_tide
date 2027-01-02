@@ -158,12 +158,15 @@ copies_bends_inside   | mac   | 200 | @pc @test=march_check --map=@made:horned_i
 copies_bends_ends     | mac   | 200 | @pc @test=march_check --map=@made:hoops_in.copies.json --drone
 copies_bends_ring     | mac   | 200 | @pc @test=march_check --map=@made:hoops_ring.copies.json --drone
 copies_bends_still    | mac   | 200 | @pc @res=640x360 @test=march_still --map=@made:horned_deep.copies.json --drone --resolution=1
+copies_crystal        | mac   | 200 | @pc @test=march_check --map=@made:crystal.copies.json --drone
+copies_crystal_deep   | mac   | 200 | @pc @test=march_check --map=@made:crystal_deep.copies.json --drone
 copies_lines          | mac   | 200 | @pc @test=blender_lines --map=@made:forest_in.copies.json --rounds=1
 copies_view           | mac   | 300 | @pc @res=640x480 --map=@made:forest_in.copies.json --drone
 copies_flight         | mac   | 300 | @pc --map=res://maps/fork.copies.json --loops=3
 copies_flight_forest  | mac   | 300 | @pc @test=copies_flight --map=@made:forest.copies.json --loops=2
 copies_flight_boxes   | mac   | 300 | @pc @res=480x270 @test=copies_flight --map=@made:pythagoras.copies.json --loops=3 --specks=0.002
 copies_flight_bends   | mac   | 300 | @pc @res=480x270 @test=copies_flight --map=@made:horned.copies.json --loops=3
+copies_flight_crystal | mac   | 300 | @pc @test=copies_flight --map=@made:crystal.copies.json --loops=2
 copies_climb          | mac   | 300 | @pc=beside --map=@made:climb.copies.json
 copies_climb_odd      | mac   | 300 | @pc=beside @test=copies_climb --map=@made:odd.copies.json
 copies_lens_clip      | mac   | 200 | @pc=headless @test=fractal_lens_clip --map=@made:forest.copies.json
