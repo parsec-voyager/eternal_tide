@@ -6,7 +6,8 @@ extends Node
 ## this dive they were behind from the first to the last; then each level built before was built round where the drone was
 ## too soon, and they were behind for half of it (2 January 2027: straight down, where it's always the same place, none of
 ## that showed). The frames' own count of it (pieces_text(): "behind for ... s"). "IN TIME PASS", or how long they were
-## behind and FAIL.
+## behind and FAIL. --reach-most=9.8, the headset's: a desktop's reach has the Penrose plane ask for 9 s of builds in 10,
+## and how late they are goes by the machine.
 
 const Args := preload("res://args.gd")
 const DIVE := 16.0
