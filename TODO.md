@@ -1013,10 +1013,10 @@ Left:
   1 s each in the headset, and the drone was past where each was for before it landed. Now a frames build on a smooth map
   looks as far as the sides round the drone go, and further if those found are longer (`sub_pieces::lay()`); the far-off
   levels look as they did, their windows having to be covered. And the count ("behind") now takes a level whose pieces
-  are all out of the drone's reach as not built: figures before this day leave those out (1.1 s of 5.5 in that flight).
-  In the cloud on three cores by the new count, before and after: that flight's 35 s near the top 9.7 and 4.4 s, five
-  turns back in of 1.5 s each 2.5 and 0.2 (`frames_turning_in.gd`), a 20 s dive at 32 heights a second 12.5 and 7.6.
-  Left: in that dive the finest level built out of the drone's reach a third of the time, and the cuts of levels 1 to 3
+  are all out of the drone's reach as not built: figures before this day leave those out (1.1 s of some 5 in that flight).
+  In the cloud on three cores by the new count, before and after: that flight's 35 s near the top 7.1 and 2.7 s, five
+  turns back in of 1.5 s each 4 and 1 (`frames_turning_in.gd`), a 20 s dive at 32 heights a second 9.7 and 6.4.
+  Left: in that dive the finest level built out of the drone's reach a quarter of the time, and the cuts of levels 1 to 3
   near the top, 40 to 95 ms each where the point below jumps across the torus.
 - The add-on's the same way (its early levels the soonest between: add-on 939f1b3); its dive on the Darb torus with
   frames at 36 heights a second the same as before (it never outruns the range there).

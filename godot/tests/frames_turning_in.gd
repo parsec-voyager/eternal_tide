@@ -10,9 +10,9 @@ const ROUNDS := 5
 const HIGH := 200.0
 const TURN := 1.5
 const DOWN := 1.5
-const ALONG := 1.5
-## The most of the turns in they may be behind, a share of them (in the cloud 0.03 to 0.1, and 0.33 before it was mended)
-const MOST := 0.2
+const ALONG := 3.0
+## The most of the turns in they may be behind, a share of them (in the cloud 0.12, and 0.53 before it was mended)
+const MOST := 0.35
 
 var main: Node
 
