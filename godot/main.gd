@@ -306,7 +306,9 @@ func _physics_process(_delta: float) -> void:
 ## The map's frames told where the picture is drawn from, last in the frame's processing (after the flight, the map's
 ## tick and the headset's placing of its origin): the pieces outside the view aren't sent to be drawn (the map's
 ## frames_look(): frames/view.rs). Both eyes' in the headset. No eyes while another camera draws the same world (the
-## headset's thumbnail), or with a test's --frames-whole: everything is drawn, as it was before 22 December 2026.
+## headset's thumbnail), or with a test's --frames-whole: everything is drawn, as it was before 22 December 2026. But a
+## Blender scene takes that camera's as one more: all of a big one put back to be drawn in one frame, and left out again
+## in the next ones, would be megabytes each time.
 ## In a pause too (_ready()): the head still turns.
 func frames_look() -> void:
 	if map == null or not map.has_method("frames_look"):
@@ -314,7 +316,7 @@ func frames_look() -> void:
 	var eyes: Array[Transform3D] = []
 	var lenses: Array[Projection] = []
 	var slack := 0.0
-	if not frames_whole and not (taking and xr != null):
+	if not frames_whole and not (taking and xr != null and not map.is_class("ErScene")):
 		if xr != null:
 			slack = xr.eyes(eyes, lenses)
 		else:

@@ -26,7 +26,7 @@ const BIG: f64 = 0.95;
 const ONE_PLACE: f32 = 4.0 * f32::EPSILON;
 
 /// The way a triangle looks, however long (Godot's are wound clockwise as they're seen); nothing, of one that is
-fn way([a, b, c]: [Vector3; 3]) -> Vector3 {
+pub(super) fn way([a, b, c]: [Vector3; 3]) -> Vector3 {
     even(c - a).cross(even(b - a))
 }
 

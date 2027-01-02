@@ -990,7 +990,9 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   from near by: all of each, once, wherever the camera is; and it holds a flat-shaded object's faces and coarser levels
   in both sizes of scene, and that each corner is where the file has it. And `scene_seen` draws one as the game does,
   what nobody can see left out, and whole, from 70 places, and holds the two pictures against each other: behind a wall,
-  in an object, through a hole, and where two objects' faces lie in one place. The engine's side of it is
+  in an object, through a hole, and where two objects' faces lie in one place. Since 2 January 2027 on eight ways flown
+  past them too, a look a step, the eye turning up to 8 degrees a step: which groups of a mesh's triangles are sent is
+  found out bit by bit, and holds only as far as the eyes have gone. The engine's side of it is
   `crates/engine/tests/behind.rs` and `closest.rs`.
 - 12-27 no test looked at a scene's object that's mirrored by its scale (S X -1, Ctrl+M): smooth it was lit from the wrong
   side, and flat-shaded too from afar, or by a MatCap from near by (found by a code review) -> regress

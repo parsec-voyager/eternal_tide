@@ -879,6 +879,11 @@ walls, copies lying in one place): 0.35 to 0.80 now. Left:
   it that place would be slower yet. Coarser ones from nearer by show. The test dives the same way each time now.
 - The other two are fine lattices (36 of 49,152 faces, a net of 983,040) that lose a third to a half of their area at the
   first coarser level: fewer triangles would change how they look from afar, the user's to say.
+- Since 2 January 2027 only the groups of a big mesh's triangles that some eye may see are sent (`scene/groups.rs`). A
+  second or two into the dive, millions sent for one eye, in the order 67, 63 and 60 above: 1.72 to 0.65, 1.78 to 1.25
+  and 2.66 to 1.65. Those in the bins are as many as before, and the picture's the same. **To do:** the headset: what it
+  saves there, by the logs of 1 January some 2 ms for a million, and whether the writes cost a frame in a quick flip
+  (up to 3 MB in the first one, in the cloud's count).
 Origin: there since the maps are (found by the first headset flights of them, 27 December 2026).
 Last checked: 2027-01-01, 6efb29d in the headset (the one at 63), 77f4ed9 (the other two), as above.
 

@@ -23,9 +23,11 @@
 mod closed;
 mod doubles;
 mod flat;
+mod groups;
 mod parts;
 mod seen;
 mod shapes;
+mod sheet;
 
 use crate::drone::GodotDrone;
 use crate::drone::{self, Drone, godot_axes, map_axes, overrides};
@@ -38,6 +40,7 @@ use eternal_tide_core::features::{Surroundings, Target};
 use eternal_tide_engine::chart::V3;
 use eternal_tide_engine::closest::Triangles;
 use godot::classes::file_access::ModeFlags;
+use godot::classes::resource_loader::CacheMode;
 use godot::classes::{
     ArrayMesh, DirAccess, FileAccess, GltfDocument, GltfState, INode3D, MeshInstance3D, Node, Node3D, PackedScene,
     ResourceLoader, ResourceSaver, Shader, ShaderMaterial,
@@ -430,8 +433,7 @@ impl Cut {
 /// vr_drone_simple's 4.3M triangles, each time it loaded)
 const MESH_CACHE: &str = "user://map_meshes";
 /// How they're made: another text here when that changes, so those kept from before aren't read
-const MESHES_MADE: &str =
-    "in parts, flat ones by their places, coarser smooth 4, outlines' own levels 1, closed ones and holes told 2";
+const MESHES_MADE: &str = "in parts, flat ones by their places, coarser smooth 4, outlines' own levels 1, closed ones and holes told 2, groups 3";
 
 /// How a glTF is read: its corners where they are (EditorSceneFormatImporter's IMPORT_FORCE_DISABLE_MESH_COMPRESSION).
 /// As it reads one by itself, Godot puts each on a grid of 65,536 steps across its mesh, as it did here until 27
@@ -460,7 +462,9 @@ fn meshes(
     let file = format!("{name}.{length}.{hash:016x}.scn");
     let cache = format!("{MESH_CACHE}/{file}");
     if FileAccess::file_exists(&cache) && FileAccess::get_modified_time(&cache) >= FileAccess::get_modified_time(glb) {
-        let scene = ResourceLoader::singleton().load(&cache).and_then(|r| r.try_cast::<PackedScene>().ok());
+        // (its meshes this map's alone: what nobody sees of them is left out of their lists, groups.rs)
+        let scene = ResourceLoader::singleton().load_ex(&cache).cache_mode(CacheMode::IGNORE).done();
+        let scene = scene.and_then(|r| r.try_cast::<PackedScene>().ok());
         if let Some(root) = scene.and_then(|s| s.instantiate()) {
             return Ok((root, true));
         }
@@ -484,9 +488,10 @@ fn meshes(
         let Some(mesh) = node.get_mesh().and_then(|m| m.try_cast::<ArrayMesh>().ok()) else { continue };
         let flat = flat(&node);
         let at = *seen.entry((mesh.instance_id(), flat)).or_insert_with(|| {
-            wanted.push(shapes::Wanted { mesh, flat });
+            wanted.push(shapes::Wanted { mesh, flat, users: 0 });
             wanted.len() - 1
         });
+        wanted[at].users += 1;
         nodes.push((node, at));
     }
     let made = shapes::shapes(&wanted, cut);
@@ -1150,10 +1155,12 @@ impl ErScene {
     }
 
     /// A test's: how many of the biggest triangles things were looked for behind last frame, how many meshes were behind
-    /// them, and how many of those drawn were drawn from the front only
+    /// them, and how many of those drawn were drawn from the front only, and were out of the view; of the meshes sent in
+    /// groups, the triangles and those of them sent; and the writes for that since the start, their bytes
+    /// and the time it took (us)
     #[func]
     fn seen_stats(&self) -> PackedInt32Array {
-        self.seen.as_ref().map_or(PackedInt32Array::new(), |seen| seen.told.iter().map(|&n| n as i32).collect())
+        self.seen.as_ref().map_or(PackedInt32Array::new(), |seen| seen.stats())
     }
 
     /// The scene's own outlines (each object's back faces drawn wider) drawn or not: not while the host draws Blender's
@@ -1263,8 +1270,9 @@ impl ErScene {
                 f.clip_end,
                 ms,
                 self.seen.as_ref().map_or(String::new(), |s| {
-                    let [walls, behind, front] = s.told;
-                    format!(", {walls} walls, {behind} meshes behind them, {front} without far sides, {looked:.2} ms")
+                    let [walls, behind, front, outside] = s.told;
+                    let (sent, all) = (s.sent.sent / 1000, s.sent.all / 1000);
+                    format!(", {walls} walls, {behind} meshes behind them, {outside} out of view, {front} without far sides, {sent}k of {all}k triangles, {looked:.2} ms")
                 })
             )
             .as_str(),

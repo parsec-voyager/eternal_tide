@@ -159,6 +159,16 @@ func check_levels(meshes: Array, side: float, what: String) -> void:
 		count[0.0] / 3, count["least"] / 3, "" if wrong.is_empty() else "; " + ", ".join(wrong)])
 
 
+## What an object or a part of it is drawn with: its shader and color, and its outlines'. By one material for all of it,
+## the outlines' the next pass; or by one a surface, where the outlines are one of their own
+func coat_of(node: MeshInstance3D) -> Array:
+	var own: ShaderMaterial = node.material_override
+	var lines: Material = own.next_pass if own != null else node.get_surface_override_material(1)
+	if own == null:
+		own = node.get_surface_override_material(0)
+	return [own.shader, own.get_shader_parameter("object_color"), lines]
+
+
 func fly_big(time: String) -> void:
 	var scene := opened(BIG)
 	await process_frame
@@ -171,7 +181,7 @@ func fly_big(time: String) -> void:
 	check(parts.all(func(part: ArrayMesh) -> bool: return part.surface_get_array_index_len(0) <= 3 * PART_MOST),
 		"%s: none of more than %d triangles" % [time, PART_MOST])
 	check(first.get_children().all(func(part: MeshInstance3D) -> bool:
-		return part.material_override == first.material_override and part.transform == Transform3D.IDENTITY),
+		return coat_of(part) == coat_of(first) and part.transform == Transform3D.IDENTITY),
 		"%s: drawn with its material, where it is" % time)
 	var whole := levels(first.mesh)
 	var least: int = whole[whole.keys().max()].size() / 3
