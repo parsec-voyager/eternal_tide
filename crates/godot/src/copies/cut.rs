@@ -1,5 +1,5 @@
 //! How a copies map's solids are cut into triangles: the levels of detail there are ([`CUTS`]), and which of them a
-//! solid takes as it's seen ([`cone_level()`], [`disk_level()`], [`block_level()`]). It's their number a headset has no time for: 4 to 6
+//! solid takes as it's seen ([`cone_level()`], [`disk_level()`], [`block_level()`], [`bend_level()`]). It's their number a headset has no time for: 4 to 6
 //! thousandths of a second a frame for a million of them, however little each one's corners take to work out (The
 //! Forest, 25 December 2026). So a solid has those its size asks for, only where something of it shows.
 //!
@@ -9,10 +9,13 @@
 
 use eternal_tide_engine::chart::V3;
 use eternal_tide_engine::copies::Shown;
+use eternal_tide_engine::copies::bend::Arc;
 #[cfg(test)]
 use eternal_tide_engine::copies::{Form, WHOLLY};
 use std::array::from_fn;
 use std::f64::consts::PI;
+#[cfg(test)]
+use std::f64::consts::TAU;
 use std::sync::LazyLock;
 
 /// A round cut in steps of some angle is off by its radius times that angle squared over 12 at the most, its corners
@@ -40,7 +43,7 @@ const LARGE: f64 = 600.0;
 const LONG: f64 = 1000.0;
 
 /// A level of detail
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Cut {
     /// A twig a few pixels wide, in two triangles (copies_line.gdshader). In one, as big, it's out by most of a pixel at
     /// its foot and its point, and twice as many of a tree's pixels see past an edge
@@ -69,6 +72,10 @@ pub(super) enum Cut {
     Block { sides: usize, rows: usize },
     /// One the eye may be inside of: all of it
     InsideBlock { rows: usize },
+    /// A bend (copies_bend.gdshader) in so many pieces along, each as far round as it's seen in so many ways
+    Bend { pieces: usize, ways: usize },
+    /// The same all the way round, for one the eye may be inside of or looks at the point of
+    RoundBend { pieces: usize, ways: usize },
 }
 
 use Cut::*;
@@ -129,8 +136,23 @@ pub(super) const CUTS: [Cut; LEVELS] = [
     Block { sides: 3, rows: 1 },
     Block { sides: 3, rows: 8 },
     InsideBlock { rows: 8 },
+    Bend { pieces: 4, ways: 3 },
+    Bend { pieces: 6, ways: 5 },
+    Bend { pieces: 10, ways: 8 },
+    Bend { pieces: 20, ways: 8 },
+    Bend { pieces: 16, ways: 16 },
+    Bend { pieces: 34, ways: 14 },
+    Bend { pieces: 56, ways: 20 },
+    Bend { pieces: 34, ways: 34 },
+    Bend { pieces: 72, ways: 40 },
+    Bend { pieces: 160, ways: 48 },
+    RoundBend { pieces: 6, ways: 6 },
+    RoundBend { pieces: 12, ways: 10 },
+    RoundBend { pieces: 24, ways: 16 },
+    RoundBend { pieces: 48, ways: 32 },
+    RoundBend { pieces: 160, ways: 112 },
 ];
-pub(super) const LEVELS: usize = 53;
+pub(super) const LEVELS: usize = 68;
 /// How thick (pixels) the round edge of a disk may be for each of its bands squared: half a pixel off where half of the
 /// way round it is seen
 const EDGE: f64 = 0.8;
@@ -149,6 +171,7 @@ impl Cut {
             InsideDisk { ways, rows, bands } => 2 * ways * (2 * rows + bands),
             Block { sides, rows } => 2 * sides * rows * rows,
             InsideBlock { rows } => 12 * rows * rows,
+            Bend { pieces, ways } | RoundBend { pieces, ways } => 2 * pieces * ways,
         }
     }
 }
@@ -216,6 +239,73 @@ pub(super) fn block_level(shown: &Shown, half: V3, nearer: f64, seen: &Seen) -> 
     (first(|cut| matches!(*cut, Block { sides: own, rows } if if wall { rows > 1 } else { own == sides })), from)
 }
 
+/// How far off its arc a bend's outline is at the most (pixels), cut in straight pieces, and off its round skin, cut in
+/// flat ones
+const ARC: f64 = 0.35;
+/// So much smaller than it is, in pixels and at the most of its radius, a ball is drawn at a bend's end: in the seam there
+/// it's seen all the same, but doesn't come out of the flat pieces to either side
+const SUNK: f64 = 1.0;
+const SUNK_MOST: f64 = 0.125;
+/// But not one that stands out by this much of its radius or more (ends.rs has a tenth on top of what it finds)
+pub(super) const RIM: f64 = 0.25;
+/// A bend that's seen this much of the way round or more somewhere, from over its thin end, is drawn all the way round
+const ROUND: f64 = 0.8;
+/// At how many places of it that's looked for
+const PLACES: usize = 24;
+
+/// By how much smaller (map units) a ball at a bend's end is drawn
+pub(super) fn sunk(radius: f64, seen: &Seen) -> f64 {
+    (SUNK / seen.pixels).min(SUNK_MOST * radius)
+}
+
+/// Into how many pieces along it and how many ways round, as far as it's seen, a bend is to be cut, and whether all the way
+/// round, the eye going so far at the most while the pick is drawn
+fn bend_cut(arc: &Arc, nearer: f64, seen: &Seen) -> ([f64; 2], bool) {
+    let off = nearer / arc.circle;
+    let turn = arc.ends[1] - arc.ends[0];
+    let straight = (1.0 - arc.lean * arc.lean).sqrt();
+    // (a pixel's angle, and that a piece or a strip so long is off by as much: its square over 8 of its radius)
+    let fine = (seen.pixels * seen.far / (8.0 * ARC)).sqrt();
+    // The shader's pieces are 2 near (1 + x) long by a place so far on from where the eye's near it: near x (2 + x)
+    let near = (arc.above.hypot(arc.along) - off).max(seen.far / arc.circle - off).max(1e-12);
+    let steps = arc.ends.map(|end| (1.0 + end.abs() / near).sqrt() - 1.0);
+    let steps = if arc.ends[0] < 0.0 && arc.ends[1] > 0.0 { steps[0] + steps[1] } else { (steps[0] - steps[1]).abs() };
+    let (mut longest, mut ways, mut round) = (0.0f64, 0.0f64, seen.inside);
+    for k in 0..=PLACES + 2 {
+        let at = match k.checked_sub(PLACES + 1) {
+            None => arc.ends[0] + turn * k as f64 / PLACES as f64,
+            Some(0) => near.min(arc.ends[1]),
+            Some(_) => (-near).max(arc.ends[0]),
+        };
+        let [above, far, along] = arc.seen(at);
+        let away = (above.hypot(along) - off).max(near);
+        let thick = arc.thick + arc.lean * at;
+        let long = 2.0 * (near * (near + at.abs())).sqrt();
+        longest = longest.max(long * ((1.0 + thick) / away).sqrt());
+        if above <= -off {
+            continue;
+        }
+        // (the cosine of how far round that is seen)
+        let shows = (1.0 - (above + off) / (straight * (far - off).max(1e-30))).max(-1.0).acos();
+        round |= shows > ROUND * PI;
+        ways = ways.max(2.0 * shows * (thick / away).sqrt());
+    }
+    ([steps * longest * fine, ways * fine], round)
+}
+
+/// The level of detail for a bend, the eye going so far at the most while the pick is drawn: of those that are as fine as
+/// it takes, or else of the finest, the one with the fewest triangles
+pub(super) fn bend_level(arc: &Arc, nearer: f64, seen: &Seen) -> usize {
+    let ([pieces, ways], round) = bend_cut(arc, nearer, seen);
+    first(|cut| match *cut {
+        Bend { pieces: own, ways: there } => !round && (own == 160 || own as f64 >= pieces && there as f64 >= ways),
+        RoundBend { pieces: own, ways: there } => {
+            round && (own == 160 || !seen.inside && own as f64 >= pieces && there as f64 >= ways)
+        }
+        _ => false,
+    })
+}
+
 fn dot(a: V3, b: V3) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
@@ -255,6 +345,8 @@ pub(super) fn cone_level(shown: &Shown, balls: &[(V3, f64); 2], seen: &Seen) -> 
     let radii = shown.radii.map(|radius| radius * seen.pixels);
     let most = radii[0].max(radii[1]);
     if seen.inside {
+        // (the finest for a bend's end, as the bend itself has then: where they meet sky would show between coarser pieces)
+        let most = if shown.is_end() { FOREVER } else { most };
         return (first(|cut| matches!(cut, Inside { pixels, .. } if most <= *pixels)), 0);
     }
     let long = shown.along.iter().any(|along| along.abs() > LONG * seen.far);
@@ -334,6 +426,74 @@ mod tests {
         let seen = Seen { far, pixels: 1.0, turn: 0.0, inside: false, inside_any: false };
         let (level, rows) = cone_level(&shown, &balls, &seen);
         (CUTS[level], rows)
+    }
+
+    /// The pieces a bend's level has are where copies_bend.gdshader puts them: none strays from the arc by twice what it
+    /// may or more, from however near or far the bend's seen, and each level is some bend's
+    #[test]
+    fn a_bend_is_cut_as_finely_as_it_takes() {
+        const PIXELS: f64 = 1000.0;
+        let mut state = 5u64;
+        let mut next = move |from: f64, to: f64| {
+            state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            from + (to - from) * (state >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let mut met = [0; LEVELS];
+        for k in 0..20_000 {
+            let thick = 0.5 * 10f64.powf(next(-3.0, 0.0));
+            // (the eye over its place, or past an end of it)
+            let (turn, high) = (next(0.05, TAU), if k % 2 == 0 { next(-5.0, 0.0) } else { next(0.0, 4.0) });
+            let above = 10f64.powf(high);
+            let (back, along) = if k % 3 > 0 { (next(0.0, turn), 0.0) } else { (0.0, -above * next(0.0, 3.0)) };
+            // (one in four a ring; no thinner than a point at its ends)
+            let ring = k % 4 == 1;
+            let ends = if ring { [-PI, PI] } else { [-back, turn - back] };
+            let lean = 0.99 * next((-thick / (turn - back)).max(-0.9), (thick / back.max(1e-9)).min(0.9));
+            let lean = if ring { 0.0 } else { lean };
+            let arc = Arc {
+                out: [1.0, 0.0, 0.0],
+                axis: [0.0, 0.0, 1.0],
+                circle: 1.0,
+                thick,
+                lean,
+                above,
+                along,
+                way: next(-PI, PI),
+                ends,
+                ring,
+            };
+            // (a bend's told from its nearest place)
+            let far = arc.distance();
+            if far < 0.9 * above.hypot(along) {
+                continue;
+            }
+            let seen = Seen { far, pixels: PIXELS / far, turn: 0.0, inside: false, inside_any: false };
+            let level = bend_level(&arc, 0.0, &seen);
+            met[level] += 1;
+            let (Bend { pieces, .. } | RoundBend { pieces, .. }) = CUTS[level] else { panic!("not a bend's") };
+            let near = above.hypot(along);
+            let steps = arc.ends.map(|end| end / (near * ((1.0 + end.abs() / near).sqrt() + 1.0)));
+            let at = |piece: f64| {
+                let x = steps[0] + (steps[1] - steps[0]) * piece / pieces as f64;
+                near * x * (2.0 + x.abs())
+            };
+            for piece in 0..pieces {
+                let [from, middle, to] = [0.0, 0.5, 1.0].map(|part| at(piece as f64 + part));
+                // (it strays the most in its middle)
+                let [above, _, along] = arc.seen(middle);
+                let away = above.hypot(along).max(far);
+                let off = (1.0 + thick + lean * middle) * (1.0 - (0.5 * (to - from)).cos()) / away * PIXELS;
+                // (the finest level has the other end of a horn that's all but closed, right by the eye, in coarser ones)
+                assert!(
+                    off < if pieces == 160 { 6.0 } else { 2.0 * ARC },
+                    "{off} pixels off: {arc:?}, {:?}",
+                    CUTS[level]
+                );
+            }
+        }
+        let bends = |k: &usize| matches!(CUTS[*k], Bend { .. } | RoundBend { .. });
+        // (the last of all is for an eye inside of one)
+        assert!((0..LEVELS - 1).filter(bends).all(|k| met[k] > 0), "{met:?}");
     }
 
     #[test]

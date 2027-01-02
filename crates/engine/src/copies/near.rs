@@ -5,6 +5,7 @@
 //! how far they may be off, only tell what's surely out of reach.
 
 use super::address::{Name, Piece};
+use super::bend::{Arc, Hollow};
 use super::block::Block;
 use super::disk::Disk;
 use super::ends::Bare;
@@ -82,6 +83,7 @@ pub(super) enum Told {
     Cone(Option<Side>),
     Disk(Disk),
     Block(Block),
+    Bend(Arc),
 }
 
 /// How far a point is from a center (or an axis), told by the way out from it at the eye and 1 over how far that is
@@ -153,6 +155,19 @@ impl Limb {
             (round(&w, &long, &(&long - fixed(radius)), [1.0, 0.0, 0.0]), w)
         };
         let (from, w) = end(solid.from, solid.radii[0]);
+        if let Some(bend) = &solid.bend {
+            let exact = bend.exact(eye, turn);
+            let round = |(out, away, far): (V3, f64, f64)| Round { away, out, curve: 1.0 / far.max(MIDDLE * reach) };
+            let ends = exact.ends.map(round);
+            let limb = Limb { ends, told: Told::Bend(exact.arc), radii, bare, piece, color, mark };
+            if limb.round() > ROUND * reach {
+                // (its circle may be past a float's range: how far off it is isn't told by that, then)
+                let nearer = if ends[1].away < ends[0].away { ends[1] } else { ends[0] };
+                let (above, out) = exact.side.unwrap_or((nearer.away, nearer.out));
+                return limb.flat(above, out, reach);
+            }
+            return limb;
+        }
         if let Form::Block(half) = solid.form {
             let (out, low) = (columns(&turn), w.each_ref().map(|x| *x < IBig::ZERO));
             let along = |k: usize| if low[k] { -&w[k] } else { w[k].clone() };
@@ -234,6 +249,7 @@ impl Limb {
             Told::Cone(_) => self.radii[0],
             Told::Disk(_) => self.radii[1],
             Told::Block(_) => 0.0,
+            Told::Bend(arc) => arc.round(),
         }
     }
 
@@ -263,12 +279,23 @@ impl Limb {
             Told::Cone(_) => Form::Cone,
             Told::Disk(_) => Form::Disk,
             Told::Block(block) => Form::Block(block.half),
+            Told::Bend(_) => Form::Bend([0.0; 3]),
         }
         .wide(self.radii)
     }
 
+    /// Solid::hollow()'s
+    pub fn hollow(&self) -> Option<Hollow> {
+        let Told::Bend(arc) = &self.told else { return None };
+        Some(arc.hollow())
+    }
+
     /// How far off none of it is left, from a point by from the eye
     pub fn past(&self, by: V3) -> f64 {
+        if let Told::Bend(arc) = &self.told {
+            // (none of it is farther from an end than the circle is wide)
+            return self.ends[0].away(by).0 + 2.0 * (self.radii[0] + arc.circle + self.radii[1]);
+        }
         // (across an end's ball: how far its center was from the eye, less how far its side was; one whose size no float
         // holds is never past)
         let past = |end: &Round| {
@@ -284,6 +311,12 @@ impl Limb {
             Told::Cone(None) => return self.ends[0].away(by),
             Told::Disk(disk) => return disk.moved(by).away(),
             Told::Block(block) => return block.moved(by).away(),
+            Told::Bend(arc) => {
+                let ends = if arc.ring { &[] } else { &self.ends[..] };
+                let ends = ends.iter().map(|end| end.away(by));
+                let found = arc.away(by).into_iter().chain(ends).min_by(|a, b| a.0.total_cmp(&b.0));
+                return found.unwrap_or_else(|| self.ends[0].away(by));
+            }
         };
         let (sine, cosine) = side.lean;
         let up = dot(by, side.axis);

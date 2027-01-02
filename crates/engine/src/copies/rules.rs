@@ -7,10 +7,12 @@
 //!
 //! - `kinds`: by name, each `solids`, rounded cones (`from`, `to`, `radii`: a ball at each end and what's between them;
 //!   from and to alike is a ball), flat disks with a round edge (`disk`: the middle, `axis`, `radii`: how far out it
-//!   goes and half how thick it is) or boxes (`box`: the middle, `half`: half as long as it is along each of the piece's
-//!   axes), and `copies`, each with an `id` of its own for good (picks and saved places go by it, not by its place in
-//!   the list), the `kind` it holds or a list to pick from by the seed, its `position`, `turn` (a quaternion, w first),
-//!   `mirror` (its own X turned round, before the turn) and one even `scale`;
+//!   goes and half how thick it is), boxes (`box`: the middle, `half`: half as long as it is along each of the piece's
+//!   axes) or bends (`bend`: the middle of a circle, `axis`, across it, `from`: the point of it where the bend's middle
+//!   line starts, `degrees`: how far it goes round from there, right-handed about the axis, up to 360, and `radii`: how
+//!   thick it is at its two ends, each a ball), and `copies`, each with an `id` of its own for good (picks and saved
+//!   places go by it, not by its place in the list), the `kind` it holds or a list to pick from by the seed, its
+//!   `position`, `turn` (a quaternion, w first), `mirror` (its own X turned round, before the turn) and one even `scale`;
 //! - `color`, for what's drawn (sRGB, 0 to 1): a solid's own, else its piece's, which is that of the copy it's at, else
 //!   its kind's;
 //! - `home`: the kind of the piece the map's own axes and unit are; `endless`: whether there's always a bigger piece
@@ -19,6 +21,7 @@
 //!   more in its densest places than can be drawn: what's finest there is then the same everywhere, and nothing that's
 //!   drawn goes away again as the drone comes nearer to it.
 
+use super::bend::{Bend, Hollow};
 use super::block::Block;
 use super::cells::Whole;
 use super::disk::Disk;
@@ -61,6 +64,11 @@ pub enum Form {
     Disk,
     /// A box, half as long as this along each of its piece's axes: from and to are its middle, radii the ball's about it
     Block(V3),
+    /// A horn that goes round a part of a circle, or a ring (bend.rs): from and to are the middles of its ends, axis is
+    /// across the circle. This has, for where on its middle line it's told from: how far round that the eye is, from
+    /// straight out of the circle to its axis, and how far round the circle it is from there to either end (rad; a
+    /// solid's own: from its start)
+    Bend([f64; 3]),
 }
 
 /// A solid in its piece's units
@@ -76,6 +84,8 @@ pub struct Solid {
     /// The side's lean to the axis: how much narrower a unit of it is, and the rest of 1 (None: one end's ball holds
     /// the other, and that's all there is, at from)
     pub lean: Option<(f64, f64)>,
+    /// A bend's circle and all else there is to it
+    pub bend: Option<Box<Bend>>,
     /// Its own color (0xRRGGBB, sRGB), if not its piece's
     pub color: Option<u32>,
 }
@@ -94,23 +104,34 @@ impl Solid {
                 axis: [0.0, 0.0, 1.0],
                 length: 0.0,
                 lean: None,
+                bend: None,
                 color,
             };
         }
         let sine = narrower / far;
         let axis = times(along, 1.0 / far);
         let lean = Some((sine, (1.0 - sine * sine).sqrt()));
-        Solid { form: Form::Cone, from, to, radii, axis, length: far, lean, color }
+        Solid { form: Form::Cone, from, to, radii, axis, length: far, lean, bend: None, color }
+    }
+
+    pub(super) fn ball(middle: V3, radius: f64, color: Option<u32>) -> Solid {
+        Solid::new(middle, middle, [radius; 2], color)
     }
 
     fn disk(middle: V3, axis: V3, radii: [f64; 2], color: Option<u32>) -> Solid {
         let axis = times(axis, 1.0 / length(axis));
-        Solid { form: Form::Disk, from: middle, to: middle, radii, axis, length: 0.0, lean: None, color }
+        Solid { form: Form::Disk, from: middle, to: middle, radii, axis, length: 0.0, lean: None, bend: None, color }
     }
 
     fn block(middle: V3, half: V3, color: Option<u32>) -> Solid {
         let (form, radii, axis) = (Form::Block(half), [length(half); 2], [0.0, 0.0, 1.0]);
-        Solid { form, from: middle, to: middle, radii, axis, length: 0.0, lean: None, color }
+        Solid { form, from: middle, to: middle, radii, axis, length: 0.0, lean: None, bend: None, color }
+    }
+
+    fn bent(bend: Bend, color: Option<u32>) -> Solid {
+        let ([(from, _), (to, _)], radii, axis) = (bend.ends(), bend.radii, bend.axis);
+        let form = Form::Bend([0.0, 0.0, bend.turn]);
+        Solid { form, from, to, radii, axis, length: 0.0, lean: None, bend: Some(Box::new(bend)), color }
     }
 
     /// Half as wide as it's seen to be, for whether it's a pixel ([`Form::wide`])
@@ -118,8 +139,16 @@ impl Solid {
         self.form.wide(self.radii)
     }
 
+    /// Of a bend, which isn't convex, how hollow
+    pub(super) fn hollow(&self) -> Option<Hollow> {
+        self.bend.as_ref().map(|bend| bend.hollow())
+    }
+
     /// Balls that hold it all between them, each its middle and its radius
     fn balls(&self) -> Vec<(V3, f64)> {
+        if let Some(bend) = &self.bend {
+            return bend.balls().collect();
+        }
         let Form::Block(half) = self.form else {
             return vec![(self.from, self.radii[0]), (self.to, self.radii[1])];
         };
@@ -129,6 +158,9 @@ impl Solid {
 
     /// How far off none of it is left, from x
     pub fn past(&self, x: V3) -> f64 {
+        if let Some(bend) = &self.bend {
+            return bend.past(x);
+        }
         let past = |center: V3, radius: f64| length(less(x, center)) + radius;
         past(self.from, self.radii[0]).max(past(self.to, self.radii[1]))
     }
@@ -140,8 +172,11 @@ impl Solid {
             let far = length(out);
             (far - radius, if far > 0.0 { times(out, 1.0 / far) } else { [1.0, 0.0, 0.0] })
         };
+        if let Some(bend) = &self.bend {
+            return bend.away(x);
+        }
         match self.form {
-            Form::Cone => (),
+            Form::Cone | Form::Bend(_) => (),
             Form::Disk => return Disk::new(self, x).away(),
             Form::Block(half) => return Block::new(less(x, self.from), half, Default::default()).away(),
         }
@@ -172,7 +207,7 @@ impl Form {
     /// long, so that it covers as much as one a pixel wide that is: a cube is drawn from two and a half pixels on.
     pub fn wide(&self, radii: [f64; 2]) -> f64 {
         match *self {
-            Form::Cone => radii[0].max(radii[1]),
+            Form::Cone | Form::Bend(_) => radii[0].max(radii[1]),
             Form::Disk => 0.5 * radii[0],
             Form::Block([x, y, z]) => {
                 let (longest, wide) = (x.max(y).max(z), x.min(y).max(x.max(y).min(z)));
@@ -309,6 +344,8 @@ pub struct Kind {
     pub radius: f64,
     /// How wide the widest solid of all that is seen to be, half of it (Solid::wide())
     pub thickest: f64,
+    /// The same of its copies alone (one of a kind with a whole shape is seen however small it is)
+    pub(super) held: f64,
     pub color: Option<u32>,
     /// What shows of each of its solids from outside its others (ends.rs)
     pub(super) bare: Vec<Bare>,
@@ -387,6 +424,11 @@ fn solid(value: &Value, name: &str) -> Result<Solid, String> {
             return Err(format!("{name}: radii {radii:?}, a disk thicker than it's wide"));
         }
         return Ok(Solid::disk(end("disk")?, axis, radii, color(value, name)?));
+    }
+    if value.get("bend").is_some() {
+        let degrees = value.get("degrees").and_then(Value::as_f64).ok_or(format!("{name}: no degrees"))?;
+        let bend = Bend::new(end("bend")?, end("axis")?, end("from")?, degrees, radii);
+        return Ok(Solid::bent(bend.map_err(|e| format!("{name}: {e}"))?, color(value, name)?));
     }
     Ok(Solid::new(end("from")?, end("to")?, radii, color(value, name)?))
 }
@@ -491,7 +533,7 @@ impl Rules {
             let color = color(kind, name)?;
             let name = name.clone();
             let (center, bare) = ([0.0; 3], Vec::new());
-            made.push(Kind { name, solids, spots, whole, center, radius: 0.0, thickest: 0.0, color, bare });
+            made.push(Kind { name, solids, spots, whole, center, radius: 0.0, thickest: 0.0, held: 0.0, color, bare });
         }
         let home = settings.get("home").and_then(Value::as_str).unwrap_or("");
         let home = names.iter().position(|name| *name == home).ok_or_else(|| format!("home: no kind {home:?}"))?;
@@ -505,6 +547,7 @@ impl Rules {
         rules.check_cycles()?;
         rules.settle_balls();
         rules.settle_thickest();
+        rules.settle_held();
         rules.settle_ends();
         if endless {
             rules.settle_climb()?;
@@ -602,10 +645,17 @@ impl Rules {
             // Toward the point of them all that's farthest, less each time
             for i in 0..count {
                 let held = self.balls_in(i, &balls);
+                // (of hundreds of copies only those all but as far as the farthest from where it began can be it, by how far
+                // it has gone since)
+                let began = centers[i];
+                let from: Vec<f64> = held.iter().map(|ball| reach(began, ball)).collect();
+                let most = from.iter().copied().fold(0.0, f64::max);
                 for step in 1..200 {
                     let center = centers[i];
-                    let far = held.iter().max_by(|a, b| reach(center, a).total_cmp(&reach(center, b)));
-                    let Some((at, radius)) = far else { break };
+                    let least = most * (1.0 - 1e-12) - 2.0 * length(less(center, began));
+                    let near = held.iter().zip(&from).filter(|(_, from)| **from >= least).map(|(ball, _)| ball);
+                    let far = near.map(|ball| (reach(center, ball), ball)).max_by(|a, b| a.0.total_cmp(&b.0));
+                    let Some((_, (at, radius))) = far else { break };
                     let way = less(*at, center);
                     let off = length(way);
                     if off > 0.0 {
@@ -621,6 +671,20 @@ impl Rules {
         let balls: Vec<(V3, f64)> = self.kinds.iter().map(|kind| (kind.center, kind.radius)).collect();
         for spot in self.kinds.iter_mut().flat_map(|kind| &mut kind.spots) {
             spot.balls = spot.kinds.iter().map(|&j| spot.ball(balls[j])).collect();
+        }
+    }
+
+    /// Each kind's thickest copy
+    fn settle_held(&mut self) {
+        let of = |spot: &Spot| {
+            let kinds = spot.kinds.iter().map(|&held| &self.kinds[held]);
+            kinds
+                .map(|held| if held.whole.is_some() { f64::INFINITY } else { spot.scale * held.thickest })
+                .fold(0.0, f64::max)
+        };
+        let held: Vec<f64> = self.kinds.iter().map(|kind| kind.spots.iter().map(of).fold(0.0, f64::max)).collect();
+        for (kind, held) in self.kinds.iter_mut().zip(held) {
+            kind.held = held;
         }
     }
 
