@@ -313,7 +313,7 @@ pub struct Frames {
     builder: Option<LevelBuilder>,
     pub shown: usize,
     pub pieces: usize,
-    /// The instanced levels wanted this tick with nothing built yet (pieces_text()'s "unbuilt")
+    /// The instanced levels wanted this tick with nothing built round the drone yet (pieces_text()'s "unbuilt")
     pub unbuilt: usize,
     /// How many levels finer the finest wanted level is than the finest with something built (pieces_text()'s
     /// "behind": 0, the frames are with the drone)
@@ -411,7 +411,7 @@ impl Frames {
                 self.cuts
             )
         };
-        // (the levels wanted now with nothing built to show yet: the frames behind the drone, a flight's log's count)
+        // (the levels wanted now with nothing built round the drone yet: the frames behind it, a flight's log's count)
         let pieces = if self.unbuilt > 0 {
             format!("{pieces}, {} unbuilt {} behind", self.unbuilt, self.behind)
         } else {
@@ -1293,21 +1293,6 @@ impl Frames {
                 early.insert(k, until(k).max(0.0));
             }
         }
-        // (the frames behind the drone, for the stats: the wanted levels with nothing built, and how many levels
-        // finer the finest wanted is than the finest built)
-        let stands = |level: i64| self.slots.iter().any(|s| s.level == Some(level) && s.built.is_some());
-        let shown: Vec<i64> = instanced.iter().copied().filter(|&l| l >= boundary).collect();
-        self.unbuilt = shown.iter().filter(|&&l| !stands(l)).count();
-        self.behind = match (shown.iter().max(), shown.iter().filter(|&&l| stands(l)).max()) {
-            (Some(&finest), Some(&built)) => (finest - built).max(0),
-            (Some(&finest), None) => finest - shown.iter().min().copied().unwrap_or(finest) + 1,
-            _ => 0,
-        };
-        let since = self.behind_at.replace(Instant::now()).map_or(0.0, |at| at.elapsed().as_secs_f64().min(0.25));
-        if self.behind > 0 {
-            self.behind_time += since;
-            self.behind_sum += since * self.behind as f64;
-        }
         // Level objects let go of the levels no longer instanced or early; each instanced level its object, then the
         // early ones, soonest wanted first, should the objects run out.
         // A level that was early a moment ago stays, hidden, with what's built of it and its waiting build (held()):
@@ -1461,6 +1446,30 @@ impl Frames {
                 s.below
             }
         };
+        // (the frames behind the drone, for the stats: the wanted levels with nothing built round it, and how many levels
+        // finer the finest wanted is than the finest built. One whose pieces all stand round where the drone was doesn't
+        // count as built: turning back in from high over the smooth Darb torus the frames were gone for 5.5 s of 22, and
+        // 1.1 of them were counted, 1 January 2027)
+        let stands = |level: i64| {
+            let built = self.slots.iter().find(|s| s.level == Some(level)).and_then(|s| s.built.as_ref());
+            built.is_some_and(|b| {
+                let (Some((_, offset, scale)), p) = (&b.placed, &b.pieces) else { return false };
+                let off = [0, 1, 2].map(|i| offset[i] + scale * (p.origin[i] + p.scale * p.center.0[i]) - ground[i]);
+                (off[0] * off[0] + off[1] * off[1] + off[2] * off[2]).sqrt() <= p.radius * size(level)
+            })
+        };
+        let shown: Vec<i64> = instanced.iter().copied().filter(|&l| l >= boundary).collect();
+        self.unbuilt = shown.iter().filter(|&&l| !stands(l)).count();
+        self.behind = match (shown.iter().max(), shown.iter().filter(|&&l| stands(l)).max()) {
+            (Some(&finest), Some(&built)) => (finest - built).max(0),
+            (Some(&finest), None) => finest - shown.iter().min().copied().unwrap_or(finest) + 1,
+            _ => 0,
+        };
+        let since = self.behind_at.replace(Instant::now()).map_or(0.0, |at| at.elapsed().as_secs_f64().min(0.25));
+        if self.behind > 0 {
+            self.behind_time += since;
+            self.behind_sum += since * self.behind as f64;
+        }
         self.looks = Some((ground, here.forward));
         let velocity = motion
             .last
