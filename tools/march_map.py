@@ -12,13 +12,13 @@ fractal is "menger" (the Menger sponge, its whole cube from -1 to 1), "mandelbul
 crates/godot/src/march.rs's),
 "mandelbox" (--scale 2: from -6 to 6 each way; -1.5, from -2 to 2, is the other well-known one; --inner is its ball
 fold's inner radius), one of its versions in STEPS below, which the map gets as its steps, "gyroid" (caves in the walls
-of caves, a ball within 6 of the origin), "hilbert" (Hilbert's curve of space as a tube, its whole cube from -1 to 1) or
-"koch" (a land of pyramids on pyramids, its ground the plane z = 0, all of it). A map point p is at center
-+ unit p in it: the center three decimal strings, exact to their last digit, so a map can start any number of digits
-down (--center x y z --unit u, a digit of the center for each of the unit's and a few more). The drone starts at the
-center, looking along --look with --up over it (z up), sized for how far the surface is. resolution is the share of the
-view's pixels drawn, across and down (1: every one; in a headset where it starts); palette, if given in the file, four
-colors (sRGB, 0 to 1).
+of caves, a ball within 6 of the origin), "hilbert" (Hilbert's curve of space as a tube, its whole cube from -1 to 1),
+"koch" (a land of pyramids on pyramids, its ground the plane z = 0, all of it) or one of march_shapes.py's (two of which
+need numpy). A map point p is at center + unit p in it: the center three decimal strings, exact to their last digit, so a
+map can start any number of digits down (--center x y z --unit u, a digit of the center for each of the unit's and a few
+more). The drone starts at the center, looking along --look with --up over it (z up), sized for how far the surface is.
+resolution is the share of the view's pixels drawn, across and down (1: every one; in a headset where it starts);
+palette, if given in the file, four colors (sRGB, 0 to 1).
 """
 
 import argparse
@@ -27,12 +27,19 @@ import json
 import math
 import struct
 
-# Where each starts: outside, a corner of the cube or the bulb's side ahead
+from march_shapes import SHAPES
+
+# Where each starts: outside, a corner of the cube or the bulb's side ahead (but for the halls, which have no outside)
 STARTS = {
     "menger": (["1.63", "-2.71", "1.42"], [-1.63, 2.71, -1.42]),
     "mandelbulb": (["1.31", "-1.97", "0.83"], [-1.31, 1.97, -0.83]),
     "land": (["0.38", "-0.58", "0.27"], [-0.38, 0.58, -0.2]),
     "mandelbox": (["7.9", "-13.1", "6.3"], [-7.9, 13.1, -6.3]),
+    "truncated_octahedron": (["2.1", "-3.5", "1.8"], [-2.1, 3.5, -1.8]),
+    "dodecahedron_flake": (["1.63", "-2.71", "1.42"], [-1.63, 2.71, -1.42]),
+    "apollonian_gasket": (["0.82", "-1.37", "0.71"], [-0.82, 1.37, -0.71]),
+    # (in one of the halls)
+    "kleinian_halls": (["1.15", "1.1", "1.05"], [-1.0, -0.35, -0.3]),
     "gyroid": (["5.3", "-8.3", "4.2"], [-5.3, 8.3, -4.2]),
     "hilbert": (["1.6", "-2.3", "1.9"], [-1.6, 2.3, -1.98]),
     "koch": (["0.35", "-1.1", "0.55"], [-0.35, 1.1, -0.5]),
@@ -118,6 +125,8 @@ def main():
     }
     if a.fractal == "mandelbox":
         data.update(scale=a.scale, inner=a.inner)
+    if a.fractal in SHAPES:
+        data.update(SHAPES[a.fractal]())
     if a.fractal == "land":
         island = cone()
         if a.island:

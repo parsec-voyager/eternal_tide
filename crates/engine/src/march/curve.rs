@@ -96,6 +96,9 @@ impl Real for Curve {
         let root = self.at.sqrt();
         self.through(root, 0.5 / root, -0.25 / (root * self.at))
     }
+    fn floor(self) -> Curve {
+        Curve::of(self.at.floor())
+    }
     fn over(self, by: Curve) -> Curve {
         let one = 1.0 / by.at;
         self * by.through(one, -one * one, 2.0 * one * one * one)

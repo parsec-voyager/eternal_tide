@@ -32,7 +32,7 @@ on:
   push:
     branches: [main]
     paths: ["blender/**", "vectors/starts/**", "vectors/maps/**", "tools/copies_map.py", "tools/march_map.py",
-            ".github/workflows/addon.yml", "!**.md"]
+            "tools/march_shapes.py", ".github/workflows/addon.yml", "!**.md"]
   # (by checks.yml, for a pull request that changes one of these)
   workflow_call:
   workflow_dispatch:

@@ -155,7 +155,7 @@ impl steps::View {
         let ball = self.radius / SHELL_STEP.powi(shell as i32);
         // (never as far as the crease that isn't there)
         let mut near = T::of(1.0 / if shell > 0 { (ball - away).max(1e-30) } else { self.radius });
-        let (start, at) = self.starting(p, |cut, over| {
+        let (start, at) = self.starting(self.shells[shell_of(self.radius, length(p.map(T::float)))], p, |cut, over| {
             let speed = dot(real3([cut[0], cut[1], cut[2]]), way);
             near = (-speed).over(if over == T::of(0.0) { T::of(1e-30) } else { over }).most(near);
         });

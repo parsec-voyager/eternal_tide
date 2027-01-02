@@ -45,8 +45,12 @@ Went went_on(Went went, vec3 p, float fine) {
 		float its;
 		round_from(went.i, went.d, own, by, its);
 		went.stretched = went.stretched * by + GROWN * unit;
-		went.tone += its;
 		went.i++;
+		// (one that has settled stays as it is, its color too)
+		if (SETTLES && by <= SETTLED) {
+			break;
+		}
+		went.tone += its;
 	}
 	return went;
 }
@@ -56,7 +60,7 @@ Went went_from(vec3 p, float fine) {
 }
 
 // The rest of them on its own, and how far the fractal is by where it ends: as soon as it's out of the cube that orbits
-// which never leave stay in, if these steps have one (steps::Cube), or once it's far out
+// which never leave stay in, if these steps have one (steps::Cube), once it's far out, or once it settles (steps::Settling)
 float step_out(Went went, vec3 z, vec3 p, float fine, bool soon) {
 	vec3 c = at_camera + unit * p;
 	vec3 middle = SHARE * c;
@@ -73,13 +77,23 @@ float step_out(Went went, vec3 z, vec3 p, float fine, bool soon) {
 			float r = length(z);
 			return !GROWS && from_first && i == 0 ? (r - WITHIN) / unit : left(r) / stretched;
 		}
-		if (stretched * fine > TOLD) {
+		float far = SETTLES ? far_out(z) : 1.0;
+		if (stretched * fine > TOLD * far * far) {
 			break;
 		}
 		float by;
 		float its;
 		round_plain(z, c, by, its);
 		stretched = stretched * by + GROWN * unit;
+		if (SETTLES && by <= SETTLED) {
+			// (from outside no nearer than the ball it's all in; and from far outside no further)
+			float past = length(c) - 1.001 * WITHIN;
+			if (past > OUTSIDE * WITHIN) {
+				return past / unit;
+			}
+			float off = settled_at(z) / stretched;
+			return past > 0.0 ? max(off, past / unit) : off;
+		}
 	}
 	return 0.0;
 }
@@ -126,6 +140,9 @@ vec3 surface(vec3 p, float pixel, out vec3 normal) {
 		float by;
 		float its;
 		round_plain(z, at_camera + unit * p, by, its);
+		if (SETTLES && by <= SETTLED) {
+			break;
+		}
 		tone += seen * its;
 		stretched = stretched * by + GROWN * unit;
 	}

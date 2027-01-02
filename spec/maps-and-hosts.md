@@ -207,7 +207,8 @@ map can start any number of digits down.
 | `scale` | number, over 1 or under -1 | a `mandelbox`'s: within 2 (s + 1) / (s - 1) of 0 each way for a scale s over 1, within 2 under -1 | no (2) |
 | `inner` | number, 0 to 1 | a `mandelbox`'s ball fold's inner radius (its outer one is 1) | no (0.5) |
 | `steps` | list of [name, numbers...] | what a point goes through, round after round (below) | with a name that isn't one of these |
-| `within` | number > 0 | how far from 0 the fractal of `steps` reaches | with `steps` |
+| `within` | number > 0 | how far from 0 the fractal of `steps` reaches | with `steps`; not with `settles` (without it the fractal has no end, and no outside) |
+| `settles` | `marks`, `steps` | for `steps` that only mirror a point and turn balls inside out: an orbit of theirs ends where it comes to rest, and the fractal is then as far as the nearest of the `marks`, points of it ([x, y, z] each), a settled point first put through the `steps` given here, mirrors that leave the fractal as it is | no |
 | `island` | `high`, `lines` | a `land`'s: the heights of its grid's points over the sea, in 1/256 of the distance between two, and how near each is to a river's line (-127) or a ridge's (127), a row at a time from the corner at (-1, -1), x first: 16 and 8 bits each, whole numbers with a sign, the low byte first, in base64. As many points a side each way, a power of two from 32 to 1024 | with `land` |
 | `cut`, `hold` | numbers, 0 to 1 | a `land`'s: how steep its gullies' sides are where the land slopes by 1, and how much of its slope a bench of rock keeps (1: no layers) | no (0.35, 0.95) |
 | `seed` | whole number, 0 to 2^32 - 1 | a `land`'s: which gullies, bumps and layers it has | no (1) |
@@ -217,6 +218,7 @@ map can start any number of digits down.
 | `camera` | [x, y, z] | the start in map units, outside the fractal | yes |
 | `resolution` | number | the share of the view's pixels the fractal is drawn in, across and down; on a headset, of the pixels its system has the view drawn in at the time, and only what `auto_resolution` starts from (a run's `--resolution=<share>` holds it, on both) | no (1) |
 | `auto_resolution` | flag | on a headset the share follows what it can keep up with (`march_share.rs`); nothing on a screen | no (true) |
+| `coloring` | [name, number] | `["inside", r]`: what the steps bring no further in than r in a round is the next color on, a copy's own holes; `["grown", s]`: each round that makes a point's surroundings s times as big or more; `["around"]`: by which way round an axis the orbit is | no (by the steps) |
 | `palette` | 4 of [r, g, b] | the walls' colors, sRGB 0 to 1: the sponge's by the level that cut them, the others' by the point's orbit | no (the node's own) |
 | `name`, `sky`, flight block | | | no |
 | `kind`, `format` | | | |
@@ -233,9 +235,11 @@ The `steps` (the engine's `march/steps.rs`), in the order they're applied:
 | `["shift", x, y, z]` | moved |
 | `["power", n]` | its distance from 0 to the n-th power, its angles from the pole and round it n times (n from 2 to 16) |
 | `["add"]` | the point it started from added |
+| `["rooms", side]` | mirrored back, as often as it takes, into the cube from `-side` to `side` each way: endless rooms |
 
 The Mandelbox is `[["box", 1], ["ball", 0.5, 1], ["scale", 2], ["add"]]`, `within` 10.4, `bailout` 24. Three
-versions of it with other numbers, one with a turn too, are in `tools/march_map.py` (`STEPS`).
+versions of it with other numbers, one with a turn too, are in `tools/march_map.py` (`STEPS`). `tools/march_shapes.py`
+has the steps of the others there are, and works out what they settle by.
 
 The drone starts sized by how far the surface is, not by `rig.drone_scale`. A fractal draws no depth yet: it's behind
 everything else drawn.

@@ -38,6 +38,7 @@ pub mod arcs;
 pub mod bulb;
 pub mod cubes;
 pub mod curve;
+pub mod file;
 pub mod folds;
 pub mod koch;
 pub mod land;
@@ -65,6 +66,7 @@ pub trait Real:
     fn of(x: f64) -> Self;
     fn float(self) -> f64;
     fn sqrt(self) -> Self;
+    fn floor(self) -> Self;
     fn over(self, by: Self) -> Self;
     fn abs(self) -> Self {
         if self < Self::of(0.0) { -self } else { self }
@@ -88,6 +90,9 @@ macro_rules! real {
             }
             fn sqrt(self) -> $t {
                 self.sqrt()
+            }
+            fn floor(self) -> $t {
+                self.floor()
             }
             fn over(self, by: $t) -> $t {
                 self / by

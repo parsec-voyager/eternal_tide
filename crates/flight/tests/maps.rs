@@ -154,6 +154,12 @@ fn required(kind: &str, data: &Value) -> Vec<(&'static str, Kind)> {
             if data["fractal"] == "land" {
                 fields.extend([("island/high", Text), ("island/lines", Text)]);
             }
+            if data.get("steps").is_some() {
+                fields.extend([
+                    ("steps", List),
+                    if data.get("settles").is_some() { ("settles/marks", List) } else { ("within", Number) },
+                ]);
+            }
             fields
         }
         "earth" => vec![("name", Text), ("camera", List), ("tiles", Text)],

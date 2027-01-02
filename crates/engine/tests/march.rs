@@ -11,7 +11,7 @@ use eternal_tide_engine::march::koch::{self, Face};
 use eternal_tide_engine::march::shader::Sort;
 use eternal_tide_engine::march::steps::{self, Formula, Next, Step};
 use eternal_tide_engine::march::waves::Waves;
-use eternal_tide_engine::march::{Kind, Place, SHELLS, View, Wide, bulb, folds, shader, shell_of};
+use eternal_tide_engine::march::{Kind, Place, SHELLS, View, Wide, bulb, file, folds, shader, shell_of};
 use eternal_tide_engine::surface::{Surface, TOUCH};
 use std::sync::Arc;
 
@@ -55,6 +55,19 @@ fn mandelbox(scale: f64) -> Kind {
     Kind::Steps(Arc::new(Formula::mandelbox(scale, 0.5)))
 }
 
+/// The maps that hold their own steps (vectors/maps/, tools/march_shapes.py)
+const LISTED: [&str; 4] = ["truncated_octahedron", "dodecahedron_flake", "apollonian_gasket", "kleinian_halls"];
+
+fn listed(name: &str) -> Formula {
+    let path = format!("{}/../../vectors/maps/{name}.march.json", env!("CARGO_MANIFEST_DIR"));
+    let data = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    file::formula_of(name, &data).unwrap()
+}
+
+fn listed_kinds() -> Vec<Kind> {
+    LISTED.iter().map(|name| Kind::Steps(Arc::new(listed(name)))).collect()
+}
+
 /// The decades a place's unit is under the fractal's own
 fn decades(place: &Place) -> f64 {
     -place.unit.log2() * std::f64::consts::LOG10_2
@@ -66,6 +79,8 @@ fn dive(kind: &Kind, depths: &[f64], random: &mut Random, mut each: impl FnMut(&
     let start = match kind {
         Kind::Bulb => ["1.1", "0.7", "0.4"],
         Kind::Folds => ["1.5", "0.4", "0.2"],
+        // (in a hall: they've no outside)
+        Kind::Steps(formula) if formula.within > 1e6 => ["1.15", "1.1", "1.05"],
         Kind::Steps(formula) if formula.within > 5.0 => ["7.3", "2.2", "4.1"],
         Kind::Steps(_) => ["2.3", "1.2", "1.7"],
         Kind::Waves(_) => ["17.1", "12.2", "9.3"],
@@ -710,10 +725,13 @@ fn a_list_too_slow_to_follow_is_refused() {
 #[test]
 fn a_list_writes_its_own_shader() {
     // Only the operations it has, the shared parts by their files; each name told before it's used
-    for formula in [Formula::mandelbox(2.0, 0.5), Formula::mandelbulb(8), sponge_steps()] {
+    let lists = [Formula::mandelbox(2.0, 0.5), Formula::mandelbulb(8), sponge_steps()];
+    for formula in lists.into_iter().chain(LISTED.map(listed)) {
         let text = shader::write(&formula, shader::Pass::Main, Sort::Either);
+        let last = formula.settling.as_ref().map_or(0, |settling| settling.math.ops.len());
         for (node, _) in formula.math.ops.iter().enumerate() {
-            assert_eq!(text.matches(&format!("float n{node} = ")).count(), 2, "n{node}");
+            let times = 2 + (node < last) as usize;
+            assert_eq!(text.matches(&format!("float n{node} = ")).count(), times, "n{node}");
         }
         assert!(!text.contains("NaN") && !text.contains("inf") && text.contains("march_steps.gdshaderinc"));
         // (and the same into a smaller picture first, but for how it's drawn)
@@ -733,6 +751,248 @@ fn a_list_writes_its_own_shader() {
         assert_eq!(numbers.orbit.len(), layout.stride() * view.orbit.len());
         assert_eq!(numbers.starts.len(), 4 * view.starts.len());
         assert!(view.shells.iter().all(|s| matches!(s, Next::Start(at) if *at < view.starts.len())));
+    }
+}
+
+/// Some points about a view's camera against the list's steps done to each in whole numbers: how many were over a pixel off
+fn check_listed(place: &Place, view: &steps::View, points: usize, random: &mut Random) -> usize {
+    let (formula, bits, mut rough) = (&view.formula, place.bits, 0);
+    let fixed = formula.math.fixed(bits, formula.stretch);
+    for _ in 0..points {
+        let p = random.point();
+        let start = view.at_start(p).0;
+        let first = view.skipped + start.round;
+        let (c, mut z, finest) = (place.at(p), place.at(p), 1e-6 * length(p));
+        let floats = |z: &[IBig; 3]| [0, 1, 2].map(|k| to_float(&z[k], bits));
+        let mut stretched = Wide::new(start.stretch, 0);
+        let mut exact = 0.0;
+        for round in 0..first + steps::MOST_KEPT + steps::MOST_AFTER {
+            let at = floats(&z);
+            if formula.settling.is_none() && length(at) > formula.bailout && round >= first {
+                let alone = round + 1 >= view.skipped + view.orbit.len() || stretched.float() * finest > formula.plain;
+                if alone {
+                    let over = if round == 0 { place.unit } else { stretched };
+                    exact = Wide::new((length(at) - formula.within) / over.value, -over.exponent).float();
+                    break;
+                }
+            }
+            let made = formula.math.exactly(&z, &c, &fixed);
+            let by = to_float(&made[formula.stretch], bits);
+            z = formula.out.map(|node| made[node].clone());
+            if round >= first {
+                stretched = stretched.times(by);
+                if formula.settling.is_some() && by == 1.0 {
+                    let past = length(floats(&c)) - 1.001 * formula.within;
+                    exact = past / place.unit.float();
+                    if past <= steps::OUTSIDE * formula.within {
+                        exact = exact.max(settled_exactly(formula, floats(&z)) / stretched.float());
+                    }
+                    break;
+                }
+            }
+        }
+        let size = length(p).max(exact);
+        if exact < 1.0e9 * REACH {
+            for far in [view.distance(p, finest), view.distance(p.map(|x| x as f32), finest) as f64] {
+                let off = (far - exact).abs() / size;
+                assert!(off < 20.0 * PIXEL, "1e-{:.0}: {far} for {exact} at {p:?}", decades(place));
+                rough += (off >= PIXEL) as usize;
+            }
+        }
+    }
+    rough
+}
+
+/// How far a settled point is from the nearest mark, its numbers in order (their signs off where the steps' ball is about
+/// the origin alone), as far out as it is
+fn settled_exactly(formula: &Formula, z: V3) -> f64 {
+    let settling = formula.settling.as_ref().unwrap();
+    let signed = formula.within < 1e6;
+    let mut sorted = if signed { z } else { z.map(f64::abs) };
+    sorted.sort_by(|a, b| b.total_cmp(a));
+    let far = |mark: &V3| length([0, 1, 2].map(|k| sorted[k] - mark[k]));
+    let near = settling.marks.iter().map(far).fold(f64::INFINITY, f64::min);
+    steps::MARKED * near * (0.5 * length(z) / formula.within).max(1.0)
+}
+
+#[test]
+fn a_maps_own_steps_keep_their_digits_however_deep() {
+    for (seed, name) in LISTED.iter().enumerate() {
+        let (mut random, mut rough) = (Random(88172645463325252 + seed as u64), 0);
+        dive(
+            &Kind::Steps(Arc::new(listed(name))),
+            &[1.0, 5.0, 14.0, 40.0, 120.0],
+            &mut random,
+            |place, view, random| {
+                let View::Steps(view) = view else { unreachable!() };
+                rough += check_listed(place, view, 200, random);
+            },
+        );
+        println!("{name}: {rough} points over a pixel off");
+        assert!(rough < ROUGH, "{name}: {rough} points over a pixel off");
+    }
+}
+
+/// The points of a map's fractal found the other way, a copy's copy or a mirror's mirror image at random: none is nearer
+/// to any place than the map tells, and the nearest isn't many times further
+#[test]
+fn a_maps_own_steps_tell_no_more_than_their_fractal_is_off() {
+    let phi = (1.0 + 5f64.sqrt()) / 2.0;
+    let signs = || (0..8).map(|k| [0, 1, 2].map(|i| if k >> i & 1 == 0 { 1.0 } else { -1.0 }));
+    let turns = |[x, y, z]: V3| [[x, y, z], [y, z, x], [z, x, y]];
+    let times = |a: V3, b: V3| [0, 1, 2].map(|k| a[k] * b[k]);
+    // (every other sign of a corner with a 0 is the same corner twice: as well)
+    let orders = turns([2.0, 1.0, 0.0]).into_iter().chain(turns([1.0, 2.0, 0.0]));
+    let octahedron: Vec<V3> = orders.flat_map(|v| signs().map(move |s| times(v, s))).collect();
+    let around = std::iter::once([1.0; 3]).chain(turns([0.0, 1.0 / phi, phi]));
+    let dodecahedron: Vec<V3> = around.flat_map(|v| signs().map(move |s| times(v, s))).collect();
+    for name in LISTED {
+        let (mut random, formula) = (Random(1729), listed(name));
+        let corners = match name {
+            "truncated_octahedron" => Some((&octahedron, 3.0)),
+            "dodecahedron_flake" => Some((&dodecahedron, 2.0 + phi)),
+            _ => None,
+        };
+        let halls = formula.within > 1e6;
+        let middle =
+            formula.steps.iter().find_map(|s| if let Step::Shift(by) = s { Some(by.map(|x| -x)) } else { None });
+        let radii: Vec<f64> =
+            formula.steps.iter().filter_map(|s| if let Step::Ball(_, r) = s { Some(*r) } else { None }).collect();
+        let (mut z, mut points, mut size) = ([0.31, 0.22, 0.13], Vec::new(), 1.0f64);
+        while points.len() < 60_000 {
+            let pick = |random: &mut Random, n: usize| (random.float() * n as f64) as usize;
+            if let Some((corners, scale)) = corners {
+                let to = corners[pick(&mut random, corners.len())];
+                z = [0, 1, 2].map(|k| z[k] / scale + to[k] * (1.0 - 1.0 / scale));
+                size *= 0.5;
+            } else {
+                // (a mirror between two sides of the tetrahedron or a wall of the hall, or a ball)
+                let which = pick(&mut random, 3 + 3 * halls as usize + radii.len());
+                let k = which % 3;
+                if which < 3 && !halls {
+                    let (a, b) = (k, (k + 1) % 3);
+                    (z[a], z[b]) = (-z[b], -z[a]);
+                } else if which < 6 && halls {
+                    z[k] = if which < 3 { 2.0 - z[k] } else { -2.0 - z[k] };
+                } else {
+                    let ball = which - if halls { 6 } else { 3 };
+                    let about = if ball + 1 == radii.len() { [0.0; 3] } else { middle.unwrap() };
+                    let off = [0, 1, 2].map(|k| z[k] - about[k]);
+                    let by = (radii[ball] / length(off)).powi(2);
+                    z = [0, 1, 2].map(|k| about[k] + by * off[k]);
+                    size *= by;
+                }
+            }
+            if size < 1e-6 && length(z) < 2.5 {
+                points.push(z);
+            }
+            if size < 1e-12 {
+                (z, size) = ([0.31, 0.22, 0.13].map(|x| x * (0.5 + random.float())), 1.0);
+            }
+        }
+        let wide = if halls { 1.5 } else { 1.1 * formula.within };
+        let formula = Arc::new(formula);
+        let (mut shares, mut most) = (Vec::new(), 0.0f64);
+        let seen = |p: V3| {
+            let place = Place::new(p.map(|x| format!("{x:.15}")).each_ref().map(|x| x.as_str()), 1e-3).unwrap();
+            steps::View::new(&formula, &place, [0.0; 3], 1.0, REACH)
+        };
+        for k in 0..600 {
+            // (and some from far outside)
+            let far = if k % 3 == 0 && !halls { 10.0f64.powf(random.float()) } else { random.float().cbrt() };
+            let p = random.way().map(|x| x * wide * far);
+            let view = seen(p);
+            let told = 1e-3 * view.distance([0.0; 3], 1e-9);
+            let near = points.iter().map(|q| length([0, 1, 2].map(|k| q[k] - p[k]))).fold(f64::INFINITY, f64::min);
+            // (so many points leave gaps between them)
+            if near > 0.1 * formula.within.min(1.0) {
+                most = most.max(told / near);
+                shares.push(told / near);
+                // Where orbits settle, the nearest point of it is told, and it's there
+                if let Some((far, way)) = view.measure([0.0; 3]).filter(|_| formula.settling.is_some()) {
+                    let share = 1e-3 * far / near;
+                    let at = seen([0, 1, 2].map(|k| p[k] + 1e-3 * far * way[k]));
+                    let off = at.distance([0.0; 3], 1e-9) / far;
+                    assert!(share < 1.02 && off < 1e-4, "{name}: {share:.3}, {off:.1e}");
+                }
+            }
+        }
+        shares.sort_by(f64::total_cmp);
+        let middle = shares[shares.len() / 2];
+        println!("{name}: {} places, told {middle:.2} of what it is in the middle, {most:.2} at most", shares.len());
+        assert!(shares.len() > 50 && most < 1.0 + 1e-6 && middle > 0.4, "{name}: {middle:.2}, {most:.2}");
+    }
+}
+
+/// Where orbits settle, a point off the camera is told the same surface as a camera there is, whether it settles sooner
+/// or later than the camera's own; and a room far along endless rooms is as fine as the first
+#[test]
+fn a_surface_orbits_settle_by_is_told_the_same_from_anywhere() {
+    for name in ["apollonian_gasket", "kleinian_halls"] {
+        let (mut random, formula) = (Random(2718), Arc::new(listed(name)));
+        let kind = Kind::Steps(formula.clone());
+        let new = |place: &Place, eye: V3| steps::View::new(&formula, place, eye, 1.0, REACH);
+        dive(&kind, &[1.0, 3.0, 9.0, 30.0], &mut random, |place, view, random| {
+            let View::Steps(view) = view else { unreachable!() };
+            let (far, _) = view.measure([0.0; 3]).expect("a surface");
+            for _ in 0..50 {
+                let p = random.way().map(|x| x * far * random.float());
+                let (told, there) = (view.measure(p).unwrap(), new(place, p).measure([0.0; 3]).unwrap());
+                // (two that are as near may take turns)
+                let off = (told.0 - there.0).abs() / far;
+                assert!(off < 1e-6, "{name}, 1e-{:.0}: {} for {} at {p:?}", decades(place), told.0, there.0);
+            }
+        });
+    }
+    let formula = Arc::new(listed("kleinian_halls"));
+    let mut random = Random(161803);
+    let [one, other] = [1.15, 40001.15].map(|x| Place::new([&format!("{x}"), "1.1", "1.05"], 1e-3).unwrap());
+    let [one, other] = [one, other].map(|place| steps::View::new(&formula, &place, [0.0; 3], 1.0, REACH));
+    for _ in 0..1000 {
+        let p = random.point().map(|x| x as f32);
+        assert_eq!(one.distance(p, 1e-3), other.distance(p, 1e-3), "{p:?}");
+    }
+}
+
+/// A wave that a number far past its ends is in is told by how far over them it started, whichever way it goes there
+#[test]
+fn a_wave_keeps_its_digits() {
+    let folded = |x: f64| 1.0 - ((x + 1.0).rem_euclid(4.0) - 2.0).abs();
+    let mut random = Random(4711);
+    for _ in 0..100_000 {
+        // (so many rooms on, so far over the room's lower wall, and a step of any size)
+        let (room, over) = (2.0 * (random.float() * 9.0).floor() - 8.0, 1e-9f64.powf(random.float()) * 2.0);
+        let over = if random.float() < 0.5 { over } else { 2.0 - over };
+        let d = (random.float() - 0.5) * 20.0 * 1e-12f64.powf(random.float());
+        let x = room - 1.0 + over;
+        let back = (x + 1.0).rem_euclid(4.0) > 2.0;
+        let ends = if back { [-(2.0 - over), -over] } else { [over, 2.0 - over] };
+        let told = steps::waved(ends, 2.0, d);
+        assert!((told - (folded(x + d) - folded(x))).abs() < 1e-14 * 50.0, "{d} on from {x}: {told}");
+        let drawn = steps::waved(ends.map(|x| x as f32), 2.0, d as f32) as f64;
+        assert!((drawn - told).abs() < 1e-6 * d.abs().max(1e-30) * 10.0, "{d} on from {x}: {drawn} for {told}");
+    }
+}
+
+#[test]
+fn a_map_file_that_makes_no_sense_is_refused() {
+    let of = |text: &str| file::formula_of("mine", &serde_json::from_str(text).unwrap());
+    let good = r#"{"steps": [["rooms", 1], ["ball", 0.001, 1.2]], "settles": {"marks": [[1, 0, 0]]}, "coloring": ["grown", 3]}"#;
+    assert!(of(good).is_ok());
+    for (from, to) in [
+        (r#""marks": [[1, 0, 0]]"#, r#""marks": []"#),
+        (r#"[[1, 0, 0]]"#, r#"[[1, 0]]"#),
+        (r#"["rooms", 1]"#, r#"["rooms", 0]"#),
+        (r#"["rooms", 1]"#, r#"["scale", 2]"#),
+        (r#"["grown", 3]"#, r#"["inside"]"#),
+        (r#"["grown", 3]"#, r#"[]"#),
+        (r#""settles""#, r#""settled""#),
+        (r#""marks""#, r#""steps": [["scale", 2]], "marks""#),
+        (r#""marks""#, r#""steps": "mirrors", "marks""#),
+        (r#"["rooms", 1]"#, r#"["turn", 0, -1, 0, 1, 0, 0, 0, 0, 1]"#),
+        (r#""coloring""#, r#""within": -1, "coloring""#),
+    ] {
+        assert!(good.contains(from) && of(&good.replace(from, to)).is_err(), "{to}");
     }
 }
 
@@ -777,7 +1037,10 @@ fn nothing_is_nearer_than_a_step() {
         (mandelbox(-1.5), [0.0, 4.0, 20.0]),
         (Kind::Steps(Arc::new(Formula::mandelbulb(8))), [0.5, 4.0, 9.0]),
         (Kind::Steps(Arc::new(sponge_steps())), [0.5, 5.0, 30.0]),
-    ] {
+    ]
+    .into_iter()
+    .chain(listed_kinds().into_iter().map(|kind| (kind, [0.5, 5.0, 30.0])))
+    {
         dive(&kind, &depths, &mut random, |place, view, random| {
             let step = view.step([0.0; 3], 1e-6);
             let far = view.measure([0.0; 3], 1e-6).expect("outside it").0;
@@ -808,7 +1071,7 @@ fn a_drone_between_two_walls_can_move() {
     // nearest turns round, each move it's stopped in has to leave it more room than that, or it never moves again.
     const HELD: f64 = 0.01;
     let mut random = Random(41);
-    for kind in [Kind::Bulb, Kind::Steps(Arc::new(Formula::mandelbulb(8)))] {
+    for kind in [Kind::Bulb, Kind::Steps(Arc::new(Formula::mandelbulb(8)))].into_iter().chain(listed_kinds()) {
         let mut halfway = 0;
         dive(&kind, &[1.0, 4.0, 9.0, 20.0, 40.0], &mut random, |place, view, random| {
             for _ in 0..40 {
@@ -840,14 +1103,14 @@ fn a_drone_between_two_walls_can_move() {
                 }
             }
         });
-        assert!(halfway > 20, "only {halfway} such places");
+        assert!(halfway > 20, "{kind:?}: only {halfway} such places");
     }
 }
 
 #[test]
 fn a_ray_stops_at_the_surface() {
     let mut random = Random(9);
-    for kind in [Kind::Folds, Kind::Bulb, mandelbox(2.0)] {
+    for kind in [Kind::Folds, Kind::Bulb, mandelbox(2.0)].into_iter().chain(listed_kinds()) {
         dive(&kind, &[2.0, 8.0], &mut random, |place, view, random| {
             let (mut met, mut past) = (0, 0);
             // (400 that meet it: in 200 dives of each fractal 1.75% of them went past at most)

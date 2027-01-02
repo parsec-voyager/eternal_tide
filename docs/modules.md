@@ -83,8 +83,9 @@ scaled), `surface.rs` (what a flight asks of its surface: how far the nearest is
 where a move or a ray meets it).
 - Solid fractals: `march.rs` (what a view and a ray ask of one), `march/folds.rs` (the Menger sponge by folding),
   `march/bulb.rs` (the Mandelbulb), `march/curve.rs` (a number with its slopes and second-order curve, for any
-  formula), `march/steps.rs` (any other, as a list of steps: the Mandelbox), `march/arcs.rs` (long steps along a ray for
-  those that fold at a box and a ball), `march/shader.rs` (such a list's shader, written from the same arithmetic),
+  formula), `march/steps.rs` (any other, as a list of steps: the Mandelbox), `march/file.rs` (such a list read
+  from a map's file), `march/arcs.rs` (long steps along a ray for those that fold at a box and a ball),
+  `march/shader.rs` (such a list's shader, written from the same arithmetic),
   `march/waves.rs` (the nested gyroid: a smooth wave's caves at every size), `march/cubes.rs` (Hilbert's tube, and any
   solid whose cubes are made of smaller ones by a table), `march/koch.rs` (the land of pyramids on pyramids),
   `march/land.rs` (mountains carved by water: an island's rivers, and how far a point or a ray is from the ground;

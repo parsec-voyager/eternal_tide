@@ -49,6 +49,28 @@ dimensions stretches one way more than another at every step, so the deeper, the
 the shape itself, not lost digits (whole numbers have the same). A fractal made only of folds, turns and scalings (the
 Mandelbox, the other kaleidoscopic ones) keeps its forms at any depth, as the sponge does.
 
+The flakes, the gasket and the halls (1 January 2027; docs/maps.md says what they look like), from published math too:
+- Flakes: copies of a solid in its corners (Wikipedia, "N-flake"). A dodecahedron's just touch at 1 / (2 + phi). Folded
+  (Christensen's III, above): mirrors into one part of the solid's symmetry, a scaling about its corner. Against the
+  shape found by looking through the copies themselves, the distance told was 0.96 to 0.98 of it in the middle, never
+  more.
+- The gasket in three dimensions: M. Borkovec, W. de Paris, R. Peikert, "The fractal dimension of the Apollonian sphere
+  packing" (Fractals 2, 1994), by turning balls inside out. The halls: the same kind of thing with a cube's walls. K.
+  Nakamura, "A New Algorithm for Rendering Kissing Schottky Groups" (Bridges 2016), and K. Nakamura and K. Ahara,
+  "Sphairahedra and Three-Dimensional Fractals" (Bridges 2018), draw such groups by bringing a point back into the
+  region between the balls, over and over, till it stays.
+- How far off such a fractal is (worked out here): no orbit leaves, as one does with a scaling. It comes to rest in the
+  region between the balls and walls, which the fractal only reaches the edges of. So how far it is from there is
+  measured once, by some 16 to 24 points of the fractal (the marks: `settled_by()` in tools/march_shapes.py picks those
+  that tell any place within 5%), and half of that over the stretch is a distance no ray passes the fractal by: 0.81
+  of it at most at 566 places, 0.52 to 0.56 in the middle. Half, as the way back bends: what's near there may be up to
+  twice as near here.
+- Which way the nearest wall is, and how far exactly: what mirrors and turned balls do, however many, is one turn, one
+  scaling and one turned ball. The turn and the scaling are the orbit's first derivative, the ball how the stretch
+  changes, which is the second. With both, each mark is brought back to where it really is, and the nearest is the
+  answer, a point of the fractal itself. By the first derivative alone the way told was off by more than a right angle
+  at half of the places in the halls, and a drone that flew at the wall went round and round in its room.
+
 A fractal as a list of steps (`march/steps.rs`), the Mandelbox the first: each step is written once as arithmetic, and
 its exact form, the form for small offsets, its derivative and its shader are made from that by rule.
 - The ratio of the Mandelbox's most stretch to its least stays the same with depth (1.4 at scale 2, 2.1 at -1.5), so it

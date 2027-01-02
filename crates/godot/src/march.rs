@@ -43,9 +43,9 @@ use eternal_tide_engine::march::arcs::{SHORT, Tried};
 use eternal_tide_engine::march::land::Land;
 use eternal_tide_engine::march::land::point::Knobs;
 use eternal_tide_engine::march::shader::{Pass, Sort};
-use eternal_tide_engine::march::steps::{self, Formula, Step};
+use eternal_tide_engine::march::steps::{self, Formula};
 use eternal_tide_engine::march::waves::{self, Waves};
-use eternal_tide_engine::march::{Kind, SHELLS, Seen, View, bulb, cubes, folds, koch, shader};
+use eternal_tide_engine::march::{Kind, SHELLS, Seen, View, bulb, cubes, file, folds, koch, shader};
 use eternal_tide_engine::place::{Place, Wide};
 use eternal_tide_engine::surface::Surface;
 use godot::classes::geometry_instance_3d::ShadowCastingSetting;
@@ -85,12 +85,7 @@ fn kind_of(name: &str, data: &Value) -> Result<Kind, String> {
     if name == "land" {
         return Ok(Kind::Land(Arc::new(land_of(data)?)));
     }
-    let list =
-        data.get("steps").and_then(Value::as_array).ok_or_else(|| format!("a fractal {name:?} without steps"))?;
-    let steps = list.iter().map(step_of).collect::<Result<Vec<Step>, String>>()?;
-    let within = number("within").filter(|w| *w > 0.0).ok_or("steps without how far the fractal goes (\"within\")")?;
-    let bailout = number("bailout").unwrap_or(3.0 * within);
-    Ok(Kind::Steps(Arc::new(Formula::from_file(&steps, bailout, within)?)))
+    Ok(Kind::Steps(Arc::new(file::formula_of(name, data)?)))
 }
 
 /// A land as a map file has it: its "island", the heights of its grid's points over the sea (in 1/256 of the distance between
@@ -113,27 +108,6 @@ fn land_of(data: &Value) -> Result<Land, String> {
     let seed = data.get("seed").map_or(Some(1), |seed| seed.as_u64().and_then(|seed| u32::try_from(seed).ok()));
     let seed = seed.ok_or("a land's \"seed\" that's no whole number from 0 to 4294967295")?;
     Land::new(&high, &lines, Knobs { cut: share("cut", 1024.0, 0.35)?, hold: share("hold", 4096.0, 0.95)?, seed })
-}
-
-/// A step as a map file has it: ["box", 1], ["ball", 0.5, 1], ["mirror", x, y, z, offset], ["turn", its nine numbers, a
-/// row at a time], ["scale", 2], ["shift", x, y, z], ["power", 8], ["add"]
-fn step_of(step: &Value) -> Result<Step, String> {
-    let wrong = || format!("a step {step}");
-    let list = step.as_array().ok_or_else(wrong)?;
-    let name = list.first().and_then(Value::as_str).ok_or_else(wrong)?;
-    let n = list[1..].iter().map(|x| x.as_f64().filter(|x| x.is_finite())).collect::<Option<Vec<f64>>>();
-    let n = n.ok_or_else(wrong)?;
-    Ok(match (name, n.as_slice()) {
-        ("box", &[side]) => Step::Box(side),
-        ("ball", &[inner, outer]) if 0.0 < inner && inner < outer => Step::Ball(inner, outer),
-        ("mirror", &[x, y, z, offset]) if [x, y, z] != [0.0; 3] => Step::Mirror([x, y, z], offset),
-        ("turn", &[a, b, c, d, e, f, g, h, i]) => Step::Turn([[a, b, c], [d, e, f], [g, h, i]]),
-        ("scale", &[by]) if by != 0.0 => Step::Scale(by),
-        ("shift", &[x, y, z]) => Step::Shift([x, y, z]),
-        ("power", &[n]) if n.fract() == 0.0 && (2.0..=16.0).contains(&n) => Step::Power(n as u32),
-        ("add", []) => Step::Add,
-        _ => return Err(wrong()),
-    })
 }
 
 /// Rows of numbers as a shader's vec4s

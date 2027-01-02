@@ -197,6 +197,12 @@ deep_dive_forest      | mac   | 200 | @pc=beside @fps=60 @test=deep_dive --map=@
 deep_dive_fork        | mac   | 200 | @pc=beside @fps=60 @test=deep_dive --map=res://maps/fork.copies.json --autopilot=200 --dive=24 --down=330
 copies_reload         | mac   | 200 | @pc=beside @test=reload_map --map=@made:forest_in.copies.json --autopilot=200 --dive=0.6
 # (the kinds drawn whole, a ray a pixel; the Sierpinski tetrahedron by a file in the older form, .fractal.json)
+march_octahedron      | mac   | 200 | @pc @test=march_check --map=res://maps/truncated_octahedron.march.json --drone
+march_dodecahedron    | mac   | 200 | @pc @test=march_check --map=res://maps/dodecahedron_flake.march.json --drone
+march_gasket          | mac   | 200 | @pc @test=march_check --map=res://maps/apollonian_gasket.march.json --drone
+march_halls           | mac   | 200 | @pc @test=march_check --map=res://maps/kleinian_halls.march.json --drone
+march_click_gasket    | mac   | 200 | @pc=headless @test=march_click --map=res://maps/apollonian_gasket.march.json
+point_halls           | mac   | 200 | @pc=headless @test=point_drone --map=res://maps/kleinian_halls.march.json
 cells_cantor          | mac   | 200 | @pc @test=march_check --map=@made:cantor.copies.json --drone
 cells_sierpinski      | mac   | 200 | @pc @test=march_check --map=res://maps/sierpinski.fractal.json --drone
 cells_view            | mac   | 300 | @pc @res=480x270 @test=copies_view --map=@made:cantor.copies.json --drone
