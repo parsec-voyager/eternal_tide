@@ -56,7 +56,8 @@ fn mandelbox(scale: f64) -> Kind {
 }
 
 /// The maps that hold their own steps (vectors/maps/, tools/march_shapes.py)
-const LISTED: [&str; 4] = ["truncated_octahedron", "dodecahedron_flake", "apollonian_gasket", "kleinian_halls"];
+const LISTED: [&str; 5] =
+    ["truncated_octahedron", "dodecahedron_flake", "apollonian_gasket", "kleinian_halls", "jerusalem_cube"];
 
 fn listed(name: &str) -> Formula {
     let path = format!("{}/../../vectors/maps/{name}.march.json", env!("CARGO_MANIFEST_DIR"));
@@ -952,8 +953,10 @@ fn check_listed(place: &Place, view: &steps::View, points: usize, random: &mut R
         let p = random.point();
         let start = view.at_start(p).0;
         let first = view.skipped + start.round;
-        let (c, mut z, finest) = (place.at(p), place.at(p), 1e-6 * length(p));
-        let floats = |z: &[IBig; 3]| [0, 1, 2].map(|k| to_float(&z[k], bits));
+        let (c, finest) = (place.at(p), 1e-6 * length(p));
+        let [x, y, z] = c.clone();
+        let mut z = [x, y, z, IBig::ZERO];
+        let floats = |z: &[IBig]| [0, 1, 2].map(|k| to_float(&z[k], bits));
         let mut stretched = Wide::new(start.stretch, 0);
         let mut exact = 0.0;
         for round in 0..first + steps::MOST_KEPT + steps::MOST_AFTER {
@@ -1023,6 +1026,32 @@ fn a_maps_own_steps_keep_their_digits_however_deep() {
     }
 }
 
+/// By the middle of an edge of the Jerusalem cube's, where the most creases meet, and where a point sleeps or not by which
+/// side of some it's on; down to where what's far off is past any float
+#[test]
+fn a_point_asleep_keeps_its_digits() {
+    let (mut random, mut rough) = (Random(577), 0);
+    let formula = Arc::new(listed("jerusalem_cube"));
+    for decades in [2, 6, 30, 120] {
+        for _ in 0..60 {
+            let mut place = Place::new(["1", "0", "1"], 10f64.powi(-decades)).unwrap();
+            place.scale(1.0, random.way().map(|x| 100.0 * x));
+            let view = steps::View::new(&formula, &place, [0.0; 3], 1.0, REACH);
+            rough += check_listed(&place, &view, 40, &mut random);
+        }
+    }
+    // (a part of a ball here has as many cuts as it may, and the plane past which points sleep is one more)
+    let place = Place::new(["0.8578641932056383", "-0.1715733668643034", "0.9705622156638258"], 7.48e-7).unwrap();
+    let view = steps::View::new(&formula, &place, [0.0; 3], 1.0, REACH);
+    rough += check_listed(&place, &view, 200, &mut random);
+    assert!(rough < ROUGH, "{rough} points over a pixel off");
+    for unit in [1e-300, 1e-312] {
+        let place = Place::new(["1", "1", "1"], unit).unwrap();
+        let far = steps::View::new(&formula, &place, [0.0; 3], 1.0, REACH).distance([10.0; 3], 1e-6);
+        assert!((far - 300f64.sqrt()).abs() < 1e-6, "{unit:e}: {far}");
+    }
+}
+
 /// The points of a map's fractal found the other way, a copy's copy or a mirror's mirror image at random: none is nearer
 /// to any place than the map tells, and the nearest isn't many times further
 #[test]
@@ -1036,11 +1065,19 @@ fn a_maps_own_steps_tell_no_more_than_their_fractal_is_off() {
     let octahedron: Vec<V3> = orders.flat_map(|v| signs().map(move |s| times(v, s))).collect();
     let around = std::iter::once([1.0; 3]).chain(turns([0.0, 1.0 / phi, phi]));
     let dodecahedron: Vec<V3> = around.flat_map(|v| signs().map(move |s| times(v, s))).collect();
+    // (a cube's corners, and smaller yet the middles of its edges)
+    let side = 2f64.sqrt() - 1.0;
+    let corners = signs().map(|v| (v, side));
+    let edges = turns([0.0, 1.0, 1.0]).into_iter().flat_map(|v| signs().map(move |s| (times(v, s), side * side)));
+    let jerusalem: Vec<(V3, f64)> = corners.chain(edges).collect();
+    let by = |corners: Vec<V3>, scale: f64| -> Vec<(V3, f64)> { corners.iter().map(|&v| (v, 1.0 / scale)).collect() };
+    let (octahedron, dodecahedron) = (by(octahedron, 3.0), by(dodecahedron, 2.0 + phi));
     for name in LISTED {
         let (mut random, formula) = (Random(1729), listed(name));
         let corners = match name {
-            "truncated_octahedron" => Some((&octahedron, 3.0)),
-            "dodecahedron_flake" => Some((&dodecahedron, 2.0 + phi)),
+            "truncated_octahedron" => Some(&octahedron),
+            "dodecahedron_flake" => Some(&dodecahedron),
+            "jerusalem_cube" => Some(&jerusalem),
             _ => None,
         };
         let halls = formula.within > 1e6;
@@ -1051,9 +1088,9 @@ fn a_maps_own_steps_tell_no_more_than_their_fractal_is_off() {
         let (mut z, mut points, mut size) = ([0.31, 0.22, 0.13], Vec::new(), 1.0f64);
         while points.len() < 60_000 {
             let pick = |random: &mut Random, n: usize| (random.float() * n as f64) as usize;
-            if let Some((corners, scale)) = corners {
-                let to = corners[pick(&mut random, corners.len())];
-                z = [0, 1, 2].map(|k| z[k] / scale + to[k] * (1.0 - 1.0 / scale));
+            if let Some(corners) = corners {
+                let (to, share) = corners[pick(&mut random, corners.len())];
+                z = [0, 1, 2].map(|k| z[k] * share + to[k] * (1.0 - share));
                 size *= 0.5;
             } else {
                 // (a mirror between two sides of the tetrahedron or a wall of the hall, or a ball)
@@ -1110,7 +1147,11 @@ fn a_maps_own_steps_tell_no_more_than_their_fractal_is_off() {
         shares.sort_by(f64::total_cmp);
         let middle = shares[shares.len() / 2];
         println!("{name}: {} places, told {middle:.2} of what it is in the middle, {most:.2} at most", shares.len());
-        assert!(shares.len() > 50 && most < 1.0 + 1e-6 && middle > 0.4, "{name}: {middle:.2}, {most:.2}");
+        // (the Jerusalem cube's goes by one of its pieces alone where two are about as near: seldom more, by a third at most)
+        let (over, some) = if name == "jerusalem_cube" { (1.4, 50) } else { (1.0 + 1e-6, usize::MAX) };
+        let more = shares.iter().filter(|share| **share > 1.0 + 1e-6).count();
+        assert!(more <= shares.len() / some, "{name}: {more} of {} told more than it is", shares.len());
+        assert!(shares.len() > 50 && most < over && middle > 0.4, "{name}: {middle:.2}, {most:.2}");
     }
 }
 

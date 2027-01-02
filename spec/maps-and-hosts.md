@@ -230,6 +230,8 @@ The `steps` (the engine's `march/steps.rs`), in the order they're applied:
 | `["box", side]` | each of its numbers past `side` or `-side` is mirrored back there |
 | `["ball", inner, outer]` | within `outer` of 0 it's turned inside out about that ball; within `inner` it grows as much as at `inner` |
 | `["mirror", x, y, z, offset]` | where (x, y, z) . point + `offset` is under 0, it's mirrored to the other side |
+| `["awake", x, y, z, offset]` | the same, unless the point's asleep |
+| `["sleep", x, y, z, offset, a, b, c, other]` | where both (x, y, z) . point + `offset` and (a, b, c) . point + `other` are under 0, it's mirrored by the first plane, and asleep through the next round; one asleep already is left as it is. At most one in a list. So pieces of two sizes, the one some whole rounds of the other, are one list |
 | `["turn", nine numbers]` | turned, by a rotation's matrix, a row at a time |
 | `["scale", by]` | multiplied |
 | `["shift", x, y, z]` | moved |
