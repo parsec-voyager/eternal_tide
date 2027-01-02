@@ -17,7 +17,7 @@
 use crate::below::Below;
 use crate::chart::{Chart, V3};
 use crate::faces::balls_near;
-use crate::ground::{Cutter, Near};
+use crate::ground::{Cutter, Near, Square};
 use crate::keep;
 use crate::kept::{Identity, In, Kept, places};
 use crate::level::{self, BadTiles, Child, Tiles, children, children_listed};
@@ -238,16 +238,16 @@ impl RungFace {
         at
     }
 
-    /// Two rings of points round `at` (level units from the face's root): FIT_RING at `reach` (or FIT_RING_BY_CORNER),
-    /// then as many at half of it turned half a step, each point as far out as the face goes that way (fit_face()'s and
-    /// local_stray()'s)
-    fn rings(&self, at: [f64; 2], reach: f64) -> Vec<[f64; 2]> {
+    /// Two rings of points round `at` (level units from the face's root): FIT_RING at `reach`'s half side (or
+    /// FIT_RING_BY_CORNER) as far along its ways, then as many at half of it turned half a step, each point as far out as
+    /// the face goes that way (fit_face()'s and local_stray()'s)
+    fn rings(&self, at: [f64; 2], reach: &Square) -> Vec<[f64; 2]> {
         let count = if self.sides.is_some() && !self.corners.is_empty() { FIT_RING_BY_CORNER } else { FIT_RING };
         let mut points = Vec::with_capacity(2 * count);
-        for ring in [reach, 0.5 * reach] {
+        for ring in [reach.half, 0.5 * reach.half] {
             for k in 0..count {
-                let angle = std::f64::consts::TAU * (k as f64 + 0.5 * (ring < reach) as u8 as f64) / count as f64;
-                let way = [angle.cos(), angle.sin()];
+                let angle = std::f64::consts::TAU * (k as f64 + 0.5 * (ring < reach.half) as u8 as f64) / count as f64;
+                let way = reach.place([angle.cos(), angle.sin()]);
                 let out = self.on_face_along(at, way, ring);
                 points.push([at[0] + out * way[0], at[1] + out * way[1]]);
             }
@@ -255,8 +255,7 @@ impl RungFace {
         points
     }
 
-    /// How far from p along the unit `way` the face goes, at most `most` (level units; `most` where it isn't cut to its
-    /// face)
+    /// How many of `way` (level units) the face goes from p, at most `most` (`most` where it isn't cut to its face)
     fn on_face_along(&self, p: [f64; 2], way: [f64; 2], most: f64) -> f64 {
         let Some(sides) = self.sides.as_ref() else { return most };
         sides
@@ -935,10 +934,10 @@ fn sides_about(face: &RungFace, foot: [f64; 2]) -> Vec<([f64; 2], f64)> {
     face.sides.iter().flatten().map(|&(a, c)| (a, c - (a[0] * foot[0] + a[1] * foot[1]))).collect()
 }
 
-/// Whether any of the box of half side `half` round the foot (level units from the face's root) is on the face: where
-/// [`near`] cuts something, a box past the face's sides having nothing of it
-pub fn reaches(face: &RungFace, foot: [f64; 2], half: f64) -> bool {
-    Cutter::new(half, 0.0, sides_about(face, foot)).is_some()
+/// Whether any of the square round the foot (level units from the face's root) is on the face: where [`near`] cuts
+/// something, one past the face's sides having nothing of it
+pub fn reaches(face: &RungFace, foot: [f64; 2], square: &Square) -> bool {
+    square.holds_any(&sides_about(face, foot))
 }
 
 /// Whether a fitted face is nowhere within `reach` of the foot (both the rung's world's map units; `at`: the foot's
@@ -954,27 +953,27 @@ pub fn clear_of(face: &RungFace, at: [f64; 2], foot: V3, reach: f64) -> bool {
     })
 }
 
-/// How far a rung's tile's middle is from the foot (level units from its face's root), if any of the tile is within
-/// `reach` of it
-fn tile_within(rule: &Rule, rung: &Rung, t: usize, foot: [f64; 2], reach: f64) -> Option<f64> {
+/// How far a rung's tile's middle is from the foot (level units from its face's root), if any of the tile may be in the
+/// square round it
+fn tile_within(rule: &Rule, rung: &Rung, t: usize, foot: [f64; 2], square: &Square) -> Option<f64> {
     let (tiles, rel) = (&rung.level.tiles, rung.level.rel[t]);
     let kind = tiles.kind[t] as usize;
     let m = tile_middle(rule, kind, tiles.rot[t] as u8, tiles.mirror[t]);
-    let middle = (rel[0] + m[0] - foot[0]).hypot(rel[1] + m[1] - foot[1]);
-    (middle - rule.radii[kind] <= reach).then_some(middle)
+    let middle = [rel[0] + m[0] - foot[0], rel[1] + m[1] - foot[1]];
+    square.near(middle, rule.radii[kind]).then(|| middle[0].hypot(middle[1]))
 }
 
-/// Whether any of a rung's tiles on one of its faces comes near the box of half side `half` round the foot: where none
-/// does, [`near`] cuts nothing
-pub fn tiles_near(rule: &Rule, rung: &Rung, face: &RungFace, foot: [f64; 2], half: f64) -> bool {
-    face.rows.iter().any(|&t| tile_within(rule, rung, t, foot, half * std::f64::consts::SQRT_2).is_some())
+/// Whether any of a rung's tiles on one of its faces comes near the square round the foot: where none does, [`near`] cuts
+/// nothing
+pub fn tiles_near(rule: &Rule, rung: &Rung, face: &RungFace, foot: [f64; 2], square: &Square) -> bool {
+    face.rows.iter().any(|&t| tile_within(rule, rung, t, foot, square).is_some())
 }
 
-/// A rung's bars on one of its faces near the foot (`foot`: from the face's root, level units), cut to the box of
-/// half side `half` round it and to the face's sides, and finer toward the foot from `fine` out (the cells' coarse
-/// levels' cut, [`crate::ground::near`]'s): each tile's motif (`outlined` where the drone, `height` over the foot,
+/// A rung's bars on one of its faces near the foot (`foot`: from the face's root, level units), cut to the square round
+/// it and to the face's sides, and finer toward the foot from `fine` out (the cells' coarse levels' cut,
+/// [`crate::ground::near`]'s): each tile's motif (`outlined` where the drone, `height` over the foot,
 /// is within `within` of its middle, as a build's: `cores` further, and everywhere if `within` is under 0; level
-/// units), each corner from the foot. None if none of the box is on the face.
+/// units), each corner from the foot. None if none of the square is on the face.
 #[allow(clippy::too_many_arguments)]
 pub fn near(
     rule: &Rule,
@@ -985,14 +984,13 @@ pub fn near(
     within: f64,
     height: f64,
     foot: [f64; 2],
-    half: f64,
+    square: &Square,
     fine: f64,
 ) -> Option<Near> {
-    let mut cutter = Cutter::new(half, fine, sides_about(face, foot))?;
+    let mut cutter = Cutter::new(square, fine, sides_about(face, foot))?;
     let tiles = &rung.level.tiles;
-    let reach = half * std::f64::consts::SQRT_2;
     for &t in &face.rows {
-        let Some(middle) = tile_within(rule, rung, t, foot, reach) else { continue };
+        let Some(middle) = tile_within(rule, rung, t, foot, square) else { continue };
         let (kind, rot, mirror) = (tiles.kind[t] as usize, tiles.rot[t] as u8, tiles.mirror[t]);
         let rel = rung.level.rel[t];
         let motif = match cores {
@@ -1045,7 +1043,7 @@ mod tests {
         };
         let clear = |face: &RungFace, foot: V3| {
             let at = from_root(face, foot);
-            (reaches(face, at, 2.0), clear_of(face, at, foot, 4.0))
+            (reaches(face, at, &Square::plain(2.0)), clear_of(face, at, foot, 4.0))
         };
         // (no fit yet: not judged)
         assert_eq!(clear(&face, [1.0, 0.0, 100.0]), (true, false));

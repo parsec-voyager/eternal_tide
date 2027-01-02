@@ -65,6 +65,7 @@ fn dive(kind: &Kind, depths: &[f64], random: &mut Random, mut each: impl FnMut(&
         Kind::Folds => ["1.5", "0.4", "0.2"],
         Kind::Steps(formula) if formula.within > 5.0 => ["7.3", "2.2", "4.1"],
         Kind::Steps(_) => ["2.3", "1.2", "1.7"],
+        Kind::Land(_) => unreachable!("tests/land.rs has its own"),
     };
     let mut place = Place::new(start, 0.01).unwrap();
     let mut left = depths.iter();

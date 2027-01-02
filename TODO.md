@@ -1185,11 +1185,14 @@ Last checked: 2026-12-31, main 90e3f53b with that mend on it, in the cloud, in t
 Each face's tiles are seen as far off as their own size says, in Blender's floors and 3D frames (`OwnReach`) and in the
 game's (the third review's bugs 97, 101, 116 and 117), and a level has no more pieces than so many in either
 (`MOST_CELLS` and `MOST_POINTS` in the engine, `budget_cut()` in the game). Left, small:
-- The game's floor over a face over 5 times narrower than its tiles are told by: a near cut's box is at most 4 times the
-  sight wide (`STRETCH_MOST`, sub_patches.rs), so its bars end a little before the view does. A wider box by a wide face
-  is a mesh too big to make in a frame. A way: a box as wide on each of the face's two ways as that way asks.
+- The game's floor over a face some 4 times as long as it's wide or more: the levels of many tiles in sight, drawn as
+  patches (a cells map) or supertiles (a rule's), go as many of the level's own units out both ways, so its bars end
+  sooner the narrow way: over faces 10 to 1, where a bar is some 18 pixels wide, and 9% of the picture is other than the
+  whole floor's, made with `--built-floor` (14% over a bevel's strips, 60 to 1; 8% on a rule's maps). The whole floor is
+  twice the triangles there, and on the strips eight times. The coarse levels, cut near the foot, go as far as the sight
+  both ways. A way: as many cells as now, out to the same distance on the map.
 Origin: there since maps are made from any mesh; found by the third whole review and its mends, 28 December 2026.
-Last checked: 2026-12-31, main 4979dca, read in the code, not flown.
+Last checked: 2027-01-01, main 89a7ded with the near cuts' mend, pictures of made-up maps in the cloud.
 
 ### [ ] The code reviews of 17 and 18 December: their findings (read-only reviewers; each to check before fixing)
 
@@ -1291,14 +1294,6 @@ Tests and comments:
 - Speckles far away where thin bars cross: levels finer than a pixel. What would mend it changes the look, the user's to
   say. In the cloud's pictures, which have no anti-aliasing, and not judged in the headset.
   Origin: on this list since before 20 December, no more told.
-- On a folded shape's top levels, 1 of 1,000 random places (`random_places.rs`, seeds 1336 and 3166) has a level's cut near
-  the foot laid some 10 to 20 map units aside on a face beside the drone's, its bars short by that. The cut goes round
-  where the face's model has the foot (`foot_on()`): there the model is one of all of the face, and the steps to the foot
-  on it may end past the face's side, by another low of it. Steps on the surface itself from there mended the first and
-  not the second, which begins in a corner they don't leave: that takes a grid of points first. Put aside: it's 30
-  microseconds or so for each such cut, of which there may be a thousand in one frame. Found by `look()`'s check of a cut's
-  box, which only looks at levels whose tiles are under a millionth of a face. Not seen in the game.
-  Origin: found 31 December 2026, on 90e3f53 with that day's mends; there since the near cuts are.
 Last checked: 2026-12-31, main 4979dca with that day's mends, in the cloud. Beams' ends on uneven meshes and strapwork's
 bends on arbitrary ones, on this list till then, look right on a monkey's flat faces with both (8 pictures): taken off.
 
@@ -1473,10 +1468,24 @@ and mesh"; the fog should "match the shape of the object recieving the earth til
 ground is stretched). It takes the place of Google's tiles on a sphere map (dropped the same day), and their own Google
 map stays as it is. How it works and how a map is made: docs/earth.md, "On other shapes".
 
+The user, 1 January 2027: "i want more shapes to tile with earth tiles": a flat Earth, a disk "like the model that flat
+earthers believe in", and "a raptor shape for earth tiles, just like the meme".
+
 Origin: a new map, no bug.
 
-Done: both monkeys drawn with a made-up planet, from outside the whole shape down to a town's streets, the fog and the
-glow following the shape (pictures and a filmed dive, in the cloud). Flown there too, auto scale on: 14 dives straight
+Done, 1 January: the flat Earth and the raptor, with a made-up planet, in the cloud: drawn from outside the whole shape
+down to a town's streets without errors, and 32 of `fast_approach`'s dives (30 to 1,000 newtons, 20 and 60 frames a
+second, from far and near) all stopped on the ground. Four views of each too with that
+ground served as Google serves its tiles, its rough coarse tiles as well: nothing missing, no errors. Neither keeps
+angles, the disk as its map doesn't, the raptor as its limbs are too thin for it.
+
+The user, 2 January, after flying the raptor: "is there a way to make ground level not look warped? this isnt a problem
+for the monkey earth maps". Done: its land nearly keeps its angles now, the open sea gives them up instead, and its limbs
+are a little thicker (`wrap_shape.py --land`, docs/earth.md has the numbers).
+16 of `fast_approach`'s dives all stopped on its ground.
+
+Done before: both monkeys drawn with a made-up planet, from outside the whole shape down to a town's streets, the fog and
+the glow following the shape (pictures and a filmed dive, in the cloud). Flown there too, auto scale on: 14 dives straight
 down from 30,000 km at 20 to 1,000 newtons, 6 on the smooth monkey and 8 on the flat-faced one, all come to rest on the
 ground, 12 drone lengths off. The first ones on the flat-faced monkey didn't always: the search for the ground took down
 as toward the planet's middle (how far down to look, the tiles about the drone, the holes' footprints), so from under a
@@ -1509,8 +1518,11 @@ Left:
   api"): ready, flown only with made-up ground served as Google serves its tiles (its rough coarse tiles too). The first
   flight with Google's own is the user's (a billed session). Their terms are silent on bending: ask Google before a
   store version has it.
+- The flat Earth and the raptor: flown by a pilot, Google's tiles on them, and timed on the Mac and worn: none of it yet.
+  The disk's the one to watch, as it takes the most tiles (369 low over a town for the smooth monkey's 234).
 
-Last checked: 2026-12-24: Google's tiles, by a stand-in for its server on the same machine: four views of each monkey as
+Last checked: 2027-01-01, 72b0a72 and the two new shapes, in the cloud: as above.
+The monkeys, 2026-12-24: Google's tiles, by a stand-in for its server on the same machine: four views of each monkey as
 with the made-up ground directly (over 24 levels of 255 apart in at most 0.02% of the pixels), and with coarse tiles as
 rough as Google's (0.19%, 0.28 before their heights were held); nothing standing in, nothing missing; `reload_map` with
 the autopilot's dive and climb on both, PASS; round and back over a town, 2 s for 13. Before that, the same day: the
@@ -1745,6 +1757,17 @@ Last checked: 24 December.
 - A start picked at random beside the home branch was inside another tree's branch in 1 of 20 to 1 of 75 endless trees
   tried. Its distance doesn't tell (a wall's is the same from both sides, and stop at surface then holds the drone
   in), so the engine is asked whether it's inside (`Flown::inside()`), and the map's loading warns of it.
+- "The Ice Crystal" (the user, 1 January 2027, of a six-sided snowflake in three dimensions: "do 2 and 3", and of its
+  pictures: "the other maps look good"): a fractal of boxes alone ([docs/maps.md](docs/maps.md), "The ice crystal").
+  Left: its frame rate in the headset. By the count it's far lighter than the forest, which holds 72: 50,000 to 78,000
+  triangles in a view of the headset's size against 190,000 to 250,000.
+- "The Horned Sphere" (the user, 1 January 2027, of the Alexander horned sphere: "do all 3 of these too", and of its
+  pictures and a film of a straight dive: "Yes, this look"; [docs/maps.md](docs/maps.md), "The Horned Sphere"). A fourth
+  kind of solid for it, a bend: a horn round a part of a circle, thinner evenly, or a ring (`copies/bend.rs`,
+  `copies_bend.gdshader`). Left: its frame rate in the headset. It should hold 72 frames a second: in the speed alarm's
+  dive it draws 2,400 triangles on average and 17,500 at the most, under half of the forest's, and the fullest views
+  tried, deep among its horns, have 250,000 all round the drone at the headset's pixels, under the 550,000 in one view
+  that hold there.
 
 ### [~] Solid fractals drawn a ray a pixel: the Menger sponge, the Mandelbulb and the Mandelbox (`march.rs`)
 
@@ -1841,9 +1864,13 @@ Last checked: 22 December.
   whole, 168 close up, 315 deep down), and it then began at the map's own share, 611 pixels across an eye where 270 to
   380 fit, for the half second till that was told. Now it's held unseen, as the surface maps are, while it's felt for how
   many pixels fit, under half a second, and its first frame has nothing of it. Seen whole it starts
-  sharper than it did, close up softer, near what it comes to. To be timed in the headset (`march_time.gd --open=3
-  --maps=mandelbox,mandelbox_near,mandelbox_deep,menger`): before it, 20 to 23 frames were missed in a row close up and
-  deep down.
+  sharper than it did, close up softer, near what it comes to. In the headset (2 January, `march_time.gd --open=3
+  --maps=mandelbox,mandelbox_near,mandelbox_deep,menger`) it's held 0.3 to 0.9 s, 1.8 with its shaders to be made, and
+  then 1 to 3 frames in the first 1.5 s are late, the longest 23 to 34 ms, where 20 to 23 were missed in a row close up
+  and deep down. Deep down it began at 130 to 222 pixels across an eye, and had 234 to 266 a second and a half later:
+  what fits was taken as if all of the view were drawn, while the system had half of it drawn yet. Now it's what fits
+  from its first frame seen, and no more while the system's part comes up. To be timed there again, the same way: 230 or
+  more across from the start, and no more frames late.
 - The sponge's big walls no longer turn gray for a frame (25 December, seen by the user in the headset with a large
   drone). A wall's color is that of the level that cut the space before it, and for a space bigger than the view that was
   told by where the point lies across a cube some 100,000 drone units wide, where a float32 can't tell a point half a
@@ -1864,6 +1891,15 @@ Last checked: 22 December.
   changes color as the drone nears. In software drawing at 640 by 360, close up, a frame takes some twice the Mandelbox's
   45 ms: 87, 83 and 107. To do: their times in the headset and on the Mac. If Slate Cliffs is too coarse there, the turn
   taught to the Mandelbox's own faster ways (`steps.rs`'s `Cube`), which know a box, a ball, a scale and nothing else.
+- Mountains carved by water (the user's wish; their yes to the look from trial pictures and a clip, 1 January 2027): a
+  land, `march/land.rs`. An island's big rivers are grown once and kept in the map's file, and each level between its
+  points is twice as fine, its gullies running down the slope they're on, without end. The points are whole numbers, so
+  the drone's ground on the processor and the one drawn, grown on the graphics chip round the drone, are the same: of
+  262,144 held against each other at nine depths none differs. As on the other fractals nothing moves, sharpens or fades
+  as the drone nears: a new level's detail comes in at a pixel. In software drawing at 1280 by 720 and 0.5, a frame takes
+  what a near Mandelbox's does, 51 to 57 ms for 56. Known: such a ground gets steeper the deeper you go (cliffs fill a
+  quarter of a dive's views at a million times nearer), and there are no caves or overhangs. To do: its times on the Mac
+  and in the headset, where nothing of it has been timed.
 - To do if it goes on: the picture's edges smoothed (each pixel is one ray, so they crawl); its depth written, for
   anything drawn among it. In some places deep down the bulb is told over 100 times nearer than what's seen of it (the
   estimate's own waves, 25 December), so auto scale makes the drone small there and it's slow to get on.
@@ -1971,11 +2007,12 @@ friend's PC is one way); then frame rates, and Steam's second launch option once
 
 ### [~] The game as a download, for Windows, the Mac, Linux and the Quest
 
-Origin: planned with the user (22 December 2026), asked for by them on the 24th. Last checked: 28 December, on 8e6be74b.
+Origin: planned with the user (22 December 2026), asked for by them on the 24th. Last checked: 1 January 2027, on b40f2018.
 
 How a version is made, from its number to its draft on GitHub, is in `docs/game-release.md`; what goes with it is in
 `docs/game-release-notes.md` and `docs/playing.txt`. 0.1.0, an early test version (a pre-release), is out since 27 December
-2026, and 0.1.1, the same nine worlds with the bugs mended that were found since, since the 28th. Left:
+2026, 0.1.1 since the 28th and 0.1.2 since 1 January 2027: the same nine worlds, each with the bugs mended that were found
+since the one before. Left:
 - The next version's README link: it names the version (a pre-release has no "latest" page of its own).
 - What no build has met yet: a PC's graphics card, a PC's headset, another Mac than the user's, a Quest 3S. The Mac's is
   signed but not notarized (which takes a paid Apple account: decided against, 23 December), so macOS blocks it till it's

@@ -3,6 +3,7 @@
 //! (the code review's split of 16 December 2026), moved as it was.
 
 use super::*;
+use crate::below::{World, nearer_on};
 
 /// A face's frame, bend and curve at a point of it (the chart's derivatives there: d/du, d/dv, d2/du2, d2/du dv,
 /// d2/dv2; the face's skew ex, ey; the level's map units a level unit, `scale`, and its level unit in the face's
@@ -66,6 +67,13 @@ impl<'a> Source<'a> {
         [ur + self.small * (p[0] - p[1] * ex / ey), vr + self.small * p[1] / ey]
     }
 
+    /// Where the face's (u, v) is, level units from its root: [`Source::params`] back
+    fn at(&self, uv: [f64; 2]) -> [f64; 2] {
+        let (ex, ey) = self.skew;
+        let [u, v] = [0, 1].map(|k| (uv[k] - self.root.uv[k]) / self.small);
+        [u + v * ex, v * ey]
+    }
+
     /// The face's extraordinary corners by its root ([`CORNER_REACH`]): `whole` where the root's (u, v) are exact, so
     /// how far a corner is; else they're a shallow world's floats, a corner nearer the root than those tell being the
     /// root
@@ -120,10 +128,14 @@ impl<'a> Source<'a> {
         }
     }
 
-    /// The points a model at `at` is measured at, out to `reach` round it (level units): two rings, at the reach and half
-    /// of it, each point as far out as the face goes that way, and the corners within it, where the surface bends most
-    fn round(&self, face: &RungFace, at: [f64; 2], reach: f64) -> Vec<[f64; 2]> {
-        let within = |c: &[f64; 2]| (c[0] - at[0]).hypot(c[1] - at[1]) <= reach;
+    /// The points a model at `at` is measured at, out to `reach`'s half side round it (along its ways, level units): two
+    /// rings, at the reach and half of it, each point as far out as the face goes that way, and the corners within it,
+    /// where the surface bends most
+    fn round(&self, face: &RungFace, at: [f64; 2], reach: &Square) -> Vec<[f64; 2]> {
+        let within = |c: &[f64; 2]| {
+            let off = reach.at([c[0] - at[0], c[1] - at[1]]);
+            off[0].hypot(off[1]) <= reach.half
+        };
         face.rings(at, reach).into_iter().chain(face.corners.iter().map(|c| c.at).filter(within)).collect()
     }
 
@@ -263,14 +275,34 @@ pub fn fitted_by(
 /// (A level of tiles 350,000 map units long was up to 12 off in the faces beside the drone's, 40 halvings down by an
 /// uneven corner, and a cut's box, laid round where the model had the foot, up to 120 off it: found by random places, 29
 /// December 2026, and the review of 31 December.)
-pub fn foot_on(map: &levels::Map, level: &Kept, face: &mut RungFace, there: V3, foot: f64) -> Result<[f64; 2], Stop> {
+///
+/// Of a bigger level unit the model is one of much of the face. Where the face folds, its steps to the foot may end past
+/// the face's side or by another low of it: where that's out of `reach` (how far the level is drawn, map units) and the
+/// face itself may not be, the place is looked for on the surface ([`nearer_on`]). (1 in 1,000 random places on folded
+/// shapes had a level's bars cut 10 to 80 map units aside on a face beside the drone's: 1 January 2027) True where it was
+/// found so: the model's own surface there says nothing of where the foot is.
+pub fn foot_on(
+    map: &levels::Map,
+    world: &World,
+    level: &Kept,
+    face: &mut RungFace,
+    there: V3,
+    foot: f64,
+    reach: f64,
+) -> Result<([f64; 2], bool), Stop> {
     let mut at = from_root(face, there);
-    if face.exact || !face.corners.is_empty() {
-        return Ok(at);
+    if face.exact {
+        return Ok((at, false));
     }
-    let Some(source) = Source::of(map, level, face.face).filter(|source| source.small < FIT_LEAST) else {
-        return Ok(at);
-    };
+    let Some(source) = Source::of(map, level, face.face) else { return Ok((at, false)) };
+    if source.small >= FIT_LEAST {
+        let uv = source.params(face.on_face(at));
+        let found = nearer_on(map.mesh, map.chart, map.search, world, there, face.face as usize, uv, reach)?;
+        return Ok(found.map_or((at, false), |uv| (source.at(uv), true)));
+    }
+    if !face.corners.is_empty() {
+        return Ok((at, false));
+    }
     for _ in 0..FITTED_AGAIN {
         let on = face.on_face(at);
         let far = (on[0] - face.about[0]).hypot(on[1] - face.about[1]);
@@ -280,7 +312,7 @@ pub fn foot_on(map: &levels::Map, level: &Kept, face: &mut RungFace, there: V3, 
         anchor(&source, face, on, true)?;
         at = from_root(face, there);
     }
-    Ok(at)
+    Ok((at, false))
 }
 
 /// How far a face's model strays from the surface within `reach` level units of `at` (level units from its root):
@@ -410,7 +442,7 @@ pub fn fit_face(source: &Source, face: &mut RungFace, at: [f64; 2], reach: f64, 
     // Where it's taken, and two rings, at the fit's reach and half of it (each point as far out as the face goes that
     // way)
     let mut points: Vec<[f64; 2]> = vec![at];
-    points.extend(source.round(face, at, far));
+    points.extend(source.round(face, at, &Square::plain(far)));
     let surface = source.places(face, &points)?;
     let base = surface[0];
     let (frame, bend, curve) = source.model(face, at)?;
@@ -513,7 +545,7 @@ pub fn local(
 }
 
 /// How far a near cut's model ([`local`]'s, about `at`: level units from the root) strays from the surface out to
-/// `reach` round it (level units), along its normal (map units of the rung's world): the surface at two rings, at the
+/// `reach`'s half side round it (along its ways: level units), along its normal (map units of the rung's world): the surface at two rings, at the
 /// reach and half of it, each point as far out as the face goes that way. Where the chart can't say (a level unit
 /// under FIT_LEAST of its parameters, its root not placed), the model's bend out there; a flat chart's face, exact,
 /// none. (A near cut was judged by the face's shared model, a fit best over the reach of the level a step finer drawn
@@ -521,13 +553,19 @@ pub fn local(
 /// whose own model was the surface to a hair over its box was ruled too bent, its cut let go and nothing drawn of it
 /// for as long as its build took, the drone over its bar: the floor's backdrop another color, 27 to 44% of the
 /// picture, in the smooth Darb torus's slow dive, 14 December 2026.)
-pub fn local_stray(map: &levels::Map, level: &Kept, model: &RungFace, at: [f64; 2], reach: f64) -> Result<f64, Stop> {
+pub fn local_stray(
+    map: &levels::Map,
+    level: &Kept,
+    model: &RungFace,
+    at: [f64; 2],
+    reach: &Square,
+) -> Result<f64, Stop> {
     if model.exact {
         return Ok(0.0);
     }
     let source = Source::of(map, level, model.face);
     let Some(source) = source.filter(|source| source.small >= FIT_LEAST || !model.corners.is_empty()) else {
-        return Ok(model.bend * reach * reach);
+        return Ok(model.bend * reach.furthest().powi(2));
     };
     let points = source.round(model, model.on_face(at), reach);
     Ok(strays(model, &points, &source.places(model, &points)?))

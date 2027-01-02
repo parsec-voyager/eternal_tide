@@ -1,6 +1,6 @@
 extends Node
 ## Whether a solid fractal holds still as the drone nears it (main.gd --map=<a .march.json or a .copies.json>
-## --test=res://tests/march_still.gd --drone --resolution=1 --out=<folder>): detail may appear where there was none to
+## --test=res://tests/march_still.gd --drone --resolution=1 --out=<folder> [--drawn]): detail may appear where there was none to
 ## see, but nothing seen already may move, swell or change color. The fractal is drawn from where the map starts the
 ## drone, then NEARER times nearer each of a few points of that view in turn (AT), the drone moved and made smaller by
 ## its own flight state, as a follower's is. Each point of the picture from nearer is looked up in the first: how many
@@ -25,6 +25,8 @@ const DARK := 60
 const SETTLE := 3
 
 var out := ""
+## The places are the picture's own: a land's flight knows the ground near the drone, and further off only coarsely
+var drawn := false
 var main: Node
 var map: Node
 ## The way each pixel looks, a pixel's angle, and what the first picture showed there
@@ -40,6 +42,8 @@ func _ready() -> void:
 	for argument in Args.user():
 		if argument.begins_with("--out="):
 			out = argument.trim_prefix("--out=")
+		elif argument == "--drawn":
+			drawn = true
 	check.call_deferred()
 
 
@@ -104,8 +108,11 @@ func check() -> void:
 	var targets: Array[Vector3] = []
 	for at in AT:
 		# (told far finer than it's drawn: where the fractal itself is)
-		var way := ways[int(at.y * size.y) * size.x + int(at.x * size.x)]
+		var which := int(at.y * size.y) * size.x + int(at.x * size.x)
+		var way := ways[which]
 		var far: float = map.meets(Vector3.ZERO, [way], [pixel / 64.0])[0]
+		if drawn:
+			far = points_before[which].length() if points_before[which].is_finite() else -1.0
 		if far > 0.0:
 			targets.append(way * far)
 	var off := PackedFloat64Array()

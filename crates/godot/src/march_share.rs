@@ -13,7 +13,9 @@
 //!
 //! A view that opens is felt first, before it's seen (main.gd's draw_unseen()): drawn at the LEAST share, then at as much
 //! more as the GPU's time leaves room for, a look every few frames. It began at the map's own share till 1 January 2027:
-//! up to five times the pixels that fit, for the half second it took to be told so.
+//! up to five times the pixels that fit, for the half second it took to be told so. What fits is then drawn at once,
+//! whatever part the system has the view drawn in, and no more of it while that part comes up: after a heavy map it may be
+//! near half still.
 //!
 //! Another headset's system may leave the view's size alone for good. There the GPU's time says when to stop; where that
 //! isn't told either, a step up that turns out one too far is taken back, and tried again after twice as long.
@@ -26,6 +28,10 @@ const LEAST: f64 = 0.2;
 const LOW: f64 = 0.8;
 const ALL: f64 = 0.99;
 const RISING: f64 = 1.02;
+/// For its first so many seconds a view just opened waits for the part to come up by itself, with the GPU less busy than
+/// this part of a frame (the system keeps it 0.93 busy, and is a second or two late)
+const LATE: f64 = 2.0;
+const SPARE: f64 = 0.9;
 /// The share goes up and down by STEP at the least and MOST_STEP at the most at a look (but for the jump, which leaves
 /// a MOST_STEP of room for the part to come up again). Up by more than STEP only as long as the GPU's own time stays under ROOM of a frame: the
 /// headset's own work isn't in it while it's short, some 3 ms, and its clock goes up only once it's busy.
@@ -70,10 +76,13 @@ pub(crate) struct Told {
 struct Opening {
     /// The map's own share, for where the GPU's time isn't told
     own: f64,
-    /// The frames till the next look's first, the looks so far, and the GPU's time of the frames looked at (of a frame's)
+    /// The frames till the next look's first, the looks so far, and of the frames looked at the GPU's time (of a frame's)
+    /// and how many of all the view's pixels were drawn in it
     wait: usize,
     looks: usize,
-    busy: Vec<f64>,
+    felt: Vec<(f64, f64)>,
+    /// The system's part in the last frames, the oldest first: the GPU's time is of that one
+    parts: [f64; TOLD],
     /// The last look's: how many of all the view's pixels were drawn, and the GPU's time
     last: Option<(f64, f64)>,
 }
@@ -95,12 +104,24 @@ pub(crate) struct Share {
     busy: f64,
     frames: usize,
     opening: Option<Opening>,
+    /// A view just opened: as many of all the view's pixels, across, as were found to fit, and no more are drawn till the
+    /// system has had all of the view drawn once (infinite from then on)
+    most: f64,
+    /// Seconds left of those it waits for that
+    waits: f64,
 }
 
 impl Share {
     /// A view that opens, of a map with a share of its own
     pub(crate) fn new(own: f64) -> Share {
-        let opening = Opening { own: own.clamp(LEAST, 1.0), wait: MADE, looks: 0, busy: Vec::new(), last: None };
+        let opening = Opening {
+            own: own.clamp(LEAST, 1.0),
+            wait: MADE,
+            looks: 0,
+            felt: Vec::new(),
+            parts: [1.0; TOLD],
+            last: None,
+        };
         Share {
             now: LEAST,
             since: 0.0,
@@ -112,6 +133,8 @@ impl Share {
             busy: 0.0,
             frames: 0,
             opening: Some(opening),
+            most: f64::INFINITY,
+            waits: 0.0,
         }
     }
 
@@ -131,21 +154,23 @@ impl Share {
 
     /// A frame of a view that opens, however long it took (its shaders are made in the first)
     fn open(&mut self, opening: &mut Opening, Told { refresh, part, busy, .. }: Told) -> bool {
+        let drawn = (self.now * opening.parts[0]).powi(2);
+        opening.parts.rotate_left(1);
+        opening.parts[TOLD - 1] = part;
         if opening.wait > 0 {
             opening.wait -= 1;
             return true;
         }
-        opening.busy.push(busy / refresh);
-        if opening.busy.len() < FELT {
+        opening.felt.push((busy / refresh, drawn));
+        if opening.felt.len() < FELT {
             return true;
         }
         // (the least of them: one alone may have something else in it, a shader made or the system's own work)
-        let busy = opening.busy.drain(..).fold(f64::INFINITY, f64::min);
+        let (busy, drawn) = opening.felt.drain(..).fold((f64::INFINITY, drawn), |a, b| if b.0 < a.0 { b } else { a });
         if busy <= 0.0 {
             self.now = opening.own;
             return false;
         }
-        let drawn = (self.now * part).powi(2);
         // (so many fit if all of the time is the pixels'; more, by what each of them cost since the last look)
         let sure = drawn * AIM / busy;
         let cost = opening.last.map_or(0.0, |last| (busy - last.1) / (drawn - last.0));
@@ -159,8 +184,10 @@ impl Share {
         opening.looks += 1;
         let near = opening.looks > 1 && (1.0 / NEAR..NEAR).contains(&(next / self.now));
         let found = near || opening.looks == LOOKS;
-        // (left where it fits with all of the view drawn: after a heavy one the system may soon have it so)
-        self.now = if found { fits.sqrt().clamp(LEAST, 1.0) } else { next };
+        self.now = next;
+        if found {
+            (self.most, self.waits) = (fits.sqrt(), LATE);
+        }
         (opening.last, opening.wait) = (Some((drawn, busy)), TOLD);
         !found
     }
@@ -172,6 +199,13 @@ impl Share {
             return;
         }
         let Told { after, refresh, part, busy } = told;
+        self.waits -= after;
+        self.now = self.now.min(self.most / part).max(LEAST);
+        if part > ALL && self.most.is_finite() {
+            // (looked at from here on: no frame before had all of the view drawn)
+            (self.most, self.since) = (f64::INFINITY, 0.0);
+            return self.look_again(part);
+        }
         if after > IN_FLIGHT {
             return self.look_again(part);
         }
@@ -197,7 +231,7 @@ impl Share {
             } else {
                 self.change(fits / MOST_STEP);
             }
-        } else if part < LOW && !rising {
+        } else if part < LOW && !rising && !(self.waits > 0.0 && busy < SPARE) {
             self.change((part / LOW).clamp(1.0 / MOST_STEP, 1.0 / STEP));
         } else if part > ALL && apart <= SLOW && busy * STEP * STEP <= 1.0 && self.since >= self.wait {
             let room = if busy > 0.0 { (ROOM / busy).sqrt() } else { 0.0 };
@@ -225,7 +259,7 @@ mod tests {
 
     /// A made-up headset: a frame's GPU time is what's drawn whatever the fractal and so much for all the view's pixels,
     /// told two frames late, and its system moves the part it has the view drawn in to where the GPU is kept FULL busy, two thirds of the way in
-    /// LATE seconds. (As the log of 24 December 2026 has it: 0.93, and there in a second or two.)
+    /// TAKES seconds. (As the log of 24 December 2026 has it: 0.93, and there in a second or two.)
     struct Headset {
         part: f64,
         least: f64,
@@ -241,7 +275,7 @@ mod tests {
     }
 
     const FULL: f64 = 0.93;
-    const LATE: f64 = 0.7;
+    const TAKES: f64 = 0.7;
     const REST: f64 = 0.002;
 
     impl Headset {
@@ -264,7 +298,7 @@ mod tests {
                 at += frame;
                 slow += if frame > SLOW * REFRESH { frame } else { 0.0 };
                 let fits = self.part * ((FULL * REFRESH - self.rest) / (busy - self.rest)).sqrt();
-                self.part = (self.part + (fits - self.part) * (frame / LATE).min(1.0)).clamp(self.least, 1.0);
+                self.part = (self.part + (fits - self.part) * (frame / TAKES).min(1.0)).clamp(self.least, 1.0);
                 let [told, next] = self.late;
                 self.late = [next, busy];
                 self.random = self.random.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
@@ -314,13 +348,77 @@ mod tests {
                 }
                 let fits = ((FULL * REFRESH - rest) / whole).sqrt().min(1.0);
                 let said = format!("{whole} of {rest}, {own}, {part}: {frames} frames, {slow} s slow, {fits} fits");
-                let drawn = headset.share.now();
+                let drawn = headset.share.now() * headset.part;
                 // (too heavy for the least share, it waits for the system to draw less of the view)
                 let heavy = fits < LEAST;
                 assert!(frames <= 36 && (slow == 0.0 || heavy), "{said}");
-                assert!(drawn <= fits.max(LEAST) && drawn >= 0.8 * fits, "{said}, {drawn}");
+                // (no sharper than all of what the system has drawn)
+                let sharp = fits.min(headset.part);
+                assert!(drawn <= fits.max(LEAST) && drawn >= 0.8 * sharp, "{said}, {drawn}");
                 let (slow, ..) = headset.fly(20.0, whole);
                 assert!(slow == 0.0 || heavy, "{said}, {drawn}, then {slow} s slow");
+            }
+        }
+    }
+
+    /// After a heavy map the system has only half of the view drawn as the next one opens, for a second and a half yet,
+    /// and then all of it at once: the picture is as sharp as fits from the start, and stays so, with no slow frame
+    #[test]
+    fn a_view_opens_after_a_heavy_one() {
+        for whole in VIEWS {
+            let mut share = Share::new(0.5);
+            let (mut late, mut opened, mut first) = ([0.0; 2], 0, 0.0);
+            while opened < 4 * 72 {
+                let part = if opened < 108 { 0.53 } else { 1.0 };
+                let drawn = share.now() * part;
+                let busy = REST + whole * drawn * drawn;
+                share.frame(Told { after: REFRESH, refresh: REFRESH, part, busy: late[0] });
+                late = [late[1], busy];
+                if share.opening() {
+                    continue;
+                }
+                let drawn = share.now() * part;
+                if opened == 0 {
+                    first = drawn;
+                    let fits = ((FULL * REFRESH - REST) / whole).sqrt().clamp(0.53 * LEAST, 0.53);
+                    assert!(drawn > 0.8 * fits && drawn <= fits, "{whole}: {drawn} of {fits}");
+                }
+                let slow = REST + whole * drawn * drawn > REFRESH;
+                // (too heavy for the least share, or not all of what fits with half the view drawn)
+                assert!(!slow || share.now() == LEAST, "{whole}, {opened}: {drawn}");
+                assert!(drawn >= 0.99 * first, "{whole}, {opened}: {drawn} after {first}");
+                // (with all of the view drawn, as sharp as was found to fit, at once)
+                let fits = ((FULL * REFRESH - REST) / whole).sqrt().min(1.0);
+                assert!(
+                    part < 1.0 || drawn >= 0.99 * (0.8 * fits).min(1.5 * 0.53),
+                    "{whole}, {opened}: {drawn} of {fits}"
+                );
+                opened += 1;
+            }
+        }
+    }
+
+    /// The system's part coming up while the view's being felt, all at once and in any frame, doesn't have more found than
+    /// fits
+    #[test]
+    fn a_view_opens_as_the_part_comes_up() {
+        for (whole, to) in VIEWS.iter().flat_map(|whole| [0.6, 0.65, 0.7, 0.8, 1.0].map(|to| (*whole, to))) {
+            for at in 0..40 {
+                let mut share = Share::new(0.5);
+                let (mut late, mut frame, mut opened) = ([0.0; 2], 0, 0);
+                while opened < 72 {
+                    let part = if frame < at { 0.5 } else { to };
+                    let drawn = share.now() * part;
+                    let busy = REST + whole * drawn * drawn;
+                    share.frame(Told { after: REFRESH, refresh: REFRESH, part, busy: late[0] });
+                    (late, frame) = ([late[1], busy], frame + 1);
+                    if !share.opening() {
+                        opened += 1;
+                        let busy = REST + whole * (share.now() * part).powi(2);
+                        assert!(busy <= REFRESH || share.now() == LEAST, "{whole}, to {to} at {at}: {busy} s");
+                    }
+                    assert!(frame < 72 + 80, "{whole}, to {to} at {at}: still not open");
+                }
             }
         }
     }

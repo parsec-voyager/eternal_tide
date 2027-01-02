@@ -5,8 +5,9 @@
 
 use crate::map::Map;
 use dashu::integer::IBig;
-use eternal_tide_engine::below::{World, below_from};
+use eternal_tide_engine::below::{Below, World, below_from};
 use eternal_tide_engine::chart::V3;
+use eternal_tide_surface::corner_ahead::{CornerAhead, Over};
 use godot::prelude::*;
 
 /// How far ahead along the drone's flight the chart is asked for the point below (s)
@@ -26,13 +27,24 @@ pub(crate) const WARM_AHEAD: [f64; 4] = [0.1, 0.25, 0.5, 1.0];
 ///   drone's foot), each tick the drone moves: what a dive needs under it, deeper than the whole map's asking went.
 ///   Only the latest is answered, and before the whole map's next face.
 ///   Asked a need at a time (Map::asked_apart()), so the frame's own questions wait for one node's making at most.
+///   And by a corner of many faces what the ticks some levels on will ask (corner_ahead.rs), before the whole map's
+///   next face too.
 pub(crate) struct Warmer {
     asks: std::sync::mpsc::Sender<WarmJob>,
 }
 
 pub(crate) enum WarmJob {
-    Ahead { map: std::sync::Arc<Map>, world: std::sync::Arc<World>, points: Vec<V3>, start: (usize, IBig, IBig) },
+    Ahead { map: std::sync::Arc<Map>, world: std::sync::Arc<World>, points: Vec<V3>, now: Now },
     Whole { map: std::sync::Arc<Map>, world: std::sync::Arc<World>, from: usize, host: String },
+}
+
+/// The tick an ask ahead is from: its world's levels, the point below, the drone's place (map units) and how far about
+/// its foot the floor asks for the faces
+pub(crate) struct Now {
+    pub levels: i64,
+    pub below: Below,
+    pub drone: V3,
+    pub reach: f64,
 }
 
 impl Warmer {
@@ -50,9 +62,12 @@ impl Warmer {
                     std::time::Instant,
                     String,
                 )> = None;
+                // The drone by a corner, as the latest ask ahead had it, and what's been asked there of which map
+                let mut by: Option<(std::sync::Arc<Map>, std::sync::Arc<World>, Now)> = None;
+                let (mut corner, mut of) = (CornerAhead::default(), std::sync::Weak::new());
                 loop {
-                    // (an ask waited for only with nothing of the whole map left to do)
-                    let mut job = if whole.is_some() {
+                    // (an ask waited for only with nothing of the whole map nor by a corner left to do)
+                    let mut job = if whole.is_some() || by.is_some() {
                         match taken.try_recv() {
                             Ok(job) => Some(job),
                             Err(std::sync::mpsc::TryRecvError::Empty) => None,
@@ -75,9 +90,9 @@ impl Warmer {
                         Some(WarmJob::Whole { map, world, from, host }) => {
                             whole = Some(Self::faces(map, world, from, host))
                         }
-                        Some(WarmJob::Ahead { map, world, points, start }) => {
+                        Some(WarmJob::Ahead { map, world, points, now }) => {
                             let chart = map.chart();
-                            let mut start = start;
+                            let mut start = (now.below.face, now.below.base.0.clone(), now.below.base.1.clone());
                             for p in &points {
                                 let found = map.asked_apart(|| {
                                     below_from(&map.mesh, &chart, &map.search, &world, *p, start.clone())
@@ -87,8 +102,18 @@ impl Warmer {
                                     start = (found.face, found.base.0.clone(), found.base.1.clone());
                                 }
                             }
+                            if !std::ptr::eq(of.as_ptr(), std::sync::Arc::as_ptr(&map)) {
+                                (corner, of) = (CornerAhead::default(), std::sync::Arc::downgrade(&map));
+                            }
+                            by = Some((map, world, now));
                         }
                         None => {}
+                    }
+                    if let Some((map, world, Now { levels, below, drone, reach })) = by.as_ref() {
+                        if corner.ask(map, &Over { world, levels: *levels, below, drone: *drone, reach: *reach }) {
+                            continue;
+                        }
+                        by = None;
                     }
                     // The whole map's next face: the point below a point a little over its middle, from its middle
                     if let Some((map, world, faces, began, host)) = whole.as_mut() {

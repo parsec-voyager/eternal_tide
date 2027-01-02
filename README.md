@@ -29,7 +29,7 @@ Fly it on a computer, or standalone in a Meta Quest 3, with an RC radio, a gamep
 second screen can follow the headset's flight live, from the drone's own camera or chasing behind it, because Eternal
 Tide is meant to be played for a crowd: live visuals for electronic music, with a drone as the instrument.
 
-**[Download the test version](https://github.com/parsec-voyager/eternal_tide/releases/tag/game-v0.1.1)** for
+**[Download the test version](https://github.com/parsec-voyager/eternal_tide/releases/tag/game-v0.1.2)** for
 Windows, the Mac (Apple silicon), Linux or the Quest 3, with nine worlds in it. One of them is the Earth, which also needs
 [a Google key of your own](docs/google-key.md). It's early: it's been flown so far on one Mac and one Quest 3, and never yet
 on a real Windows or Linux PC. If something goes wrong,
@@ -94,8 +94,8 @@ every level), worked out as flat arrays for the host to draw. In it:
 - **Sphere maps:** the cube's and the icosahedron's charts, worlds, plans, frames' pieces and giant levels
   (`sphere_*`), and a planet's tiles (`planet`).
 - **Fractals:** the Mandelbrot floor (`mandelbrot`), the solid ones drawn a ray a pixel (`march`: the Menger sponge, the
-  Mandelbulb and the Mandelbox, a first trial), and shapes made of copies of themselves (`copies`: trees whose branches
-  end in trees, the Sierpinski tetrahedron, the Cantor cubes).
+  Mandelbulb and the Mandelbox, a first trial, and mountains carved by water), and shapes made of copies of themselves
+  (`copies`: trees whose branches end in trees, the Sierpinski tetrahedron, the Cantor cubes).
 
 In the game all of these fly. The Blender add-on flies the surface maps, the spheres and their planets, the Earth, the
 Mandelbrot floor, the Sierpinski tetrahedron, the Cantor cubes and whole scenes by the same engine. The solid fractals

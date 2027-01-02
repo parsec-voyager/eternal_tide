@@ -942,6 +942,107 @@ fn a_wall_is_where_it_is_however_deep() {
     }
 }
 
+/// Low over a horn a million times as thick and more a level ray came to nothing in all its steps, and was told to have
+/// met it: a click on the sky selected the map (2 January 2027)
+#[test]
+fn a_ray_low_over_a_big_horn_meets_it_only_where_it_is() {
+    let horn = |degrees: f64, radii: [f64; 2]| json!({ "bend": [0, 0, 0], "axis": [0, 0, 1], "from": [1, 0, 0], "degrees": degrees, "radii": radii });
+    let (mut met, mut passed) = (0, 0);
+    for solid in [horn(188.0, [0.3, 0.2]), horn(360.0, [0.25; 2]), horn(330.0, [0.05, 0.1]), horn(98.0, [0.4, 0.01])] {
+        let map = json!({ "kinds": { "one": { "solids": [solid] } }, "home": "one", "endless": false, "seed": 1 });
+        let rules = Arc::new(Rules::from_settings(&map).unwrap());
+        let mut random = Random(61);
+        for start in 0..24 {
+            // (from right over the horn too, where it's flat along the circle)
+            let from = if start == 0 { [0.8, 0.6, 1.0] } else { random.way() };
+            let mut flown = flown(&rules, from, 1.0);
+            if flown.inside([0.0; 3]).is_some() {
+                continue;
+            }
+            for halved in (0..39).step_by(3) {
+                let (off, down) = flown.measure([0.0; 3], 0.0).unwrap();
+                let up = down.map(|x| -x);
+                if halved > 8 {
+                    for slope in [0.0, 0.0, 1e-5, -1e-5, 1e-2, -1e-2, 0.3] {
+                        let side = if start == 0 { [-0.6, 0.8, 0.0] } else { random.way() };
+                        let level = along(side, up, -(0..3).map(|k| side[k] * up[k]).sum::<f64>());
+                        let way = along(level.map(|x| x / length(level)), up, slope);
+                        let way = way.map(|x| x / length(way));
+                        // (as far as twice the circle)
+                        let far = 2.0 / flown.place().unit().float();
+                        let at = |t: f64| flown.measure(way.map(|x| x * t), 0.0).unwrap().0;
+                        let ray = flown.meets([0.0; 3], way, 0.0, far);
+                        let step = flown.crossing([0.0; 3], way.map(|x| x * far), 0.0).map(|(t, _)| t);
+                        let where_ = format!("{halved} times halved, slope {slope}: {ray:?}, {step:?} of {far}");
+                        let end = ray.unwrap_or(far);
+                        // (nowhere in it before that, by as near as floats tell it, and at it there)
+                        for k in 0..60 {
+                            let t = end * (1.0 - 1e-9) * 0.7f64.powi(k);
+                            assert!(at(t) > -1e-12 * far, "{where_}: {} in it at {t}", -at(t));
+                        }
+                        match ray {
+                            Some(t) => {
+                                assert!(at(t).abs() < 1e-9 * (t + off), "{where_}: {} off where it meets it", at(t));
+                                assert!(step.is_some_and(|step| step <= t * (1.0 + 1e-9)), "{where_}: a move goes on");
+                                met += 1;
+                            }
+                            None => passed += 1,
+                        }
+                    }
+                }
+                flown.rescale(8.0, down.map(|x| 0.875 * off * x));
+                flown.hold([0.0; 3]);
+            }
+        }
+    }
+    assert!(met > 500 && passed > 1000, "{met} met it, {passed} passed");
+}
+
+/// Each ball at a lone horn's ends is told to an eye in it with what of it is in the horn: that half is no wall
+#[test]
+fn from_in_a_horn_its_ends_are_told_by_where_it_goes_on() {
+    let mut ends = 0;
+    for seed in seeds(67) {
+        let mut random = Random(seed);
+        for _ in 0..60 {
+            let solid = bend(&mut random);
+            let map = json!({ "kinds": { "one": { "solids": [solid] } }, "home": "one", "endless": false, "seed": 1 });
+            let rules = Arc::new(Rules::from_settings(&map).unwrap());
+            let horn = rules.kinds[rules.home].solids[0].bend.clone().unwrap();
+            let turn = horn.turn * random.float();
+            let thick = horn.radii[0] + horn.thicker * turn;
+            let eye = along(horn.at(turn), random.way(), 0.95 * thick * random.float());
+            let flown = flown(&rules, eye, 1.0);
+            let place = flown.place().clone();
+            let picked = pick(&rules, &Ask { place, eye: [0.0; 3], reach: 50.0, thin: 1e-3, least: 1e-3, most: MOST });
+            let told: Vec<&Shown> = picked.solids.iter().filter(|shown| shown.is_end()).collect();
+            assert_eq!(told.len(), if horn.ring { 0 } else { 2 }, "seed {seed}, {solid}");
+            for (shown, (center, radius)) in told.into_iter().zip(horn.ends()) {
+                ends += 1;
+                let far = length(less(eye, center)) - radius;
+                assert!((shown.distance() - far).abs() < 1e-9, "{} off, not {far}", shown.distance());
+                assert!(length(less(middle(shown, 0), less(center, eye))) < 1e-9, "seed {seed}, {solid}");
+                // (the shader's: what faces more along the axis than the side does is in the horn)
+                for _ in 0..20 {
+                    let way = random.way();
+                    let covered = (0..3).map(|k| way[k] * shown.axis[k]).sum::<f64>() - shown.sine;
+                    let skin = along(center, way, radius);
+                    let beside = (0..=400).map(|k| horn.turn * k as f64 / 400.0);
+                    let within =
+                        beside.map(|turn| length(less(skin, horn.at(turn))) - horn.radii[0] - horn.thicker * turn);
+                    let within = within.fold(f64::INFINITY, f64::min);
+                    if covered > 0.1 {
+                        assert!(within < 0.0, "seed {seed}, {solid}: {covered} covered, {within} off");
+                    } else if covered < -0.05 && horn.turn < 3.0 {
+                        assert!(within > -1e-9, "seed {seed}, {solid}: {covered} covered, {within} off");
+                    }
+                }
+            }
+        }
+    }
+    assert!(ends > 50, "{ends}");
+}
+
 #[test]
 fn a_ray_and_a_move_from_beside_a_whole_tree_meet_its_far_side() {
     // Of a map with a top, all of it found about an eye beside it, but not reaching past it from where the drone's
@@ -1497,6 +1598,7 @@ fn a_map_that_cannot_be_flown_is_refused_by_name() {
     refused(solids, bend(400.0, [0.1; 2], up), &["branch", "400 degrees"]);
     refused(solids, bend(360.0, [0.1, 0.2], up), &["branch", "ring"]);
     refused(solids, bend(3.0, [0.1, 0.2], up), &["branch", "too short"]);
+    refused(solids, bend(90.0, [0.1, 0.0], up), &["branch", "at least"]);
     refused(solids, bend(90.0, [0.1; 2], [0.1, 0.0, 1.0]), &["branch", "axis"]);
     refused(&at("scale"), json!(0), &["branch", "b1", "scale"]);
     refused(&at("scale"), json!(-0.3), &["branch", "b1", "scale"]);
@@ -2177,7 +2279,10 @@ fn on_the_way_in_nothing_drawn_moves_or_changes() {
                         };
                         // (a box is told by its corner nearest the eye, which another may be by now)
                         let boxes = matches!((a.form, b.form), (Form::Block(_), Form::Block(_))) && near(0);
-                        let shaped = near(0) && near(1) || (boxes || form(a) != form(b)) && all_about();
+                        // (and a ring from its place nearest the eye)
+                        let ring = |s: &Shown| matches!(s.form, Form::Bend([_, back, on]) if on - back > 0.999 * std::f64::consts::TAU);
+                        let rings = ring(a) && ring(b);
+                        let shaped = near(0) && near(1) || (boxes || rings || form(a) != form(b)) && all_about();
                         shaped && (far - b.distance().abs()).abs() < 1e-7 * far && a.color == b.color
                     };
                     for s in before.iter().filter(|s| seen(s)) {

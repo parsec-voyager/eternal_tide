@@ -14,10 +14,12 @@ use crate::numbers::quotient;
 use crate::place::Place as Point;
 use dashu::base::{BitTest, SquareRoot};
 use dashu::integer::{IBig, UBig};
-use std::f64::consts::TAU;
+use std::f64::consts::{PI, TAU};
 
 /// Bits whole numbers have past a place's own, for the rounding of what's worked out from it
 const GUARD: i64 = 48;
+/// How thick a bend is at the least, of its circle's radius: what's told in those would have no digits left at a point
+const LEAST: f64 = 1.0e-4;
 /// The angle of a series is halved so often first
 const HALVED: usize = 8;
 
@@ -69,9 +71,36 @@ pub struct Arc {
     pub above: f64,
     pub along: f64,
     pub way: f64,
-    /// From the place to the arc's two ends
+    /// From the place to the arc's two ends (a ring's: half way round from it)
     pub ends: [f64; 2],
     pub ring: bool,
+}
+
+/// How a bend is seen along a line that comes near it: how thick it is there at the least, and how round it is from
+/// inside and from outside. So near its wall (and no wall of it is nearer otherwise) it's nowhere more hollow than a
+/// ball of that radius
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Hollow {
+    pub thick: f64,
+    pub inside: f64,
+    pub outside: f64,
+}
+
+impl Hollow {
+    /// Of an arc of a circle one a side: how far round it goes, its thickness at its ends, and how much thicker by the
+    /// radian
+    fn new(turn: f64, radii: [f64; 2], lean: f64) -> Hollow {
+        let (least, most) = (radii[0].min(radii[1]), radii[0].max(radii[1]));
+        // (the hole in the middle, and where it's all but closed the gap between its ends)
+        let gap = if turn > PI && turn < TAU { (0.5 * turn).sin() } else { 1.0 };
+        let outside = (1.0 - lean * lean).sqrt().min(gap) - most;
+        Hollow { thick: least.min(1.0 - most), inside: least, outside: outside.max(0.0) }
+    }
+
+    /// In units so many times smaller
+    pub fn times(self, size: f64) -> Hollow {
+        Hollow { thick: self.thick * size, inside: self.inside * size, outside: self.outside * size }
+    }
 }
 
 /// The square root of a whole number (0 of one under 0)
@@ -95,7 +124,7 @@ fn turned_by(angle: f64, bits: i64) -> [IBig; 2] {
     let (mut cosine, mut sine) = (one.clone(), IBig::ZERO);
     let (mut term, mut k) = (one.clone(), 1);
     loop {
-        term = (&term * &small >> bits as usize) / IBig::from(k);
+        term = ((&term * &small) >> bits as usize) / IBig::from(k);
         if term.is_zero() || term == -IBig::ONE {
             break;
         }
@@ -124,11 +153,11 @@ fn round_to(x: &IBig, y: &IBig, bits: i64) -> IBig {
     let [cosine, sine] = turned_by(near, bits);
     let (on, off) = (x * &cosine + y * &sine, y * &cosine - x * &sine);
     let mut term = if on.is_zero() { IBig::ZERO } else { (off << bits as usize) / on };
-    let square = &term * &term >> bits as usize;
+    let square = (&term * &term) >> bits as usize;
     let (mut rest, mut k) = (IBig::ZERO, 1);
     while !term.is_zero() && term != -IBig::ONE {
         rest += &term / IBig::from(k);
-        term = -(&term * &square >> bits as usize);
+        term = -((&term * &square) >> bits as usize);
         k += 2;
     }
     let (mantissa, power) = float_parts(near);
@@ -159,6 +188,10 @@ impl Bend {
         if !(circle > most) {
             return Err(format!("a bend {most} thick round a circle of {circle}: it has to be thinner"));
         }
+        let thinnest = radii[0].min(radii[1]);
+        if !(thinnest >= LEAST * circle) {
+            return Err(format!("a bend {thinnest} thick round a circle of {circle}: at least {LEAST} of that"));
+        }
         if !(degrees > 0.0 && degrees <= 360.0) {
             return Err(format!("a bend of {degrees} degrees, not over 0 and up to 360"));
         }
@@ -185,6 +218,12 @@ impl Bend {
         let ahead = [y * c - z * b, z * a - x * c, x * b - y * a];
         let thicker = (radii[1] - radii[0]) / turn;
         Ok(Bend { middle, start, ahead, axis: straight, circle, turn, ring, radii, thicker, from, across: axis, end })
+    }
+
+    /// As a line that comes near it has it
+    pub(super) fn hollow(&self) -> Hollow {
+        let turn = if self.ring { TAU } else { self.turn };
+        Hollow::new(turn, self.radii.map(|radius| radius / self.circle), self.thicker / self.circle).times(self.circle)
     }
 
     /// The middle of its section so far round
@@ -293,7 +332,7 @@ impl Bend {
             above: (1.0 - lean * lean).sqrt() * side.hypot(high) - lean * along - thick,
             along: along + thick * lean,
             way: high.atan2(side),
-            ends: [-turn, self.turn - turn],
+            ends: if self.ring { [-PI, PI] } else { [-turn, self.turn - turn] },
             ring: self.ring,
         }
     }
@@ -407,10 +446,7 @@ impl Bend {
             above: of_circle(&above),
             along: of_circle(&along),
             way,
-            ends: [
-                -angle(&turned_to),
-                whole.as_ref().map_or(TAU - angle(&turned_to), |whole| angle(&(whole - &turned_to))),
-            ],
+            ends: whole.as_ref().map_or([-PI, PI], |whole| [-angle(&turned_to), angle(&(whole - &turned_to))]),
             ring: self.ring,
         };
         Exact { arc, ends: seen, side: between.then(|| (float(&above), arc.straight_out(way))) }
@@ -501,6 +537,12 @@ impl Arc {
         if self.circle.is_finite() { self.thick.min(1.0 - self.thick) * self.circle } else { f64::INFINITY }
     }
 
+    /// As a line that comes near it has it (map units)
+    pub(super) fn hollow(&self) -> Hollow {
+        let turn = if self.ring { TAU } else { self.ends[1] - self.ends[0] };
+        Hollow::new(turn, self.ends.map(|turn| self.thick + self.lean * turn), self.lean).times(self.circle)
+    }
+
     /// As its piece is turned and made so big
     pub fn placed(&self, turn: &M3, size: f64) -> Arc {
         let side = handed(turn);
@@ -551,6 +593,23 @@ impl Arc {
         let (out, on) = (there.out, there.along - radius * self.lean);
         let way = add(times(self.out, sine * on - cosine * out), times(self.ahead(), -sine * out - cosine * on));
         (times(less(way, times(self.axis, there.high)), self.circle), radius * self.circle)
+    }
+
+    /// The ball at an end, as if a cone without a length began there and went on as the bend does: the way out from its
+    /// axis to the eye, and the axis, into the bend; how far off its side the eye is, how far from the axis, and how far
+    /// along the side (map units); and how much narrower that gets by the length
+    pub fn end(&self, end: usize) -> (V3, V3, [f64; 3], f64) {
+        let (turn, into) = (self.ends[end], if end == 0 { 1.0 } else { -1.0 });
+        let there = self.section([0.0; 3], turn);
+        let (sine, cosine) = turn.sin_cos();
+        let (here, on) = (self.out, self.ahead());
+        let (out, ahead) = (add(times(here, cosine), times(on, sine)), less(times(on, cosine), times(here, sine)));
+        let aside = there.out.hypot(there.high);
+        let way = if aside > 0.0 { [there.out / aside, there.high / aside] } else { [1.0, 0.0] };
+        let up = into * (there.along - (self.thick + self.lean * turn) * self.lean);
+        let along = up * self.straight() + into * aside * self.lean;
+        let numbers = [there.above, aside, along].map(|x| x * self.circle);
+        (add(times(out, way[0]), times(self.axis, way[1])), times(ahead, into), numbers, -into * self.lean)
     }
 
     /// Where the middle of its circle is from the eye (map units and axes)
@@ -669,7 +728,8 @@ mod tests {
             let turn = arc.ends[0] + random.between(0.0, bend.turn);
             let point = add(x, moved.skin(turn, random.between(-3.1, 3.1)));
             let off = bend.off_side(point);
-            for (end, (center, radius)) in moved.ends.into_iter().zip(bend.ends()) {
+            // (a ring has none)
+            for (end, (center, radius)) in moved.ends.into_iter().zip(bend.ends()).filter(|_| !bend.ring) {
                 let (middle, own) = moved.ball(end);
                 assert!(length(less(add(x, middle), center)) < 1e-9 && (own - radius).abs() < 1e-12, "{bend:?}");
             }

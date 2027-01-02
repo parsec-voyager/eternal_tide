@@ -2,16 +2,26 @@
 hand like tools/sphere_map.py's maps: the flight's settings and the sky taken from any map the add-on exported.
 
     python3 tools/shape_map.py <exported map> <tiles> <shape> <out.earth.json> [--even] [--lens mm]
+                                                      [--start x,y,z]
 
 The tiles: "google" (the player's own key, and a billed session a run), or "made-up:<folder>"
 (tools/made_up_planet.py), no network and no Google. The shape: a file of tools/wrap_shape.py's, or "none" for the plain
 globe, to compare with. The fog and the haze are as high as the ground under them is stretched, unless --even: then
-they're as high all over. The map starts 30,000 km in front of the shape.
+they're as high all over. The map starts 30,000 km in front of the shape, or at --start (km), looking at its middle.
 """
 
 import argparse
 import json
+import math
 from pathlib import Path
+
+
+def looking(start):
+    """The camera's turn (a quaternion, w first) at a place, looking at the map's middle, its top up"""
+    x, y, z = (0.0 - k for k in start)  # (never -0.0: straight above, atan2 would turn the view over)
+    turn, tilt = math.atan2(-x, y) / 2, math.atan2(math.hypot(x, y), -z) / 2
+    return [math.cos(turn) * math.cos(tilt), math.cos(turn) * math.sin(tilt),
+            math.sin(turn) * math.sin(tilt), math.sin(turn) * math.cos(tilt)]
 
 
 def main():
@@ -22,7 +32,9 @@ def main():
     parser.add_argument("out")
     parser.add_argument("--even", action="store_true")
     parser.add_argument("--lens", type=float, default=18.0)
+    parser.add_argument("--start", default="0,-30000,0")
     options = parser.parse_args()
+    start = [1000.0 * float(x) for x in options.start.split(",")]
     exported = json.load(open(options.exported))
     configs, scene, rig = exported["configs"], exported["scene"], exported["rig"]
     # The start's size is by the nearest ground, all of it: the whole Earth is in the air's reach from 30,000 km
@@ -38,12 +50,12 @@ def main():
     scene["control_settings"].update(loop=False, wrap=False, auto_scale_max_at_start=False, default_clip_start=0.5, **limits)
     scene["unit_scale"] = 1.0
     # (the clip's ratio at most a million: Godot's culling fails past that)
-    rig.update(drone_scale=2.0e6, clip=[0.5, 5.0e5])
+    rig.update(drone_scale=2.0e6, clip=[0.5, 5.0e5], camera_rotation=looking(start))
     rig["lens"]["lens"] = options.lens
     out = Path(options.out)
     made = {
         "kind": "earth", "format": 1, "name": out.name.removesuffix(".earth.json"), "tiles": options.tiles,
-        "camera": [0.0, -3.0e7, 0.0],
+        "camera": start,
         "earth": {"error": 16.0, "base": -430.0, "valley": 2.0, "least": 1.0, "motion": True},
         "air": {
             "color": [0.114, 0.352, 0.913], "distance": 23000.0, "haze_height": 1200.0,
@@ -57,4 +69,5 @@ def main():
     out.write_text(json.dumps(made))
 
 
-main()
+if __name__ == "__main__":
+    main()

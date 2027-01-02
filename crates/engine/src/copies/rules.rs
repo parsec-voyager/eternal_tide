@@ -21,7 +21,7 @@
 //!   more in its densest places than can be drawn: what's finest there is then the same everywhere, and nothing that's
 //!   drawn goes away again as the drone comes nearer to it.
 
-use super::bend::Bend;
+use super::bend::{Bend, Hollow};
 use super::block::Block;
 use super::cells::Whole;
 use super::disk::Disk;
@@ -51,8 +51,6 @@ const LARGEST: f64 = 1.0e6;
 /// Up from a piece it's looked for others' limbs, and for those above it that are that much bigger, until either is
 /// this rare
 const RARE: f64 = 1.0e-6;
-/// A bend that ends in a point counts as this thick there, of its circle's radius
-const THIN: f64 = 1.0e-3;
 /// The color of what isn't given one (0xRRGGBB, sRGB)
 const PLAIN: u32 = 0xc8c4bc;
 
@@ -141,15 +139,9 @@ impl Solid {
         self.form.wide(self.radii)
     }
 
-    /// Of a bend, which isn't convex, how thick it is at the least; but for a point all but that thick
-    pub(super) fn thick(&self) -> Option<f64> {
-        let bend = self.bend.as_ref()?;
-        Some(
-            bend.radii[0]
-                .min(bend.radii[1])
-                .max(THIN * bend.circle)
-                .min(bend.circle - bend.radii[0].max(bend.radii[1])),
-        )
+    /// Of a bend, which isn't convex, how hollow
+    pub(super) fn hollow(&self) -> Option<Hollow> {
+        self.bend.as_ref().map(|bend| bend.hollow())
     }
 
     /// Balls that hold it all between them, each its middle and its radius

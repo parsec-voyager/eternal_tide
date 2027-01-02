@@ -151,9 +151,11 @@ WHAT WE'D LIKE TO KNOW
 Tell us at https://github.com/parsec-voyager/eternal_tide/issues/new/choose (a free GitHub account is needed). Everyone
 can read what's written and added there.
 
-If it crashed or stuttered, these help a lot. Zip the folders "logs" and "flights" and drag the zip into your report. They
-hold the game's messages, your graphics card's and controller's names, and your last flights; the messages can have your
-computer's user name in them too, in the names of folders. The game sends nothing by itself. The folders are in:
+If it crashed or stuttered, these help a lot. Zip the folder "logs" and, from the folder "flights", the files of the
+flights it happened in (the day and time are in their names), and drag the zip into your report. They hold the game's
+messages, your graphics card's and controller's names, and those flights, with how you moved the sticks; the messages can
+have your computer's user name in them too, in the names of folders. The game sends nothing by itself. It keeps your last
+100 flights, 1 GB of them at most: too much for one report, and yours to delete. The folders are in:
   Windows: %APPDATA%\Godot\app_userdata\Eternal Tide Drone Sim   (paste that into the File Explorer's address bar)
   Mac:     ~/Library/Application Support/Godot/app_userdata/Eternal Tide Drone Sim   (in the Finder: Go, Go to Folder)
   Linux:   ~/.local/share/godot/app_userdata/Eternal Tide Drone Sim

@@ -203,11 +203,14 @@ map can start any number of digits down.
 
 | Field | Type | Meaning | Required (default) |
 |---|---|---|---|
-| `fractal` | text | `menger` (the Menger sponge, its cube from -1 to 1), `mandelbulb` (power 8, within 1.25 of 0), `mandelbox`, or any other name with its own `steps` | yes |
+| `fractal` | text | `menger` (the Menger sponge, its cube from -1 to 1), `mandelbulb` (power 8, within 1.25 of 0), `mandelbox`, `land` (ground carved by water, the sea at 0, its island from -1 to 1 each way; its heights are as big as its steps across), or any other name with its own `steps` | yes |
 | `scale` | number, over 1 or under -1 | a `mandelbox`'s: within 2 (s + 1) / (s - 1) of 0 each way for a scale s over 1, within 2 under -1 | no (2) |
 | `inner` | number, 0 to 1 | a `mandelbox`'s ball fold's inner radius (its outer one is 1) | no (0.5) |
-| `steps` | list of [name, numbers...] | what a point goes through, round after round (below) | with a name that isn't one of the three |
+| `steps` | list of [name, numbers...] | what a point goes through, round after round (below) | with a name that isn't one of these |
 | `within` | number > 0 | how far from 0 the fractal of `steps` reaches | with `steps` |
+| `island` | `high`, `lines` | a `land`'s: the heights of its grid's points over the sea, in 1/256 of the distance between two, and how near each is to a river's line (-127) or a ridge's (127), a row at a time from the corner at (-1, -1), x first: 16 and 8 bits each, whole numbers with a sign, the low byte first, in base64. As many points a side each way, a power of two from 32 to 1024 | with `land` |
+| `cut`, `hold` | numbers, 0 to 1 | a `land`'s: how steep its gullies' sides are where the land slopes by 1, and how much of its slope a bench of rock keeps (1: no layers) | no (0.35, 0.95) |
+| `seed` | whole number, 0 to 2^32 - 1 | a `land`'s: which gullies, bumps and layers it has | no (1) |
 | `bailout` | number | a point this far out is on its way to infinity | no (3 times `within`) |
 | `center` | [text, text, text] | where the map's origin is in the fractal, decimal strings exact to their last digit | yes |
 | `unit` | number > 0 | how much of the fractal a map unit is | yes |
@@ -271,7 +274,7 @@ those with theirs: the file has each kind of piece once, and where it holds whic
 | `rules.kinds.*.solids` | [{`from`, `to`, `radii`, `color`}] | rounded cones: a ball at each end, of the two radii, and the cone that touches both | no (none; some kind has one, or `whole`) |
 | the same, a disk | [{`disk`, `axis`, `radii`, `color`}] | flat disks with a round edge (the ground, a leaf): the middle, the way its faces look (any length), and how far out it goes and half how thick it is, the first at least the second | no |
 | the same, a box | [{`box`, `half`, `color`}] | boxes along the piece's own axes (a cube of a tree of cubes, a tower): the middle, and half as long as it is each way, all over 0 | no |
-| the same, a bend | [{`bend`, `axis`, `from`, `degrees`, `radii`, `color`}] | horns bent round a part of a circle (an arch, a chain's link): the circle's middle, its axis (any length), the point of it where the horn's middle line starts, how far that goes round from there, right-handed about the axis (up to 360: a ring), and how thick the horn is at its start and its end (0: a point), evenly thinner between, each under the circle's radius. Each end is a ball | no |
+| the same, a bend | [{`bend`, `axis`, `from`, `degrees`, `radii`, `color`}] | horns bent round a part of a circle (an arch, a chain's link): the circle's middle, its axis (any length), the point of it where the horn's middle line starts, how far that goes round from there, right-handed about the axis (up to 360: a ring), and how thick the horn is at its start and its end, evenly thinner between, each under the circle's radius and at least a ten-thousandth of it. Each end is a ball | no |
 | `rules.kinds.*.whole` | {`shape`, `colors`, `pixels`} | in place of solids, of a kind that's nothing but smaller copies of itself at places of a lattice (the Cantor cubes, the Sierpinski tetrahedron): the shape a piece has while its side is under `pixels` of the view's (from 4 to 100): `cube`, a unit to a side about the piece's origin, its copies 1/2 or 1/3 its size and unturned, or `tetra`, the regular tetrahedron on that cube's corners (---, ++-, +-+, -++), its copies half its size at its corners; and a color a face (the cube's low and high along x, y and z; the tetrahedron's across from each corner). A copy's `color` here is a shade its own walls' colors are multiplied by | no (none; `pixels` 6) |
 | `rules.kinds.*.copies` | [{`id`, `kind`, `position`, `turn`, `mirror`, `scale`, `color`}] | where it holds a smaller piece, and of which kind: a name, or a list of them, of which the seed picks one for each piece. A point x of the copy is at `position` + `scale` `turn` x of the piece that holds it, x mirrored in its own X first with `mirror` on | no (none) |
 | `rules.home` | text | the kind of the piece the map is told from | yes |

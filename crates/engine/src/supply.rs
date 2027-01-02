@@ -18,9 +18,10 @@ use crate::subdivide::{
     Control, LocalMesh, SchemePatch, Shape, ShapeKey, canonical, catmull_clark_patch, faces_within, loop_patch,
 };
 use crate::weights::{WHOLE_UNDER, Weights, WholeWeights};
+use dashu::base::BitTest;
 use dashu::integer::IBig;
 use dashu::rational::RBig;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -42,7 +43,7 @@ enum Kept {
 }
 
 /// A node of the exact trees as the faces round it, a mesh of their own
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct Node {
     mesh: LocalMesh<IBig>,
     /// Which face of the mesh is each of the mesh's faces' own piece there, by the face and its corner at the crowded
@@ -99,8 +100,16 @@ pub struct Supplier {
     /// The nodes kept before the last time there were too many (Supplier::turn()): what's found here goes back among
     /// today's, the rest goes at the next turn
     old_nodes: HashMap<Place, Kept>,
-    /// How many nodes are kept before a turn (EXACT_NODES_KEPT)
+    /// How many nodes are kept before a turn (EXACT_NODES_KEPT), and how many of today's the last turn held on to
     exact_kept: usize,
+    held: usize,
+    /// The crowded vertices a node was asked for by since the last turn, how much of theirs a turn holds on to at most
+    /// (CROWDS_HELD), and how much has been worked out since (bytes, about)
+    crowds: HashSet<usize>,
+    crowds_held: usize,
+    crowds_new: usize,
+    /// How many of their nodes questions have had worked out (not those worked out ahead, [`Supplier::next_toward`])
+    pub crowds_asked: u64,
     /// The exact trees' shapes below their roots, numbered as they're come to (the chart's own are numbered as it's given
     /// them)
     ways: Vec<Way>,
@@ -117,7 +126,7 @@ pub struct Supplier {
 /// for all of them, three rings of faces round it. Each face its own, they were as many times the same work as it has
 /// faces, each time over all of them: the middle of a round cap of 256 sides had a mesh of 256 faces round it worked out
 /// 256 times a level. By a vertex of few faces the third ring costs more than that saves, where not all are asked for.
-const CROWDED: usize = 8;
+pub const CROWDED: usize = 8;
 
 /// What's said of a piece that can't be worked out
 fn cannot(f: usize, path: &[u8]) -> Stop {
@@ -130,6 +139,13 @@ impl Node {
         // (the order is least first)
         let pieces = own.into_iter().map(|(key, t)| (key, order.binary_search(&t).expect("a face within its rings")));
         Node { mesh, pieces: pieces.collect(), split: None }
+    }
+
+    /// About how much it takes with its split, made or not (bytes): four faces there for one here, and as many points and
+    /// two more for each face, every point three whole numbers as long as the scale
+    fn bytes(&self) -> usize {
+        let (points, faces) = (self.mesh.points.len(), self.mesh.loops.len());
+        (2 * points + 2 * faces) * 3 * (self.mesh.scale.bit_len() / 8 + 64) + 5 * faces * 150
     }
 
     fn split(&mut self) -> &(LocalMesh<IBig>, Vec<[Option<usize>; 4]>) {
@@ -301,6 +317,11 @@ impl Supplier {
             nodes: HashMap::new(),
             old_nodes: HashMap::new(),
             exact_kept: EXACT_NODES_KEPT,
+            held: 0,
+            crowds: HashSet::new(),
+            crowds_held: CROWDS_HELD,
+            crowds_new: 0,
+            crowds_asked: 0,
             ways: Vec::new(),
             way_ids: HashMap::new(),
             whole_under: WHOLE_UNDER,
@@ -543,7 +564,12 @@ impl Supplier {
                 },
                 Kept::Piece(_) => self.below(&above, path[level]).map(Kept::Piece),
             };
-            self.nodes.insert(here, found.ok_or_else(|| cannot(f, &path[..=level]))?);
+            let found = found.ok_or_else(|| cannot(f, &path[..=level]))?;
+            if let Kept::Round(node) = &found {
+                self.crowds_new += node.bytes();
+                self.crowds_asked += 1;
+            }
+            self.nodes.insert(here, found);
         }
         Ok(())
     }
@@ -570,6 +596,9 @@ impl Supplier {
         let above = path.len().saturating_sub(1);
         self.reach(f, path, above)?;
         let (mut place, corner) = self.place(f, path, above);
+        if let Place::Vertex(v, _) = self.place(f, path, 0).0 {
+            self.crowds.insert(v);
+        }
         if matches!(self.nodes[&place], Kept::Piece(_)) {
             self.reach(f, path, path.len())?;
             place = self.place(f, path, path.len()).0;
@@ -639,14 +668,91 @@ impl Supplier {
     ///
     /// The old ones are freed on a thread of their own: 403 nodes' whole numbers took a builder 68 ms in the cloud, the
     /// frame's questions waiting for it (dives and climbs over the smooth Darb torus, once in 84 s, 25 December 2026).
+    ///
+    /// The crowded vertices asked about since the last turn keep theirs: each is a mesh of all the vertex's faces, 2 to
+    /// 4 ms to work out again, and a climb by one asks for those a dive went down through long before (a frame of 97 ms by
+    /// the pole of a sphere, 24 triangles about it, the user's flight of 1 January 2027). Past CROWDS_HELD every second
+    /// level's alone, or fourth's, or as few as fit: a mesh grows with its depth, 440 levels of them took 124 MB more, and
+    /// with as much new there's a turn too, however few they are.
     fn turn(&mut self) {
-        if self.nodes.len() > self.exact_kept {
-            let old = std::mem::replace(&mut self.old_nodes, std::mem::take(&mut self.nodes));
+        if self.nodes.len() > self.exact_kept + self.held || self.crowds_new > self.crowds_held {
+            let mut old = std::mem::replace(&mut self.old_nodes, std::mem::take(&mut self.nodes));
+            let crowds = std::mem::take(&mut self.crowds);
+            let of = |(place, node): (&Place, &Kept)| match (place, node) {
+                (Place::Vertex(v, level), Kept::Round(node)) if crowds.contains(v) => Some((*level, *v, node.bytes())),
+                _ => None,
+            };
+            let theirs: Vec<_> = old.iter().chain(&self.old_nodes).filter_map(of).collect();
+            let deepest = theirs.iter().map(|(level, ..)| *level).max().unwrap_or(0);
+            let bytes = |every: usize| -> usize {
+                theirs.iter().filter(|(level, ..)| level % every == 0).map(|(.., bytes)| bytes).sum()
+            };
+            let every = (0..usize::BITS).map(|k| 1 << k).take_while(|every| *every <= 2 * deepest.max(1));
+            if let Some(every) = every.into_iter().find(|every| bytes(*every) <= self.crowds_held) {
+                for (level, v, _) in theirs.iter().filter(|(level, ..)| level % every == 0) {
+                    let place = Place::Vertex(*v, *level);
+                    if let Some(node) = self.old_nodes.remove(&place).or_else(|| old.remove(&place)) {
+                        self.nodes.insert(place, node);
+                    }
+                }
+            }
+            self.held = self.nodes.len();
+            self.crowds_new = 0;
             if !old.is_empty() {
                 // (no thread to be had: freed here)
                 let freeing = std::thread::Builder::new().name("er nodes let go".into());
                 crate::threads::let_go(freeing.spawn(move || drop(old)));
             }
+        }
+    }
+
+    /// The next node to work out straight down toward face f's corner k till the one so many levels down is kept with its
+    /// split (what the nodes under it are faces of): the nearest kept above it, its own split then made, and the node
+    /// under it. None once that's so, or if it isn't a crowded vertex. It's worked out without the supplier
+    /// ([`Downward::work_out`]), and then kept ([`Supplier::keep`]): the frame's own questions needn't wait for it.
+    pub fn next_toward(&mut self, f: usize, k: usize, level: usize) -> Option<Downward> {
+        self.turn();
+        let vertex = self.loops.get(f).filter(|_| self.controls[f].is_none()).and_then(|face| face.get(k).copied());
+        let vertex = vertex.filter(|v| self.valence[*v] > CROWDED)?;
+        self.crowds.insert(vertex);
+        let has = |level: &usize| {
+            let place = Place::Vertex(vertex, *level);
+            self.nodes.contains_key(&place) || self.old_nodes.contains_key(&place)
+        };
+        let above = (0..=level).rev().find(has).unwrap_or(0);
+        // (by a path that goes on toward the corner: a face's root alone may be another of its corners')
+        self.reach(f, &vec![k as u8; above + 1], above).ok()?;
+        let Some(Kept::Round(node)) = self.nodes.get(&Place::Vertex(vertex, above)) else { return None };
+        let left = above < level || node.split.is_none();
+        left.then(|| Downward { vertex, level: above, node: node.clone(), next: None })
+    }
+
+    /// The next node to work out straight down toward a crowded vertex for what the chart's trees asked for
+    /// ([`Supplier::next_toward`]): that's a face of the split of the last one its path goes straight down to
+    pub fn next_for(&mut self, need: &Need) -> Option<Downward> {
+        let (Need::Node(f, path) | Need::Corner(f, path, _)) = need else { return None };
+        let k = *path.first()?;
+        let straight = path.iter().take_while(|child| **child == k).count();
+        self.next_toward(*f, k as usize, straight.min(path.len() - 1))
+    }
+
+    /// A node worked out straight down toward a crowded vertex, kept with the others
+    pub fn keep(&mut self, found: Downward) {
+        let Downward { vertex, level, node, next } = found;
+        let place = Place::Vertex(vertex, level);
+        let kept = self.nodes.get_mut(&place).or_else(|| self.old_nodes.get_mut(&place));
+        if let Some(Kept::Round(kept)) = kept
+            && kept.split.is_none()
+        {
+            kept.split = node.split;
+        }
+        let under = Place::Vertex(vertex, level + 1);
+        if let Some(next) = next
+            && !self.nodes.contains_key(&under)
+            && !self.old_nodes.contains_key(&under)
+        {
+            self.crowds_new += next.bytes();
+            self.nodes.insert(under, Kept::Round(next));
         }
     }
 
@@ -837,11 +943,31 @@ pub struct Ahead {
     splits: Vec<(usize, Vec<u8>)>,
 }
 
+/// A node straight down toward a crowded vertex and the next one under it, worked out from it
+/// ([`Supplier::next_toward`])
+pub struct Downward {
+    vertex: usize,
+    level: usize,
+    node: Box<Node>,
+    next: Option<Box<Node>>,
+}
+
+impl Downward {
+    /// The next node worked out; false where it can't be
+    pub fn work_out(&mut self) -> bool {
+        self.next = self.node.toward_vertex().map(Box::new);
+        self.next.is_some()
+    }
+}
+
 /// How many nodes of the faces' exact trees are kept before those not used since the last time there were as many
 /// are let go (Supplier::turn()): some 20 MB of them 40 levels down (points alone; as meshes, each with its split, 512
 /// were 30 MB). A flight asks for new ones nearly every time (the chart keeps its answers, and asks for those further
 /// down): 7,736 in 300 s of the headset's soak of 20 December 2026 replayed on the Mac, 500 a time for every 500 asked.
 const EXACT_NODES_KEPT: usize = 2048;
+/// How much of the crowded vertices' nodes asked for lately is held on to past that, and how much new there is at most
+/// before those not asked for are let go (bytes, about)
+const CROWDS_HELD: usize = 48 << 20;
 /// How many levels of a face's exact tree are given ahead of the node a walk asked for, at least
 const AHEAD_LEAST: usize = 4;
 /// How many levels of shapes below the roots' are given ahead at most: past the deepest a float walk goes (60)
@@ -1059,6 +1185,122 @@ mod tests {
         assert!(most <= 2 * (64 + 25), "{most} nodes kept");
         assert!(all.nodes.len() > 4 * 64, "the cube's chains ({}) are too few to turn the trees over", all.nodes.len());
         eprintln!("exact nodes: all {}, kept at most {most} of them", all.nodes.len());
+    }
+
+    /// The nodes straight down toward a crowded vertex, worked out ahead a level at a time, answer as those worked out
+    /// when asked for. They're every one of them kept as long as one is asked for now and then, however many others are
+    /// let go meanwhile; with no room for them all every second one is, or every fourth; and with nothing asked for
+    /// none. Two points of 12 triangles each, a ring of 12 between them.
+    #[test]
+    fn nodes_toward_a_crowded_vertex_are_worked_out_ahead_and_kept_while_asked_for() {
+        const LEVELS: usize = 24;
+        let turn = |k: usize| (std::f64::consts::TAU * k as f64 / 12.0).sin_cos();
+        let mut positions = vec![[0.0, 0.1, 1.5], [0.0, 0.0, -1.5]];
+        positions.extend((0..12).map(|k| [turn(k).1, turn(k).0, 0.1 * (k % 3) as f64]));
+        let at = |k: usize| 2 + k % 12;
+        let loops: Vec<_> = (0..12).flat_map(|k| [vec![0, at(k), at(k + 1)], vec![1, at(k + 1), at(k)]]).collect();
+        let mut asked = Supplier::new(positions.clone(), loops.clone()).unwrap();
+        asked.exact_kept = usize::MAX;
+        let mut ahead = Supplier::new(positions, loops).unwrap();
+        ahead.exact_kept = 64;
+        let node = |supplier: &Supplier, level: usize| {
+            let place = Place::Vertex(0, level);
+            match supplier.nodes.get(&place).or(supplier.old_nodes.get(&place)) {
+                Some(Kept::Round(node)) => Some(node.bytes()),
+                _ => None,
+            }
+        };
+        let kept =
+            |supplier: &Supplier| (0..=LEVELS).filter(|level| node(supplier, *level).is_some()).collect::<Vec<_>>();
+        let all: Vec<_> = (0..=LEVELS).collect();
+        let down = |ahead: &mut Supplier, level: usize| {
+            let mut steps = 0;
+            while let Some(mut next) = ahead.next_toward(0, 0, level) {
+                assert!(next.work_out());
+                ahead.keep(next);
+                steps += 1;
+            }
+            steps
+        };
+        let last = LEVELS - 1;
+        assert_eq!((down(&mut ahead, 9), down(&mut ahead, last), down(&mut ahead, last)), (10, LEVELS - 10, 0));
+        assert_eq!(kept(&ahead), all);
+        // (none by a corner of four faces)
+        assert!(ahead.next_toward(0, 1, last).is_none());
+        let mut same = |ahead: &mut Supplier, f: usize, path: &[u8]| {
+            assert_eq!(ahead.at_node(f, path).unwrap(), asked.at_node(f, path).unwrap(), "face {f} down {path:?}");
+        };
+        for f in (0..24).step_by(2) {
+            for depth in 0..=LEVELS {
+                same(&mut ahead, f, &vec![0; depth]);
+            }
+        }
+        assert_eq!((ahead.crowds_asked, kept(&ahead)), (0, all.clone()));
+        // (down the ring's corners, each face's nodes its own)
+        let others = || (0..24).flat_map(|f| (1..=LEVELS).map(move |depth| (f, vec![1; depth])));
+        for (k, (f, path)) in others().enumerate() {
+            same(&mut ahead, f, &path);
+            assert_eq!(kept(&ahead), all, "after {k} others");
+            let count = ahead.nodes.len() + ahead.old_nodes.len();
+            assert!(count <= 2 * (64 + LEVELS + 1) + LEVELS + 1, "{count} nodes kept");
+            if k % 30 == 0 {
+                same(&mut ahead, 0, &[0]);
+            }
+        }
+        assert_eq!(ahead.crowds_asked, 0);
+        // (room for those of every fourth level, and not for every second's)
+        ahead.crowds_held = (0..=LEVELS).step_by(4).filter_map(|level| node(&ahead, level)).sum::<usize>() * 3 / 2;
+        for (k, (f, path)) in others().enumerate() {
+            same(&mut ahead, f, &path);
+            if k % 30 == 0 {
+                same(&mut ahead, 0, &[0]);
+            }
+        }
+        assert_eq!(kept(&ahead), (0..=LEVELS).step_by(4).collect::<Vec<_>>());
+        // (what a tree asks for has the one whose split it's in worked out again, also where the next one is kept)
+        for depth in 1..=LEVELS {
+            let path = vec![0; depth];
+            while let Some(mut next) = ahead.next_for(&Need::Node(0, path.clone())) {
+                assert!(next.work_out());
+                ahead.keep(next);
+            }
+            let asked_for = ahead.crowds_asked;
+            same(&mut ahead, 0, &path);
+            assert_eq!(ahead.crowds_asked, asked_for, "{depth} down worked out when asked for");
+        }
+        // (under the other point only: its faces' roots are that one's)
+        for (f, path) in others().filter(|(f, _)| f % 2 == 1) {
+            same(&mut ahead, f, &path);
+        }
+        assert!(kept(&ahead).is_empty(), "{:?} kept that nothing asks for", kept(&ahead));
+    }
+
+    /// A face with two crowded corners has a way down toward each: points 0 and 1 side by side with 12 triangles each, in
+    /// a ring of 20, and the 20 of point 2 under it.
+    #[test]
+    fn a_face_goes_down_toward_each_of_two_crowded_corners() {
+        const LEVELS: usize = 6;
+        let turn = |k: usize| (std::f64::consts::TAU * k as f64 / 20.0).sin_cos();
+        let mut positions = vec![[0.0, 0.4, 1.0], [0.0, -0.4, 1.0], [0.0, 0.0, -1.0]];
+        positions.extend((0..20).map(|k| [turn(k).1, turn(k).0, 0.0]));
+        let at = |k: usize| 3 + k % 20;
+        let mut loops = vec![vec![1, at(0), 0], vec![0, at(10), 1]];
+        loops.extend((0..20).map(|k| vec![k / 10, at(k), at(k + 1)]));
+        loops.extend((0..20).map(|k| vec![2, at(k + 1), at(k)]));
+        let mut ahead = Supplier::new(positions.clone(), loops.clone()).unwrap();
+        for corner in [0, 2] {
+            let mut steps = 0;
+            while let Some(mut next) = ahead.next_toward(0, corner, LEVELS - 1) {
+                assert!(next.work_out());
+                ahead.keep(next);
+                steps += 1;
+            }
+            assert_eq!(steps, LEVELS, "toward corner {corner}");
+            let mut asked = Supplier::new(positions.clone(), loops.clone()).unwrap();
+            let path = vec![corner as u8; LEVELS];
+            assert_eq!(ahead.at_node(0, &path).unwrap(), asked.at_node(0, &path).unwrap());
+            assert_eq!((ahead.crowds_asked, asked.crowds_asked), (0, LEVELS as u64 - 1));
+        }
     }
 
     /// Every piece of the exact trees' first levels is the whole mesh's, split as often: its patch, or its corner's limit
