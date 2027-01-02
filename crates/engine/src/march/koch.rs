@@ -21,7 +21,7 @@
 //! A ball about the camera starts from the smallest faces that hold all of the land it meets ([`Ball`]), each with the
 //! camera's place among its own numbers, worked out in whole numbers all the way down.
 
-use super::{Place, Real, SHELL_STEP, SHELLS, Wide, dot, length, plus, real3, shell_of, turned};
+use super::{NOTHING, Place, Real, SHELL_STEP, SHELLS, Wide, dot, length, plus, real3, shell_of, turned};
 use crate::chart::V3;
 use crate::mandelbrot::to_float;
 use crate::surface;
@@ -71,6 +71,9 @@ pub const MOST_FIRST: usize = 64;
 const OVER: f64 = 0.005;
 /// The nearest point is told down to faces this share of how far it is
 const ENOUGH: f64 = 1.0e-3;
+/// From higher up than so many of its own numbers the ground's are taken bigger, so that a float32 still tells how high
+/// that is. Its triangles are far under a pixel from there, so how big they are doesn't matter
+const HIGHEST: f64 = 3.0e5;
 
 impl Face {
     /// Its own faces (the ground's are without end: [`tiles_about`])
@@ -328,8 +331,8 @@ impl Face {
             let own = face.own_at(p);
             (p, way) = (own.at(p), own.way(way));
             let sides = own.face.over();
-            // (the first is the face itself)
-            if own.stands && dot(real3(sides[0].0), p) + T::of(sides[0].1) < T::of(0.0) {
+            // (the first is the face itself. Under a flat one, by a rounding, it's in the land as well)
+            if dot(real3(sides[0].0), p) + T::of(sides[0].1) < T::of(0.0) {
                 return None;
             }
             let over = crossed(sides, p, way);
@@ -451,16 +454,22 @@ impl View {
     pub fn new(place: &Place, eye: V3, size: f64, reach: f64) -> View {
         let bits = place.bits as usize;
         let at = on_ground(place, eye);
+        let height = (&at[0] + &at[1] + &at[2] - (IBig::ONE << bits)) / 3;
+        // (by the triangle under it: the ground's the same a whole number along it each way)
+        let [x, y] = [0, 1].map(|k| (&at[k] - &height) >> bits << bits);
+        let at = [&at[0] - &x, &at[1] - &y, &at[2] + &x + &y];
+        let times = (to_float(&height, place.bits).abs() / HIGHEST).max(1.0);
         let [half, sixth, third] = [2.0, 6.0, 3.0].map(|over: f64| (1.0 / over).sqrt());
-        let mut faces = vec![Exact {
+        let ground = Exact {
             face: Face::Ground,
-            near: at.each_ref().map(|x| to_float(x, place.bits)),
+            near: at.each_ref().map(|x| 1.0 / 3.0 + (to_float(x, place.bits) - 1.0 / 3.0) / times),
             at,
             turned: [[half, sixth, third], [-half, sixth, third], [0.0, -2.0 * sixth, third]],
-            size: Wide::new(half, 0).over(place.unit.times(size)),
+            size: Wide::new(half * times, 0).over(place.unit.times(size)),
             level: 0,
             stood: 0,
-        }];
+        };
+        let mut faces = vec![ground.clone()];
         let mut view = View { firsts: Vec::new(), balls: Vec::new() };
         for k in 0..SHELLS {
             let radius = reach / SHELL_STEP.powi(k as i32);
@@ -483,7 +492,8 @@ impl View {
                     kept.push(face);
                 }
             }
-            faces = kept;
+            // (further off than the view reaches the land is measured to all the same)
+            faces = if k == 0 && kept.is_empty() { vec![ground.clone()] } else { kept };
             view.balls.push(Ball { radius, first: view.firsts.len(), count: faces.len() });
             view.firsts.extend(faces.iter().map(|face| {
                 let turned = face.turned.map(|row| row.map(|x| x / face.size.float()));
@@ -503,6 +513,7 @@ impl View {
     pub fn along<T: Real>(&self, from: [T; 3], way: [T; 3], far: T, finest: f64) -> Option<T> {
         let p: [T; 3] = std::array::from_fn(|a| from[a] + way[a] * far);
         let (ball, firsts) = self.ball(p);
+        let finest = finest.max(NOTHING * ball.radius);
         let (along, left) = (dot(p, way), T::of(ball.radius * ball.radius) - dot(p, p));
         let mut on = (along * along + left.most(T::of(0.0))).sqrt() - along;
         for first in firsts {
@@ -520,7 +531,8 @@ impl View {
             if past && crossed(first.face.walls(false), p, way).within {
                 return None;
             }
-            if over.enter < over.leave {
+            // (what's under the ground is land: a ray that's over what stands there as its rounding has it is in that)
+            if over.enter < over.leave || first.face == Face::Ground {
                 on = on.least(over.enter);
             }
         }
@@ -569,7 +581,14 @@ impl Near {
         if self.size < (FINEST * finest).max(ENOUGH * self.least()) {
             return self.flat(best);
         }
-        let tiles = if self.face == Face::Ground { self.tiles(best.far) } else { Vec::new() };
+        let mut tiles = Vec::new();
+        if self.face == Face::Ground {
+            // (first the one under it, which leaves few others that could be nearer)
+            let under = self.face.own_at(self.p);
+            self.own(&under).nearest(finest, best);
+            tiles = self.tiles(best.far);
+            tiles.retain(|tile| (tile.more, tile.about) != (under.more, under.about));
+        }
         let own = if self.face == Face::Ground { &tiles[..] } else { self.face.own() };
         let mut all: Vec<(f64, Near)> = (own.iter().map(|own| self.own(own))).map(|own| (own.least(), own)).collect();
         all.sort_by(|a, b| a.0.total_cmp(&b.0));

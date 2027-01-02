@@ -1567,3 +1567,76 @@ fn the_land_keeps_its_digits_however_deep() {
         check_koch(place, view, if decades(place) > 50.0 { 60 } else { 300 }, random);
     });
 }
+
+#[test]
+fn the_land_is_there_from_high_up_and_far_off() {
+    let koch = |place: &Place, reach: f64| {
+        let View::Koch(view) = View::new(&Kind::Koch, place, [0.0; 3], 1.0, reach) else { unreachable!() };
+        view
+    };
+    // From so high (1000 view units up) that what stands on it is under a pixel
+    let mut random = Random(3141592653);
+    for zeros in [4, 6, 8, 12, 17, 30, 60] {
+        let place =
+            Place::new(["0.3", "0.2", &format!("1{}", "0".repeat(zeros))], 10f64.powi(zeros as i32 - 3)).unwrap();
+        let view = koch(&place, REACH);
+        let (far, way) = view.measure([0.0; 3], PIXEL).unwrap();
+        assert!((far - 1000.0).abs() < 1.0 && way[2] < -0.999, "{far} along {way:?} from 1e{zeros} up");
+        for _ in 0..200 {
+            let way = random.way();
+            let on = -1000.0 / way[2];
+            let want = (way[2] < 0.0 && on < REACH).then_some(on);
+            if (on - REACH).abs() < 10.0 {
+                continue;
+            }
+            let (told, _) = view.met([0.0; 3], way, PIXEL, REACH);
+            let (drawn, _) = view.met([0.0f32; 3], way.map(|x| x as f32), PIXEL, REACH);
+            for met in [told, drawn] {
+                let near = want.zip(met).is_some_and(|(want, met)| (want - met).abs() < 3e-3 * want);
+                assert!(near || want == met, "{met:?} for {want:?} along {way:?} from 1e{zeros} up");
+            }
+        }
+        // Further off than the view reaches there's nothing to draw, and it's as far
+        let view = koch(&place, 10.0);
+        assert_eq!(view.met([0.0; 3], [0.0, 0.0, -1.0], PIXEL, 10.0).0, None);
+        let (far, way) = view.measure([0.0; 3], PIXEL).unwrap();
+        assert!((far - 1000.0).abs() < 1.0 && way[2] < -0.999 && view.distance([0.0; 3], PIXEL) > 998.0);
+    }
+    // It's the same a whole number of triangles along it
+    let here = koch(&Place::new(["0.35", "0.2", "0.3"], 1e-3).unwrap(), REACH);
+    for far in ["100000.35", "-7000000000000000000000.65"] {
+        let there = koch(&Place::new([far, "0.2", "0.3"], 1e-3).unwrap(), REACH);
+        assert_eq!(here.firsts.len(), there.firsts.len());
+        for (a, b) in here.firsts.iter().zip(&there.firsts) {
+            assert!(a.face == b.face && (0..3).all(|k| (a.at[k] - b.at[k]).abs() < 1e-9), "{a:?} here, {b:?} there");
+        }
+    }
+}
+
+#[test]
+fn a_ray_from_an_edge_or_right_at_one_ends() {
+    // The camera at a corner of the tube's cube, and on the ground under what stands there
+    for (kind, center) in [(Kind::Cubes, ["-1"; 3]), (Kind::Koch, ["0", "0", "0"])] {
+        let view = View::new(&kind, &Place::new(center, 0.1).unwrap(), [0.0; 3], 1.0, REACH);
+        assert!(view.meets([0.0; 3], [0.6, 0.0, 0.8], PIXEL, REACH).is_some());
+    }
+    // Right at the nearest of the land, an edge or a corner as often as not
+    let mut random = Random(1732050807);
+    let (mut rays, mut past) = (0, 0);
+    dive(&Kind::Koch, &[0.5, 1.0, 2.0, 4.0, 9.0], &mut random, |_, view, random| {
+        let View::Koch(view) = view else { unreachable!() };
+        for _ in 0..400 {
+            let p = random.point().map(|x| 0.01 * x);
+            let Some((far, way)) = view.measure(p, 1e-6 * length(p)) else { continue };
+            // (from there, as a ray's pixel grows from its start)
+            let place = length(p);
+            if far < 1e-3 * place {
+                continue;
+            }
+            let (met, _) = view.met(p, way, PIXEL, REACH);
+            (rays, past) = (rays + 1, past + met.is_none_or(|met| met > 1.01 * far) as usize);
+        }
+    });
+    println!("{past} of {rays} rays past the nearest point");
+    assert!(rays > 500 && past == 0, "{past} of {rays} rays went past the nearest point");
+}

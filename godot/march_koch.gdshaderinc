@@ -195,7 +195,7 @@ float step_from(vec3 p, float fine) {
 				stands = own.stands;
 				size /= own.scale.z;
 			}
-			if (stands && above(face, q, 1.0) < 0.0) {
+			if (above(face, q, 1.0) < 0.0) {
 				return 0.0;
 			}
 			off = most(-over(face, q, 1.0) / over_long(face));
@@ -258,7 +258,8 @@ Clear clear_along(vec3 from, vec3 along, float far, float touch, float fine, ino
 			}
 			float enter = max(enters(at, rate, outside), up >= 0.0 ? 0.0 : climb > 0.0 ? -down / climb : NEVER);
 			float leave = min(its.leave, climb < 0.0 ? -down / climb : NEVER);
-			on = enter < leave ? min(on, enter - far) : on;
+			// (what's under the ground is land: a ray that's over what stands there as its rounding has it is in that)
+			on = enter < leave || its.face == GROUND ? min(on, enter - far) : on;
 		}
 		if (kept.size == 0.0) {
 			return Clear(0.0, max(on, 0.0), NEVER);
@@ -279,7 +280,8 @@ Clear clear_along(vec3 from, vec3 along, float far, float touch, float fine, ino
 			stands = own.stands;
 		}
 		q = its.from + far * its.way;
-		if (stands && above(its.face, q, 1.0) < 0.0) {
+		// (under a flat one, by a rounding, it's in the land as well)
+		if (above(its.face, q, 1.0) < 0.0) {
 			break;
 		}
 		vec4 at = over(its.face, its.from, 1.0);

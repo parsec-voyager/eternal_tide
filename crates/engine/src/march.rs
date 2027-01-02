@@ -53,6 +53,8 @@ use std::sync::Arc;
 /// The balls about the camera a view is worked out for, and how many times smaller each is than the one round it
 pub const SHELLS: usize = 8;
 pub const SHELL_STEP: f64 = 4.0;
+/// A share of a ball's radius too small for anything: what a ray goes down to at the camera itself, where a pixel is 0
+const NOTHING: f64 = 1.0e-12;
 
 /// A float the distances are worked out in: float64 for the flight, float32 for what a GPU makes of the same numbers
 /// (the tests')

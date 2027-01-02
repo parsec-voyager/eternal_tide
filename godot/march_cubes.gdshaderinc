@@ -115,6 +115,11 @@ float step_from(vec3 p, float fine) {
 	return room.state < 0 ? max(min(in_it.x, min(in_it.y, in_it.z)), 0.0) : 0.0;
 }
 
+// A ray's way with no number of it 0: what it never comes to is then very far off, on the side it's going to
+vec3 slanted(vec3 along) {
+	return mix(along, vec3(1.0e-9), equal(along, vec3(0.0)));
+}
+
 #ifdef ARCS
 // (march_ray.gdshaderinc's, whose steps go on along the ray by these. Kept from one to the next: whether it's in the
 // tube)
@@ -139,7 +144,8 @@ Clear clear_along(vec3 from, vec3 along, float far, float touch, float fine, ino
 	}
 	vec3 p = from + far * along;
 	int k = shell_at(p);
-	vec3 over = vec3(1.0) / mix(along, vec3(1.0e-30), equal(along, vec3(0.0)));
+	along = slanted(along);
+	vec3 over = vec3(1.0) / along;
 	vec3 low = rows[3 * k + 1].xyz;
 	vec3 high = rows[3 * k + 2].xyz;
 	if (rows[3 * k + 2].w > 0.5 && (any(lessThan(p, low)) || any(greaterThan(p, high)))) {
@@ -173,8 +179,8 @@ vec3 surface(vec3 p, float pixel, out vec3 normal) {
 	// p is a hair before its ray met the tube, in the gap whose side it met: that has the color of the cubes that gap was
 	// cut from. While it's narrow it has more or less of the side's of the cube it's in that the ray came in by, and so on
 	// up. (The ray's way is as if it came from the drone's camera: an eye beside it makes no difference in a hair.)
-	vec3 along = normalize(p);
-	vec3 over = vec3(1.0) / mix(along, vec3(1.0e-30), equal(along, vec3(0.0)));
+	vec3 along = slanted(normalize(p));
+	vec3 over = vec3(1.0) / along;
 	bvec3 ahead = greaterThan(along, vec3(0.0));
 	int k = shell_at(p);
 	Room room = first_room(k, p);

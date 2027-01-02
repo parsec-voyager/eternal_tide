@@ -19,7 +19,7 @@
 //! what's in the 8 cells that meet there ([`Ball`]), worked out from the whole numbers of the camera's place. A ray
 //! goes from there through the open cells one by one ([`View::along`]).
 
-use super::{Place, Real, SHELLS, Wide, shell_of};
+use super::{NOTHING, Place, Real, SHELLS, Wide, shell_of};
 use crate::chart::V3;
 use crate::mandelbrot::to_float;
 use crate::surface;
@@ -511,6 +511,7 @@ impl View {
     pub fn along<T: Real>(&self, from: [T; 3], way: [T; 3], far: T, finest: f64) -> Option<T> {
         let p: [T; 3] = std::array::from_fn(|a| from[a] + way[a] * far);
         let (mut cell, ball) = self.first(p);
+        let finest = finest.max(NOTHING * ball.radius);
         let (zero, never) = (T::of(0.0), T::of(1.0e30));
         // How far on it crosses a plane (never: not ahead)
         let cross = |a: usize, plane: T| if way[a] == zero { never } else { (plane - p[a]).over(way[a]) };
