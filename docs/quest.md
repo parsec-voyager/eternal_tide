@@ -19,6 +19,8 @@ From the repo's root:
    `can_instantiate()`): Godot's export doesn't fail on GDScript parse errors, it ships them.
 4. `cp THIRD_PARTY.txt godot/` (the licenses, for the menu's Credits), then `Godot --headless --path godot --export-debug "Quest" build/eternal_tide_quest.apk`. The path is relative to
    `--path`, so the APK lands in `godot/build/`. The first time, add `--install-android-build-template`.
+   With maps of hundreds of MB in `godot/maps/`, put `GRADLE_OPTS=-Dorg.gradle.workers.max=1` before it: packing several
+   of them at once, Gradle ran out of memory ("Java heap space", 2 January 2027).
 5. `~/Library/Android/sdk/platform-tools/adb install -r godot/build/eternal_tide_quest.apk`; launch with `adb shell
    am start -n org.eternaltide.flight/com.godot.game.GodotAppLauncher`.
 

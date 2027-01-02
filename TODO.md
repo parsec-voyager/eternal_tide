@@ -1016,6 +1016,9 @@ Left:
   are all out of the drone's reach as not built: figures before this day leave those out (1.1 s of some 5 in that flight).
   In the cloud on three cores by the new count, before and after: that flight's 35 s near the top 7.1 and 2.7 s, five
   turns back in of 1.5 s each 4 and 1 (`frames_turning_in.gd`), a 20 s dive at 32 heights a second 9.7 and 6.4.
+  In the headset (2 January 2027, a946bf0, with the next line's change in, 38 °C): those turns 1.9 s of 7.5, and a 30 s
+  dive at 32 heights a second 12.0 s of 30 by the new count (2.3 to 2.6 in December by the old one, which doesn't
+  compare), 70 to 73 frames a second in both but for their first two seconds.
   Left: the cuts of levels 1 to 3 near the top, 40 to 95 ms each where the point below jumps across the torus.
 - 2 January 2027, what was left of that in a slanting dive, on every map with frames: a level built before it's wanted was
   built round where the drone would be a build's time from then, not where it would be when the level's wanted, which
@@ -1033,8 +1036,8 @@ torus 2.1 and 2.5 s behind (1.8 and 1.8 in the rerun at 383010a), the Penrose mo
 smooth monkey 0.9 and 1.2, the knot 0.9 and 1.1: present, as 20 December's. 2026-12-31, 90e3f53 and that day's change on
 it, in the cloud: as above. 2027-01-01, 77f4ed9 in the headset, a 30 s dive each: the Penrose monkey 0.5 and 1.2 s behind,
 the Penrose plane 0.2 both, 71.6 to 71.9 frames a second, no second under 69.5. 2027-01-01, b40f201 and that day's change,
-in the cloud: as above. 2027-01-02, 3690d9c and that day's change, in the cloud: as above. Neither change is flown in the
-headset yet.
+in the cloud: as above. 2027-01-02, 3690d9c and that day's change, in the cloud: as above; a946bf0 with both changes, in
+the headset: as above.
 
 ### [~] Stutter at the top of the smooth Darb torus with frames, climbing out and turning back in
 
@@ -1753,8 +1756,9 @@ Last checked: 24 December.
   the densest place found, and nothing ahead goes away. From outside it's less lacy for it in the Mac's full window, the
   smallest cubes 1.8 times as wide as they'd be; in the headset it's 1.1 times.
 - All round the drone the tree is 410,000 triangles at the most in the headset, where the forest has 420,000 by the same
-  count and holds 72 frames a second, and 600,000 in the Mac's full window, where the forest has 830,000. Left: timed in
-  the headset and on the Mac, and both eyes there; so far they're drawn in the cloud alone.
+  count and holds 72 frames a second, and 600,000 in the Mac's full window, where the forest has 830,000. In the headset
+  (2 January 2027, a946bf0) 72 held still, 4.4 ms of the GPU's 13.9 where it starts, and 71.9 in a dive of 8 s at 2
+  heights a second (`xr_worlds.gd`), its longest frame 28 ms. Left: timed on the Mac.
 - The forest too has more than is drawn in some places of a big window (one in seven of those tried), where a few of its
   thinnest twigs ahead may go away again. It has no `finest`: 0.0017 would do.
 - Nothing in a tree moves or changes shape as the drone comes nearer, only new twigs come in: flown at made-up trees
@@ -1790,27 +1794,27 @@ Last checked: 24 December.
   in), so the engine is asked whether it's inside (`Flown::inside()`), and the map's loading warns of it.
 - "The Ice Crystal" (the user, 1 January 2027, of a six-sided snowflake in three dimensions: "do 2 and 3", and of its
   pictures: "the other maps look good"): a fractal of boxes alone ([docs/maps.md](docs/maps.md), "The ice crystal").
-  Left: its frame rate in the headset. By the count it's far lighter than the forest, which holds 72: 50,000 to 78,000
-  triangles in a view of the headset's size against 190,000 to 250,000.
+  In the headset (2 January, a946bf0) 72 held still, 5.7 ms of the GPU's 13.9 where it starts, and 71.9 in an 8 s dive,
+  the longest frame 24 ms. By the count 50,000 to 78,000 triangles in a view of the headset's size against the forest's
+  190,000 to 250,000.
 - "The Horned Sphere" (the user, 1 January 2027, of the Alexander horned sphere: "do all 3 of these too", and of its
   pictures and a film of a straight dive: "Yes, this look"; [docs/maps.md](docs/maps.md), "The Horned Sphere"). A fourth
   kind of solid for it, a bend: a horn round a part of a circle, thinner evenly, or a ring (`copies/bend.rs`,
-  `copies_bend.gdshader`). Left: its frame rate in the headset. It should hold 72 frames a second: in the speed alarm's
-  dive it draws 1,600 triangles on average and 10,700 at the most, under a third of the forest's, and the fullest views
-  tried, deep among its horns, have 250,000 all round the drone at the headset's pixels, under the 550,000 in one view
-  that hold there.
+  `copies_bend.gdshader`). In the headset (2 January, a946bf0) 72 held still, 5.1 ms of the GPU's 13.9 where it starts,
+  and 71.9 in an 8 s dive, the longest frame 23 ms. The fullest views tried in the cloud, deep among its horns, have
+  250,000 triangles all round the drone at the headset's pixels, under the 550,000 in one view that hold there.
 - "The Fractal City" (the user, 1 January 2027, of the same three: "start all 3", and of its pictures and a film of a
   straight dive: "Yes, this look"; [docs/maps.md](docs/maps.md), "The Fractal City"): boxes alone, as many as can be
-  drawn at once. Left: its frame rate in the headset. It should hold 72 frames a second: in the speed alarm's dive it
-  draws 45,000 triangles on average and 63,000 at the most, and 79,000 at the most in four dives begun deep in it, where
-  550,000 in a view hold; all round the drone it's 145,000 to 260,000, as many as the forest. What could show there is the
-  time to pick what's drawn, 16 to 50 ms on a cloud core, three to eight times the forest's: in the fastest dives the
-  small windows ahead may come a moment late. Opening it takes a second on a cloud core (the forest a sixth of one), most
-  of it in `settle_ends` (`copies/ends.rs`), which could be shared out among the cores if that's long there.
+  drawn at once. In the headset (2 January, a946bf0) 72 held still, 4.1 ms of the GPU's 13.9 where it starts, and 72.2 in
+  an 8 s dive at 2 heights a second, the longest frame 34 ms; it opens in 1.5 s. What's drawn is picked in 9 ms there
+  where it starts; deep in it, 16 to 50 on a cloud core, three to eight times the forest's: in the fastest dives the
+  small windows ahead may come a moment late (not tried there).
 - "The Cathedral" (the same day, of a Gothic cathedral: "do 2 and 3"; its look approved with the crystal's): halls whose
   windows are halls and roses made of roses, its arches truly round ([docs/maps.md](docs/maps.md), "The cathedral").
-  Left: its frame rate in the headset. By the count up to 450,000 triangles in a view of the headset's size, a third more
-  than over the forest's lace: some 2 ms of a frame's 13.9 by what the forest's took.
+  In the headset (2 January, a946bf0) it holds 72, with little left: 11.9 ms of the GPU's 13.9 where it starts
+  (168,000 triangles), and before its front, the fullest view found by counting, 12.8 (377,000), its system drawing the
+  view at some 80% of the size each way for it. What's drawn there is picked in 62 ms. It opens in 2.8 s, and an 8 s
+  dive runs at 71.7, its longest frame 32 ms.
 
 ### [~] Solid fractals drawn a ray a pixel: the Menger sponge, the Mandelbulb and the Mandelbox (`march.rs`)
 
@@ -1905,17 +1909,36 @@ Last checked: 22 December.
 - Four more, lists of steps in their maps' files (1 January 2027; docs/maps.md, "The flakes, the gasket and the halls"):
   the truncated octahedron's and the dodecahedron's flakes, the Apollonian gasket with windows, and the Kleinian halls,
   which are in the start menu. The picture against the engine, clicks, a drone far too big, and dives 40 to 120 decades
-  down are tested in the cloud. Not timed yet on the Mac or in the headset.
+  down are tested in the cloud. Timed in the headset (below), not on the Mac.
 - The Jerusalem cube (2 January 2027; a list of steps too, with "sleep" and "awake", docs/research.md). Tested as they
-  are. Not timed yet on the Mac or in the headset, where by its compiler (below) it should come to about the
-  Mandelbox's: 700 to 800 pixels across an eye whole, 270 to 310 deep down.
+  are. Timed in the headset (below), not on the Mac.
 - The Romanesco broccoli (2 January 2027, `march/buds.rs`; docs/maps.md): the first whose copies overlap and go on
   without end round a tip, so it's no list of steps. Tested as those are, and against bud-by-bud whole numbers 250
-  decades down. Not timed yet on the Mac or in the headset.
-- What these should come to in the headset at 72 fps, by its compiler (Turnip) and the steps their rays take, held
-  against the Mandelbox's timed views, in pixels across an eye (the Mandelbox: 790 whole, 270 deep down): the truncated
-  octahedron 760 to 870 whole and 460 to 520 deep down, the dodecahedron's flake 720 to 820 and 440 to 500, the gasket
-  390 to 445, the halls 330 to 370, the Romanesco some 530 from outside, 270 inside and 150 to 200 deep down.
+  decades down. Timed in the headset (below), not on the Mac.
+- The newer ones in the headset (2 January 2027, a946bf0, 36 to 38 °C, `march_time.gd --fly=15 --dive=2` after 1.5 s
+  held still): frames a second in the whole dive and in its worst second, and pixels across an eye after the first two
+  seconds (the Mandelbox has 240 to 300 deep down).
+
+  | Map | Mean | Worst second | Pixels across an eye |
+  | --- | --- | --- | --- |
+  | `mountains` | 71.4 | 70.2 | 462 to 658 |
+  | `hilbert` | 71.3 | 68.8 | 716 to 878 |
+  | `gyroid` | 70.9 | 67.7 | 370 to 466 |
+  | `koch` | 71.5 | 69.9 | 408 to 500 |
+  | `truncated_octahedron` | 71.4 | 70.1 | 402 to 586 |
+  | `dodecahedron_flake` | 71.5 | 69.1 | 274 to 364 |
+  | `jerusalem_cube` | 71.0 | 65.0, the first | 262 to 324 |
+  | `kleinian_halls` | 70.2 | 66.2 | 156 to 210 |
+  | `romanesco` | 70.4 | 55.8, the first | 156 to 178 |
+  | `apollonian_gasket` | 68.0 | 59.3 | 122 to 136 |
+
+  By the headset's compiler (Turnip) and the steps their rays take, held against the Mandelbox's timed views, they were
+  to have, deep down: the octahedron 460 to 520, the dodecahedron 440 to 500, the gasket 390 to 445, the halls 330 to
+  370, the Jerusalem cube 270 to 310, the Romanesco 150 to 200. So that told the octahedron, the cube and the Romanesco
+  well, but the dodecahedron and the halls 1.5 to 2 times too fine and the gasket three times (why: not looked into;
+  perhaps as a dive comes close to a wall, which the views weren't).
+  Left: the gasket, at the least share (0.2) from its fourth second and still too slow, then the halls and the
+  Romanesco, at the least share too: to be drawn cheaper, or coarse as they are.
 - A solid fractal opens in the headset without a stutter (1 January 2027, `march_share.rs`, `march_low.rs`, `tests/xr_open.gd`).
   Its first frame had every pixel of both eyes marched, as its smaller picture wasn't drawn yet (the Mandelbox: 80 ms
   whole, 168 close up, 315 deep down), and it then began at the map's own share, 611 pixels across an eye where 270 to
@@ -1926,8 +1949,11 @@ Last checked: 22 December.
   then 1 to 3 frames in the first 1.5 s are late, the longest 23 to 34 ms, where 20 to 23 were missed in a row close up
   and deep down. Deep down it began at 130 to 222 pixels across an eye, and had 234 to 266 a second and a half later:
   what fits was taken as if all of the view were drawn, while the system had half of it drawn yet. Now it's what fits
-  from its first frame seen, and no more while the system's part comes up. To be timed there again, the same way: 230 or
-  more across from the start, and no more frames late.
+  from its first frame seen, and no more while the system's part comes up. Timed there again the same way (2 January,
+  a946bf0): deep down 242 to 296 across from the start, 2 or 3 frames late, the longest 26 ms; close up 338 to 362, 3 at
+  most, 29 ms; whole, and where the newer ones start, 1,200 or more from the second opening on with one frame late
+  (Koch's land 712, the halls 328). Held 0.3 to 0.6 s, and most of them 0.9 to 2.0 the first time after an install,
+  while their shaders are made.
 - The sponge's big walls no longer turn gray for a frame (25 December, seen by the user in the headset with a large
   drone). A wall's color is that of the level that cut the space before it, and for a space bigger than the view that was
   told by where the point lies across a cube some 100,000 drone units wide, where a float32 can't tell a point half a
@@ -1964,9 +1990,9 @@ Last checked: 22 December.
   pyramids on pyramids), all by `tools/march_map.py`. In the cloud the picture agrees with the engine from outside, 6 and
   60 decades down, nothing moves or changes color as the drone nears, both eyes are right in the made-up headset, and the
   numbers hold at 1e-250. The panel's Cavity isn't on the land of pyramids (my choice): its edges go down to the pixel, as
-  the Mandelbox's do. To do: their times in the headset and on the Mac. By the headset's own shader compiler in the cloud
-  (docs/quest.md) times the steps a ray takes, a pixel 6 decades down costs 4,600, 4,000 and 10,500 cycles, where the
-  sponge at an edge costs 9,600, and that held 72 fps at 0.5.
+  the Mandelbox's do. Timed in the headset (the table above), not on the Mac. By the headset's own shader compiler in
+  the cloud (docs/quest.md) times the steps a ray takes, a pixel 6 decades down costs 4,600, 4,000 and 10,500 cycles,
+  where the sponge at an edge costs 9,600, and that held 72 fps at 0.5.
 - Mountains carved by water (the user's wish; their yes to the look from trial pictures and a clip, 1 January 2027): a
   land, `march/land.rs`. An island's big rivers are grown once and kept in the map's file, and each level between its
   points is twice as fine, its gullies running down the slope they're on, without end. The points are whole numbers, so
@@ -1974,8 +2000,8 @@ Last checked: 22 December.
   262,144 held against each other at nine depths none differs. As on the other fractals nothing moves, sharpens or fades
   as the drone nears: a new level's detail comes in at a pixel. In software drawing at 1280 by 720 and 0.5, a frame takes
   what a near Mandelbox's does, 51 to 57 ms for 56. Known: such a ground gets steeper the deeper you go (cliffs fill a
-  quarter of a dive's views at a million times nearer), and there are no caves or overhangs. To do: its times on the Mac
-  and in the headset, where nothing of it has been timed.
+  quarter of a dive's views at a million times nearer), and there are no caves or overhangs. In the headset it holds 72
+  (the table above) and opens in a second; to do: its times on the Mac.
 - To do if it goes on: its depth written, for anything drawn among it. In some places deep down the bulb is told over 100
   times nearer than what's seen of it (the estimate's own waves, 25 December), so auto scale makes the drone small there
   and it's slow to get on.
