@@ -48,7 +48,7 @@ KINDS = [
       "crates/godot/src/solid.rs"], "march copies"),
     (["crates/engine/src/planet.rs", "crates/godot/src/planet.rs", "godot/air*"], "sphere earth"),
     (["crates/engine/src/copies*", "crates/godot/src/copies*", "godot/copies*", "tools/copies_map.py",
-      "tools/ice_crystal.py", "tools/horned_sphere.py"], "copies"),
+      "tools/ice_crystal.py", "tools/cathedral.py", "tools/horned_sphere.py"], "copies"),
     (["crates/engine/src/march/*", "crates/godot/src/march.rs", "crates/godot/src/march_share.rs",
       "godot/march_*", "tools/march_map.py"], "march"),
     (["crates/engine/src/sphere_*", "crates/godot/src/sphere*", "crates/godot/src/frames/sphere_worlds.rs",

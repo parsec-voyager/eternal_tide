@@ -16,6 +16,7 @@
   {"map": "pythagoras.copies.json", "name": "The Pythagoras Tree"},
   {"map": "horned_sphere.copies.json", "name": "The Horned Sphere"},
   {"map": "crystal.copies.json", "name": "The Ice Crystal"},
+  {"map": "cathedral.copies.json", "name": "The Cathedral"},
   {"map": "rooms.rooms.json", "name": "The Endless Rooms"},
   {"map": "darb_sphere_frames.json", "name": "The Girih Moon"},
   {"map": "sphere_penrose_frames.json", "name": "The Penrose Moon"},

@@ -1752,6 +1752,10 @@ Last checked: 24 December.
   pictures: "the other maps look good"): a fractal of boxes alone ([docs/maps.md](docs/maps.md), "The ice crystal").
   Left: its frame rate in the headset. By the count it's far lighter than the forest, which holds 72: 50,000 to 78,000
   triangles in a view of the headset's size against 190,000 to 250,000.
+- "The Cathedral" (the same day, of a Gothic cathedral: "do 2 and 3"; its look approved with the crystal's): halls whose
+  windows are halls and roses made of roses, its arches truly round ([docs/maps.md](docs/maps.md), "The cathedral").
+  Left: its frame rate in the headset. By the count up to 450,000 triangles in a view of the headset's size, a third more
+  than over the forest's lace: some 2 ms of a frame's 13.9 by what the forest's took.
 
 ### [~] Solid fractals drawn a ray a pixel: the Menger sponge, the Mandelbulb and the Mandelbox (`march.rs`)
 

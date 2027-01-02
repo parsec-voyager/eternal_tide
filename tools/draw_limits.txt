@@ -4,10 +4,11 @@
 #
 # name | triangles facing the eye: on average, at the heaviest moment, draw calls | the flight's own arguments
 # (made:scene is made by godot/tests/draw_scene.gd: a scene of big objects, behind and inside one another)
+cathedral.copies              |    3773   27509       8 |
 crystal.copies                |    5482    7764       5 |
 forest.copies                 |    5522   37523       6 |
 fork.copies                   |    1784    2548      11 |
-horned_sphere.copies          |    2403   17489       4 |
+horned_sphere.copies          |    1608   10705       5 |
 knobs                         |   86100  252476      63 |
 knobs_triangles               |  134944  416889      64 |
 mandelbrot.mandelbrot         |    5451    5454       2 |

@@ -8,8 +8,8 @@ extends Node
 ## rays met it or missed it in both, how far off the engine's surface the points drawn are, and the steps a ray takes.
 ## PASS if AGREE of the rays are the same in both and no further off than WITHIN (a ray stops half a pixel off: TOUCH),
 ## and no more than PAST of them end beyond where the engine's own do at pixels an eighth the size, by over a hundredth
-## of the way: slipped by an edge, not by a hair's breadth (--past= for a view that's nearly all edges, as a flower's a
-## thousand petals are: each ray by one may fall to either side of it). Those still under way at the shader's last step
+## of the way: slipped by an edge, not by a hair's breadth (--past= and --agree= for a view that's nearly all edges, as a
+## flower's a thousand petals or a rose window's bars are: each ray by one may fall to either side of it). Those still under way at the shader's last step
 ## (MOST_STEPS) end short of the surface by design, a strip along the horizon of a wall, mostly in the fog: they're
 ## counted apart, and may be no more than SHORT of all. With the fractal drawn into a smaller picture first (the map's
 ## "resolution" or --resolution= under 1), it's that picture's pixels that are held against the engine, each eye's of a
@@ -31,6 +31,7 @@ const SETTLE := 3
 var out := ""
 var state := ""
 var most_past := PAST
+var least_agree := AGREE
 var by := -1
 var msaa: Viewport.MSAA
 
@@ -43,6 +44,8 @@ func _ready() -> void:
 			state = argument.trim_prefix("--state=")
 		elif argument.begins_with("--past="):
 			most_past = argument.trim_prefix("--past=").to_float()
+		elif argument.begins_with("--agree="):
+			least_agree = argument.trim_prefix("--agree=").to_float()
 		elif argument.begins_with("--by="):
 			by = argument.trim_prefix("--by=").to_int()
 	check.call_deferred()
@@ -189,7 +192,7 @@ func check() -> void:
 			off[off.size() * 99 / 100], off[-1]])
 	print("%d rays meet it in one of the two only" % astray)
 	var all := ended.count(true)
-	var passed := agree >= AGREE * all and past <= most_past * all and all >= (1.0 - SHORT) * drawn.size()
+	var passed := agree >= least_agree * all and past <= most_past * all and all >= (1.0 - SHORT) * drawn.size()
 	print("%s: %.2f%% of the rays that ended agree, %.2f%% went past an edge" % ["PASS" if passed else "FAIL",
 		100.0 * agree / maxi(all, 1), 100.0 * past / maxi(all, 1)])
 	get_tree().quit(0 if passed else 1)

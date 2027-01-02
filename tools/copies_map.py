@@ -23,6 +23,8 @@ shape is one of:
 - "hoops": a ring and a horn bent round a third of a circle, nothing at its ends or about them, for the tests.
 - "crystal": an ice crystal: a six-sided snowflake whose arms grow smaller arms, and spikes across its plane that hold
   smaller flakes (ice_crystal.py).
+- "cathedral": a Gothic cathedral of round arches: halls whose windows and doors are smaller halls, and rose windows made
+  of smaller rose windows (cathedral.py).
 - "cantor": the Cantor cubes, a cube's eight corners each a third its size and made of its own eight, without a biggest:
   a kind with a whole shape and no solids. (The add-on's digit fractals, this one and the Sierpinski tetrahedron, need
   no making: a .fractal.json is read as one.)
@@ -598,6 +600,11 @@ def crystal(seed):
     return ice_crystal.crystal(seed)
 
 
+def cathedral(seed):
+    import cathedral as gothic
+    return gothic.cathedral(seed)
+
+
 # Each shape's rules by the seed, the seed if none's given, where it's seen from at the start: the place, and the way
 # there; and what its sky has in place of the exported map's, if anything
 SHAPES = {
@@ -609,6 +616,8 @@ SHAPES = {
     "pythagoras": (pythagoras, 1, ["-3.0", "3.2", "2.0"], [0.9, -3.4, -0.05]),
     "hoops": (hoops, 1, ["2.5", "-4.5", "2.0"], [0.0, 4.5, -2.0]),
     "crystal": (crystal, 1, ["0.72", "-0.72", "0.42"], [-0.72, 0.72, -0.44], {"color": [0.004, 0.012, 0.05]}),
+    "cathedral": (cathedral, 1, ["2.1", "-2.0", "1.75"], [-1.9, 2.6, -0.45],
+                  {"color": [0.012, 0.020, 0.080], "sun": {"color": [1.0, 0.86, 0.68]}}),
     "cantor": (cantor, 1, ["0.03", "-0.02", "0.01"], [0.7, 0.6, 0.35]),
 }
 
@@ -621,6 +630,11 @@ def outgrows(exported):
         if settings is not None:
             settings.update({"auto_scale_max_at_start": False, "auto_scale_max_distance": 0.0})
     return exported
+
+
+def own_sky(sky, own={}):
+    """A sky, what a shape has of its own in place of what's there, the sun's numbers one by one"""
+    return {**sky, **{name: {**sky[name], **to} if isinstance(to, dict) else to for name, to in own.items()}}
 
 
 def main():
@@ -650,7 +664,7 @@ def main():
     data = {
         "format": 1, "kind": "copies", "name": a.name or a.shape, "rules": rules,
         "center": [f"{x:f}" for x in center], "unit": unit, "camera": [0.0, 0.0, 0.0],
-        "sky": {**exported["sky"], **(sky[0] if sky else {})},
+        "sky": own_sky(exported["sky"], *sky),
         "config": exported.get("config"),
         "configs": exported["configs"], "scene": exported["scene"], "rig": rig,
     }
