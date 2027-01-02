@@ -24,6 +24,7 @@
 //! piece's copies are held back by the part of its ball not yet eased in, so the distance never jumps as they come.
 
 mod address;
+mod block;
 pub mod cells;
 pub mod digits;
 mod disk;
@@ -35,8 +36,9 @@ mod search;
 mod shown;
 
 pub use address::{Address, Piece};
+pub use ends::WHOLLY;
 pub use place::Place;
-pub use rules::{Kind, Rules, Solid, Spot};
+pub use rules::{Form, Kind, Rules, Solid, Spot};
 pub use shown::{Ask, Picked, Shown, pick};
 
 use crate::chart::V3;

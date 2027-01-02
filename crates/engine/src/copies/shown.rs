@@ -9,30 +9,31 @@
 //! from any eye within [`Picked::slack`] of the one asked for, and the host leaves out what's too thin from where the
 //! eye is by then, by [`Shown::distance`]. A click's ray leaves out the same ([`super::Flown::seen`]).
 
+use super::block::Block;
 use super::cells::{CUT, Cell, MOST_CELLS, MOST_CUT};
 use super::disk::Disk;
-use super::ends::Bare;
-use super::near::{Limb, Near, ROUND_DRAWN, Twig};
+use super::ends::{Bare, WHOLLY};
+use super::near::{Limb, Near, ROUND_DRAWN, Told, Twig};
 use super::place::Place;
-use super::rules::{Kind, Rules, Solid, across, wide};
-use super::{add, dot, less, product, times, turned};
+use super::rules::{Form, Kind, Rules, Solid, across};
+use super::{M3, add, dot, less, product, times, turned};
 use crate::chart::V3;
 
 /// How far the eye may go before what was picked for it may lack something, as a share of how far the surface is
 const SLACK: f64 = 0.5;
-/// The most solids drawn, and pieces looked at for them: with more, what's drawn is a few pixels thick at the least
-/// instead of one
-const MOST: usize = 120_000;
-const MOST_PIECES: usize = 4 * MOST;
-/// How many times coarser it's picked again then, up to what's this many radians across (what's about the eye itself is
-/// as wide as any)
+/// The most pieces looked at for a solid drawn
+const MOST_PIECES: usize = 8;
+/// How many times coarser it's picked again with more, or with too many cells, up to what's this many radians across
+/// (what's about the eye itself is as wide as any)
 const COARSER: f64 = 1.5;
 const COARSEST: f64 = 1.0;
 /// Radii past this many map units are as good as flat
 const FLAT: f64 = 1.0e30;
 
 /// What's asked for: the map as it is for an eye at a map point, as far as reach, thin being how many radians across
-/// what's drawn is at the least, and nothing nearer than least being seen (the camera's near plane)
+/// what's drawn is at the least, and nothing nearer than least being seen (the camera's near plane). Of more solids than
+/// most the widest as the eye has them are drawn: how wide the last of them is goes smoothly from place to place, so that
+/// no more than a few at a time go again as the eye flies on into more of them (none do on a map whose finest is enough)
 #[derive(Clone, Debug)]
 pub struct Ask {
     pub place: Place,
@@ -40,15 +41,17 @@ pub struct Ask {
     pub reach: f64,
     pub thin: f64,
     pub least: f64,
+    pub most: usize,
 }
 
 /// A solid as an eye has it, in map units and axes: its side is a line leaning toward the axis, turned round it, which
-/// goes on into a ball at each end. Or a disk (flat): away is how far the eye is above the face the axis points out of,
-/// along how far it is short of where that ends and the round edge begins and how far from that, as if it were a whole
-/// ring, and radii how far out the disk goes and half how thick it is
+/// goes on into a ball at each end. Or a disk: away is how far the eye is above the face the axis points out of, along
+/// how far it is short of where that ends and the round edge begins and how far from that, as if it were a whole ring,
+/// and radii how far out the disk goes and half how thick it is. Or a box: out, axis and the way across both (out x
+/// axis) each point straight out of one of its sides, and away and along are how far the eye is above those three
 #[derive(Clone, Copy, Debug)]
 pub struct Shown {
-    pub flat: bool,
+    pub form: Form,
     /// The way straight out from the axis to the eye, and the axis' own from the first end to the second: unit vectors
     /// at right angles
     pub out: V3,
@@ -65,6 +68,9 @@ pub struct Shown {
     /// How far the ball at each end stands out of the other solids of its piece and the one that holds that (0: it's
     /// in them, and nobody outside sees it; ends.rs)
     pub bare: [f64; 2],
+    /// Of a box, how much shows of the side each of its three ways points out of, and of the one across from it: 0 if it
+    /// lies wholly in another of those solids, which nobody outside sees either, 1 to [`WHOLLY`] of as many parts if not
+    pub shows: [[u8; 2]; 3],
     /// 0xRRGGBB, sRGB
     pub color: u32,
     /// Which piece it's of: a number of the piece's own, of 24 bits, whatever eye it's picked for
@@ -74,8 +80,10 @@ pub struct Shown {
 impl Shown {
     /// How far the eye is from it (0 or less: inside)
     pub fn distance(&self) -> f64 {
-        if self.flat {
-            return self.disk().away().0;
+        match self.form {
+            Form::Cone => (),
+            Form::Disk => return self.disk().away().0,
+            Form::Block(half) => return self.block(half).away().0,
         }
         // (a ball's tangent to the side where that starts: off it by so much out and so much along)
         let ball = |radius: f64, along: f64| {
@@ -93,7 +101,7 @@ impl Shown {
 
     /// Half as wide as it's seen to be: what's under a pixel isn't drawn
     pub fn wide(&self) -> f64 {
-        wide(self.radii, self.flat)
+        self.form.wide(self.radii)
     }
 
     fn disk(&self) -> Disk {
@@ -104,7 +112,7 @@ impl Shown {
 
     fn of_disk(disk: &Disk, radii: [f64; 2], color: u32, mark: u32) -> Shown {
         Shown {
-            flat: true,
+            form: Form::Disk,
             out: disk.out,
             axis: disk.axis,
             away: disk.above,
@@ -113,22 +121,71 @@ impl Shown {
             along: [-disk.past, disk.ring],
             radii,
             bare: [0.0; 2],
+            shows: [[WHOLLY; 2]; 3],
             color,
             mark,
         }
     }
 
-    /// Whether it's drawn from an eye that has gone by at the most since
-    fn drawn(&self, ask: &Ask, by: f64) -> bool {
+    fn block(&self, half: V3) -> Block {
+        let out = [self.out, self.axis, cross(self.out, self.axis)];
+        Block { out, above: [self.away, self.along[0], self.along[1]], half, shows: self.shows }
+    }
+
+    fn of_block(block: &Block, radii: [f64; 2], color: u32, mark: u32) -> Shown {
+        let Block { out, above, half, shows } = block;
+        // (the third way is told by the first two: those the other way round if it's against them, in a mirrored piece or
+        // by which sides the eye's nearer)
+        let [a, b, c] = if dot(cross(out[0], out[1]), out[2]) > 0.0 { [0, 1, 2] } else { [1, 0, 2] };
+        Shown {
+            form: Form::Block([half[a], half[b], half[c]]),
+            out: out[a],
+            axis: out[b],
+            away: above[a],
+            curve: 0.0,
+            sine: 0.0,
+            along: [above[b], above[c]],
+            radii,
+            bare: [0.0; 2],
+            shows: [shows[a], shows[b], shows[c]],
+            color,
+            mark,
+        }
+    }
+
+    /// How many radians across an eye that has gone by at the most since has it, if that's drawn
+    fn drawn(&self, ask: &Ask, by: f64) -> Option<f64> {
         let far = self.distance() - by;
-        far <= ask.reach && 2.0 * self.wide() >= ask.thin * far
+        let across = if far > 0.0 { 2.0 * self.wide() / far } else { f64::INFINITY };
+        (far <= ask.reach && across >= ask.thin).then_some(across)
     }
 }
 
 impl Solid {
-    /// As a point x of its piece has it, in the piece's units and axes
-    fn shown(&self, x: V3, bare: Bare, color: u32, mark: u32) -> Shown {
-        if self.flat {
+    /// As a point x of its piece has it, a unit of the piece so many map units and turned so
+    fn shown(&self, x: V3, (size, turn): (f64, &M3), bare: Bare, color: u32, mark: u32) -> Shown {
+        if let Form::Block(half) = self.form {
+            let own = Block::new(less(x, self.from), half, bare.shows);
+            let (out, above) = (own.out.map(|way| turned(*turn, way)), times(own.above, size));
+            let block = Block { out, above, half: times(half, size), ..own };
+            return Shown::of_block(&block, self.radii.map(|x| x * size), self.color.unwrap_or(color), mark);
+        }
+        let own = self.shown_there(x, color, mark);
+        Shown {
+            out: turned(*turn, own.out),
+            axis: turned(*turn, own.axis),
+            away: own.away * size,
+            curve: own.curve / size,
+            along: own.along.map(|x| x * size),
+            radii: own.radii.map(|x| x * size),
+            bare: bare.ends.map(|x| x * size),
+            ..own
+        }
+    }
+
+    /// The same of a cone or a disk, in the piece's units and axes
+    fn shown_there(&self, x: V3, color: u32, mark: u32) -> Shown {
+        if self.form == Form::Disk {
             return Shown::of_disk(&Disk::new(self, x), self.radii, self.color.unwrap_or(color), mark);
         }
         let from = less(x, self.from);
@@ -143,7 +200,7 @@ impl Solid {
         let out = if aside > 0.0 { times(round, 1.0 / aside) } else { across(axis) };
         let along = if self.lean.is_some() { up * cosine - aside * sine } else { 0.0 };
         Shown {
-            flat: false,
+            form: Form::Cone,
             out,
             axis,
             away: aside * cosine + up * sine - self.radii[0],
@@ -151,7 +208,8 @@ impl Solid {
             sine,
             along: [along, self.length * cosine - along],
             radii: self.radii,
-            bare,
+            bare: [0.0; 2],
+            shows: [[WHOLLY; 2]; 3],
             color: self.color.unwrap_or(color),
             mark,
         }
@@ -163,13 +221,10 @@ impl Limb {
     fn shown(&self, reach: f64) -> Shown {
         let limb = self.wall(reach, ROUND_DRAWN);
         let radii = limb.radii.map(|r| r.min(FLAT));
-        if let Some(disk) = &limb.disk {
-            return Shown::of_disk(disk, radii, limb.color, limb.mark);
-        }
         let ball = |end: usize| {
             let (out, axis) = (limb.ends[end].out, across(limb.ends[end].out));
             Shown {
-                flat: false,
+                form: Form::Cone,
                 out,
                 axis,
                 away: limb.ends[end].away,
@@ -177,18 +232,21 @@ impl Limb {
                 sine: 0.0,
                 along: [0.0; 2],
                 radii: [radii[end]; 2],
-                bare: [limb.bare[end]; 2],
+                bare: [limb.bare.ends[end]; 2],
+                shows: [[WHOLLY; 2]; 3],
                 color: limb.color,
                 mark: limb.mark,
             }
         };
-        match &limb.side {
+        match &limb.told {
+            Told::Disk(disk) => Shown::of_disk(disk, radii, limb.color, limb.mark),
+            Told::Block(block) => Shown::of_block(block, radii, limb.color, limb.mark),
             // (past an end, with the side out of reach, the ball there is all there is: told by the side, however far it
             // is, the wall right by the eye was the difference of two such lengths. 26 December 2026)
-            Some(side) if side.along[0] < -reach => ball(0),
-            Some(side) if side.along[1] < -reach => ball(1),
-            Some(side) => Shown {
-                flat: false,
+            Told::Cone(Some(side)) if side.along[0] < -reach => ball(0),
+            Told::Cone(Some(side)) if side.along[1] < -reach => ball(1),
+            Told::Cone(Some(side)) => Shown {
+                form: Form::Cone,
                 out: side.round.out,
                 axis: side.axis,
                 away: side.round.away,
@@ -196,11 +254,12 @@ impl Limb {
                 sine: side.lean.0,
                 along: side.along,
                 radii,
-                bare: limb.bare,
+                bare: limb.bare.ends,
+                shows: [[WHOLLY; 2]; 3],
                 color: limb.color,
                 mark: limb.mark,
             },
-            None => ball(0),
+            Told::Cone(None) => ball(0),
         }
     }
 }
@@ -215,7 +274,7 @@ pub struct Picked {
     pub nearest: f64,
     /// How far the eye may go before something may be missing (map units)
     pub slack: f64,
-    /// How many radians across what's drawn is at the least: what was asked for, or more (MOST)
+    /// How many radians across what's drawn is at the least: what was asked for, or more (the map's finest, Ask's most)
     pub thin: f64,
     /// How many pieces were looked at
     pub pieces: usize,
@@ -227,7 +286,7 @@ pub fn pick(rules: &Rules, ask: &Ask) -> Picked {
     let near = Near::new(rules, &ask.place, ask.eye, (1.0 + SLACK) * ask.reach);
     let nearest = near.nearest(rules, ask.eye, 0.0, false).distance.clamp(0.0, ask.reach);
     let least = nearest.max(ask.least).min(ask.reach);
-    let (mut ask, mut cut) = (ask.clone(), CUT);
+    let (mut ask, mut cut) = (Ask { thin: ask.thin.max(rules.finest), ..ask.clone() }, CUT);
     loop {
         let mut picked = Picked {
             solids: Vec::new(),
@@ -250,22 +309,34 @@ pub fn pick(rules: &Rules, ask: &Ask) -> Picked {
 }
 
 impl Near {
-    /// The solids for an ask, no surface being nearer than least: whether that's all of them (MOST)
+    /// The solids for an ask, no surface being nearer than least: whether that's all of them that are as wide as
+    /// picked.thin, which is more than was asked for if they're too many
     fn pick(&self, rules: &Rules, ask: &Ask, least: f64, cut: f64, picked: &mut Picked) -> bool {
-        let slack = picked.slack;
-        let limbs = self.limbs.iter().map(|limb| limb.shown(self.reach));
-        picked.solids.extend(limbs.filter(|shown| shown.drawn(ask, slack)));
+        let (slack, mut ask) = (picked.slack, ask.clone());
+        // (a cell is as it was picked however wide the rest is)
+        let whole = rules.kinds.iter().any(|kind| kind.whole.is_some());
+        // (and how many radians across each solid is)
+        let mut across: Vec<f64> = Vec::new();
+        let add = |picked: &mut Picked, across: &mut Vec<f64>, ask: &Ask, shown: Shown| {
+            if let Some(wide) = shown.drawn(ask, slack) {
+                picked.solids.push(shown);
+                across.push(wide);
+            }
+        };
+        for limb in &self.limbs {
+            add(picked, &mut across, &ask, limb.shown(self.reach));
+        }
         // Whether any of a kind's ball may be drawn, one a unit of which is so big: none of it is nearer than its side.
         // (What's of a kind with a whole shape is there as far down as that's seen into)
-        let seen = |away: f64, kind: &Kind, size: f64| {
+        let seen = |away: f64, kind: &Kind, size: f64, thin: f64| {
             let far = away.max(least) - slack;
-            far <= ask.reach && (kind.whole.is_some() || 2.0 * kind.thickest * size >= ask.thin * far)
+            far <= ask.reach && (kind.whole.is_some() || 2.0 * kind.thickest * size >= thin * far)
         };
         let away = |x: V3, (center, radius): (V3, f64)| dot(less(x, center), less(x, center)).sqrt() - radius;
         let mut left: Vec<Twig> = Vec::new();
         for twig in &self.twigs {
             let kind = &rules.kinds[twig.name.kind];
-            if seen(away(twig.x, (kind.center, kind.radius)) * twig.size, kind, twig.size) {
+            if seen(away(twig.x, (kind.center, kind.radius)) * twig.size, kind, twig.size, ask.thin) {
                 left.push(*twig);
             }
         }
@@ -279,28 +350,27 @@ impl Near {
                 continue;
             }
             for (solid, &bare) in kind.solids.iter().zip(rules.bare(name.kind, above)) {
-                let own = solid.shown(x, bare, color, name.mark());
-                let shown = Shown {
-                    out: turned(turn, own.out),
-                    axis: turned(turn, own.axis),
-                    away: own.away * size,
-                    curve: own.curve / size,
-                    along: own.along.map(|x| x * size),
-                    radii: own.radii.map(|x| x * size),
-                    bare: own.bare.map(|x| x * size),
-                    ..own
-                };
-                if shown.drawn(ask, slack) {
-                    picked.solids.push(shown);
-                }
+                let shown = solid.shown(x, (size, &turn), bare, color, name.mark());
+                add(picked, &mut across, &ask, shown);
             }
-            if picked.solids.len() > MOST || picked.cells.len() > MOST_CELLS || picked.pieces > MOST_PIECES {
+            if picked.cells.len() > MOST_CELLS || picked.pieces > MOST_PIECES * ask.most {
                 return false;
+            }
+            if whole && picked.solids.len() > ask.most {
+                return false;
+            }
+            // (those found so far tell how wide the last one drawn is at the least: the rest needn't be looked at)
+            if picked.solids.len() > 2 * ask.most {
+                picked.keep_widest(&mut across, ask.most);
+                ask.thin = picked.thin;
+                if picked.solids.len() > 2 * ask.most {
+                    return false;
+                }
             }
             for (which, spot) in kind.spots.iter().enumerate() {
                 let (held, name) = name.copy(rules, &self.home, which);
                 picked.pieces += 1;
-                if seen(away(x, spot.balls[held]) * size, &rules.kinds[name.kind], spot.scale * size) {
+                if seen(away(x, spot.balls[held]) * size, &rules.kinds[name.kind], spot.scale * size, ask.thin) {
                     left.push(Twig {
                         name,
                         turn: product(&turn, &spot.turn),
@@ -312,15 +382,36 @@ impl Near {
                 }
             }
         }
-        true
+        if picked.solids.len() > ask.most {
+            picked.keep_widest(&mut across, ask.most);
+        }
+        picked.solids.len() <= 2 * ask.most
+    }
+}
+
+impl Picked {
+    /// So many of its solids left, those the widest across, and any as wide as the last of them
+    fn keep_widest(&mut self, across: &mut Vec<f64>, most: usize) {
+        let mut sorted = across.clone();
+        let (_, &mut last, _) = sorted.select_nth_unstable_by(most.saturating_sub(1), |a, b| b.total_cmp(a));
+        let thin = self.thin.max(last.min(COARSEST));
+        let mut each = across.iter();
+        self.solids.retain(|_| each.next().is_some_and(|&wide| wide >= thin));
+        across.retain(|&wide| wide >= thin);
+        self.thin = thin;
     }
 }
 
 impl Shown {
     /// As an eye has it that's by further on, everything else as it was: what the host's shader does with it
     pub fn moved(&self, by: V3) -> Shown {
-        if self.flat {
-            return Shown::of_disk(&self.disk().moved(by), self.radii, self.color, self.mark);
+        match self.form {
+            Form::Cone => (),
+            Form::Disk => return Shown::of_disk(&self.disk().moved(by), self.radii, self.color, self.mark),
+            Form::Block(half) => {
+                let [away, one, two] = self.block(half).moved(by).above;
+                return Shown { away, along: [one, two], ..*self };
+            }
         }
         let cosine = (1.0 - self.sine * self.sine).sqrt();
         let up = dot(by, self.axis);
