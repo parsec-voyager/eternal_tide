@@ -74,7 +74,8 @@ fn streamed_and_measured_on_a_sphere() {
 /// off the middle, so that up isn't away from there as it is on a globe
 #[test]
 fn streamed_and_measured_on_a_shape() {
-    let shape: &'static Shape = Box::leak(Box::new(Shape::read(&ball(48, 0.5, [0.0, 2.0, 0.0])).unwrap()));
+    let shape: &'static Shape =
+        Box::leak(Box::new(Shape::read(&ball(48, 0.5, |w| (add(w, [0.0, 2.0, 0.0]), w))).unwrap()));
     on_globe(Globe::Shape(shape));
     // From just under its ground, the ground is over it, not the ball's far side
     let globe = Globe::Shape(shape);
@@ -83,11 +84,20 @@ fn streamed_and_measured_on_a_shape() {
     assert!(behind > 100.0 && ahead < 0.1 * RADIUS, "{ahead} ahead, {behind} behind");
 }
 
+/// The same in a hollow Earth, the ground on the inside of the ball, mirrored so that it isn't from there: up is to the
+/// middle
+#[test]
+fn streamed_and_measured_in_a_hollow_earth() {
+    let shape = Shape::read(&ball(48, 1.0, |[x, y, z]| ([y, x, z], [-y, -x, -z]))).unwrap();
+    assert!(shape.inside_out);
+    on_globe(Globe::Shape(Box::leak(Box::new(shape))));
+}
+
 /// The ground is what's looked down on, not a thin part's far side: a ball pressed to a wafer (9 m thick where the test
 /// is), from just under its near side
 #[test]
 fn a_thin_shape_has_two_sides() {
-    let mut file = ball(48, 1.0, [0.0; 3]);
+    let mut file = ball(48, 1.0, |w| (w, w));
     let count = u32::from_le_bytes(file[8..12].try_into().unwrap()) as usize;
     let places = 8 + 7 * 4 + 4 * 8 + count * 24;
     let ups = places + count * 24;
@@ -120,9 +130,9 @@ fn a_thin_shape_has_two_sides() {
     std::fs::remove_dir_all(&folder).ok();
 }
 
-/// A shape's file (tools/wrap_shape.py's) of a ball `size` times the Earth's, moved by so many of its own radii: an
-/// octahedron's faces cut n ways
-fn ball(n: u32, size: f64, moved: V3) -> Vec<u8> {
+/// A shape's file (tools/wrap_shape.py's) of a ball `size` times the Earth's: an octahedron's faces cut n ways, `put` saying
+/// where each way from the Earth's center is (in the ball's own radii) and which way is up there
+fn ball(n: u32, size: f64, put: impl Fn(V3) -> (V3, V3)) -> Vec<u8> {
     let (mut ways, mut triangles): (Vec<V3>, Vec<[u32; 3]>) = (Vec::new(), Vec::new());
     for corner in 0..8 {
         let sign = [0, 1, 2].map(|k| if corner >> k & 1 == 1 { -1.0 } else { 1.0 });
@@ -146,8 +156,8 @@ fn ball(n: u32, size: f64, moved: V3) -> Vec<u8> {
     }
     file.extend([0.0f64, 0.0, 0.0, 1.0].iter().flat_map(|x| x.to_le_bytes()));
     file.extend(ways.iter().flatten().flat_map(|x| x.to_le_bytes()));
-    file.extend(ways.iter().flat_map(|w| times(add(*w, moved), RADIUS * size)).flat_map(|x| x.to_le_bytes()));
-    file.extend(ways.iter().flatten().flat_map(|x| (*x as f32).to_le_bytes()));
+    file.extend(ways.iter().flat_map(|w| times(put(*w).0, RADIUS * size)).flat_map(|x| x.to_le_bytes()));
+    file.extend(ways.iter().flat_map(|w| put(*w).1).flat_map(|x| (x as f32).to_le_bytes()));
     file.extend(ways.iter().flat_map(|_| (size as f32).to_le_bytes()));
     file.extend(ways.iter().map(|_| 0u8));
     file.extend(triangles.iter().flatten().flat_map(|i| i.to_le_bytes()));

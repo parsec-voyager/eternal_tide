@@ -1469,9 +1469,19 @@ ground is stretched). It takes the place of Google's tiles on a sphere map (drop
 map stays as it is. How it works and how a map is made: docs/earth.md, "On other shapes".
 
 The user, 1 January 2027: "i want more shapes to tile with earth tiles": a flat Earth, a disk "like the model that flat
-earthers believe in", and "a raptor shape for earth tiles, just like the meme".
+earthers believe in", and "a raptor shape for earth tiles, just like the meme". On 2 January: "add an inverted earth as
+well, where the tiles are on the inside of the sphere".
 
 Origin: a new map, no bug.
+
+Done, 2 January: the inverted Earth, a hollow ball with the ground on its inside, mirrored so that maps and writing read the
+right way round from there (`tools/inverted_earth.py`; the air has its own sum for it, and so has the ground nearest the
+drone: as on the other shapes it took the game to 7 frames a second near the middle). With a made-up planet, in the cloud:
+ten views from space down to a town without errors; 12 of `fast_approach`'s dives (30 to 1,000 newtons, straight down and
+40 degrees off), none through the ground, all at rest on it but those of 30 newtons, one of which was 24 m up after 8 s;
+and a flight from one side through the middle landed on the other, its size in step but for two jumps close to the ground
+(1.25 and 6.6 times in a frame; fast dives in simulation had such on a globe too, by tiles that come in late). Two
+views with Google's tiles as the stand-in for its server packs them are as with the made-up ground directly.
 
 Done, 1 January: the flat Earth and the raptor, with a made-up planet, in the cloud: drawn from outside the whole shape
 down to a town's streets without errors, and 32 of `fast_approach`'s dives (30 to 1,000 newtons, 20 and 60 frames a
@@ -1520,8 +1530,11 @@ Left:
   store version has it.
 - The flat Earth and the raptor: flown by a pilot, Google's tiles on them, and timed on the Mac and worn: none of it yet.
   The disk's the one to watch, as it takes the most tiles (369 low over a town for the smooth monkey's 234).
+- The inverted Earth: the same, none of it yet. Past the hollow's middle up is the other way at once, as the nearest ground
+  is then the other side's: how that feels is a pilot's to say.
 
-Last checked: 2027-01-01, 72b0a72 and the two new shapes, in the cloud: as above.
+Last checked: 2027-01-02, b9f1c58 and the inverted Earth, in the cloud: as above. 2027-01-01, 72b0a72 and the flat Earth
+and the raptor, in the cloud: as above.
 The monkeys, 2026-12-24: Google's tiles, by a stand-in for its server on the same machine: four views of each monkey as
 with the made-up ground directly (over 24 levels of 255 apart in at most 0.02% of the pixels), and with coarse tiles as
 rough as Google's (0.19%, 0.28 before their heights were held); nothing standing in, nothing missing; `reload_map` with
