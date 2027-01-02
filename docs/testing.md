@@ -390,7 +390,8 @@ anew, so a map can't grow past it by small steps either.
 - **How it counts:** Godot's own number has every triangle sent, those behind the eye and facing away too, which cost next
   to nothing. A layer between Godot and Vulkan (`tools/draw_count.c`) asks Mesa's driver how many are left. That driver
   counts before it leaves out the faces turned away, but for triangles drawn as outlines, so everything is drawn as
-  outlines meanwhile: the pictures are of no use, and only this driver's counts are.
+  outlines meanwhile: the pictures are of no use, and only this driver's counts are. A big scene's blanked groups (maps.md,
+  "Scene maps") would be counted so too, so all of its groups are sent here: what's in view and faces the eye stays the same.
 - **A new public map** gets a line of its name with nothing between the bars, then `--write`. A map whose dive ends in the
   bare surface gets a slower one (`--dive=<heights a second>` at the line's end).
 - **Maps that aren't public** are held to a list of their own, kept off GitHub: `--maps=<their folder> --list=<the list>`
