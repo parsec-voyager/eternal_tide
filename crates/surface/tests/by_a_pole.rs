@@ -130,3 +130,33 @@ fn a_foot_by_a_pole_is_by_it_wherever_its_base_is() {
     let walked = Below { d: [0.008 * n - i, 0.008 * n - j], ..below };
     assert!(asked_ahead(&map, levels, 0.3, SIDE, &walked, &mut CornerAhead::default()) > 0);
 }
+
+/// The map's own surface over the pole is cut as finely whichever of a face's corners is at the pole. Its points, in
+/// floats, jump a little there, and a face with the pole at its second or third corner was cut along the jump into ever
+/// more cells, 75,000 for its neighbor's 2,000: 14 s of a build, the drone standing still over the pole (2 January 2027).
+#[test]
+fn a_surface_over_a_pole_is_cut_alike_from_each_corner() {
+    for (levels, reach) in [(24, 384.0), (28, 100_000.0), (33, 100_000.0)] {
+        let cut = [0, 1, 2].map(|turned| {
+            let (points, mut faces) = ball(24);
+            faces.iter_mut().filter(|face| face.len() == 3).for_each(|face| face.rotate_left(turned));
+            let map = made(cells(&(points, faces), "catmull_clark", "0 0 0 0 0", 2)).framed_here();
+            let face = map.mesh.faces_at(0).next().unwrap();
+            let corner = map.mesh.face_corners(face).iter().position(|x| *x == 0).unwrap();
+            assert_eq!((corner, map.mesh.sides(face)), ((3 - turned) % 3, 3));
+            let n = IBig::from(map.k).pow(levels as usize);
+            let [u, v] = [1, 2].map(|at| if corner == at { n.clone() } else { IBig::ZERO });
+            let text = world_text(levels, &map.mesh.key(face, &u, &v, &n));
+            let (_, world) = World::from_text(&text, map.rho, map.k, &map.mesh).expect("a world at the pole");
+            let (base, reach, k) = ([0.0, 0.0, HEIGHT * map.rho], reach * map.rho, map.k as u32);
+            let found = map.asked(|| world.face_about_from(&map.chart(), face, 3, base, reach, k, None));
+            found.expect("the face there").cells.len()
+        });
+        eprintln!("{levels} levels down: {cut:?} cells");
+        let (least, most) = (cut.iter().min().unwrap(), cut.iter().max().unwrap());
+        assert!(
+            *least > 20 && *most <= 3 * least,
+            "{levels} levels down: {cut:?} cells by the pole's corner of the face"
+        );
+    }
+}
