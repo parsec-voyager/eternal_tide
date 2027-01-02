@@ -1355,7 +1355,7 @@ fn check_cubes(place: &Place, view: &View, points: usize, random: &mut Random) -
         };
         (steps, rays) = (steps + took, rays + 1);
     }
-    assert!(rays - same <= 2 + rays / 50, "1e-{deep:.0}: {same} of {rays} rays alike in float32");
+    assert!(rays - same <= 1 + rays / 100, "1e-{deep:.0}: {same} of {rays} rays alike in float32");
     steps
 }
 
@@ -1556,7 +1556,7 @@ fn check_koch(place: &Place, view: &View, points: usize, random: &mut Random) ->
         (steps, rays) = (steps + took, rays + 1);
     }
     println!("1e-{deep:.0}: {out} of {points} open, {near} near, {:.1} steps a ray", steps as f64 / rays as f64);
-    assert!(rays - same <= 2 + rays / 50, "1e-{deep:.0}: {same} of {rays} rays alike in float32");
+    assert!(rays - same <= 1 + rays / 100, "1e-{deep:.0}: {same} of {rays} rays alike in float32");
     steps
 }
 

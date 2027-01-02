@@ -15,6 +15,8 @@ const int MOST_LEVELS = 24;
 const float FINEST = 1.0;
 // How much of a pixel past where it goes over to another face a ray's next step starts
 const float OVER = 0.005;
+// How far a float32's roundings may put a point behind a face that its ray came to, in the face's numbers
+const float ROUNDED = 4.0e-7;
 const float NEARER = 1.0;
 const float RELAX = 1.0;
 const float NEVER = 1.0e30;
@@ -62,8 +64,9 @@ Own own_of(int face, vec3 p) {
 	at = own.swapped ? at.yx : at;
 	signs = own.swapped ? signs.yx : signs;
 	if (face == HALF) {
-		bool middle = abs(at.x - 1.0 / 3.0) + abs(at.y - 1.0 / 3.0) < 1.0 / 3.0;
+		// (one line at a time: a point on a line of two has to be on one side of it for both)
 		bool first = at.x + at.y < 1.0 / 3.0;
+		bool middle = !first && at.x - at.y < 1.0 / 3.0;
 		bool turned = !middle && !first && at.x < 2.0 / 3.0;
 		own.face = middle ? SQUARE : HALF;
 		own.scale = vec3(turned ? -3.0 : 3.0, 3.0, 3.0);
@@ -80,7 +83,10 @@ Own own_of(int face, vec3 p) {
 // The ground's triangle under a point of it: whether that's turned half about, and how far on a place is in its numbers
 vec3 tile_at(vec3 p, out bool about) {
 	vec3 under = floor(p - (p.x + p.y + p.z - 1.0) / 3.0);
-	about = under.x + under.y + under.z < -0.5;
+	// (they come to 0 or -1, or a rounding's to blame, right by a corner)
+	float across = under.x + under.y;
+	under.z = clamp(under.z, -1.0 - across, -across);
+	about = across + under.z < -0.5;
 	return about ? 1.0 + under : -under;
 }
 
@@ -252,7 +258,7 @@ Clear clear_along(vec3 from, vec3 along, float far, float touch, float fine, ino
 				continue;
 			}
 			// (the step before may have gone past the face itself, by its edge, where nothing on it is over it far enough)
-			if (up < 0.0 && climb < 0.0 && up > 2.0 * OVER * fine * climb
+			if (up < 0.0 && climb < 0.0 && up > (2.0 * OVER * fine + ROUNDED * its.size) * climb
 					&& least(walls(its.face, false, its.from + far * its.way, 1.0)) >= 0.0) {
 				return Clear(0.0, 0.0, 0.0);
 			}

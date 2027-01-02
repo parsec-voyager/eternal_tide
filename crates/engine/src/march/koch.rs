@@ -71,6 +71,8 @@ pub const MOST_FIRST: usize = 64;
 const OVER: f64 = 0.005;
 /// The nearest point is told down to faces this share of how far it is
 const ENOUGH: f64 = 1.0e-3;
+/// How far a float32's roundings may put a point behind a face that its ray came to, in the face's numbers
+const ROUNDED: f64 = 4.0e-7;
 /// From higher up than so many of its own numbers the ground's are taken bigger, so that a float32 still tells how high
 /// that is. Its triangles are far under a pixel from there, so how big they are doesn't matter
 const HIGHEST: f64 = 3.0e5;
@@ -223,7 +225,9 @@ impl Face {
         let own = match self {
             Face::Ground => {
                 let up = (x + y + z - of(1.0)).over(of(3.0)).float();
-                return tile(p.map(|x| (x.float() - up).floor() as i64));
+                // (they come to 0 or -1, or a rounding's to blame, right by a corner)
+                let [x, y, z] = p.map(|x| (x.float() - up).floor() as i64);
+                return tile([x, y, z.clamp(-1 - x - y, -x - y)]);
             }
             Face::Triangle => {
                 let up = (x + y + z - of(1.0)).over(of(3.0));
@@ -232,10 +236,11 @@ impl Face {
             }
             Face::Half => {
                 let (x, y) = (of(3.0) * x, of(3.0) * y);
-                if (x - of(1.0)).abs() + (y - of(1.0)).abs() < of(1.0) {
-                    0
-                } else if x + y < of(1.0) {
+                // (one line at a time: a point on a line of two has to be on one side of it for both)
+                if x + y < of(1.0) {
                     1
+                } else if (x - y).abs() < of(1.0) {
+                    0
                 } else if x > y {
                     if x < of(2.0) { 3 } else { 2 }
                 } else if y < of(2.0) {
@@ -527,7 +532,8 @@ impl View {
             // enough)
             let (n, more) = first.face.over()[0];
             let (up, climb) = (dot(real3(n), p) + T::of(more), dot(real3(n), way));
-            let past = up < T::of(0.0) && climb < T::of(0.0) && up.over(climb) < T::of(2.0 * OVER * finest);
+            let hair = 2.0 * OVER * finest + ROUNDED / length(first.turned[2]);
+            let past = up < T::of(0.0) && climb < T::of(0.0) && up.over(climb) < T::of(hair);
             if past && crossed(first.face.walls(false), p, way).within {
                 return None;
             }
