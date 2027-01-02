@@ -7,6 +7,8 @@ where the drone starts in it, and the flight's settings, the latter taken from a
     python3 tools/march_map.py godot/maps/torus_strapwork.json mandelbox godot/maps/mandelbox.march.json
 
 fractal is "menger" (the Menger sponge, its whole cube from -1 to 1), "mandelbulb" (power 8, within 1.25 of the origin),
+"land" (mountains carved by water, march::land: an island made by the engine's example "island", --island its file,
+in the map as 16 and 8 bits a point; --cut, --hold and --seed as crates/godot/src/march.rs has them),
 "mandelbox" (--scale 2: from -6 to 6 each way; -1.5, from -2 to 2, is the other well-known one; --inner is its ball
 fold's inner radius) or one of its versions in STEPS below, which the map gets as its steps. A map point p is at center
 + unit p in it: the center three decimal strings, exact to their last digit, so a map can start any number of digits
@@ -17,13 +19,16 @@ colors (sRGB, 0 to 1).
 """
 
 import argparse
+import base64
 import json
 import math
+import struct
 
 # Where each starts: outside, a corner of the cube or the bulb's side ahead
 STARTS = {
     "menger": (["1.63", "-2.71", "1.42"], [-1.63, 2.71, -1.42]),
     "mandelbulb": (["1.31", "-1.97", "0.83"], [-1.31, 1.97, -0.83]),
+    "land": (["0.38", "-0.58", "0.27"], [-0.38, 0.58, -0.2]),
     "mandelbox": (["7.9", "-13.1", "6.3"], [-7.9, 13.1, -6.3]),
     "painted_canyons": (["7.17", "4.78", "4.1"], [-7.17, -4.78, -4.1]),
     "skyscrapers": (["6.5", "4.33", "3.72"], [-6.5, -4.33, -3.72]),
@@ -80,6 +85,10 @@ def main():
     parser.add_argument("--resolution", type=float, default=0.5)
     parser.add_argument("--scale", type=float, default=2.0)
     parser.add_argument("--inner", type=float, default=0.5)
+    parser.add_argument("--island")
+    parser.add_argument("--cut", type=float, default=0.35)
+    parser.add_argument("--hold", type=float, default=0.95)
+    parser.add_argument("--seed", type=int, default=1)
     a = parser.parse_args()
     with open(a.flight_from) as file:
         exported = json.load(file)
@@ -92,6 +101,13 @@ def main():
     }
     if a.fractal == "mandelbox":
         data.update(scale=a.scale, inner=a.inner)
+    if a.fractal == "land":
+        with open(a.island) as file:
+            island = json.load(file)
+        bits = {"high": "h", "lines": "b"}
+        packed = {key: struct.pack(f"<{len(island[key])}{kind}", *island[key]) for key, kind in bits.items()}
+        data["island"] = {key: base64.b64encode(some).decode() for key, some in packed.items()}
+        data.update(cut=a.cut, hold=a.hold, seed=a.seed)
     if a.fractal in STEPS:
         data["steps"], data["within"], data["bailout"] = STEPS[a.fractal]
     with open(a.out, "w") as file:

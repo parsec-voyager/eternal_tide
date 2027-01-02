@@ -24,6 +24,7 @@ vec3 pixel_way(int eye, vec2 at) {
 	return normalize(picture_way(eye, vec2(at.x, -at.y)));
 }
 
+#ifndef OWN_RAY
 // How far from a place the fractal is clear of every ray whose way is within wide of along's (both a unit long)
 float cleared(vec3 from, vec3 along, float wide) {
 	float far = 0.0;
@@ -65,6 +66,7 @@ float cleared(vec3 from, vec3 along, float wide) {
 #endif
 	return sure;
 }
+#endif
 
 void fragment() {
 	ivec2 block = ivec2(FRAGCOORD.xy);
