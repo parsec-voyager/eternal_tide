@@ -113,6 +113,10 @@ each keeps its forms at any depth: every size is the one before, made smaller an
   with nothing of it overhead, and the ray was let by (up to 4% of a view's pixels near edges). So a step also asks
   whether it has just gone behind a face. And how far a step starts past where it goes over matters: a twentieth of a pixel
   let rays by at edges that a hundredth doesn't.
+- Which of a face's own a point has to do with is asked one line at a time, never by two sums that share a line: a
+  rounding had a point right on one in neither, all along a ray, and the ray went through the land. And a plane tiled
+  without end is told from the tile under the camera, so a float32 holds it however far along it the drone is; from
+  300,000 tiles up its tiles are taken bigger, as none shows from there.
 - Koch's shader looked for the last face from the top at every step; kept from one step to the next, and folded by the
   faces' own symmetry for the search through a table, a pixel's work fell to a third.
 

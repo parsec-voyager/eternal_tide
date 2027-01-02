@@ -74,7 +74,7 @@ make_map() {
   [[ -f $to ]] && return
   mkdir -p $out/made
   case $like in
-    menger|mandelbulb|mandelbox|gyroid|hilbert|koch|climb|odd|forest|cantor) ;;
+    menger|mandelbulb|mandelbox|gyroid|hilbert|koch|climb|odd|forest|pythagoras|cantor) ;;
     painted_canyons|skyscrapers|slate_cliffs) what=$like ;;
     menger_in) start=(--center 0.03 -0.05 0.02 --look 0 1 0) ;;   # in the hole through it, looking along it
     mandelbox_dense) start=(--center -6.0000637111614 0.1224944984653 -1.2878204587716 --unit 1.3448289834251356e-6 \
@@ -93,6 +93,7 @@ make_map() {
     forest_puzzle) start=(--down puzzle "cone 1" --center 1.4 -1.8 0.9 --look -0.571 0.734 -0.367) ;;   # by a cone of it
     forest_dragon) start=(--down dragon 20 --center 0.6 -1.1 1.2 --look -0.387 0.703 -0.597) ;;   # over its crown
     forest_ground) start=(--center -0.37 6.93 0.0000001 --unit 1e-10 --look 0.957 -0.287 -0.048) ;;
+    pythagoras_deep) start=(--center -2.2 0.8 1.2 --look 0.05 -1 0 --unit 0.0001 --down $(repeat 30 print big small big)) ;;   # 90 cubes up it
     *) print -u2 "regress.sh: no way to make $1"; return 1 ;;
   esac
   python3 $here/${${1%.json}##*.}_map.py ${here:h}/vectors/maps/plane_2x2_strapwork.json $what $to $start
