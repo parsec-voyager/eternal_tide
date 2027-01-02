@@ -1865,9 +1865,13 @@ Last checked: 22 December.
   whole, 168 close up, 315 deep down), and it then began at the map's own share, 611 pixels across an eye where 270 to
   380 fit, for the half second till that was told. Now it's held unseen, as the surface maps are, while it's felt for how
   many pixels fit, under half a second, and its first frame has nothing of it. Seen whole it starts
-  sharper than it did, close up softer, near what it comes to. To be timed in the headset (`march_time.gd --open=3
-  --maps=mandelbox,mandelbox_near,mandelbox_deep,menger`): before it, 20 to 23 frames were missed in a row close up and
-  deep down.
+  sharper than it did, close up softer, near what it comes to. In the headset (2 January, `march_time.gd --open=3
+  --maps=mandelbox,mandelbox_near,mandelbox_deep,menger`) it's held 0.3 to 0.9 s, 1.8 with its shaders to be made, and
+  then 1 to 3 frames in the first 1.5 s are late, the longest 23 to 34 ms, where 20 to 23 were missed in a row close up
+  and deep down. Deep down it began at 130 to 222 pixels across an eye, and had 234 to 266 a second and a half later:
+  what fits was taken as if all of the view were drawn, while the system had half of it drawn yet. Now it's what fits
+  from its first frame seen, and no more while the system's part comes up. To be timed there again, the same way: 230 or
+  more across from the start, and no more frames late.
 - The sponge's big walls no longer turn gray for a frame (25 December, seen by the user in the headset with a large
   drone). A wall's color is that of the level that cut the space before it, and for a space bigger than the view that was
   told by where the point lies across a cube some 100,000 drone units wide, where a float32 can't tell a point half a
