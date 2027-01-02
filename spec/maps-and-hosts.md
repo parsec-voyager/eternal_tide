@@ -203,7 +203,7 @@ map can start any number of digits down.
 
 | Field | Type | Meaning | Required (default) |
 |---|---|---|---|
-| `fractal` | text | `menger` (the Menger sponge, its cube from -1 to 1), `mandelbulb` (power 8, within 1.25 of 0), `mandelbox`, `land` (ground carved by water, the sea at 0, its island from -1 to 1 each way; its heights are as big as its steps across), or any other name with its own `steps` | yes |
+| `fractal` | text | `menger` (the Menger sponge, its cube from -1 to 1), `mandelbulb` (power 8, within 1.25 of 0), `mandelbox`, `romanesco` (the broccoli, its tip at 0, its foot at z = -0.95), `land` (ground carved by water, the sea at 0, its island from -1 to 1 each way; its heights are as big as its steps across), or any other name with its own `steps` | yes |
 | `scale` | number, over 1 or under -1 | a `mandelbox`'s: within 2 (s + 1) / (s - 1) of 0 each way for a scale s over 1, within 2 under -1 | no (2) |
 | `inner` | number, 0 to 1 | a `mandelbox`'s ball fold's inner radius (its outer one is 1) | no (0.5) |
 | `steps` | list of [name, numbers...] | what a point goes through, round after round (below) | with a name that isn't one of these |

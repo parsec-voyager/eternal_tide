@@ -11,7 +11,7 @@ use eternal_tide_engine::march::koch::{self, Face};
 use eternal_tide_engine::march::shader::Sort;
 use eternal_tide_engine::march::steps::{self, Formula, Next, Step};
 use eternal_tide_engine::march::waves::Waves;
-use eternal_tide_engine::march::{Kind, Place, SHELLS, View, Wide, bulb, file, folds, shader, shell_of};
+use eternal_tide_engine::march::{Kind, Place, SHELLS, View, Wide, buds, bulb, file, folds, shader, shell_of};
 use eternal_tide_engine::surface::{Surface, TOUCH};
 use std::sync::Arc;
 
@@ -79,6 +79,7 @@ fn dive(kind: &Kind, depths: &[f64], random: &mut Random, mut each: impl FnMut(&
     let start = match kind {
         Kind::Bulb => ["1.1", "0.7", "0.4"],
         Kind::Folds => ["1.5", "0.4", "0.2"],
+        Kind::Buds => ["1.1", "0.7", "0.4"],
         // (in a hall: they've no outside)
         Kind::Steps(formula) if formula.within > 1e6 => ["1.15", "1.1", "1.05"],
         Kind::Steps(formula) if formula.within > 5.0 => ["7.3", "2.2", "4.1"],
@@ -436,6 +437,195 @@ fn between_two_lobes_of_the_bulb_every_ball_has_a_start() {
         let off = (far - exact).abs() / r;
         assert!(far == 0.0 || off < PIXEL, "{off:.1e} off at {p:?}");
     }
+}
+
+/// A point in the numbers of a whole's k-th bud, in whole numbers, and how big that is
+fn bud_exactly(z: &[IBig; 3], k: usize, bits: i64) -> ([IBig; 3], f64) {
+    let part = |x: &IBig, f: f64| (x * whole(f, 200)) >> 200usize;
+    let step = buds::turns()[0][1];
+    let back =
+        |steps: usize| (0..steps).fold([1.0, 0.0], |[a, b], _| [a * step[0] - b * step[1], a * step[1] + b * step[0]]);
+    let grown = |steps: usize| (0..steps).fold(1.0, |by, _| by * buds::GROWTH);
+    let (mut at, mut size) = (z.clone(), 1.0);
+    for _ in 0..k / buds::ZOOM {
+        let ([c, s], by) = (back(buds::ZOOM), grown(buds::ZOOM));
+        let [x, y, z] = at;
+        at = [part(&x, c) - part(&y, s), part(&x, s) + part(&y, c), part(&z, by)];
+        size /= by;
+    }
+    let (by, to, bud) = buds::first_bud();
+    // (the numbers of one step in, as they stand)
+    let ([c, s], more) = (back(k % buds::ZOOM), grown(k % buds::ZOOM));
+    let by = by.map(|[x, y, z]| [x * c + y * s, y * c - x * s, z * more]);
+    size /= more;
+    let q = [0, 1, 2].map(|row| (0..3).map(|j| part(&at[j], by[row][j])).sum::<IBig>() + whole(to[row], bits));
+    (q, size * bud)
+}
+
+/// A float in whole numbers, so many bits of them
+fn whole(f: f64, bits: i64) -> IBig {
+    let (own, power) = (f.abs().to_bits(), (f.abs().to_bits() >> 52) as i64);
+    let digits = IBig::from(own & ((1 << 52) - 1) | ((power > 0) as u64) << 52) * f.signum() as i64;
+    let by = power.max(1) - 1075 + bits;
+    if by < 0 { digits >> by.unsigned_abs() as usize } else { digits << by as usize }
+}
+
+/// A whole that a point is told from: the point in its numbers, how big it is, how far at least a line goes to where it's
+/// the nearest, and how far it is from the cones it lies in and its own
+#[derive(Clone)]
+struct Told {
+    z: [IBig; 3],
+    size: f64,
+    soonest: f64,
+    own: f64,
+}
+
+/// The Romanesco told at a point by itself, bud by bud from the whole in, each the nearest of all that may be: how far a
+/// line may go from it, how far it is from the last one, and its color (view units)
+fn romanesco_exactly(place: &Place, p: V3, fine: f64) -> [f64; 3] {
+    let bits = place.bits + 64;
+    let hull = |z: &[IBig; 3]| {
+        // (by more digits than a float has: what's left of the two)
+        let root = IBig::from((&z[0] * &z[0] + &z[1] * &z[1]).unsigned_abs().sqrt());
+        let side = (&root * whole(buds::HULL[0], 200) + &z[2] * whole(buds::HULL[1], 200)) >> 200usize;
+        let foot = whole(buds::LOW, bits) - &z[2];
+        let rim = &root - whole(buds::RIM, bits);
+        (side.max(foot).max(rim), to_float(&root, bits), to_float(&z[2], bits))
+    };
+    // (down from one: how far it is from the last, what its levels add to the color, and the next nearest on the way)
+    let down = |from: Told| -> (f64, f64, Vec<Told>) {
+        let Told { mut z, mut size, soonest, mut own } = from;
+        let (mut tone, mut beside) = (0.0, Vec::new());
+        while own <= buds::START * size && size >= buds::SMALL * fine {
+            let (_, out, up) = hull(&z);
+            let along = out * buds::CONE[1] - up * buds::CONE[0];
+            let off = out * buds::CONE[0] + up * buds::CONE[1];
+            let steps = -(along + buds::HIGHER * off.abs()).max(0.02 * out.hypot(up)).ln() / buds::GROWTH.ln();
+            let steps = steps.floor().max(0.0) as usize;
+            // (the cones' distances compared as whole numbers: the nearest two may be as far to a hair)
+            let mut told: Vec<(IBig, usize, [IBig; 3], f64)> = (steps.saturating_sub(16)..=steps + 16)
+                .map(|k| (k, bud_exactly(&z, k, bits)))
+                .map(|(k, (q, by))| ((hull(&q).0 * whole(by, 200)) >> 200usize, k, q, by))
+                .collect();
+            told.sort_by(|a, b| a.0.cmp(&b.0));
+            let (first, next) = (to_float(&told[0].0, bits) * size, to_float(&told[1].0, bits) * size);
+            let apart = to_float(&(&told[1].0 - &told[0].0), bits) * size;
+            let (_, _, q, by) = told.swap_remove(1);
+            let its = own.max(next);
+            beside.push(Told { z: q, size: size * by, soonest: soonest.max(its).max(0.5 * apart), own: its });
+            own = own.max(first);
+            let (_, _, q, by) = told.swap_remove(0);
+            (z, size) = (q, size * by);
+            let seen = ((fine / size - 0.1) / 0.9).clamp(0.0, 1.0);
+            let high = (to_float(&z[2], bits) + buds::CONE[0]) / buds::CONE[0];
+            tone += (1.0 - seen * seen * (3.0 - 2.0 * seen)) * buds::ROUND * (high.max(buds::LEAST) - buds::MIDDLE);
+        }
+        (own, tone, beside)
+    };
+    let (z, size) = (place.at(p).map(|x| x << 64usize), 1.0 / place.unit.float());
+    let own = to_float(&hull(&z).0, bits) * size;
+    let (own, tone, mut beside) = down(Told { z, size, soonest: f64::NEG_INFINITY, own });
+    let mut clear = own;
+    beside.sort_by(|a, b| a.soonest.total_cmp(&b.soonest));
+    if beside.first().is_some_and(|first| first.soonest + fine < clear) {
+        let first = beside.swap_remove(0);
+        let soonest = first.soonest;
+        let (its, _, more) = down(first);
+        clear = clear.min(its.max(soonest + fine));
+        beside.extend(more);
+    }
+    [beside.iter().fold(clear, |clear, b| clear.min(b.soonest + fine)), own, buds::FIRST_TONE + tone]
+}
+
+#[test]
+fn the_romanesco_keeps_its_digits_however_deep() {
+    let dives = |seed: u64| {
+        let mut random = Random(seed);
+        // (points anywhere, and points a ray stops at)
+        let (mut all, mut off) = ([0; 2], [0; 2]);
+        dive(&Kind::Buds, &[0.0, 3.0, 20.0, 250.0], &mut random, |place, view, random| {
+            let View::Buds(buds) = view else { unreachable!() };
+            assert!(buds.nodes.len() <= buds::MOST_NODES);
+            for k in 0..90 {
+                let met = k % 3 > 0;
+                let way = random.way();
+                let p = if met {
+                    let Some(far) = view.meets([0.0; 3], way, PIXEL, REACH) else { continue };
+                    way.map(|x| x * far)
+                } else {
+                    random.point()
+                };
+                let (r, fine) = (length(p), PIXEL * length(p));
+                let [clear, own, tone] = romanesco_exactly(place, p, fine);
+                let clear = clear.min(buds.shells[shell_of(REACH, r)].sure - r);
+                let close = |a: f64, b: f64, by: f64| (a - b).abs() <= by;
+                let turned = |a: f64| ((a - tone + 1.0).rem_euclid(2.0) - 1.0).abs();
+                let told = buds.told(p, fine);
+                let single = buds.told(p.map(|x| x as f32), fine);
+                // (one it stops at may be told by the next of two as near, a hundredth of a pixel further; the
+                // others have no color to see)
+                let least = if met { 0.05 * fine } else { 1e-3 * fine };
+                let right = close(told.clear, clear, least)
+                    && close(told.own, own, least + 1e-9 * own.abs())
+                    && (!met || turned(told.tone) < 0.015)
+                    && close(single.clear as f64, clear, 0.1 * fine + 1e-4 * clear.abs())
+                    && close(single.own as f64, own, 0.1 * fine + 1e-4 * own.abs())
+                    && (!met || turned(single.tone as f64) < 0.05);
+                all[met as usize] += 1;
+                off[met as usize] += !right as usize;
+            }
+        });
+        (off, all)
+    };
+    let (mut off, mut all) = ([0; 2], [0; 2]);
+    std::thread::scope(|threads| {
+        let dives = [61, 62, 63].map(|seed| threads.spawn(move || dives(seed)));
+        for (its_off, its_all) in dives.map(|dive| dive.join().unwrap()) {
+            (0..2).for_each(|k| (off[k], all[k]) = (off[k] + its_off[k], all[k] + its_all[k]));
+        }
+    });
+    // (the nearest two buds aren't always of the lattice's four: seldom for a point on one)
+    println!("told wrong: {} of {} anywhere, {} of {} met", off[0], all[0], off[1], all[1]);
+    assert!(off[0] * 10 < all[0] && all[1] > 300 && off[1] * 50 < all[1], "{off:?} of {all:?} told wrong");
+}
+
+/// The shader's own numbers are the engine's
+#[test]
+fn the_romanescos_shader_has_its_numbers() {
+    let path = format!("{}/../../godot/march_buds.gdshaderinc", env!("CARGO_MANIFEST_DIR"));
+    let text = std::fs::read_to_string(path).unwrap();
+    let numbers = |name: &str| -> Vec<f64> {
+        let (_, rest) = text.split_once(&format!(" {name} = ")).unwrap_or_else(|| panic!("no {name}"));
+        let value = rest.split_once(';').unwrap().0.replace("vec2", "").replace("vec3", "").replace("mat3", "");
+        value.split(|c: char| !"0123456789.e-".contains(c)).filter_map(|x| x.parse().ok()).collect()
+    };
+    let (by, to, bud) = buds::first_bud();
+    let columns: Vec<f64> = (0..3).flat_map(|c| by.map(|row| row[c])).collect();
+    for (name, is) in [
+        ("HULL", buds::HULL.to_vec()),
+        ("LOW", vec![buds::LOW]),
+        ("WIDE", vec![buds::RIM]),
+        ("CONE", buds::CONE.to_vec()),
+        ("MOST_LEVELS", vec![buds::MOST_LEVELS as f64]),
+        ("START", vec![buds::START]),
+        ("SMALL", vec![buds::SMALL]),
+        ("RELAX", vec![buds::RELAX]),
+        ("BUD", columns),
+        ("TO", to.to_vec()),
+        ("BIG", vec![bud]),
+        ("STEPS_UP", vec![1.0 / buds::GROWTH.ln()]),
+        ("ROUND", vec![buds::ROUND]),
+        ("MIDDLE", vec![buds::MIDDLE]),
+        ("LEAST", vec![buds::LEAST]),
+    ] {
+        let its = numbers(name);
+        assert!(
+            its.len() == is.len() && its.iter().zip(&is).all(|(a, b)| (a - b).abs() < 1e-9),
+            "{name}: {its:?}, {is:?}"
+        );
+    }
+    assert!(text.contains(&format!("uniform vec4 nodes[{}];", 5 * buds::MOST_NODES)));
+    assert!(text.contains(&format!("{} * abs(", buds::HIGHER)));
 }
 
 /// A round of the Mandelbox of an inner radius 1/2 in whole numbers: the point, how much the ball fold grew it, and which
@@ -1033,6 +1223,7 @@ fn nothing_is_nearer_than_a_step() {
     for (kind, depths) in [
         (Kind::Folds, [0.5, 5.0, 30.0]),
         (Kind::Bulb, [0.5, 4.0, 9.0]),
+        (Kind::Buds, [0.5, 5.0, 30.0]),
         (mandelbox(2.0), [0.0, 4.0, 20.0]),
         (mandelbox(-1.5), [0.0, 4.0, 20.0]),
         (Kind::Steps(Arc::new(Formula::mandelbulb(8))), [0.5, 4.0, 9.0]),
@@ -1071,10 +1262,12 @@ fn a_drone_between_two_walls_can_move() {
     // nearest turns round, each move it's stopped in has to leave it more room than that, or it never moves again.
     const HELD: f64 = 0.01;
     let mut random = Random(41);
-    for kind in [Kind::Bulb, Kind::Steps(Arc::new(Formula::mandelbulb(8)))].into_iter().chain(listed_kinds()) {
+    for kind in
+        [Kind::Bulb, Kind::Buds, Kind::Steps(Arc::new(Formula::mandelbulb(8)))].into_iter().chain(listed_kinds())
+    {
         let mut halfway = 0;
         dive(&kind, &[1.0, 4.0, 9.0, 20.0, 40.0], &mut random, |place, view, random| {
-            for _ in 0..40 {
+            'places: for _ in 0..40 {
                 let along = random.way();
                 let at = |x: f64| along.map(|a| a * x);
                 let told = |x: f64| view.measure(at(x), 0.0);
@@ -1089,7 +1282,9 @@ fn a_drone_between_two_walls_can_move() {
                     let middle = 0.5 * (from + to);
                     match told(middle) {
                         Some((_, way)) if !turned(first.1, way) => from = middle,
-                        _ => to = middle,
+                        Some(_) => to = middle,
+                        // (a wall between)
+                        None => continue 'places,
                     }
                 }
                 let Some((far, way)) = told(from) else { continue };
@@ -1110,7 +1305,7 @@ fn a_drone_between_two_walls_can_move() {
 #[test]
 fn a_ray_stops_at_the_surface() {
     let mut random = Random(9);
-    for kind in [Kind::Folds, Kind::Bulb, mandelbox(2.0)].into_iter().chain(listed_kinds()) {
+    for kind in [Kind::Folds, Kind::Bulb, Kind::Buds, mandelbox(2.0)].into_iter().chain(listed_kinds()) {
         dive(&kind, &[2.0, 8.0], &mut random, |place, view, random| {
             let (mut met, mut past) = (0, 0);
             // (400 that meet it: in 200 dives of each fractal 1.75% of them went past at most)
@@ -1236,7 +1431,7 @@ fn a_view_takes_the_cheaper_steps() {
 #[test]
 fn a_ray_stops_near_the_fractal_itself() {
     const MOST: f64 = 6.0;
-    for (kind, within) in [(Kind::Folds, 0.5), (Kind::Bulb, 2.25), (mandelbox(2.0), 1.25)] {
+    for (kind, within) in [(Kind::Folds, 0.5), (Kind::Bulb, 2.25), (Kind::Buds, 1.25), (mandelbox(2.0), 1.25)] {
         let (mut random, mut off) = (Random(21), Vec::new());
         // (one dive's in the middle may be twice another's)
         for _ in 0..12 {

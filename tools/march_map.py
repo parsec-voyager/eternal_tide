@@ -7,9 +7,9 @@ where the drone starts in it, and the flight's settings, the latter taken from a
     python3 tools/march_map.py godot/maps/torus_strapwork.json mandelbox godot/maps/mandelbox.march.json
 
 fractal is "menger" (the Menger sponge, its whole cube from -1 to 1), "mandelbulb" (power 8, within 1.25 of the origin),
-"land" (mountains carved by water, march::land: --island is a file the engine's example "island" has made, in the map as
-16 and 8 bits a point, and without one it's a cone with seven ridges, for tests; --cut, --hold and --seed are
-crates/godot/src/march.rs's),
+"romanesco" (the broccoli, its tip at 0, down to -0.95), "land" (mountains carved by water, march::land: --island is a
+file the engine's example "island" has made, in the map as 16 and 8 bits a point, and without one it's a cone with seven
+ridges, for tests; --cut, --hold and --seed are crates/godot/src/march.rs's),
 "mandelbox" (--scale 2: from -6 to 6 each way; -1.5, from -2 to 2, is the other well-known one; --inner is its ball
 fold's inner radius), one of its versions in STEPS below, which the map gets as its steps, "gyroid" (caves in the walls
 of caves, a ball within 6 of the origin), "hilbert" (Hilbert's curve of space as a tube, its whole cube from -1 to 1),
@@ -40,6 +40,7 @@ STARTS = {
     "apollonian_gasket": (["0.82", "-1.37", "0.71"], [-0.82, 1.37, -0.71]),
     # (in one of the halls)
     "kleinian_halls": (["1.15", "1.1", "1.05"], [-1.0, -0.35, -0.3]),
+    "romanesco": (["1.35", "-0.3", "0.1"], [-1.35, 0.3, -0.63]),
     "gyroid": (["5.3", "-8.3", "4.2"], [-5.3, 8.3, -4.2]),
     "hilbert": (["1.6", "-2.3", "1.9"], [-1.6, 2.3, -1.98]),
     "koch": (["0.35", "-1.1", "0.55"], [-0.35, 1.1, -0.5]),
@@ -58,6 +59,9 @@ STEPS = {
     "skyscrapers": ([["box", 0.6], ["ball", 0.4, 1.0], ["scale", 2.0], ["add"]], 6.236, 14.4),
     "slate_cliffs": ([["box", 1.0], ["ball", 0.5, 1.0], ["turn", *TURN], ["scale", 2.0], ["add"]], 10.6, 31.8),
 }
+
+# A fractal's own colors, in place of the sponge's: a bud's crease to its tip
+PALETTES = {"romanesco": [[0.248, 0.437, 0.152], [0.506, 0.68, 0.272], [0.767, 0.854, 0.437], [0.906, 0.931, 0.626]]}
 
 
 def look(ahead, up):
@@ -127,6 +131,8 @@ def main():
         data.update(scale=a.scale, inner=a.inner)
     if a.fractal in SHAPES:
         data.update(SHAPES[a.fractal]())
+    if a.fractal in PALETTES:
+        data["palette"] = PALETTES[a.fractal]
     if a.fractal == "land":
         island = cone()
         if a.island:

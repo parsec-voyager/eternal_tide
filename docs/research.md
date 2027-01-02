@@ -71,6 +71,21 @@ The flakes, the gasket and the halls (1 January 2027; docs/maps.md says what the
   answer, a point of the fractal itself. By the first derivative alone the way told was off by more than a right angle
   at half of the places in the halls, and a drone that flew at the wall went round and round in its room.
 
+The Romanesco (`march/buds.rs`, 2 January 2027): buds round a cone by golden turns, each the next one's size times 1.047.
+- H. Vogel, "A better way to construct the sunflower head" (1979): the golden turn. R. V. Jean, "Phyllotaxis" (1994): the
+  buds are a lattice on the cone rolled flat, by the logarithm of how far from the tip and the way round. Cells of 5
+  buds one way and 8 the other are near to squares there, so the nearest is one of four about a point, told in closed
+  form (near a whole's foot, where the spirals end, two of the four are others). Wrong for 1 point in 1,000 in a bud, for
+  1 in 8,000 by more than a hundredth of its size; out in the open for some 1 in 30.
+- No cone is flat, and a bud ends where the next one's cone is nearer. A step goes to there at most: as far as half of how
+  much further the next one's cone is, and no less far than the cones are that either bud lies in. By the first alone a
+  ray crept along such borders out in the open, where nothing is, till it ran out of steps (a dark patch in the sky near
+  the foot). So the soonest border's other bud is followed down as well: two at once, 8.5 steps a ray for 11.5.
+- A flight looks the nearest wall up bud by bud, nearest cones first, among the next so many as long as those may be
+  nearer. With none in its ball it asks a ball 64 times as large, and so on.
+- At 40 degrees, buds as wide as 0.28 of their distance and sunk by 0.35 left holes with the sky in them at the lattice's
+  cells' middles (a ray in 1,000 from outside passed through); at 38, 0.31 and 0.45 none of 200,000.
+
 A fractal as a list of steps (`march/steps.rs`), the Mandelbox the first: each step is written once as arithmetic, and
 its exact form, the form for small offsets, its derivative and its shader are made from that by rule.
 - The ratio of the Mandelbox's most stretch to its least stays the same with depth (1.4 at scale 2, 2.1 at -1.5), so it
