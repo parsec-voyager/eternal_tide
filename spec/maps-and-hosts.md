@@ -497,7 +497,7 @@ Godot's surface map (`crates/godot/src/lib.rs`, `workers.rs`, `frames.rs`), each
    meshes about the camera.
 5. Most levels are drawn with no build (`patches.rs`, `sub_patches.rs`; a run's `--built-floor` builds them all): a
    cells map's fine levels one shared mesh of the cells' motif placed by the lattice under the drone each frame (a
-   patch), its coarse ones their bars cut to a box round the foot (a near cut: `engine::ground`); a substitution
+   patch, as wide on the map both ways where cells are 4 times as long as wide or more), its coarse ones their bars cut to a box round the foot (a near cut: `engine::ground`); a substitution
    map's levels their rule's supertiles placed at the tiles some levels up near the foot (rungs:
    `engine::sub_ground`). A level is built (3 and 4) where neither fits: its face bends too much at its cells' size,
    or two sides of the face are in reach. The levels are ordered by the stencil, the finest on top

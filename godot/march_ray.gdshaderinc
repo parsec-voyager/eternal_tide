@@ -7,6 +7,11 @@
 // in the map's axes (z up), from the drone's camera, in the drawn world's units. (A shape with met_at() and cleared() of its
 // own, instead of step_from(), defines OWN_RAY; one whose surface() tells the light it sends on, not its color, OWN_LIGHT)
 
+// The most steps of a ray here
+#ifndef STEPS_HERE
+#define STEPS_HERE MOST_STEPS
+#endif
+
 // How far along a ray (along: a unit long) from a place meets the fractal, a pixel there being so many radians and nothing of
 // it nearer than start (past reach: it meets nothing), and in how many steps
 #ifndef OWN_RAY
@@ -18,7 +23,7 @@ float met_at(vec3 from, vec3 along, float pixel, float start, out int steps) {
 	// (by balls first where the engine has found them the cheaper, then by arcs what's left: a ray along a wall)
 	int most = most_short;
 #else
-	int most = MOST_STEPS;
+	int most = STEPS_HERE;
 #endif
 	bool met = false;
 	float clear_before = 0.0;
@@ -64,11 +69,8 @@ float met_at(vec3 from, vec3 along, float pixel, float start, out int steps) {
 }
 #endif
 
-// The light along a ray from a place, by the same; how far it went, and the way the surface it met faces (none: it met
-// nothing)
-vec3 marched(vec3 from, vec3 along, float pixel, float start, out float far, out vec3 normal) {
-	int steps;
-	far = met_at(from, along, pixel, start, steps);
+// The light along a ray from a place that went so far, and the way the surface it met faces (none: it met nothing)
+vec3 light_from(vec3 from, vec3 along, float pixel, float far, out vec3 normal) {
 	normal = vec3(0.0);
 	bool met = far < reach;
 	vec3 way = to_world(along);
@@ -86,10 +88,20 @@ vec3 marched(vec3 from, vec3 along, float pixel, float start, out float far, out
 			color = color * fog.left + fog.air;
 		}
 	}
-	if (show == 1 || show == 2) {
-		// (a test's number, 0 to 1, as three digits of 32 values each, all the picture's 10 bits of light keep)
-		float told = show == 1 ? float(steps) / 256.0 : met ? log2(max(far, 1.0)) / 17.0 : 0.0;
-		color = (floor(fract(told * vec3(1.0, 32.0, 1024.0)) * 32.0) + 0.5) / 32.0;
-	}
 	return color;
+}
+
+// What a test asked to be shown of a ray (1 or 2): a number, 0 to 1, as three digits of 32 values each, all the picture's 10
+// bits of light keep
+vec3 shown(float far, int steps) {
+	float told = show == 1 ? float(steps) / 256.0 : far < reach ? log2(max(far, 1.0)) / 17.0 : 0.0;
+	return (floor(fract(told * vec3(1.0, 32.0, 1024.0)) * 32.0) + 0.5) / 32.0;
+}
+
+// The light along a ray, marched from start on, and how far it went
+vec3 marched(vec3 from, vec3 along, float pixel, float start, out float far, out vec3 normal) {
+	int steps;
+	far = met_at(from, along, pixel, start, steps);
+	vec3 light = light_from(from, along, pixel, far, normal);
+	return show == 1 || show == 2 ? shown(far, steps) : light;
 }

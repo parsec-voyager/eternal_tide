@@ -55,6 +55,25 @@ fn level(level: i64, built: Option<Built>, early: Option<f64>) -> Level {
     Level { level, size: 0.5f64.powi(level as i32), early, first_radius: 0.0, rolled: None, built }
 }
 
+/// A level built early, wanted in `early` s, its build round a point `off` of its cells from where the drone will be then:
+/// the point it's built round again, if it is
+fn aimed_again(early: f64, off: f64) -> Option<f64> {
+    let will_be = 2.0 * early;
+    let tick = Tick { soon: [0.2, 0.0, 0.0], ..tick() };
+    let found = due(&tick, &tunables(), &[level(4, Some(built(4, will_be + off / 16.0)), Some(early))]);
+    found.first().map(|due| due.at.unwrap()[0])
+}
+
+/// Built early, a level is built once more just before it's wanted, if the drone won't be inside "margin" of that build
+/// by then; not sooner, nor for less. (Told a tenth of a second ahead, the place was a hundred cells out in a fast dive,
+/// and each level stood a frame late.)
+#[test]
+fn an_early_level_is_aimed_again_just_before_its_wanted() {
+    assert_eq!(aimed_again(0.15, 3.0), Some(0.3));
+    assert_eq!(aimed_again(0.15, 0.5), None);
+    assert_eq!(aimed_again(0.5, 3.0), None);
+}
+
 #[test]
 fn the_builds_due_and_their_order() {
     let levels = vec![

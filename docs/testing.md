@@ -98,7 +98,9 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   picture against the engine by `tests/march_check.gd` with `--drone`, on a few maps `tools/march_map.py` starts deep
   (`--center`, `--unit`), at `--resolution=1` and `0.5`. That nothing on one moves, swells or changes color as the drone
   nears it: `tests/march_still.gd` with `--drone --resolution=1`, the same maps (and those made of copies). To see it,
-  for the user too: a straight dive kept a picture at a time, `tests/march_dive.gd`. In a headset:
+  for the user too: a straight dive kept a picture at a time, `tests/march_dive.gd`. That the panel's Smooth Edges brings
+  the view nearer to one drawn in all its pixels, and switched off leaves it as it was: `tests/march_smooth.gd`. In a
+  headset, with and without `--smooth-edges`:
   `tests/xr_march.gd` (each eye drawn at every resolution, its pixels along their own rays), first by
   `tools/stand_in_headset.sh` with `--size=3 --region=0.7 --bend=0.67`. What they cost a frame (the trees too:
   `--maps=fork.copies`): `tests/march_time.gd`, which tells the pixels each time was for. Automatic resolution in a
@@ -1414,6 +1416,11 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   of 1,000 random places: the check that found it looked only at levels whose tiles are under a millionth of a face, the
   others being left as known -> it looks at all of them, and `places_where_a_cut_was_aside_on_a_folded_face`
   (crates/surface/tests/random_places.rs) keeps three.
+- 1-1 by a face far longer than it's wide a cells map's patches ended at a tenth of the sight, bare floor beyond: told
+  only by pictures beside the built floor's (`--built-floor`) -> `a_stretched_patch_is_as_wide_both_ways`
+  (crates/godot/src/patches.rs) holds a patch's shape. What no test holds: its first version left the widest bars'
+  outlines out further off, which again only such pictures told, and lost a coarse level for a frame as a strip's far
+  side came in reach, which the stats' "gone for a frame" told in dives from other places than the map's start.
 - 1-1 each dive over the smooth Darb torus with frames dropped a frame ten halvings down: its coarsest level was cut on
   906 faces in the one tick that first asked for it near the drone, where every finer one is cut ahead. Only the slowest
   tick of a flight shows it, and `sub_floor_flight` lets a tick take 50 ms ->

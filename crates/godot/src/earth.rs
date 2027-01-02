@@ -79,9 +79,10 @@ const FAR_LAST: f64 = 0.25;
 /// and second half length, its second axis. SHAPE lines are a shape's (Globe::Shape), GLOBE lines the Earth's: on a shape
 /// each vertex has the way up there, its height (the Earth's meters) and the ground's scale, and most of the air to it is
 /// worked out there (air_shape.gdshaderinc), not in the pixels: a tile's triangles are small, and it was four fifths of
-/// what the headset's chip had to do for each pixel.
+/// what the headset's chip had to do for each pixel. INSIDE lines are a shape's that's inside out (Shape::inside_out).
 const TILE: &str = "shader_type spatial;
 render_mode unshaded, cull_disabled;
+//INSIDE #define INSIDE_OUT
 //GLOBE #include \"res://air.gdshaderinc\"
 //SHAPE #include \"res://air_shape.gdshaderinc\"
 #include \"res://far.gdshaderinc\"
@@ -121,9 +122,13 @@ void fragment() {
 ";
 
 /// A tile's shader: a stand-in's or not, a shape's or the Earth's
-fn tile_shader(clip: bool, shape: bool) -> String {
+fn tile_shader(clip: bool, globe: Globe) -> String {
+    let (shape, inside) = match globe {
+        Globe::Shape(shape) => (true, shape.inside_out),
+        _ => (false, false),
+    };
     let kept = |line: &str| -> Option<String> {
-        for (mark, on) in [("//CLIP ", clip), ("//SHAPE ", shape), ("//GLOBE ", !shape)] {
+        for (mark, on) in [("//CLIP ", clip), ("//SHAPE ", shape), ("//GLOBE ", !shape), ("//INSIDE ", inside)] {
             if let Some((before, after)) = line.split_once(mark) {
                 return on.then(|| format!("{before}{after}"));
             }
@@ -595,12 +600,11 @@ impl ErEarth {
         stage.set_name("tiles");
         self.stage = Some(stage);
         let mut shader = Shader::new_gd();
-        let shape = matches!(self.globe, Globe::Shape(_));
-        shader.set_code(&tile_shader(false, shape));
+        shader.set_code(&tile_shader(false, self.globe));
         let shader_made = shader.clone();
         self.shader = Some(shader);
         let mut clip = Shader::new_gd();
-        clip.set_code(&tile_shader(true, shape));
+        clip.set_code(&tile_shader(true, self.globe));
         // (both compiled now, not in the tick their first tile lands)
         crate::warmed(&shader_made);
         crate::warmed(&clip);

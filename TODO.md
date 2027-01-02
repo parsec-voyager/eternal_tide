@@ -1001,14 +1001,30 @@ Left:
   smooth Darb torus's longest frame after the first 4 s was 30 to 50 ms (3 dives) against 22 to 37 (6; three cores,
   nothing drawn), one second of 78 at 64 frames; and on the Mac the first 4 s were worse with it, 1.7 s behind
   against 1.3: `BUILDERS` stays 1.
-  Also left: the plain surface's builds at depth, which pace the dive; a frames build places 22 corners for each
-  it keeps (6,000 for 265); and the count itself, which takes a level built anywhere as standing (the finest built
-  but out of the drone's reach 11.7 to 12.8 s of 26.4 in that dive, by a first measure checked once).
+  Also left: the plain surface's builds at depth, which pace the dive.
 - 31 December, in the cloud on three cores, 20 s dives at 32 heights a second by turns, frames behind before and after
   the exact arithmetic of that day: the smooth Penrose monkey 5.5, 4.9 and 4.7 s and 2.4, 1.8 and 2.2 (0.67 and 0.25 of
   a level on average, the longest frame 34 to 35 ms and 19 to 29, 1,104 loops down and 1,267); the smooth Darb torus 1.0
   and 0.9 either way; the knot 0.1 either way, 1,194 to 1,241 loops down and 1,292 to 1,347. In 24 s dives after it the
   smooth monkey is 5.3 s behind, by 0.25 of a level on average and 1 at most, past 1,500 loops down.
+- 1 January 2027, near a map's top (the user's flight of that day, climbing out and turning back in): a build of the
+  second level looked for corners as far as its face's greatest stretch has them go, which a smooth Darb torus's face has
+  at a point and is 5 times what it has elsewhere. It placed up to 25,000 corners, most of the torus, for 250 kept, 0.6 to
+  1 s each in the headset, and the drone was past where each was for before it landed. Now a frames build on a smooth map
+  looks as far as the sides round the drone go, and further if those found are longer (`sub_pieces::lay()`); the far-off
+  levels look as they did, their windows having to be covered. And the count ("behind") now takes a level whose pieces
+  are all out of the drone's reach as not built: figures before this day leave those out (1.1 s of some 5 in that flight).
+  In the cloud on three cores by the new count, before and after: that flight's 35 s near the top 7.1 and 2.7 s, five
+  turns back in of 1.5 s each 4 and 1 (`frames_turning_in.gd`), a 20 s dive at 32 heights a second 9.7 and 6.4.
+  Left: the cuts of levels 1 to 3 near the top, 40 to 95 ms each where the point below jumps across the torus.
+- 2 January 2027, what was left of that in a slanting dive, on every map with frames: a level built before it's wanted was
+  built round where the drone would be a build's time from then, not where it would be when the level's wanted, which
+  `due()` tells and the game didn't read (the add-on does): a thousand of its cells off at 32 heights a second, so each
+  was built again once wanted, a frame or more late. A sphere's levels weren't led at all. Now it's built there, and once
+  more just before, should that have moved on by more than "margin". By the new count, in the cloud on three cores, 8 s of
+  a slanting, turning dive at 16 heights a second (`frames_in_time.gd`, which dived straight down till then, where none of
+  it shows): the Penrose plane 5.1 s behind and now 0.3, the cube sphere 4.0 and 0.0; slanting alone, the smooth Darb torus
+  2.7 and 0.1. Some 11% more builds at 32 heights a second, 1% at 4.
 - The add-on's the same way (its early levels the soonest between: add-on 939f1b3); its dive on the Darb torus with
   frames at 36 heights a second the same as before (it never outruns the range there).
 Origin: found by the headset's fast dives, 10 December.
@@ -1016,7 +1032,9 @@ Last checked: 2026-12-21, 383010a: the headset battery's fast dives at 16 and 32
 torus 2.1 and 2.5 s behind (1.8 and 1.8 in the rerun at 383010a), the Penrose monkey 1.5 and 2.3 (the same then), the
 smooth monkey 0.9 and 1.2, the knot 0.9 and 1.1: present, as 20 December's. 2026-12-31, 90e3f53 and that day's change on
 it, in the cloud: as above. 2027-01-01, 77f4ed9 in the headset, a 30 s dive each: the Penrose monkey 0.5 and 1.2 s behind,
-the Penrose plane 0.2 both, 71.6 to 71.9 frames a second, no second under 69.5.
+the Penrose plane 0.2 both, 71.6 to 71.9 frames a second, no second under 69.5. 2027-01-01, b40f201 and that day's change,
+in the cloud: as above. 2027-01-02, 3690d9c and that day's change, in the cloud: as above. Neither change is flown in the
+headset yet.
 
 ### [~] Stutter at the top of the smooth Darb torus with frames, climbing out and turning back in
 
@@ -1026,8 +1044,8 @@ times. Mended the same day: each asking looked at every face within 1.7 times th
 where 70 come near enough to matter. Over that flight's own path on the Mac an asking took 1.03 ms and 5.4 at most, now
 0.27 and 1.2 (`few_faces_are_looked_at_from_high_over_a_torus`).
 Left: to be seen in the headset (the next joined session: that climb again, by hand or by a test). There were 23 to 30 ms
-rung cuts at the top too ("The headset's main thread in fast dives"), and the frames 1 s behind turning back in, their
-builds 640 and 1,030 ms ("The frames behind a fast dive in the headset"). No test flies it there: `xr_yoyo.gd` climbs back
+rung cuts at the top too ("The headset's main thread in fast dives"). The frames 1 s behind turning back in, their builds
+640 and 1,030 ms, are mended ("The frames behind a fast dive in the headset"). No test flies it there: `xr_yoyo.gd` climbs back
 to the height it started from and fails only frames over 60 ms, and nothing reads the headset's count of late pictures
 (`VrApi`'s `Stale` in its log).
 Origin: regression from b5a4a28 (25 December 2026), which has the point below look at the map's other folds.
@@ -1185,14 +1203,14 @@ Last checked: 2026-12-31, main 90e3f53b with that mend on it, in the cloud, in t
 Each face's tiles are seen as far off as their own size says, in Blender's floors and 3D frames (`OwnReach`) and in the
 game's (the third review's bugs 97, 101, 116 and 117), and a level has no more pieces than so many in either
 (`MOST_CELLS` and `MOST_POINTS` in the engine, `budget_cut()` in the game). Left, small:
-- The game's floor over a face some 4 times as long as it's wide or more: the levels of many tiles in sight, drawn as
-  patches (a cells map) or supertiles (a rule's), go as many of the level's own units out both ways, so its bars end
-  sooner the narrow way: over faces 10 to 1, where a bar is some 18 pixels wide, and 9% of the picture is other than the
-  whole floor's, made with `--built-floor` (14% over a bevel's strips, 60 to 1; 8% on a rule's maps). The whole floor is
-  twice the triangles there, and on the strips eight times. The coarse levels, cut near the foot, go as far as the sight
-  both ways. A way: as many cells as now, out to the same distance on the map.
+- The game's floor on a rule's maps, over a face some 4 times as long as it's wide or more: the levels of many tiles in
+  sight, drawn as supertiles, go as many of the level's own units out both ways, so their bars end sooner the narrow way.
+  Tried 1 January 2027 and left: as far both ways on the map, as a cells map's patches go now (`stretch()` in
+  patches.rs), was 2 to 8 times the triangles for a picture no nearer the whole floor's (made with `--built-floor`; 3.6%
+  of it other for 3.5 over faces 10 to 1, 27 for 30 over a bevel's strips, 60 to 1).
 Origin: there since maps are made from any mesh; found by the third whole review and its mends, 28 December 2026.
-Last checked: 2027-01-01, main 89a7ded with the near cuts' mend, pictures of made-up maps in the cloud.
+Last checked: 2027-01-01, main 89a7ded with the near cuts' and the patches' mends, pictures of made-up maps in the
+cloud.
 
 ### [ ] The code reviews of 17 and 18 December: their findings (read-only reviewers; each to check before fixing)
 
@@ -1469,9 +1487,19 @@ ground is stretched). It takes the place of Google's tiles on a sphere map (drop
 map stays as it is. How it works and how a map is made: docs/earth.md, "On other shapes".
 
 The user, 1 January 2027: "i want more shapes to tile with earth tiles": a flat Earth, a disk "like the model that flat
-earthers believe in", and "a raptor shape for earth tiles, just like the meme".
+earthers believe in", and "a raptor shape for earth tiles, just like the meme". On 2 January: "add an inverted earth as
+well, where the tiles are on the inside of the sphere".
 
 Origin: a new map, no bug.
+
+Done, 2 January: the inverted Earth, a hollow ball with the ground on its inside, mirrored so that maps and writing read the
+right way round from there (`tools/inverted_earth.py`; the air has its own sum for it, and so has the ground nearest the
+drone: as on the other shapes it took the game to 7 frames a second near the middle). With a made-up planet, in the cloud:
+ten views from space down to a town without errors; 12 of `fast_approach`'s dives (30 to 1,000 newtons, straight down and
+40 degrees off), none through the ground, all at rest on it but those of 30 newtons, one of which was 24 m up after 8 s;
+and a flight from one side through the middle landed on the other, its size in step but for two jumps close to the ground
+(1.25 and 6.6 times in a frame; fast dives in simulation had such on a globe too, by tiles that come in late). Two
+views with Google's tiles as the stand-in for its server packs them are as with the made-up ground directly.
 
 Done, 1 January: the flat Earth and the raptor, with a made-up planet, in the cloud: drawn from outside the whole shape
 down to a town's streets without errors, and 32 of `fast_approach`'s dives (30 to 1,000 newtons, 20 and 60 frames a
@@ -1520,8 +1548,11 @@ Left:
   store version has it.
 - The flat Earth and the raptor: flown by a pilot, Google's tiles on them, and timed on the Mac and worn: none of it yet.
   The disk's the one to watch, as it takes the most tiles (369 low over a town for the smooth monkey's 234).
+- The inverted Earth: the same, none of it yet. Past the hollow's middle up is the other way at once, as the nearest ground
+  is then the other side's: how that feels is a pilot's to say.
 
-Last checked: 2027-01-01, 72b0a72 and the two new shapes, in the cloud: as above.
+Last checked: 2027-01-02, b9f1c58 and the inverted Earth, in the cloud: as above. 2027-01-01, 72b0a72 and the flat Earth
+and the raptor, in the cloud: as above.
 The monkeys, 2026-12-24: Google's tiles, by a stand-in for its server on the same machine: four views of each monkey as
 with the made-up ground directly (over 24 levels of 255 apart in at most 0.02% of the pixels), and with coarse tiles as
 rough as Google's (0.19%, 0.28 before their heights were held); nothing standing in, nothing missing; `reload_map` with
@@ -1897,6 +1928,17 @@ Last checked: 22 December.
   to the pixel, it got grain from them.
 - The sponge and the bulb stay on their own code: as lists they look the same and go as deep, but cost about 2 to 3 times
   the frame (`march.rs`). An equation typed in could come later, on the same arithmetic (docs/research.md).
+- The sponge's and the bulb's edges smoothed, by the panel's Smooth Edges (the user's pick from pictures, 1 January
+  2027; `march_corners.gdshaderinc`): one ray more at each corner between four pixels where the picture has an edge, and
+  the lines of the panel's Cavity laid over the view without steps. As the view turns slowly it crawls 14 to 29% less in
+  four views (what's off a picture of 16 rays a pixel and changes from frame to frame). Timed on 2 January: on the Mac
+  40 to 50% more time a frame (at 0.5, close to the bulb 31 ms to 43, deep down it 34 to 48, at the sponge's edge 14 to
+  20, deep in it 10 to 15); in the headset 72 fps either way, with 10% fewer pixels across an eye on the sponge (572 to
+  514) and 20% fewer on the bulb (328 to 264), whose picture is softer for it. It's off till it's switched on. Off, its
+  passes and shaders aren't there. Seen whole from afar, the sponge's holes of a pixel or two take on some of the wall's
+  color beside them, and get all their own from nearer. Worse: a filter over the finished picture, which leaves the
+  crawling; each ray blended by how near it passes an edge, ragged on the bulb; the same work in more pixels, which
+  takes 3 to 7% of the crawling away.
 - Three versions of the Mandelbox, the user's picks from a sheet of twelve (1 January 2027): `painted_canyons`,
   `skyscrapers` and `slate_cliffs` (`tools/march_map.py`), lists of steps with no code of their own. In the cloud the
   picture agrees with the engine from outside, close up and 30 decades down, by both sorts of steps, and nothing moves or
@@ -1920,9 +1962,9 @@ Last checked: 22 December.
   what a near Mandelbox's does, 51 to 57 ms for 56. Known: such a ground gets steeper the deeper you go (cliffs fill a
   quarter of a dive's views at a million times nearer), and there are no caves or overhangs. To do: its times on the Mac
   and in the headset, where nothing of it has been timed.
-- To do if it goes on: the picture's edges smoothed (each pixel is one ray, so they crawl); its depth written, for
-  anything drawn among it. In some places deep down the bulb is told over 100 times nearer than what's seen of it (the
-  estimate's own waves, 25 December), so auto scale makes the drone small there and it's slow to get on.
+- To do if it goes on: its depth written, for anything drawn among it. In some places deep down the bulb is told over 100
+  times nearer than what's seen of it (the estimate's own waves, 25 December), so auto scale makes the drone small there
+  and it's slow to get on.
 
 ### [~] A hyperbolic map, as a separate place to fly: endless rooms in curved space
 

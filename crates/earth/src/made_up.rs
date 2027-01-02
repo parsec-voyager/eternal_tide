@@ -1060,9 +1060,10 @@ mod tests {
     fn lifted_out_of_the_ground() {
         use crate::geo::Globe;
         READ.lock().unwrap().get_or_insert_with(HashMap::new).insert("island".into(), Box::leak(Box::new(island())));
-        let shape: &'static _ = Box::leak(Box::new(crate::shape::tests::sphere(40, 1.0)));
+        let [shape, hollow]: [&'static _; 2] =
+            [crate::shape::tests::sphere, crate::shape::tests::hollow].map(|made| &*Box::leak(Box::new(made(40, 1.0))));
         std::thread::scope(|threads| {
-            for globe in [Globe::Shape(shape), Globe::Ellipsoid, Globe::Sphere] {
+            for globe in [Globe::Shape(shape), Globe::Shape(hollow), Globe::Ellipsoid, Globe::Sphere] {
                 threads.spawn(move || lifted_out_of(globe));
             }
         });

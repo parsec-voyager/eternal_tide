@@ -83,6 +83,27 @@ December) or made up. The user's Google map has no shape and is drawn as ever.
     onto the right leg.
   - How many tiles they take, low over the same town at the headset's detail: 369 on the disk, which has no horizon to
     hide any, 290 on the raptor, 234 on the smooth monkey (counted in the cloud; not timed on a Mac or a headset yet).
+- A shape can be inside out: its triangles and its ways up face in, and the drone flies in the hollow. The Earth itself
+  turned so, the user's ask of 2 January 2027 ("an inverted earth ... where the tiles are on the inside of the sphere"):
+  `tools/inverted_earth.py inverted_earth.shape`, a hollow ball of the Earth's size, every angle and size the Earth's own.
+  The map: `tools/shape_map.py <exported map> google user://earth_shapes/inverted_earth.shape inverted_earth.earth.json
+  --start=-3024,3604,1261 --toward=1420,5458,2607 --up=621,-740,-259 --height 1500`: 1,500 km over the Atlantic, looking
+  along the ground to Africa and Europe and on up (`--height` or the drone starts as big as it's high).
+  - Seen from inside, a globe's continents are the wrong way round, and its writing with them. So it's mirrored first, and
+    from the hollow everything's as on a map: north up, east to the right.
+  - There's no horizon: the ground curves up all round till it fades into the blue, and comes out of it again overhead,
+    where there's the least air between: the Earth's other side, 12,742 km up. The air on the tiles has its own sum for it
+    (`air_shape.gdshaderinc`, `INSIDE_OUT`), from both ends of the line of sight, each up to its middle; only such a
+    shape's shader has it, the others' are what they were. The sky's never seen but where a tile isn't in yet.
+  - Nothing hides anything (`Shape::inner_balls()` has none for it), but no more is drawn for it: low over the same town at
+    the headset's detail 99 tiles, the globe's own number, for the flat Earth's 341 (640 x 360, in the cloud; not timed on
+    a Mac or a headset yet).
+  - A coarse tile's flat triangles cut across the hollow, so they're over the ground they stand for, by a thousandth of
+    their size, where a globe's are under it. A drone put down somewhere before its tiles are in is lifted onto them.
+  - The engine tells it by its triangles (`Shape::inside_out`), so any other shape's file could be inside out too. What the
+    drone's over is told in this one by the way from its middle (`Shape::near()`): as the nearest of its triangles, as on
+    every other shape, it took 4 ms a time near the middle, where they're all as near, and the game drew 7 frames a second
+    there; and up turned in steps of 0.7 degrees high over them. Another hollow shape would still have both.
 - `geo::Globe::Shape` puts the tiles on it as they load, each vertex by its latitude, longitude and height. Heights,
   the tiles' errors and the valley level are times the ground's scale there, so a hill keeps its look and the detail is
   chosen as on the ground's own size. A big tile's triangles are cut to follow the shape's bends (`content.rs`), at a
