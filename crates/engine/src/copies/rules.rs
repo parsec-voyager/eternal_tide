@@ -344,6 +344,8 @@ pub struct Kind {
     pub radius: f64,
     /// How wide the widest solid of all that is seen to be, half of it (Solid::wide())
     pub thickest: f64,
+    /// The same of its copies alone (one of a kind with a whole shape is seen however small it is)
+    pub(super) held: f64,
     pub color: Option<u32>,
     /// What shows of each of its solids from outside its others (ends.rs)
     pub(super) bare: Vec<Bare>,
@@ -531,7 +533,7 @@ impl Rules {
             let color = color(kind, name)?;
             let name = name.clone();
             let (center, bare) = ([0.0; 3], Vec::new());
-            made.push(Kind { name, solids, spots, whole, center, radius: 0.0, thickest: 0.0, color, bare });
+            made.push(Kind { name, solids, spots, whole, center, radius: 0.0, thickest: 0.0, held: 0.0, color, bare });
         }
         let home = settings.get("home").and_then(Value::as_str).unwrap_or("");
         let home = names.iter().position(|name| *name == home).ok_or_else(|| format!("home: no kind {home:?}"))?;
@@ -545,6 +547,7 @@ impl Rules {
         rules.check_cycles()?;
         rules.settle_balls();
         rules.settle_thickest();
+        rules.settle_held();
         rules.settle_ends();
         if endless {
             rules.settle_climb()?;
@@ -642,10 +645,17 @@ impl Rules {
             // Toward the point of them all that's farthest, less each time
             for i in 0..count {
                 let held = self.balls_in(i, &balls);
+                // (of hundreds of copies only those all but as far as the farthest from where it began can be it, by how far
+                // it has gone since)
+                let began = centers[i];
+                let from: Vec<f64> = held.iter().map(|ball| reach(began, ball)).collect();
+                let most = from.iter().copied().fold(0.0, f64::max);
                 for step in 1..200 {
                     let center = centers[i];
-                    let far = held.iter().max_by(|a, b| reach(center, a).total_cmp(&reach(center, b)));
-                    let Some((at, radius)) = far else { break };
+                    let least = most * (1.0 - 1e-12) - 2.0 * length(less(center, began));
+                    let near = held.iter().zip(&from).filter(|(_, from)| **from >= least).map(|(ball, _)| ball);
+                    let far = near.map(|ball| (reach(center, ball), ball)).max_by(|a, b| a.0.total_cmp(&b.0));
+                    let Some((_, (at, radius))) = far else { break };
                     let way = less(*at, center);
                     let off = length(way);
                     if off > 0.0 {
@@ -661,6 +671,20 @@ impl Rules {
         let balls: Vec<(V3, f64)> = self.kinds.iter().map(|kind| (kind.center, kind.radius)).collect();
         for spot in self.kinds.iter_mut().flat_map(|kind| &mut kind.spots) {
             spot.balls = spot.kinds.iter().map(|&j| spot.ball(balls[j])).collect();
+        }
+    }
+
+    /// Each kind's thickest copy
+    fn settle_held(&mut self) {
+        let of = |spot: &Spot| {
+            let kinds = spot.kinds.iter().map(|&held| &self.kinds[held]);
+            kinds
+                .map(|held| if held.whole.is_some() { f64::INFINITY } else { spot.scale * held.thickest })
+                .fold(0.0, f64::max)
+        };
+        let held: Vec<f64> = self.kinds.iter().map(|kind| kind.spots.iter().map(of).fold(0.0, f64::max)).collect();
+        for (kind, held) in self.kinds.iter_mut().zip(held) {
+            kind.held = held;
         }
     }
 

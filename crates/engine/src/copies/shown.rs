@@ -42,7 +42,8 @@ const BESIDE: f64 = 1.0e3;
 /// What's asked for: the map as it is for an eye at a map point, as far as reach, thin being how many radians across
 /// what's drawn is at the least, and nothing nearer than least being seen (the camera's near plane). Of more solids than
 /// most the widest as the eye has them are drawn: how wide the last of them is goes smoothly from place to place, so that
-/// no more than a few at a time go again as the eye flies on into more of them (none do on a map whose finest is enough)
+/// no more than a few at a time go again as the eye flies on into more of them (none do on a map whose finest is enough).
+/// Of boxes alone twice as many: each is two triangles or so, of a limb there are ten
 #[derive(Clone, Debug)]
 pub struct Ask {
     pub place: Place,
@@ -379,6 +380,9 @@ pub fn pick(rules: &Rules, ask: &Ask) -> Picked {
     let nearest = near.nearest(rules, ask.eye, 0.0, false).distance.clamp(0.0, ask.reach);
     let least = nearest.max(ask.least).min(ask.reach);
     let (mut ask, mut cut, mut inside) = (Ask { thin: ask.thin.max(rules.finest), ..ask.clone() }, CUT, None);
+    if rules.kinds.iter().flat_map(|kind| &kind.solids).all(|solid| matches!(solid.form, Form::Block(_))) {
+        ask.most *= 2;
+    }
     loop {
         let mut picked = Picked {
             solids: Vec::new(),
@@ -480,6 +484,9 @@ impl Near {
                 if picked.solids.len() > 2 * ask.most {
                     return false;
                 }
+            }
+            if 2.0 * kind.held * size < thinnest {
+                continue;
             }
             for (which, spot) in kind.spots.iter().enumerate() {
                 let (held, name) = name.copy(rules, &self.home, which);

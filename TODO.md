@@ -1768,6 +1768,14 @@ Last checked: 24 December.
   dive it draws 1,600 triangles on average and 10,700 at the most, under a third of the forest's, and the fullest views
   tried, deep among its horns, have 250,000 all round the drone at the headset's pixels, under the 550,000 in one view
   that hold there.
+- "The Fractal City" (the user, 1 January 2027, of the same three: "start all 3", and of its pictures and a film of a
+  straight dive: "Yes, this look"; [docs/maps.md](docs/maps.md), "The Fractal City"): boxes alone, as many as can be
+  drawn at once. Left: its frame rate in the headset. It should hold 72 frames a second: in the speed alarm's dive it
+  draws 45,000 triangles on average and 63,000 at the most, and 79,000 at the most in four dives begun deep in it, where
+  550,000 in a view hold; all round the drone it's 145,000 to 260,000, as many as the forest. What could show there is the
+  time to pick what's drawn, 16 to 50 ms on a cloud core, three to eight times the forest's: in the fastest dives the
+  small windows ahead may come a moment late. Opening it takes a second on a cloud core (the forest a sixth of one), most
+  of it in `settle_ends` (`copies/ends.rs`), which could be shared out among the cores if that's long there.
 - "The Cathedral" (the same day, of a Gothic cathedral: "do 2 and 3"; its look approved with the crystal's): halls whose
   windows are halls and roses made of roses, its arches truly round ([docs/maps.md](docs/maps.md), "The cathedral").
   Left: its frame rate in the headset. By the count up to 450,000 triangles in a view of the headset's size, a third more

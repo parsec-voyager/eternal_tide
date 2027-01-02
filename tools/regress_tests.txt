@@ -163,6 +163,9 @@ copies_forest_dragon  | mac   | 200 | @pc @test=march_check --map=@made:forest_d
 copies_boxes          | mac   | 200 | @pc @test=march_check --map=@made:pythagoras.copies.json --drone
 copies_boxes_deep     | mac   | 200 | @pc @test=march_check --map=@made:pythagoras_deep.copies.json --drone
 copies_boxes_still    | mac   | 200 | @pc @res=640x360 @test=march_still --map=@made:pythagoras_deep.copies.json --drone --resolution=1
+copies_city           | mac   | 200 | @pc @test=march_check --map=@made:city.copies.json --drone
+copies_city_deep      | mac   | 200 | @pc @test=march_check --map=@made:city_deep.copies.json --drone
+copies_city_still     | mac   | 200 | @pc @res=640x360 @test=march_still --map=@made:city_deep.copies.json --drone --resolution=1
 copies_bends          | mac   | 200 | @pc @test=march_check --map=@made:horned.copies.json --drone
 copies_bends_deep     | mac   | 200 | @pc @test=march_check --map=@made:horned_deep.copies.json --drone --past=0.008
 copies_bends_inside   | mac   | 200 | @pc @test=march_check --map=@made:horned_inside.copies.json --drone
@@ -179,6 +182,7 @@ copies_view           | mac   | 300 | @pc @res=640x480 --map=@made:forest_in.cop
 copies_flight         | mac   | 300 | @pc --map=res://maps/fork.copies.json --loops=3
 copies_flight_forest  | mac   | 300 | @pc @test=copies_flight --map=@made:forest.copies.json --loops=2
 copies_flight_boxes   | mac   | 300 | @pc @res=480x270 @test=copies_flight --map=@made:pythagoras.copies.json --loops=3 --specks=0.002
+copies_flight_city    | mac   | 300 | @pc @res=480x270 @test=copies_flight --map=@made:city.copies.json --loops=2
 copies_flight_bends   | mac   | 300 | @pc @res=480x270 @test=copies_flight --map=@made:horned.copies.json --loops=3
 copies_flight_crystal | mac   | 300 | @pc @test=copies_flight --map=@made:crystal.copies.json --loops=2
 copies_flight_cathedral | mac | 300 | @pc @test=copies_flight --map=@made:cathedral_rose.copies.json --loops=2 --specks=0.004
