@@ -33,6 +33,7 @@
   {"map": "dodecahedron_flake.march.json", "name": "The Dodecahedron Flake"},
   {"map": "apollonian_gasket.march.json", "name": "The Apollonian Gasket"},
   {"map": "kleinian_halls.march.json", "name": "The Kleinian Halls"},
+  {"map": "romanesco.march.json", "name": "The Romanesco"},
   {"map": "cantor_cubes.copies.json", "name": "Cantor Cubes"},
   {"map": "cantor_cubes.fractal.json", "name": "Cantor Cubes"},
   {"map": "gem_galaxy.fractal.json", "name": "Cantor Cubes"},

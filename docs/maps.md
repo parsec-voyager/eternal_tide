@@ -137,6 +137,12 @@ vectors/maps/<name>.march.json`; each shape's numbers and why in `tools/march_sh
 
 Nothing on them fades in or moves as the drone nears. They keep their forms at any depth.
 
+`romanesco`, the Romanesco broccoli, has a code of its own (`march/buds.rs`, which says how it's built): a cone of buds,
+each a whole Romanesco, a golden turn round from the last and 1.047 times as small, in 5 spirals one way and 8 the
+other. It's hollow and open at its foot: a drone can fly up inside, where the buds poke through the walls. Its colors
+go from a bud's crease to its tip and back, by how high up each of the buds a point is in lies, so that what's seen
+already keeps its color on the way in.
+
 ## The Pythagoras tree
 
 `pythagoras`: the Pythagoras tree in three dimensions, cubes for its squares. On every cube stand two smaller ones, as the
