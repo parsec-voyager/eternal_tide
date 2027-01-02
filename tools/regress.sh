@@ -74,7 +74,7 @@ make_map() {
   [[ -f $to ]] && return
   mkdir -p $out/made
   case $like in
-    menger|mandelbulb|mandelbox|climb|odd|forest|pythagoras|horned|cantor|crystal) ;;
+    menger|mandelbulb|mandelbox|land|climb|odd|forest|pythagoras|horned|cantor|crystal) ;;
     painted_canyons|skyscrapers|slate_cliffs) what=$like ;;
     menger_in) start=(--center 0.03 -0.05 0.02 --look 0 1 0) ;;   # in the hole through it, looking along it
     mandelbox_dense) start=(--center -6.0000637111614 0.1224944984653 -1.2878204587716 --unit 1.3448289834251356e-6 \

@@ -29,7 +29,7 @@ ALL = [".github/workflows/game.yml", "tools/what_to_run.py", "tools/tests_for.py
 VERDICTS = ["tools/regress_verdicts.sh"]
 # The flights of Blender's that same_start is held to: the fewest too, which it's among
 STARTS = ["vectors/starts/*"]
-NONE = ["*.md", "*.uid", "docs/*", "crates/*/tests/*", "crates/python/*", "python/*", "blender/*", "spec/*",
+NONE = ["*.md", "*.uid", "docs/*", "crates/*/tests/*", "crates/*/examples/*", "crates/python/*", "python/*", "blender/*", "spec/*",
         "flights/*", "tools/*", "vectors/engine/*", "vectors/features/*", "vectors/flight/*", "vectors/physics/*",
         "vectors/rates/*", "LICENSE", "THIRD_PARTY.txt", "pyproject.toml", "*.gitignore", ".config/*", ".github/*",
         "godot/export_presets.cfg"]
@@ -50,7 +50,7 @@ KINDS = [
     (["crates/engine/src/copies*", "crates/godot/src/copies*", "godot/copies*", "tools/copies_map.py",
       "tools/ice_crystal.py", "tools/horned_sphere.py"], "copies"),
     (["crates/engine/src/march/*", "crates/godot/src/march.rs", "crates/godot/src/march_share.rs",
-      "godot/march_*", "tools/march_map.py"], "march"),
+      "crates/godot/src/march_land.rs", "crates/godot/src/land.glsl", "godot/march_*", "tools/march_map.py"], "march"),
     (["crates/engine/src/sphere_*", "crates/godot/src/sphere*", "crates/godot/src/frames/sphere_worlds.rs",
       "crates/surface/src/sphere.rs", "godot/sphere*", "tools/sphere_map.py"], "sphere"),
     (["crates/engine/src/rooms*", "crates/godot/src/rooms*", "tools/rooms_map.py"], "rooms"),

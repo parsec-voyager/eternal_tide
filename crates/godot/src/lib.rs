@@ -22,6 +22,7 @@ mod low_pass;
 mod mandelbrot;
 mod map;
 mod march;
+mod march_land;
 mod march_low;
 mod march_share;
 mod marks;
@@ -1157,12 +1158,17 @@ impl ErSurfaceMap {
                     let points = WARM_AHEAD
                         .map(|t| [0, 1, 2].map(|i| camera[i] + (camera[i] - was[i]) / (now - then) * t))
                         .to_vec();
-                    let start = (found.face, found.base.0.clone(), found.base.1.clone());
+                    let sight = map.settings.window * self.drone.features.clip_end;
                     self.warmer.get_or_insert_with(Warmer::new).ask(WarmJob::Ahead {
                         map: map.clone(),
                         world: world.clone(),
                         points,
-                        start,
+                        now: warmer::Now {
+                            levels: self.levels,
+                            below: found.clone(),
+                            drone: camera,
+                            reach: patches::GROUND_REACH * sight,
+                        },
                     });
                 }
             }
